@@ -1,0 +1,2020 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>AIDC スマホ版 画面モック</title>
+<style>
+:root {
+  --bg: #f6f5f2;
+  --surface: #ffffff;
+  --surface-2: #faf9f6;
+  --line: #e4e1da;
+  --line-strong: #cfcac0;
+  --text: #23211d;
+  --text-2: #5c574f;
+  --text-3: #858076;
+  --accent: #1f6f5c;
+  --accent-hover: #185a4b;
+  --accent-weak: #e7f0ec;
+  --danger: #9c4330;
+  --warn-bg: #f6eddb;
+  --warn: #6b4e10;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;
+  font-size: 15px; line-height: 1.6; color: var(--text); background: var(--bg);
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- 机の上の表示（PCで開いたとき） ---------- */
+.stage { min-height: 100%; display: flex; gap: 48px; justify-content: center; align-items: center; padding: 24px; }
+.notes { width: 320px; flex: none; font-size: 14px; color: var(--text-2); }
+.notes h1 { font-size: 18px; font-weight: 600; color: var(--text); margin: 0 0 8px; }
+.notes h2 { font-size: 14px; font-weight: 600; color: var(--text); margin: 24px 0 8px; }
+.notes p { margin: 0 0 8px; }
+.notes ul { margin: 0; padding-left: 20px; }
+.notes li { margin-bottom: 4px; }
+.notes a { color: var(--accent); }
+.notes .demo { display: flex; flex-direction: column; gap: 8px; }
+.notes .demo .btn { justify-content: flex-start; }
+.phone { position: relative; width: 390px; height: 844px; flex: none; border: 10px solid #23211d; border-radius: 52px; overflow: hidden; background: var(--surface); }
+.screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); overflow: hidden; }
+.sbar { height: 47px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 28px 0 36px; font-size: 15px; font-weight: 600; background: var(--surface); }
+.sbar .notch { width: 120px; height: 34px; background: #23211d; border-radius: 18px; }
+.sbar .icons { display: flex; gap: 4px; align-items: center; }
+.sbar .batt { width: 24px; height: 12px; border: 1.5px solid var(--text); border-radius: 3px; position: relative; }
+.sbar .batt::after { content: ""; position: absolute; inset: 1.5px; right: 6px; background: var(--text); border-radius: 1px; }
+.home-ind { height: 20px; flex: none; display: flex; justify-content: center; align-items: flex-end; padding-bottom: 8px; background: var(--surface); }
+.home-ind i { width: 134px; height: 5px; border-radius: 3px; background: #23211d; }
+
+@media (max-width: 600px) {
+  .stage { display: block; padding: 0; }
+  .notes { display: none; }
+  .phone { width: 100%; height: 100vh; height: 100dvh; border: 0; border-radius: 0; zoom: 1 !important; }
+  .sbar, .home-ind { display: none; }
+  .screen { padding-top: env(safe-area-inset-top); }
+  .tabs, .foot { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+}
+
+/* ---------- 画面の骨組み ---------- */
+.conn { flex: none; display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 4px 16px; font-size: 12px; color: var(--text-3); background: var(--surface); }
+.conn .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--accent); flex: none; }
+.offline-bar { flex: none; display: flex; gap: 8px; align-items: flex-start; padding: 12px 16px; font-size: 13px; line-height: 1.5; background: var(--warn-bg); color: var(--warn); border-bottom: 1px solid #e6d6b4; }
+.offline-bar b { font-weight: 600; display: block; }
+.top { flex: none; min-height: 52px; display: flex; align-items: center; gap: 4px; padding: 4px 8px 4px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.top.has-back { padding-left: 0; }
+.top .ttl { flex: 1; min-width: 0; }
+.top h1 { font-size: 17px; font-weight: 600; margin: 0; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top .ttl p { margin: 0; font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb { min-width: 44px; height: 44px; border: 0; background: none; display: inline-flex; align-items: center; justify-content: center; gap: 2px; color: var(--accent); padding: 0 8px; border-radius: 8px; font-size: 15px; white-space: nowrap; }
+.tb:active { background: var(--accent-weak); }
+.body { flex: 1; overflow: auto; overscroll-behavior: contain; padding-bottom: 24px; }
+.foot { flex: none; display: flex; gap: 8px; align-items: flex-end; padding: 8px 12px; background: var(--surface); border-top: 1px solid var(--line); }
+.foot .btn { flex: 1; }
+.tabs { flex: none; display: flex; background: var(--surface); border-top: 1px solid var(--line); }
+.tabs[hidden] { display: none; }
+.tab { flex: 1; height: 56px; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; color: var(--text-3); position: relative; white-space: nowrap; }
+.tab svg.i { width: 24px; height: 24px; }
+.tab.on { color: var(--accent); font-weight: 600; }
+.tab .badge { position: absolute; top: 4px; left: calc(50% + 6px); }
+
+/* ---------- 部品 ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--line-strong); background: var(--surface); border-radius: 8px; font-size: 15px; white-space: nowrap; }
+.btn:active { background: #f1efea; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:active { background: var(--accent-hover); }
+.btn.quiet { border-color: transparent; background: none; color: var(--text-2); }
+.btn.danger { color: var(--danger); }
+.btn.block { width: 100%; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: .45; }
+.screen.offline [data-net] { opacity: .45; pointer-events: none; }
+.sec { display: flex; align-items: baseline; justify-content: space-between; padding: 24px 16px 8px; font-size: 13px; font-weight: 600; color: var(--text-3); }
+.sec span { font-weight: 400; }
+.note { padding: 8px 16px 0; font-size: 13px; color: var(--text-3); }
+.list { background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 12px 16px; border: 0; background: none; text-align: left; }
+button.row:active, a.row:active { background: #f1efea; }
+.row + .row::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: 1px solid var(--line); }
+.list.avs .row + .row::before { left: 68px; }
+.row .main { flex: 1; min-width: 0; }
+.row .t1 { display: flex; gap: 8px; align-items: baseline; font-size: 15px; font-weight: 500; }
+.row .t1 b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .t1 .meta { margin-left: auto; flex: none; }
+.row .t2 { font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .t2.clamp { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.row .meta { font-size: 12px; color: var(--text-3); font-weight: 400; }
+.row .val { font-size: 15px; color: var(--text-2); text-align: right; flex: none; max-width: 55%; }
+.row .chev { color: var(--line-strong); flex: none; }
+.row.lock .val { color: var(--text-3); display: inline-flex; gap: 4px; align-items: center; font-size: 13px; }
+.row.lock .val svg.i { width: 16px; height: 16px; }
+.row .bar { margin-top: 8px; }
+img.av { width: 40px; height: 40px; image-rendering: pixelated; border-radius: 6px; flex: none; }
+img.av.lg { width: 72px; height: 72px; border-radius: 10px; }
+.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; line-height: 1; flex: none; }
+.state { font-size: 12px; line-height: 20px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--text-2); white-space: nowrap; flex: none; }
+.state.on { border-color: var(--accent); color: var(--accent); }
+.state.wait { border-color: var(--line-strong); color: var(--text); }
+.bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); }
+.seg { display: flex; margin: 16px 16px 0; padding: 2px; border-radius: 10px; background: #ebe8e1; }
+.seg button { flex: 1; min-height: 40px; padding: 0 8px; border: 0; border-radius: 8px; background: none; font-size: 14px; white-space: nowrap; color: var(--text-2); }
+.seg button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.empty { padding: 32px 16px; text-align: center; color: var(--text-3); font-size: 14px; }
+.kv { background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.kv div { display: grid; grid-template-columns: 112px 1fr; gap: 12px; padding: 12px 16px; font-size: 14px; position: relative; }
+.kv div + div::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: 1px solid var(--line); }
+.kv dt, .kv span { color: var(--text-3); }
+.kv dd, .kv p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.actions { display: flex; flex-direction: column; gap: 8px; padding: 16px; }
+.pre { margin: 0; padding: 16px; background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; }
+.profile { display: flex; gap: 16px; align-items: center; padding: 20px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.profile h2 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.4; }
+.profile p { margin: 0; font-size: 13px; color: var(--text-3); }
+
+.hero { padding: 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.hero span { display: block; font-size: 13px; color: var(--text-3); }
+.hero b { display: block; font-size: 32px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.hero b small { font-size: 15px; font-weight: 400; color: var(--text-3); margin-left: 2px; }
+.hero p { margin: 4px 0 0; font-size: 13px; color: var(--text-2); }
+.list.avs .row { align-items: flex-start; }
+.list.avs .row .badge, .list.avs .row .state { margin-top: 2px; }
+
+.quota { background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.quota > div { position: relative; display: flex; align-items: center; gap: 16px; padding: 12px 16px; }
+.quota > div + div::before { content: ""; position: absolute; top: 0; left: 88px; right: 0; border-top: 1px solid var(--line); }
+.quota b { display: block; font-size: 15px; font-weight: 500; }
+.quota span { display: block; font-size: 12px; color: var(--text-3); }
+.ring { width: 56px; height: 56px; flex: none; display: block; }
+.ring .bg { fill: none; stroke: var(--line); stroke-width: 3; }
+.ring .fg { fill: none; stroke: var(--text-2); stroke-width: 3; }
+.ring.warn .fg { stroke: var(--danger); }
+.ring text { font-size: 8px; font-weight: 600; fill: var(--text); font-family: inherit; font-variant-numeric: tabular-nums; }
+/* フォーム */
+.form { background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.field { display: block; padding: 12px 16px; position: relative; }
+.field + .field::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: 1px solid var(--line); }
+.field > span { display: block; font-size: 13px; color: var(--text-2); margin-bottom: 4px; }
+.field > span em { font-style: normal; color: var(--text-3); font-size: 12px; margin-left: 4px; }
+.field input[type=text], .field select, .field textarea { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); font-size: 16px; }
+.field textarea { min-height: 88px; resize: vertical; line-height: 1.6; }
+.field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+.field .hint { font-size: 12px; color: var(--text-3); margin-top: 4px; }
+.field.inline { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+.field.inline > span { flex: 1; margin: 0; font-size: 15px; color: var(--text); }
+.field.inline > span small { display: block; font-size: 12px; color: var(--text-3); }
+input.sw { appearance: none; -webkit-appearance: none; width: 51px; height: 31px; border-radius: 16px; background: var(--line-strong); position: relative; flex: none; margin: 0; cursor: pointer; transition: background .15s; }
+input.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 14px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s; }
+input.sw:checked { background: var(--accent); }
+input.sw:checked::after { transform: translateX(20px); }
+input.sw:focus-visible, .btn:focus-visible, .row:focus-visible, .tab:focus-visible, .tb:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pick { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 12px 16px; position: relative; }
+.pick + .pick::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: 1px solid var(--line); }
+.pick input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; margin: 0; }
+.pick .main { flex: 1; min-width: 0; font-size: 15px; }
+.pick .main small { display: block; font-size: 12px; color: var(--text-3); }
+.pick.off { color: var(--text-3); }
+
+.in { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); font-size: 16px; line-height: 1.5; }
+.in:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+
+/* Message */
+.pj { background: var(--surface); border-bottom: 1px solid var(--line); padding: 12px 16px; }
+.pj-head { display: flex; align-items: center; gap: 8px; }
+.pj-head .main { flex: 1; min-width: 0; }
+.pj-head b { display: block; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-head span { font-size: 12px; color: var(--text-3); }
+.pj .bar { margin-top: 8px; }
+.timeline { padding: 8px 0; }
+.m { display: grid; grid-template-columns: 32px 1fr; gap: 12px; padding: 8px 16px; scroll-margin-top: 16px; }
+.m img.av { width: 32px; height: 32px; border-radius: 5px; }
+.m-head { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; font-size: 12px; color: var(--text-3); }
+.m-head b { font-size: 14px; color: var(--text); font-weight: 600; }
+.kind { font-size: 11px; line-height: 18px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--text-2); }
+.kind.back { border-color: #d9b3a8; color: var(--danger); }
+.kind.ceo { border-color: var(--accent); color: var(--accent); }
+.m-text { font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mention { color: var(--accent); background: var(--accent-weak); padding: 0 2px; border-radius: 3px; font-weight: 600; }
+.mention.me { background: #f3e7c4; color: #6b4e10; }
+.file { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 44px; margin-top: 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; color: var(--text-2); background: var(--surface); text-align: left; }
+.file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file svg.i { width: 16px; height: 16px; }
+.ask { margin-top: 8px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 14px; background: var(--surface); }
+.ask.open { border-color: var(--accent); }
+.ask.flash { outline: 3px solid var(--accent-weak); }
+.ask ul { margin: 4px 0 0; padding-left: 20px; }
+.ask .btns { display: flex; gap: 8px; margin-top: 12px; flex-direction: column; }
+.ask .done { color: var(--text-3); font-size: 13px; margin-top: 8px; }
+.sys { margin: 8px 16px; padding: 8px 12px; border-left: 2px solid var(--line-strong); font-size: 13px; color: var(--text-2); background: var(--surface-2); }
+.composer { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.composer .to { font-size: 12px; color: var(--text-3); padding-left: 4px; }
+.composer textarea { width: 100%; min-height: 44px; max-height: 132px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 16px; line-height: 1.5; resize: none; background: var(--surface); }
+.send { width: 44px; height: 44px; flex: none; border: 0; border-radius: 22px; background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+.send:disabled { background: var(--line-strong); }
+.step { padding: 12px 16px; position: relative; display: grid; grid-template-columns: 28px 1fr auto; gap: 4px 8px; align-items: start; }
+.step + .step::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: 1px solid var(--line); }
+.step .no { font-size: 13px; color: var(--text-3); padding-top: 2px; }
+.step b { font-weight: 600; font-size: 15px; }
+.step .d { grid-column: 2 / 3; font-size: 13px; color: var(--text-2); }
+.step .d .lack { color: var(--danger); }
+.step label { grid-row: 1 / 3; grid-column: 3; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--text-3); }
+.preview { margin: 16px; aspect-ratio: 9 / 16; max-height: 360px; background: #2b2832; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #d8d4cc; font-size: 13px; }
+.preview svg.i { width: 40px; height: 40px; }
+
+/* プロジェクト詳細 */
+.pdm { background: var(--surface); padding: 16px 8px; border-bottom: 1px solid var(--line); }
+.phases { display: flex; margin: 0; padding: 0; list-style: none; }
+.phases li { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--text-3); white-space: nowrap; }
+.phases li::before { content: ""; position: absolute; top: 8px; left: -50%; width: 100%; height: 2px; background: var(--line); }
+.phases li:first-child::before { display: none; }
+.phases li.done::before, .phases li.now::before, .phases li.stop::before { background: var(--accent); }
+.phases .dot { position: relative; z-index: 1; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--surface); display: flex; align-items: center; justify-content: center; color: #fff; }
+.phases .dot svg.i { width: 11px; height: 11px; stroke-width: 3; }
+.phases li.done .dot { background: var(--accent); border-color: var(--accent); }
+.phases li.now .dot { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--surface); }
+.phases li.stop .dot { border-color: var(--danger); background: var(--danger); }
+.phases li.now, .phases li.done { color: var(--text); }
+.phases li.now { font-weight: 600; }
+.phases li.skip { opacity: .5; }
+.pd-now { padding: 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.pd-now > span { font-size: 12px; color: var(--text-3); }
+.pd-now p { margin: 0; font-size: 15px; }
+.pd-now .btn { margin-top: 12px; }
+.pm { margin-top: 24px; padding: 16px; background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.pm span { display: block; font-size: 12px; color: var(--text-3); }
+.pm b { display: block; font-size: 32px; font-weight: 600; line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pm-sub { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.pm-sub > div + div { border-left: 1px solid var(--line); padding-left: 12px; }
+.pm-sub b { font-size: 17px; }
+.pm b small { font-size: 12px; font-weight: 400; color: var(--text-3); margin-left: 2px; }
+.pm em { font-style: normal; font-size: 12px; color: var(--text-3); }
+.pm .bar { margin-top: 8px; }
+.vsteps { list-style: none; margin: 0; padding: 4px 16px; background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.vsteps li { position: relative; display: grid; grid-template-columns: 28px 1fr; gap: 12px; padding: 12px 0; }
+.vsteps li::before { content: ""; position: absolute; left: 13px; top: 40px; bottom: -12px; width: 2px; background: var(--line); }
+.vsteps li:last-child::before { display: none; }
+.vsteps li.done::before { background: var(--accent); }
+.vsteps .dot { position: relative; z-index: 1; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--surface); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: var(--text-3); }
+.vsteps .dot svg.i { width: 14px; height: 14px; stroke-width: 3; }
+.vsteps li.done .dot { background: var(--accent); border-color: var(--accent); color: #fff; }
+.vsteps li.now .dot { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 4px var(--accent-weak); }
+.vsteps li.wait .dot { border-color: var(--accent); color: var(--accent); border-style: dashed; }
+.vsteps b { font-size: 15px; font-weight: 500; line-height: 28px; }
+.vsteps li.now b { font-weight: 600; }
+.vsteps li:not(.done):not(.now):not(.wait) b { color: var(--text-2); }
+.vsteps .who { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+.vsteps .who img { width: 18px; height: 18px; image-rendering: pixelated; border-radius: 3px; }
+.vsteps .who .lack { color: var(--danger); }
+.vsteps .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.vsteps p { margin: 8px 0 0; padding: 8px 12px; font-size: 13px; background: var(--accent-weak); border-radius: 6px; color: var(--text); }
+.state.back { border-color: #d9b3a8; color: var(--danger); }
+/* 重ね表示 */
+.layer { position: absolute; inset: 0; z-index: 20; display: none; }
+.layer.on { display: block; }
+.scrim { position: absolute; inset: 0; background: rgba(35, 33, 29, .4); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 86%; overflow: auto; background: var(--surface); border-radius: 14px 14px 0 0; padding: 8px 16px 24px; }
+.sheet .grab { width: 36px; height: 5px; border-radius: 3px; background: var(--line-strong); margin: 0 auto 12px; }
+.sheet h2 { font-size: 17px; font-weight: 600; margin: 0 0 4px; }
+.sheet p { margin: 0 0 12px; font-size: 14px; color: var(--text-2); }
+.sheet .btns { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.sheet .list { margin: 0 -16px; }
+.sheet .field { padding-left: 0; padding-right: 0; }
+.bio { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 240px; padding: 24px 16px; background: var(--surface); border-radius: 14px; text-align: center; }
+.bio svg.i { width: 56px; height: 56px; color: var(--text-2); stroke-width: 1.5; }
+.bio.ok svg.i { color: var(--accent); }
+.bio b { display: block; margin-top: 12px; font-weight: 600; }
+.bio p { margin: 4px 0 0; font-size: 13px; color: var(--text-3); }
+.toast { position: absolute; left: 16px; right: 16px; top: 112px; z-index: 30; padding: 12px 16px; border-radius: 10px; background: #23211d; color: #fff; font-size: 14px; display: none; }
+.toast.on { display: block; }
+.push { position: absolute; left: 8px; right: 8px; top: 52px; z-index: 40; display: none; gap: 12px; align-items: center; padding: 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 6px 20px rgba(0, 0, 0, .12); text-align: left; width: calc(100% - 16px); }
+.push.on { display: flex; }
+.push .ic { width: 36px; height: 36px; border-radius: 8px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; flex: none; }
+.push .main { flex: 1; min-width: 0; font-size: 14px; }
+.push .main small { display: block; font-size: 12px; color: var(--text-3); }
+@media (max-width: 600px) { .push { top: calc(env(safe-area-inset-top) + 8px); } }
+.qr { margin: 16px auto; width: 240px; height: 240px; border-radius: 12px; background: #2b2832; position: relative; }
+.qr::after { content: ""; position: absolute; inset: 40px; border: 3px solid #fff; border-radius: 12px; }
+body.big .body { font-size: 17px; }
+body.big .m-text, body.big .row .t1 { font-size: 17px; }
+/* 定期実行 */
+.sc { display: grid; gap: 16px; padding: 4px 16px 16px; }
+.sc[hidden] { display: none; }
+.sc button { border: 0; cursor: pointer; }
+.sc-modes { display: flex; padding: 2px; border-radius: 10px; background: #ebe8e1; }
+.sc-modes button { flex: 1; min-height: 36px; padding: 0 4px; border-radius: 8px; background: none; font-size: 13px; white-space: nowrap; color: var(--text-2); }
+.sc-modes button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.sc-mode, .sc-common { display: grid; gap: 12px; }
+.sc-common { border-top: 1px solid var(--line); padding-top: 16px; }
+.sc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; }
+.sc-row [hidden] { display: none; }
+.sc-lab { width: 100%; font-size: 13px; color: var(--text-2); }
+.sc-row .in { width: auto; flex: 1; min-width: 0; }
+.sc-row .sc-time, .sc-row input[type=date] { flex: 0 1 auto; }
+.sc-cron { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; }
+.sc-cnt { display: inline-flex; align-items: center; gap: 4px; }
+.sc-cnt .in { width: 88px; flex: none; }
+.sc-days { display: flex; gap: 4px; }
+.sc .sc-days button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--surface); font-size: 14px; color: var(--text-2); }
+.sc .sc-days button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.sc-help { font-size: 12px; color: var(--text-3); line-height: 1.6; margin-top: -4px; }
+.sc-prev { border-left: 2px solid var(--accent); padding: 4px 0 4px 12px; display: grid; gap: 8px; font-size: 14px; }
+.sc-sum { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; }
+.sc-code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 12px; color: var(--text-2); }
+.sc-link { font-size: 13px; color: var(--accent); background: none; padding: 4px 0; }
+.sc-next { display: grid; gap: 4px; }
+.sc-next .sc-lab { font-size: 12px; }
+.sc-next ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
+.sc-none { color: var(--text-3); }
+.sc-warn { font-size: 13px; color: var(--text-2); line-height: 1.6; }
+.sc-warn .sc-link { margin-left: 8px; }
+.sc-err { color: var(--danger); font-size: 14px; }
+.sc-dd { display: block; font-size: 12px; color: var(--text-3); margin-top: 2px; }
+.sec { gap: 8px; white-space: nowrap; }
+.sec .sec-t { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sec-btn { flex: none; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin: -12px -8px -12px 0; padding: 0 8px; border: 0; background: none; color: var(--accent); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.sec-btn .i, .sec-btn svg { width: 18px; height: 18px; }
+.sec-btn[data-blocked] { color: var(--text-3); }
+.sec { align-items: center; }
+.pick .av { width: 36px; height: 36px; flex: none; }
+.pick .meta { font-size: 12px; color: var(--text-3); }
+.btn:disabled { opacity: .45; }
+.list.gone .main b { color: var(--text-2); font-weight: 500; }
+.list.gone .av { filter: grayscale(1); opacity: .7; }
+.gone-head { padding: 12px 16px; font-size: 13px; color: var(--text-2); border-bottom: 1px solid var(--line); line-height: 1.6; }
+.gone-head b { display: block; color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <aside class="notes">
+    <h1>AIDC スマホ版 画面モック</h1>
+    <p>要件定義書 Q096「スマホからの操作（拡張）」の画面案です。自分のPCで動くAIDCに、非公開のネットワーク経由でスマホのブラウザからつなぎ、ホーム画面に追加して使う想定です。</p>
+    <p>オフィスのキャラクターは表示せず、受信箱を最初の画面にしています。</p>
+    <h2>試せること</h2>
+    <ul>
+      <li>受信箱から開発部の「計画書の確認」を開き、承認する（本人確認つき）</li>
+      <li>「人員の追加」でテスト担当を雇用する</li>
+      <li>相談役の部屋で「操作の案」を実行する</li>
+      <li>プロジェクトを作成し、部署に依頼する</li>
+      <li>人事で未配属のメンバーを配属する</li>
+      <li>設定でPCでだけ変更できる項目を確かめる</li>
+    </ul>
+    <h2>状態の切り替え（モックだけの操作）</h2>
+    <div class="demo">
+      <button class="btn" data-demo="offline">PCとの接続を切る</button>
+      <button class="btn" data-demo="conflict">PCで先に対応された状態にする</button>
+      <button class="btn" data-demo="push">通知を受け取る</button>
+      <button class="btn" data-demo="pair">端末の登録画面を見る</button>
+      <button class="btn quiet" data-demo="reset">最初の状態に戻す</button>
+    </div>
+    <h2>関連</h2>
+    <ul>
+      <li><a href="aidc-requirements.html#Q096">要件定義書 Q096</a></li>
+      <li><a href="aidc-ui-mock.html">PC版の画面モック</a></li>
+    </ul>
+  </aside>
+  <div class="phone" id="phone">
+    <div class="screen" id="screen">
+      <div class="sbar"><span id="clock">9:41</span><span class="notch"></span><span class="icons"><svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".8"/></svg><span class="batt"></span></span></div>
+      <div id="conn"></div>
+      <div id="view" style="flex:1;display:flex;flex-direction:column;min-height:0"></div>
+      <nav class="tabs" id="tabs"></nav>
+      <div class="home-ind"><i></i></div>
+      <div class="layer" id="layer"></div>
+      <div class="toast" id="toast" role="status"></div>
+      <button class="push" id="push"></button>
+    </div>
+  </div>
+</div>
+<script>
+// =====================================================================
+// データ（PC版の画面モックと同じもの）
+// =====================================================================
+const people = [
+  { id: 'ceo', handle: 'mtakata', name: 'mtakata', role: 'CEO', duty: '経営', dept: 'ceo', desk: null, state: null, task: '—', model: '—' },
+  { id: 'adv', handle: 'kuon', name: '久遠', role: '相談役', duty: 'CEO補佐', dept: 'ceo', desk: null, state: '担当なし',
+    task: 'なし', model: 'Opus', effort: '高', note: 'CEOからの相談に応じる。部長・メンバーには指示しない。' },
+
+  { id: 'pr-m', handle: 'hayase', name: '早瀬', role: '部長', duty: 'マネジメント', dept: 'pr', desk: null, state: '作業待ち',
+    task: 'ステップ4「制作」の進行管理', wait: 'ユイ（制作）のやり直しを待っている', model: 'Opus', effort: '高' },
+  { id: 'pr-1', handle: 'minato', name: 'ミナト', role: 'メンバー', duty: '調査', dept: 'pr', desk: null, state: '担当なし', task: 'なし（ステップ1「調査」は完了）', model: 'Sonnet', effort: '中' },
+  { id: 'pr-2', handle: 'sora', name: 'ソラ', role: 'メンバー', duty: '発案', dept: 'pr', desk: null, state: '担当なし', task: 'なし（ステップ2「発案」は完了）', model: 'Opus', effort: '中' },
+  { id: 'pr-3', handle: 'kai', name: 'カイ', role: 'メンバー', duty: '設計', dept: 'pr', desk: null, state: '担当なし', task: 'なし（ステップ3「設計」は完了）', model: 'Sonnet', effort: '中' },
+  { id: 'pr-4', handle: 'yui', name: 'ユイ', role: 'メンバー', duty: '制作', dept: 'pr', desk: null, state: '作業中', task: 'ステップ4「制作」字幕の表記ゆれの修正（差し戻し1回目）', model: 'Sonnet', effort: '中' },
+  { id: 'pr-5', handle: 'rin', name: 'リン', role: 'メンバー', duty: 'レビュー', dept: 'pr', desk: null, state: '作業待ち', task: 'ステップ5「レビュー」の再確認', wait: '制作のやり直しが終わるのを待っている', model: 'Opus', effort: '高' },
+
+  { id: 'dev-m', handle: 'makabe', name: '真壁', role: '部長', duty: 'マネジメント', dept: 'dev', desk: null, state: '承認待ち',
+    task: '計画書の作成（完了）', wait: 'CEOが計画書を確認するのを待っている', model: 'Opus', effort: '高' },
+  { id: 'dev-1', handle: 'takumi', name: 'タクミ', role: 'メンバー', duty: '開発', dept: 'dev', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '高' },
+  { id: 'dev-2', handle: 'haru', name: 'ハル', role: 'メンバー', duty: '開発', dept: 'dev', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '中' },
+  { id: 'dev-3', handle: 'noa', name: 'ノア', role: 'メンバー', duty: 'レビュー', dept: 'dev', desk: null, state: '担当なし', task: 'なし', model: 'Opus', effort: '高' },
+
+  { id: 'res-m', handle: 'shiraishi', name: '白石', role: '部長', duty: 'マネジメント', dept: 'res', desk: null, state: '担当なし', task: 'なし（前のプロジェクトは完了）', model: 'Opus', effort: '高' },
+  { id: 'res-1', handle: 'aoi', name: 'アオイ', role: 'メンバー', duty: '調査', dept: 'res', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '中' },
+  { id: 'res-2', handle: 'ren', name: 'レン', role: 'メンバー', duty: '分析', dept: 'res', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '高' },
+
+  { id: 'u-1', handle: 'mio', name: 'ミオ', role: 'メンバー', duty: 'テスト', dept: null, desk: null, state: '未配属', task: 'なし', model: 'Sonnet', effort: '中' },
+  { id: 'u-2', handle: 'ken', name: 'ケン', role: 'メンバー', duty: '翻訳', dept: null, desk: null, state: '未配属', task: 'なし', model: 'Sonnet', effort: '中' },
+];
+let company = 'サンプル商事';
+// 役割。共通スキルを役割ごとに1本持ち、社員は役割の共通スキル＋個別スキルで動く
+const roles = [
+  { id: 'r-ceo', name: '経営', target: 'CEO', fixed: true, skill: null },
+  { id: 'r-adv', name: 'CEO補佐', target: '相談役', fixed: true, model: 'Opus', effort: '高', ver: 'v2', updated: '11月10日',
+    skill: '# 役割「CEO補佐」の共通スキル\n\n## 目的\n- CEOの相談に応じ、判断材料と選択肢を示す。\n\n## 進め方\n- 結論を先に書き、理由と代案を添える。\n- 雇用・配置、部署の作成、プロジェクトの下書きは、操作の案として示し、CEOの確認を受けてから実行する。\n\n## してはいけないこと\n- 部長やメンバーへの指示、承認・決裁、設定や権限の変更。' },
+  { id: 'r-mgr', name: 'マネジメント', target: '部長', fixed: true, model: 'Opus', effort: '高', ver: 'v4', updated: '11月20日',
+    skill: '# 役割「マネジメント」の共通スキル\n\n## 計画\n- プロジェクトを受け取ったら、ステップ形式の計画書を作る。各ステップに担当・成果物・確認方法を書く。\n- 外部のツールやサービスが必要な場合は、利用申請書を添える。有料サービスは使わない。\n- 人員が足りない場合は、計画書と一緒にCEOに人員の追加を求める。\n\n## 進行\n- メンバーへの依頼・確認・差し戻しは部署の部屋で行う。\n- CEOが承認を求めたステップが終わったら、作業を止めてCEOにメンションする。\n\n## 完了\n- 完了・中止時にプロジェクト実績書を作り、資料室に保管する。' },
+  { id: 'r-research', name: '調査', target: 'メンバー', model: 'Sonnet', effort: '中', ver: 'v3', updated: '11月18日',
+    skill: '# 役割「調査」の共通スキル\n\n## 目的\n- 部長の依頼に沿って情報を集め、判断に使える形でまとめる。\n\n## 進め方\n- 出典を必ず残す。\n- 事実と推測を分けて書く。\n\n## 報告\n- 結論、根拠、未確認のことの順に部長へ報告する。' },
+  { id: 'r-idea', name: '発案', target: 'メンバー', model: 'Opus', effort: '中', ver: 'v2', updated: '11月16日',
+    skill: '# 役割「発案」の共通スキル\n\n## 目的\n- 調査結果をもとに、目標に合う案を複数出す。\n\n## 進め方\n- 案は3つを基本とし、それぞれの狙いと弱みを書く。\n- 過去の実績書と題材が重ならないか確認する。' },
+  { id: 'r-design', name: '設計', target: 'メンバー', model: 'Sonnet', effort: '中', ver: 'v2', updated: '11月16日',
+    skill: '# 役割「設計」の共通スキル\n\n## 目的\n- 採用された案を、制作できる形に落とし込む。\n\n## 進め方\n- 構成、尺、文面を具体的に書く。\n- 合格条件を満たせるか、設計の段階で確認する。' },
+  { id: 'r-make', name: '制作', target: 'メンバー', model: 'Sonnet', effort: '中', ver: 'v3', updated: '11月24日',
+    skill: '# 役割「制作」の共通スキル\n\n## 目的\n- 設計に沿って成果物を作る。\n\n## 進め方\n- 書き出す前に、表現ルールと合格条件を照合する。\n- 設計から外れる場合は、作る前に部長に相談する。\n\n## 報告\n- 成果物を資料室に保存し、ファイル名と確認したことを報告する。' },
+  { id: 'r-review', name: 'レビュー', target: 'メンバー', model: 'Opus', effort: '高', ver: 'v3', updated: '11月24日',
+    skill: '# 役割「レビュー」の共通スキル\n\n## 目的\n- 成果物が合格条件と表現ルールを満たすか確認する。\n\n## 進め方\n- 指摘は場所と理由を具体的に書く。\n- 合格・不合格をはっきり示す。' },
+  { id: 'r-dev', name: '開発', target: 'メンバー', model: 'Sonnet', effort: '高', ver: 'v2', updated: '12月1日',
+    skill: '# 役割「開発」の共通スキル\n\n## 目的\n- 要件に沿ってツールを作る。\n\n## 進め方\n- 情報管理方針の範囲のファイルだけを扱う。\n- 変更点と動作確認の結果を報告する。' },
+  { id: 'r-analysis', name: '分析', target: 'メンバー', model: 'Sonnet', effort: '高', ver: 'v1', updated: '11月1日',
+    skill: '# 役割「分析」の共通スキル\n\n## 目的\n- 調査結果から傾向と示唆を導く。\n\n## 進め方\n- 数字には比較対象と期間を添える。' },
+  { id: 'r-test', name: 'テスト', target: 'メンバー', model: 'Sonnet', effort: '中', ver: 'v1', updated: '12月5日',
+    skill: '# 役割「テスト」の共通スキル\n\n## 目的\n- 合格条件に沿ってテスト項目を作り、結果を記録する。\n\n## 進め方\n- 不具合は再現手順を書く。' },
+  { id: 'r-trans', name: '翻訳', target: 'メンバー', model: 'Sonnet', effort: '中', ver: 'v1', updated: '12月2日',
+    skill: '# 役割「翻訳」の共通スキル\n\n## 目的\n- 日本語の原稿を、読み手に自然な英語に直す。\n\n## 進め方\n- 商品名と固有名詞は表現ルールに従う。' },
+];
+function roleOf(p) { return roles.find(r => r.name === p.duty); }
+function rolesFor(pos) { return roles.filter(r => r.target === pos); }
+function draftSkill(name, duty) { return `# ${name}の個別スキル\n\n## 得意なこと\n- ${duty}の作業のうち、手順の決まった作業を正確に進める。\n\n## 注意すること\n- 判断に迷うときは、作業を止めて部長に確認する。`; }
+const P = Object.fromEntries(people.map(p => [p.id, p]));
+// 見た目（ドット絵の生成条件）。雇用・編集の画面でAIが生成する
+const LOOKS = {
+  'ceo': { gender: '男性', style: '七三分け', hairColor: '黒', eye: '茶', skin: '標準', outfit: 'スーツ', glasses: 'なし', seed: 11 },
+  'adv': { gender: '男性', style: 'センター分け', hairColor: '銀', eye: '黒', skin: '色白', outfit: 'カーディガン', glasses: 'あり', seed: 7 },
+  'pr-m': { gender: '男性', style: '短髪', hairColor: '焦げ茶', eye: '茶', skin: '標準', outfit: 'スーツ', glasses: 'なし', seed: 3 },
+  'pr-1': { gender: '男性', style: 'マッシュ', hairColor: '茶', eye: '緑', skin: '小麦', outfit: 'パーカー', glasses: 'なし', seed: 21 },
+  'pr-2': { gender: '女性', style: 'ロング', hairColor: '黒', eye: '紫', skin: '色白', outfit: 'ブラウス', glasses: 'なし', seed: 5 },
+  'pr-3': { gender: '男性', style: 'ウルフ', hairColor: '青', eye: '青', skin: '標準', outfit: 'シャツ', glasses: 'なし', seed: 8 },
+  'pr-4': { gender: '女性', style: 'ボブ', hairColor: '茶', eye: '茶', skin: '標準', outfit: 'カーディガン', glasses: 'なし', seed: 4 },
+  'pr-5': { gender: '女性', style: 'ショート', hairColor: '黒', eye: '青', skin: '色白', outfit: 'シャツ', glasses: 'あり', seed: 9 },
+  'dev-m': { gender: '女性', style: 'ポニーテール', hairColor: '焦げ茶', eye: '黒', skin: '標準', outfit: 'スーツ', glasses: 'なし', seed: 12 },
+  'dev-1': { gender: '男性', style: 'センター分け', hairColor: '黒', eye: '茶', skin: '標準', outfit: 'パーカー', glasses: 'あり', seed: 14 },
+  'dev-2': { gender: '女性', style: 'ツインテール', hairColor: 'ピンク', eye: '赤', skin: '色白', outfit: 'パーカー', glasses: 'なし', seed: 15 },
+  'dev-3': { gender: '男性', style: '短髪', hairColor: '金', eye: '青', skin: '小麦', outfit: 'シャツ', glasses: 'なし', seed: 16 },
+  'res-m': { gender: '女性', style: 'ロング', hairColor: '銀', eye: '紫', skin: '色白', outfit: 'スーツ', glasses: 'あり', seed: 17 },
+  'res-1': { gender: '女性', style: 'おだんご', hairColor: '栗色', eye: '緑', skin: '標準', outfit: 'ブラウス', glasses: 'なし', seed: 18 },
+  'res-2': { gender: '男性', style: 'マッシュ', hairColor: '焦げ茶', eye: '茶', skin: '標準', outfit: 'カーディガン', glasses: 'なし', seed: 19 },
+  'u-1': { gender: '女性', style: 'ポニーテール', hairColor: '金', eye: '青', skin: '標準', outfit: 'シャツ', glasses: 'なし', seed: 20 },
+  'u-2': { gender: '男性', style: 'ウルフ', hairColor: '黒', eye: '赤', skin: '褐色', outfit: 'パーカー', glasses: 'なし', seed: 22 },
+};
+people.forEach(p => { p.look = LOOKS[p.id]; });
+P['pr-4'].skill = '# ユイの個別スキル\n\n## 得意なこと\n- 縦型のショート動画の編集。テンポの速いカット割り。\n\n## 重点\n- 字幕は、表現ルールの商品名の表記を照合してから書き出す。\n\n## 注意すること\n- 尺が30秒を超えそうなときは、制作前に部長に相談する。';
+P['pr-5'].skill = '# リンの個別スキル\n\n## 得意なこと\n- 字幕と商品名の表記の確認。\n\n## 重点\n- 表記ゆれは1か所でも不合格として差し戻す。';
+P.adv.skill = '# 久遠の個別スキル\n\n## 得意なこと\n- 組織づくりと人員構成の提案。\n\n## 注意すること\n- 人員構成の提案では、利用枠への影響も添える。';
+people.forEach(p => { if (p.id !== 'ceo') { if (!p.skill) p.skill = draftSkill(p.name, p.duty); p.skillVer = 'v1'; } });
+
+const depts = {
+  pr:  { name: '宣伝部', area: '商品の宣伝と広告物の制作', boss: 'pr-m', project: '新商品のショート動画作成（第3回）', status: 'ステップ4/6 制作', step: 4, steps: 6, recurring: '毎週月曜 9:00', queue: [], pid: 'p1', paused: false },
+  dev: { name: '開発部', area: '社内向けツールの開発', boss: 'dev-m', project: '社内向け画像検索ツール', status: '計画書の確認待ち', step: 0, steps: 6, queue: [], pid: 'p2', paused: false, staffReq: 'ステップ5「動作テスト」のテスト担当' },
+  res: { name: '調査部', area: '市場と競合の調査', boss: 'res-m', project: null, status: '待機中', step: 0, steps: 0, queue: [], pid: null, paused: false },
+};
+// 部署ごとの席（オフィスの描画で作る）。部長の席1つと、メンバーの席3列×3行。空いている席に配属する
+// 進行中は人員を変えない。例外は部長が人員の追加を求めているとき（staffReq）
+const trashed = new Set(); // ゴミ箱に移した資料（モック）
+function canAdd(id) { const d = depts[id]; return !d.project || !!d.staffReq; }
+const deskSlots = {}, bossSlots = {};
+function roleLabel(p) { return p.role === 'メンバー' ? p.duty : p.role; }
+function deptLabel(id) { return id === 'ceo' ? 'CEO直下' : (id && depts[id] ? depts[id].name : id && typeof goneDepts !== 'undefined' && goneDepts[id] ? `解体した${goneDepts[id].name}` : '未配属'); }
+
+const projects = [
+  { id: 'p1', name: '新商品のショート動画作成', dept: 'pr', status: '進行中', recurring: '毎週月曜 9:00', sched: { mode: 'weekly', time: '09:00', days: [1], dom: 1, every: 2, minute: 0, from: 0, to: 23, cron: '', tz: 'Asia/Tokyo', start: '2026-11-16', end: 'none', until: '2027-03-31', count: 10, missed: 'catchup' }, created: '11月16日', approval: true,
+    body: '新商品の特徴を30秒程度で伝えるショート動画を作る。使う場面が浮かぶ構成にする。', goal: '30秒以内の縦型動画を1本作り、商品名と主な特徴3点が字幕で伝わる。レビューで表現上の問題が指摘されていない。',
+    refs: '会社の資料室「表現ルール」', note: '前回の動画と題材が重ならないようにする。' },
+  { id: 'p2', name: '社内向け画像検索ツール', dept: 'dev', status: '計画書の確認待ち', recurring: '', created: '12月5日', approval: true,
+    body: '共有フォルダ「画像素材」にある画像を、キーワードや写っているもので検索できる社内向けツールを作る。', goal: '検索してから3秒以内に候補が表示される。「画像素材」配下のすべての画像が対象になっている。',
+    refs: '会社の資料室「情報管理方針」', note: '社外のサービスには画像を送らない。' },
+  { id: 'p3', name: '11月の市場調査レポート', dept: 'res', status: '完了', recurring: '', created: '11月1日', approval: true,
+    body: '寝具・ブランケット市場の11月の動きと、競合の新商品をまとめる。', goal: '4ページ以内のPDFで、市場の動き・競合の動き・提言が書かれている。', refs: '', note: '' },
+  { id: 'p4', name: '月次の市場調査レポート', dept: null, status: '未依頼', recurring: '毎月1日 9:00', created: '12月4日', approval: false,
+    body: '寝具・ブランケット市場の前月の動きと、競合の新商品をまとめる。', goal: '4ページ以内のPDFで、市場の動き・競合の動き・提言が書かれている。', refs: '調査部の資料室「11月の市場調査レポート」', note: '価格帯の調査を厚くする。' },
+  { id: 'p5', name: '年末セールの告知文', dept: null, status: '未依頼', recurring: '', created: '今日', approval: true,
+    body: '年末セールを告知する文章を、Webサイト用とSNS用に作る。', goal: 'Webサイト用400字以内、SNS用140字以内。表現ルールに沿っている。', refs: '', note: '' },
+];
+
+
+// ---------- Message ----------
+// 解体した部署（PCで解体したもの）。部屋のやり取りは読み取り専用で残す
+const goneDepts = { plan: { name: '企画部', date: '11月30日', boss: 'res-m' } };
+const msgs = {
+  plan: [
+    { sys: 'プロジェクト「年末キャンペーンの企画」が始まりました。' },
+    { t: '11月20日', from: 'res-m', to: 'res-1', kind: '依頼', text: '昨年の年末キャンペーンの結果を調べて、反応のよかった施策をまとめてください。' },
+    { t: '11月21日', from: 'res-1', to: 'res-m', kind: '報告', text: '反応のよかった施策を3つにまとめました。', file: '昨年の年末施策の振り返り.md' },
+    { t: '11月25日', from: 'res-m', to: 'ceo', kind: 'CEOへの確認', text: '企画案ができました。完了の承認をお願いします。', file: '年末キャンペーン企画案.md' },
+    { sys: 'プロジェクト「年末キャンペーンの企画」は11月26日に完了しました。' },
+    { sys: '企画部を解体しました（11月30日）。部長とメンバーは調査部に移りました。この部屋は読み取り専用で残しています。' },
+  ],
+  pr: [
+    { sys: '定期プロジェクト「新商品のショート動画作成」の第3回が始まりました。前回の計画書を流用します。CEOの承認が必要なステップ：2 発案、6 動画の投稿。完了承認：必要。' },
+    { t: '09:01', from: 'pr-m', to: 'pr-1', kind: '依頼', text: '今週公開された競合のショート動画を10本調べて、構成と尺の傾向をまとめてください。第2回の実績書にある題材とは重ならないようにしてください。' },
+    { t: '09:24', from: 'pr-1', to: 'pr-m', kind: '報告', text: '10本を調べました。冒頭3秒で使う場面を見せる構成が7本、尺は平均24秒でした。', file: '競合動画の傾向_第3回.md' },
+    { t: '09:26', from: 'pr-m', to: 'pr-2', kind: '依頼', text: '調査結果をもとに、企画案を3つ出してください。' },
+    { t: '09:51', from: 'pr-2', to: 'pr-m', kind: '報告', text: '企画案を3つ作りました。A：朝の通勤、B：在宅ワーク、C：週末の外出。', file: '企画案_第3回.md' },
+    { t: '09:58', from: 'pr-m', kind: '部長の判断', text: '企画案Bを採用します。Aは第2回と題材が重なるため採用しません。Cは尺に収まらないため見送ります。' },
+    { t: '10:00', from: 'pr-m', kind: 'CEOへの確認', ceo: true, text: '@mtakata ステップ2「発案」の承認をお願いします。企画案Bを採用し、Aは題材の重複で外しました。', file: '企画案_第3回.md',
+      ask: { id: 'pr-idea', title: 'ステップ2「発案」の承認', done: '10:12 あなたが承認しました' } },
+    { t: '10:13', from: 'pr-m', to: 'pr-3', kind: '依頼', text: '企画案Bの絵コンテと字幕の文面を作ってください。縦型、30秒以内です。' },
+    { t: '10:40', from: 'pr-3', to: 'pr-m', kind: '報告', text: '絵コンテ8カットと字幕の文面を作りました。', file: '絵コンテ_第3回.md' },
+    { t: '10:42', from: 'pr-m', to: 'pr-4', kind: '依頼', text: '絵コンテに沿って動画を制作してください。' },
+    { t: '11:35', from: 'pr-4', to: 'pr-m', kind: '報告', text: '動画を書き出しました（28秒）。', file: '新商品_ショート動画_第3回_v1.mp4' },
+    { t: '11:36', from: 'pr-m', to: 'pr-5', kind: '依頼', text: '合格条件に沿ってレビューしてください。' },
+    { t: '11:50', from: 'pr-5', to: 'pr-m', kind: '報告', text: '字幕の商品名に表記ゆれが2か所あります（「エアリー」と「エアリィ」）。そのほかは合格条件を満たしています。' },
+    { t: '11:52', from: 'pr-m', to: 'pr-4', kind: '差し戻し', text: '字幕の商品名を「エアリー」に統一して、書き出し直してください。（差し戻し1回目）' },
+  ],
+  dev: [
+    { sys: 'プロジェクト「社内向け画像検索ツール」を受け取りました。完了承認：必要。' },
+    { t: '13:20', from: 'dev-m', kind: 'CEOへの確認', ceo: true, text: '@mtakata 計画書を作りました。全6ステップです。CEOの承認が必要なステップを選んで、承認してください。外部のツールやサービスの利用申請はありません。',
+      file: '計画書_社内向け画像検索ツール.md', ask: { id: 'dev-plan', title: '計画書の確認', kindBtn: 'plan' } },
+    { t: '13:21', from: 'dev-m', kind: 'CEOへの確認', ceo: true, text: '@mtakata ステップ5「動作テスト」を担当できるメンバーが部署にいません。テスト担当を雇用するか、既存のメンバーで進めるかを指示してください。',
+      ask: { id: 'dev-staff', title: '人員の追加', kindBtn: 'staff' } },
+  ],
+  res: [
+    { sys: 'プロジェクト「11月の市場調査レポート」は11月28日に完了しました。やり取りはプロジェクト実績書にまとめて資料室に保管し、部屋のメッセージを整理しました。', file: '実績書_11月の市場調査レポート.md' },
+  ],
+  adv: {
+    t1: [
+      { t: '14:02', from: 'ceo', text: '海外向けにSNSを運用する部署を作りたい。どんなメンバーを用意すべき？' },
+      { t: '14:03', from: 'adv', text: '英語圏向けに週3本投稿する想定なら、次の5人が目安です。\n・部長：計画と進行の管理\n・調査：現地の話題と競合の調査\n・翻訳：日本語の原稿を自然な英語に直す\n・制作：画像と短い動画の制作\n・レビュー：表現と文化面の確認\n宣伝部の資料室にある表現ルールを会社の資料室に移しておくと、両方の部署で使えます。' },
+      { t: '14:05', from: 'ceo', text: 'その構成で作って。' },
+      { t: '14:05', from: 'adv', text: '次の操作を用意しました。内容を確認して実行してください。',
+        ask: { id: 'adv-op', title: '操作の案', kindBtn: 'op', items: ['部署「海外SNS部」を作成（担当領域：英語圏向けSNSの運用）', '部長を新規雇用（役職「部長」の共通スキル、権限：部署内の作業の割り当てと差し戻し）', 'メンバー4名を新規雇用（調査・翻訳・制作・レビュー）', '表現ルールを宣伝部の資料室から会社の資料室にコピー'] } },
+    ],
+    t2: [
+      { t: '昨日 17:40', from: 'ceo', text: '開発部に画像検索ツールを作らせたい。プロジェクトの内容として足りないところはある？' },
+      { t: '昨日 17:41', from: 'adv', text: '目標・合格条件に「検索して何秒以内に候補が出るか」と「対象にする画像の場所」が入ると、部長が計画を立てやすくなります。完了承認は「必要」にしておくのがよいと思います。' },
+    ],
+  },
+};
+const askState = { 'pr-idea': 'done', 'dev-plan': 'open', 'dev-staff': 'open', 'adv-op': 'open' };
+
+let currentRoom = 'pr';
+let currentThread = 't1';
+const advThreads = { t1: '海外向けSNSの部署を作りたい', t2: '画像検索ツールの内容の評価' };
+
+// =====================================================================
+// 見た目（顔のアイコンだけを使う。オフィスは描かない）
+// =====================================================================
+function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+function mix(a, b, t) {
+  const A = hexRgb(a), B = hexRgb(b);
+  return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('');
+}
+const shade = (c, t = 0.3) => mix(c, '#1c1420', t), tint = (c, t = 0.3) => mix(c, '#ffffff', t);
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+// ---------- 見た目の項目 ----------
+const LOOK = {
+  gender: ['女性', '男性'],
+  style: { 女性: ['ロング', 'ボブ', 'ショート', 'ポニーテール', 'ツインテール', 'おだんご'], 男性: ['短髪', '七三分け', 'センター分け', 'マッシュ', 'ウルフ'] },
+  hairColor: { 黒: '#2b2832', 焦げ茶: '#4b3327', 茶: '#7d5334', 栗色: '#8f4a36', 金: '#d8b05e', 銀: '#b9bcc6', 青: '#41609a', ピンク: '#d68ba4' },
+  eye: { 茶: '#7a4b2e', 黒: '#34303c', 青: '#3f74b8', 緑: '#3f8c62', 紫: '#7656ac', 赤: '#b0443f' },
+  skin: { 色白: '#f8dfca', 標準: '#f2caa6', 小麦: '#dfac82', 褐色: '#b37b56' },
+  outfit: { 女性: ['ブラウス', 'スーツ', 'シャツ', 'カーディガン', 'パーカー'], 男性: ['スーツ', 'シャツ', 'カーディガン', 'パーカー'] },
+  glasses: ['なし', 'あり'],
+};
+const LOOK_KEYS = [['style', '髪型'], ['hairColor', '髪色'], ['eye', '目の色'], ['skin', '肌の色'], ['outfit', '服装'], ['glasses', 'メガネ']];
+function lookChoices(key, gender) {
+  if (key === 'style' || key === 'outfit') return LOOK[key][gender];
+  return Array.isArray(LOOK[key]) ? LOOK[key] : Object.keys(LOOK[key]);
+}
+// 性別と指定した項目から見た目を作る。おまかせの項目は乱数で決める（実際はAIが人材像から決める）
+function generateLook(spec) {
+  const seed = (Math.random() * 1e9) | 0, rnd = rng(seed);
+  const g = spec.gender;
+  const pick = (k, list) => spec[k] && spec[k] !== 'おまかせ' && lookChoices(k, g).includes(spec[k]) ? spec[k] : list[Math.floor(rnd() * list.length)];
+  const out = {
+    gender: g,
+    style: pick('style', LOOK.style[g]),
+    hairColor: pick('hairColor', ['黒', '黒', '焦げ茶', '焦げ茶', '茶', '茶', '栗色', '金', '銀', '青', 'ピンク']),
+    eye: pick('eye', ['茶', '茶', '黒', '黒', '青', '緑', '紫', '赤']),
+    skin: pick('skin', ['色白', '標準', '標準', '標準', '小麦', '褐色']),
+    outfit: pick('outfit', LOOK.outfit[g]),
+    glasses: pick('glasses', ['なし', 'なし', 'なし', 'あり']),
+    seed,
+  };
+  // 色は選んだ色をもとに少し揺らす（同じ色ばかりにならないように）
+  out.tone = { hair: jitter(LOOK.hairColor[out.hairColor], rnd, 10, 0.08, 0.06), eye: jitter(LOOK.eye[out.eye], rnd, 12, 0.08, 0.05), skin: jitter(LOOK.skin[out.skin], rnd, 4, 0.05, 0.03) };
+  return out;
+}
+function rgbHsl(hex) {
+  let [r, g, b] = hexRgb(hex).map(v => v / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+  if (mx === mn) return [0, 0, l];
+  const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+function hslHex(h, s, l) {
+  const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)))).toString(16).padStart(2, '0');
+  return '#' + f(0) + f(8) + f(4);
+}
+function jitter(hex, rnd, dh, ds, dl) {
+  const [h, s, l] = rgbHsl(hex), j = (d) => (rnd() * 2 - 1) * d;
+  return hslHex((h + j(dh) + 360) % 360, Math.min(1, Math.max(0, s + j(ds))), Math.min(0.95, Math.max(0.05, l + j(dl))));
+}
+function lookText(l) {
+  if (!l) return '';
+  const t = l.tone || {}, dot = (c, label) => `<i class="dot" style="--c:${c}" title="${label}"></i>`;
+  return `${l.gender}・${l.style}・髪${dot(t.hair || LOOK.hairColor[l.hairColor], l.hairColor)}・目${dot(t.eye || LOOK.eye[l.eye], l.eye)}・肌${dot(t.skin || LOOK.skin[l.skin], l.skin)}・${l.outfit}${l.glasses === 'あり' ? '・メガネ' : ''}`;
+}
+
+// ---------- キャラクター（24×32ドット） ----------
+// v.hands: 0 なし / 1・2 タイピング / 3 机に置く、v.blink: まばたき、v.full: 脚まで描く
+const sprCache = new Map();
+const BANGS = {
+  soft:   ['hhhhhhhhhhhhhh', 'hhhhhhhhhhhhhh', 'hh.hhh..hhh.hh', 'h...h....h...h'],
+  blunt:  ['hhhhhhhhhhhhhh', 'hhhhhhhhhhhhhh', 'hhhhhhhhhhhhhh', 'h.h........h.h'],
+  side:   ['hhhhhhhhhhhhhh', 'hhhhhhhhhh...h', 'hhhhhh.......h', 'hhh...........'],
+  center: ['hhhhhh..hhhhhh', 'hhhhh....hhhhh', 'hhhh......hhhh', 'hh..........hh'],
+  crop:   ['hhhhhhhhhhhhhh', 'hh.hhhhhhhh.hh', '.h..h.hh.h..h.', '..............'],
+  part73: ['hhhhhhhhhhhhhh', 'hhhhhhhhh....h', 'hhhhh........h', 'h.............'],
+  cpart:  ['hhhhhh..hhhhhh', 'hhhh......hhhh', 'hh..........hh', '..............'],
+  mash:   ['hhhhhhhhhhhhhh', 'hhhhhhhhhhhhhh', 'hhhhhhhhhhhhhh', 'hh.hhh..hhh.hh'],
+  wolf:   ['hhhhhhhhhhhhhh', 'hhhhhhhhhhhhhh', 'hh.hh.hhh.hh.h', '.h...h...h..h.'],
+};
+const BANG_SET = { ロング: ['soft', 'blunt', 'side', 'center'], ボブ: ['soft', 'blunt'], ショート: ['soft', 'side'], ポニーテール: ['soft', 'side', 'center'], ツインテール: ['soft', 'blunt'], おだんご: ['soft', 'blunt', 'side'],
+  短髪: ['crop'], 七三分け: ['part73'], センター分け: ['cpart'], マッシュ: ['mash'], ウルフ: ['wolf'] };
+const OUTFIT_COL = {
+  スーツ: ['#2f3a4f', '#3b3f49', '#4a3f3a', '#2f4a4a', '#4a4256'], シャツ: ['#e3e9f0', '#ece4d6', '#cfe0e8', '#8fa6c2', '#b3c49b', '#d9c3c8'],
+  ブラウス: ['#f1ece4', '#e6d9ea', '#dbe7ef', '#f0dcd6'], カーディガン: ['#8a6a54', '#6c7f6a', '#7a6c8f', '#b58f6a', '#5f7088'], パーカー: ['#59677a', '#8a5a5a', '#5f7f6a', '#b3a58a', '#4b4b55'],
+};
+const ACCENT = ['#c4505e', '#3f6fae', '#d9a441', '#6b4fa0', '#3f8a6a'];
+function spriteCanvas(look, v = {}) {
+  const key = JSON.stringify(look) + '|' + (v.hands || 0) + (v.blink ? 'b' : '') + (v.full ? 'f' : '');
+  if (sprCache.has(key)) return sprCache.get(key);
+  const Wd = 24, Hd = 40;
+  const G = Array.from({ length: Hd }, () => Array(Wd).fill(null));
+  const px = (x, y, c) => { if (x >= 0 && x < Wd && y >= 0 && y < Hd && c) G[y][x] = c; };
+  const hl = (y, x0, x1, c) => { for (let x = x0; x <= x1; x++) px(x, y, c); };
+  const sym = (y, x0, x1, c) => { hl(y, x0, x1, c); hl(y, 23 - x1, 23 - x0, c); };
+  const vl = (x, y0, y1, c) => { for (let y = y0; y <= y1; y++) px(x, y, c); };
+  const vsym = (x, y0, y1, c) => { vl(x, y0, y1, c); vl(23 - x, y0, y1, c); };
+  const rnd = rng(look.seed || 1);
+  const fem = look.gender === '女性';
+  const tn = look.tone || {};
+  const S = tn.skin || LOOK.skin[look.skin] || LOOK.skin['標準'], Ss = mix(S, '#b5604c', 0.28);
+  const Hc = tn.hair || LOOK.hairColor[look.hairColor] || LOOK.hairColor['黒'], Hs = shade(Hc, 0.32), Hh = tint(Hc, 0.38), Hb = shade(Hc, 0.45);
+  const E = tn.eye || LOOK.eye[look.eye] || LOOK.eye['茶'], Ed = shade(E, 0.5), El = tint(E, 0.35);
+  const L = '#2a1c24', Wt = '#fbfaf7';
+  const oc = OUTFIT_COL[look.outfit] || OUTFIT_COL['シャツ'];
+  const O = oc[Math.floor(rnd() * oc.length)], Os = shade(O, 0.25), Oh = tint(O, 0.22);
+  const acc = ACCENT[Math.floor(rnd() * ACCENT.length)];
+  const bangKey = (BANG_SET[look.style] || ['soft'])[Math.floor(rnd() * (BANG_SET[look.style] || ['soft']).length)];
+  const pin = fem && look.style !== 'ツインテール' && rnd() < 0.4;
+  const blushM = rnd() < 0.3;
+  const st = look.style;
+  const bottom = 31; // 上半身の下端（頭と体がほぼ同じ高さの2頭身）
+
+  // 1. 後ろ髪
+  if (st === 'ロング') { for (let y = 8; y <= 29; y++) hl(y, y > 19 ? 4 : 2, y > 19 ? 19 : 21, Hb); }
+  if (st === 'ボブ') { for (let y = 8; y <= 19; y++) hl(y, 3, 20, Hb); }
+  if (st === 'ショート') { for (let y = 8; y <= 18; y++) hl(y, 4, 19, Hb); }
+  if (st === 'ウルフ') { for (let y = 8; y <= 21; y++) hl(y, 4, 19, Hb); }
+  if (st === 'ポニーテール') {
+    hl(4, 19, 21, Hs); hl(5, 19, 21, acc);
+    for (let y = 6; y <= 18; y++) hl(y, 19, y < 9 || y > 15 ? 21 : 22, y % 4 === 0 ? Hs : Hc);
+    hl(19, 20, 21, Hc); px(21, 20, Hs);
+  }
+
+  // 2. 体と首
+  vl(10, 20, 20, Ss); hl(20, 10, 13, Ss);
+  hl(21, 7, 16, O);
+  for (let y = 22; y <= bottom; y++) hl(y, 6, 17, O);
+  hl(22, 7, 8, Oh); px(6, 23, Oh);
+  vsym(7, 23, bottom - 1, Os); hl(bottom, 6, 17, Os);
+  const W2 = '#eef0f2';
+  if (look.outfit === 'スーツ') {
+    hl(21, 10, 13, W2); hl(22, 10, 13, W2); hl(23, 10, 13, W2); hl(24, 11, 12, W2); hl(25, 11, 12, W2);
+    sym(22, 9, 9, Oh); sym(23, 9, 9, Oh); sym(24, 10, 10, Oh); sym(25, 10, 10, Oh);
+    if (!fem) { const T = ACCENT[Math.floor(rnd() * 3)]; px(11, 22, T); px(12, 22, T); for (let y = 23; y <= 27; y++) { px(11, y, T); px(12, y, shade(T, 0.25)); } }
+    else { px(11, 23, acc); px(12, 23, acc); }
+    px(10, 28, Os); px(10, 30, Os);
+  } else if (look.outfit === 'シャツ') {
+    const C = tint(O, 0.55);
+    sym(21, 8, 10, C); sym(22, 9, 10, C);
+    for (let y = 23; y <= bottom; y++) px(12, y, Os);
+    px(11, 24, shade(O, 0.4)); px(11, 27, shade(O, 0.4));
+  } else if (look.outfit === 'ブラウス') {
+    sym(21, 8, 10, Wt); hl(21, 10, 13, acc); hl(22, 9, 14, acc); px(11, 22, shade(acc, 0.3)); px(12, 22, shade(acc, 0.3));
+    px(10, 23, acc); px(13, 23, acc); px(10, 24, shade(acc, 0.2)); px(13, 24, shade(acc, 0.2));
+  } else if (look.outfit === 'カーディガン') {
+    hl(21, 9, 14, W2); for (let y = 22; y <= bottom; y++) hl(y, 10, 13, W2);
+    hl(22, 11, 12, '#d9dce0');
+    vsym(9, 22, bottom, Os); px(9, 24, '#efe6d2'); px(9, 27, '#efe6d2');
+  } else if (look.outfit === 'パーカー') {
+    sym(20, 8, 9, Os); sym(21, 7, 9, Os); hl(21, 10, 13, Os);
+    vl(10, 22, 25, W2); vl(13, 22, 25, W2); px(10, 26, '#c9ccd2'); px(13, 26, '#c9ccd2');
+    hl(29, 9, 14, Os);
+  }
+
+  // 3. 顔
+  for (let y = 8; y <= 16; y++) hl(y, 5, 18, S);
+  hl(17, 6, 17, S); hl(18, 7, 16, S); hl(19, 9, 14, S);
+  sym(17, 6, 6, Ss); sym(18, 7, 7, Ss); px(9, 19, Ss); px(14, 19, Ss);
+  vsym(4, 12, 14, S); px(4, 13, Ss); px(19, 13, Ss);
+  // 眉
+  if (!fem) { sym(10, 7, 9, Hb); } else { sym(10, 7, 8, Hs); }
+  // 目
+  if (v.blink) {
+    sym(14, 7, 9, L); if (fem) sym(13, 6, 6, L);
+  } else if (fem) {
+    sym(12, 6, 9, L);
+    hl(13, 7, 9, Ed); hl(13, 14, 16, Ed); px(7, 13, Wt); px(14, 13, Wt);
+    hl(14, 7, 9, E); hl(14, 14, 16, E);
+    hl(15, 7, 9, El); hl(15, 14, 16, El); px(9, 15, Wt); px(16, 15, Wt);
+  } else {
+    sym(12, 7, 9, L);
+    hl(13, 7, 9, Ed); hl(13, 14, 16, Ed); px(7, 13, Wt); px(14, 13, Wt);
+    hl(14, 7, 9, E); hl(14, 14, 16, E);
+  }
+  // 頬と口
+  if (fem || blushM) { const B = mix(S, '#ec6f80', fem ? 0.38 : 0.22); sym(16, 6, 7, B); }
+  hl(17, 11, 12, mix(S, '#9a3d3d', fem ? 0.45 : 0.55));
+  px(12, 15, Ss);
+  // メガネ
+  if (look.glasses === 'あり') {
+    const F = '#4a3a40';
+    sym(11, 6, 10, F); sym(16, 6, 10, F); vsym(6, 12, 15, F); vsym(10, 12, 15, F); hl(13, 11, 12, F);
+    if (!v.blink) { px(8, 14, tint(E, 0.15)); }
+  }
+
+  // 4. 髪（頭頂と横）
+  hl(2, 8, 15, Hc); hl(3, 6, 17, Hc); hl(4, 5, 18, Hc);
+  for (let y = 5; y <= 7; y++) hl(y, 4, 19, Hc);
+  if (st === '短髪') { px(8, 1, Hc); px(11, 1, Hc); px(15, 1, Hc); hl(2, 7, 16, Hc); }
+  if (st === 'ウルフ') { px(7, 1, Hc); px(10, 1, Hc); px(14, 1, Hc); }
+  if (st === 'おだんご') { hl(0, 10, 13, Hc); hl(1, 9, 14, Hc); px(10, 1, Hh); px(11, 0, Hh); hl(2, 9, 14, Hs); }
+  // 天使の輪
+  hl(5, 6, 8, Hh); hl(4, 9, 10, Hh); hl(4, 14, 15, Hh); hl(5, 16, 17, Hh);
+  sym(7, 4, 4, Hs); sym(6, 4, 4, Hs);
+  const side = (y0, y1, x0, x1) => { for (let y = y0; y <= y1; y++) sym(y, x0, x1, Hc); vsym(x1, y0 + 1, y1, Hs); };
+  if (st === 'ロング') { side(8, 26, 3, 5); sym(27, 4, 5, Hs); sym(28, 4, 4, Hs); }
+  else if (st === 'ボブ') { side(8, 17, 3, 5); sym(18, 4, 6, Hc); sym(19, 5, 6, Hs); }
+  else if (st === 'ショート') { side(8, 15, 4, 5); sym(16, 5, 5, Hs); }
+  else if (st === 'ポニーテール' || st === 'おだんご') { side(8, 13, 4, 5); sym(14, 5, 5, Hs); sym(15, 5, 5, Hs); }
+  else if (st === 'ツインテール') { side(8, 13, 4, 5); }
+  else if (st === '短髪') { side(8, 10, 4, 4); }
+  else if (st === '七三分け') { side(8, 12, 4, 5); }
+  else if (st === 'センター分け') { side(8, 14, 4, 5); }
+  else if (st === 'マッシュ') { side(8, 13, 4, 5); sym(14, 5, 5, Hs); }
+  else if (st === 'ウルフ') { side(8, 16, 4, 5); sym(17, 5, 5, Hs); }
+  // 前髪
+  const bg = BANGS[bangKey];
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 14; i++) if (bg[j][i] === 'h') px(5 + i, 8 + j, Hc);
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 14; i++) {
+    const x = 5 + i, y = 8 + j;
+    if (G[y][x] === Hc && (j === 3 || bg[j + 1][i] !== 'h')) { px(x, y, Hs); if (G[y + 1][x] === S) px(x, y + 1, Ss); }
+  }
+  // ツインテール
+  if (st === 'ツインテール') {
+    for (let y = 6; y <= 22; y++) { const w = y < 8 || y > 19 ? 1 : 2; sym(y, 3 - w, 3, y % 5 === 0 ? Hs : Hc); }
+    sym(23, 2, 2, Hs); sym(6, 3, 4, acc);
+  }
+  if (pin) { px(16, 8, acc); px(17, 8, tint(acc, 0.3)); }
+
+  // 5. 手
+  if (v.hands === 1 || v.hands === 2) {
+    const up = v.hands === 1;
+    hl(up ? 24 : 25, 6, 7, S); hl(up ? 25 : 24, 16, 17, S); px(6, up ? 25 : 26, Ss); px(17, up ? 26 : 25, Ss);
+  } else if (v.hands === 3) { hl(25, 6, 7, S); hl(25, 16, 17, S); }
+  // 6. 脚
+  if (v.full) {
+    px(6, 31, S); px(17, 31, S); px(6, 32, Ss); px(17, 32, Ss);
+    const skirt = fem && (look.outfit === 'ブラウス' || look.outfit === 'スーツ' || rnd() < 0.4);
+    const Pn = look.outfit === 'スーツ' ? shade(O, 0.15) : (fem ? '#5a5f78' : '#3c3f4c'), Pd = shade(Pn, 0.25), Sh = '#3a2e2a';
+    if (skirt) {
+      hl(32, 7, 16, Pn); hl(33, 7, 16, Pn); hl(34, 7, 16, Pd);
+      for (let y = 35; y <= 38; y++) { hl(y, 9, 10, S); hl(y, 13, 14, S); }
+      px(10, 35, Ss); px(13, 35, Ss); hl(39, 8, 10, Sh); hl(39, 13, 15, Sh);
+    } else {
+      hl(32, 8, 15, Pn);
+      for (let y = 33; y <= 38; y++) { hl(y, 8, 10, Pn); hl(y, 13, 15, Pn); px(10, y, Pd); px(13, y, Pd); }
+      hl(39, 7, 10, Sh); hl(39, 13, 16, Sh);
+    }
+  }
+
+  // 7. 輪郭線（外側だけ、隣の色を暗くした色）
+  const out = G.map(row => row.slice());
+  for (let y = 0; y < Hd; y++) for (let x = 0; x < Wd; x++) {
+    if (G[y][x]) continue;
+    const nb = [[0, -1], [0, 1], [-1, 0], [1, 0]].map(([dx, dy]) => (G[y + dy] || [])[x + dx]).find(Boolean);
+    if (nb) out[y][x] = mix(nb, '#1a1016', 0.62);
+  }
+  const c = document.createElement('canvas'); c.width = Wd; c.height = Hd;
+  const x2 = c.getContext('2d');
+  out.forEach((row, y) => row.forEach((col, x) => { if (col) { x2.fillStyle = col; x2.fillRect(x, y, 1, 1); } }));
+  sprCache.set(key, c);
+  return c;
+}
+function hashId(s) { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); }
+// 顔まわりのアイコン（24×24）
+function lookAvatar(look, bgc = '#ebe6dc') {
+  const c = document.createElement('canvas'); c.width = 24; c.height = 24;
+  const x = c.getContext('2d');
+  x.fillStyle = bgc; x.fillRect(0, 0, 24, 24);
+  if (look) x.drawImage(spriteCanvas(look, {}), 0, 1);
+  return c.toDataURL();
+}
+// 役職ごとの背景色（アイコンや見た目の背景で役職を見分けられるようにする）
+const ROLE_BG = { CEO: '#e9e1f4', 相談役: '#dde7f4', 部長: '#dbecdf', メンバー: '#ebe6dc' };
+function roleBg(role) { return ROLE_BG[role] || ROLE_BG['メンバー']; }
+function avatar(p) {
+  const key = p.role + '|' + JSON.stringify(p.look);
+  if (p._av && p._avKey === key) return p._av;
+  p._avKey = key;
+  p._av = lookAvatar(p.look, roleBg(p.role));
+  return p._av;
+}
+function lookPreview(look) {
+  const c = document.createElement('canvas'); c.width = 24; c.height = 40;
+  c.getContext('2d').drawImage(spriteCanvas(look, { full: true }), 0, 0);
+  return c.toDataURL();
+}
+
+// =====================================================================
+// スマホ版の画面
+// =====================================================================
+const DEVICE = 'iPhone（mtakata）', PC = 'MacBook Pro';
+const PLAN_STEPS = [
+  ['要件の整理', 'タクミ（開発）', '要件メモ', '部長が確認', false],
+  ['画面の設計', 'ハル（開発）', '画面案', '部長が確認', true],
+  ['検索機能の実装', 'タクミ（開発）', 'ソースコード', 'ノア（レビュー）が確認', false],
+  ['コードレビュー', 'ノア（レビュー）', 'レビュー結果', '部長が確認', false],
+  ['動作テスト', '不足：テスト担当', 'テスト結果', '合格条件と照合', false, true],
+  ['社内への公開', 'ハル（開発）', '公開手順書', '部長が確認', true, false, '外部に影響'],
+];
+const MODELS = ['Opus', 'Sonnet', 'Haiku'];
+const EFFORTS = ['低', '中', '高', '最大'];
+const NEW_NAMES = [['ユウ', 'yu'], ['サキ', 'saki'], ['トワ', 'towa'], ['ナギ', 'nagi'], ['ヒナ', 'hina'], ['ルイ', 'rui']];
+
+const SVG = p => `<svg class="i" viewBox="0 0 24 24">${p}</svg>`;
+const I = {
+  inbox: SVG('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>'),
+  chat: SVG('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
+  folder: SVG('<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2z"/>'),
+  users: SVG('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'),
+  gear: SVG('<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'),
+  back: SVG('<path d="M15 18l-6-6 6-6"/>'),
+  chev: SVG('<path d="M9 18l6-6-6-6"/>'),
+  plus: SVG('<path d="M12 5v14M5 12h14"/>'),
+  send: SVG('<path d="M12 19V5M5 12l7-7 7 7"/>'),
+  lock: SVG('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
+  file: SVG('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'),
+  play: SVG('<circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z"/>'),
+  face: SVG('<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M9 9v1M15 9v1M12 9v4h-1M9 16a4 4 0 0 0 6 0"/>'),
+  check: SVG('<circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/>'),
+  off: SVG('<path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 5.2-2.8M19 12.9a10 10 0 0 0-2-1.5M2 8.8a15 15 0 0 1 4.2-2.7M22 8.8A15 15 0 0 0 10.7 5"/><circle cx="12" cy="20" r=".8"/>'),
+  more: SVG('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),
+};
+
+const app = {
+  tab: 'inbox', stacks: { inbox: [], rooms: [], proj: [], hr: [], set: [] },
+  offline: false, conflict: false, lastSync: '', projFilter: 'すべて', hrSeg: '社員',
+  notif: { mention: true, done: true, back: false }, big: false,
+  planSel: PLAN_STEPS.map(s => s[4]), hire: null, flash: null, scroll: {},
+};
+const TABS = [['inbox', '受信箱', I.inbox, 'inbox'], ['rooms', 'Message', I.chat, 'rooms'], ['proj', 'プロジェクト', I.folder, 'projects'], ['hr', '人事', I.users, 'hr'], ['set', '設定', I.gear, 'settings']];
+
+function now() { const d = new Date(); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function fmt(text) {
+  return esc(text).replace(/@([a-z0-9._-]+)/g, (m, h) => {
+    const q = people.find(x => x.handle === h);
+    return q ? `<span class="mention ${q.id === 'ceo' ? 'me' : ''}">@${h}</span>` : m;
+  });
+}
+function go(id, arg) { return `data-go="${id}"${arg ? ` data-arg="${esc(JSON.stringify(arg))}"` : ''}`; }
+function deptName(id) { return id === 'adv' ? '相談役' : deptLabel(id); }
+function bossOf(did) { return depts[did] && depts[did].boss ? P[depts[did].boss] : null; }
+function membersOf(did) { return people.filter(p => p.dept === did); }
+function stamp(verb) { return `${now()} あなたが${DEVICE}から${verb}`; }
+function swHtml(id, on, label, sub = '', extra = '') { return `<label class="field inline"><span>${label}${sub ? `<small>${sub}</small>` : ''}</span><input class="sw" type="checkbox" id="${id}" ${on ? 'checked' : ''} ${extra}></label>`; }
+function stateChip(p) { return p.state && !['担当なし', '未配属'].includes(p.state) ? `<span class="state ${stateCls(p.state)}">${esc(p.state)}</span>` : ''; }
+function stateCls(s) { return s === '作業中' ? 'on' : (s === '承認待ち' || s === '作業待ち' ? 'wait' : ''); }
+
+// ---------- 依頼（CEOへの確認）の一覧 ----------
+function allAsks() {
+  const out = [];
+  Object.keys(depts).forEach(r => (msgs[r] || []).forEach(m => m.ask && out.push({ room: r, m })));
+  Object.entries(msgs.adv).forEach(([t, list]) => list.forEach(m => m.ask && out.push({ room: 'adv', thread: t, m })));
+  return out;
+}
+function openAsks() { return allAsks().filter(x => askState[x.m.ask.id] === 'open'); }
+function roomOpen(room) { return openAsks().filter(x => x.room === room).length; }
+function askTarget(x) { return x.room === 'adv' ? ['thread', { t: x.thread, focus: x.m.ask.id }] : ['room', { room: x.room, focus: x.m.ask.id }]; }
+
+// ---------- メッセージ ----------
+function fileChip(name) { return `<button class="file" ${go('file', { name })}>${I.file}<span>${esc(name)}</span></button>`; }
+function askHtml(a) {
+  const st = askState[a.id];
+  let inner = `<b>${esc(a.title)}</b>`;
+  if (a.items) inner += `<ul>${a.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
+  const cls = app.flash === a.id ? ' flash' : '';
+  if (st === 'done') return `<div class="ask${cls}" id="ask-${a.id}">${inner}<div class="done">${esc(a.done)}</div></div>`;
+  if (st !== 'open') return `<div class="ask${cls}" id="ask-${a.id}">${inner}<div class="done">${esc(st)}</div></div>`;
+  let btns = '';
+  if (a.kindBtn === 'plan') btns = `<button class="btn primary" data-net ${go('plan')}>計画書を確認する</button>`;
+  else if (a.kindBtn === 'staff') btns = `<button class="btn" data-net ${go('hire', { dept: 'dev', duty: 'テスト', ask: 'dev-staff' })}>テスト担当を雇用する</button><button class="btn" data-net data-act="staff-keep">既存のメンバーで進める</button>`;
+  else if (a.kindBtn === 'op') btns = `<button class="btn primary" data-net ${go('op')}>内容を確認して実行</button><button class="btn quiet" data-net data-act="op-cancel">やめる</button>`;
+  return `<div class="ask open${cls}" id="ask-${a.id}">${inner}<div class="btns">${btns}</div></div>`;
+}
+function msgHtml(m) {
+  if (m.sys) return `<div class="sys">${esc(m.sys)}${m.file ? '<br>' + fileChip(m.file) : ''}</div>`;
+  const p = P[m.from];
+  const text = m.to ? `@${P[m.to].handle} ${m.text}` : m.text;
+  const kindCls = m.kind === '差し戻し' ? 'back' : (m.ceo || m.from === 'ceo' ? 'ceo' : '');
+  return `<div class="m"><img class="av" src="${avatar(p)}" alt="">
+    <div style="min-width:0"><div class="m-head"><b>${esc(p.name)}</b><span>${esc(roleLabel(p))}</span>${m.kind ? `<span class="kind ${kindCls}">${esc(m.kind)}</span>` : ''}<span>${esc(m.t)}</span></div>
+    <div class="m-text">${fmt(text)}</div>
+    ${m.file ? fileChip(m.file) : ''}${m.ask ? askHtml(m.ask) : ''}</div></div>`;
+}
+function lastOf(list) { for (let i = list.length - 1; i >= 0; i--) if (!list[i].sys) return list[i]; return list[list.length - 1]; }
+function snippet(m) { if (!m) return ''; if (m.sys) return m.sys; return `${P[m.from].name}：${m.text.replace(/^@mtakata\s*/, '')}`; }
+
+// =====================================================================
+// 画面
+// =====================================================================
+// ---------- プロジェクト詳細の表示用（PC版と同じ考え方） ----------
+const CHECK = '<svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
+const PJ_STEPS = {
+  p1: [['調査', 'pr-1', false], ['発案', 'pr-2', true], ['設計', 'pr-3', false], ['制作', 'pr-4', false], ['レビュー', 'pr-5', false], ['動画の投稿', 'pr-m', true, '外部に影響']],
+  p3: [['市場の調査', 'res-1', false], ['競合の調査', 'res-1', false], ['分析', 'res-2', false], ['レポートの作成', 'res-2', false], ['レポートの確認', 'res-m', true]],
+};
+const PJ_EXTRA = {
+  p1: { started: '今日 9:00', elapsed: '2時間52分', history: [['第1回', '11月16日〜23日', '完了', '実績書_ショート動画_第1回.md'], ['第2回', '11月23日〜30日', '完了', '実績書_ショート動画_第2回.md'], ['第3回', '今日 9:00〜', '進行中', null]] },
+  p2: { started: '今日 13:05', elapsed: '1時間5分' },
+  p3: { started: '11月1日', elapsed: '28日', doneAt: '11月28日' },
+};
+const PJ_FILES = {
+  p1: [['新商品_ショート動画_第3回_v1.mp4', 'ユイ', '今日 11:35'], ['絵コンテ_第3回.md', 'カイ', '今日 10:40'], ['企画案_第3回.md', 'ソラ', '今日 9:51'], ['競合動画の傾向_第3回.md', 'ミナト', '今日 9:24']],
+  p2: [['計画書_社内向け画像検索ツール.md', '真壁', '今日 13:20']],
+  p3: [['11月の市場調査レポート.pdf', 'レン・確認 白石', '11月28日'], ['実績書_11月の市場調査レポート.md', '白石', '11月28日']],
+};
+function pjView(pj) {
+  const d = pj.dept ? depts[pj.dept] : null;
+  const running = d && d.pid === pj.id;
+  const list = running ? (msgs[pj.dept] || []) : [];
+  const stats = { back: list.filter(m => m.kind === '差し戻し').length, ceoOpen: 0, ceoDone: 0 };
+  list.forEach(m => { if (m.ask) { if (askState[m.ask.id] === 'open') stats.ceoOpen++; else stats.ceoDone++; } });
+  if (pj.id === 'p3') Object.assign(stats, { back: 2, ceoDone: 2 });
+  let phase = 0;
+  if (pj.status === '完了') phase = 5;
+  else if (pj.status === '中止') phase = 3;
+  else if (pj.dept) phase = pj.status === '計画書の作成中' || pj.status === '計画書の確認待ち' || (d && d.step === 0) ? 2 : 3;
+  let steps = [];
+  if (pj.id === 'p2') steps = PLAN_STEPS.map((s, k) => ({ name: s[0], who: { 'タクミ（開発）': 'dev-1', 'ハル（開発）': 'dev-2', 'ノア（レビュー）': 'dev-3' }[s[1]] || people.find(q => s[1].startsWith(q.name + '（'))?.id || null, whoText: s[1].replace('不足：', '不足 '), ceo: d && d.ceoSteps ? d.ceoSteps.includes(k + 1) : s[4], ext: s[6] }));
+  else if (PJ_STEPS[pj.id]) steps = PJ_STEPS[pj.id].map(s => ({ name: s[0], who: s[1], ceo: s[2], ext: s[3] }));
+  const curStep = pj.status === '完了' ? steps.length + 1 : running ? d.step : 0;
+  steps.forEach((s, k) => { s.st = k + 1 < curStep ? 'done' : k + 1 === curStep ? (d && d.paused ? 'wait' : 'now') : ''; if (s.ceo && s.st === 'done') s.ceoDone = true; });
+  if (pj.id === 'p1' && running) { steps[3].back = 1; steps[3].note = 'ユイ（制作）が字幕の表記ゆれを直している（差し戻し1回目）'; }
+  if (pj.id === 'p2' && running && d.step >= 1) steps[0].note = 'タクミ（開発）が要件を整理している';
+  let ask = null;
+  if (pj.id === 'p2' && running && askState['dev-plan'] === 'open') ask = ['計画書を確認する', go('plan')];
+  else if (pj.id === 'p2' && running && askState['dev-staff'] === 'open') ask = ['人員の追加を判断する', go('room', { room: 'dev', focus: 'dev-staff' })];
+  const files = running || pj.status === '完了' ? (PJ_FILES[pj.id] || []).filter(f => !trashed.has(f[0])) : [];
+  return { phase, steps, stats, ask, files };
+}
+
+const PAGES = {
+  // ---------- 受信箱 ----------
+  inbox() {
+    const open = openAsks();
+    const done = allAsks().filter(x => askState[x.m.ask.id] !== 'open').reverse();
+    const askRow = x => {
+      const p = P[x.m.from], [pid, arg] = askTarget(x);
+      return `<button class="row" ${go(pid, arg)}><img class="av" src="${avatar(p)}" alt="">
+        <div class="main"><div class="t1"><b>${esc(x.m.ask.title)}</b><span class="meta">${esc(x.m.t)}</span></div>
+        <div class="t2">${esc(deptName(x.room))}・${esc(p.name)}（${esc(roleLabel(p))}）</div>
+        <div class="t2 clamp">${esc(x.m.text.replace(/^@mtakata\s*/, ''))}</div></div></button>`;
+    };
+    const deptRows = Object.entries(depts).map(([id, d]) => {
+      const pct = d.steps ? Math.round(d.step / d.steps * 100) : 0;
+      return `<button class="row" ${go('room', { room: id })}><div class="main">
+        <div class="t1"><b>${esc(d.name)}</b><span class="meta">${d.paused ? '一時停止中' : esc(d.status)}</span></div>
+        <div class="t2">${d.project ? esc(d.project) : 'プロジェクトなし'}</div>
+        ${d.project ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div><span class="chev">${I.chev}</span></button>`;
+    }).join('');
+    return {
+      title: '受信箱',
+      body: `<div class="hero"><span>あなたの対応待ち</span><b>${open.length}<small>件</small></b><p>${open.length ? '部署と相談役から求められている承認と判断です。' : '承認や判断を求められている依頼はありません。'}</p></div>
+        <div class="sec">対応待ちの依頼</div>
+        ${open.length ? `<div class="list avs">${open.map(askRow).join('')}</div>` : '<div class="list"><div class="empty">対応待ちの依頼はありません。</div></div>'}
+        <div class="sec">部署の状況</div><div class="list">${deptRows}</div>
+        <div class="sec">対応したもの</div>
+        <div class="list avs">${done.map(x => {
+          const p = P[x.m.from], [pid, arg] = askTarget(x), st = askState[x.m.ask.id];
+          return `<button class="row" ${go(pid, arg)}><img class="av" src="${avatar(p)}" alt=""><div class="main"><div class="t1"><b>${esc(x.m.ask.title)}</b></div><div class="t2">${esc(st === 'done' ? x.m.ask.done : st)}</div></div></button>`;
+        }).join('')}</div>`,
+    };
+  },
+
+  // ---------- Message ----------
+  rooms() {
+    const advLast = Object.values(msgs.adv).map(lastOf)[0];
+    const row = (id, p, name, sub, last) => {
+      const n = roomOpen(id);
+      return `<button class="row" ${go(id === 'adv' ? 'threads' : 'room', id === 'adv' ? null : { room: id })}><img class="av" src="${p ? avatar(p) : lookAvatar(null)}" alt="">
+        <div class="main"><div class="t1"><b>${esc(name)}</b><span class="meta">${last && last.t ? esc(last.t) : ''}</span></div>
+        <div class="t2">${esc(sub)}</div><div class="t2">${esc(snippet(last))}</div></div>${n ? `<span class="badge">${n}</span>` : ''}</button>`;
+    };
+    return {
+      title: 'Message',
+      body: `<div class="sec">相談役</div><div class="list avs">${row('adv', P.adv, '久遠（相談役）', `相談 ${Object.keys(advThreads).length}件`, advLast)}</div>
+        <div class="sec">部署の部屋</div><div class="list avs">${Object.entries(depts).map(([id, d]) => row(id, bossOf(id), d.name, d.project ? `${d.project}・${d.status}` : 'プロジェクトなし', lastOf(msgs[id] || []))).join('')}</div>
+        ${Object.keys(goneDepts).length ? `<div class="sec">解体した部署</div><div class="list avs gone">${Object.entries(goneDepts).map(([id, g]) => row(id, P[g.boss], g.name, `解体済み・${g.date}`, (msgs[id] || []).filter(m => !m.sys).slice(-1)[0])).join('')}</div>` : ''}`,
+    };
+  },
+  room({ room }) {
+    if (!depts[room]) { // 解体した部署の部屋：読み取り専用
+      const g = goneDepts[room] || { name: '', date: '' };
+      return {
+        title: g.name, sub: '解体済み', hideTabs: true,
+        body: `<div class="gone-head"><b>解体済み（${esc(g.date)}）</b>この部署は解体しました。やり取りは読み取り専用で残しています。送信はできません。</div>
+          <div class="timeline">${(msgs[room] || []).map(msgHtml).join('')}</div>`,
+      };
+    }
+    const d = depts[room], boss = bossOf(room), list = msgs[room] || [];
+    const pct = d.steps ? Math.round(d.step / d.steps * 100) : 0;
+    return {
+      title: d.name, sub: d.project ? `${d.project}` : 'プロジェクトなし', hideTabs: true,
+      right: `<button class="tb" data-act="room-menu" data-arg="${room}" aria-label="プロジェクトの操作">${I.more}</button>`,
+      body: `<div class="pj"><div class="pj-head"><div class="main"><b>${d.project ? esc(d.project) : 'プロジェクトはありません'}</b>
+          <span>${d.paused ? '一時停止中' : esc(d.status)}${d.recurring ? `・定期 ${esc(d.recurring)}` : ''}</span></div>
+          ${d.project ? '' : `<button class="btn" data-net data-act="room-menu" data-arg="${room}">依頼する</button>`}</div>
+          ${d.project ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
+        <div class="timeline">${list.map(msgHtml).join('')}</div>`,
+      foot: boss ? composer(`@${boss.handle}（${boss.name}・部長）に送る`, room) : '',
+    };
+  },
+  threads() {
+    return {
+      title: '久遠（相談役）', sub: 'CEOからの相談に応じます', hideTabs: true,
+      right: `<button class="tb" data-net data-act="new-thread">${I.plus}新しい相談</button>`,
+      body: `<div class="sec">相談</div><div class="list">${Object.entries(advThreads).map(([t, name]) => {
+        const last = lastOf(msgs.adv[t]); const n = msgs.adv[t].filter(m => m.ask && askState[m.ask.id] === 'open').length;
+        return `<button class="row" ${go('thread', { t })}><div class="main"><div class="t1"><b>${esc(name)}</b><span class="meta">${last ? esc(last.t) : ''}</span></div><div class="t2">${esc(snippet(last))}</div></div>${n ? `<span class="badge">${n}</span>` : ''}</button>`;
+      }).join('')}</div>`,
+    };
+  },
+  thread({ t }) {
+    const list = msgs.adv[t];
+    return {
+      title: advThreads[t], sub: '久遠（相談役）', hideTabs: true,
+      body: `<div class="timeline">${list.length ? list.map(msgHtml).join('') : '<div class="empty">相談の内容を書いて送ってください。</div>'}</div>`,
+      foot: composer('久遠（相談役）に送る', 'adv:' + t),
+    };
+  },
+  plan() {
+    const ok = askState['dev-plan'] === 'open';
+    return {
+      title: '計画書の確認', sub: '開発部・社内向け画像検索ツール', hideTabs: true,
+      body: `<div class="note">部長 真壁が13:20に提出しました。全6ステップです。CEOが承認するステップを選んでください。</div>
+        <div class="sec">ステップ<span>承認するステップ ${app.planSel.filter(Boolean).length}個</span></div>
+        <div class="list">${PLAN_STEPS.map((s, i) => `<div class="step"><span class="no">${i + 1}</span><b>${esc(s[0])}</b>
+          <label>承認<input class="sw" type="checkbox" data-plan="${i}" ${app.planSel[i] ? 'checked' : ''} ${ok ? '' : 'disabled'}></label>
+          <div class="d">担当：<span class="${s[5] ? 'lack' : ''}">${esc(s[1])}</span><br>成果物：${esc(s[2])}<br>確認：${esc(s[3])}${s[6] ? `<br>注意：${esc(s[6])}` : ''}</div></div>`).join('')}</div>
+        <div class="sec">添付</div><div style="padding:0 16px">${fileChip('計画書_社内向け画像検索ツール.md')}</div>
+        <div class="note">外部のツールやサービスの利用申請はありません。ステップ5の担当が不足しています（人員の追加を別に依頼されています）。</div>`,
+      foot: ok ? `<button class="btn" data-net data-act="plan-back">差し戻す</button><button class="btn primary" data-net data-act="plan-ok">承認する</button>` : `<div class="note" style="padding:4px">${esc(askState['dev-plan'])}</div>`,
+    };
+  },
+  op() {
+    const a = msgs.adv.t1.find(m => m.ask && m.ask.id === 'adv-op').ask;
+    return {
+      title: '操作の案', sub: '相談役が用意した操作', hideTabs: true,
+      body: `<div class="note">実行する操作を選んでください。実行すると、相談役ではなくCEOの操作として業務履歴に残ります。</div>
+        <div class="sec">操作</div><div class="list">${a.items.map((it, i) => `<label class="pick"><input type="checkbox" data-op="${i}" checked><span class="main">${esc(it)}</span></label>`).join('')}</div>
+        <div class="note">雇用するメンバーの見た目と個別スキルは、実行後に人事で確認・編集できます。</div>`,
+      foot: askState['adv-op'] === 'open' ? `<button class="btn" data-back>戻る</button><button class="btn primary" data-net data-act="op-run">実行する</button>` : '',
+    };
+  },
+  file({ name }) {
+    const video = /\.mp4$/.test(name);
+    const body = video
+      ? `<div class="preview">${I.play}<span>試聴版（480p・2.1MB）</span></div>
+         <div class="note">スマホでは軽い試聴版を先に表示します。元のファイル（48.2MB）は、選んだときだけPCから送ります。</div>
+         <div class="actions"><button class="btn" data-net data-act="toast" data-arg="試聴版を再生します（モック）">試聴版を再生する</button><button class="btn" data-net data-act="toast" data-arg="元のファイルを受け取っています（モック）">元のファイルを受け取る（48.2MB）</button></div>`
+      : `<div class="note">資料室のファイルです。スマホでは閲覧だけできます。</div>
+         <pre class="pre">${esc(mdSample(name))}</pre>`;
+    const lock = /第3回|計画書/.test(name) ? (/計画書/.test(name) ? '依頼済みのプロジェクトで使っています' : '進行中の作業で使っています') : '';
+    return { title: name, sub: '資料室', hideTabs: true, body: body + `<div class="actions"><button class="btn danger" data-net data-act="fdel-ask" data-arg="${esc(name)}" ${lock ? `aria-disabled="true" data-blocked="${lock}"` : ''}>ゴミ箱に移す</button></div>${lock ? `<div class="note">${lock}ため、ゴミ箱に移せません。</div>` : ''}` };
+  },
+
+  // ---------- プロジェクト ----------
+  projects() {
+    const F = ['すべて', '進行中', '未依頼', '完了'];
+    const list = projects.filter(p => app.projFilter === 'すべて' || (app.projFilter === '進行中' ? !['未依頼', '完了', '中止'].includes(p.status) : p.status === app.projFilter));
+    return {
+      title: 'プロジェクト',
+      right: `<button class="tb" data-net ${go('pform')}>${I.plus}作成</button>`,
+      body: `<div class="seg">${F.map(f => `<button class="${f === app.projFilter ? 'on' : ''}" data-act="pfilter" data-arg="${f}">${f}</button>`).join('')}</div>
+        <div class="sec">${esc(app.projFilter)}<span>${list.length}件</span></div>
+        <div class="list">${list.length ? list.map(p => `<button class="row" ${go('project', { id: p.id })}><div class="main">
+          <div class="t1"><b>${esc(p.name)}</b></div><div class="t2">${p.dept ? esc(depts[p.dept].name) : '部署なし'}・${esc(p.status)}${p.recurring ? `・定期 ${esc(p.recurring)}` : ''}</div></div><span class="chev">${I.chev}</span></button>`).join('') : '<div class="empty">該当するプロジェクトはありません。</div>'}</div>`,
+    };
+  },
+  project({ id }) {
+    const p = projects.find(x => x.id === id);
+    const running = p.dept && depts[p.dept].pid === p.id;
+    const d = running ? depts[p.dept] : null;
+    const v = pjView(p), ex = PJ_EXTRA[p.id] || {};
+    let acts = '';
+    if (p.status === '未依頼') acts = `<button class="btn primary" data-net data-act="req-pick" data-arg="${p.id}">部署に依頼する</button><button class="btn" data-net ${go('pform', { edit: p.id })}>編集する</button><button class="btn danger" data-net data-act="pdel-ask" data-arg="${p.id}">削除する</button>`;
+    else if (p.status === '完了' || p.status === '中止') acts = `<div class="note" style="padding:0">完了・中止したプロジェクトの削除はPCで行います。資料をゴミ箱に移すかを選べます。</div>`;
+    else if (running) acts = `<button class="btn" ${go('room', { room: p.dept })}>${esc(d.name)}の部屋を開く</button>
+      <button class="btn" data-net data-act="pause" data-arg="${p.dept}">${d.paused ? '再開する' : '一時停止する'}</button>
+      <button class="btn danger" data-net data-act="stop" data-arg="${p.dept}">中止する</button>`;
+    // 全体の段階
+    const PH = ['作成', '依頼', '計画書', '実行', '完了承認', '完了'];
+    const phases = `<ol class="phases">${PH.map((ph, k) => {
+      const st = p.status === '中止' && k === v.phase ? 'stop' : k < v.phase || (k === v.phase && p.status === '完了') ? 'done' : k === v.phase ? 'now' : '';
+      return `<li class="${st} ${k === 4 && !p.approval ? 'skip' : ''}"><span class="dot">${st === 'done' ? CHECK : ''}</span><span>${ph}</span></li>`;
+    }).join('')}</ol>`;
+    // いまの状況
+    const cur = v.steps.find(s => s.st === 'now' || s.st === 'wait');
+    const nowLine = p.status === '完了' ? `${ex.doneAt || ''}に完了しました。実績書は資料室にあります。`
+      : p.status === '中止' ? '中止しました。実績書は資料室にあります。'
+      : !p.dept ? 'まだ部署に依頼していません。'
+      : d && d.paused ? '一時停止しています。再開すると、止めたところから続けます。'
+      : cur ? `ステップ${v.steps.indexOf(cur) + 1}「${cur.name}」：${cur.note || (cur.who ? `${P[cur.who].name}が作業中` : '')}`
+      : (d ? d.status : p.status);
+    const doneN = v.steps.filter(s => s.st === 'done').length;
+    const pct = v.steps.length ? Math.round(doneN / v.steps.length * 100) : 0;
+    const metrics = p.dept ? `<div class="pm">
+      <span>進み具合</span><b>${v.steps.length ? `${doneN}<small>/${v.steps.length}ステップ完了</small>` : '—'}</b><div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="pm-sub">
+        <div><span>${p.status === '完了' || p.status === '中止' ? 'かかった期間' : '開始から'}</span><b>${esc(ex.elapsed || '—')}</b><em>${esc(ex.started ? `開始 ${ex.started}` : '')}</em></div>
+        <div><span>差し戻し</span><b>${v.stats.back}<small>回</small></b></div>
+        <div><span>あなたの確認</span><b>${v.stats.ceoOpen}<small>件待ち</small></b><em>対応済み ${v.stats.ceoDone}件</em></div></div></div>` : '';
+    // ステップ（縦の段階表示）
+    const steps = v.steps.length ? `<ol class="vsteps">${v.steps.map((s, k) => {
+      const q = s.who && P[s.who];
+      return `<li class="${s.st}"><span class="dot">${s.st === 'done' ? CHECK : k + 1}</span><div class="main">
+        <b>${esc(s.name)}</b>
+        <div class="who">${q ? `<img src="${avatar(q)}" alt="">${esc(q.name)}（${esc(roleLabel(q))}）` : `<span class="lack">${esc(s.whoText || '未定')}</span>`}</div>
+        ${s.ceo || s.back || s.ext ? `<div class="tags">${s.ceo ? `<span class="state ${s.ceoDone ? '' : 'on'}">${s.ceoDone ? 'CEO承認済み' : 'CEOが承認'}</span>` : ''}${s.back ? `<span class="state back">差し戻し${s.back}回</span>` : ''}${s.ext ? `<span class="state">${esc(s.ext)}</span>` : ''}</div>` : ''}
+        ${(s.st === 'now' || s.st === 'wait') && s.note ? `<p>${esc(s.note)}</p>` : ''}</div></li>`;
+    }).join('')}</ol>` : `<div class="note" style="padding-top:0">${p.dept ? '部長が計画書を作ると、ステップが表示されます。' : '部署に依頼し、部長が計画書を作ると、ステップが表示されます。'}</div>`;
+    // 最近の動き
+    const recent = running ? (msgs[p.dept] || []).filter(m => !m.sys).slice(-3).reverse() : [];
+    const recentHtml = recent.length ? `<div class="list avs">${recent.map(m => { const q = P[m.from]; return `<button class="row" ${go('room', { room: p.dept })}><img class="av" src="${avatar(q)}" alt=""><div class="main"><div class="t1"><b>${esc(q.name)}</b><span class="meta">${esc(m.kind || '')} ${esc(m.t)}</span></div><div class="t2 clamp">${esc((m.to ? `@${P[m.to].handle} ` : '') + m.text)}</div></div></button>`; }).join('')}</div>` : '';
+    const team = p.dept ? people.filter(q => q.dept === p.dept) : [];
+    const teamHtml = team.length ? `<div class="list avs">${team.map(q => `<button class="row" ${go('person', { id: q.id })}><img class="av" src="${avatar(q)}" alt=""><div class="main"><div class="t1"><b>${esc(q.name)}</b></div><div class="t2">${esc(roleLabel(q))}</div></div>${running ? stateChip(q) : ''}</button>`).join('')}</div>` : '';
+    const filesHtml = v.files.length ? `<div class="list">${v.files.map(f => `<button class="row" ${go('file', { name: f[0] })}><span style="color:var(--text-3)">${I.file}</span><div class="main"><div class="t1"><b style="font-weight:500">${esc(f[0])}</b></div><div class="t2">${esc(f[1])}・${esc(f[2])}</div></div><span class="chev">${I.chev}</span></button>`).join('')}</div>` : '';
+    const histHtml = ex.history ? `<div class="list">${ex.history.map(h => `<${h[3] ? `button class="row" ${go('file', { name: h[3] })}` : 'div class="row"'}><div class="main"><div class="t1"><b>${esc(h[0])}</b><span class="meta">${esc(h[1])}</span></div><div class="t2">${h[2] === '進行中' ? '<span style="color:var(--accent)">進行中</span>' : `${esc(h[2])}・実績書を開く`}</div></div>${h[3] ? `<span class="chev">${I.chev}</span>` : ''}</${h[3] ? 'button' : 'div'}>`).join('')}</div>` : '';
+    return {
+      title: p.name, sub: `${p.dept ? depts[p.dept].name + '・' : ''}${p.status}`, hideTabs: true,
+      body: `<div class="pdm">${phases}</div>
+        <div class="pd-now"><span>いまの状況</span><p>${esc(nowLine)}</p>${v.ask ? `<button class="btn primary block" data-net ${v.ask[1]}>${esc(v.ask[0])}</button>` : ''}</div>
+        ${metrics}
+        <div class="sec">ステップ${v.steps.length ? `<span>${pct}%完了</span>` : ''}</div>${steps}
+        ${recentHtml ? `<div class="sec">最近の動き</div>${recentHtml}` : ''}
+        ${p.dept ? `<div class="sec"><span class="sec-t">メンバー（${team.length}名）・${esc(depts[p.dept].name)}</span>${running ? `<button class="sec-btn" data-net data-act="dept-add" data-arg="${p.dept}" ${canAdd(p.dept) ? '' : 'aria-disabled="true" data-blocked'}>${I.plus}メンバーを追加</button>` : ''}</div>${teamHtml}` : ''}
+        ${filesHtml ? `<div class="sec">成果物と資料</div>${filesHtml}` : ''}
+        ${histHtml ? `<div class="sec">定期実行の履歴</div>${histHtml}` : ''}
+        <div class="sec">内容</div><dl class="kv" style="margin:0">
+        <div><dt>内容</dt><dd>${esc(p.body)}</dd></div>
+        <div><dt>目標・合格条件</dt><dd>${esc(p.goal)}</dd></div>
+        <div><dt>参考資料</dt><dd>${esc(p.refs || 'なし')}</dd></div>
+        <div><dt>注意すること</dt><dd>${esc(p.note || 'なし')}</dd></div>
+        <div><dt>完了承認</dt><dd>${p.approval ? '必要' : '不要'}</dd></div>
+        <div><dt>定期実行</dt><dd>${esc(p.recurring || 'しない')}${p.sched ? (() => { const n = SCHED.upcoming(p.sched, 1)[0]; return `<small class="sc-dd">Cron式 <span class="sc-code">${esc(SCHED.toCron(p.sched))}</span>・${esc(p.sched.tz)}${n ? `<br>次回 ${SCHED.fmt(n)}` : ''}</small>`; })() : ''}</dd></div>
+        <div><dt>作成日</dt><dd>${esc(p.created)}</dd></div></dl>
+        ${acts ? `<div class="actions">${acts}</div>` : ''}`,
+    };
+  },
+  pform({ edit } = {}) {
+    const p = edit ? projects.find(x => x.id === edit) : {};
+    const v = k => esc(p[k] || '');
+    return {
+      title: edit ? 'プロジェクトを編集' : 'プロジェクトを作成', hideTabs: true,
+      left: `<button class="tb" data-back>キャンセル</button>`,
+      right: `<button class="tb" data-net data-act="psave" data-arg="${edit || ''}" style="font-weight:600">保存</button>`,
+      body: `<div class="note">プロジェクトは部署と切り離して作成します。作成後に、プロジェクトの画面や部署の部屋から部署に依頼します。</div>
+        <div class="sec">基本</div><div class="form">
+        <label class="field"><span>名前</span><input type="text" id="f-name" value="${v('name')}" placeholder="例：年末セールの告知文"></label>
+        <label class="field"><span>内容</span><textarea id="f-body" placeholder="何を作るか、何を調べるか">${v('body')}</textarea></label>
+        <label class="field"><span>目標・合格条件</span><textarea id="f-goal" placeholder="できあがりをどう判断するか">${v('goal')}</textarea></label>
+        <label class="field"><span>参考資料<em>任意</em></span><input type="text" id="f-refs" value="${v('refs')}" placeholder="例：会社の資料室「表現ルール」"></label>
+        <label class="field"><span>注意すること<em>任意</em></span><textarea id="f-note" style="min-height:64px">${v('note')}</textarea></label></div>
+        <div class="sec">進め方</div><div class="form">
+        ${swHtml('f-approval', edit ? p.approval : true, '完了承認', '完了の前にCEOの承認を求める')}</div>
+        <div class="sec">定期実行</div><div class="form" id="f-sc">
+        ${swHtml('f-rec', !!p.recurring, '定期的に実行する', '部署に依頼した後に始まり、2回目以降は前回の計画書を流用します', 'data-sc-toggle="#f-sc"')}
+        ${scHtml(p.sched || SCHED.def(), !!p.recurring)}</div>`,
+    };
+  },
+
+  // ---------- 人事 ----------
+  hr() {
+    const S = ['社員', '部署', '役割'];
+    let body = `<div class="seg">${S.map(s => `<button class="${s === app.hrSeg ? 'on' : ''}" data-act="hrseg" data-arg="${s}">${s}</button>`).join('')}</div>`;
+    let right = '';
+    if (app.hrSeg === '社員') {
+      right = `<button class="tb" data-net ${go('hire', {})}>${I.plus}雇用</button>`;
+      const groups = [['ceo', 'CEO直下'], ...Object.entries(depts).map(([k, d]) => [k, d.name]), [null, '未配属']];
+      body += groups.map(([k, label]) => {
+        const list = people.filter(p => p.dept === k);
+        if (!list.length) return '';
+        return `<div class="sec"><span class="sec-t">${esc(label)}（${list.length}名）</span>${k && k !== 'ceo' ? `<button class="sec-btn" data-net data-act="dept-add" data-arg="${k}" ${canAdd(k) ? '' : 'aria-disabled="true" data-blocked'}>${I.plus}メンバーを追加</button>` : ''}</div><div class="list avs">${list.map(p => `<button class="row" ${go('person', { id: p.id })}><img class="av" src="${avatar(p)}" alt="">
+          <div class="main"><div class="t1"><b>${esc(p.name)}</b><span class="meta">@${esc(p.handle)}</span></div><div class="t2">${esc(roleLabel(p))}${p.model && p.model !== '—' ? `・${esc(p.model)}` : ''}</div></div>
+          ${stateChip(p)}</button>`).join('')}</div>`;
+      }).join('');
+    } else if (app.hrSeg === '部署') {
+      right = `<button class="tb" data-net data-act="dept-new">${I.plus}部署</button>`;
+      body += `<div class="sec">部署<span>${Object.keys(depts).length}部署</span></div><div class="list avs">${Object.entries(depts).map(([id, d]) => {
+        const b = bossOf(id);
+        return `<button class="row" ${go('dept', { id })}><img class="av" src="${b ? avatar(b) : lookAvatar(null)}" alt=""><div class="main"><div class="t1"><b>${esc(d.name)}</b><span class="meta">${membersOf(id).length}人</span></div><div class="t2">${esc(d.area)}</div></div><span class="chev">${I.chev}</span></button>`;
+      }).join('')}</div>`;
+    } else {
+      body += `<div class="sec">役割<span>${roles.length}個</span></div><div class="list">${roles.filter(r => r.skill).map(r => `<button class="row" ${go('role', { id: r.id })}><div class="main"><div class="t1"><b>${esc(r.name)}</b><span class="meta">${esc(r.ver)}</span></div><div class="t2">対象：${esc(r.target)}・${esc(r.model)}・推論強度 ${esc(r.effort)}</div></div><span class="chev">${I.chev}</span></button>`).join('')}</div>
+        <div class="note">役割ごとに共通スキルを1本持ち、社員は共通スキルと個別スキルで動きます。</div>`;
+    }
+    return { title: '人事', right, body };
+  },
+  person({ id }) {
+    const p = P[id];
+    const ceo = id === 'ceo';
+    let acts = '';
+    if (!ceo && p.role === 'メンバー') acts = `<button class="btn ${p.dept ? '' : 'primary'}" data-net data-act="assign" data-arg="${p.id}">${p.dept ? '配属を変える' : '部署に配属する'}</button>${p.dept ? '' : '<div class="note" style="padding:8px 0 0">解雇はPCで行います。</div>'}`;
+    return {
+      title: p.name, sub: `@${p.handle}`, hideTabs: true,
+      body: `<div class="profile"><img class="av lg" src="${avatar(p)}" alt=""><div><h2>${esc(p.name)}</h2><p>@${esc(p.handle)}・${esc(roleLabel(p))}</p><p>${esc(deptLabel(p.dept))}</p></div></div>
+        ${ceo ? '' : `<div class="sec">いまの状態</div><dl class="kv" style="margin:0">
+          <div><dt>状態</dt><dd>${esc(p.state || '—')}</dd></div>
+          <div><dt>担当</dt><dd>${esc(p.task)}</dd></div>
+          ${p.wait ? `<div><dt>待っていること</dt><dd>${esc(p.wait)}</dd></div>` : ''}
+          <div><dt>モデル</dt><dd>${esc(p.model)}・推論強度 ${esc(p.effort || '—')}</dd></div></dl>
+        ${acts ? `<div class="actions">${acts}</div>` : ''}
+        <div class="sec">スキル</div><div class="list">
+          <button class="row" ${go('role', { id: (roleOf(p) || {}).id })}><div class="main"><div class="t1"><b>役割「${esc(p.duty)}」の共通スキル</b></div><div class="t2">${esc((roleOf(p) || {}).ver || '')}・同じ役割の社員で共有</div></div><span class="chev">${I.chev}</span></button>
+          <button class="row" ${go('skill', { pid: p.id })}><div class="main"><div class="t1"><b>${esc(p.name)}の個別スキル</b></div><div class="t2">${esc(p.skillVer || 'v1')}</div></div><span class="chev">${I.chev}</span></button></div>`}
+        <div class="note">見た目の生成と編集、雇用の終了はPCの画面でも行えます。</div>`,
+    };
+  },
+  dept({ id }) {
+    const d = depts[id], b = bossOf(id);
+    return {
+      title: d.name, sub: d.area, hideTabs: true,
+      body: `<dl class="kv" style="margin-top:16px">
+          <div><dt>担当領域</dt><dd>${esc(d.area)}</dd></div>
+          <div><dt>部長</dt><dd>${b ? esc(b.name) : 'いません'}</dd></div>
+          <div><dt>プロジェクト</dt><dd>${d.project ? `${esc(d.project)}（${esc(d.status)}）` : 'なし'}</dd></div></dl>
+        <div class="sec"><span class="sec-t">メンバー（${membersOf(id).length}名）</span><button class="sec-btn" data-net data-act="dept-add" data-arg="${id}" ${canAdd(id) ? '' : 'aria-disabled="true" data-blocked'}>${I.plus}メンバーを追加</button></div>
+        <div class="list avs">${membersOf(id).map(p => `<button class="row" ${go('person', { id: p.id })}><img class="av" src="${avatar(p)}" alt=""><div class="main"><div class="t1"><b>${esc(p.name)}</b></div><div class="t2">${esc(roleLabel(p))}</div></div>${stateChip(p)}</button>`).join('')}</div>
+        ${canAdd(id) ? '' : '<div class="note">プロジェクトの進行中は人員を変えられません。部長が人員の追加を求めたときだけ追加できます。</div>'}
+        <div class="note">部署の解体は、影響が大きいためPCで行います。</div>
+        <div class="actions"><button class="btn" ${go('room', { room: id })}>部署の部屋を開く</button></div>`,
+    };
+  },
+  role({ id }) {
+    const r = roles.find(x => x.id === id);
+    if (!r) return { title: '役割', body: '<div class="empty">共通スキルはありません。</div>', hideTabs: true };
+    return {
+      title: `役割「${r.name}」`, sub: `共通スキル ${r.ver}・${r.updated}更新`, hideTabs: true,
+      right: `<button class="tb" data-net ${go('skill', { rid: r.id })}>編集</button>`,
+      body: `<dl class="kv" style="margin-top:16px"><div><dt>対象</dt><dd>${esc(r.target)}</dd></div><div><dt>モデル</dt><dd>${esc(r.model)}・推論強度 ${esc(r.effort)}</dd></div>
+        <div><dt>この役割の社員</dt><dd>${people.filter(p => roleOf(p) === r).map(p => esc(p.name)).join('、') || 'いません'}</dd></div></dl>
+        <div class="sec">共通スキル</div><pre class="pre">${esc(r.skill)}</pre>`,
+    };
+  },
+  skill({ pid, rid }) {
+    const tgt = pid ? P[pid] : roles.find(x => x.id === rid);
+    const title = pid ? `${tgt.name}の個別スキル` : `役割「${tgt.name}」の共通スキル`;
+    return {
+      title, sub: pid ? (tgt.skillVer || 'v1') : tgt.ver, hideTabs: true,
+      left: `<button class="tb" data-back>キャンセル</button>`,
+      right: `<button class="tb" data-net data-act="skill-save" data-arg="${esc(JSON.stringify({ pid, rid }))}" style="font-weight:600">保存</button>`,
+      body: `<div class="note">${pid ? 'この社員だけに効くスキルです。' : 'この役割のすべての社員に効きます。保存すると版が上がり、次の作業から使われます。'}</div>
+        <div class="form" style="margin-top:12px"><label class="field"><span>Markdown</span><textarea id="f-skill" style="min-height:360px;font-size:15px">${esc(tgt.skill)}</textarea></label></div>`,
+    };
+  },
+  hire({ dept, duty, ask } = {}) {
+    if (!app.hire || app.hire.key !== JSON.stringify({ dept, duty, ask })) {
+      app.hire = { key: JSON.stringify({ dept, duty, ask }), gender: '女性', look: generateLook({ gender: '女性' }) };
+    }
+    const h = app.hire;
+    const okDepts = Object.entries(depts).filter(([k]) => canAdd(k));
+    const prev = { role: 'メンバー', look: h.look };
+    return {
+      title: '雇用する', sub: ask ? '開発部の人員の追加' : '', hideTabs: true,
+      left: `<button class="tb" data-back>キャンセル</button>`,
+      right: `<button class="tb" data-net data-act="hire-run" data-arg="${esc(JSON.stringify({ ask: ask || '' }))}" style="font-weight:600">雇用</button>`,
+      body: `${ask ? '<div class="note">開発部の部長が、ステップ5「動作テスト」のテスト担当を求めています。</div>' : ''}
+        <div class="sec">役割と所属</div><div class="form">
+        <label class="field"><span>役職</span><select id="h-pos"><option>メンバー</option></select></label>
+        <label class="field"><span>役割</span><select id="h-duty">${rolesFor('メンバー').map(r => `<option ${r.name === duty ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
+        <label class="field"><span>所属</span><select id="h-dept"><option value="">未配属</option>${okDepts.map(([k, d]) => `<option value="${k}" ${k === dept ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select>
+          <div class="hint">プロジェクトの進行中の部署は、部長が人員の追加を求めているときだけ選べます。</div></label>
+        <label class="field"><span>名前<em>空欄ならおまかせ</em></span><input type="text" id="h-name" placeholder="おまかせ"></label></div>
+        <div class="sec">見た目</div><div class="list"><div class="row"><img class="av lg" id="h-av" src="${lookAvatar(h.look, roleBg('メンバー'))}" alt="">
+          <div class="main"><div class="t2" style="white-space:normal">${esc(lookText(h.look))}</div></div></div></div>
+        <div class="actions" style="flex-direction:row"><select id="h-gender" class="btn" style="flex:1">${['女性', '男性'].map(g => `<option ${g === h.gender ? 'selected' : ''}>${g}</option>`).join('')}</select><button class="btn" style="flex:1" data-act="hire-look">別の見た目にする</button></div>
+        <div class="sec">モデル</div><div class="form">
+        <label class="field"><span>モデル</span><select id="h-model">${MODELS.map(m => `<option ${m === 'Sonnet' ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+        <label class="field"><span>推論強度</span><select id="h-effort">${EFFORTS.map(m => `<option ${m === '中' ? 'selected' : ''}>${m}</option>`).join('')}</select></label></div>
+        <div class="note">個別スキルは雇用のときに下書きを作ります。あとから人事で編集できます。</div>`,
+    };
+  },
+
+  // ---------- 設定 ----------
+  settings() {
+    const lock = (label, why) => `<button class="row lock" data-act="pc-only" data-arg="${esc(label)}|${esc(why)}"><div class="main"><div class="t1"><b style="font-weight:500">${esc(label)}</b></div></div><span class="val">${I.lock}PCで変更</span></button>`;
+    return {
+      title: '設定',
+      body: `<div class="sec">会社</div><div class="list">
+          <button class="row" data-net data-act="company"><div class="main"><div class="t1"><b style="font-weight:500">会社名</b></div></div><span class="val">${esc(company)}</span><span class="chev">${I.chev}</span></button></div>
+        <div class="sec">利用枠</div><div class="quota">
+          <div>${ringSvg(62)}<div><b>5時間ごとの枠</b><span>今日 16:00にリセット</span></div></div>
+          <div>${ringSvg(38)}<div><b>週の枠</b><span>月曜 9:00にリセット</span></div></div></div>
+        <div class="sec">通知</div><div class="form">
+          ${swHtml('n-mention', app.notif.mention, 'CEOへのメンション', '承認や決裁を求められたとき', 'data-notif="mention"')}
+          ${swHtml('n-done', app.notif.done, 'プロジェクトの完了', '', 'data-notif="done"')}
+          ${swHtml('n-back', app.notif.back, '差し戻しが3回を超えたとき', '', 'data-notif="back"')}</div>
+        <div class="note">通知の文面は部署名と依頼の種類までとし、業務の内容は載せません。</div>
+        <div class="sec">表示</div><div class="form">${swHtml('d-big', app.big, '文字を大きくする')}</div>
+        <div class="sec">この端末</div><dl class="kv" style="margin:0">
+          <div><dt>端末名</dt><dd>${DEVICE}</dd></div>
+          <div><dt>接続先</dt><dd>${PC}（非公開のネットワーク）</dd></div>
+          <div><dt>登録日</dt><dd>12月1日</dd></div>
+          <div><dt>本人確認</dt><dd>承認・決裁・中止の前に Face ID で確認します</dd></div></dl>
+        <div class="sec">PCでだけ変更できる設定</div><div class="list">
+          ${lock('作業フォルダ', 'スマホからPCのフォルダを選べないため、PCの画面で選びます。')}
+          ${lock('AI接続と認証', 'ログインやAPIキーの変更は、乗っ取られたときの被害が大きいため、PCでだけ行います。')}
+          ${lock('アクセス権限', '部署や社員が扱えるファイルと操作の範囲は、PCでだけ変更します。')}
+          ${lock('スマホからの操作', '登録した端末の一覧と解除、スマホからの操作の有効・無効は、PCでだけ変更します。この端末を失くしたときは、PCで登録を解除してください。')}
+          ${lock('データの削除・バックアップ・復元', '取り消せない操作のため、PCでだけ行います。')}</div>
+        <div class="note">業務履歴には、スマホからの操作を端末名とともに記録します。</div>
+        <div class="sec">モックの操作</div><div class="list">
+          <button class="row" data-demo="offline"><div class="main"><div class="t1"><b style="font-weight:500">${app.offline ? 'PCとの接続を戻す' : 'PCとの接続を切る'}</b></div></div></button>
+          <button class="row" data-demo="conflict"><div class="main"><div class="t1"><b style="font-weight:500">${app.conflict ? 'PCで先に対応された状態をやめる' : 'PCで先に対応された状態にする'}</b></div><div class="t2">次の承認・決裁で「すでに対応済み」を表示します</div></div></button>
+          <button class="row" data-demo="push"><div class="main"><div class="t1"><b style="font-weight:500">通知を受け取る</b></div></div></button>
+          <button class="row" data-demo="pair"><div class="main"><div class="t1"><b style="font-weight:500">端末の登録画面を見る</b></div></div></button></div>`,
+    };
+  },
+  pair() {
+    return {
+      title: 'この端末を登録', hideTabs: true,
+      body: `<div class="note" style="padding-top:16px">AIDCにつなぐには、この端末を登録します。</div>
+        <ol style="margin:12px 0 0;padding:0 16px 0 36px;font-size:14px;color:var(--text-2)">
+          <li>PCのAIDCで「設定 › スマホからの操作 › 端末を追加」を開きます。</li>
+          <li>PCに表示されたQRコードを、この画面で読み取ります。</li>
+          <li>PCの画面で、登録する端末名を確認して許可します。</li></ol>
+        <div class="qr" aria-label="カメラの映像"></div>
+        <div class="note" style="text-align:center">QRコードを枠に合わせてください</div>
+        <div class="actions"><button class="btn primary" data-act="pair-done">読み取ったことにする（モック）</button></div>`,
+    };
+  },
+};
+
+function ringSvg(pct) {
+  const c = 2 * Math.PI * 14;
+  return `<svg class="ring ${pct >= 80 ? 'warn' : ''}" viewBox="0 0 32 32" role="img" aria-label="${pct}%使用"><circle class="bg" cx="16" cy="16" r="14"/><circle class="fg" cx="16" cy="16" r="14" stroke-dasharray="${(c * pct / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 16 16)"/><text x="16" y="16.5" text-anchor="middle" dominant-baseline="middle">${pct}%</text></svg>`;
+}
+// ---------- 定期実行：フォームの選択とCron式 ----------
+// フォームの選択はすべてCron式（分 時 日 月 曜日）に変換して保存する。日に L（末日）を使える。
+const SCHED = (() => {
+  const DOW = ['日', '月', '火', '水', '木', '金', '土'];
+  const NAMES = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6, jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  const MACRO = { '@hourly': '0 * * * *', '@daily': '0 0 * * *', '@weekly': '0 0 * * 0', '@monthly': '0 0 1 * *', '@yearly': '0 0 1 1 *', '@annually': '0 0 1 1 *' };
+  const FIELDS = [['分', 0, 59], ['時', 0, 23], ['日', 1, 31], ['月', 1, 12], ['曜日', 0, 7]];
+  const pad = n => String(n).padStart(2, '0');
+
+  function field(raw, i) {
+    const [lab, lo, hi] = FIELDS[i];
+    const set = new Set(); let last = false;
+    const num = t => { const v = /^\d+$/.test(t) ? +t : NAMES[t.toLowerCase()]; return v === undefined ? NaN : v; };
+    for (const tok of raw.split(',')) {
+      const m = tok.match(/^(\*|L|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)?)(?:\/(\d+))?$/);
+      if (!m) throw `${lab}の「${tok}」は読めません`;
+      if (m[1] === 'L') { if (i !== 2 || m[2]) throw 'L（末日）は日の項目だけに使えます'; last = true; continue; }
+      let a = lo, b = hi;
+      if (m[1] !== '*') { [a, b = a] = m[1].split('-').map(num); if (!m[1].includes('-') && m[2]) b = hi; }
+      const step = m[2] ? +m[2] : 1;
+      if ([a, b].some(isNaN) || a < lo || b > hi || a > b || step < 1) throw `${lab}は${lo}〜${hi}で指定してください`;
+      for (let v = a; v <= b; v += step) set.add(i === 4 && v === 7 ? 0 : v);
+    }
+    return { set, last, star: raw === '*' || raw === '?', raw };
+  }
+
+  function parse(expr) {
+    const e = (MACRO[expr.trim().toLowerCase()] || expr).trim().split(/\s+/);
+    if (e.length !== 5 || !e[0]) return { ok: false, err: '5つの項目（分 時 日 月 曜日）をスペースで区切って入力してください' };
+    try {
+      const f = e.map(field);
+      const c = { ok: true, min: f[0], hour: f[1], dom: f[2], mon: f[3], dow: f[4] };
+      const runs = next(c, new Date(), 40);
+      if (!runs.length) return { ok: false, err: 'この式では実行される日がありません' };
+      for (let i = 1; i < runs.length; i++) if (runs[i] - runs[i - 1] < 3600e3) return { ok: false, err: '1時間より短い間隔では実行できません' };
+      return c;
+    } catch (err) { return { ok: false, err }; }
+  }
+
+  function dayOk(c, d) {
+    const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    const dm = c.dom.set.has(d.getDate()) || (c.dom.last && d.getDate() === lastDay);
+    const wm = c.dow.set.has(d.getDay());
+    if (!c.dom.star && !c.dow.star) return dm || wm; // 日と曜日の両方を指定したときは、どちらかに合えば実行
+    return (c.dom.star || dm) && (c.dow.star || wm);
+  }
+
+  // from より後の実行予定を n 件。until（日付）までに限る
+  function next(c, from, n, until) {
+    const out = []; const d = new Date(from); d.setSeconds(0, 0); d.setMinutes(d.getMinutes() + 1);
+    const stop = from.getTime() + 5 * 366 * 864e5;
+    while (out.length < n && d.getTime() < stop) {
+      if (until && d > until) break;
+      if (!c.mon.set.has(d.getMonth() + 1)) { d.setMonth(d.getMonth() + 1, 1); d.setHours(0, 0); continue; }
+      if (!dayOk(c, d)) { d.setDate(d.getDate() + 1); d.setHours(0, 0); continue; }
+      if (!c.hour.set.has(d.getHours())) { d.setHours(d.getHours() + 1, 0); continue; }
+      if (!c.min.set.has(d.getMinutes())) { d.setMinutes(d.getMinutes() + 1); continue; }
+      out.push(new Date(d)); d.setMinutes(d.getMinutes() + 1);
+    }
+    return out;
+  }
+
+  // 連続する値は「〜」でまとめる
+  function list(set, fmt = String) {
+    const v = [...set].sort((a, b) => a - b), parts = [];
+    for (let i = 0; i < v.length; i++) {
+      let j = i; while (j + 1 < v.length && v[j + 1] === v[j] + 1) j++;
+      parts.push(j - i >= 2 ? `${fmt(v[i])}〜${fmt(v[j])}` : v.slice(i, j + 1).map(fmt).join('・'));
+      i = j;
+    }
+    return parts.join('・');
+  }
+  const dowList = set => { const v = [...set].map(x => (x + 6) % 7); return list(new Set(v), x => DOW[(x + 1) % 7]); };
+  const eq = (set, arr) => set.size === arr.length && arr.every(x => set.has(x));
+
+  function describe(c) {
+    if (!c.ok) return '';
+    const mins = list(c.min.set, pad);
+    const st = c.hour.raw.match(/^(\*|(\d+)-(\d+))\/(\d+)$/);
+    let time, clock = false;
+    if (st) time = `${st[2] ? `${+st[2]}時〜${+st[3]}時の` : ''}${st[4]}時間ごと（${list(c.min.set)}分）`;
+    else if (c.hour.star) time = `毎時${mins}分`;
+    else if (c.hour.set.size * c.min.set.size <= 4) { clock = true; time = [...c.hour.set].sort((a, b) => a - b).flatMap(h => [...c.min.set].sort((a, b) => a - b).map(m => `${h}:${pad(m)}`)).join('・'); }
+    else time = `${list(c.hour.set)}時の${mins}分`;
+    const months = c.mon.star ? '' : `${list(c.mon.set)}月の`;
+    const doms = [list(c.dom.set), c.dom.last ? '末日' : ''].filter(Boolean).join('・').replace(/(\d)$/, '$1日').replace(/(\d)・末日$/, '$1日・末日');
+    let day;
+    if (c.dom.star && c.dow.star) day = months ? `${months}毎日` : '毎日';
+    else if (c.dom.star) {
+      const w = eq(c.dow.set, [1, 2, 3, 4, 5]) ? '平日' : eq(c.dow.set, [0, 6]) ? '土日' : c.dow.set.size === 7 ? '毎日' : `毎週${dowList(c.dow.set)}曜`;
+      day = months + w;
+    } else if (c.dow.star) day = months ? `${months}${doms}` : `毎月${doms}`;
+    else day = `${months || '毎月'}${doms}と毎週${dowList(c.dow.set)}曜`;
+    return day === '毎日' && !clock ? time : `${day} ${time}`;
+  }
+
+  // フォームの選択 → Cron式
+  function toCron(s) {
+    const [h, m] = (s.time || '09:00').split(':').map(Number);
+    if (s.mode === 'cron') return (s.cron || '').trim();
+    if (s.mode === 'hourly') {
+      const all = +s.from === 0 && +s.to === 23;
+      return `${+s.minute} ${all ? (+s.every === 1 ? '*' : `*/${s.every}`) : `${s.from}-${s.to}${+s.every === 1 ? '' : `/${s.every}`}`} * * *`;
+    }
+    if (s.mode === 'daily') return `${m} ${h} * * *`;
+    if (s.mode === 'weekly') { const ds = (s.days || []).length ? s.days : [1]; return `${m} ${h} * * ${list(new Set(ds)).replace(/〜/g, '-').replace(/・/g, ',')}`; }
+    return `${m} ${h} ${s.dom === 'L' ? 'L' : +s.dom} * *`;
+  }
+
+  // Cron式 → フォームの選択。フォームで表せない式は null
+  function toForm(expr) {
+    const c = parse(expr || ''); if (!c.ok || !c.mon.star) return null;
+    const one = f => (f.set.size === 1 && !f.last ? [...f.set][0] : null);
+    const m = one(c.min), h = one(c.hour);
+    if (m !== null && h !== null) {
+      const time = `${pad(h)}:${pad(m)}`;
+      if (c.dom.star && (c.dow.star || c.dow.set.size === 7)) return { mode: 'daily', time };
+      if (c.dom.star) return { mode: 'weekly', time, days: [...c.dow.set].sort((a, b) => a - b) };
+      if (c.dow.star) {
+        if (c.dom.last && !c.dom.set.size) return { mode: 'monthly', time, dom: 'L' };
+        const d = one(c.dom); if (d !== null && d <= 28) return { mode: 'monthly', time, dom: d };
+      }
+      return null;
+    }
+    if (m !== null && [0, 15, 30, 45].includes(m) && c.dom.star && c.dow.star) {
+      const st = c.hour.raw.match(/^(\*|(\d+)-(\d+))(?:\/(\d+))?$/);
+      const every = st ? +(st[4] || 1) : 0;
+      if ([1, 2, 3, 4, 6, 8, 12].includes(every)) return { mode: 'hourly', minute: m, every, from: st[2] ? +st[2] : 0, to: st[3] ? +st[3] : 23 };
+    }
+    return null;
+  }
+
+  const fmt = (d, now = new Date()) => `${d.getFullYear() !== now.getFullYear() ? d.getFullYear() + '年' : ''}${d.getMonth() + 1}月${d.getDate()}日（${DOW[d.getDay()]}）${d.getHours()}:${pad(d.getMinutes())}`;
+
+  // 開始日・終了条件を反映した次回の予定
+  function upcoming(s, n = 3) {
+    const c = parse(toCron(s)); if (!c.ok) return [];
+    const now = new Date();
+    const start = s.start ? new Date(s.start + 'T00:00') : now;
+    const from = start > now ? new Date(start.getTime() - 60e3) : now;
+    const until = s.end === 'date' && s.until ? new Date(s.until + 'T23:59') : null;
+    const lim = s.end === 'count' ? Math.min(n, Math.max(0, (+s.count || 0) - (s.done || 0))) : n;
+    return next(c, from, lim, until);
+  }
+
+  const today = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const def = (o = {}) => Object.assign({ mode: 'weekly', time: '09:00', days: [1], dom: 1, every: 2, minute: 0, from: 0, to: 23, cron: '', tz: 'Asia/Tokyo', start: today(), end: 'none', until: today(90), count: 10, missed: 'skip' }, o);
+  const label = s => { const c = parse(toCron(s)); return c.ok ? describe(c) : ''; };
+
+  return { DOW, parse, describe, toCron, toForm, next, upcoming, fmt, def, label, pad };
+})();
+
+// ---------- 定期実行の入力欄（PC・スマホ共通） ----------
+const SC_MODES = [['hourly', '時間ごと'], ['daily', '毎日'], ['weekly', '毎週'], ['monthly', '毎月'], ['cron', 'Cron']];
+const SC_TZ = [['Asia/Tokyo', '日本時間（Asia/Tokyo）'], ['UTC', '協定世界時（UTC）'], ['America/Los_Angeles', '太平洋時間（America/Los_Angeles）'], ['Europe/London', '英国時間（Europe/London）']];
+function scSel(name, list, cur) { return `<select class="in" data-sc="${name}">${list.map(([v, t]) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${t}</option>`).join('')}</select>`; }
+const scHours = () => Array.from({ length: 24 }, (_, i) => [i, `${i}:00`]);
+
+function scModeHtml(s) {
+  const time = `<input type="time" class="in sc-time" data-sc="time" value="${s.time}" step="60">`;
+  if (s.mode === 'hourly') return `
+    <div class="sc-row"><span class="sc-lab">間隔</span>${scSel('every', [1, 2, 3, 4, 6, 8, 12].map(n => [n, `${n}時間ごと`]), s.every)}${scSel('minute', [0, 15, 30, 45].map(n => [n, `${n}分`]), s.minute)}</div>
+    <div class="sc-row"><span class="sc-lab">時間帯</span>${scSel('from', scHours(), s.from)}<span>〜</span>${scSel('to', scHours(), s.to)}</div>`;
+  if (s.mode === 'daily') return `<div class="sc-row"><span class="sc-lab">時刻</span>${time}</div>`;
+  if (s.mode === 'weekly') return `
+    <div class="sc-row"><span class="sc-lab">曜日</span><div class="sc-days">${[1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" class="${s.days.includes(d) ? 'on' : ''}" data-sc-day="${d}" aria-pressed="${s.days.includes(d)}">${SCHED.DOW[d]}</button>`).join('')}</div></div>
+    <div class="sc-row"><span class="sc-lab">時刻</span>${time}</div>`;
+  if (s.mode === 'monthly') return `
+    <div class="sc-row"><span class="sc-lab">日</span>${scSel('dom', [...Array.from({ length: 28 }, (_, i) => [i + 1, `${i + 1}日`]), ['L', '末日']], s.dom)}<span class="sc-lab">時刻</span>${time}</div>
+    <div class="sc-help">29日〜31日がない月もあるため、月末に実行するときは「末日」を選びます。</div>`;
+  return `
+    <div class="sc-row"><span class="sc-lab">Cron式</span><input type="text" class="in sc-cron" data-sc="cron" value="${s.cron}" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="0 9 * * 1-5"></div>
+    <div class="sc-help">分・時・日・月・曜日の順に、スペースで区切って書きます。曜日は0か7が日曜です。日に L と書くと末日になります。</div>`;
+}
+
+function scPrevHtml(s) {
+  const cron = SCHED.toCron(s), c = SCHED.parse(cron);
+  if (!c.ok) return `<div class="sc-err" role="alert">${c.err}</div>`;
+  const runs = SCHED.upcoming(s, 3);
+  return `<div class="sc-sum"><b>${SCHED.describe(c)}</b>${s.mode === 'cron' ? (SCHED.toForm(cron) ? `<button type="button" class="sc-link" data-sc-mode="${SCHED.toForm(cron).mode}">フォームで編集</button>` : '<span class="sc-code">フォームでは表せない式です</span>') : `<span class="sc-code">${cron}</span><button type="button" class="sc-link" data-sc-tocron>Cron式で編集</button>`}</div>
+    <div class="sc-next"><span class="sc-lab">次回の予定</span>${runs.length ? `<ol>${runs.map(d => `<li>${SCHED.fmt(d)}</li>`).join('')}</ol>` : '<span class="sc-none">終了条件までに実行される回はありません</span>'}</div>`;
+}
+
+function scHtml(s, on) {
+  return `<div class="sc" ${on ? '' : 'hidden'}>
+    <div class="sc-modes" role="group" aria-label="繰り返し">${SC_MODES.map(([k, t]) => `<button type="button" class="${k === s.mode ? 'on' : ''}" data-sc-mode="${k}" aria-pressed="${k === s.mode}">${t}</button>`).join('')}</div>
+    <div class="sc-mode">${scModeHtml(s)}</div>
+    <div class="sc-prev" aria-live="polite">${scPrevHtml(s)}</div>
+    <div class="sc-common">
+      <div class="sc-row"><span class="sc-lab">タイムゾーン</span>${scSel('tz', SC_TZ, s.tz)}</div>
+      <div class="sc-row"><span class="sc-lab">開始日</span><input type="date" class="in" data-sc="start" value="${s.start}"></div>
+      <div class="sc-row"><span class="sc-lab">終了</span>${scSel('end', [['none', 'しない'], ['date', '日付で終える'], ['count', '回数で終える']], s.end)}
+        <input type="date" class="in" data-sc="until" value="${s.until}" ${s.end === 'date' ? '' : 'hidden'}>
+        <span class="sc-cnt" ${s.end === 'count' ? '' : 'hidden'}><input type="number" class="in" data-sc="count" value="${s.count}" min="1" max="999" inputmode="numeric">回</span></div>
+      <div class="sc-row"><span class="sc-lab">予定を逃したとき</span>${scSel('missed', [['skip', 'その回はスキップする'], ['catchup', '復帰後に1回だけ実行する']], s.missed)}</div>
+    </div>
+    <input type="hidden" data-sc="mode" value="${s.mode}"><input type="hidden" data-sc="days" value="${s.days.join(',')}">
+  </div>`;
+}
+
+function scRead(root) {
+  const g = k => { const el = root.querySelector(`[data-sc="${k}"]`); return el ? el.value : undefined; };
+  const s = root._s || SCHED.def();
+  for (const k of ['mode', 'time', 'every', 'minute', 'from', 'to', 'cron', 'tz', 'start', 'end', 'until', 'count', 'missed']) { const v = g(k); if (v !== undefined) s[k] = ['every', 'minute', 'from', 'to', 'count'].includes(k) ? +v : v; }
+  const dom = g('dom'); if (dom !== undefined) s.dom = dom === 'L' ? 'L' : +dom;
+  const days = g('days'); if (days !== undefined) s.days = days ? days.split(',').map(Number) : [];
+  return (root._s = s);
+}
+
+function scUpdate(root, rerenderMode) {
+  const s = scRead(root);
+  if (rerenderMode) root.querySelector('.sc-mode').innerHTML = scModeHtml(s);
+  root.querySelector('.sc-prev').innerHTML = scPrevHtml(s);
+  root.querySelector('[data-sc="until"]').hidden = s.end !== 'date';
+  root.querySelector('.sc-cnt').hidden = s.end !== 'count';
+}
+
+document.addEventListener('input', e => { const r = e.target.closest('.sc'); if (r && e.target.matches('[data-sc]')) scUpdate(r); });
+document.addEventListener('change', e => {
+  const r = e.target.closest('.sc'); if (r && e.target.matches('[data-sc]')) scUpdate(r);
+  if (e.target.matches('[data-sc-toggle]')) { const box = document.querySelector(e.target.dataset.scToggle); const t = box && (box.matches('.sc') ? box : box.querySelector('.sc')); if (t) t.hidden = !e.target.checked; }
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-sc-mode],[data-sc-day],[data-sc-tocron],[data-sc-force]'); if (!b) return;
+  e.stopPropagation();
+  const r = b.closest('.sc'); const s = scRead(r);
+  const setMode = mode => {
+    s.mode = mode;
+    r.querySelector('[data-sc="mode"]').value = mode;
+    r.querySelector('[data-sc="days"]').value = s.days.join(',');
+    r.querySelectorAll('.sc-modes [data-sc-mode]').forEach(x => { const on = x.dataset.scMode === mode; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+    scUpdate(r, true);
+  };
+  if (b.dataset.scForce) return setMode(b.dataset.scForce);
+  if (b.dataset.scMode) {
+    const to = b.dataset.scMode;
+    if (to === s.mode) return;
+    if (to === 'cron') { s.cron = SCHED.toCron(s) || s.cron; return setMode('cron'); }
+    if (s.mode === 'cron') {
+      const f = SCHED.toForm(s.cron);
+      if (!f) {
+        r.querySelector('.sc-prev').innerHTML = `<div class="sc-warn" role="alert">このCron式はフォームの選択肢では表せません。フォームに切り替えると、前にフォームで選んでいた内容に戻ります。<button type="button" class="sc-link" data-sc-force="${to}">フォームに切り替える</button></div>`;
+        return;
+      }
+      Object.assign(s, f);
+      if (f.mode === 'daily' && to === 'weekly') s.days = [0, 1, 2, 3, 4, 5, 6];
+    }
+    return setMode(to);
+  }
+  if (b.dataset.scDay) {
+    const d = +b.dataset.scDay, set = new Set(s.days);
+    if (set.has(d) && set.size > 1) set.delete(d); else set.add(d);
+    s.days = [...set];
+    return setMode(s.mode);
+  }
+  s.cron = SCHED.toCron(s);
+  setMode('cron');
+  const inp = r.querySelector('[data-sc="cron"]'); inp && inp.focus();
+}, true);
+
+// 保存時の検証。問題があれば文言を返す
+function scCheck(root) {
+  const s = scRead(root), c = SCHED.parse(SCHED.toCron(s));
+  if (!c.ok) return { err: c.err };
+  if (s.end === 'date' && s.until < s.start) return { err: '終了日は開始日より後にしてください' };
+  if (s.end === 'count' && !(s.count >= 1)) return { err: '回数は1以上にしてください' };
+  return { s: JSON.parse(JSON.stringify(s)), cron: SCHED.toCron(s), label: SCHED.describe(c) };
+}
+
+function composer(to, key) {
+  return `<div class="composer"><span class="to">${esc(to)}</span><textarea id="cmp" rows="1" placeholder="${app.offline ? 'PCに接続すると送信できます' : 'メッセージを入力'}" ${app.offline ? 'disabled' : ''}></textarea></div>
+    <button class="send" data-net data-act="send" data-arg="${key}" aria-label="送信" disabled>${I.send}</button>`;
+}
+function mdSample(name) {
+  if (name.startsWith('計画書')) return '# 計画書：社内向け画像検索ツール\n\n## 目標・合格条件\n- 検索してから3秒以内に候補が表示される\n- 「画像素材」配下のすべての画像が対象\n\n## ステップ\n' + PLAN_STEPS.map((s, i) => `${i + 1}. ${s[0]}（担当：${s[1]}／成果物：${s[2]}）`).join('\n') + '\n\n## 外部のツール・サービス\n- 利用申請なし';
+  if (name.startsWith('企画案')) return '# 企画案（第3回）\n\n## A：朝の通勤\n- 狙い：使う場面がすぐ伝わる\n- 弱み：第2回と題材が重なる\n\n## B：在宅ワーク\n- 狙い：長時間使う場面を見せられる\n- 弱み：動きが少ない\n\n## C：週末の外出\n- 狙い：持ち運びの軽さを見せられる\n- 弱み：30秒に収まらない';
+  return `# ${name.replace(/\.md$/, '')}\n\n（資料室のファイルの内容を表示します）`;
+}
+
+// =====================================================================
+// 描画
+// =====================================================================
+const $ = id => document.getElementById(id);
+let lastKey = '';
+function cur() { const st = app.stacks[app.tab]; return st[st.length - 1] || { id: TABS.find(t => t[0] === app.tab)[3] }; }
+function render() {
+  const screen = $('screen');
+  screen.classList.toggle('offline', app.offline);
+  document.body.classList.toggle('big', app.big);
+  const st = app.stacks[app.tab], top = cur();
+  const pg = PAGES[top.id](top.arg || {});
+  const key = app.tab + ':' + st.length + ':' + top.id + JSON.stringify(top.arg || {});
+  const oldBody = $('body');
+  if (oldBody) app.scroll[lastKey] = oldBody.scrollTop;
+  $('conn').innerHTML = app.offline
+    ? `<div class="offline-bar">${I.off}<div><b>PCに接続できません</b>最後の接続 ${esc(app.lastSync)}。表示は最後に受け取った内容です。PCが起動してネットワークにつながると、操作できるようになります。</div></div>`
+    : `<div class="conn"><span class="dot"></span>${PC}に接続中</div>`;
+  const back = st.length && !pg.left;
+  $('view').innerHTML = `<header class="top ${back || pg.left ? 'has-back' : ''}">${pg.left || (back ? `<button class="tb" data-back aria-label="戻る">${I.back}</button>` : '')}
+      <div class="ttl"><h1>${esc(pg.title)}</h1>${pg.sub ? `<p>${esc(pg.sub)}</p>` : ''}</div>${pg.right || ''}</header>
+    <div class="body" id="body">${pg.body}</div>${pg.foot ? `<div class="foot">${pg.foot}</div>` : ''}`;
+  const tabs = $('tabs');
+  tabs.hidden = !!pg.hideTabs;
+  const n = openAsks().length;
+  tabs.innerHTML = TABS.map(([id, label, icon]) => `<button class="tab ${id === app.tab ? 'on' : ''}" data-tab="${id}" aria-label="${label}">${icon}<span>${label}</span>${id === 'inbox' && n ? `<span class="badge">${n}</span>` : ''}</button>`).join('');
+  const body = $('body');
+  if (top.arg && top.arg.focus && key !== lastKey) {
+    const el = document.getElementById('ask-' + top.arg.focus);
+    if (el) { el.closest('.m').scrollIntoView({ block: 'start' }); }
+  } else if ((top.id === 'room' || top.id === 'thread') && key !== lastKey) {
+    body.scrollTop = body.scrollHeight;
+  } else {
+    body.scrollTop = key === lastKey ? (app.scroll[key] || 0) : (app.scroll[key] || 0);
+  }
+  lastKey = key;
+  const cmp = $('cmp');
+  if (cmp) cmp.oninput = () => { cmp.style.height = 'auto'; cmp.style.height = Math.min(cmp.scrollHeight, 132) + 'px'; document.querySelector('.send').disabled = !cmp.value.trim(); };
+}
+function push(id, arg) { app.stacks[app.tab].push({ id, arg }); app.scroll[keyOf(id, arg)] = 0; render(); }
+function keyOf(id, arg) { return app.tab + ':' + (app.stacks[app.tab].length) + ':' + id + JSON.stringify(arg || {}); }
+function pop() { app.stacks[app.tab].pop(); render(); }
+function popTo(id) { const st = app.stacks[app.tab]; while (st.length && st[st.length - 1].id !== id) st.pop(); render(); }
+
+// ---------- 重ね表示 ----------
+function openSheet(html) {
+  const L = $('layer');
+  L.innerHTML = `<div class="scrim" data-close></div><div class="sheet" role="dialog"><div class="grab"></div>${html}</div>`;
+  L.classList.add('on');
+}
+function closeSheet() { const L = $('layer'); L.classList.remove('on'); L.innerHTML = ''; }
+let toastT;
+function toast(text) { const t = $('toast'); t.textContent = text; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
+// 影響の大きい操作の前の本人確認（Face IDのまね）
+function bio(label, done) {
+  const L = $('layer');
+  L.innerHTML = `<div class="scrim"></div><div class="bio" role="alertdialog">${I.face}<b>Face ID</b><p>${esc(label)}の前に本人確認をします</p></div>`;
+  L.classList.add('on');
+  setTimeout(() => {
+    const b = L.querySelector('.bio'); if (!b) return;
+    b.classList.add('ok'); b.innerHTML = `${I.check}<b>確認しました</b><p>${esc(label)}をPCに送っています</p>`;
+    setTimeout(() => { closeSheet(); done(); }, 700);
+  }, 900);
+}
+// 承認・決裁・中止。PCで先に対応されていたら「すでに対応済み」と表示する
+function decide(askId, label, apply) {
+  if (app.offline) return toast('PCに接続できないため、操作できません。');
+  bio(label, () => {
+    if (app.conflict && askId && askState[askId] === 'open') {
+      askState[askId] = `${now()} PC（${PC}）で対応されました`;
+      if (cur().id === 'plan' || cur().id === 'op') pop(); else render();
+      openSheet(`<h2>すでに対応済みです</h2><p>この依頼は、スマホで操作する前にPC（${PC}）で対応されていました。スマホからの操作は反映していません。</p><p>最新の状態を表示しています。</p><div class="btns"><button class="btn primary" data-close>閉じる</button></div>`);
+      return;
+    }
+    apply();
+  });
+}
+
+// ---------- 操作 ----------
+function ceoSend(key, text) {
+  if (key.startsWith('adv:')) {
+    const t = key.slice(4);
+    msgs.adv[t].push({ t: now(), from: 'ceo', text });
+    render();
+    setTimeout(() => { msgs.adv[t].push({ t: now(), from: 'adv', text: '承知しました。判断に必要な材料を整理して、選択肢を示します。（モックの返信です）' }); if (cur().id === 'thread') render(); }, 1200);
+  } else {
+    const b = bossOf(key);
+    msgs[key].push({ t: now(), from: 'ceo', to: b.id, text });
+    render();
+    setTimeout(() => { msgs[key].push({ t: now(), from: b.id, to: 'ceo', kind: '報告', text: '確認しました。部署の部屋で進めます。（モックの返信です）' }); if (cur().id === 'room') render(); }, 1200);
+  }
+}
+function requestProject(pid, did) {
+  const p = projects.find(x => x.id === pid), d = depts[did];
+  p.dept = did; p.status = '計画書の作成中';
+  Object.assign(d, { project: p.name, status: '計画書の作成中', step: 0, steps: 0, pid, recurring: p.recurring || '' });
+  if (d.boss) P[d.boss].state = '作業中';
+  (msgs[did] = msgs[did] || []).push({ sys: `プロジェクト「${p.name}」を受け取りました。${p.approval ? '完了承認：必要。' : ''}（${DEVICE}から依頼）` });
+}
+function reqPickSheet(pid, fixedDept) {
+  if (fixedDept) {
+    const list = projects.filter(p => p.status === '未依頼');
+    openSheet(`<h2>${esc(depts[fixedDept].name)}に依頼する</h2><p>未依頼のプロジェクトから選んでください。</p>
+      <div class="list">${list.length ? list.map(p => `<label class="pick"><input type="radio" name="rq" value="${p.id}"><span class="main">${esc(p.name)}<small>${esc(p.body)}</small></span></label>`).join('') : '<div class="empty">未依頼のプロジェクトはありません。</div>'}</div>
+      <div class="btns"><button class="btn primary" data-act="req-run" data-arg="${fixedDept}">依頼する</button><button class="btn quiet" data-close>やめる</button></div>`);
+  } else {
+    openSheet(`<h2>部署に依頼する</h2><p>依頼する部署を選んでください。プロジェクトの進行中の部署には依頼できません。</p>
+      <div class="list">${Object.entries(depts).map(([k, d]) => { const busy = !!d.project; return `<label class="pick ${busy ? 'off' : ''}"><input type="radio" name="rq" value="${k}" ${busy ? 'disabled' : ''}><span class="main">${esc(d.name)}<small>${busy ? `進行中：${esc(d.project)}` : esc(d.area)}</small></span></label>`; }).join('')}</div>
+      <div class="btns"><button class="btn primary" data-act="req-run" data-arg="p:${pid}">依頼する</button><button class="btn quiet" data-close>やめる</button></div>`);
+  }
+}
+
+const ACTS = {
+  toast: a => toast(a),
+  pfilter: a => { app.projFilter = a; render(); },
+  hrseg: a => { app.hrSeg = a; render(); },
+  'staff-keep': () => decide('dev-staff', '決定', () => {
+    askState['dev-staff'] = stamp('「既存のメンバーで進める」と決めました');
+    depts.dev.staffReq = null;
+    msgs.dev.push({ t: now(), from: 'dev-m', kind: '部長の判断', text: 'ステップ5「動作テスト」は、ノア（レビュー）がテストを兼ねて進めます。' });
+    render(); toast('既存のメンバーで進めると伝えました');
+  }),
+  'plan-ok': () => decide('dev-plan', '承認', () => {
+    const sel = PLAN_STEPS.filter((s, i) => app.planSel[i]).map(s => s[0]);
+    askState['dev-plan'] = stamp(`承認しました（CEOが承認するステップ：${sel.join('、') || 'なし'}）`);
+    Object.assign(depts.dev, { status: 'ステップ1/6 要件の整理', step: 1, ceoSteps: app.planSel.map((x, i) => x ? i + 1 : 0).filter(Boolean) });
+    projects.find(p => p.id === 'p2').status = '進行中';
+    P['dev-m'].state = '作業中'; P['dev-1'].state = '作業中'; P['dev-1'].task = 'ステップ1「要件の整理」';
+    msgs.dev.push({ t: now(), from: 'dev-m', to: 'dev-1', kind: '依頼', text: '計画書が承認されました。ステップ1「要件の整理」をお願いします。' });
+    pop(); toast('計画書を承認しました');
+  }),
+  'plan-back': () => openSheet(`<h2>計画書を差し戻す</h2><p>部長 真壁に、直してほしい点を伝えます。</p>
+      <label class="field"><textarea id="back-text" class="in" style="min-height:120px" placeholder="例：ステップ2の画面案は2案ほしい"></textarea></label>
+      <div class="btns"><button class="btn primary" data-act="plan-back-run">差し戻す</button><button class="btn quiet" data-close>やめる</button></div>`),
+  'plan-back-run': () => {
+    const v = $('back-text').value.trim(); if (!v) return toast('直してほしい点を書いてください');
+    askState['dev-plan'] = stamp('差し戻しました');
+    msgs.dev.push({ t: now(), from: 'ceo', to: 'dev-m', kind: '差し戻し', text: v });
+    closeSheet(); pop(); toast('計画書を差し戻しました');
+  },
+  'op-run': () => {
+    const sel = [...document.querySelectorAll('[data-op]')].filter(x => x.checked).length;
+    if (!sel) return toast('実行する操作を選んでください');
+    decide('adv-op', '実行', () => {
+      askState['adv-op'] = stamp(`実行しました（${sel}件）`);
+      depts.sns = { name: '海外SNS部', area: '英語圏向けSNSの運用', boss: null, project: null, status: '待機中', step: 0, steps: 0, queue: [], pid: null, paused: false };
+      msgs.sns = [{ sys: `部署「海外SNS部」を作成しました。（${DEVICE}から実行）` }];
+      [['相馬', 'soma', '部長', 'マネジメント'], ['エマ', 'emma', 'メンバー', '調査'], ['ルカ', 'luca', 'メンバー', '翻訳'], ['ミユ', 'miyu', 'メンバー', '制作'], ['ジン', 'jin', 'メンバー', 'レビュー']].forEach(([name, handle, role, duty], i) => {
+        const p = { id: 'sns-' + i, handle, name, role, duty, dept: 'sns', desk: null, state: '担当なし', task: 'なし', model: role === '部長' ? 'Opus' : 'Sonnet', effort: '中', look: generateLook({ gender: i % 2 ? '女性' : '男性' }), skill: draftSkill(name, duty), skillVer: 'v1' };
+        people.push(p); P[p.id] = p; if (role === '部長') depts.sns.boss = p.id;
+      });
+      msgs.adv.t1.push({ t: now(), from: 'adv', text: '実行しました。海外SNS部と5人の社員は人事で確認できます。表現ルールは会社の資料室にコピーしました。' });
+      pop(); toast('操作を実行しました');
+    });
+  },
+  'op-cancel': () => { askState['adv-op'] = stamp('やめました'); msgs.adv.t1.push({ t: now(), from: 'adv', text: '承知しました。構成を見直す場合は、条件を教えてください。' }); render(); },
+  send: key => { const c = $('cmp'); const v = c.value.trim(); if (!v) return; ceoSend(key, v); },
+  'new-thread': () => openSheet(`<h2>新しい相談</h2><label class="field"><span>相談の題名</span><input type="text" id="th-name" class="in" placeholder="例：来月の宣伝の方針"></label><div class="btns"><button class="btn primary" data-act="new-thread-run">作成する</button><button class="btn quiet" data-close>やめる</button></div>`),
+  'new-thread-run': () => { const v = $('th-name').value.trim() || '新しい相談'; const t = 't' + (Object.keys(advThreads).length + 1 + Date.now() % 1000); advThreads[t] = v; msgs.adv[t] = []; closeSheet(); push('thread', { t }); },
+  'room-menu': room => {
+    const d = depts[room];
+    if (!d.project) return reqPickSheet(null, room);
+    openSheet(`<h2>${esc(d.project)}</h2><p>${esc(d.name)}・${d.paused ? '一時停止中' : esc(d.status)}</p>
+      <div class="btns"><button class="btn" ${go('project', { id: d.pid })} data-close>プロジェクトの内容を見る</button>
+      <button class="btn" data-net data-act="pause" data-arg="${room}">${d.paused ? '再開する' : '一時停止する'}</button>
+      <button class="btn danger" data-net data-act="stop" data-arg="${room}">中止する</button>
+      <button class="btn quiet" data-close>閉じる</button></div>`);
+  },
+  pause: room => {
+    const d = depts[room]; closeSheet();
+    d.paused = !d.paused;
+    msgs[room].push({ sys: `CEOがプロジェクトを${d.paused ? '一時停止' : '再開'}しました。（${DEVICE}から操作）` });
+    render(); toast(d.paused ? '一時停止しました' : '再開しました');
+  },
+  stop: room => {
+    const d = depts[room];
+    openSheet(`<h2>プロジェクトを中止しますか</h2><p>「${esc(d.project)}」を中止します。部長が実績書を作り、資料室に保管します。中止したプロジェクトは再開できません。</p>
+      <div class="btns"><button class="btn danger" data-act="stop-run" data-arg="${room}">中止する</button><button class="btn quiet" data-close>やめる</button></div>`);
+  },
+  'stop-run': room => { closeSheet(); decide(null, '中止', () => {
+    const d = depts[room], p = projects.find(x => x.id === d.pid);
+    if (p) p.status = '中止';
+    msgs[room].push({ sys: `CEOがプロジェクト「${d.project}」を中止しました。（${DEVICE}から操作）` });
+    Object.assign(d, { project: null, status: '待機中', step: 0, steps: 0, pid: null, paused: false, staffReq: null, recurring: '' });
+    membersOf(room).forEach(m => { m.state = '担当なし'; m.task = 'なし'; m.wait = null; });
+    msgs[room].filter(m => m.ask && askState[m.ask.id] === 'open').forEach(m => askState[m.ask.id] = '中止により取り下げられました');
+    render(); toast('中止しました');
+  }); },
+  'req-pick': pid => reqPickSheet(pid),
+  'req-run': arg => {
+    const v = (document.querySelector('[name=rq]:checked') || {}).value;
+    if (!v) return toast('選んでください');
+    const [pid, did] = arg.startsWith('p:') ? [arg.slice(2), v] : [v, arg];
+    requestProject(pid, did); closeSheet(); render(); toast(`${depts[did].name}に依頼しました`);
+  },
+  psave: edit => {
+    const g = id => $(id).value.trim();
+    if (!g('f-name') || !g('f-body') || !g('f-goal')) return toast('名前・内容・目標を入力してください');
+    const data = { name: g('f-name'), body: g('f-body'), goal: g('f-goal'), refs: g('f-refs'), note: g('f-note'), approval: $('f-approval').checked, recurring: '', sched: null };
+    if ($('f-rec').checked) {
+      const r = scCheck(document.querySelector('.sc'));
+      if (r.err) { document.querySelector('.sc-prev').scrollIntoView({ block: 'center' }); return toast(r.err); }
+      Object.assign(data, { recurring: r.label, sched: r.s, cron: r.cron });
+    }
+    if (edit) Object.assign(projects.find(p => p.id === edit), data);
+    else projects.unshift({ id: 'p' + (projects.length + 1) + '-' + (Date.now() % 1000), dept: null, status: '未依頼', created: '今日', ...data });
+    app.projFilter = edit ? app.projFilter : '未依頼';
+    pop(); toast(edit ? '保存しました' : 'プロジェクトを作成しました');
+  },
+  assign: pid => {
+    const p = P[pid];
+    openSheet(`<h2>${esc(p.name)}を配属する</h2><p>プロジェクトの進行中の部署には、部長が人員の追加を求めているときだけ配属できます。</p>
+      <div class="list">${Object.entries(depts).map(([k, d]) => { const ok = canAdd(k) && k !== p.dept; return `<label class="pick ${ok ? '' : 'off'}"><input type="radio" name="as" value="${k}" ${ok ? '' : 'disabled'}><span class="main">${esc(d.name)}<small>${k === p.dept ? '現在の所属' : (canAdd(k) ? `${membersOf(k).length}人` : `進行中：${esc(d.project)}`)}</small></span></label>`; }).join('')}</div>
+      <div class="btns"><button class="btn primary" data-act="assign-run" data-arg="${pid}">配属する</button><button class="btn quiet" data-close>やめる</button></div>`);
+  },
+  'pdel-ask': pid => {
+    const p = projects.find(x => x.id === pid);
+    openSheet(`<h2>プロジェクトを削除</h2><p>「${esc(p.name)}」を削除します。元に戻せません。</p>
+      <div class="btns"><button class="btn primary" style="background:var(--danger);border-color:var(--danger)" data-act="pdel" data-arg="${pid}">削除する</button><button class="btn quiet" data-close>やめる</button></div>`);
+  },
+  pdel: pid => { projects.splice(projects.findIndex(x => x.id === pid), 1); closeSheet(); pop(); toast('プロジェクトを削除しました'); },
+  'fdel-ask': name => openSheet(`<h2>ゴミ箱に移す</h2><p>「${esc(name)}」をゴミ箱に移します。${30}日間は、PCの資料室のゴミ箱から元に戻せます。</p>
+      <div class="btns"><button class="btn primary" style="background:var(--danger);border-color:var(--danger)" data-act="fdel" data-arg="${esc(name)}">ゴミ箱に移す</button><button class="btn quiet" data-close>やめる</button></div>`),
+  fdel: name => { trashed.add(name); closeSheet(); pop(); toast('ゴミ箱に移しました'); },
+  'dept-add': id => {
+    const free = people.filter(p => !p.dept);
+    openSheet(`<h2>${esc(depts[id].name)}にメンバーを追加</h2><p>未配属の社員から選びます。複数選べます。</p>
+      ${free.length ? `<div class="list">${free.map(p => `<label class="pick"><input type="checkbox" name="da" value="${p.id}"><img class="av" src="${avatar(p)}" alt=""><span class="main">${esc(p.name)} <span class="meta">@${esc(p.handle)}</span><small>${esc(roleLabel(p))}・${esc(p.duty)}</small></span></label>`).join('')}</div>` : '<p>未配属の社員はいません。新しく雇用して追加できます。</p>'}
+      <div class="btns">${free.length ? `<button class="btn primary" data-act="dept-add-run" data-arg="${id}" disabled>追加する</button>` : ''}<button class="btn" data-act="dept-hire" data-arg="${id}">新規雇用する</button><button class="btn quiet" data-close>やめる</button></div>`);
+  },
+  'dept-add-run': id => {
+    const sel = [...document.querySelectorAll('[name=da]:checked')].map(c => P[c.value]); if (!sel.length) return;
+    sel.forEach(p => { p.dept = id; p.state = '担当なし'; (msgs[id] = msgs[id] || []).push({ sys: `${p.name}（${p.duty}）が配属されました。（${DEVICE}から操作）` }); });
+    closeSheet(); render(); toast(`${sel.length}名を${depts[id].name}に追加しました`);
+  },
+  'dept-hire': id => { closeSheet(); push('hire', { dept: id }); },
+  'assign-run': pid => {
+    const v = (document.querySelector('[name=as]:checked') || {}).value; if (!v) return toast('部署を選んでください');
+    const p = P[pid]; p.dept = v; p.state = '担当なし';
+    (msgs[v] = msgs[v] || []).push({ sys: `${p.name}（${p.duty}）が配属されました。（${DEVICE}から操作）` });
+    closeSheet(); render(); toast(`${depts[v].name}に配属しました`);
+  },
+  'dept-new': () => openSheet(`<h2>部署を作成</h2>
+      <label class="field"><span>部署名</span><input type="text" id="dn-name" class="in" placeholder="例：営業部"></label>
+      <label class="field"><span>担当領域</span><input type="text" id="dn-area" class="in" placeholder="例：取引先への提案資料の作成"></label>
+      <div class="btns"><button class="btn primary" data-act="dept-new-run">作成する</button><button class="btn quiet" data-close>やめる</button></div>`),
+  'dept-new-run': () => {
+    const n = $('dn-name').value.trim(), a = $('dn-area').value.trim();
+    if (!n || !a) return toast('部署名と担当領域を入力してください');
+    const id = 'd' + Date.now() % 100000;
+    depts[id] = { name: n, area: a, boss: null, project: null, status: '待機中', step: 0, steps: 0, queue: [], pid: null, paused: false };
+    msgs[id] = [{ sys: `部署「${n}」を作成しました。（${DEVICE}から操作）` }];
+    closeSheet(); render(); toast('部署を作成しました。部長を雇用してください');
+  },
+  'skill-save': arg => {
+    const { pid, rid } = JSON.parse(arg); const v = $('f-skill').value;
+    const bump = s => 'v' + (parseInt(String(s || 'v1').slice(1), 10) + 1);
+    if (pid) { P[pid].skill = v; P[pid].skillVer = bump(P[pid].skillVer); }
+    else { const r = roles.find(x => x.id === rid); r.skill = v; r.ver = bump(r.ver); r.updated = '今日'; }
+    pop(); toast('保存しました。次の作業から使われます');
+  },
+  'hire-look': () => { app.hire.gender = $('h-gender').value; app.hire.look = generateLook({ gender: app.hire.gender }); render(); },
+  'hire-run': arg => {
+    const { ask } = JSON.parse(arg);
+    const used = new Set(people.map(p => p.handle));
+    let name = $('h-name').value.trim(), handle;
+    const pick = NEW_NAMES.find(([, h]) => !used.has(h)) || ['新人', 'new' + people.length];
+    if (!name) [name, handle] = pick; else handle = pick[1];
+    const duty = $('h-duty').value, dept = $('h-dept').value || null;
+    const r = roles.find(x => x.name === duty);
+    const p = { id: 'h-' + people.length, handle, name, role: 'メンバー', duty, dept, desk: null, state: dept ? '担当なし' : '未配属', task: 'なし', model: $('h-model').value, effort: $('h-effort').value, look: app.hire.look, skill: draftSkill(name, duty), skillVer: 'v1' };
+    people.push(p); P[p.id] = p;
+    if (dept) (msgs[dept] = msgs[dept] || []).push({ sys: `${name}（${duty}）を雇用し、配属しました。（${DEVICE}から操作）` });
+    if (ask && askState[ask] === 'open') {
+      askState[ask] = stamp(`${name}（${duty}）の雇用を決めました`);
+      depts.dev.staffReq = null;
+      msgs.dev.push({ t: now(), from: 'dev-m', kind: '部長の判断', text: `${name}をステップ5「動作テスト」の担当にします。` });
+      PLAN_STEPS[4][1] = `${name}（${duty}）`; PLAN_STEPS[4][5] = false;
+    }
+    app.hire = null; pop(); toast(`${name}を雇用しました${r ? '' : ''}`);
+  },
+  company: () => openSheet(`<h2>会社名</h2><label class="field"><input type="text" id="co-name" value="${esc(company)}" class="in"></label><div class="btns"><button class="btn primary" data-act="company-run">保存する</button><button class="btn quiet" data-close>やめる</button></div>`),
+  'company-run': () => { const v = $('co-name').value.trim(); if (v) company = v; closeSheet(); render(); toast('保存しました'); },
+  'pc-only': arg => { const [label, why] = arg.split('|'); openSheet(`<h2>${esc(label)}はPCで変更します</h2><p>${esc(why)}</p><p>PCのAIDCで「設定」を開いてください。</p><div class="btns"><button class="btn primary" data-close>閉じる</button></div>`); },
+  'pair-done': () => { pop(); toast(`${DEVICE}を登録しました`); },
+};
+
+// ---------- モックだけの操作 ----------
+const DEMO = {
+  offline() { app.offline = !app.offline; if (app.offline) app.lastSync = now(); toast(app.offline ? 'PCとの接続を切りました（モック）' : 'PCとの接続が戻りました'); },
+  conflict() { app.conflict = !app.conflict; toast(app.conflict ? '次の承認・決裁は、PCで先に対応された扱いになります' : '元に戻しました'); },
+  push() {
+    const x = openAsks()[0]; const el = $('push');
+    const kind = x ? `${deptName(x.room)}：CEOへの確認` : '開発部：プロジェクトの完了';
+    el.innerHTML = `<span class="ic">AIDC</span><span class="main"><b>${esc(kind)}</b><small>内容はAIDCを開いて確認してください</small></span><span class="meta" style="font-size:12px;color:var(--text-3)">今</span>`;
+    el.classList.add('on'); el.onclick = () => { el.classList.remove('on'); app.tab = 'inbox'; app.stacks.inbox = x ? [{ id: askTarget(x)[0], arg: askTarget(x)[1] }] : []; render(); };
+    setTimeout(() => el.classList.remove('on'), 6000);
+  },
+  pair() { app.tab = 'set'; app.stacks.set = [{ id: 'pair' }]; },
+  reset() { location.href = location.pathname; },
+};
+
+// ---------- イベント ----------
+document.addEventListener('change', e => {
+  if (e.target.name !== 'da') return;
+  const n = document.querySelectorAll('[name=da]:checked').length, b = document.querySelector('[data-act="dept-add-run"]');
+  b.disabled = !n; b.textContent = n ? `${n}名を追加する` : '追加する';
+});
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, [data-close], [data-go]');
+  if (!t) return;
+  if (t.hasAttribute('data-blocked')) { toast(t.dataset.blocked || 'プロジェクトの進行中は人員を変えられません'); return; }
+  if (t.dataset.demo) { DEMO[t.dataset.demo](); closeSheet(); render(); return; }
+  if (t.hasAttribute('data-close') && !t.dataset.go) { closeSheet(); return; }
+  if (t.dataset.tab) {
+    if (app.tab === t.dataset.tab) app.stacks[app.tab] = []; // 同じタブを押すと最初の画面に戻る
+    app.tab = t.dataset.tab; render(); return;
+  }
+  if (t.hasAttribute('data-back')) { pop(); return; }
+  if (t.dataset.go) {
+    if (app.offline && t.hasAttribute('data-net')) return;
+    closeSheet();
+    push(t.dataset.go, t.dataset.arg ? JSON.parse(t.dataset.arg) : null); return;
+  }
+  if (t.dataset.act) { ACTS[t.dataset.act](t.dataset.arg); }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.plan != null) { app.planSel[+t.dataset.plan] = t.checked; render(); }
+  else if (t.dataset.notif) app.notif[t.dataset.notif] = t.checked;
+  else if (t.id === 'd-big') { app.big = t.checked; render(); }
+  else if (t.id === 'h-gender') { app.hire.gender = t.value; app.hire.look = generateLook({ gender: t.value }); render(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('layer').classList.contains('on')) closeSheet();
+});
+
+// PCで開いたときは、画面の高さに合わせて端末の枠を縮める
+function fitPhone() {
+  const ph = $('phone');
+  if (innerWidth <= 600) { ph.style.zoom = ''; return; }
+  ph.style.zoom = Math.min(1, (innerHeight - 32) / 864).toFixed(3);
+}
+addEventListener('resize', fitPhone);
+setInterval(() => { $('clock').textContent = now(); }, 15000);
+$('clock').textContent = now();
+app.lastSync = now();
+fitPhone();
+render();
+</script>
+</body>
+</html>

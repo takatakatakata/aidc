@@ -1,0 +1,24 @@
+# OS
+.DS_Store
+
+# 依存とビルド成果物
+node_modules/
+dist/
+out/
+release/
+*.tsbuildinfo
+
+# 試験の結果
+coverage/
+test-results/
+playwright-report/
+
+# 開発時のデータ（SQLite など）
+.aidc-dev/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# 秘密情報
+.env
+.env.*

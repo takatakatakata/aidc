@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>斜め見下ろしのドット絵（試作） - AIDC</title>
+<style>
+:root { --bg: #f6f4ef; --surface: #fff; --surface-2: #faf8f4; --line: #e4dfd5; --line-strong: #d3ccbf; --text: #23211d; --text-2: #4d4a44; --text-3: #7a756c; --accent: #1f6f5c; --accent-weak: #e7f0ec; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+header { display: flex; align-items: flex-start; gap: 24px; padding: 24px 32px 8px; }
+header h1 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+header p { margin: 0; color: var(--text-3); font-size: 13px; max-width: 820px; }
+.btn { flex: none; height: 32px; padding: 0 12px; border: 1px solid var(--line-strong); background: var(--surface); border-radius: 6px; font: inherit; font-size: 13px; color: var(--text); cursor: pointer; }
+.btn:hover:not(:disabled) { background: #f1efea; }
+.btn:disabled { color: var(--text-3); cursor: default; opacity: .6; }
+.btn.sm { height: 28px; padding: 0 10px; font-size: 12px; }
+header .btn { margin-left: auto; }
+.wrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; padding: 16px 32px 32px; align-items: start; }
+.stage { position: relative; aspect-ratio: 16 / 10; background: #e9e3d7; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: default; }
+.stage.hit { cursor: pointer; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+#ov { position: absolute; inset: 0; pointer-events: none; }
+#zoomout { position: absolute; top: 12px; left: 12px; }
+.nm { position: absolute; transform: translate(-50%, -100%); font-size: 11px; line-height: 16px; padding: 0 6px; border-radius: 4px; border: 1px solid; color: var(--text); white-space: nowrap; display: none; }
+.nm.sel { font-weight: 600; box-shadow: 0 0 0 1.5px var(--accent); }
+.nm.off { background: #f4f1ea !important; border-style: dashed !important; color: var(--text-3); }
+.lay { position: absolute; inset: 0; }
+.bub { --bd: #4a3f3a; --bgc: #fffdf8; position: absolute; transform: translate(-50%, -100%); transform-origin: 50% 100%; background: var(--bgc); border: 2px solid var(--bd); border-radius: 10px; padding: 3px 10px; font-size: 12px; line-height: 18px; color: #2e2925; white-space: nowrap; display: none; box-shadow: 2px 3px 0 rgba(74, 63, 58, .16); animation: pop .22s cubic-bezier(.3, 1.6, .5, 1); }
+.bub::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 9px; height: 9px; background: var(--bgc); border-right: 2px solid var(--bd); border-bottom: 2px solid var(--bd); transform: translateX(-50%) rotate(45deg); border-bottom-right-radius: 2px; }
+.bub .mention { color: var(--accent); font-weight: 600; }
+.bub.msg { --bd: #5f86b3; --bgc: #f3f8fd; padding-left: 8px; }
+.bub.msg svg { width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; fill: none; stroke: #5f86b3; stroke-width: 1.6; }
+@keyframes pop { from { transform: translate(-50%, -100%) scale(.6); opacity: 0; } to { transform: translate(-50%, -100%) scale(1); opacity: 1; } }
+.legend { display: flex; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--text-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 10px; border-radius: 4px; border: 2px solid #4a3f3a; background: #fffdf8; }
+.legend i.m { border-color: #5f86b3; background: #f3f8fd; }
+.side .note { margin: 8px 0 0; font-size: 12px; color: var(--text-3); }
+.below { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; margin-top: 16px; }
+h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+.below ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-2); }
+.below li + li { margin-top: 4px; }
+#log { list-style: none; margin: 0; padding: 0; font-size: 13px; color: var(--text-2); }
+#log li { display: flex; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+#log time { color: var(--text-3); font-variant-numeric: tabular-nums; flex: none; }
+#log .empty { color: var(--text-3); border: 0; }
+.side { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.side > section { padding: 16px 20px; }
+.side > section + section { border-top: 1px solid var(--line); }
+.hint { margin: 0; font-size: 13px; color: var(--text-3); }
+.det { display: grid; grid-template-columns: 96px 1fr; gap: 16px; align-items: start; }
+.det canvas { width: 96px; height: 144px; image-rendering: pixelated; border-radius: 6px; display: block; }
+.det .nmx { font-size: 15px; font-weight: 600; }
+.det .handle { color: var(--text-3); font-size: 12px; margin-bottom: 8px; }
+.det dl { display: grid; grid-template-columns: 72px 1fr; gap: 4px 8px; margin: 0 0 12px; font-size: 12px; }
+.det dt { color: var(--text-3); }
+.det dd { margin: 0; }
+.roster { display: grid; gap: 8px; }
+.row { display: grid; grid-template-columns: 36px 1fr 104px; gap: 10px; align-items: center; }
+.row canvas { width: 36px; height: 36px; image-rendering: pixelated; border-radius: 6px; }
+.row .who { font-size: 13px; line-height: 1.3; cursor: pointer; }
+.row .who small { display: block; color: var(--text-3); font-size: 11px; }
+.row select { height: 28px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); font: inherit; font-size: 12px; padding: 0 6px; }
+.evbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; }
+.switch input { appearance: none; -webkit-appearance: none; width: 36px; height: 20px; margin: 0; border-radius: 10px; background: var(--line-strong); position: relative; cursor: pointer; flex: none; transition: background .15s; }
+.switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; }
+.switch input:checked { background: var(--accent); }
+.switch input:checked::after { left: 18px; }
+.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: var(--surface); font: inherit; font-size: 12px; padding: 4px 12px; cursor: pointer; color: var(--text-2); }
+.seg button + button { border-left: 1px solid var(--line-strong); }
+.seg button[aria-pressed="true"] { background: var(--accent-weak); color: var(--accent); font-weight: 600; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th, td { text-align: left; vertical-align: top; padding: 6px 0; border-bottom: 1px solid var(--line); }
+th { width: 72px; font-weight: 600; color: var(--text-2); padding-right: 8px; }
+tr.ev th { color: var(--accent); }
+@media (max-width: 1100px) { .wrap { grid-template-columns: 1fr; } .below { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>斜め見下ろしのドット絵（試作）</h1>
+    <p>「手前向きの席」「24×40ドットのキャラクター」「状態ごとの行動」を入れた試作です。実際の画面ではありません。右の欄で社員の状態を変えたり、出来事を起こしたりできます。キャラクターをクリックすると、その人に寄って詳細を表示します。</p>
+  </div>
+  <button class="btn" id="play">動きを止める</button>
+</header>
+<main class="wrap">
+  <section>
+    <div class="stage" id="stage">
+      <canvas id="cv" width="1200" height="750"></canvas>
+      <div id="ov"><div class="lay" id="lyName"></div><div class="lay" id="lyBub"></div></div>
+      <button class="btn sm" id="zoomout" hidden>全体に戻る</button>
+    </div>
+    <div class="below">
+      <div>
+        <h3>出来事</h3>
+        <ol id="log"><li class="empty">まだ出来事はありません</li></ol>
+      </div>
+      <div>
+        <h3>この試作で決めた見せ方</h3>
+        <ul>
+          <li>席は手前向き。机の奥に座るので顔が見える。モニターは裏側が見え、作業中はランプと画面の明かりで表す</li>
+          <li>キャラクターは24×40ドットで、会社の画面のモックと同じ見た目の生成（髪型・服装・メガネなど）を使う。眉・口の形・目線まで描ける。クリックで2倍に寄れる</li>
+          <li>名前の札は役職の色。歩いている人は足元にも役職の色の輪が出る</li>
+          <li>行動は状態から決める（右の表）</li>
+          <li>やり取りはMessageが基本で、紙飛行機が相手に飛んで「！」が出る。新しい仕事の依頼と差し戻しだけは、直接話しに行く。どちらの吹き出しも、中身はMessageに残る文面と同じ</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+  <aside class="side">
+    <section id="detail"></section>
+    <section>
+      <h3>社員の状態</h3>
+      <div class="roster" id="roster"></div>
+    </section>
+    <section>
+      <h3>出来事を起こす</h3>
+      <div class="evbtns">
+        <button class="btn sm" data-ev="handover">依頼を渡す</button>
+        <button class="btn sm" data-ev="submit">確認を依頼する</button>
+        <button class="btn sm" data-ev="review">確認する</button>
+        <button class="btn sm" data-ev="complete">作業を完了する</button>
+      </div>
+      <label class="switch"><input type="checkbox" id="auto" checked>自動で進める</label>
+    </section>
+    <section>
+      <h3>伝え方</h3>
+      <div class="seg" id="talkMode"><button data-m="auto" aria-pressed="true">場面に合わせる</button><button data-m="msg" aria-pressed="false">Messageだけ</button><button data-m="face" aria-pressed="false">直接だけ</button></div>
+      <p class="note">場面に合わせる：新しい仕事の依頼と差し戻しは直接話しに行く。それ以外はMessageで送り、紙飛行機が飛ぶ。</p>
+      <div class="legend"><span><i></i>直接話す</span><span><i class="m"></i>Message</span></div>
+    </section>
+    <section>
+      <h3>名前の表示</h3>
+      <div class="seg" id="nameMode"><button data-m="always" aria-pressed="true">常に表示</button><button data-m="hover" aria-pressed="false">マウスを当てたとき</button></div>
+    </section>
+    <section>
+      <h3>状態と行動</h3>
+      <table>
+        <tr><th>作業中</th><td>席でPCに入力する。ときどき伸びをしたり、考え込んだりする</td></tr>
+        <tr><th>確認待ち</th><td>手を止めて待つ。頭の横に「…」。ときどき部長の方を見る</td></tr>
+        <tr><th>待機中</th><td>コーヒーを淹れる、本を読む、窓の外を見る、席で休む（順番に）</td></tr>
+        <tr><th>中断中</th><td>部屋から出ていく。机に札が立つ</td></tr>
+        <tr class="ev"><th>依頼</th><td>新しい仕事は、部長が席の後ろまで歩いてきて直接伝える。続きの仕事はMessageで送り、受け取った人は「！」を出して席に戻る</td></tr>
+        <tr class="ev"><th>確認依頼</th><td>Messageで部長に送る</td></tr>
+        <tr class="ev"><th>確認</th><td>OKならMessageで返す。差し戻しは二人でホワイトボードの前に行って話す</td></tr>
+        <tr class="ev"><th>完了</th><td>席で喜び、Messageで報告する。部長がねぎらいを返す</td></tr>
+      </table>
+    </section>
+  </aside>
+</main>
+<script>
+// =====================================================================
+// 基本
+// =====================================================================
+// 高さ（z）は24×40ドット時代の単位で書き、K倍して描く
+const K = 1.25, W = 600, H = 375, TW = 20, TH = 10, NX = 12, NY = 10, OX = 280, OY = 136, WH0 = 84, WH = WH0 * K;
+const iso = (x, y, z = 0) => [OX + (x - y) * TW, OY + (x + y) * TH - z * K];
+const hexRgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const rgbHex = c => '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+const shade = (h, k) => { const c = hexRgb(h); return rgbHex(c.map(v => k < 0 ? v * (1 + k) : v + (255 - v) * k)); };
+const frac = v => v - Math.floor(v);
+const hash = (a, b) => frac(Math.sin(a * 127.1 + b * 311.7) * 43758.5453);
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+const world = document.createElement('canvas'); world.width = W; world.height = H;
+const g = world.getContext('2d');
+const cv = document.getElementById('cv'), dctx = cv.getContext('2d');
+dctx.imageSmoothingEnabled = false;
+
+// 1ドットずつ塗るレイヤー
+function layer(fn) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), img = x.createImageData(W, H), D = img.data;
+  const put = (sx, sy, col) => { if (!col || sx < 0 || sy < 0 || sx >= W || sy >= H) return; const rgb = typeof col === 'string' ? hexRgb(col) : col; const i = (sy * W + sx) * 4; D[i] = rgb[0]; D[i + 1] = rgb[1]; D[i + 2] = rgb[2]; D[i + 3] = 255; };
+  fn(put);
+  x.putImageData(img, 0, 0);
+  return c;
+}
+
+// 箱（机・棚など）を1ドットずつ塗る
+function box(put, b) {
+  const x0 = b.x0, y0 = b.y0, w = b.w, d = b.d, X = x0 + w, Y = y0 + d, z0 = (b.z0 || 0) * K, zt = ((b.z0 || 0) + b.h) * K;
+  const pts = [];
+  [x0, X].forEach(x => [y0, Y].forEach(y => [z0, zt].forEach(z => pts.push(iso(x, y, z / K)))));
+  const minX = Math.floor(Math.min(...pts.map(p => p[0]))) - 1, maxX = Math.ceil(Math.max(...pts.map(p => p[0]))) + 1;
+  const minY = Math.floor(Math.min(...pts.map(p => p[1]))) - 1, maxY = Math.ceil(Math.max(...pts.map(p => p[1]))) + 1;
+  for (let sy = minY; sy <= maxY; sy++) for (let sx = minX; sx <= maxX; sx++) {
+    const px = sx + 0.5, py = sy + 0.5;
+    const u = (px - OX) / TW, v = (py - OY + zt) / TH, x = (v + u) / 2, y = (v - u) / 2;
+    if (x >= x0 && x <= X && y >= y0 && y <= Y) {
+      const e = 0.9 / TW;
+      let c = b.topFn ? b.topFn(x, y) : null;
+      if (!c) c = (X - x < e || Y - y < e) ? (b.edge || shade(b.top, .12)) : b.top;
+      put(sx, sy, c); continue;
+    }
+    // 手前左の面（y = Y）
+    const xl = (px - OX) / TW + Y, zl = OY + TH * (xl + Y) - py;
+    if (xl >= x0 && xl <= X && zl >= z0 && zl < zt) {
+      let c = b.leftFn ? b.leftFn(xl, (zl - z0) / K) : null;
+      put(sx, sy, c || (zl - z0 < 1 ? shade(b.left, -.3) : b.left)); continue;
+    }
+    // 手前右の面（x = X）
+    const yr = X - (px - OX) / TW, zr = OY + TH * (X + yr) - py;
+    if (yr >= y0 && yr <= Y && zr >= z0 && zr < zt) {
+      let c = b.rightFn ? b.rightFn(yr, (zr - z0) / K) : null;
+      put(sx, sy, c || (zr - z0 < 1 ? shade(b.right, -.3) : b.right));
+    }
+  }
+}
+
+// =====================================================================
+// 部屋（床と壁）
+// =====================================================================
+const bg = layer(put => {
+  const F = ['#dbc6a3', '#d5bf99', '#dfcbaa'];
+  for (let sy = 0; sy < H; sy++) for (let sx = 0; sx < W; sx++) {
+    const px = sx + .5, py = sy + .5;
+    const u = (px - OX) / TW, v = (py - OY) / TH, x = (v + u) / 2, y = (v - u) / 2;
+    if (x >= 0 && x < NX && y >= 0 && y < NY) {
+      const pj = y * 3, j = Math.floor(pj);
+      let c = F[j % 3];
+      if (pj - j < 0.1) c = '#c4ab85';
+      else if (frac(x / 2.5 + j * 0.37) < 0.02) c = '#c4ab85';
+      if (x < 0.22 || y < 0.22) c = shade(c, -.1);
+      put(sx, sy, c); continue;
+    }
+    if (px <= OX) {
+      const yy = (OX - px) / TW, z = OY + yy * TH - py;
+      if (yy >= 0 && yy <= NY && z >= 0 && z <= WH) put(sx, sy, leftWall(yy, z / K));
+    } else {
+      const xx = (px - OX) / TW, z = OY + xx * TH - py;
+      if (xx >= 0 && xx <= NX && z >= 0 && z <= WH) put(sx, sy, rightWall(xx, z / K));
+    }
+  }
+  // 部屋の角
+  for (let sy = OY - WH; sy < OY; sy++) put(OX, sy, '#cbbca5');
+});
+function wallBase(t, z, tone) {
+  if (z >= WH0 - 3) return '#d6c8b2';
+  if (z < 3) return '#8f7356';
+  if (z < 20) { if (z >= 18) return '#a5876a'; return frac(t * 2) < 0.05 ? '#a98c6c' : (tone ? '#c2a582' : '#b79a78'); }
+  const c = tone ? '#efe6d8' : '#e9dfcf';
+  return Math.floor(t * 4) % 2 ? c : shade(c, -.025);
+}
+function leftWall(y, z) {
+  // ドア
+  if (y >= 0.9 && y <= 2.1 && z <= 56) {
+    if (y < 0.98 || y > 2.02 || z > 53) return '#7a5f46';
+    if (y > 1.8 && y < 1.9 && z > 25 && z < 29) return '#e0c27a';
+    const inPanel = y > 1.12 && y < 1.7 && ((z > 8 && z < 26) || (z > 31 && z < 48));
+    if (inPanel) { const edge = y < 1.17 || z < 9.5 || (z > 31 && z < 32.5); return edge ? '#93704f' : '#b08a63'; }
+    return '#a9825c';
+  }
+  // 掲示板
+  if (y >= 6.8 && y <= 8.6 && z >= 34 && z <= 58) {
+    if (y < 6.88 || y > 8.52 || z < 35.5 || z > 56.5) return '#8f6e4c';
+    const papers = [[7.0, 7.5, 42, 54, '#fbfaf6'], [7.6, 8.0, 46, 55, '#fbf3c9'], [8.05, 8.42, 38, 51, '#dfeaf5'], [7.1, 7.55, 37, 41, '#f6dcdc']];
+    for (const [a, b, c, e, col] of papers) if (y >= a && y <= b && z >= c && z <= e) { if (y > a + 0.08 && y < b - 0.08 && Math.round(z) % 3 === 0 && z < e - 2 && z > c + 2) return '#b9b2a6'; return col; }
+    return hash(Math.floor(y * 16), Math.floor(z)) > 0.8 ? '#bb935f' : '#c9a26f';
+  }
+  return wallBase(y, z, false);
+}
+function rightWall(x, z) {
+  // 窓
+  if (x >= 1.3 && x <= 4.3 && z >= 28 && z <= 30) return '#c8b090';
+  if (x >= 1.4 && x <= 4.2 && z >= 30 && z <= 72) {
+    if (x < 1.48 || x > 4.12 || z < 32 || z > 70 || Math.abs(x - 2.8) < 0.05 || Math.abs(z - 51) < 1) return '#7a5f46';
+    if (z < 37 + 2 * Math.sin(x * 9)) return x * 7 % 2 < 1 ? '#8dbb8b' : '#9cc59a';
+    const cl = ((x - 2.1) * 16) ** 2 / 60 + (z - 62) ** 2 / 9 < 1 || ((x - 3.6) * 16) ** 2 / 40 + (z - 57) ** 2 / 6 < 1;
+    if (cl) return '#ffffff';
+    return z > 51 ? '#a9d3e8' : '#c4e2ef';
+  }
+  // ホワイトボード
+  if (x >= 6.5 && x <= 9.1 && z >= 28 && z <= 62) {
+    if (z < 30) return x > 6.7 && x < 8.9 ? '#9a958d' : null;
+    if (x < 6.56 || x > 9.04 || z < 31 || z > 61) return '#9a958d';
+    const ln = (a, b, c, col) => x >= a && x <= b && Math.abs(z - c) < 0.7 ? col : null;
+    const r = ln(6.8, 8.0, 56, '#4f74a8') || ln(6.8, 8.6, 52, '#3a3440') || ln(6.8, 7.9, 49, '#3a3440');
+    if (r) return r;
+    if (x >= 6.8 && x <= 7.5 && z >= 36 && z <= 45 && (x < 6.86 || x > 7.44 || z < 37 || z > 44)) return '#c25b5b';
+    if (x >= 7.6 && x <= 8.1 && Math.abs(z - 40.5) < 0.7) return '#c25b5b';
+    if (x >= 8.3 && x <= 8.8 && z >= 39 && z <= 46) return '#f2dc7e';
+    if (x >= 8.3 && x <= 8.8 && z >= 32 && z <= 38) return '#f3c4c4';
+    return '#f7f6f2';
+  }
+  // 時計（針は毎フレーム描く）
+  const dx = (x - 10.4) * 16, dz = z - 62, r = Math.hypot(dx, dz);
+  if (r < 6) return '#fbfaf6';
+  if (r < 7.5) return '#6b5a4c';
+  return wallBase(x, z, true);
+}
+// 窓から差す光
+const lightLayer = layer(put => {
+  for (let sy = 0; sy < H; sy++) for (let sx = 0; sx < W; sx++) {
+    const u = (sx + .5 - OX) / TW, v = (sy + .5 - OY) / TH, x = (v + u) / 2, y = (v - u) / 2;
+    if (y >= 0 && y <= 3.2 && x >= 1.5 + y * 0.45 && x <= 4.1 + y * 0.45) put(sx, sy, '#fff6dc');
+  }
+});
+
+// =====================================================================
+// 家具
+// =====================================================================
+const DESK = { top: '#c99a68', left: '#a87b4f', right: '#8e6540', edge: '#d8ad7e' };
+function deskLayer(x0, y0, opt = {}) {
+  return layer(put => {
+    box(put, { x0, y0, w: 2.4, d: 1, h: 12, ...DESK });
+    // キーボードとマウス
+    box(put, { x0: x0 + 0.85, y0: y0 + 0.12, w: 0.7, d: 0.28, z0: 12, h: 1, top: '#f0ede7', left: '#cfc9bf', right: '#bdb6aa',
+      topFn: (x, y) => (Math.floor(x * 16) % 2 === 0 && Math.floor(y * 16) % 2 === 0) ? '#d9d4cb' : null });
+    box(put, { x0: x0 + 1.62, y0: y0 + 0.2, w: 0.1, d: 0.12, z0: 12, h: 1, top: '#f0ede7', left: '#cfc9bf', right: '#bdb6aa' });
+    // 書類
+    if (opt.papers) box(put, { x0: x0 + 0.15, y0: y0 + 0.35, w: 0.5, d: 0.45, z0: 12, h: 1, top: '#fbfaf6', left: '#dedad2', right: '#d2cdc4' });
+    // マグカップ
+    if (opt.mug) box(put, { x0: x0 + 0.25, y0: y0 + 0.62, w: 0.14, d: 0.14, z0: 12, h: 4, top: '#6b4a33', left: opt.mug, right: shade(opt.mug, -.15) });
+    // 本
+    if (opt.books) { box(put, { x0: x0 + 0.12, y0: y0 + 0.55, w: 0.55, d: 0.32, z0: 12, h: 2, top: '#6f8fb5', left: '#5b7aa0', right: '#4e6a8c' }); box(put, { x0: x0 + 0.16, y0: y0 + 0.58, w: 0.5, d: 0.28, z0: 14, h: 2, top: '#c0717a', left: '#a85e67', right: '#944f58' }); }
+    // モニター（裏側が見える）
+    box(put, { x0: x0 + 1.95, y0: y0 + 0.24, w: 0.1, d: 0.06, z0: 12, h: 2, top: '#3a3a44', left: '#3a3a44', right: '#2c2c34' });
+    box(put, { x0: x0 + 1.8, y0: y0 + 0.15, w: 0.45, d: 0.14, z0: 14, h: 15, top: '#5a5a66', left: '#3d3d48', right: '#2e2e36', edge: '#666672',
+      leftFn: (x, z) => (Math.abs(x - (x0 + 2.02)) < 0.03 && z > 9 && z < 11) ? '#4b4b57' : null });
+  });
+}
+const BOOKS = ['#c0717a', '#6f8fb5', '#e0b863', '#7da77a', '#9a7fb8', '#d99a6c'];
+const shelfLayer = layer(put => {
+  box(put, { x0: 0, y0: 3.4, w: 0.7, d: 2, h: 44, top: '#7a5a3e', left: '#5e432f', right: '#7a5a3e',
+    rightFn: (y, z) => {
+      if (y - 3.4 < 0.06 || 5.4 - y < 0.06) return '#6a4d35';
+      const lv = [2, 15, 28, 41];
+      for (let i = 0; i < lv.length; i++) {
+        if (z >= lv[i] && z < lv[i] + 2) return '#8a6847';
+        if (i < 3 && z >= lv[i] + 2 && z < lv[i + 1]) {
+          const t = (y - 3.4) * 7.2, k = Math.floor(t), top = lv[i] + 2 + 8 + ((k * 5 + i) % 4) - 1;
+          if (z > top || (k * 3 + i) % 7 === 5) return '#4a3424';
+          const c = BOOKS[(k * 7 + i * 3) % BOOKS.length];
+          return frac(t) < 0.16 ? shade(c, -.25) : (z > top - 2 && frac(t) > 0.4 && frac(t) < 0.6 ? shade(c, .3) : c);
+        }
+      }
+      return '#6a4d35';
+    } });
+});
+const counterLayer = layer(put => {
+  box(put, { x0: 0, y0: 7.4, w: 0.75, d: 2.2, h: 18, top: '#ece6da', left: '#a98c6c', right: '#b9a07f', edge: '#f6f2ea',
+    rightFn: (y, z) => (Math.abs(y - 8.5) < 0.04 || z > 16) ? '#9a7d5f' : ((Math.abs(y - 8.35) < 0.04 || Math.abs(y - 8.65) < 0.04) && z > 9 && z < 13 ? '#e7dccb' : null) });
+  box(put, { x0: 0.1, y0: 7.6, w: 0.5, d: 0.55, z0: 18, h: 17, top: '#4a4652', left: '#3a3440', right: '#45404d',
+    rightFn: (y, z) => (y > 7.72 && y < 7.8 && z > 12 && z < 14) ? '#e06a5a' : ((y > 7.82 && y < 8.0 && z > 3 && z < 9) ? '#26222b' : null) });
+  box(put, { x0: 0.25, y0: 8.55, w: 0.15, d: 0.15, z0: 18, h: 4, top: '#7a5236', left: '#f4f1ea', right: '#ddd8cf' });
+  box(put, { x0: 0.3, y0: 8.9, w: 0.15, d: 0.15, z0: 18, h: 4, top: '#7a5236', left: '#8fb0d8', right: '#7896bc' });
+  box(put, { x0: 0.15, y0: 9.2, w: 0.4, d: 0.25, z0: 18, h: 3, top: '#d9c3a0', left: '#c4ab85', right: '#b59c77' });
+});
+function plantLayer(x, y, big) {
+  return layer(put => {
+    box(put, { x0: x, y0: y, w: 0.5, d: 0.5, h: 9, top: '#6b4a33', left: '#b0714a', right: '#9a603d', edge: '#c4845a' });
+    const [cx, cy] = iso(x + 0.25, y + 0.25, 9);
+    const R = Math.round((big ? 10 : 8) * K), HH = Math.round((big ? 22 : 15) * K);
+    for (let dy = -HH * 2; dy <= 1; dy++) for (let dx = -R - 2; dx <= R + 2; dx++) {
+      const k = ((dx) / R) ** 2 + ((dy + HH) / (HH + 1)) ** 2;
+      const n = hash(dx + x * 9, dy + y * 7);
+      if (k < 1 - (n < 0.3 ? 0.18 : 0)) {
+        let c = '#5f9a5c';
+        if (n > 0.72) c = '#4c8150';
+        if (dy < -HH * 1.1 && dx < 2 && n > 0.35) c = '#86bd7b';
+        if (dx > R * 0.4 && n > 0.5) c = '#477a4a';
+        put(Math.round(cx + dx), Math.round(cy + dy), c);
+      }
+    }
+  });
+}
+
+// =====================================================================
+// キャラクター（24×40ドット。モックの見た目の生成と同じ部品で描く）
+// =====================================================================
+const mixc = (a, b, t) => { const A = hexRgb(a), B = hexRgb(b); return rgbHex(A.map((v, i) => v + (B[i] - v) * t)); };
+const dk = (c, t = 0.3) => mixc(c, '#1c1420', t), lt = (c, t = 0.3) => mixc(c, '#ffffff', t);
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const LOOK = {
+  hairColor: { 黒: '#2b2832', 焦げ茶: '#4b3327', 茶: '#7d5334', 栗色: '#8f4a36', 金: '#d8b05e', 銀: '#b9bcc6', 青: '#41609a', ピンク: '#d68ba4' },
+  eye: { 茶: '#7a4b2e', 黒: '#34303c', 青: '#3f74b8', 緑: '#3f8c62', 紫: '#7656ac', 赤: '#b0443f' },
+  skin: { 色白: '#f8dfca', 標準: '#f2caa6', 小麦: '#dfac82', 褐色: '#b37b56' },
+};
+const BANGS = {
+  soft:   ['hhhhhhhhhhhhhh', 'hhhhhhhhhhhhhh', 'hh.hhh..hhh.hh', 'h...h....h...h'],
+  blunt:  ['hhhhhhhhhhhhhh', 'hhhhhhhhhhhhhh', 'hhhhhhhhhhhhhh', 'h.h........h.h'],
+  side:   ['hhhhhhhhhhhhhh', 'hhhhhhhhhh...h', 'hhhhhh.......h', 'hhh...........'],
+  center: ['hhhhhh..hhhhhh', 'hhhhh....hhhhh', 'hhhh......hhhh', 'hh..........hh'],
+  crop:   ['hhhhhhhhhhhhhh', 'hh.hhhhhhhh.hh', '.h..h.hh.h..h.', '..............'],
+  part73: ['hhhhhhhhhhhhhh', 'hhhhhhhhh....h', 'hhhhh........h', 'h.............'],
+  cpart:  ['hhhhhh..hhhhhh', 'hhhh......hhhh', 'hh..........hh', '..............'],
+  mash:   ['hhhhhhhhhhhhhh', 'hhhhhhhhhhhhhh', 'hhhhhhhhhhhhhh', 'hh.hhh..hhh.hh'],
+  wolf:   ['hhhhhhhhhhhhhh', 'hhhhhhhhhhhhhh', 'hh.hh.hhh.hh.h', '.h...h...h..h.'],
+};
+const BANG_SET = { ロング: ['soft', 'blunt', 'side', 'center'], ボブ: ['soft', 'blunt'], ショート: ['soft', 'side'], ポニーテール: ['soft', 'side', 'center'], ツインテール: ['soft', 'blunt'], おだんご: ['soft', 'blunt', 'side'],
+  短髪: ['crop'], 七三分け: ['part73'], センター分け: ['cpart'], マッシュ: ['mash'], ウルフ: ['wolf'] };
+const OUTFIT_COL = {
+  スーツ: ['#2f3a4f', '#3b3f49', '#4a3f3a', '#2f4a4a', '#4a4256'], シャツ: ['#e3e9f0', '#ece4d6', '#cfe0e8', '#8fa6c2', '#b3c49b', '#d9c3c8'],
+  ブラウス: ['#f1ece4', '#e6d9ea', '#dbe7ef', '#f0dcd6'], カーディガン: ['#8a6a54', '#6c7f6a', '#7a6c8f', '#b58f6a', '#5f7088'], パーカー: ['#59677a', '#8a5a5a', '#5f7f6a', '#b3a58a', '#4b4b55'],
+};
+const ACCENT = ['#c4505e', '#3f6fae', '#d9a441', '#6b4fa0', '#3f8a6a'];
+const SW = 24, SH = 40, PAD = 2, CW = SW + PAD * 2, CH = SH + PAD * 2;
+const sprCache = new Map();
+function sprite(L, o) {
+  const side = o.side || -1;
+  const key = [L.id, o.back ? 1 : 0, o.act, o.frame || 0, o.blink ? 1 : 0, o.mouth || 0, o.seated ? 1 : 0, side].join('|');
+  if (sprCache.has(key)) return sprCache.get(key);
+  let c = buildSprite(L, o);
+  if (side > 0) { const f = document.createElement('canvas'); f.width = CW; f.height = CH; const x = f.getContext('2d'); x.scale(-1, 1); x.drawImage(c, -CW, 0); c = f; }
+  sprCache.set(key, c);
+  return c;
+}
+// 見た目から色と部品を決める（向きやポーズが変わっても同じになるよう、乱数は先にまとめて引く）
+function lookParts(look) {
+  if (look._parts) return look._parts;
+  const rnd = rng(look.seed || 1), fem = look.gender === '女性', tn = look.tone || {};
+  const S = tn.skin || LOOK.skin[look.skin] || LOOK.skin['標準'];
+  const Hc = tn.hair || LOOK.hairColor[look.hairColor] || LOOK.hairColor['黒'];
+  const E = tn.eye || LOOK.eye[look.eye] || LOOK.eye['茶'];
+  const oc = OUTFIT_COL[look.outfit] || OUTFIT_COL['シャツ'];
+  const O = oc[Math.floor(rnd() * oc.length)];
+  const acc = ACCENT[Math.floor(rnd() * ACCENT.length)];
+  const bs = BANG_SET[look.style] || ['soft'];
+  const bangKey = bs[Math.floor(rnd() * bs.length)];
+  const pin = fem && look.style !== 'ツインテール' && rnd() < 0.4;
+  const blushM = rnd() < 0.3;
+  const tie = ACCENT[Math.floor(rnd() * 3)];
+  const skirt = fem && (look.outfit === 'ブラウス' || look.outfit === 'スーツ' || rnd() < 0.4);
+  return look._parts = { fem, S, Ss: mixc(S, '#b5604c', 0.28), Hc, Hs: dk(Hc, 0.32), Hh: lt(Hc, 0.38), Hb: dk(Hc, 0.45), E, Ed: dk(E, 0.5), El: lt(E, 0.35),
+    O, Os: dk(O, 0.25), Oh: lt(O, 0.22), acc, bangKey, pin, blushM, tie, skirt,
+    Pn: look.outfit === 'スーツ' ? dk(O, 0.15) : (fem ? '#5a5f78' : '#3c3f4c') };
+}
+function buildSprite(look, o) {
+  const G = [...Array(CH)].map(() => Array(CW).fill(null));
+  const px = (x, y, c) => { x += PAD; y += PAD; if (c !== undefined && x >= 0 && y >= 0 && x < CW && y < CH) G[y][x] = c; };
+  const at = (x, y) => (G[y + PAD] || [])[x + PAD];
+  const hl = (y, x0, x1, c) => { for (let x = x0; x <= x1; x++) px(x, y, c); };
+  const sym = (y, x0, x1, c) => { hl(y, x0, x1, c); hl(y, 23 - x1, 23 - x0, c); };
+  const vl = (x, y0, y1, c) => { for (let y = y0; y <= y1; y++) px(x, y, c); };
+  const vsym = (x, y0, y1, c) => { vl(x, y0, y1, c); vl(23 - x, y0, y1, c); };
+  const k = lookParts(look);
+  const { fem, S, Ss, Hc, Hs, Hh, Hb, E, Ed, El, O, Os, Oh, acc } = k;
+  const Lc = '#2a1c24', Wt = '#fbfaf7', W2 = '#eef0f2', Sh = '#3a2e2a';
+  const st = look.style, a = o.act, f = o.frame || 0, back = !!o.back, seated = !!o.seated;
+  const bottom = 31;
+  const Pn = k.Pn, Pd = dk(Pn, 0.25);
+  const raised = !back && ['stretch', 'cheer', 'drink', 'think'].includes(a);
+  const short = ['短髪', '七三分け', 'センター分け', 'マッシュ', 'ポニーテール', 'おだんご', 'ツインテール', 'ショート'].includes(st);
+
+  // 1. 後ろ髪（正面のとき）
+  if (!back) {
+    if (st === 'ロング') { for (let y = 8; y <= 29; y++) hl(y, y > 19 ? 4 : 2, y > 19 ? 19 : 21, Hb); }
+    if (st === 'ボブ') { for (let y = 8; y <= 19; y++) hl(y, 3, 20, Hb); }
+    if (st === 'ショート') { for (let y = 8; y <= 18; y++) hl(y, 4, 19, Hb); }
+    if (st === 'ウルフ') { for (let y = 8; y <= 21; y++) hl(y, 4, 19, Hb); }
+    if (st === 'ポニーテール') {
+      hl(4, 19, 21, Hs); hl(5, 19, 21, acc);
+      for (let y = 6; y <= 18; y++) hl(y, 19, y < 9 || y > 15 ? 21 : 22, y % 4 === 0 ? Hs : Hc);
+      hl(19, 20, 21, Hc); px(21, 20, Hs);
+    }
+  }
+  // 2. 脚
+  if (!seated) {
+    const lift = a === 'walk' ? (f === 1 ? 'R' : f === 3 ? 'L' : '') : '';
+    const leg = (x0, x1, inner, up) => {
+      if (k.skirt) { for (let y = 35; y <= 38 - up; y++) hl(y, x0 + 1, x1 - 1 + (inner > x0 ? 0 : 0), S); hl(39 - up, x0, x1, Sh); }
+      else { for (let y = 33; y <= 38 - up; y++) { hl(y, x0, x1, Pn); px(inner, y, Pd); } hl(39 - up, x0 - (inner > x0 ? 1 : 0), x1 + (inner < x1 ? 1 : 0), Sh); }
+    };
+    if (k.skirt) {
+      hl(32, 7, 16, Pn); hl(33, 7, 16, Pn); hl(34, 7, 16, Pd);
+      leg(8, 11, 10, lift === 'L' ? 1 : 0); leg(12, 15, 13, lift === 'R' ? 1 : 0);
+      px(10, 35, Ss); px(13, 35, Ss);
+    } else {
+      hl(32, 8, 15, Pn);
+      leg(8, 10, 10, lift === 'L' ? 1 : 0); leg(13, 15, 13, lift === 'R' ? 1 : 0);
+    }
+  } else {
+    hl(32, 5, 18, Pn); hl(33, 5, 18, Pd);
+  }
+  // 3. 体と首
+  vl(10, 20, 20, Ss); hl(20, 10, 13, Ss);
+  hl(21, 7, 16, O);
+  for (let y = 22; y <= bottom; y++) hl(y, 6, 17, O);
+  vsym(7, 23, bottom - 1, Os); hl(bottom, 6, 17, Os);
+  if (!back) {
+    hl(22, 7, 8, Oh); px(6, 23, Oh);
+    if (look.outfit === 'スーツ') {
+      hl(21, 10, 13, W2); hl(22, 10, 13, W2); hl(23, 10, 13, W2); hl(24, 11, 12, W2); hl(25, 11, 12, W2);
+      sym(22, 9, 9, Oh); sym(23, 9, 9, Oh); sym(24, 10, 10, Oh); sym(25, 10, 10, Oh);
+      if (!fem) { const T = k.tie; px(11, 22, T); px(12, 22, T); for (let y = 23; y <= 27; y++) { px(11, y, T); px(12, y, dk(T, 0.25)); } }
+      else { px(11, 23, acc); px(12, 23, acc); }
+      px(10, 28, Os); px(10, 30, Os);
+    } else if (look.outfit === 'シャツ') {
+      const C = lt(O, 0.55);
+      sym(21, 8, 10, C); sym(22, 9, 10, C);
+      for (let y = 23; y <= bottom; y++) px(12, y, Os);
+      px(11, 24, dk(O, 0.4)); px(11, 27, dk(O, 0.4));
+    } else if (look.outfit === 'ブラウス') {
+      sym(21, 8, 10, Wt); hl(21, 10, 13, acc); hl(22, 9, 14, acc); px(11, 22, dk(acc, 0.3)); px(12, 22, dk(acc, 0.3));
+      px(10, 23, acc); px(13, 23, acc); px(10, 24, dk(acc, 0.2)); px(13, 24, dk(acc, 0.2));
+    } else if (look.outfit === 'カーディガン') {
+      hl(21, 9, 14, W2); for (let y = 22; y <= bottom; y++) hl(y, 10, 13, W2);
+      hl(22, 11, 12, '#d9dce0');
+      vsym(9, 22, bottom, Os); px(9, 24, '#efe6d2'); px(9, 27, '#efe6d2');
+    } else if (look.outfit === 'パーカー') {
+      sym(20, 8, 9, Os); sym(21, 7, 9, Os); hl(21, 10, 13, Os);
+      vl(10, 22, 25, W2); vl(13, 22, 25, W2); px(10, 26, '#c9ccd2'); px(13, 26, '#c9ccd2');
+      hl(29, 9, 14, Os);
+    }
+  } else {
+    // 背中
+    vl(11, 24, bottom - 1, Os);
+    if (look.outfit === 'パーカー') { hl(20, 8, 15, Os); hl(21, 8, 15, Os); hl(22, 9, 14, Os); hl(23, 10, 13, dk(O, 0.35)); }
+    if (look.outfit === 'スーツ') { px(11, 29, dk(O, 0.35)); px(11, 30, dk(O, 0.35)); px(12, 29, dk(O, 0.35)); px(12, 30, dk(O, 0.35)); }
+  }
+  // 4. 手（体の前）
+  const sideHands = (dl = 0, dr = 0) => { px(6, 31 + dl, S); px(17, 31 + dr, S); px(6, 32 + dl, Ss); px(17, 32 + dr, Ss); };
+  if (back) {
+    if (a === 'reach') { vl(6, 24, 27, Os); vl(17, 24, 27, Os); }
+    else if (a === 'walk') sideHands(f === 1 ? -1 : 0, f === 3 ? -1 : 0);
+    else sideHands();
+  } else {
+    switch (a) {
+      case 'type': { const up = f === 0; hl(up ? 24 : 25, 6, 7, S); hl(up ? 25 : 24, 16, 17, S); px(6, up ? 25 : 26, Ss); px(17, up ? 26 : 25, Ss); break; }
+      case 'rest': case 'look': if (seated) { hl(25, 6, 7, S); hl(25, 16, 17, S); } else sideHands(); break;
+      case 'read': {
+        const B = look.book || '#6f8fb5';
+        for (let y = 24; y <= 29; y++) hl(y, 6, 17, B);
+        hl(24, 7, 16, Wt); hl(25, 7, 16, '#e9e4da'); vl(11, 24, 29, dk(B, 0.3)); vl(12, 24, 29, dk(B, 0.3));
+        px(6, 26, S); px(17, 26, S); px(6, 27, Ss); px(17, 27, Ss);
+        break;
+      }
+      case 'hold':
+        for (let y = 22; y <= 30; y++) hl(y, 1, 6, Wt);
+        hl(24, 2, 5, '#9aa6b5'); hl(26, 2, 5, '#9aa6b5'); hl(28, 2, 4, '#9aa6b5');
+        px(6, 25, S); px(7, 25, S); px(6, 26, Ss);
+        sideHands(); px(6, 31, null);
+        break;
+      case 'talk': { const u = f ? 1 : 0; hl(23 - u, 6, 7, S); px(6, 24 - u, Ss); px(17, 31, S); px(17, 32, Ss); break; }
+      case 'walk': sideHands(f === 1 ? -1 : 0, f === 3 ? -1 : 0); break;
+      case 'stretch': case 'cheer': case 'drink': case 'think':
+        if (a === 'drink' || a === 'think') { if (seated) { hl(25, 16, 17, S); } else { px(17, 31, S); px(17, 32, Ss); } }
+        break;
+      default: sideHands();
+    }
+  }
+  if (!back) {
+    // 5. 顔
+    for (let y = 8; y <= 16; y++) hl(y, 5, 18, S);
+    hl(17, 6, 17, S); hl(18, 7, 16, S); hl(19, 9, 14, S);
+    sym(17, 6, 6, Ss); sym(18, 7, 7, Ss); px(9, 19, Ss); px(14, 19, Ss);
+    vsym(4, 12, 14, S); px(4, 13, Ss); px(19, 13, Ss);
+    if (!fem) sym(10, 7, 9, Hb); else sym(10, 7, 8, Hs);
+    if (a === 'cheer' || a === 'stretch') { sym(10, 7, 9, Hb); }
+    if (o.blink || a === 'stretch') {
+      sym(14, 7, 9, Lc); if (fem) sym(13, 6, 6, Lc);
+    } else if (a === 'read') {
+      sym(13, 7, 9, Lc); sym(14, 7, 9, Ed); if (fem) sym(13, 6, 6, Lc);
+    } else if (a === 'cheer') {
+      sym(13, 7, 9, Lc); sym(12, 8, 8, Lc); px(7, 14, null);
+      sym(14, 7, 7, Lc); sym(14, 9, 9, Lc);
+    } else {
+      sym(fem ? 12 : 12, fem ? 6 : 7, 9, Lc);
+      hl(13, 7, 9, Ed); hl(13, 14, 16, Ed); px(7, 13, Wt); px(14, 13, Wt);
+      hl(14, 7, 9, E); hl(14, 14, 16, E);
+      if (fem) { hl(15, 7, 9, El); hl(15, 14, 16, El); px(9, 15, Wt); px(16, 15, Wt); }
+    }
+    if (fem || k.blushM) sym(16, 6, 7, mixc(S, '#ec6f80', fem ? 0.38 : 0.22));
+    const MC = mixc(S, '#9a3d3d', fem ? 0.45 : 0.55);
+    if (o.mouth === 2) { hl(17, 10, 13, '#6e2a32'); hl(18, 11, 12, '#d0717a'); }
+    else if (o.mouth === 1 || a === 'cheer') { hl(17, 10, 13, MC); px(10, 16, MC); px(13, 16, MC); }
+    else hl(17, 11, 12, MC);
+    px(12, 15, Ss);
+    if (look.glasses === 'あり') {
+      const F = '#4a3a40';
+      sym(11, 6, 10, F); sym(16, 6, 10, F); vsym(6, 12, 15, F); vsym(10, 12, 15, F); hl(13, 11, 12, F);
+      if (!o.blink) px(8, 14, lt(E, 0.15));
+    }
+    // 6. 髪（頭頂と横）
+    hl(2, 8, 15, Hc); hl(3, 6, 17, Hc); hl(4, 5, 18, Hc);
+    for (let y = 5; y <= 7; y++) hl(y, 4, 19, Hc);
+    if (st === '短髪') { px(8, 1, Hc); px(11, 1, Hc); px(15, 1, Hc); hl(2, 7, 16, Hc); }
+    if (st === 'ウルフ') { px(7, 1, Hc); px(10, 1, Hc); px(14, 1, Hc); }
+    if (st === 'おだんご') { hl(0, 10, 13, Hc); hl(1, 9, 14, Hc); px(10, 1, Hh); px(11, 0, Hh); hl(2, 9, 14, Hs); }
+    hl(5, 6, 8, Hh); hl(4, 9, 10, Hh); hl(4, 14, 15, Hh); hl(5, 16, 17, Hh);
+    sym(7, 4, 4, Hs); sym(6, 4, 4, Hs);
+    const side = (y0, y1, x0, x1) => { for (let y = y0; y <= y1; y++) sym(y, x0, x1, Hc); vsym(x1, y0 + 1, y1, Hs); };
+    if (st === 'ロング') { side(8, 26, 3, 5); sym(27, 4, 5, Hs); sym(28, 4, 4, Hs); }
+    else if (st === 'ボブ') { side(8, 17, 3, 5); sym(18, 4, 6, Hc); sym(19, 5, 6, Hs); }
+    else if (st === 'ショート') { side(8, 15, 4, 5); sym(16, 5, 5, Hs); }
+    else if (st === 'ポニーテール' || st === 'おだんご') { side(8, 13, 4, 5); sym(14, 5, 5, Hs); sym(15, 5, 5, Hs); }
+    else if (st === 'ツインテール') { side(8, 13, 4, 5); }
+    else if (st === '短髪') { side(8, 10, 4, 4); }
+    else if (st === '七三分け') { side(8, 12, 4, 5); }
+    else if (st === 'センター分け') { side(8, 14, 4, 5); }
+    else if (st === 'マッシュ') { side(8, 13, 4, 5); sym(14, 5, 5, Hs); }
+    else if (st === 'ウルフ') { side(8, 16, 4, 5); sym(17, 5, 5, Hs); }
+    const bg = BANGS[k.bangKey];
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 14; i++) if (bg[j][i] === 'h') px(5 + i, 8 + j, Hc);
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 14; i++) {
+      const x = 5 + i, y = 8 + j;
+      if (at(x, y) === Hc && (j === 3 || bg[j + 1][i] !== 'h')) { px(x, y, Hs); if (at(x, y + 1) === S) px(x, y + 1, Ss); }
+    }
+    if (st === 'ツインテール') {
+      for (let y = 6; y <= 22; y++) { const w = y < 8 || y > 19 ? 1 : 2; sym(y, 3 - w, 3, y % 5 === 0 ? Hs : Hc); }
+      sym(23, 2, 2, Hs); sym(6, 3, 4, acc);
+    }
+    if (k.pin) { px(16, 8, acc); px(17, 8, lt(acc, 0.3)); }
+  } else {
+    // 後ろ姿の頭
+    if (short) { px(4, 13, S); px(19, 13, S); px(4, 12, Ss); px(19, 12, Ss); hl(19, 9, 14, Ss); hl(20, 10, 13, Ss); }
+    hl(2, 8, 15, Hc); hl(3, 6, 17, Hc); hl(4, 5, 18, Hc);
+    for (let y = 5; y <= 16; y++) hl(y, 4, 19, Hc);
+    hl(17, 5, 18, Hc); hl(18, 6, 17, Hs);
+    if (st === '短髪') { px(8, 1, Hc); px(11, 1, Hc); px(15, 1, Hc); hl(2, 7, 16, Hc); hl(16, 5, 18, Hs); hl(17, 6, 17, Hs); hl(18, 6, 17, null); }
+    if (st === 'ウルフ') { px(7, 1, Hc); px(10, 1, Hc); px(14, 1, Hc); for (let y = 17; y <= 21; y++) hl(y, 5, 18, Hc); [6, 9, 12, 15, 17].forEach(x => px(x, 22, Hs)); }
+    if (st === 'ロング') { for (let y = 8; y <= 28; y++) hl(y, y > 20 ? 4 : 3, y > 20 ? 19 : 20, Hc); hl(29, 5, 18, Hs); [7, 11, 12, 16].forEach(x => vl(x, 18, 28, Hs)); }
+    if (st === 'ボブ') { for (let y = 8; y <= 18; y++) hl(y, 3, 20, Hc); hl(19, 4, 19, Hs); }
+    if (st === 'ショート') { for (let y = 8; y <= 17; y++) hl(y, 4, 19, Hc); hl(18, 5, 18, Hs); }
+    if (st === 'ポニーテール') { hl(6, 10, 13, k.acc); hl(7, 10, 13, dk(k.acc, 0.25)); for (let y = 8; y <= 21; y++) { hl(y, y > 18 ? 11 : 10, y > 18 ? 12 : 13, Hc); px(y > 18 ? 12 : 13, y, Hs); } px(11, 22, Hs); }
+    if (st === 'おだんご') { hl(0, 10, 13, Hc); hl(1, 9, 14, Hc); hl(2, 9, 14, Hs); }
+    if (st === 'ツインテール') { for (let y = 6; y <= 22; y++) { const w = y < 8 || y > 19 ? 1 : 2; sym(y, 3 - w, 3, y % 5 === 0 ? Hs : Hc); } sym(6, 3, 4, acc); }
+    hl(4, 8, 12, Hh); hl(5, 6, 8, Hh); hl(5, 15, 17, Hh);
+    vl(18, 8, 16, Hs); vl(17, 12, 17, Hs);
+  }
+  // 7. 上げた腕（髪より手前）
+  if (raised) {
+    if (a === 'stretch' || a === 'cheer') {
+      const u = a === 'cheer' && f ? 1 : 0;
+      for (let y = 6 + u; y <= 22; y++) { hl(y, 4, 5, O); hl(y, 18, 19, O); }
+      vl(4, 8 + u, 22, Os); vl(19, 8 + u, 22, Os);
+      hl(4 + u, 4, 5, S); hl(5 + u, 4, 5, S); hl(4 + u, 18, 19, S); hl(5 + u, 18, 19, S);
+    } else if (a === 'drink') {
+      const s = f ? 1 : 0;
+      for (let y = 20; y <= 23; y++) hl(y, 5, 6, O);
+      for (let y = 14 - s; y <= 18 - s; y++) hl(y, 1, 4, '#f4f1ea'); hl(14 - s, 1, 4, '#7a5236'); vl(0, 15 - s, 17 - s, '#f4f1ea');
+      hl(18 - s, 4, 6, S); hl(19 - s, 5, 6, Ss);
+    } else if (a === 'think') {
+      for (let y = 20; y <= 23; y++) hl(y, 6, 7, O);
+      hl(19, 7, 9, Ss); hl(18, 8, 9, S);
+    }
+  }
+  // 8. 輪郭線（外側だけ、隣の色を暗くした色）
+  const out = G.map(r => r.slice());
+  for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
+    if (G[y][x]) continue;
+    const n = (G[y - 1] && G[y - 1][x]) || (G[y + 1] && G[y + 1][x]) || G[y][x - 1] || G[y][x + 1];
+    if (n) out[y][x] = mixc(n, '#1a1016', 0.62);
+  }
+  const c = document.createElement('canvas'); c.width = CW; c.height = CH;
+  const x2 = c.getContext('2d'), img = x2.createImageData(CW, CH);
+  for (let y = 0; y < CH; y++) for (let i = 0; i < CW; i++) if (out[y][i]) { const rgb = hexRgb(out[y][i]), q = (y * CW + i) * 4; img.data[q] = rgb[0]; img.data[q + 1] = rgb[1]; img.data[q + 2] = rgb[2]; img.data[q + 3] = 255; }
+  x2.putImageData(img, 0, 0);
+  return c;
+}
+
+// =====================================================================
+// 社員
+// =====================================================================
+const ROLE = {
+  '部長': { bg: '#e1efdf', line: '#8fbf8c', ring: '#5fa463' },
+  'メンバー': { bg: '#f3ecdf', line: '#cdb994', ring: '#fbf5ea' },
+  'CEO': { bg: '#ece4f6', line: '#b39ddb', ring: '#9c84cf' },
+  '相談役': { bg: '#e0ecf6', line: '#9cc0e0', ring: '#6fa3d6' },
+};
+const STATES_M = ['作業中', '確認待ち', '待機中', '中断中'];
+const STATES_B = ['作業中', '待機中'];
+const people = [
+  { id: 'boss', name: '神崎', handle: 'kanzaki', role: '部長', desk: [8.6, 4.4], state: '作業中', deskOpt: { papers: true, mug: '#8fb0d8' },
+    look: { id: 'boss', gender: '男性', style: '七三分け', hairColor: '黒', eye: '黒', skin: '標準', outfit: 'スーツ', glasses: 'あり', seed: 1 } },
+  { id: 'sora', name: 'ソラ', handle: 'sora', role: 'メンバー', desk: [1.8, 3.0], state: '作業中', deskOpt: { mug: '#f4f1ea' },
+    look: { id: 'sora', gender: '女性', style: 'ロング', hairColor: '黒', eye: '青', skin: '色白', outfit: 'カーディガン', glasses: 'なし', seed: 7, tone: { hair: '#4b3a6a' }, book: '#c0717a' } },
+  { id: 'haru', name: 'ハル', handle: 'haru', role: 'メンバー', desk: [5.2, 3.0], state: '確認待ち', deskOpt: { books: true },
+    look: { id: 'haru', gender: '男性', style: 'ウルフ', hairColor: '茶', eye: '緑', skin: '標準', outfit: 'パーカー', glasses: 'なし', seed: 5 } },
+  { id: 'yui', name: 'ユイ', handle: 'yui', role: 'メンバー', desk: [1.8, 6.6], state: '待機中', deskOpt: { papers: true },
+    look: { id: 'yui', gender: '女性', style: 'ポニーテール', hairColor: '栗色', eye: '茶', skin: '色白', outfit: 'ブラウス', glasses: 'なし', seed: 12, book: '#7da77a' } },
+  { id: 'ren', name: 'レン', handle: 'ren', role: 'メンバー', desk: [5.2, 6.6], state: '中断中', deskOpt: { mug: '#e0b863' },
+    look: { id: 'ren', gender: '女性', style: 'ボブ', hairColor: '銀', eye: '紫', skin: '色白', outfit: 'シャツ', glasses: 'あり', seed: 3 } },
+];
+const P = Object.fromEntries(people.map(p => [p.id, p]));
+const boss = P.boss, members = people.filter(p => p !== boss);
+people.forEach((p, i) => {
+  p.seat = [p.desk[0] + 0.55, p.desk[1] - 0.6];
+  p.pos = [...p.seat]; p.sitting = true; p.hidden = false;
+  p.face = { back: false, side: -1 }; p.act = 'type';
+  p.plan = []; p.cur = null; p.lock = false; p.since = 0; p.phase = i * 1.37; p.idleIdx = i; p.walkDist = 0;
+  p.bubble = null; p.doing = '';
+});
+const SP = { coffee: [1.25, 8.4], books: [1.25, 4.4], window: [2.9, 0.85], door: [0.75, 1.5], wbM: [7.35, 0.95], wbB: [8.45, 0.95] };
+P.ren.hidden = true; P.ren.sitting = false; P.ren.pos = [...SP.door];
+
+// 家具のレイヤー（並べ替えの基準つき）
+const props = [];
+people.forEach(p => props.push({ k: p.desk[0] + 1.2 + p.desk[1] + 0.5, layer: deskLayer(p.desk[0], p.desk[1], p.deskOpt), owner: p }));
+props.push({ k: 0.35 + 4.4, layer: shelfLayer });
+props.push({ k: 0.37 + 8.5, layer: counterLayer });
+props.push({ k: 11.55 + 0.95, layer: plantLayer(11.3, 0.7, true) });
+props.push({ k: 5.35 + 0.75, layer: plantLayer(5.1, 0.5, false) });
+props.push({ k: 11.55 + 9.55, layer: plantLayer(11.3, 9.3, true) });
+
+// =====================================================================
+// 経路（0.5マス単位）
+// =====================================================================
+const GW = NX * 2, GH = NY * 2;
+const blocked = [...Array(GH)].map((_, j) => [...Array(GW)].map((_, i) => i === 0 || j === 0));
+function blockRect(x0, y0, w, d) {
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+    const a = i / 2, b = j / 2;
+    if (a < x0 + w + 0.05 && a + 0.5 > x0 - 0.05 && b < y0 + d + 0.05 && b + 0.5 > y0 - 0.05) blocked[j][i] = true;
+  }
+}
+people.forEach(p => blockRect(p.desk[0], p.desk[1], 2.4, 1));
+blockRect(0, 3.4, 0.7, 2); blockRect(0, 7.4, 0.75, 2.2);
+blockRect(11.3, 0.7, 0.5, 0.5); blockRect(5.1, 0.5, 0.5, 0.5); blockRect(11.3, 9.3, 0.5, 0.5);
+const cellOf = ([x, y]) => [Math.max(0, Math.min(GW - 1, Math.floor(x * 2))), Math.max(0, Math.min(GH - 1, Math.floor(y * 2)))];
+const freeAt = (x, y) => { const [i, j] = cellOf([x, y]); return !blocked[j][i]; };
+function findPath(from, to) {
+  const [si, sj] = cellOf(from), [ti, tj] = cellOf(to);
+  const prev = new Map(), key = (i, j) => j * GW + i, q = [[si, sj]];
+  prev.set(key(si, sj), null);
+  while (q.length) {
+    const [i, j] = q.shift();
+    if (i === ti && j === tj) break;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const ni = i + di, nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= GW || nj >= GH || prev.has(key(ni, nj))) continue;
+      if (blocked[nj][ni] && !(ni === ti && nj === tj)) continue;
+      if (di && dj && (blocked[j][ni] || blocked[nj][i])) continue;
+      prev.set(key(ni, nj), [i, j]); q.push([ni, nj]);
+    }
+  }
+  const cells = [];
+  let c = prev.has(key(ti, tj)) ? [ti, tj] : null;
+  while (c) { cells.unshift(c); c = prev.get(key(c[0], c[1])); }
+  const pts = cells.slice(1, -1).map(([i, j]) => [(i + 0.5) / 2, (j + 0.5) / 2]);
+  pts.push([...to]);
+  // 見通しのよい点は飛ばす
+  const clear = (a, b) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1); for (let k = 1; k < n; k++) { const t = k / n; if (!freeAt(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)) return false; } return true; };
+  const out = []; let cur = from, idx = 0;
+  while (idx < pts.length) {
+    let far = idx;
+    for (let k = pts.length - 1; k > idx; k--) if (clear(cur, pts[k])) { far = k; break; }
+    out.push(pts[far]); cur = pts[far]; idx = far + 1;
+  }
+  return out;
+}
+
+// =====================================================================
+// 行動
+// =====================================================================
+let T = 0;
+const spots = { coffee: null, books: null, window: null };
+const release = p => Object.keys(spots).forEach(k => { if (spots[k] === p.id) spots[k] = null; });
+const toSeat = p => p.sitting ? [] : [{ go: p.seat, doing: '席に戻っている' }, { sit: 1 }];
+const say = (p, text, dur = 2.2, kind = 'face') => { p.bubble = { text, kind, start: T, until: T + dur }; };
+
+function basePlan(p) {
+  const s = p.state;
+  if (s === '中断中') return p.hidden ? [{ act: 'none', dur: 9999, doing: '席を外している' }] : [{ go: SP.door, doing: '部屋を出ていく' }, { hide: 1 }];
+  if (s === '作業中') return [...toSeat(p), { act: 'type', side: -1, dur: rnd(6, 11), doing: 'PCで作業している' },
+    Math.random() < 0.5 ? { act: 'stretch', dur: 1.4, doing: 'ひと息ついている' } : { act: 'think', dur: 2.4, doing: '考えている' }];
+  if (s === '確認待ち') return [...toSeat(p), { act: 'rest', side: -1, dur: rnd(3, 5), doing: '上長の確認を待っている' }, { act: 'look', side: 1, dur: 1.6, doing: '部長の様子を見ている' }];
+  // 待機中
+  const kinds = ['coffee', 'books', 'window', 'desk'];
+  for (let n = 0; n < 4; n++) {
+    const k = kinds[(p.idleIdx++) % 4];
+    if (k !== 'desk' && spots[k]) continue;
+    if (k === 'coffee') { spots.coffee = p.id; return [{ go: SP.coffee, doing: 'コーヒーを淹れに行く' }, { act: 'reach', back: true, side: -1, dur: 2.4, doing: 'コーヒーを淹れている' }, { act: 'drink', back: false, side: 1, dur: 3.6, doing: 'コーヒーを飲んでいる' }, { call: () => release(p) }, { go: p.seat, doing: '席に戻っている' }, { sit: 1 }, { act: 'drink', side: -1, dur: 4, doing: '席でコーヒーを飲んでいる' }, { act: 'rest', dur: 3, doing: '次の仕事を待っている' }]; }
+    if (k === 'books') { spots.books = p.id; return [{ go: SP.books, doing: '本棚へ向かっている' }, { act: 'reach', back: true, side: -1, dur: 2.2, doing: '本を選んでいる' }, { act: 'read', back: false, side: 1, dur: 4, doing: '本を読んでいる' }, { call: () => release(p) }, { go: p.seat, doing: '席に戻っている' }, { sit: 1 }, { act: 'read', side: -1, dur: 4.5, doing: '席で本を読んでいる' }]; }
+    if (k === 'window') { spots.window = p.id; return [{ go: SP.window, doing: '窓のほうへ歩いている' }, { act: 'stand', back: true, side: 1, dur: 4.5, doing: '窓の外を眺めている' }, { call: () => release(p) }, { go: p.seat, doing: '席に戻っている' }, { sit: 1 }, { act: 'rest', side: -1, dur: 3, doing: '次の仕事を待っている' }]; }
+    return [...toSeat(p), { act: 'rest', side: -1, dur: 3, doing: '席で休んでいる' }, { act: 'stretch', dur: 1.4, doing: '伸びをしている' }, { act: 'rest', dur: 2.5, doing: '次の仕事を待っている' }];
+  }
+}
+function resetPlan(p) { p.plan = []; p.cur = null; release(p); }
+function setState(p, s) {
+  if (p.state === s) return;
+  p.state = s; p.since = T; resetPlan(p);
+  if (p.hidden && s !== '中断中') p.plan = [{ show: 1 }];
+  renderRoster();
+}
+function startStep(p, s) {
+  p.t = 0;
+  if (s.doing) p.doing = s.doing;
+  if (s.go) { p.sitting = false; p.path = findPath(p.pos, s.go); p.act = 'walk'; if (!s.doing) p.doing = '移動している'; }
+  if (s.sit) { p.pos = [...p.seat]; p.sitting = true; p.face = { back: false, side: -1 }; }
+  if (s.hide) { p.hidden = true; p.sitting = false; }
+  if (s.show) { p.hidden = false; p.pos = [...SP.door]; }
+  if (s.act) { p.act = s.act; p.face = { back: !!s.back, side: s.side || p.face.side }; if (s.back === undefined && !p.sitting) p.face.back = false; if (s.back === undefined && p.sitting) p.face.back = false; }
+  if (s.act === 'type' && !p.sitting) p.act = 'talk';
+  if (s.say) say(p, s.say, s.sayDur || s.dur || 2.2, s.kind);
+  if (s.call) s.call();
+}
+function stepDone(p, s, dt) {
+  if (s.go) {
+    const sp = 1.7 * dt;
+    let left = sp;
+    while (left > 0 && p.path.length) {
+      const [tx, ty] = p.path[0], dx = tx - p.pos[0], dy = ty - p.pos[1], dist = Math.hypot(dx, dy);
+      if (dist > 1e-4) {
+        if (Math.abs(dx) >= Math.abs(dy)) p.face = dx > 0 ? { back: false, side: 1 } : { back: true, side: -1 };
+        else p.face = dy > 0 ? { back: false, side: -1 } : { back: true, side: 1 };
+      }
+      if (dist <= left) { p.pos = [tx, ty]; left -= dist; p.walkDist += dist; p.path.shift(); }
+      else { p.pos = [p.pos[0] + dx / dist * left, p.pos[1] + dy / dist * left]; p.walkDist += left; left = 0; }
+    }
+    return !p.path.length;
+  }
+  if (s.act) { p.t += dt; return s.until ? s.until() : p.t >= s.dur; }
+  return true;
+}
+function tickPerson(p, dt) {
+  for (let guard = 0; guard < 8; guard++) {
+    if (!p.cur) {
+      if (!p.plan.length) p.plan = basePlan(p);
+      const s = p.plan.shift();
+      p.cur = s;
+      startStep(p, s);
+      if (p.cur !== s) continue; // 手順の中で予定が入れ替わった
+    }
+    if (stepDone(p, p.cur, dt)) { p.cur = null; dt = 0; continue; }
+    break;
+  }
+}
+
+// =====================================================================
+// 出来事（Messageで送る／直接話しに行く）
+// =====================================================================
+const TASKS = ['検索画面の改善', 'テストの追加', '計画書の修正', '画像の読み込みの高速化', '使い方の説明文'];
+const timers = [], planes = [];
+const later = (sec, fn) => timers.push({ at: T + sec, fn });
+let talkMode = 'auto';
+function lockPair(...ps) { ps.forEach(p => { p.lock = true; resetPlan(p); }); renderRoster(); }
+function reserve(p) { p.lock = true; renderRoster(); } // 今の行動は続けたまま、ほかの出来事の対象から外す
+function unlock(p) { p.lock = false; p.plan = []; p.cur = null; renderRoster(); }
+const setSt = (p, s) => { p.state = s; p.since = T; };
+const behind = p => [p.seat[0] + 0.75, p.seat[1] - 0.85];
+function flyPlane(from, to, cb) { planes.push({ from, to, t0: T, dur: 1.4, start: head(from), cb }); }
+// Messageを送る手順：席で入力 → 紙飛行機 → 相手に「！」
+function msgSteps(from, to, text, onArrive) {
+  return [{ act: 'type', side: -1, dur: 1.5, say: text, kind: 'msg', sayDur: 3, doing: `${to.name}さんにMessageを送っている` },
+    { call: () => flyPlane(from, to, () => { to.alertUntil = T + 1.6; if (onArrive) onArrive(); }) }];
+}
+// 直接話す手順：from が to の席の後ろまで歩き、話して戻る
+function faceTalk(from, to, line, reply, after) {
+  const ev = { ready: false, stage: 0 };
+  lockPair(from, to);
+  to.plan = [...toSeat(to), { call: () => ev.ready = true },
+    { act: 'rest', side: -1, until: () => ev.stage >= 1, doing: `${from.name}さんが来るのを待っている` },
+    { act: 'look', side: 1, until: () => ev.stage >= 2, doing: '話を聞いている' },
+    { act: 'look', side: 1, dur: 2, say: reply, doing: '返事をしている' },
+    { call: () => { ev.stage = 3; after && after(); unlock(to); } }];
+  from.plan = [{ go: behind(to), doing: `${to.name}さんの席へ向かっている` },
+    { act: from === boss ? 'hold' : 'stand', back: false, side: -1, until: () => ev.ready, doing: `${to.name}さんを待っている` },
+    { call: () => ev.stage = 1 },
+    { act: from === boss ? 'hold' : 'stand', side: -1, dur: 0.5 },
+    { act: 'talk', side: -1, dur: 2.8, say: line, doing: `${to.name}さんと直接話している` },
+    { call: () => ev.stage = 2 },
+    { act: 'stand', side: -1, until: () => ev.stage >= 3 },
+    { go: from.seat, doing: '席に戻っている' }, { sit: 1 }, { call: () => unlock(from) }];
+}
+const howLabel = h => h === 'face' ? '直接' : 'Message';
+
+function evHandover(m, how) {
+  const task = TASKS[Math.floor(Math.random() * TASKS.length)], line = `@${m.handle} ${task}をお願いします`;
+  m.given = (m.given || 0) + 1;
+  log(`${boss.name} → ${m.name}：「${task}」を依頼（${howLabel(how)}）`);
+  if (how === 'face') return faceTalk(boss, m, line, '了解です！', () => setSt(m, '作業中'));
+  lockPair(boss); reserve(m);
+  boss.plan = [...toSeat(boss), ...msgSteps(boss, m, line, () => {
+    resetPlan(m);
+    m.plan = [{ act: m.sitting ? 'look' : 'stand', back: false, side: 1, dur: 1, doing: 'Messageに気づいた' }, ...toSeat(m),
+      ...msgSteps(m, boss, '了解です！'), { call: () => { setSt(m, '作業中'); unlock(m); } }];
+  }), { call: () => unlock(boss) }];
+}
+function evSubmit(m, how) {
+  const line = `@${boss.handle} 確認をお願いします`;
+  log(`${m.name} → ${boss.name}：確認を依頼（${howLabel(how)}）`);
+  if (how === 'face') return faceTalk(m, boss, line, '見ておきますね', () => setSt(m, '確認待ち'));
+  lockPair(m);
+  m.plan = [...toSeat(m), ...msgSteps(m, boss, line), { call: () => { setSt(m, '確認待ち'); unlock(m); } }];
+}
+function evReview(m, how, ok) {
+  log(`${boss.name} → ${m.name}：${ok ? '確認してOK' : '差し戻し'}（${howLabel(how)}）`);
+  if (how === 'msg') {
+    lockPair(boss); reserve(m);
+    const line = ok ? `@${m.handle} 確認しました。このまま進めてください` : `@${m.handle} 2か所直してほしいです。スレッドに書きました`;
+    boss.plan = [...toSeat(boss), { act: 'type', side: -1, dur: 1.8, doing: `${m.name}さんの成果物を確認している` },
+      ...msgSteps(boss, m, line, () => {
+        resetPlan(m);
+        m.plan = [...toSeat(m), { act: 'look', side: 1, dur: 1.2, doing: 'Messageを読んでいる' },
+          ...msgSteps(m, boss, ok ? 'ありがとうございます！' : '直します！'), { call: () => { setSt(m, '作業中'); unlock(m); } }];
+      }), { call: () => unlock(boss) }];
+    return;
+  }
+  // 直接：ホワイトボードの前で話す
+  const ev = { m: false, stage: 0 };
+  lockPair(boss, m);
+  m.plan = [{ go: SP.wbM, doing: 'ホワイトボードへ向かっている' }, { call: () => ev.m = true },
+    { act: 'stand', back: true, side: 1, until: () => ev.stage >= 1, doing: '成果物を一緒に確認している' },
+    { act: 'look', back: false, side: 1, until: () => ev.stage >= 2, doing: '指摘を聞いている' },
+    { act: 'talk', back: false, side: 1, dur: 1.8, say: ok ? 'ありがとうございます！' : 'わかりました、直します！', doing: '返事をしている' },
+    { call: () => { ev.stage = 3; setSt(m, '作業中'); } },
+    { go: m.seat, doing: '席に戻っている' }, { sit: 1 }, { call: () => unlock(m) }];
+  boss.plan = [{ go: SP.wbB, doing: 'ホワイトボードへ向かっている' },
+    { act: 'stand', back: true, side: 1, until: () => ev.m, doing: `${m.name}さんを待っている` },
+    { act: 'stand', back: true, side: 1, dur: 2.4, doing: '成果物を確認している' },
+    { call: () => ev.stage = 1 },
+    { act: 'talk', back: false, side: -1, dur: 3, say: ok ? 'この方向で大丈夫です。仕上げましょう' : 'ここの流れを直してほしいです', doing: 'レビューしている' },
+    { call: () => ev.stage = 2 },
+    { act: 'stand', back: false, side: -1, until: () => ev.stage >= 3 },
+    { go: boss.seat, doing: '席に戻っている' }, { sit: 1 }, { call: () => unlock(boss) }];
+}
+function evComplete(m, how) {
+  log(`${m.name} → ${boss.name}：完了を報告（${howLabel(how)}）`);
+  lockPair(m);
+  const cheer = { act: 'cheer', side: -1, dur: 1.6, say: 'できた！', doing: '作業を終えた' };
+  if (how === 'face') {
+    m.plan = [...toSeat(m), cheer, { call: () => faceTalk(m, boss, `@${boss.handle} 完了しました！`, 'おつかれさまです！', () => setSt(m, '待機中')) }];
+    return;
+  }
+  m.plan = [...toSeat(m), cheer, ...msgSteps(m, boss, `@${boss.handle} 完了しました`, () => {
+    if (!boss.lock) later(0.6, () => { say(boss, 'おつかれさまです！', 2.4, 'msg'); later(1, () => flyPlane(boss, m, () => { m.alertUntil = T + 1.2; })); });
+  }), { call: () => { setSt(m, '待機中'); unlock(m); } }];
+}
+const EV = {
+  handover: { ok: m => m.state === '待機中' && !m.hidden, boss: () => true, run: evHandover },
+  submit: { ok: m => m.state === '作業中', boss: () => talkMode === 'face', run: evSubmit },
+  review: { ok: m => m.state === '確認待ち', boss: () => true, run: evReview },
+  complete: { ok: m => m.state === '作業中', boss: () => talkMode === 'face', run: evComplete },
+};
+function howFor(name, m, ok) {
+  if (talkMode !== 'auto') return talkMode;
+  if (name === 'handover') return !(m.given > 0) || Math.random() < 0.25 ? 'face' : 'msg'; // 新しい仕事は直接
+  if (name === 'review') return ok ? 'msg' : 'face'; // 差し戻しは直接
+  return 'msg';
+}
+function evTarget(name) {
+  const e = EV[name];
+  if (e.boss() && (boss.lock || boss.hidden)) return null;
+  const c = members.filter(m => !m.lock && e.ok(m));
+  if (selected && c.includes(selected)) return selected;
+  return c[0] || null;
+}
+function runEv(name, m) { const ok = Math.random() < 0.6; EV[name].run(m, howFor(name, m, ok), ok); }
+function fire(name) { const m = evTarget(name); if (m) runEv(name, m); }
+
+// 自動で進める
+let auto = true, nextDirect = 3;
+function direct() {
+  const opts = [];
+  members.filter(m => !m.lock).forEach(m => {
+    const age = T - m.since;
+    if (m.state === '確認待ち' && !boss.lock && age > 6) opts.push([3, () => runEv('review', m)]);
+    if (m.state === '待機中' && !boss.lock && age > 14) opts.push([3, () => runEv('handover', m)]);
+    if (m.state === '作業中' && age > 10 && (talkMode !== 'face' || !boss.lock)) { opts.push([1, () => runEv('submit', m)]); opts.push([1, () => runEv('complete', m)]); }
+    if (m.state === '中断中' && age > 16) opts.push([2, () => { setState(m, '作業中'); log(`${m.name}：作業を再開`); }]);
+  });
+  if (!members.some(m => m.state === '中断中')) {
+    const w = members.filter(m => !m.lock && m.state === '作業中' && T - m.since > 12);
+    if (w.length) opts.push([0.6, () => { setState(w[0], '中断中'); log(`${w[0].name}：作業を中断`); }]);
+  }
+  if (!opts.length) return;
+  let sum = opts.reduce((s, o) => s + o[0], 0), r = Math.random() * sum;
+  for (const [wt, fn] of opts) { if ((r -= wt) <= 0) { fn(); return; } }
+}
+
+// =====================================================================
+// 描画
+// =====================================================================
+const blink = p => ((T + p.phase) % 3.7) < 0.13;
+const head = p => p.screen && !p.hidden ? [p.screen.x, p.screen.top + 6] : (([x, y]) => [x, y - 30])(iso(p.seat[0], p.seat[1]));
+const PLANE = ['X.......', 'XXX.....', 'XXXXX...', 'XXXXXXXX', '..XXXX..', '...XX...'];
+function drawPlane(x, y, dir) {
+  const px = (i, j, c) => { g.fillStyle = c; g.fillRect(Math.round(x + (dir > 0 ? i : 7 - i) - 4), Math.round(y + j - 3), 1, 1); };
+  PLANE.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === 'X') [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([a, b]) => { const n = PLANE[j + b] && PLANE[j + b][i + a]; if (n !== 'X') px(i + a, j + b, '#3e4a5c'); }); }));
+  PLANE.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === 'X') px(i, j, j >= 4 ? '#c9d8ea' : '#ffffff'); }));
+}
+function drawPlanes() {
+  planes.forEach(pl => {
+    const t = Math.min(1, (T - pl.t0) / pl.dur), e = t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+    const [ax, ay] = pl.start, [bx, by] = head(pl.to);
+    const pos = k => [ax + (bx - ax) * k, ay + (by - ay) * k - Math.sin(Math.PI * k) * 32];
+    g.fillStyle = 'rgba(255,255,255,.7)';
+    [0.06, 0.12, 0.18].forEach(d => { if (e - d > 0) { const [tx, ty] = pos(e - d); g.fillRect(Math.round(tx), Math.round(ty), 1, 1); } });
+    const [x, y] = pos(e);
+    drawPlane(x, y, bx >= ax ? 1 : -1);
+  });
+}
+let hits = [];
+function drawChair(p) {
+  const [sx, sy] = iso(p.seat[0], p.seat[1]).map(Math.round);
+  const [bx, by] = iso(p.seat[0], p.seat[1] - 0.38).map(Math.round);
+  g.fillStyle = '#3a3440'; g.fillRect(sx - 1, sy - 5, 2, 5); g.fillRect(sx - 6, sy - 1, 12, 1); g.fillRect(sx - 8, sy, 3, 1); g.fillRect(sx + 5, sy, 3, 1);
+  g.fillStyle = '#4a4f5c'; g.fillRect(bx - 8, by - 26, 16, 18);
+  g.fillStyle = '#5b6170'; g.fillRect(bx - 7, by - 25, 14, 1);
+  g.fillStyle = '#3a3e4a'; g.fillRect(bx - 1, by - 8, 2, 4);
+  g.fillStyle = '#5b6170'; g.fillRect(sx - 9, sy - 9, 18, 4);
+  g.fillStyle = '#4a4f5c'; g.fillRect(sx - 9, sy - 5, 18, 1);
+}
+function drawPerson(p) {
+  const [bx, by] = iso(p.pos[0], p.pos[1]).map(Math.round);
+  let o = { act: p.act, back: p.face.back, side: p.face.side, seated: p.sitting, frame: 0 };
+  if (p.act === 'walk') o.frame = Math.floor(p.walkDist * 5.5) % 4;
+  if (p.act === 'type') o.frame = Math.floor(T * 7 + p.phase) % 2;
+  if (p.act === 'drink') o.frame = ((T + p.phase) % 2.6) < 0.8 ? 1 : 0;
+  if (p.act === 'cheer' || p.act === 'talk') o.frame = Math.floor(T * 5) % 2;
+  o.blink = !o.back && blink(p);
+  const talking = p.bubble && T < p.bubble.until && T - p.bubble.start < 1.4;
+  o.mouth = talking ? (Math.floor(T * 9) % 2 ? 2 : 1) : (p.act === 'cheer' ? 1 : 0);
+  if (o.back) o.mouth = 0;
+  const spr = sprite(p.look, o);
+  let top = p.sitting ? by - 36 : by - 42;
+  if (p.act === 'walk' && (o.frame === 1 || o.frame === 3)) top -= 1;
+  if (p.act === 'cheer') top -= Math.floor(T * 6) % 2;
+  if (p.act === 'stretch' && p.sitting) top -= 1;
+  const left = bx - CW / 2;
+  if (!p.sitting) {
+    g.fillStyle = 'rgba(70,50,30,.2)'; g.fillRect(bx - 7, by - 1, 14, 2);
+    // 足元の輪（役職の色）
+    g.fillStyle = ROLE[p.role].ring;
+    for (let a = 0; a < 40; a++) { const t = a / 40 * Math.PI * 2; g.fillRect(Math.round(bx + Math.cos(t) * 11), Math.round(by + Math.sin(t) * 4.5), 1, 1); }
+  }
+  g.drawImage(spr, left, top);
+  hits.push({ p, x: left + 3, y: top + 1, w: CW - 6, h: (p.sitting ? 34 : CH - 2) });
+  p.screen = { x: bx, top: top + 3, left, side: p.face.side };
+  // 湯気
+  if (p.act === 'drink' && !o.back) {
+    const mx = p.face.side < 0 ? left + PAD + 2 : left + CW - PAD - 3;
+    const k = Math.floor(T * 3) % 3;
+    g.fillStyle = 'rgba(255,255,255,.8)';
+    g.fillRect(mx + (k % 2), top + 11 - k, 1, 2); g.fillRect(mx + 1 - (k % 2), top + 7 - k, 1, 2);
+  }
+  // 喜ぶときのきらめき
+  if (p.act === 'cheer') {
+    const on = Math.floor(T * 6) % 2;
+    g.fillStyle = '#f2c94c';
+    [[left - 1, top + 6 + on], [left + CW, top + 4 - on], [left + 4, top - 2 + on]].forEach(([x, y]) => { g.fillRect(x - 1, y, 3, 1); g.fillRect(x, y - 1, 1, 3); });
+  }
+  // Messageが届いたときの「！」
+  if (p.alertUntil && T < p.alertUntil) {
+    const x = left + CW - 6, y = top - 3 - (Math.floor(T * 6) % 2);
+    g.fillStyle = '#3a3440'; g.fillRect(x, y, 7, 10); g.fillRect(x + 1, y + 10, 2, 1);
+    g.fillStyle = '#f2c94c'; g.fillRect(x + 1, y + 1, 5, 8);
+    g.fillStyle = '#3a3440'; g.fillRect(x + 3, y + 2, 1, 4); g.fillRect(x + 3, y + 7, 1, 1);
+  } else if (p.state === '確認待ち' && p.sitting && !p.lock) {
+    const x = left + CW - 5, y = top + 1;
+    g.fillStyle = '#3a3440'; g.fillRect(x, y, 11, 7); g.fillRect(x + 1, y + 7, 2, 1);
+    g.fillStyle = '#ffffff'; g.fillRect(x + 1, y + 1, 9, 5);
+    const n = Math.floor(T * 2.5) % 4;
+    g.fillStyle = '#3a3440'; for (let i = 0; i < Math.min(n, 3); i++) g.fillRect(x + 2 + i * 3, y + 3, 1, 1);
+  }
+}
+function drawDeskExtras(d) {
+  const p = d.owner, [x0, y0] = p.desk;
+  const working = p.state === '作業中' && !p.hidden;
+  // モニターの明かり（画面は向こう側）
+  const [mx, my] = iso(x0 + 1.8, y0 + 0.15, 29);
+  if (working) {
+    const fl = 0.28 + 0.12 * Math.sin(T * 7 + p.phase) + (Math.floor(T * 3 + p.phase) % 2) * 0.06;
+    g.fillStyle = `rgba(170, 220, 255, ${fl})`;
+    for (let i = 0; i < 10; i++) g.fillRect(Math.round(mx + i), Math.round(my + i * 0.5) - 2, 1, 2);
+  }
+  // ランプ
+  const [lx, ly] = iso(x0 + 2.18, y0 + 0.29, 16);
+  const lamp = working ? (Math.floor(T * 2 + p.phase) % 2 ? '#7fe09a' : '#5cc77a') : p.state === '確認待ち' ? '#f2b84c' : '#5a5a66';
+  g.fillStyle = lamp; g.fillRect(Math.round(lx), Math.round(ly), 1, 1);
+  // 中断中の札
+  if (p.state === '中断中' && p.hidden) {
+    const [cx, cy] = iso(x0 + 1.15, y0 + 0.55, 12).map(Math.round);
+    g.fillStyle = '#3a3440'; g.fillRect(cx - 5, cy - 9, 11, 9);
+    g.fillStyle = '#fbfaf6'; g.fillRect(cx - 4, cy - 8, 9, 7);
+    g.fillStyle = '#c25b5b'; g.fillRect(cx - 2, cy - 7, 2, 5); g.fillRect(cx + 1, cy - 7, 2, 5);
+  }
+}
+function drawClock() {
+  const d = new Date(), hr = (d.getHours() % 12 + d.getMinutes() / 60) / 12 * Math.PI * 2, mn = d.getMinutes() / 60 * Math.PI * 2;
+  const pt = (x, z) => [Math.round(OX + x * TW), Math.round(OY + x * TH - z * K)];
+  const hand = (ang, len, col) => { g.fillStyle = col; for (let r = 0; r <= len; r += 0.5) { const [sx, sy] = pt(10.4 + Math.sin(ang) * r / 16, 62 + Math.cos(ang) * r); g.fillRect(sx, sy, 1, 1); } };
+  hand(hr, 3.2, '#3a3440'); hand(mn, 4.8, '#6b5a4c');
+}
+function render() {
+  g.fillStyle = '#e9e3d7'; g.fillRect(0, 0, W, H);
+  g.drawImage(bg, 0, 0);
+  g.globalAlpha = 0.16 + 0.05 * Math.sin(T * 0.6); g.drawImage(lightLayer, 0, 0); g.globalAlpha = 1;
+  drawClock();
+  hits = [];
+  const items = props.map(d => ({ k: d.k, f: () => { g.drawImage(d.layer, 0, 0); if (d.owner) drawDeskExtras(d); } }));
+  people.forEach(p => {
+    items.push({ k: p.seat[0] + p.seat[1] - 0.06, f: () => drawChair(p) });
+    if (!p.hidden) items.push({ k: p.pos[0] + p.pos[1] + (p.sitting ? 0 : 0.02), f: () => drawPerson(p) });
+  });
+  items.sort((a, b) => a.k - b.k).forEach(i => i.f());
+  drawPlanes();
+  // 表示用キャンバスへ（寄りの表示）
+  const vw = W / cam.z, vh = H / cam.z;
+  view.left = Math.max(0, Math.min(W - vw, cam.x - vw / 2)); view.top = Math.max(0, Math.min(H - vh, cam.y - vh / 2)); view.w = vw; view.h = vh;
+  dctx.imageSmoothingEnabled = false;
+  dctx.drawImage(world, view.left, view.top, vw, vh, 0, 0, cv.width, cv.height);
+  overlays();
+}
+
+// =====================================================================
+// 名前の札・吹き出し
+// =====================================================================
+const stage = document.getElementById('stage'), ov = document.getElementById('ov');
+const cam = { x: W / 2, y: H / 2, z: 1 }, view = { left: 0, top: 0, w: W, h: H };
+let nameMode = 'always', hovered = null, selected = null;
+people.forEach(p => {
+  p.nmEl = document.createElement('div'); p.nmEl.className = 'nm';
+  p.nmEl.style.background = ROLE[p.role].bg; p.nmEl.style.borderColor = ROLE[p.role].line;
+  p.bubEl = document.createElement('div'); p.bubEl.className = 'bub';
+  document.getElementById('lyName').append(p.nmEl); document.getElementById('lyBub').append(p.bubEl);
+});
+const MAIL = '<svg viewBox="0 0 16 16"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M2.5 4.5 8 9l5.5-4.5"/></svg>';
+const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = t => esc(t).replace(/@[a-z0-9_]+/g, m => `<span class="mention">${m}</span>`);
+const toCss = (x, y) => [(x - view.left) / view.w * stage.clientWidth, (y - view.top) / view.h * stage.clientHeight];
+function overlays() {
+  const vis = [];
+  people.forEach(p => {
+    let ax, ay, showName = nameMode === 'always' || p === hovered || p === selected, label = p.name;
+    if (p.hidden) { const [sx, sy] = iso(p.seat[0], p.seat[1]); ax = sx; ay = sy - 28; label = `${p.name}・中断中`; }
+    else { ax = p.screen ? p.screen.x : 0; ay = p.screen ? p.screen.top - 2 : 0; }
+    const [cx, cy] = toCss(ax, ay);
+    p.nmEl.style.display = showName ? 'block' : 'none';
+    if (showName) {
+      if (p.nmEl.textContent !== label) p.nmEl.textContent = label;
+      p.nmEl.classList.toggle('off', p.hidden); p.nmEl.classList.toggle('sel', p === selected);
+      p.nmEl.style.left = cx + 'px'; p.nmEl.style.top = cy + 'px';
+    }
+    const b = p.bubble && T < p.bubble.until && !p.hidden;
+    p.bubEl.style.display = b ? 'block' : 'none';
+    if (b) {
+      const k = p.bubble.kind + p.bubble.text + p.bubble.start;
+      if (p.bubEl.dataset.k !== k) {
+        p.bubEl.dataset.k = k;
+        p.bubEl.className = 'bub' + (p.bubble.kind === 'msg' ? ' msg' : '');
+        p.bubEl.innerHTML = (p.bubble.kind === 'msg' ? MAIL : '') + fmt(p.bubble.text);
+      }
+      p.bubEl._x = cx; p.bubEl._y = cy - (showName ? 22 : 6);
+      vis.push(p.bubEl);
+    } else p.bubEl.dataset.k = '';
+  });
+  // 吹き出しどうしが重なったら、上にずらす
+  const sw = stage.clientWidth;
+  const r = vis.map(el => ({ el, w: el.offsetWidth, h: el.offsetHeight, x: el._x, y: el._y }));
+  r.forEach(o => { o.x = Math.max(o.w / 2 + 4, Math.min(sw - o.w / 2 - 4, o.x)); });
+  r.sort((a, b) => b.y - a.y);
+  for (let i = 0; i < r.length; i++) for (let j = 0; j < i; j++) {
+    const a = r[i], c = r[j];
+    if (Math.abs(a.x - c.x) < (a.w + c.w) / 2 + 4 && a.y > c.y - c.h - 6 && a.y - a.h < c.y + 6) a.y = c.y - c.h - 8;
+  }
+  r.forEach(o => { o.el.style.left = o.x + 'px'; o.el.style.top = Math.max(o.h + 4, o.y) + 'px'; });
+}
+
+// =====================================================================
+// 右の欄
+// =====================================================================
+function portrait(c, p, scale) {
+  const x = c.getContext('2d');
+  x.imageSmoothingEnabled = false;
+  x.fillStyle = ROLE[p.role].bg; x.fillRect(0, 0, c.width, c.height);
+  const spr = sprite(p.look, { act: 'stand', side: -1, blink: blink(p), mouth: p.bubble && T < p.bubble.until && T - p.bubble.start < 1.4 ? (Math.floor(T * 9) % 2 ? 2 : 1) : 0 });
+  x.drawImage(spr, 0, 0, CW, CH, (c.width - CW * scale) / 2, c.height - CH * scale + scale * 2, CW * scale, CH * scale);
+}
+function renderRoster() {
+  const el = document.getElementById('roster');
+  if (!el.dataset.built) {
+    el.innerHTML = people.map(p => `<div class="row" data-id="${p.id}"><canvas width="24" height="24"></canvas><div class="who" data-pick="${p.id}">${p.name}<small>${p.role}・@${p.handle}</small></div><select aria-label="${p.name}の状態">${(p === boss ? STATES_B : STATES_M).map(s => `<option>${s}</option>`).join('')}</select></div>`).join('');
+    el.dataset.built = 1;
+    el.querySelectorAll('.row').forEach(r => {
+      const p = P[r.dataset.id], c = r.querySelector('canvas'), x = c.getContext('2d');
+      x.imageSmoothingEnabled = false; x.fillStyle = ROLE[p.role].bg; x.fillRect(0, 0, 24, 24);
+      x.drawImage(sprite(p.look, { act: 'stand', side: -1 }), PAD, PAD, 24, 24, 0, 1, 24, 24);
+      r.querySelector('select').onchange = e => { setState(p, e.target.value); log(`${p.name}：状態を「${e.target.value}」に変更`); };
+    });
+    el.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => select(P[b.dataset.pick]));
+  }
+  el.querySelectorAll('.row').forEach(r => {
+    const p = P[r.dataset.id], s = r.querySelector('select');
+    s.value = p.state; s.disabled = p.lock;
+    s.title = p.lock ? '出来事の途中です' : '';
+  });
+}
+function renderDetail() {
+  const el = document.getElementById('detail');
+  if (!selected) { el.innerHTML = '<h3>社員の詳細</h3><p class="hint">キャラクターをクリックすると、その人に寄って詳細を表示します。</p>'; return; }
+  const p = selected;
+  el.innerHTML = `<h3>社員の詳細</h3><div class="det"><canvas width="${CW * 4}" height="${CH * 4 - 8}"></canvas><div>
+    <div class="nmx">${p.name}</div><div class="handle">@${p.handle}</div>
+    <dl><dt>役職</dt><dd>${p.role}</dd><dt>状態</dt><dd data-f="state"></dd><dt>今の行動</dt><dd data-f="doing"></dd></dl>
+    <button class="btn sm" id="unselect">全体に戻る</button></div></div>`;
+  el.querySelector('#unselect').onclick = () => select(null);
+}
+function updateDetail() {
+  if (!selected) return;
+  const el = document.getElementById('detail');
+  const st = el.querySelector('[data-f="state"]'), dg = el.querySelector('[data-f="doing"]');
+  const doing = selected.hidden ? '席を外している' : selected.doing;
+  if (st.textContent !== selected.state) st.textContent = selected.state;
+  if (dg.textContent !== doing) dg.textContent = doing;
+  portrait(el.querySelector('canvas'), selected, 4);
+}
+function select(p) {
+  selected = p;
+  document.getElementById('zoomout').hidden = !p;
+  renderDetail();
+}
+function updateButtons() {
+  document.querySelectorAll('[data-ev]').forEach(b => {
+    const m = evTarget(b.dataset.ev);
+    b.disabled = !m;
+    b.title = m ? `対象：${m.name}` : '対象になる社員がいません';
+  });
+}
+document.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => fire(b.dataset.ev));
+document.getElementById('auto').onchange = e => { auto = e.target.checked; nextDirect = T + 2; };
+document.querySelectorAll('#nameMode button').forEach(b => b.onclick = () => {
+  nameMode = b.dataset.m;
+  document.querySelectorAll('#nameMode button').forEach(x => x.setAttribute('aria-pressed', x === b));
+});
+document.getElementById('zoomout').onclick = () => select(null);
+document.querySelectorAll('#talkMode button').forEach(b => b.onclick = () => {
+  talkMode = b.dataset.m;
+  document.querySelectorAll('#talkMode button').forEach(x => x.setAttribute('aria-pressed', x === b));
+});
+
+function log(text) {
+  const el = document.getElementById('log');
+  const d = new Date(), t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  el.querySelector('.empty')?.remove();
+  el.insertAdjacentHTML('afterbegin', `<li><time>${t}</time><span>${text}</span></li>`);
+  while (el.children.length > 5) el.lastElementChild.remove();
+}
+
+// マウス操作
+function pick(e) {
+  const r = stage.getBoundingClientRect();
+  const wx = view.left + (e.clientX - r.left) / r.width * view.w, wy = view.top + (e.clientY - r.top) / r.height * view.h;
+  for (let i = hits.length - 1; i >= 0; i--) { const h = hits[i]; if (wx >= h.x && wx <= h.x + h.w && wy >= h.y && wy <= h.y + h.h) return h.p; }
+  return null;
+}
+stage.addEventListener('mousemove', e => { if (e.target.closest('button')) return; hovered = pick(e); stage.classList.toggle('hit', !!hovered); });
+stage.addEventListener('mouseleave', () => { hovered = null; stage.classList.remove('hit'); });
+stage.addEventListener('click', e => { if (e.target.closest('button')) return; const p = pick(e); if (p) select(p); else if (selected) select(null); });
+
+// =====================================================================
+// 再生
+// =====================================================================
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let playing = !reduce, last = performance.now(), btTimer = 0;
+const playBtn = document.getElementById('play');
+const setLabel = () => { playBtn.textContent = playing ? '動きを止める' : '動かす'; };
+setLabel();
+playBtn.onclick = () => { playing = !playing; setLabel(); };
+function update(dt) {
+  T += dt;
+  for (let i = timers.length - 1; i >= 0; i--) if (T >= timers[i].at) { const t = timers.splice(i, 1)[0]; t.fn(); }
+  for (let i = planes.length - 1; i >= 0; i--) if (T >= planes[i].t0 + planes[i].dur) { const pl = planes.splice(i, 1)[0]; pl.cb && pl.cb(); }
+  people.forEach(p => tickPerson(p, dt));
+  if (auto && T >= nextDirect) { direct(); nextDirect = T + rnd(4.5, 7); }
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (playing) update(dt);
+  // カメラ
+  const tz = selected ? 2 : 1;
+  let tx = W / 2, ty = H / 2;
+  if (selected) { const [sx, sy] = selected.hidden ? iso(selected.seat[0], selected.seat[1]) : iso(selected.pos[0], selected.pos[1]); tx = sx; ty = sy - 24; }
+  const k = Math.min(1, dt * 6);
+  cam.z += (tz - cam.z) * k; cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
+  if (Math.abs(cam.z - tz) < 0.002) cam.z = tz;
+  render();
+  updateDetail();
+  if ((btTimer += dt) > 0.25) { btTimer = 0; updateButtons(); }
+}
+renderRoster(); renderDetail(); updateButtons();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

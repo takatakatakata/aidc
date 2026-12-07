@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="AIDC初版の開発計画。段階、完了の条件、確認の方法、懸念と判断記録。">
+<title>AIDC 開発計画｜v0.2</title>
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #f4f4ee;
+    --sheet: #fffefa;
+    --ink: #202d2a;
+    --muted: #4c5e57;
+    --rule: #d4ddd3;
+    --green: #16564a;
+    --deep: #123d35;
+    --pale: #e8f1ea;
+    --amber: #724317;
+    --amber-bg: #faeedc;
+    --radius: 12px;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-padding-top: 1.5rem; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-size: 15px; line-height: 1.86; }
+  a { color: var(--green); text-underline-offset: .22em; }
+  a:focus-visible, [tabindex]:focus-visible { outline: 2px solid #9e641f; outline-offset: 4px; }
+  p, ul, ol { margin: .55em 0 .9em; }
+  p:last-child, ul:last-child, ol:last-child { margin-bottom: 0; }
+  h1, h2, h3, h4 { line-height: 1.45; text-wrap: pretty; }
+  h1, h2 { letter-spacing: .02em; }
+  h2 { font-size: clamp(1.42rem, 3vw, 1.84rem); margin: 0 0 .72em; }
+  h3 { margin: 1.55em 0 .48em; font-size: 1.08rem; }
+  h4 { margin: 0 0 .32em; font-size: .98rem; }
+  ul, ol { padding-inline-start: 1.42em; }
+  li + li { margin-top: .24em; }
+  .wrap { width: min(100% - 48px, 1160px); margin-inline: auto; }
+  .skip { position: absolute; inset: .5rem auto auto .5rem; z-index: 2; background: white; padding: .5rem; transform: translateY(-180%); }
+  .skip:focus { transform: none; }
+  .hero { background: var(--deep); color: #f9fcf7; padding: 50px 0 45px; border-bottom: 4px solid #8caa92; }
+  .hero .line { display: flex; gap: .75em 1.4em; flex-wrap: wrap; align-items: center; color: #dbe9df; font-size: .82rem; }
+  .hero .brand { font-weight: 700; }
+  .hero h1 { margin: .38em 0 .32em; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 700; font-size: clamp(2.15rem, 5vw, 3.35rem); }
+  .hero p { max-width: 50em; margin-bottom: 0; color: #e7f0e9; }
+  .version { border: 1px solid #9ebbac; border-radius: 4px; padding: .08em .58em; }
+  .layout { display: grid; grid-template-columns: 185px minmax(0, 1fr); gap: 30px; padding-top: 30px; padding-bottom: 60px; align-items: start; }
+  .sidebar { position: sticky; top: 24px; border-top: 2px solid var(--green); padding: .8rem .55rem 0 0; }
+  .sidebar p { margin: 0 0 .35rem .55rem; color: var(--muted); font-size: .8rem; font-weight: 700; }
+  .sidebar ul { list-style: none; padding: 0; margin: 0; }
+  .sidebar li { margin: 0; }
+  .sidebar a { display: block; padding: .31rem .55rem; text-decoration: none; color: var(--ink); border-radius: 5px; font-size: .88rem; }
+  .sidebar a:hover, .sidebar a:focus-visible { background: var(--pale); text-decoration: underline; }
+  main { min-width: 0; }
+  section { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius); margin-bottom: 18px; padding: clamp(19px, 4vw, 34px); }
+  .lead { font-size: 1.04rem; }
+  .note { margin: 1.05rem 0; padding: .8rem 1rem; background: var(--pale); border-left: 3px solid #5c8875; border-radius: 0 6px 6px 0; }
+  .note:last-child { margin-bottom: 0; }
+  .note.concern { background: var(--amber-bg); border-color: #aa743e; }
+  .note p { margin: .25em 0 .58em; }
+  .note p:last-child { margin-bottom: 0; }
+  .tag { display: inline-block; white-space: nowrap; border-radius: 4px; padding: 0 .5em; font-size: .77rem; font-weight: 700; line-height: 1.8; vertical-align: .08em; }
+  .source { background: #e7edf0; color: #314e60; }
+  .proposal { background: var(--pale); color: var(--green); }
+  .open { background: var(--amber-bg); color: var(--amber); }
+  .status-key { color: var(--muted); font-size: .87rem; }
+  .status-key .tag { margin-right: .24em; }
+  .table-wrap { overflow-x: auto; margin: .66rem 0 1.04rem; }
+  .table-wrap:last-child { margin-bottom: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { padding: .65em .73em; text-align: start; vertical-align: top; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+  thead th { color: var(--deep); background: var(--pale); font-weight: 700; }
+  tbody th { font-weight: 700; }
+  .roles tbody th, .screens tbody th, .scope tbody th, .checks tbody th { width: 24%; }
+  .organization tbody th { width: 22%; }
+  .organization td { width: 39%; }
+  .flow { list-style: none; padding: 0; margin: 1rem 0; counter-reset: work-step; }
+  .flow li { position: relative; margin: 0; padding: 0 0 1.02rem 2.8rem; counter-increment: work-step; }
+  .flow li::before { content: counter(work-step); position: absolute; display: grid; place-items: center; top: 0; left: 0; width: 1.85rem; height: 1.85rem; border-radius: 50%; background: var(--pale); color: var(--green); font-size: .85rem; font-weight: 700; }
+  .flow li:not(:last-child)::after { content: ""; position: absolute; top: 2rem; bottom: .15rem; left: .9rem; width: 1px; background: var(--rule); }
+  .flow li:last-child { padding-bottom: 0; }
+  .flow strong { display: block; }
+  .flow p { margin: .09em 0 0; }
+  .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: .9rem; }
+  .card { padding: .85rem 1rem; border: 1px solid var(--rule); border-radius: 8px; }
+  .card h3 { margin-top: 0; }
+  .card p { font-size: .91rem; }
+  .ref { white-space: nowrap; }
+  .doc-footer { font-size: .83rem; color: var(--muted); padding-inline: .15rem; overflow-wrap: anywhere; }
+  @media (max-width: 940px) {
+    .layout { grid-template-columns: 145px minmax(0, 1fr); gap: 18px; }
+  }
+  @media (max-width: 720px) {
+    body { line-height: 1.8; }
+    .wrap { width: min(100% - 24px, 1160px); }
+    .hero { padding: 32px 0; }
+    .layout { display: block; padding-top: 15px; }
+    .sidebar { position: static; margin-bottom: 16px; padding: .45rem 0 0; }
+    .sidebar ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; }
+    .sidebar a { padding-block: .42rem; }
+    .cards { grid-template-columns: minmax(0, 1fr); }
+    th, td { padding: .5em; }
+    .table-wrap[tabindex] { border-radius: 3px; }
+    .table-wrap table { min-width: 0; }
+    .requirements table, .organization table { min-width: 540px; }
+  }
+  @media print {
+    @page { margin: 13mm; }
+    :root { --paper: white; --sheet: white; }
+    body { font-size: 10pt; }
+    .hero { padding: 1rem 0; background: white; color: var(--ink); border-bottom: 1px solid var(--rule); }
+    .hero p, .hero .line { color: var(--ink); }
+    .hero h1 { font-size: 24pt; }
+    .wrap { width: 100%; }
+    .layout { display: block; padding: 0; }
+    .sidebar, .skip { display: none; }
+    section { border: 0; padding: 0; margin: 1em 0; }
+    h2, h3, h4 { break-after: avoid; }
+    thead { display: table-header-group; }
+    .card, .issue, tr, .flow li { break-inside: avoid; }
+    .table-wrap { overflow: visible; }
+    .requirements table, .organization table { min-width: 0; }
+  }
+
+  :target { scroll-margin-top: .75rem; }
+  tr:target > *, li:target { background: var(--pale); }
+  .menu th:first-child, .stack th:first-child { width: 25%; }
+  .menu td:last-child, .stack td:last-child { width: 32%; }
+  .architecture { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 1em 0; }
+  @media (max-width: 1000px) {
+    .architecture { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 720px) {
+    .menu table, .stack table { min-width: 570px; }
+  }
+  @media print {
+    .menu table, .stack table { min-width: 0; }
+  }
+
+  .decision-phase { margin-top: 1.65rem; padding-bottom: .5rem; border-bottom: 2px solid var(--green); }
+  .decision { padding: .85rem 0; border-bottom: 1px solid var(--rule); }
+  .decision:last-child { border-bottom: 0; }
+  .decision:target { background: var(--pale); outline: 4px solid var(--pale); border-radius: 4px; }
+  .decision-heading { display: flex; gap: .3rem .9rem; align-items: baseline; flex-wrap: wrap; }
+  .decision-heading h4 { margin: 0; font-size: 1rem; }
+  .decision-id { display: inline-block; font-weight: 750; letter-spacing: .03em; margin-right: .45rem; }
+  .decision-domain { color: var(--muted); font-size: .8rem; }
+  .decision dl { margin: .4rem 0 0; font-size: .9rem; }
+  .decision dl > div { display: grid; grid-template-columns: 5.7em minmax(0, 1fr); gap: .35rem; margin: .16rem 0; }
+  .decision dt { font-weight: 650; color: var(--muted); }
+  .decision dd { margin: 0; }
+  .decision-recommendation dt { color: var(--green); }
+  .note code { overflow-wrap: anywhere; font-size: .95em; }
+  @media (max-width: 720px) {
+    .decision dl > div { grid-template-columns: 4.65em minmax(0, 1fr); }
+
+  }
+  @media print {
+    .decision { break-inside: avoid; }
+  }
+  .decision-topics ul { list-style: none; display: flex; flex-wrap: wrap; gap: .35rem 1rem; padding: 0; }
+  .decision-topics li { margin: 0; }
+  .decision-topics a { font-size: .88rem; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">本文へ移動</a>
+<header class="hero"><div class="wrap">
+  <div class="line"><span class="brand">AI駆動カンパニー（AIDC）</span><span class="version">開発計画 v0.2（要件定義書 v0.57 に対応）</span></div>
+  <h1>AIDC 開発計画</h1>
+  <p><a href="../requirements/aidc-requirements.html" style="color:inherit">要件定義書</a>の初版を、どの順番で作り、どう確かめながら進めるかを決める。段階ごとに動くものを作り、段階の終わりにCEOが触って確かめてから次へ進む。</p>
+</div></header>
+<div class="wrap layout">
+<nav class="sidebar" aria-label="目次"><p>目次</p><ul>
+  <li><a href="#policy">方針</a></li>
+  <li><a href="#phases">段階の一覧</a></li>
+  <li><a href="#m0">M0 開発の準備</a></li>
+  <li><a href="#m1">M1 技術検証</a></li>
+  <li><a href="#m2">M2 一通りの流れ</a></li>
+  <li><a href="#m3">M3 止まらない仕組み</a></li>
+  <li><a href="#m4">M4 組織と人事</a></li>
+  <li><a href="#m5">M5 資料室と定期実行</a></li>
+  <li><a href="#m6">M6 オフィス</a></li>
+  <li><a href="#m7">M7 PC版の仕上げ</a></li>
+  <li><a href="#m8">M8 スマホからの操作</a></li>
+  <li><a href="#m9">M9 配布と受入</a></li>
+  <li><a href="#after">初版の後</a></li>
+  <li><a href="#workflow">進め方</a></li>
+  <li><a href="#risks">懸念と対策</a></li>
+  <li><a href="#trim">範囲を絞る場合</a></li>
+  <li><a href="#log">判断記録</a></li>
+</ul></nav>
+
+<main id="main" tabindex="-1">
+
+<section id="policy">
+  <h2>方針</h2>
+  <ul>
+    <li><strong>作る範囲</strong>：要件定義書の<a href="../requirements/aidc-requirements.html#readiness">初版の受入条件案</a>のすべて。スマホからの操作と、Mac版の配布とインストーラーも初版に含める。Windowsでの確認と配布、変化をきっかけにした起動、振り返りと改善提案、他のAIの接続は拡張とし、初版の後に作る（<a href="#after">初版の後</a>）。</li>
+    <li><strong>段階ごとに動くものを作る</strong>：一度に全部を作らず、各段階の終わりに画面から操作できる状態にする。CEOが確認手順に沿って触り、問題がなければ次の段階へ進む。</li>
+    <li><strong>役割</strong>：コードはClaude Codeが書き、自動の試験も作って通す。CEOの役割は、段階の開始の合図、途中で出る判断、段階の終わりの確認の3つ。</li>
+    <li><strong>要件定義書を正とする</strong>：画面のモック（<a href="../requirements/aidc-ui-mock.html">PC版</a>・<a href="../requirements/aidc-mobile-mock.html">スマホ版</a>）は見た目と操作の参考とする。作る途中で要件を変える必要が出たら、先に要件定義書を直してから作る。</li>
+    <li><strong>実際のAIの使用は絞る</strong>：日常の試験は記録済みの応答を再生して行い、サブスクリプションの利用枠を使わない。実際のAIを使うのは、技術検証と各段階の終わりの確認に限る。</li>
+    <li><strong>判断を記録する</strong>：方式の選択などは「決定・検証済み・仮置き・延期」のいずれかと理由を<a href="#log">判断記録</a>に残す。</li>
+    <li><strong>環境</strong>：開発と確認は作成者のMacで行う。</li>
+  </ul>
+</section>
+
+<section id="phases">
+  <h2>段階の一覧</h2>
+  <p>規模は段階どうしの比較の目安（小・中・大）。期間はClaude Codeの作業の進み方と利用枠で変わるため、各段階の始めに見積もる。</p>
+  <div class="table-wrap stack" tabindex="0" role="region" aria-label="段階の一覧">
+  <table><thead><tr><th scope="col">段階</th><th scope="col">目的</th><th scope="col">終わったときにできること</th><th scope="col">規模</th></tr></thead><tbody>
+    <tr><th scope="row"><a href="#m0">M0 開発の準備</a></th><td>開発の土台を作る</td><td>READMEの手順で起動すると、空のウィンドウが開き、保存と実行サービスが動く。署名なしのインストール版（.dmg）も作れる</td><td>小</td></tr>
+    <tr><th scope="row"><a href="#m1">M1 技術検証</a></th><td>AIの動かし方が成り立つかを先に確かめる</td><td>Claude Codeの起動、部長からメンバーへの依頼、強制終了からの復旧が試作で動き、方式が決まる</td><td>中</td></tr>
+    <tr><th scope="row"><a href="#m2">M2 一通りの流れ</a></th><td>1部署・1プロジェクトを最後まで通す</td><td>プロジェクトを依頼し、計画書の承認、作業、差し戻し、完了承認、実績書の保管まで進む</td><td>大</td></tr>
+    <tr><th scope="row"><a href="#m3">M3 止まらない仕組み</a></th><td>長く動かしても壊れない・暴走しないようにする</td><td>中断・再開・中止、再起動後の復旧、権限と決裁、利用枠待ち、常駐が動く</td><td>大</td></tr>
+    <tr><th scope="row"><a href="#m4">M4 組織と人事</a></th><td>CEOが組織を作り、人を雇えるようにする</td><td>部署の作成、雇用、役割とスキル、見た目の生成、相談役、削除と解雇が動く</td><td>大</td></tr>
+    <tr><th scope="row"><a href="#m5">M5 資料室と定期実行</a></th><td>資料の扱いと繰り返しの仕事</td><td>資料室の閲覧と権限、提出版、ゴミ箱、定期実行、複数部署の同時進行が動く</td><td>中</td></tr>
+    <tr><th scope="row"><a href="#m6">M6 オフィス</a></th><td>ドット絵のオフィスを作り込む</td><td>オフィスで社員が働き、Messageとツールバーがオフィスに重なって動く</td><td>大</td></tr>
+    <tr><th scope="row"><a href="#m7">M7 PC版の仕上げ</a></th><td>PC版を完成させる</td><td>バックアップと復元、更新時の移行が動き、PC版の受入条件をすべて満たす</td><td>中</td></tr>
+    <tr><th scope="row"><a href="#m8">M8 スマホからの操作</a></th><td>外出先から返信・承認できるようにする</td><td>登録したスマホから、非公開のネットワーク経由で受信箱・Message・プロジェクト・人事・設定を操作でき、通知が届く</td><td>大</td></tr>
+    <tr><th scope="row"><a href="#m9">M9 配布と受入</a></th><td>他の人も使える形にし、初版として完成させる</td><td>GitHub ReleasesからMac版をダウンロードしてインストールし、初回起動の案内に沿って使い始められる。受入条件をすべて満たす</td><td>中</td></tr>
+  </tbody></table></div>
+  <p>オフィス（M6）を後半に置くのは、見た目の作り込みより先に、仕事の流れと止まらない仕組みを固めるため。M2〜M5の間、オフィスは部署と社員の状態を並べた仮の表示にする。</p>
+  <p>スマホ（M8）と配布（M9）は最後に置くが、後からまとめて足すと手戻りになる部分は前の段階で用意しておく：インストール版を作る仕組み（M0）、依頼や承認ごとの状態の版（M2）、操作元を確かめるAPIの入口（M3）。</p>
+</section>
+
+<section id="m0">
+  <h2>M0 開発の準備</h2>
+  <h3>作るもの</h3>
+  <ul>
+    <li>GitHubの非公開リポジトリと、画面・実行サービス・Claude Codeとの接続・保存を分けたフォルダ構成。画面の操作はすべて実行サービスのAPIを通す（常駐とスマホからの操作に備える）。</li>
+    <li>Claude Code向けの開発ルール（CLAUDE.md）：要件定義書を正とすること、画面の用語、見た目の規則（アクセント色は緑1色、グラデーション・半透明・絵文字を使わない）、試験の書き方、判断記録の付け方。</li>
+    <li>自動の試験とコードの整形の仕組み、記録済みの応答を再生する試験用の接続先の土台。</li>
+    <li>READMEの起動手順（cloneから起動まで）。</li>
+    <li>署名なしのインストール版（.dmg）を作る仕組み。SQLiteのように端末ごとに組み立て直す部品は、入れ物に詰めたときに初めて不具合が出やすいため、最初に一度通しておく。</li>
+  </ul>
+  <h3>この段階で決める技術の細部</h3>
+  <p>次を候補とし、M0で決めて判断記録に残す：複数のフォルダをまとめて管理する仕組み（pnpmのworkspace）、画面の組み立て（Vite）、インストール版の作成（electron-builder）、SQLiteの読み書きと保存データの移行（better-sqlite3と移行の仕組み）、自動の試験（Vitest）、画面の試験（Playwright）。</p>
+  <h3>完了の条件</h3>
+  <ul>
+    <li>cloneしてREADMEの手順で起動すると、Electronのウィンドウに空の画面が開き、実行サービスとSQLiteが動く。</li>
+    <li>自動の試験がすべて通る。</li>
+    <li>署名なしの.dmgを作り、インストールして起動できる。</li>
+  </ul>
+  <h3>CEOの確認と作業</h3>
+  <ul>
+    <li>GitHubのリポジトリを作る許可と、リポジトリ名の決定。</li>
+    <li>READMEの手順で起動できることを確かめる。</li>
+  </ul>
+</section>
+
+<section id="m1">
+  <h2>M1 技術検証</h2>
+  <p>画面は作らず、試作のプログラムで確かめる。要件定義書の<a href="../requirements/aidc-requirements.html#readiness">技術検証と判定方法</a>のうち、T1・T3・T6を中心に、T2の基本を行う。</p>
+  <h3>確かめること</h3>
+  <ul>
+    <li><a href="../requirements/aidc-requirements.html#T1">T1 AI接続と認証</a>：インストール済みのClaude Codeを<code>claude -p</code>で起動し、社員ごとの指示・モデル・推論強度・道具・権限を渡せるか。進捗、追加指示、許可と拒否、中断、セッションの再開ができるか。利用枠の状態（使用率・リセット予定）と実行ごとの利用量を取得できるか。認証の種類（ログインかAPIキーか）を判別できるか。</li>
+    <li><a href="../requirements/aidc-requirements.html#T6">T6 部長からメンバーへの依頼</a>：AIDCの道具（MCPサーバー）を部長に渡し、メンバーへの依頼、結果の受け取り、資料室への保存、CEOへの提出ができるか。メンバーの動かし方を、AIDCが別に起動する方式と、Claude Codeのサブエージェント機能の方式で比べて決める。</li>
+    <li><a href="../requirements/aidc-requirements.html#T3">T3 停止と復旧</a>：作業の途中で強制終了し、再起動後に正しい状態に戻り、成果が二重に登録されないか。</li>
+    <li>T2の基本：道具の制限とツール実行前の確認（フック）で、範囲外の操作を止められるか。</li>
+  </ul>
+  <h3>完了の条件</h3>
+  <ul>
+    <li>各検証の合否、使ったClaude Codeのバージョン、分かった制約を要件定義書の技術検証に記録する。</li>
+    <li>メンバーの動かし方と、取得できない項目（利用枠の一部など）の扱いを決め、判断記録に残す。</li>
+    <li>合格しない項目は、代わりの方式を提案し、CEOの判断を受ける。</li>
+  </ul>
+  <h3>CEOの確認</h3>
+  <ul>
+    <li>検証結果の報告を読み、方式の決定を承認する。</li>
+    <li>この段階は実際のAIを使うため、サブスクリプションの利用枠を消費する。</li>
+  </ul>
+</section>
+
+<section id="m2">
+  <h2>M2 一通りの流れ</h2>
+  <p>1部署・1プロジェクトを、依頼から完了まで通す。雇用の画面はM4で作るため、部署1つ、部長1人、メンバー2〜3人を初期データとして用意する。</p>
+  <h3>作るもの</h3>
+  <ul>
+    <li>中心のデータ：会社、社員、部署、プロジェクト、計画書とステップ、タスク、実行記録、メッセージ、承認、資料。社員と部署は内部の識別子でひも付け、名前やIDの変更、解雇、解体に備える。依頼や承認には状態の版を持たせ、古い状態に対する操作を受け付けない（PCとスマホで同時に操作したとき、先の操作だけを反映して後に「すでに対応済み」と示すため）。</li>
+    <li>画面：Message（部署の部屋・受信箱）、プロジェクトの作成・一覧・詳細・依頼、計画書の確認（ステップごとに承認の要否を選ぶ）、承認段階での承認と差し戻し、完了承認。</li>
+    <li>実行：部長が計画書を作る、メンバーへの依頼、結果を次の担当へ渡す、レビューと差し戻し（回数の記録）、完了の報告、プロジェクト実績書を資料室へ保管、部屋のメッセージの整理。</li>
+    <li>試験用のプロジェクト：短い文書を調査・作成・レビューする開発用の仕事と、その記録済みの応答。</li>
+    <li>オフィスは仮の表示（部署と社員の状態の一覧）。</li>
+  </ul>
+  <h3>完了の条件</h3>
+  <ul>
+    <li>試験用のプロジェクトが、実際のAIで依頼から完了まで進む（T4）。例外が誰に届いたか、介入の回数、利用量を記録する。</li>
+    <li>同じ流れの自動の試験が、記録済みの応答で通る。</li>
+    <li>受入条件のうち、プロジェクトの作成と依頼、計画書の確認、承認段階での停止と再開、差し戻し、部長からメンバーへの流れ、受信箱、完了と実績書を満たす。</li>
+  </ul>
+  <h3>CEOの確認</h3>
+  <ul>
+    <li>試験用のプロジェクトを依頼し、計画書を承認する。承認段階で一度差し戻し、やり直しを確かめ、完了まで見届ける。</li>
+    <li>部長とメンバーの判断や成果の質が、仕事として使えそうかを見る。</li>
+  </ul>
+</section>
+
+<section id="m3">
+  <h2>M3 止まらない仕組み</h2>
+  <p>長く動かしても壊れず、範囲外の操作をしないようにする。</p>
+  <h3>作るもの</h3>
+  <ul>
+    <li>作業の状態（待機・実行中・確認待ち・完了・失敗・取消）の管理と、再起動後の復旧。結果が分からない操作は確認待ちにする。</li>
+    <li>中断・再開・中止。一時障害の再試行と、手詰まりを理由と選択肢つきで報告する仕組み。計画・レビュー・報告の必須項目の確認と訂正。</li>
+    <li>権限と決裁：メンバーから部長、部長からCEOへの申請と決裁（T2）。外部ツール・サービスの利用申請、有料サービスが必要な場合の扱い。</li>
+    <li>利用枠：ツールバーの使用率の表示、利用枠の画面、上限に達したときの「利用枠待ち」と、回復後の自動の再開。</li>
+    <li>接続先・モデルの変更と記録、業務履歴の保存と検索、設定の実行管理（同時に動かす作業の数など。初版の初期値は1）。</li>
+    <li>操作元を確かめるAPIの入口：画面からの操作はすべて一つの入口を通し、誰の・どの端末からの操作かを確かめる。M8でスマホの端末の登録をここにつなぐ。</li>
+    <li>常駐：メニューバーに常駐し、ウィンドウを閉じても実行サービスが作業を続ける。作業中はスリープを抑止する。</li>
+  </ul>
+  <h3>完了の条件</h3>
+  <ul>
+    <li>作業の途中で強制終了しても、再起動後に続きから進み、成果が二重に登録されない。</li>
+    <li>受入条件のうち、中断・再開・中止、権限と決裁、利用申請、有料サービス、利用枠、異常終了後の確認、次の作業の自動起動、接続先・モデルの変更、常駐を満たす。</li>
+  </ul>
+  <h3>CEOの確認</h3>
+  <ul>
+    <li>作業中にアプリを終了し、起動し直して続きから進むことを確かめる。</li>
+    <li>範囲外の操作が止まり、決裁の依頼が届くことを確かめる。</li>
+    <li>ウィンドウを閉じても作業が進むことを確かめる。</li>
+  </ul>
+</section>
+
+<section id="m4">
+  <h2>M4 組織と人事</h2>
+  <h3>作るもの</h3>
+  <ul>
+    <li>部署の作成と管理（メンバーを追加・外す、進行中の人員変更の制限、9人まで）。</li>
+    <li>新規雇用（AIが名前・ID・個別スキルの案を作る）、役割管理、共通スキル（版つき）と個別スキル、部長の用意の3つの方法と権限、人員の追加依頼、別部署用のコピー雇用。</li>
+    <li>社員台帳（部署ごとの区切り、並べ替え、詳細）、IDと@メンションの候補、名前やIDの変更の反映。</li>
+    <li>見た目の生成（条件からドット絵を描く、色の揺らぎ、乱数の種の保存）と、役職ごとの背景色。</li>
+    <li>相談役の部屋（スレッド、操作の案と実行、スレッドの削除）。</li>
+    <li>削除と解雇：プロジェクトの削除、社員の解雇とIDの再利用、部署の解体と読み取り専用の部屋。</li>
+  </ul>
+  <h3>完了の条件</h3>
+  <ul>
+    <li>受入条件のうち、組織・人事・役割とスキル・ID・見た目・相談役・削除と解雇の項目を満たす。</li>
+  </ul>
+  <h3>CEOの確認</h3>
+  <ul>
+    <li>部署を作り、部長とメンバーを雇い、プロジェクトを最後まで通す。</li>
+    <li>相談役に雇用を頼み、操作の案を確認して実行する。</li>
+    <li>社員を解雇し、そのIDを別の社員に使う。部署を解体し、部屋が読み取り専用で残ることを確かめる。</li>
+  </ul>
+</section>
+
+<section id="m5">
+  <h2>M5 資料室と定期実行</h2>
+  <h3>作るもの</h3>
+  <ul>
+    <li>資料室：部署と会社の資料室、プロジェクト・回ごとの整理、版・作成者・日時、参照の権限（他部署の資料は参考資料に指定したときだけ）。</li>
+    <li>資料の閲覧：Markdownの整形、PDFのページ表示、動画のプレビュー・字幕・情報、Messageの添付から開く。</li>
+    <li>提出した成果物の版の保存と再提出、ゴミ箱（30日、元に戻す、完全に削除、移せない資料の理由）。</li>
+    <li>専用フォルダでの編集（利用者がコピーしたコードを、その中だけで編集する）。</li>
+    <li>定期実行：フォームとCron式、次回3回分の予定、入力の検証、回ごとの記録、同じ回の重複の防止、2回目以降の計画の流用。</li>
+    <li>複数部署の同時進行と、待機中の定期プロジェクト。</li>
+  </ul>
+  <h3>完了の条件</h3>
+  <ul>
+    <li>受入条件のうち、資料室・閲覧・提出版・ゴミ箱・専用フォルダ・定期実行・同時進行の項目を満たす。</li>
+  </ul>
+  <h3>CEOの確認</h3>
+  <ul>
+    <li>定期実行を1時間ごとに設定し、2回分が届いて記録が分かれていることを確かめる。</li>
+    <li>他部署の資料が、参考資料に指定しない限り使われないことを確かめる。</li>
+    <li>資料をゴミ箱に移して元に戻す。</li>
+  </ul>
+</section>
+
+<section id="m6">
+  <h2>M6 オフィス</h2>
+  <h3>作るもの</h3>
+  <ul>
+    <li>描画の構成：部屋・家具・社員はCanvasで描き、名札・プレート・吹き出し・ポップアップは画面部品で重ねる（要件定義書の<a href="../requirements/aidc-requirements.html#technology">技術構成</a>）。</li>
+    <li>斜め見下ろしの部屋、24×40ドットの社員、配属に沿った自動配置（メンバーの席は3×3）。</li>
+    <li>ポーズと表情、状態ごとの動き、吹き出し。紙飛行機と「！」、依頼と差し戻しで相手の席まで歩いて話す動き。</li>
+    <li>社員に寄って拡大し詳細を表示、名前の札の表示設定。ドラッグ・2本指のスクロールでの移動、ピンチ・⌘キーとホイールでの拡大・縮小。</li>
+    <li>Messageの浮動パネル（移動・大きさ・最大化・非表示）、ツールバー（左右の移動、Messageと重なったときの表示）、組織図。</li>
+  </ul>
+  <h3>完了の条件</h3>
+  <ul>
+    <li>受入条件のうち、オフィス・Messageの浮動パネル・ツールバー・組織図・社員の動きの項目を満たす。</li>
+    <li>部署3つ・社員15人が動く状態で表示速度を測る。目標に届かなければ、描画にPixiJS系を使うことを比べて判断する。</li>
+  </ul>
+  <h3>CEOの確認</h3>
+  <ul>
+    <li>画面のモックと見比べ、社員の動きと操作を触って確かめる。</li>
+  </ul>
+</section>
+
+<section id="m7">
+  <h2>M7 PC版の仕上げ</h2>
+  <h3>作るもの</h3>
+  <ul>
+    <li>バックアップと復元、AIへの復元の依頼、アプリが起動しないときの復元手順。</li>
+    <li>更新時の互換性：保存データの移行、Claude Codeの更新後の動作確認。</li>
+    <li>機密値のマスキング、履歴の保存期間と出力範囲、設定画面の残りの項目。</li>
+    <li>見た目の点検（アクセント色は緑1色、グラデーション・半透明・絵文字なし、主役の数字、用語のそろい）。</li>
+    <li>READMEの仕上げ（T5：cloneから起動、画面を閉じた後に続けられる範囲）。</li>
+  </ul>
+  <h3>完了の条件</h3>
+  <ul>
+    <li>スマホと配布を除く受入条件を通しで確かめ、満たしている。残った不具合を直す。</li>
+  </ul>
+  <h3>CEOの確認</h3>
+  <ul>
+    <li>受入条件の一覧に沿って、PC版の確認を行う。</li>
+  </ul>
+</section>
+
+<section id="m8">
+  <h2>M8 スマホからの操作</h2>
+  <p>要件定義書の<a href="../requirements/aidc-requirements.html#Q096">スマホからの操作</a>を作る。画面の見せ方は<a href="../requirements/aidc-mobile-mock.html">スマホ版の画面モック</a>を参考にする。</p>
+  <h3>作るもの</h3>
+  <ul>
+    <li>接続：自分のPCに非公開のネットワーク（Tailscaleなど）でつなぐ。PCに表示したQRコードを読み取って端末を登録し、設定の「スマホからの操作」で一覧・解除・有効と無効の切り替えを行う。操作の前の本人確認。</li>
+    <li>スマホの画面：受信箱、Messageの部屋での返信と承認、プロジェクトの作成・依頼・中断・中止・削除、人事、設定（PCでだけ変更できる項目は閲覧のみ）。下のタブで切り替え、押せる場所は44pt以上。</li>
+    <li>通知：CEOへのメンションをプッシュ通知で知らせる（ホーム画面に追加したWebアプリ）。文面は部署名と依頼の種類までとし、業務の内容は載せない。</li>
+    <li>「PCに接続できません」と最後に接続した時刻の表示、「すでに対応済み」の表示、大きな成果物の軽い版の先出し。</li>
+  </ul>
+  <h3>完了の条件</h3>
+  <ul>
+    <li>受入条件のうち、スマホからの操作の項目を満たす。</li>
+    <li>登録していない端末、解除した端末からは操作できない。PCでだけ行う操作はスマホから実行できない。</li>
+  </ul>
+  <h3>CEOの確認と作業</h3>
+  <ul>
+    <li>Tailscaleなどのアカウントを作り、PCとスマホに入れる（個人の利用なら無料の範囲で足りる見込み）。</li>
+    <li>スマホを登録し、外出先を想定してモバイル回線から受信箱を開き、承認と返信を行う。通知が届くことを確かめる。</li>
+    <li>PCとスマホで同じ依頼を同時に承認し、後の操作に「すでに対応済み」と出ることを確かめる。</li>
+  </ul>
+</section>
+
+<section id="m9">
+  <h2>M9 配布と受入</h2>
+  <p>要件定義書の<a href="../requirements/aidc-requirements.html#Q011">配布と初回起動</a>を作る。初版で配布するのはMac版だけとし、Windows版は初版の後に作る。</p>
+  <h3>作るもの</h3>
+  <ul>
+    <li>GitHub Releasesでの配布：READMEの上部に「AIDCをダウンロード」の入口、リリースページに対応OS・CPU構成・バージョン。</li>
+    <li>Mac版の署名（Developer ID）とAppleの公証、自動更新。</li>
+    <li>初回起動の案内：Claude Codeの導入とログイン（利用者自身のサブスクリプション）、作業フォルダの選択。Claude Codeが入っていない、ログインしていない、APIキーが優先されているといった状態を判別して示す。</li>
+    <li>アプリ本体と利用者のデータ領域を分け、更新してもデータが残る。</li>
+  </ul>
+  <h3>完了の条件</h3>
+  <ul>
+    <li>開発環境を入れていないMacで、ダウンロード、インストール、初回の案内、権限の設定、データの保存、停止までを確かめる。</li>
+    <li>受入条件のすべてを満たす。これをもって初版の完成とする。</li>
+  </ul>
+  <h3>CEOの確認と作業</h3>
+  <ul>
+    <li>Appleの開発者登録（有料・年会費）を行う。署名と公証に必要で、自分だけで使う間は不要。M9の始めまでに判断する。</li>
+    <li>開発用のリポジトリは非公開で始めるため、配布の時点でリポジトリを公開するか、配布用の公開リポジトリを分けるかを決める（非公開のリポジトリのリリースは他の人がダウンロードできない）。</li>
+    <li>別のMac（または新しい利用者アカウント）でダウンロードから使い始めまでを試す。</li>
+    <li>受入条件の一覧に沿って、最終の確認を行う。</li>
+  </ul>
+</section>
+
+<section id="after">
+  <h2>初版の後</h2>
+  <p>拡張は次の順を案とし、初版を使ってみてから見直す。</p>
+  <ol>
+    <li>Windowsでの確認と配布（Setup.exe、コード署名）</li>
+    <li>変化をきっかけにした起動</li>
+    <li>振り返りと改善提案</li>
+    <li>他のAIの接続</li>
+  </ol>
+</section>
+
+<section id="workflow">
+  <h2>進め方</h2>
+  <ul>
+    <li><strong>段階の始め</strong>：Claude Codeが、この計画をもとに段階の作業リストを作り、CEOに見せてから着手する。</li>
+    <li><strong>作業中</strong>：Claude Codeは作業を小さな区切りで保存（コミット）し、自動の試験を通しながら進める。判断が必要なことが出たら、選択肢と推奨を添えてCEOに聞く。</li>
+    <li><strong>段階の終わり</strong>：Claude Codeが、できたこと、満たした受入条件、確認の手順、残った課題、新しい判断を報告し、まとめて取り込みの依頼（プルリクエスト）を出す。CEOが確認手順で触り、問題がなければ取り込む。</li>
+    <li><strong>要件の変更</strong>：先に要件定義書を直し、版を上げてから作る。</li>
+    <li><strong>実際のAIの使用</strong>：日常は記録済みの応答で試験し、実際のAIは技術検証と段階の終わりの確認に使う。</li>
+  </ul>
+</section>
+
+<section id="risks">
+  <h2>懸念と対策</h2>
+  <div class="table-wrap stack" tabindex="0" role="region" aria-label="懸念と対策">
+  <table><thead><tr><th scope="col">懸念</th><th scope="col">対策</th></tr></thead><tbody>
+    <tr><th scope="row">開発中にサブスクリプションの利用枠が足りなくなる</th><td>日常の試験は記録済みの応答で行う。実際のAIは段階の終わりに絞り、同時に動かす作業は1つにする。</td></tr>
+    <tr><th scope="row">Claude Codeの更新で、出力の形式や動きが変わる</th><td>接続部分を1か所にまとめ、使ったバージョンを記録する。更新後は接続の試験を流して確かめる。</td></tr>
+    <tr><th scope="row">利用規約や提供条件が変わる</th><td>接続部分を差し替えられる作りにし、APIキーで動かす方式を代わりの手段として残す。</td></tr>
+    <tr><th scope="row">部長の計画やレビューの質が足りない</th><td>M2の段階で試験用のプロジェクトを実際のAIで通して早めに測り、共通スキルを改善する。</td></tr>
+    <tr><th scope="row">再起動後の復旧が複雑になる</th><td>M1で方式を確かめ、M3で本番の作りにする。強制終了の試験を自動の試験に入れる。</td></tr>
+    <tr><th scope="row">オフィスの表示が重い</th><td>M6で部署3つ・社員15人で測り、足りなければPixiJS系を比べる。</td></tr>
+    <tr><th scope="row">スマホから乗っ取られ、PC上のAIに指示される</th><td>非公開のネットワークに加えて、AIDC側でも端末の登録と本人確認を求める。影響の大きい操作はPCでだけ行う。M3で操作の入口を一つにしておく。</td></tr>
+    <tr><th scope="row">署名・公証の手続きで配布が遅れる</th><td>M0で署名なしのインストール版を作って詰め方を確かめておき、M9の始めまでにAppleの開発者登録を済ませる。</td></tr>
+    <tr><th scope="row">範囲が大きく、初版が長引く</th><td>段階ごとに動くものを確かめ、必要なら<a href="#trim">範囲を絞る場合の候補</a>から初版の後へ回す。</td></tr>
+  </tbody></table></div>
+</section>
+
+<section id="trim">
+  <h2>範囲を絞る場合の候補</h2>
+  <p>初版が長引く場合に、初版の後へ回しても仕事の流れが成り立つもの。いまは初版に含め、必要になったときにCEOが判断する。</p>
+  <ul>
+    <li>紙飛行機、歩いて話すなどのオフィスの演出（状態の表示と吹き出しは残す）</li>
+    <li>動画のプレビューと字幕（ファイルを開く操作は残す）</li>
+    <li>AIへの復元の依頼（手順に沿った復元は残す）</li>
+    <li>組織図</li>
+    <li>定期実行のCron式の入力（フォームは残す）</li>
+    <li>配布の自動更新（新しい版は手動でダウンロードして入れ直す）</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>判断記録</h2>
+  <div class="table-wrap stack" tabindex="0" role="region" aria-label="判断記録">
+  <table><thead><tr><th scope="col">項目</th><th scope="col">状態</th><th scope="col">内容と理由</th></tr></thead><tbody>
+    <tr><th scope="row">初版の範囲と開発の順番</th><td>決定</td><td>この計画のとおり。スマホからの操作とMac版の配布も初版に含める（M8・M9）。段階の終わりごとに確かめ、必要なら見直す。</td></tr>
+    <tr><th scope="row">初版で配布するOS</th><td>決定</td><td>Macだけ。Windowsは確認とコード署名の手間と費用が増えるため、初版の後に作る。</td></tr>
+    <tr><th scope="row">Appleの開発者登録</th><td>M9の始めまでに決める</td><td>他の人に配る場合に署名と公証のために必要（有料・年会費）。</td></tr>
+    <tr><th scope="row">配布するリポジトリ</th><td>M9の始めまでに決める</td><td>開発用のリポジトリを公開するか、配布用の公開リポジトリを分けるか。</td></tr>
+    <tr><th scope="row">AIの接続と認証</th><td>決定</td><td>インストール済みのClaude Codeを<code>claude -p</code>で起動し、利用者のサブスクリプションのログインで動かす。AIDCはログイン情報を扱わない（要件定義書の<a href="../requirements/aidc-requirements.html#Q067">認証と利用枠</a>）。</td></tr>
+    <tr><th scope="row">技術構成</th><td>決定</td><td>Electron、React・TypeScript、Node.js、SQLite（要件定義書の<a href="../requirements/aidc-requirements.html#technology">技術構成</a>）。</td></tr>
+    <tr><th scope="row">見た目の描き方</th><td>決定</td><td>AIが生成の条件を決め、AIDCがドット絵を描く。</td></tr>
+    <tr><th scope="row">オフィスの描画</th><td>決定（M6で速度を確認）</td><td>Canvasと画面部品の組み合わせ。</td></tr>
+    <tr><th scope="row">メンバーの動かし方</th><td>M1で決める</td><td>AIDCが別に起動する方式と、Claude Codeのサブエージェント機能の方式を比べる。</td></tr>
+    <tr><th scope="row">技術の細部</th><td>M0で決める</td><td>フォルダの管理、画面の組み立て、SQLiteの読み書きと移行、試験の道具。</td></tr>
+  </tbody></table></div>
+</section>
+
+</main>
+</div>
+</body>
+</html>
