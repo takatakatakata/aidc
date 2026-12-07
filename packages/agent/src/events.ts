@@ -21,7 +21,7 @@ export interface LimitWindow {
 }
 
 /** 終わり方。画面の案内と、再開してよいかの判断に使う */
-export type FinishReason = "completed" | "aborted" | "not-logged-in" | "error";
+export type FinishReason = "completed" | "aborted" | "not-logged-in" | "limit" | "error";
 
 export type AgentEvent =
   | { kind: "started"; sessionId?: string; model?: string; tools?: string[] }
@@ -73,6 +73,8 @@ const resultText = (c: unknown): string =>
       : "";
 
 const NOT_LOGGED_IN = /not logged in|please run \/login/i;
+/** 利用枠の上限に達したときの文言（例：「Claude AI usage limit reached|1765000000」「You've hit your limit · resets 3pm」） */
+const LIMIT_REACHED = /usage limit|hit your limit|limit reached|rate limit/i;
 export const NOT_LOGGED_IN_MESSAGE =
   "Claude Code にログインしていません。ターミナルで claude を起動し、/login でログインしてください";
 
@@ -139,7 +141,9 @@ export function toEvents(m: StreamMessage): AgentEvent[] {
         ? "aborted"
         : text && NOT_LOGGED_IN.test(text)
           ? "not-logged-in"
-          : "error";
+          : text && LIMIT_REACHED.test(text)
+            ? "limit"
+            : "error";
     const denials = Array.isArray(m.permission_denials)
       ? (m.permission_denials as { tool_name?: string }[]).map((d) => d.tool_name ?? "")
       : [];
@@ -158,7 +162,9 @@ export function toEvents(m: StreamMessage): AgentEvent[] {
               ? "中断しました"
               : reason === "not-logged-in"
                 ? NOT_LOGGED_IN_MESSAGE
-                : (text ?? m.subtype),
+                : reason === "limit"
+                  ? `利用枠の上限に達しました（${text}）`
+                  : (text ?? m.subtype),
         }),
       },
     ];

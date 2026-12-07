@@ -358,6 +358,46 @@ export const migrations: readonly Migration[] = [
       ) STRICT;
     `,
   },
+  {
+    version: 6,
+    description: "利用枠と設定：利用枠の状態、待つ理由、設定の版、実行の接続先と設定版、操作した端末",
+    sql: `
+      -- 最後に取得した利用枠（Claude Code が実行ごとに出す、枠ごとの使用率・リセット予定・状態）
+      CREATE TABLE usage_state (
+        id         INTEGER PRIMARY KEY CHECK (id = 1),
+        status     TEXT NOT NULL DEFAULT '',
+        windows    TEXT NOT NULL DEFAULT '[]',
+        fetched_at TEXT,
+        -- 上限に達して待っているときの、再開してよい時刻
+        limited_until TEXT
+      ) STRICT;
+      INSERT INTO usage_state (id) VALUES (1);
+
+      -- 待っている理由（limit = 利用枠待ち、login = ログイン待ち、retry = やり直し待ち）
+      ALTER TABLE manager_events ADD COLUMN wait_reason TEXT NOT NULL DEFAULT '';
+      ALTER TABLE tasks ADD COLUMN wait_reason TEXT NOT NULL DEFAULT '';
+
+      -- 設定の変更の記録。保存のたびに版を1つ上げ、その版で変えた項目を1行ずつ残す
+      CREATE TABLE settings_history (
+        version    INTEGER NOT NULL,
+        key        TEXT NOT NULL,
+        value      TEXT NOT NULL,
+        previous   TEXT,
+        changed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        actor_id   TEXT,
+        device     TEXT,
+        PRIMARY KEY (version, key)
+      ) STRICT;
+
+      -- 実行に使った接続先と設定版
+      ALTER TABLE agent_runs ADD COLUMN connector TEXT NOT NULL DEFAULT '';
+      ALTER TABLE agent_runs ADD COLUMN settings_version INTEGER NOT NULL DEFAULT 0;
+
+      -- 操作した端末（PC、スマホ。M8 で端末の登録と合わせて使う）
+      ALTER TABLE history ADD COLUMN device TEXT;
+      CREATE INDEX history_at ON history(at);
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

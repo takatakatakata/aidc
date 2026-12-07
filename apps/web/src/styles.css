@@ -1169,6 +1169,149 @@ table.people td:nth-child(3) {
   color: var(--text-3);
 }
 
+/* 利用枠 */
+.usage-tool {
+  padding-left: 8px;
+}
+.ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ring-track {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 3;
+}
+.ring-bar {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.ring-bar.high {
+  stroke: var(--accent);
+}
+.ring-text {
+  position: relative;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.ring-text.long {
+  font-size: 8px;
+}
+.windows {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+.windows li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.windows li .ring-text {
+  font-size: 12px;
+}
+.windows li .ring-text.long {
+  font-size: 11px;
+}
+.windows li div {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+.windows .bad {
+  color: var(--danger);
+}
+.limit-banner {
+  margin: 0 0 24px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--danger);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 13px;
+}
+
+/* 設定 */
+.test-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 16px;
+  font-size: 13px;
+}
+.pair {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.field select,
+.filters select {
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  background: var(--surface);
+}
+.num-input {
+  width: 96px;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  background: var(--surface);
+}
+
+/* 業務履歴 */
+.filters {
+  display: grid;
+  grid-template-columns: 1fr repeat(3, minmax(136px, auto));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.search-input {
+  width: 100%;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  background: var(--surface);
+}
+table.history td:nth-child(3) {
+  width: 48%;
+}
+.more {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* 状態（最後に置き、ほかの指定より優先する） */
 .btn:disabled {
   opacity: 0.45;
@@ -1194,6 +1337,7 @@ table.people td:nth-child(3) {
 }
 .field ::placeholder,
 .wide-input::placeholder,
+.search-input::placeholder,
 .ask-input::placeholder,
 .composer ::placeholder {
   color: #a8a398;

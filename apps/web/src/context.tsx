@@ -9,7 +9,9 @@ export type SheetState =
   | { kind: "request"; id: string }
   | { kind: "plan"; requestId: string }
   | { kind: "document"; id: string }
-  | { kind: "status" };
+  | { kind: "usage" }
+  | { kind: "settings" }
+  | { kind: "history" };
 
 export interface Nav {
   /** シートを開く（前のシートには「戻る」で戻れる） */

@@ -11,6 +11,8 @@ const PATHS = {
   pulse: "M3 12h4l3-7 4 14 3-7h4",
   file: "M6 3h8l4 4v14H6zM14 3v4h4",
   plus: "M12 5v14M5 12h14",
+  history: "M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v4h4",
+  settings: "M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4",
 } as const;
 
 export function Icon({ name }: { name: keyof typeof PATHS }) {

@@ -694,6 +694,13 @@ export function postCeoMessage(ctx: Ctx, departmentId: string, body: unknown) {
     body: text,
     mentions: dept.manager_id ? [dept.manager_id] : [],
   });
+  addHistory(ctx, {
+    kind: "ceo_message",
+    summary: `CEOの指示：${text.length > 120 ? `${text.slice(0, 120)}…` : text}`,
+    actorId: ceoId(ctx),
+    departmentId,
+    runId: r?.id,
+  });
   if (r) {
     // 続けて失敗して止まった対応は、CEOの指示をきっかけにやり直す（T3）
     run(

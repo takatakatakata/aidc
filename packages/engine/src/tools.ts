@@ -17,6 +17,7 @@ import {
 } from "./ops.ts";
 import { capabilityLabel, judge, judgeText, parseCapability } from "./permissions.ts";
 import { currentPlan, employeeByHandle, employeeById, employeeRows, projectRow } from "./queries.ts";
+import { settingValue } from "./settings.ts";
 import { newId, now, one, run, tx } from "./util.ts";
 
 const CAPABILITY_HELP = "web、command、service:<名前> のいずれか";
@@ -52,9 +53,6 @@ class MissingFields extends ToolError {
     super(`必須項目が足りません：${fields.join("、")}`);
   }
 }
-
-/** 必須項目の訂正を求める回数の既定（設定 run.corrections で変える） */
-export const DEFAULT_CORRECTIONS = 2;
 
 const str = { type: "string" };
 const stepNo = { type: "integer", minimum: 1, description: "計画書のステップの番号（1から）" };
@@ -375,10 +373,8 @@ function correction(
   input: Record<string, unknown>,
   fields: string[],
 ): ToolResult {
-  const setting = Number(
-    one<{ value: string }>(ctx.db, "SELECT value FROM settings WHERE key = 'run.corrections'")?.value,
-  );
-  const limit = Number.isInteger(setting) && setting >= 0 ? setting : DEFAULT_CORRECTIONS;
+  // 訂正を求める回数は設定（run.corrections）で決める
+  const limit = Number(settingValue(ctx.db, "run.corrections"));
   run(
     ctx.db,
     `INSERT INTO tool_corrections (agent_run_id, tool, count) VALUES (?, ?, 1)

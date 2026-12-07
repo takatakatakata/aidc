@@ -206,6 +206,8 @@ export interface Task {
   stateOwner?: "メンバー" | "部長" | "CEO";
   /** 一時的な失敗のあとにやり直した回数 */
   tries: number;
+  /** 待っている理由（limit = 利用枠待ち、login = ログイン待ち、retry = やり直し待ち） */
+  waitReason: "" | "limit" | "login" | "retry";
   /** メンバーが報告した手詰まり（理由・影響・選択肢） */
   blocker: string;
   /** 部長が委任した権限（と、決裁で許可されたもの） */
@@ -350,9 +352,117 @@ export interface Message {
   createdAt: string;
 }
 
-/** 画面に知らせる変化。画面は受け取ったら必要なものを読み直す */
+// ── 利用枠・設定・業務履歴（M3） ─────────────────────────────
+
+/** 利用枠の1つ（5時間ごとの枠、週の枠など） */
+export interface UsageWindow {
+  name: string;
+  /** 画面に出す名前（例：5時間ごとの枠） */
+  label: string;
+  /** 使用率（0〜100の%）。取得できなければ null */
+  percent: number | null;
+  resetsAt: string | null;
+  /** 上限に達しているか */
+  reached: boolean;
+}
+
+/** 利用枠待ちの仕事 */
+export interface WaitingJob {
+  kind: "manager" | "member";
+  departmentId: string;
+  departmentName: string;
+  projectTitle: string;
+  employeeId: string;
+  employeeName: string;
+  /** 何を待っているか（例：ステップ2の作業） */
+  what: string;
+}
+
+/** GET /api/usage の応答 */
+export interface UsageResponse {
+  /** Claude Code が出した利用枠の状態。取得できていなければ空 */
+  windows: UsageWindow[];
+  /** 最後に取得した時刻 */
+  fetchedAt: string | null;
+  /** 上限に達して新しい作業を止めているとき、再開を試す時刻 */
+  limitedUntil: string | null;
+  auth: { mode: AgentMode; method?: string; plan?: string; loggedIn?: boolean };
+  /** 利用枠待ちの仕事（上限に達していないときは空） */
+  waiting: WaitingJob[];
+  /** 今日の利用量（部署・相談役ごと）。料金はAPIで実行した場合の参考値 */
+  today: { departmentId: string | null; name: string; runs: number; costUsd: number }[];
+}
+
+/** 設定の項目（キー → 値。値はすべて文字列で保存する） */
+export interface SettingsValues {
+  /** 同時に動かす作業の数（同じプロジェクトの中では1つずつ） */
+  "run.concurrency": string;
+  /** 一時的な失敗をやり直す回数 */
+  "run.retries": string;
+  /** 必須項目の不足を差し戻す回数 */
+  "run.corrections": string;
+  /** 役割に推奨値がないときの管理役（部長）の初期モデル・推論強度 */
+  "ai.manager.model": string;
+  "ai.manager.effort": string;
+  /** 役割に推奨値がないときの実務役（メンバー）の初期モデル・推論強度 */
+  "ai.member.model": string;
+  "ai.member.effort": string;
+  /** 作業中はスリープを防ぐ */
+  "power.preventSleep": string;
+}
+
+export interface SettingsChange {
+  version: number;
+  key: keyof SettingsValues;
+  value: string;
+  previous: string | null;
+  changedAt: string;
+  actorName: string | null;
+  device: string | null;
+}
+
+/** GET /api/settings の応答 */
+export interface SettingsResponse {
+  /** 設定の版。保存のたびに1つ上がり、実行記録に残す */
+  version: number;
+  values: SettingsValues;
+  history: SettingsChange[];
+}
+
+/** POST /api/settings の入力 */
+export interface SettingsInput {
+  values: Partial<SettingsValues>;
+  version: number;
+}
+
+/** 業務履歴の種類 */
+export type HistoryCategory = "instruction" | "report" | "run" | "approval" | "project" | "settings" | "personnel";
+
+export interface HistoryItem {
+  id: number;
+  at: string;
+  kind: string;
+  category: HistoryCategory;
+  summary: string;
+  actorId: string | null;
+  actorName: string | null;
+  departmentId: string | null;
+  departmentName: string | null;
+  projectId: string | null;
+  projectTitle: string | null;
+  device: string | null;
+}
+
+/** GET /api/history の応答 */
+export interface HistoryResponse {
+  items: HistoryItem[];
+  /** さらに古い履歴があるか（before に最後の id を渡して続きを読む） */
+  hasMore: boolean;
+}
+
+/** 状態の変化の知らせ。画面は受け取ったら必要なものを読み直す */
 export interface ChangeEvent {
-  topic: "org" | "projects" | "messages" | "inbox" | "runs";
+  topic: "org" | "projects" | "messages" | "inbox" | "runs" | "usage" | "settings";
   departmentId?: string;
   projectId?: string;
 }

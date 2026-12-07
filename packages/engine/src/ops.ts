@@ -75,22 +75,33 @@ export function addHistory(
     projectId?: string | null;
     runId?: string | null;
     taskId?: string | null;
+    /** 操作した端末（CEOの操作のとき） */
+    device?: string | null;
     data?: unknown;
   },
 ) {
+  // 業務履歴を部署・プロジェクトで絞り込めるよう、回から部署とプロジェクトを補う
+  const r = h.runId
+    ? one<{ department_id: string; project_id: string }>(
+        ctx.db,
+        "SELECT department_id, project_id FROM project_runs WHERE id = ?",
+        h.runId,
+      )
+    : undefined;
   run(
     ctx.db,
-    `INSERT INTO history (at, kind, actor_id, department_id, project_id, run_id, task_id, summary, data)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO history (at, kind, actor_id, department_id, project_id, run_id, task_id, summary, data, device)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     now(),
     h.kind,
     h.actorId ?? null,
-    h.departmentId ?? null,
-    h.projectId ?? null,
+    h.departmentId ?? r?.department_id ?? null,
+    h.projectId ?? r?.project_id ?? null,
     h.runId ?? null,
     h.taskId ?? null,
     h.summary,
     JSON.stringify(h.data ?? {}),
+    h.device ?? null,
   );
 }
 

@@ -14,6 +14,8 @@ export type Turn = {
   /** 道具を呼んだあと、これが解決するまで待ってから終える */
   gate?: Promise<void>;
   fail?: FinishReason;
+  /** 実行中に届く利用枠の状態 */
+  limit?: Extract<AgentEvent, { kind: "limit" }>;
   /** 最後の返答 */
   result?: string;
 };
@@ -43,12 +45,13 @@ export class TurnConnector implements AgentConnector {
     const key = (req.replayKey ?? "").split("/")[1] ?? "";
     const turn = this.turns[key];
     if (!turn) throw new Error(`台本がありません: ${key}`);
+    if (turn.limit) yield turn.limit;
     if (turn.fail) {
       yield {
         kind: "finished",
         ok: false,
         reason: turn.fail,
-        error: turn.fail === "error" ? "一時的な障害" : "未ログイン",
+        error: turn.fail === "error" ? "一時的な障害" : turn.fail === "limit" ? "利用枠の上限" : "未ログイン",
       };
       return;
     }
