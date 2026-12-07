@@ -17,6 +17,7 @@ AIDC（AI駆動カンパニー）は、人間のCEOがプロジェクトを部�
 | `apps/web` | 画面（React・TypeScript・Vite） |
 | `packages/service` | 実行サービスのAPI（Hono）。画面の操作はすべてここを通す |
 | `packages/store` | 保存（Node.js 組み込みの `node:sqlite`）と保存データの移行 |
+| `packages/engine` | 組織とプロジェクトの処理（操作・照会）、実行管理（部長とメンバーの起動）、AIDC の道具（MCP）、指示文 |
 | `packages/agent` | AIへの接続（インストール済みの Claude Code の起動、試験用の応答の再生） |
 | `packages/shared` | 画面と実行サービスで共有する型 |
 | `e2e` | Electron のアプリを起動する画面の試験（Playwright） |
@@ -54,7 +55,8 @@ pnpm format           # 整形を直す
 - 検証用の試作は `spikes/<段階>/` に置く（出力の `out/` は Git に含めない）。記録した出力を試験用の応答にするときは `spikes/m1/to-fixture.mjs` で利用者の環境に依存する値を取り除く。
 
 ### 試験
-- 日常の試験では実際のAIを使わない。`packages/agent/fixtures/<場面>.jsonl` の記録済みの応答（Claude Code の stream-json 出力）を `ReplayConnector` で再生する。
+- 日常の試験では実際のAIを使わない。`packages/agent/fixtures/<場面>.jsonl` の記録済みの応答（Claude Code の stream-json 出力）を `ReplayConnector` で再生する。一連の流れは `fixtures/<流れ>/<@ID>-<回>.jsonl` に置き、AIDC の道具とファイルの書き込みを実際に処理して再生する（例：`m2-flow`。記録は `spikes/m2/t4-drive.mjs`）。
+- AIの判断に頼る部分（道具の使い方の誤り、順番の誤り）は、台本どおりに道具を呼ぶ試験（`packages/engine/test/flow.test.ts`）で確かめる。
 - 実際のAIを使うのは、技術検証と段階の終わりの確認だけ（サブスクリプションの利用枠を使うため）。
 - 新しい機能には単体試験を付ける。画面の主な流れは e2e で確かめる。
 
