@@ -108,6 +108,8 @@ const trayIcon = (busy: boolean) => {
  */
 function updateResidency() {
   if (!service || quitting) return;
+  // 終了の途中で Electron がトレイを先に破棄することがある。破棄済みのトレイは使わない
+  if (tray?.isDestroyed()) tray = undefined;
   const a = service.engine.activity();
   if (isOn("app.resident")) {
     tray ??= new Tray(trayIcon(false));
@@ -223,6 +225,11 @@ app.on("window-all-closed", () => {
     return;
   }
   app.quit();
+});
+
+// before-quit を経ない終了（app.exit や終了のシグナル）でも、残ったタイマーがトレイを触らないようにする
+app.on("will-quit", () => {
+  quitting = true;
 });
 
 app.on("before-quit", (e) => {
