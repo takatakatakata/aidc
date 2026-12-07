@@ -59,3 +59,222 @@ export interface AidcBridge {
     body?: unknown,
   ): Promise<ApiResult<T>>;
 }
+
+// ── 組織とプロジェクト（M2） ─────────────────────────────
+
+/** 役職。指揮系統上の位置を表す（CEO・相談役・部長・メンバーに固定） */
+export type Position = "ceo" | "advisor" | "manager" | "member";
+
+/** 社員の状態（オフィスと一覧に出す） */
+export type EmployeeState =
+  | "担当なし"
+  | "作業待ち"
+  | "作業中"
+  | "レビュー待ち"
+  | "承認待ち"
+  | "対応待ち"
+  | "中断中"
+  | "未配属"
+  | "停止中";
+
+export interface Employee {
+  id: string;
+  /** @ID（変更できる。ひも付けには id を使う） */
+  handle: string;
+  name: string;
+  position: Position;
+  roleId: string;
+  roleName: string;
+  departmentId: string | null;
+  model: string | null;
+  effort: string | null;
+  dismissed: boolean;
+  state: EmployeeState;
+  /** 状態の補足（例：「ステップ2の作業」） */
+  stateDetail?: string;
+}
+
+export interface Department {
+  id: string;
+  name: string;
+  domain: string;
+  managerId: string | null;
+  memberIds: string[];
+  /** 進行中のプロジェクト */
+  activeProjectId: string | null;
+  dissolved: boolean;
+}
+
+export interface Org {
+  company: { name: string; ceoId: string };
+  departments: Department[];
+  employees: Employee[];
+}
+
+export type ProjectStatus = "draft" | "requested" | "completed" | "cancelled";
+
+/** プロジェクトの回の段階 */
+export type RunPhase =
+  | "planning"
+  | "plan_review"
+  | "running"
+  | "awaiting_approval"
+  | "completion_review"
+  | "completed"
+  | "cancelled";
+
+export interface ProjectInput {
+  title: string;
+  body: string;
+  goal: string;
+  completionApproval: boolean;
+  refs?: string;
+  notes?: string;
+}
+
+export interface ProjectSummary {
+  id: string;
+  title: string;
+  status: ProjectStatus;
+  departmentId: string | null;
+  phase: RunPhase | null;
+  stepsDone: number;
+  stepsTotal: number;
+  openRequests: number;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type StepStatus = "pending" | "in_progress" | "awaiting_approval" | "done";
+
+export interface PlanStep {
+  id: string;
+  seq: number;
+  title: string;
+  detail: string;
+  assigneeId: string | null;
+  deliverable: string;
+  checkMethod: string;
+  needsApproval: boolean;
+  status: StepStatus;
+  returnCount: number;
+}
+
+export interface Plan {
+  id: string;
+  revision: number;
+  summary: string;
+  status: "submitted" | "approved" | "returned";
+  comment: string;
+  steps: PlanStep[];
+}
+
+export type TaskStatus = "queued" | "running" | "reported" | "accepted" | "returned" | "failed" | "cancelled";
+
+export interface Task {
+  id: string;
+  stepId: string;
+  assigneeId: string;
+  attempt: number;
+  instruction: string;
+  status: TaskStatus;
+  report: string;
+  review: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DocumentInfo {
+  id: string;
+  title: string;
+  kind: "deliverable" | "working" | "record" | "application" | "reference";
+  departmentId: string | null;
+  runId: string | null;
+  authorId: string | null;
+  version: number;
+  updatedAt: string;
+}
+
+export interface ProjectRun {
+  id: string;
+  seq: number;
+  departmentId: string;
+  phase: RunPhase;
+  startedAt: string;
+  endedAt: string | null;
+  plan: Plan | null;
+  /** 差し戻された計画書の数 */
+  planRevisions: number;
+  tasks: Task[];
+  documents: DocumentInfo[];
+  usage: { runs: number; costUsd: number };
+}
+
+export interface ProjectDetail extends ProjectSummary {
+  body: string;
+  goal: string;
+  completionApproval: boolean;
+  refs: string;
+  notes: string;
+  run: ProjectRun | null;
+  requests: CeoRequest[];
+}
+
+export type CeoRequestKind = "plan_review" | "stage_approval" | "completion_approval" | "question" | "report";
+export type CeoRequestStatus = "open" | "approved" | "returned" | "answered" | "acknowledged" | "withdrawn";
+
+export interface CeoRequest {
+  id: string;
+  kind: CeoRequestKind;
+  title: string;
+  body: string;
+  fromId: string;
+  departmentId: string | null;
+  projectId: string | null;
+  planId: string | null;
+  stepId: string | null;
+  status: CeoRequestStatus;
+  comment: string;
+  version: number;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+/** CEOの判断。計画の確認では、承認するステップ（承認段階）も選ぶ */
+export interface DecisionInput {
+  decision: "approve" | "return" | "answer" | "acknowledge";
+  comment?: string;
+  version: number;
+  /** 計画の確認で、CEOの承認を必要とするステップの id */
+  approvalStepIds?: string[];
+}
+
+export type MessageKind = "text" | "request" | "report" | "review" | "ceo_request" | "decision" | "system";
+
+export interface Message {
+  id: string;
+  departmentId: string;
+  senderId: string;
+  kind: MessageKind;
+  body: string;
+  /** メンションした社員の id */
+  mentions: string[];
+  taskId: string | null;
+  requestId: string | null;
+  documentId: string | null;
+  createdAt: string;
+}
+
+/** 画面に知らせる変化。画面は受け取ったら必要なものを読み直す */
+export interface ChangeEvent {
+  topic: "org" | "projects" | "messages" | "inbox" | "runs";
+  departmentId?: string;
+  projectId?: string;
+}
+
+/** 状態の版が古いときの応答（409） */
+export interface StaleResponse {
+  error: string;
+  stale: true;
+}

@@ -1,0 +1,244 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import type { CeoRequestKind, MessageKind } from "@aidc/shared";
+import type { ChangeBus } from "./bus.ts";
+import { company, employeeRows, latestRun } from "./queries.ts";
+import { newId, now, one, run } from "./util.ts";
+
+/** 書き込みに使う共通の文脈 */
+export interface Ctx {
+  db: DatabaseSync;
+  bus: ChangeBus;
+  /** 利用者のデータ領域（資料室・作業フォルダを置く） */
+  dataDir: string;
+  /** 次の実行を検討させる（実行管理） */
+  kick(): void;
+}
+
+export const ceoId = (ctx: Ctx) => company(ctx.db).ceoId;
+
+/** 本文の @ID から、メンションした社員の id を取り出す */
+export function parseMentions(db: DatabaseSync, body: string): string[] {
+  const handles = new Set([...body.matchAll(/@([a-z0-9][a-z0-9.-]*)/g)].map((m) => m[1]));
+  return employeeRows(db)
+    .filter((e) => e.status === "active" && handles.has(e.handle))
+    .map((e) => e.id);
+}
+
+export function postMessage(
+  ctx: Ctx,
+  m: {
+    departmentId: string;
+    runId?: string | null;
+    senderId: string;
+    kind: MessageKind;
+    body: string;
+    mentions?: string[];
+    taskId?: string | null;
+    requestId?: string | null;
+    documentId?: string | null;
+  },
+) {
+  const id = newId("msg");
+  const mentions = [...new Set([...(m.mentions ?? []), ...parseMentions(ctx.db, m.body)])];
+  run(
+    ctx.db,
+    `INSERT INTO messages (id, department_id, run_id, sender_id, kind, body, mentions, task_id, request_id, document_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    id,
+    m.departmentId,
+    m.runId ?? null,
+    m.senderId,
+    m.kind,
+    m.body,
+    JSON.stringify(mentions),
+    m.taskId ?? null,
+    m.requestId ?? null,
+    m.documentId ?? null,
+    now(),
+  );
+  ctx.bus.emit({ topic: "messages", departmentId: m.departmentId });
+  return id;
+}
+
+export function addHistory(
+  ctx: Ctx,
+  h: {
+    kind: string;
+    summary: string;
+    actorId?: string | null;
+    departmentId?: string | null;
+    projectId?: string | null;
+    runId?: string | null;
+    taskId?: string | null;
+    data?: unknown;
+  },
+) {
+  run(
+    ctx.db,
+    `INSERT INTO history (at, kind, actor_id, department_id, project_id, run_id, task_id, summary, data)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    now(),
+    h.kind,
+    h.actorId ?? null,
+    h.departmentId ?? null,
+    h.projectId ?? null,
+    h.runId ?? null,
+    h.taskId ?? null,
+    h.summary,
+    JSON.stringify(h.data ?? {}),
+  );
+}
+
+/** 部長に出来事を届ける。部長は出来事ごとに短く動く（実行管理が拾う） */
+export function addManagerEvent(ctx: Ctx, runId: string, kind: string, body: string) {
+  run(
+    ctx.db,
+    "INSERT INTO manager_events (id, run_id, kind, body, created_at) VALUES (?, ?, ?, ?, ?)",
+    newId("evt"),
+    runId,
+    kind,
+    body,
+    now(),
+  );
+  ctx.kick();
+}
+
+export function createCeoRequest(
+  ctx: Ctx,
+  r: {
+    runId: string;
+    departmentId: string;
+    fromId: string;
+    kind: CeoRequestKind;
+    title: string;
+    body: string;
+    planId?: string;
+    stepId?: string;
+  },
+) {
+  const id = newId("req");
+  run(
+    ctx.db,
+    `INSERT INTO ceo_requests (id, run_id, department_id, from_id, kind, title, body, plan_id, step_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    id,
+    r.runId,
+    r.departmentId,
+    r.fromId,
+    r.kind,
+    r.title,
+    r.body,
+    r.planId ?? null,
+    r.stepId ?? null,
+    now(),
+  );
+  ctx.bus.emit({ topic: "inbox" });
+  return id;
+}
+
+export function setPhase(ctx: Ctx, runId: string, phase: string) {
+  run(ctx.db, "UPDATE project_runs SET phase = ?, version = version + 1 WHERE id = ?", phase, runId);
+  const r = one<{ project_id: string; department_id: string }>(
+    ctx.db,
+    "SELECT project_id, department_id FROM project_runs WHERE id = ?",
+    runId,
+  );
+  ctx.bus.emit({ topic: "projects", projectId: r?.project_id }, { topic: "org" });
+}
+
+/** プロジェクトの回の作業フォルダ（メンバーが成果物を作り、部長が読む） */
+export function workspaceDir(ctx: Ctx, runId: string) {
+  const dir = join(ctx.dataDir, "workspaces", runId);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/** 資料室に保存する。同じ回・同じ名前の資料は新しい版にする */
+export function saveDocument(
+  ctx: Ctx,
+  d: { departmentId: string; runId: string; title: string; kind: string; authorId: string; body: string },
+) {
+  const existing = one<{ id: string; version: number }>(
+    ctx.db,
+    "SELECT id, version FROM documents WHERE run_id = ? AND title = ? AND kind = ?",
+    d.runId,
+    d.title,
+    d.kind,
+  );
+  const id = existing?.id ?? newId("doc");
+  const version = (existing?.version ?? 0) + 1;
+  const dir = join(ctx.dataDir, "libraries", d.departmentId, id, String(version));
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, "content.md");
+  writeFileSync(path, d.body);
+  if (existing) {
+    run(ctx.db, "UPDATE documents SET version = ?, updated_at = ? WHERE id = ?", version, now(), id);
+  } else {
+    run(
+      ctx.db,
+      "INSERT INTO documents (id, department_id, run_id, title, kind, author_id, version) VALUES (?, ?, ?, ?, ?, ?, 1)",
+      id,
+      d.departmentId,
+      d.runId,
+      d.title,
+      d.kind,
+      d.authorId,
+    );
+  }
+  run(
+    ctx.db,
+    "INSERT INTO document_versions (document_id, version, path, author_id, created_at) VALUES (?, ?, ?, ?, ?)",
+    id,
+    version,
+    path,
+    d.authorId,
+    now(),
+  );
+  return { id, version };
+}
+
+/**
+ * 回を完了する。部屋のメッセージを整理し（業務履歴は残る）、部署は次のプロジェクトを待つ。
+ * 実績書は部長が report_completion で出したものを資料室に保管済み。
+ */
+export function finishRun(ctx: Ctx, runId: string, status: "completed" | "cancelled") {
+  const r = one<{ project_id: string; department_id: string }>(
+    ctx.db,
+    "SELECT project_id, department_id FROM project_runs WHERE id = ?",
+    runId,
+  );
+  if (!r) return;
+  const t = now();
+  run(ctx.db, "UPDATE project_runs SET phase = ?, ended_at = ?, version = version + 1 WHERE id = ?", status, t, runId);
+  run(
+    ctx.db,
+    "UPDATE projects SET status = ?, updated_at = ?, version = version + 1 WHERE id = ?",
+    status,
+    t,
+    r.project_id,
+  );
+  run(ctx.db, "UPDATE messages SET cleared_at = ? WHERE department_id = ? AND cleared_at IS NULL", t, r.department_id);
+  run(
+    ctx.db,
+    "UPDATE ceo_requests SET status = 'withdrawn', version = version + 1 WHERE run_id = ? AND status = 'open'",
+    runId,
+  );
+  run(ctx.db, "UPDATE manager_events SET handled_at = ? WHERE run_id = ? AND handled_at IS NULL", t, runId);
+  addHistory(ctx, {
+    kind: status === "completed" ? "project_completed" : "project_cancelled",
+    summary: status === "completed" ? "プロジェクトが完了しました" : "プロジェクトを中止しました",
+    departmentId: r.department_id,
+    projectId: r.project_id,
+    runId,
+  });
+  ctx.bus.emit(
+    { topic: "projects", projectId: r.project_id },
+    { topic: "messages", departmentId: r.department_id },
+    { topic: "inbox" },
+    { topic: "org" },
+  );
+}
+
+export { latestRun };
