@@ -2,11 +2,20 @@ import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { AgentConnector } from "@aidc/agent";
 import {
+  assign,
   cancelProject,
+  checkHandle,
+  createDepartment,
   createProject,
+  createRole,
   decide,
   deleteProject,
+  deleteRole,
+  dismiss,
+  dissolveDepartment,
   type Engine,
+  editEmployee,
+  hire,
   OperationError,
   pauseProject,
   postCeoMessage,
@@ -15,7 +24,11 @@ import {
   resumeProject,
   searchHistory,
   settingsOf,
+  unassign,
+  updateCompany,
+  updateDepartment,
   updateProject,
+  updateRole,
   updateSettings,
   usageOf,
 } from "@aidc/engine";
@@ -139,6 +152,78 @@ export function createApp(deps: AppDeps) {
 
   // 組織
   app.get("/api/org", (c) => c.json(queries.org(db())));
+
+  // 人事 › 社員台帳・新規雇用・社員の詳細と編集・解雇
+  const employee = (c: Context<Env>, id: string) => {
+    const e = queries.employeeDetail(db(), id);
+    return e ? c.json(e) : c.json({ error: "社員が見つかりません" }, 404);
+  };
+  app.get("/api/employees/:id", (c) => employee(c, c.req.param("id")));
+  app.post("/api/employees", async (c) => {
+    const id = hire(ctx(c), (await json(c)) as never);
+    return c.json(queries.employeeDetail(db(), id), 201);
+  });
+  app.patch("/api/employees/:id", async (c) => {
+    editEmployee(ctx(c), c.req.param("id"), (await json(c)) as never);
+    return employee(c, c.req.param("id"));
+  });
+  app.post("/api/employees/:id/dismiss", async (c) => {
+    dismiss(ctx(c), c.req.param("id"), (await json(c)).version);
+    return employee(c, c.req.param("id"));
+  });
+  app.get("/api/handles/check", (c) => c.json(checkHandle(ctx(c), c.req.query("handle"), c.req.query("self"))));
+
+  // 部署の管理
+  app.post("/api/departments", async (c) => {
+    const id = createDepartment(ctx(c), (await json(c)) as never);
+    return c.json(
+      queries.org(db()).departments.find((d) => d.id === id),
+      201,
+    );
+  });
+  app.patch("/api/departments/:id", async (c) => {
+    updateDepartment(ctx(c), c.req.param("id"), (await json(c)) as never);
+    return c.json(queries.org(db()).departments.find((d) => d.id === c.req.param("id")));
+  });
+  app.post("/api/departments/:id/members", async (c) => {
+    const b = await json(c);
+    assign(ctx(c), c.req.param("id"), b.employeeIds, b.version);
+    return c.json(queries.org(db()).departments.find((d) => d.id === c.req.param("id")));
+  });
+  app.post("/api/departments/:id/members/:employeeId/remove", async (c) => {
+    unassign(ctx(c), c.req.param("id"), c.req.param("employeeId"), (await json(c)).version);
+    return c.json(queries.org(db()).departments.find((d) => d.id === c.req.param("id")));
+  });
+  app.post("/api/departments/:id/dissolve", async (c) => {
+    const b = await json(c);
+    dissolveDepartment(ctx(c), c.req.param("id"), b.name, b.version);
+    return c.json(queries.org(db()).departments.find((d) => d.id === c.req.param("id")));
+  });
+
+  // 人事 › 役割管理
+  app.get("/api/roles", (c) => c.json(queries.roles(db())));
+  app.get("/api/roles/:id", (c) => {
+    const r = queries.role(db(), c.req.param("id"));
+    return r ? c.json(r) : c.json({ error: "役割が見つかりません" }, 404);
+  });
+  app.post("/api/roles", async (c) => {
+    const id = createRole(ctx(c), (await json(c)) as never);
+    return c.json(queries.role(db(), id), 201);
+  });
+  app.patch("/api/roles/:id", async (c) => {
+    updateRole(ctx(c), c.req.param("id"), (await json(c)) as never);
+    return c.json(queries.role(db(), c.req.param("id")));
+  });
+  app.delete("/api/roles/:id", async (c) => {
+    deleteRole(ctx(c), c.req.param("id"), (await json(c)).version);
+    return c.json({ ok: true });
+  });
+
+  // 設定 › 会社情報
+  app.post("/api/company", async (c) => {
+    updateCompany(ctx(c), (await json(c)) as never);
+    return c.json(queries.org(db()).company);
+  });
 
   // プロジェクト
   app.get("/api/projects", (c) => c.json(queries.projects(db())));

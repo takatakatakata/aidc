@@ -22,7 +22,13 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-flow-"));
   const app = await electron.launch({
     args: [appDir],
-    env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_REPLAY_SCENARIO: "m2-flow" },
+    env: {
+      ...process.env,
+      AIDC_DATA_DIR: dataDir,
+      AIDC_AGENT: "replay",
+      AIDC_SEED: "sample",
+      AIDC_REPLAY_SCENARIO: "m2-flow",
+    },
   });
   try {
     const win = await app.firstWindow();
@@ -119,7 +125,13 @@ test("進行中のプロジェクトを、詳細から中断・再開し、確�
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-control-"));
   const app = await electron.launch({
     args: [appDir],
-    env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_REPLAY_SCENARIO: "m2-flow" },
+    env: {
+      ...process.env,
+      AIDC_DATA_DIR: dataDir,
+      AIDC_AGENT: "replay",
+      AIDC_SEED: "sample",
+      AIDC_REPLAY_SCENARIO: "m2-flow",
+    },
   });
   try {
     const win = await app.firstWindow();

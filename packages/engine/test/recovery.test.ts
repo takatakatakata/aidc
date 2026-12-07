@@ -18,7 +18,15 @@ const PLAN = {
 
 function start(store: Store, dataDir: string, turns: Record<string, Turn>) {
   const agent = new TurnConnector(turns);
-  const engine = new Engine({ store, agent, dataDir, replayScenario: "t", manual: true, retryDelayMs: 0 });
+  const engine = new Engine({
+    seed: "sample",
+    store,
+    agent,
+    dataDir,
+    replayScenario: "t",
+    manual: true,
+    retryDelayMs: 0,
+  });
   return { agent, engine };
 }
 

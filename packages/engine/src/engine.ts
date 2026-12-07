@@ -6,6 +6,7 @@ import type { Capability } from "@aidc/shared";
 import type { Store } from "@aidc/store";
 import { ChangeBus } from "./bus.ts";
 import { handleRpc } from "./mcp.ts";
+import { tokenizeLegacy } from "./names.ts";
 import {
   addHistory,
   addManagerEvent,
@@ -18,7 +19,7 @@ import {
 import { capabilityList, managerCapabilities, toolsFor } from "./permissions.ts";
 import { managerHandover, managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
 import { ACTIVE_PHASES, employeeById, limitedUntil } from "./queries.ts";
-import { seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
+import { backfillAppearance, seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
 import { settingsVersion, settingValue } from "./settings.ts";
 import { type Caller, callTool, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
 import { clearLimited, markLimited, recordLimit } from "./usage.ts";
@@ -39,6 +40,8 @@ export interface EngineOptions {
   retryDelayMs?: number;
   /** 部長の会話をこの回数まで続けたら、引き継ぎを付けて新しい会話にする。既定は MANAGER_SESSION_TURNS */
   managerTurns?: number;
+  /** 初めて起動したときの初期データ。empty は CEO と相談役だけ、sample は試験・開発用の企画部も作る。既定は empty */
+  seed?: "empty" | "sample";
 }
 
 /**
@@ -95,8 +98,10 @@ export class Engine {
       kick: () => this.kick(),
       abortRun: (runId) => this.running.get(runId)?.abort(),
     };
-    seedIfEmpty(opts.store.db);
+    seedIfEmpty(opts.store.db, opts.seed ?? "empty");
     syncBuiltinSkills(opts.store.db);
+    backfillAppearance(opts.store.db);
+    tokenizeLegacy(opts.store.db);
     this.recover();
   }
 
@@ -366,6 +371,7 @@ export class Engine {
       prompt: (ev?.interrupted ? INTERRUPTED_MANAGER : "") + handover + managerPrompt(db, job.runId, job.body),
       system: system.text,
       skillVersion: system.skillVersion,
+      personalSkillVersion: system.personalSkillVersion,
       builtinTools: MANAGER_BUILTIN_TOOLS,
       toolNames: MANAGER_TOOLS.map((t) => t.name),
       capabilities: managerCapabilities(db, job.runId, r.department_id),
@@ -550,6 +556,7 @@ export class Engine {
         memberPrompt(db, job.taskId),
       system: system.text,
       skillVersion: system.skillVersion,
+      personalSkillVersion: system.personalSkillVersion,
       builtinTools: MEMBER_BUILTIN_TOOLS,
       toolNames: MEMBER_TOOLS.map((x) => x.name),
       capabilities: capabilityList(t.grants),
@@ -636,6 +643,7 @@ export class Engine {
     prompt: string;
     system: string;
     skillVersion?: number;
+    personalSkillVersion?: number;
     builtinTools: string[];
     toolNames: string[];
     /** この実行に使わせる権限（部署の許可範囲・部長の委任・決裁で決まったもの） */
@@ -664,8 +672,8 @@ export class Engine {
       me.effort || settingValue(db, a.role === "manager" ? "ai.manager.effort" : "ai.member.effort") || null;
     run(
       db,
-      `INSERT INTO agent_runs (id, run_id, task_id, event_id, employee_id, session_id, model, effort, role_skill_version, permissions, connector, settings_version, status, started_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?)`,
+      `INSERT INTO agent_runs (id, run_id, task_id, event_id, employee_id, session_id, model, effort, role_skill_version, personal_skill_version, permissions, connector, settings_version, status, started_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?)`,
       agentRunId,
       a.runId,
       a.taskId ?? null,
@@ -675,6 +683,7 @@ export class Engine {
       model,
       effort,
       a.skillVersion ?? null,
+      a.personalSkillVersion ?? null,
       JSON.stringify(a.capabilities),
       this.opts.agent.mode,
       settingsVersion(db),

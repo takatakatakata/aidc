@@ -72,6 +72,7 @@ export const REQUEST_KIND: Record<CeoRequestKind, string> = {
   report: "報告",
   decision: "決裁依頼",
   application: "利用申請",
+  staffing: "人員の追加",
 };
 
 export const REQUEST_STATUS: Record<CeoRequestStatus, string> = {
@@ -82,6 +83,7 @@ export const REQUEST_STATUS: Record<CeoRequestStatus, string> = {
   acknowledged: "確認済み",
   withdrawn: "取り下げ",
   decided: "決定済み",
+  expired: "失効",
 };
 
 /** 権限の名前 */

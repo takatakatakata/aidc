@@ -398,6 +398,139 @@ export const migrations: readonly Migration[] = [
       CREATE INDEX history_at ON history(at);
     `,
   },
+  {
+    version: 7,
+    description:
+      "組織と人事：雇用・解雇とIDの付け替え、個別スキルの版、配置履歴、部署の解体、役割の削除、人員の追加依頼、相談役の部屋と操作の案、メンションの内部識別子",
+    rebuild: true,
+    sql: `
+      -- 会社情報（会社名、CEOの名前とID）の版
+      ALTER TABLE company ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+
+      -- 社員：状態の版、個別スキルの版、解雇日と解雇時のID、担当業務と人材像、部長の権限を書いた文章
+      ALTER TABLE employees ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE employees ADD COLUMN skill_version INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE employees ADD COLUMN dismissed_at TEXT;
+      ALTER TABLE employees ADD COLUMN original_handle TEXT;
+      ALTER TABLE employees ADD COLUMN profile TEXT NOT NULL DEFAULT '';
+      ALTER TABLE employees ADD COLUMN authority_note TEXT NOT NULL DEFAULT '';
+
+      -- 個別スキル（版ごと）。実行記録には共通スキルと個別スキルの両方の版を残す
+      CREATE TABLE employee_skills (
+        employee_id TEXT NOT NULL REFERENCES employees(id),
+        version     INTEGER NOT NULL,
+        body        TEXT NOT NULL,
+        created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        PRIMARY KEY (employee_id, version)
+      ) STRICT;
+      INSERT INTO employee_skills (employee_id, version, body) SELECT id, 1, skill FROM employees;
+
+      -- 配置履歴（部署への配置・外す。department_id が NULL なら未配属・CEO直下）
+      CREATE TABLE assignments (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        employee_id   TEXT NOT NULL REFERENCES employees(id),
+        department_id TEXT REFERENCES departments(id),
+        position      TEXT NOT NULL,
+        started_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        ended_at      TEXT,
+        reason        TEXT NOT NULL DEFAULT ''
+      ) STRICT;
+      INSERT INTO assignments (employee_id, department_id, position, started_at, reason)
+        SELECT id, department_id, position, created_at, '初期データ' FROM employees WHERE department_id IS NOT NULL;
+      CREATE INDEX assignments_employee ON assignments(employee_id, started_at);
+
+      -- 部署：状態の版と解体日
+      ALTER TABLE departments ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE departments ADD COLUMN dissolved_at TEXT;
+
+      -- 役割：状態の版と削除日（使った記録が残るため行は消さない）。共通スキルの版を作った人（NULL は AIDC）
+      ALTER TABLE roles ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE roles ADD COLUMN deleted_at TEXT;
+      ALTER TABLE role_skills ADD COLUMN author_id TEXT;
+
+      -- 実行記録：個別スキルの版、何のための実行か（相談役・雇用の案など）、相談役のスレッド
+      ALTER TABLE agent_runs ADD COLUMN personal_skill_version INTEGER;
+      ALTER TABLE agent_runs ADD COLUMN purpose TEXT NOT NULL DEFAULT '';
+      ALTER TABLE agent_runs ADD COLUMN thread_id TEXT;
+
+      -- 本文のメンション（@ID）を内部の識別子（<@社員のid>）で持っているか。表示のたびにいまのIDに直す
+      ALTER TABLE messages ADD COLUMN tokens INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE history ADD COLUMN tokens INTEGER NOT NULL DEFAULT 0;
+
+      -- 資料室の置き場所（解体した部署の資料を会社の資料室の「旧〇〇部」に移すときなど）
+      ALTER TABLE documents ADD COLUMN folder TEXT NOT NULL DEFAULT '';
+
+      -- 完了・中止したプロジェクトの削除（一覧と詳細から除き、記録は残す）
+      ALTER TABLE projects ADD COLUMN deleted_at TEXT;
+
+      -- CEOへの依頼に、人員の追加依頼と、部署の解体による失効を足す
+      CREATE TABLE ceo_requests_new (
+        id            TEXT PRIMARY KEY,
+        run_id        TEXT REFERENCES project_runs(id),
+        department_id TEXT REFERENCES departments(id),
+        from_id       TEXT NOT NULL REFERENCES employees(id),
+        kind          TEXT NOT NULL CHECK (kind IN ('plan_review', 'stage_approval', 'completion_approval', 'question', 'report', 'decision', 'application', 'staffing')),
+        title         TEXT NOT NULL,
+        body          TEXT NOT NULL DEFAULT '',
+        plan_id       TEXT REFERENCES plans(id),
+        step_id       TEXT REFERENCES plan_steps(id),
+        status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'approved', 'returned', 'answered', 'acknowledged', 'withdrawn', 'decided', 'expired')),
+        comment       TEXT NOT NULL DEFAULT '',
+        options       TEXT NOT NULL DEFAULT '[]',
+        choice        INTEGER,
+        data          TEXT NOT NULL DEFAULT '{}',
+        version       INTEGER NOT NULL DEFAULT 1,
+        created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        decided_at    TEXT,
+        tokens        INTEGER NOT NULL DEFAULT 0
+      ) STRICT;
+      INSERT INTO ceo_requests_new (id, run_id, department_id, from_id, kind, title, body, plan_id, step_id, status, comment, options, choice, data, version, created_at, decided_at)
+        SELECT id, run_id, department_id, from_id, kind, title, body, plan_id, step_id, status, comment, options, choice, data, version, created_at, decided_at FROM ceo_requests;
+      DROP TABLE ceo_requests;
+      ALTER TABLE ceo_requests_new RENAME TO ceo_requests;
+
+      -- 相談役の部屋のスレッド。相談役の会話（セッション）はスレッドごとに続ける
+      CREATE TABLE advisor_threads (
+        id         TEXT PRIMARY KEY,
+        title      TEXT NOT NULL DEFAULT '',
+        session_id TEXT,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ) STRICT;
+
+      -- 相談役の部屋のメッセージ。CEOの投稿は相談役が答えるまで handled_at が空（実行管理が拾う）
+      CREATE TABLE advisor_messages (
+        id          TEXT PRIMARY KEY,
+        thread_id   TEXT NOT NULL REFERENCES advisor_threads(id) ON DELETE CASCADE,
+        sender_id   TEXT NOT NULL REFERENCES employees(id),
+        kind        TEXT NOT NULL CHECK (kind IN ('text', 'proposal', 'system')),
+        body        TEXT NOT NULL,
+        proposal_id TEXT,
+        created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        handled_at  TEXT,
+        tries       INTEGER NOT NULL DEFAULT 0,
+        not_before  TEXT,
+        interrupted INTEGER NOT NULL DEFAULT 0,
+        failed_at   TEXT,
+        wait_reason TEXT NOT NULL DEFAULT ''
+      ) STRICT;
+      CREATE INDEX advisor_messages_thread ON advisor_messages(thread_id, created_at);
+
+      -- 相談役が用意した操作の案。CEOが確認して実行する。スレッドを消しても実行の記録は業務履歴に残る
+      CREATE TABLE proposals (
+        id         TEXT PRIMARY KEY,
+        thread_id  TEXT,
+        title      TEXT NOT NULL,
+        -- 操作の並び（[{kind: hire | create_department | project_draft | create_role, ...}]）。上から順に実行する
+        ops        TEXT NOT NULL DEFAULT '[]',
+        status     TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'executed', 'withdrawn')),
+        result     TEXT NOT NULL DEFAULT '',
+        version    INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        decided_at TEXT
+      ) STRICT;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

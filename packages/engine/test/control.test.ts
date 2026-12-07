@@ -39,6 +39,7 @@ function setup(turns: Record<string, Turn>, approvalStep?: number) {
   const store: Store = openStore(":memory:");
   const agent = new TurnConnector(turns);
   const engine = new Engine({
+    seed: "sample",
     store,
     agent,
     dataDir: mkdtempSync(join(tmpdir(), "aidc-control-")),

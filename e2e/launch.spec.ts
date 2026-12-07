@@ -9,7 +9,7 @@ test("起動すると、設定のAI接続で接続先と保存を確かめ、実
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-"));
   const app = await electron.launch({
     args: [appDir],
-    env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay" },
+    env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_SEED: "sample" },
   });
   try {
     const win = await app.firstWindow();
@@ -63,7 +63,13 @@ test("ウィンドウを閉じても実行サービスが作業を続け、メ�
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-resident-"));
   const app = await electron.launch({
     args: [appDir],
-    env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_REPLAY_SCENARIO: "m2-flow" },
+    env: {
+      ...process.env,
+      AIDC_DATA_DIR: dataDir,
+      AIDC_AGENT: "replay",
+      AIDC_SEED: "sample",
+      AIDC_REPLAY_SCENARIO: "m2-flow",
+    },
   });
   try {
     const win = await app.firstWindow();

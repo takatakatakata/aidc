@@ -1,6 +1,7 @@
 // 記録 › 業務履歴。会社全体の指示・報告・実行・承認・雇用を、部署・プロジェクト・種類・キーワードで絞り込む。
 import type { DatabaseSync } from "node:sqlite";
 import type { HistoryCategory, HistoryItem, HistoryResponse } from "@aidc/shared";
+import { renderer } from "./names.ts";
 import { all } from "./util.ts";
 
 /** 履歴の種類（kind）を、画面で絞り込む分類に分ける。上から順に当てはめる */
@@ -24,7 +25,7 @@ const RULES: [HistoryCategory, (k: string) => boolean][] = [
   ["run", (k) => k === "agent_run" || k === "recovered" || k === "correction_escalated" || k === "tool:count_text"],
   ["project", (k) => k.startsWith("project_")],
   ["settings", (k) => k.startsWith("settings_")],
-  ["personnel", (k) => k.startsWith("employee_") || k.startsWith("department_")],
+  ["personnel", (k) => k.startsWith("employee_") || k.startsWith("department_") || k.startsWith("role_")],
   ["report", (k) => k.startsWith("tool:")],
 ];
 
@@ -75,10 +76,20 @@ export function searchHistory(db: DatabaseSync, f: HistoryFilter): HistoryRespon
   if (f.q?.trim()) {
     // 本文・社員名・部署名・プロジェクト名のどれかに含むもの（% と _ は文字として探す）
     const like = `%${f.q.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    // 本文の社員は内部の識別子で持っているため、名前・IDが合う社員の識別子でも探す
+    const q = f.q.trim().replace(/^@/, "");
+    const ids = all<{ id: string }>(
+      db,
+      "SELECT id FROM employees WHERE instr(name, ?) > 0 OR instr(handle, ?) > 0 OR instr(coalesce(original_handle, ''), ?) > 0",
+      q,
+      q,
+      q,
+    ).map((e) => e.id);
+    const byPerson = ids.flatMap((id) => [`%<@${id}>%`, `%<who:${id}>%`]);
     where.push(
-      "(h.summary LIKE ? ESCAPE '\\' OR e.name LIKE ? ESCAPE '\\' OR d.name LIKE ? ESCAPE '\\' OR p.title LIKE ? ESCAPE '\\')",
+      `(h.summary LIKE ? ESCAPE '\\' OR e.name LIKE ? ESCAPE '\\' OR d.name LIKE ? ESCAPE '\\' OR p.title LIKE ? ESCAPE '\\'${byPerson.map(() => " OR h.summary LIKE ?").join("")})`,
     );
-    args.push(like, like, like, like);
+    args.push(like, like, like, like, ...byPerson);
   }
   if (f.category && f.category in HISTORY_CATEGORY_LABELS) {
     const kinds = all<{ kind: string }>(db, "SELECT DISTINCT kind FROM history")
@@ -114,13 +125,14 @@ export function searchHistory(db: DatabaseSync, f: HistoryFilter): HistoryRespon
     ...args,
     limit + 1,
   );
+  const show = renderer(db);
   const items = rows.slice(0, limit).map(
     (r): HistoryItem => ({
       id: r.id,
       at: r.at,
       kind: r.kind,
       category: historyCategory(r.kind),
-      summary: r.summary,
+      summary: show(r.summary),
       actorId: r.actor_id,
       actorName: r.actor,
       departmentId: r.department_id,

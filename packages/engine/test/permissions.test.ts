@@ -29,6 +29,7 @@ async function setup(turns: Record<string, Turn>) {
   const store = openStore(":memory:");
   const agent = new TurnConnector(turns);
   const engine = new Engine({
+    seed: "sample",
     store,
     agent,
     dataDir: mkdtempSync(join(tmpdir(), "aidc-perm-")),

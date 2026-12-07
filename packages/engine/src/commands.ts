@@ -12,6 +12,7 @@ import {
   setPhase,
   settlePermission,
 } from "./ops.ts";
+import { pcOnly } from "./personnel.ts";
 import { ACTIVE_PHASES, activeRun, employeeById, projectRow, requests } from "./queries.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
 
@@ -89,12 +90,28 @@ export function updateProject(ctx: Ctx, id: string, input: ProjectInput & { vers
 }
 
 /** 未依頼のプロジェクトを削除する。完了・中止したプロジェクトの削除（資料の扱いを選ぶ）は M4 */
+/**
+ * プロジェクトの削除。未依頼のものは消す。完了・中止したもの（PCだけ）は一覧と詳細から除き、
+ * 実行記録・承認・実績書の記録は業務履歴として残す（記録からはプロジェクト名を表示する）。進行中は先に中止する
+ */
 export function deleteProject(ctx: Ctx, id: string, version: unknown) {
   const cur = projectRow(ctx.db, id);
+  if (cur?.deleted_at) throw new OperationError("プロジェクトが見つかりません", 404);
   checkVersion(cur?.version, version);
-  if (cur?.status !== "draft") throw new OperationError("削除できるのは未依頼のプロジェクトです", 409);
-  run(ctx.db, "DELETE FROM projects WHERE id = ?", id);
-  addHistory(ctx, { kind: "project_deleted", summary: `プロジェクト「${cur.title}」を削除`, actorId: ceoId(ctx) });
+  if (cur?.status === "draft") {
+    run(ctx.db, "DELETE FROM projects WHERE id = ?", id);
+  } else if (cur?.status === "completed" || cur?.status === "cancelled") {
+    pcOnly(ctx, "完了・中止したプロジェクトの削除");
+    run(ctx.db, "UPDATE projects SET deleted_at = ?, version = version + 1 WHERE id = ?", now(), id);
+  } else {
+    throw new OperationError("進行中のプロジェクトは削除できません。先に中止してください", 409);
+  }
+  addHistory(ctx, {
+    kind: "project_deleted",
+    summary: `プロジェクト「${cur.title}」を削除`,
+    actorId: ceoId(ctx),
+    projectId: cur.status === "draft" ? null : id,
+  });
   ctx.bus.emit({ topic: "projects", projectId: id });
 }
 
@@ -478,6 +495,55 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
         }
         break;
       }
+      case "staffing": {
+        // 人員の追加依頼：CEOは雇用・配置してから「追加を終える」か、雇用せずに進めるよう指示する
+        const data = req.staffing;
+        const added = all<{ id: string; name: string; handle: string; role: string }>(
+          ctx.db,
+          `SELECT e.id, e.name, e.handle, r.name AS role FROM assignments a JOIN employees e ON e.id = a.employee_id
+             JOIN roles r ON r.id = e.role_id
+            WHERE a.department_id = ? AND a.position = 'member' AND a.started_at >= ? AND a.ended_at IS NULL
+            ORDER BY a.started_at`,
+          r.department_id,
+          req.createdAt,
+        );
+        const steps = data?.steps.length ? `（ステップ${data.steps.join("・")}）` : "";
+        if (input.decision === "approve") {
+          if (added.length === 0)
+            throw new OperationError(
+              "まだメンバーを追加していません。雇用・配置してから追加を終えるか、「雇用せずに進める」を選んでください",
+              409,
+            );
+          run(
+            ctx.db,
+            "UPDATE ceo_requests SET status = 'approved', comment = ?, data = ?, decided_at = ?, version = version + 1 WHERE id = ?",
+            comment,
+            JSON.stringify({ ...data, added: added.map((a) => a.id) }),
+            now(),
+            requestId,
+          );
+          const names = added.map((a) => `@${a.handle}（${a.role}）`).join("、");
+          say(`${at} 人員を追加しました：${names}。${comment}`.trim());
+          addManagerEvent(
+            ctx,
+            r.id,
+            "staffing_done",
+            `CEOが人員の追加依頼「${data?.role ?? ""}」${steps}に対応し、${names} を部署に配属しました。${comment ? `コメント：${comment}。` : ""}人員待ちだったステップの担当を決め、計画を変えるなら submit_plan で出し直してから、request_work で依頼してください。`,
+          );
+        } else if (input.decision === "proceed") {
+          close("answered");
+          say(`${at} 人員は追加せず、いまのメンバーで進めてください。${comment}`.trim());
+          addManagerEvent(
+            ctx,
+            r.id,
+            "staffing_declined",
+            `CEOは人員の追加依頼「${data?.role ?? ""}」${steps}に対し、雇用せずに進めるよう指示しました。${comment ? `コメント：${comment}。` : ""}既存のメンバーに作業を割り当て直し、submit_plan で計画書を更新してください。`,
+          );
+        } else {
+          throw new OperationError("人員の追加依頼には「追加を終える」か「雇用せずに進める」で答えてください");
+        }
+        break;
+      }
     }
     addHistory(ctx, {
       kind: "ceo_decision",
@@ -492,6 +558,7 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
           adopt_alternative: "代案を採用",
           change_project: "プロジェクトを変更",
           discard: "破棄",
+          proceed: "雇用せずに進める",
         }[input.decision] ?? input.decision
       }`,
       actorId: ceo,
@@ -684,7 +751,8 @@ export function postCeoMessage(ctx: Ctx, departmentId: string, body: unknown) {
     "SELECT id, manager_id, status FROM departments WHERE id = ?",
     departmentId,
   );
-  if (dept?.status !== "active") throw new OperationError("部署が見つかりません", 404);
+  if (!dept) throw new OperationError("部署が見つかりません", 404);
+  if (dept.status !== "active") throw new OperationError("解体した部署の部屋には送信できません（読み取り専用）", 409);
   const r = activeRun(ctx.db, departmentId);
   const id = postMessage(ctx, {
     departmentId,

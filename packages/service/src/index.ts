@@ -21,6 +21,8 @@ export interface StartOptions {
   replayScenario?: string;
   /** 実際のAIの出力を記録するフォルダ */
   recordDir?: string;
+  /** 初めて起動したときの初期データ（sample は試験・開発用の企画部も作る） */
+  seed?: "empty" | "sample";
 }
 
 export interface RunningService {
@@ -41,6 +43,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
     dataDir: opts.dataDir,
     replayScenario: opts.replayScenario,
     recordDir: opts.recordDir,
+    seed: opts.seed,
   });
   const app = createApp({
     store,

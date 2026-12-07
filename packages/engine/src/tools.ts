@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { ApplicationData, Capability } from "@aidc/shared";
+import { tokenize } from "./names.ts";
 import {
   addHistory,
   addManagerEvent,
@@ -822,7 +823,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           ctx.db,
           "SELECT id FROM ceo_requests WHERE run_id = ? AND kind = 'question' AND status = 'open' AND body = ?",
           r.id,
-          body,
+          tokenize(ctx.db, body),
         );
         if (same) return "同じ質問をすでにCEOに出しています。回答が届いたらお知らせします。";
         const reqId = createCeoRequest(ctx, {
@@ -843,7 +844,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         r.id,
         caller.employeeId,
       );
-      if (lastSaid?.body === text_) return "同じ内容をすでにCEOに連絡しています。";
+      if (lastSaid?.body === tokenize(ctx.db, text_)) return "同じ内容をすでにCEOに連絡しています。";
       say("text", text_, { mentions: [ceo] });
       return "CEOに連絡しました。";
     }

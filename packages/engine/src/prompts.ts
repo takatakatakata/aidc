@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { renderer } from "./names.ts";
 import {
   approvedServices,
   capabilityLabel,
@@ -79,6 +80,7 @@ export function managerSystem(db: DatabaseSync, employeeId: string, departmentId
   );
   return {
     skillVersion: skill?.version,
+    personalSkillVersion: me.skill_version,
     text: [
       skill?.body ?? "",
       "# 個別スキル",
@@ -185,20 +187,21 @@ export function managerHandover(db: DatabaseSync, runId: string) {
     "SELECT kind, title FROM ceo_requests WHERE run_id = ? AND status = 'open' ORDER BY created_at",
     runId,
   );
+  const show = renderer(db);
   return [
     "【引き継ぎ】",
     "これまでの会話が長くなったため、新しい会話で続けます。経緯は下の記録と【いまの状況】のとおりです。資料の中身は作業フォルダと資料室で確かめてください。",
     "",
     "最近のやり取り（古い順）：",
     ...(messages.length
-      ? messages.map((m) => `- ${m.name}（@${m.handle}）：${cut(m.body.replace(/\s+/g, " "))}`)
+      ? messages.map((m) => `- ${m.name}（@${m.handle}）：${cut(show(m.body).replace(/\s+/g, " "))}`)
       : ["- なし"]),
     "",
     "作った資料：",
     ...(docs.length ? docs.map((d) => `- ${d.title}（第${d.version}版）`) : ["- なし"]),
     "",
     "CEOへの未対応の依頼：",
-    ...(open.length ? open.map((o) => `- ${o.title}`) : ["- なし"]),
+    ...(open.length ? open.map((o) => `- ${show(o.title)}`) : ["- なし"]),
     "",
     "",
   ].join("\n");
@@ -213,6 +216,7 @@ export function memberSystem(db: DatabaseSync, employeeId: string, departmentId:
   const manager = people.find((e) => e.department_id === departmentId && e.position === "manager");
   return {
     skillVersion: skill?.version,
+    personalSkillVersion: me.skill_version,
     text: [
       skill?.body ?? "",
       "# 個別スキル",

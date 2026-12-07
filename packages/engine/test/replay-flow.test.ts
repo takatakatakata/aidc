@@ -29,6 +29,7 @@ describe.runIf(existsSync(scenario))("記録した応答での一連の流れ（
     const store = openStore(":memory:");
     const dataDir = mkdtempSync(join(tmpdir(), "aidc-replay-flow-"));
     const engine = new Engine({
+      seed: "sample",
       store,
       agent: new ReplayConnector(fixtures),
       dataDir,

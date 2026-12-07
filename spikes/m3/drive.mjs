@@ -51,6 +51,7 @@ async function launch() {
       PATH: `${join(homedir(), ".local", "bin")}:${process.env.PATH}`,
       AIDC_DATA_DIR: join(out, "data"),
       AIDC_AGENT: "claude-code",
+      AIDC_SEED: "sample",
       AIDC_RECORD_DIR: join(out, "record"),
     },
   });
