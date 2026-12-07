@@ -26,7 +26,7 @@ export class ReplayConnector implements AgentConnector {
     const messages = [...parser.push(readFileSync(file, "utf8")), ...parser.end()];
     for (const m of messages) {
       if (request.signal?.aborted) {
-        yield { kind: "finished", ok: false, error: "中断しました" };
+        yield { kind: "finished", ok: false, reason: "aborted", error: "中断しました" };
         return;
       }
       for (const e of toEvents(m)) yield e;

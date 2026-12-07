@@ -1,5 +1,5 @@
 // Claude Code の出力（--output-format stream-json の1行1メッセージ）を、AIDCで扱う形に変換する。
-// 出力の細かな形は技術検証T1（開発計画 M1）で実物を記録して確かめ、ここを合わせる。
+// 形は技術検証T1・T6（開発計画 M1、Claude Code 2.1.337）で記録した実物（fixtures/*.jsonl）に合わせている。
 
 /** Claude Code が1行ごとに出すJSON。未知の項目も失わないよう、そのまま保持する */
 export interface StreamMessage {
@@ -8,51 +8,156 @@ export interface StreamMessage {
   [key: string]: unknown;
 }
 
+/** 利用枠の1つ（5時間ごとの枠、週の枠など）。Q083 */
+export interface LimitWindow {
+  /** Claude Code の枠の名前（例：five_hour、seven_day） */
+  name: string;
+  /** 使用率（0〜1） */
+  utilization?: number;
+  /** リセット予定（ISO 8601） */
+  resetsAt?: string;
+  /** allowed（使える）など、Claude Code が返す状態 */
+  status?: string;
+}
+
+/** 終わり方。画面の案内と、再開してよいかの判断に使う */
+export type FinishReason = "completed" | "aborted" | "not-logged-in" | "error";
+
 export type AgentEvent =
-  | { kind: "started"; sessionId?: string; model?: string }
-  | { kind: "text"; text: string }
-  | { kind: "tool"; name: string; input: unknown }
+  | { kind: "started"; sessionId?: string; model?: string; tools?: string[] }
+  /** 文章の途中経過（--include-partial-messages のときだけ届く） */
+  | { kind: "delta"; text: string }
+  | { kind: "text"; text: string; parentToolUseId?: string }
+  | { kind: "tool"; id?: string; name: string; input: unknown; parentToolUseId?: string }
+  | { kind: "tool-result"; toolUseId?: string; isError: boolean; text: string }
+  | { kind: "limit"; status?: string; windows: LimitWindow[] }
   | {
       kind: "finished";
       ok: boolean;
+      reason?: FinishReason;
       sessionId?: string;
       /** APIで実行した場合の参考の料金（サブスクリプションの請求額ではない。Q083） */
       costUsd?: number;
+      /** 許可されずに実行されなかった道具の名前 */
+      denied?: string[];
+      result?: string;
       error?: string;
     }
   | { kind: "other"; message: StreamMessage };
 
 interface ContentBlock {
   type: string;
+  id?: string;
   text?: string;
   name?: string;
   input?: unknown;
+  tool_use_id?: string;
+  is_error?: boolean;
+  content?: unknown;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+const num = (v: unknown) => (typeof v === "number" ? v : undefined);
+const blocks = (m: StreamMessage) => {
+  const c = (m.message as { content?: unknown } | undefined)?.content;
+  return Array.isArray(c) ? (c as ContentBlock[]) : [];
+};
+const toIso = (sec: unknown) => (typeof sec === "number" ? new Date(sec * 1000).toISOString() : undefined);
+const resultText = (c: unknown): string =>
+  typeof c === "string"
+    ? c
+    : Array.isArray(c)
+      ? c.map((b) => (typeof (b as ContentBlock).text === "string" ? (b as ContentBlock).text : "")).join("")
+      : "";
+
+const NOT_LOGGED_IN = /not logged in|please run \/login/i;
+export const NOT_LOGGED_IN_MESSAGE =
+  "Claude Code にログインしていません。ターミナルで claude を起動し、/login でログインしてください";
 
 /** 1つのメッセージを0個以上のイベントに変換する */
 export function toEvents(m: StreamMessage): AgentEvent[] {
   if (m.type === "system" && m.subtype === "init") {
-    return [{ kind: "started", sessionId: str(m.session_id), model: str(m.model) }];
+    return [
+      {
+        kind: "started",
+        sessionId: str(m.session_id),
+        model: str(m.model),
+        tools: Array.isArray(m.tools) ? (m.tools as string[]) : undefined,
+      },
+    ];
+  }
+  if (m.type === "stream_event") {
+    const ev = m.event as { type?: string; delta?: { type?: string; text?: string } } | undefined;
+    if (ev?.type === "content_block_delta" && ev.delta?.type === "text_delta" && ev.delta.text) {
+      return [{ kind: "delta", text: ev.delta.text }];
+    }
+    return [];
   }
   if (m.type === "assistant") {
-    const content = (m.message as { content?: ContentBlock[] } | undefined)?.content ?? [];
-    return content.flatMap((b): AgentEvent[] => {
-      if (b.type === "text" && b.text) return [{ kind: "text", text: b.text }];
-      if (b.type === "tool_use" && b.name) return [{ kind: "tool", name: b.name, input: b.input }];
+    const parent = str(m.parent_tool_use_id);
+    return blocks(m).flatMap((b): AgentEvent[] => {
+      if (b.type === "text" && b.text)
+        return [{ kind: "text", text: b.text, ...(parent && { parentToolUseId: parent }) }];
+      if (b.type === "tool_use" && b.name) {
+        return [{ kind: "tool", id: b.id, name: b.name, input: b.input, ...(parent && { parentToolUseId: parent }) }];
+      }
       return [];
     });
   }
+  if (m.type === "user") {
+    const results = blocks(m).filter((b) => b.type === "tool_result");
+    if (results.length === 0) return [{ kind: "other", message: m }];
+    return results.map((b) => ({
+      kind: "tool-result",
+      toolUseId: b.tool_use_id,
+      isError: b.is_error === true,
+      text: resultText(b.content),
+    }));
+  }
+  if (m.type === "rate_limit_event") {
+    const info = (m.rate_limit_info ?? {}) as {
+      status?: string;
+      unifiedWindows?: Record<string, { utilization?: number; resetsAt?: number; status?: string }>;
+    };
+    const windows = Object.entries(info.unifiedWindows ?? {}).map(([name, w]) => ({
+      name,
+      utilization: num(w.utilization),
+      resetsAt: toIso(w.resetsAt),
+      status: str(w.status),
+    }));
+    return [{ kind: "limit", status: str(info.status), windows }];
+  }
   if (m.type === "result") {
+    const text = str(m.result);
+    const terminal = str(m.terminal_reason) ?? "";
     const ok = m.subtype === "success" && m.is_error !== true;
+    const reason: FinishReason = ok
+      ? "completed"
+      : terminal.startsWith("aborted")
+        ? "aborted"
+        : text && NOT_LOGGED_IN.test(text)
+          ? "not-logged-in"
+          : "error";
+    const denials = Array.isArray(m.permission_denials)
+      ? (m.permission_denials as { tool_name?: string }[]).map((d) => d.tool_name ?? "")
+      : [];
     return [
       {
         kind: "finished",
         ok,
+        reason,
         sessionId: str(m.session_id),
-        costUsd: typeof m.total_cost_usd === "number" ? m.total_cost_usd : undefined,
-        error: ok ? undefined : (str(m.result) ?? m.subtype),
+        costUsd: num(m.total_cost_usd),
+        ...(denials.length > 0 && { denied: denials }),
+        ...(ok && text !== undefined && { result: text }),
+        ...(!ok && {
+          error:
+            reason === "aborted"
+              ? "中断しました"
+              : reason === "not-logged-in"
+                ? NOT_LOGGED_IN_MESSAGE
+                : (text ?? m.subtype),
+        }),
       },
     ];
   }

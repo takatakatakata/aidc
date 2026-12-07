@@ -1,14 +1,115 @@
 import { execFile, spawn } from "node:child_process";
 import type { AgentStatus } from "@aidc/shared";
 import type { AgentConnector, AgentRunRequest } from "./connector.ts";
-import { type AgentEvent, createLineParser, toEvents } from "./events.ts";
+import { type AgentEvent, createLineParser, NOT_LOGGED_IN_MESSAGE, toEvents } from "./events.ts";
 import { locateClaude } from "./locate.ts";
+
+/** 道具を指定しないときに渡すもの。Bash は渡さない（作業フォルダの外に書けてしまうため。T2） */
+export const DEFAULT_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep"];
+
+/** 中断の合図（SIGINT）から、残ったものをまとめて止めるまでの待ち時間 */
+const ABORT_GRACE_MS = 5_000;
+
+/**
+ * claude -p に渡す引数を組み立てる。指示文は引数ではなく標準入力で渡す
+ * （--tools などの複数の値をとる指定に、指示文が値として読まれてしまうため。T1）。
+ */
+export function buildArgs(request: AgentRunRequest): string[] {
+  const args = ["-p", "--output-format", "stream-json", "--verbose"];
+  // 利用者自身の設定・スキル・MCPサーバーを社員に混ぜない（T1）
+  args.push("--setting-sources", "", "--disable-slash-commands", "--strict-mcp-config");
+  if (request.partial) args.push("--include-partial-messages");
+  if (request.model) args.push("--model", request.model);
+  if (request.effort) args.push("--effort", request.effort);
+  args.push("--tools", (request.tools ?? DEFAULT_TOOLS).join(","));
+  if (request.allowedTools?.length) args.push("--allowedTools", request.allowedTools.join(","));
+  if (request.sessionId) args.push("--resume", request.sessionId);
+  else if (request.newSessionId) args.push("--session-id", request.newSessionId);
+  if (request.appendSystemPrompt) args.push("--append-system-prompt", request.appendSystemPrompt);
+  if (request.mcpConfig) args.push("--mcp-config", request.mcpConfig);
+  if (request.permissionPromptTool) args.push("--permission-prompt-tool", request.permissionPromptTool);
+  else args.push("--permission-prompts", "none");
+  if (request.sandbox) {
+    args.push(
+      "--settings",
+      JSON.stringify({ sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false } }),
+    );
+  }
+  return args;
+}
+
+export interface AuthInfo {
+  loggedIn: boolean;
+  /** claude.ai（サブスクリプション）、API キーなど */
+  authMethod?: string;
+  /** max、pro など */
+  plan?: string;
+}
+
+/**
+ * `claude auth status --json` の出力から、表示に要る項目だけを取り出す。
+ * メールアドレスや組織など、それ以外の項目は読まない・残さない（Q067）。
+ */
+export function parseAuthStatus(json: string): AuthInfo | undefined {
+  try {
+    const v = JSON.parse(json) as { loggedIn?: unknown; authMethod?: unknown; subscriptionType?: unknown };
+    return {
+      loggedIn: v.loggedIn === true,
+      authMethod: typeof v.authMethod === "string" && v.authMethod !== "none" ? v.authMethod : undefined,
+      plan: typeof v.subscriptionType === "string" ? v.subscriptionType : undefined,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/** 状態の表示の文言を決める */
+export function describeStatus(version: string, auth: AuthInfo | undefined, apiKeyEnv: boolean): AgentStatus {
+  const base = { mode: "claude-code" as const, version };
+  if (apiKeyEnv) {
+    return {
+      ...base,
+      available: true,
+      loggedIn: auth?.loggedIn,
+      detail: "APIキーの環境変数が設定されているため、従量課金で実行されます",
+    };
+  }
+  if (!auth) return { ...base, available: true, detail: "ログインの状態を確かめられませんでした" };
+  if (!auth.loggedIn) return { ...base, available: false, loggedIn: false, detail: NOT_LOGGED_IN_MESSAGE };
+  const plan = auth.plan ? `（${auth.plan}）` : "";
+  return {
+    ...base,
+    available: true,
+    loggedIn: true,
+    authMethod: auth.authMethod,
+    plan: auth.plan,
+    detail:
+      auth.authMethod === "claude.ai"
+        ? `Claude Code のログイン${plan}で実行します`
+        : `Claude Code のログインで実行します（${auth.authMethod ?? "種類不明"}）`,
+  };
+}
+
+const exec = (command: string, args: string[]) =>
+  new Promise<{ ok: boolean; stdout: string }>((resolve) => {
+    execFile(command, args, { timeout: 10_000 }, (err, stdout) => resolve({ ok: !err, stdout: String(stdout) }));
+  });
+
+/** プロセスのグループごと止める（claude が起動したコマンドを残さない。T3） */
+function killGroup(pid: number | undefined, signal: NodeJS.Signals) {
+  if (!pid) return;
+  try {
+    process.kill(-pid, signal);
+  } catch {
+    // すでに終わっている
+  }
+}
 
 /**
  * インストール済みの Claude Code を `claude -p` で起動する接続先（Q010・Q067）。
  * - Claude Code は改変・同梱せず、利用者が導入しログインしたものを使う。
  * - ログイン情報（トークン）は読み取らない。--bare はサブスクリプションのログインを使わないため付けない。
- * 起動の細かな引数と出力の扱いは、技術検証T1（開発計画 M1）で確かめて仕上げる。
+ * - 起動の方式は技術検証 T1・T2・T3（開発計画 M1）で確かめた。
  */
 export class ClaudeCodeConnector implements AgentConnector {
   readonly mode = "claude-code" as const;
@@ -19,52 +120,52 @@ export class ClaudeCodeConnector implements AgentConnector {
     return this.command ?? locateClaude();
   }
 
-  status(): Promise<AgentStatus> {
+  async status(): Promise<AgentStatus> {
+    const missing = {
+      mode: this.mode,
+      available: false,
+      detail: "Claude Code が見つかりません。導入してログインしてください",
+    };
     const command = this.resolve();
-    if (!command) {
-      return Promise.resolve({
-        mode: this.mode,
-        available: false,
-        detail: "Claude Code が見つかりません。導入してログインしてください",
-      });
-    }
-    return new Promise((resolve) => {
-      execFile(command, ["--version"], { timeout: 10_000 }, (err, stdout) => {
-        const apiKey = Boolean(process.env.ANTHROPIC_API_KEY);
-        if (err) {
-          resolve({
-            mode: this.mode,
-            available: false,
-            detail: "Claude Code が見つかりません。導入してログインしてください",
-          });
-          return;
-        }
-        resolve({
-          mode: this.mode,
-          available: true,
-          version: stdout.trim(),
-          detail: apiKey
-            ? "APIキーの環境変数が設定されているため、従量課金で実行されます"
-            : "Claude Code のログインで実行します",
-        });
-      });
-    });
+    if (!command) return missing;
+    const version = await exec(command, ["--version"]);
+    if (!version.ok) return missing;
+    const auth = await exec(command, ["auth", "status", "--json"]);
+    return describeStatus(version.stdout.trim(), parseAuthStatus(auth.stdout), Boolean(process.env.ANTHROPIC_API_KEY));
   }
 
   async *run(request: AgentRunRequest): AsyncIterable<AgentEvent> {
-    const args = ["-p", request.prompt, "--output-format", "stream-json", "--verbose"];
-    if (request.model) args.push("--model", request.model);
-    if (request.sessionId) args.push("--resume", request.sessionId);
     const command = this.resolve();
     if (!command) {
-      yield { kind: "finished", ok: false, error: "Claude Code が見つかりません。導入してログインしてください" };
+      yield {
+        kind: "finished",
+        ok: false,
+        reason: "error",
+        error: "Claude Code が見つかりません。導入してログインしてください",
+      };
       return;
     }
-    const child = spawn(command, args, {
+    if (request.signal?.aborted) {
+      yield { kind: "finished", ok: false, reason: "aborted", error: "中断しました" };
+      return;
+    }
+    // 新しいプロセスのグループで起動し、止めるときはグループごと止める（T3）
+    const child = spawn(command, buildArgs(request), {
       cwd: request.cwd,
-      signal: request.signal,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe"],
+      detached: true,
     });
+    child.stdin.on("error", () => {});
+    child.stdin.end(request.prompt);
+
+    let killTimer: NodeJS.Timeout | undefined;
+    const onAbort = () => {
+      // まず SIGINT で止める（会話はそこまで保存され、再開できる）。止まらなければグループごと止める
+      child.kill("SIGINT");
+      killTimer = setTimeout(() => killGroup(child.pid, "SIGKILL"), ABORT_GRACE_MS);
+    };
+    request.signal?.addEventListener("abort", onAbort, { once: true });
+
     const parser = createLineParser();
     let stderr = "";
     child.stderr.setEncoding("utf8").on("data", (d: string) => {
@@ -75,24 +176,32 @@ export class ClaudeCodeConnector implements AgentConnector {
       child.on("error", () => resolve(null));
     });
     let finished = false;
-    for await (const chunk of child.stdout.setEncoding("utf8")) {
-      for (const m of parser.push(chunk as string)) {
-        for (const e of toEvents(m)) {
-          if (e.kind === "finished") finished = true;
-          yield e;
+    try {
+      for await (const chunk of child.stdout.setEncoding("utf8")) {
+        for (const m of parser.push(chunk as string)) {
+          for (const e of toEvents(m)) {
+            if (e.kind === "finished") finished = true;
+            yield e;
+          }
         }
       }
-    }
-    for (const m of parser.end()) for (const e of toEvents(m)) yield e;
-    const code = await exit;
-    if (!finished) {
-      yield {
-        kind: "finished",
-        ok: false,
-        error: request.signal?.aborted
-          ? "中断しました"
-          : `Claude Code が終了しました（終了コード ${code ?? "不明"}）${stderr ? `: ${stderr.slice(0, 500)}` : ""}`,
-      };
+      for (const m of parser.end()) for (const e of toEvents(m)) yield e;
+      const code = await exit;
+      if (!finished) {
+        yield request.signal?.aborted
+          ? { kind: "finished", ok: false, reason: "aborted", error: "中断しました" }
+          : {
+              kind: "finished",
+              ok: false,
+              reason: "error",
+              error: `Claude Code が終了しました（終了コード ${code ?? "不明"}）${stderr ? `: ${stderr.slice(0, 500)}` : ""}`,
+            };
+      }
+    } finally {
+      request.signal?.removeEventListener("abort", onAbort);
+      if (killTimer) clearTimeout(killTimer);
+      // 途中で読むのをやめた場合や、claude が残したコマンドがある場合も、グループごと片付ける
+      killGroup(child.pid, "SIGTERM");
     }
   }
 }

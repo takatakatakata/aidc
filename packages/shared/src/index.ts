@@ -11,6 +11,12 @@ export interface AgentStatus {
   detail: string;
   /** Claude Codeのバージョン（検出できた場合） */
   version?: string;
+  /** Claude Code にログインしているか（確かめられた場合） */
+  loggedIn?: boolean;
+  /** 認証の種類（claude.ai など）。ログイン情報そのものは扱わない（Q067） */
+  authMethod?: string;
+  /** サブスクリプションのプラン（max、pro など） */
+  plan?: string;
 }
 
 export interface StoreStatus {
