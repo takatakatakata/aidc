@@ -2,6 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import type { AgentStatus } from "@aidc/shared";
 import type { AgentConnector, AgentRunRequest } from "./connector.ts";
 import { type AgentEvent, createLineParser, toEvents } from "./events.ts";
+import { locateClaude } from "./locate.ts";
 
 /**
  * インストール済みの Claude Code を `claude -p` で起動する接続先（Q010・Q067）。
@@ -11,11 +12,24 @@ import { type AgentEvent, createLineParser, toEvents } from "./events.ts";
  */
 export class ClaudeCodeConnector implements AgentConnector {
   readonly mode = "claude-code" as const;
-  constructor(private readonly command = "claude") {}
+  /** command を省略すると、起動のたびに Claude Code の場所を探す（あとから入れても見つけられる） */
+  constructor(private readonly command?: string) {}
+
+  private resolve(): string | undefined {
+    return this.command ?? locateClaude();
+  }
 
   status(): Promise<AgentStatus> {
+    const command = this.resolve();
+    if (!command) {
+      return Promise.resolve({
+        mode: this.mode,
+        available: false,
+        detail: "Claude Code が見つかりません。導入してログインしてください",
+      });
+    }
     return new Promise((resolve) => {
-      execFile(this.command, ["--version"], { timeout: 10_000 }, (err, stdout) => {
+      execFile(command, ["--version"], { timeout: 10_000 }, (err, stdout) => {
         const apiKey = Boolean(process.env.ANTHROPIC_API_KEY);
         if (err) {
           resolve({
@@ -41,7 +55,12 @@ export class ClaudeCodeConnector implements AgentConnector {
     const args = ["-p", request.prompt, "--output-format", "stream-json", "--verbose"];
     if (request.model) args.push("--model", request.model);
     if (request.sessionId) args.push("--resume", request.sessionId);
-    const child = spawn(this.command, args, {
+    const command = this.resolve();
+    if (!command) {
+      yield { kind: "finished", ok: false, error: "Claude Code が見つかりません。導入してログインしてください" };
+      return;
+    }
+    const child = spawn(command, args, {
       cwd: request.cwd,
       signal: request.signal,
       stdio: ["ignore", "pipe", "pipe"],

@@ -15,7 +15,45 @@
 - Node.js 24 以上
 - pnpm 10 以上
 - Git
-- Claude Code（AIを実際に動かすときに必要。M1 以降で使います。開発中の既定は試験用の応答のため、なくても起動できます）
+- Claude Code と、それを使える Claude の有料プラン（Pro・Max など。無料プランでは使えません）
+  - AIDC は、このPCに入れた Claude Code を起動して AI の社員を動かします。ログインも Claude Code で行います。
+  - 開発中の既定は試験用の応答のため、Claude Code がなくても画面は起動します。実際の AI を動かすとき（開発計画の M1 以降）に必要です。
+
+### Claude Code を入れてログインする
+
+公式の手順（[Claude Code のセットアップ](https://code.claude.com/docs/en/setup)）に沿って入れます。macOS 13.0 以上が必要です。
+
+1. ターミナルで次を実行して入れます（公式の推奨。自動で更新されます）。
+
+   ```bash
+   curl -fsSL https://claude.ai/install.sh | bash
+   ```
+
+   Homebrew を使う場合は `brew install --cask claude-code` でも入れられます（自動では更新されないため、`brew upgrade claude-code` で更新します）。
+
+2. ターミナルを開き直し、入ったことを確かめます。
+
+   ```bash
+   claude --version
+   ```
+
+   バージョン（例：`2.1.211 (Claude Code)`）が出れば入っています。
+
+3. ログインします。`claude` を実行し、ブラウザの案内に沿って、普段使っている Claude のアカウントでログインします。終わったら `/exit` で閉じます。
+
+   ```bash
+   claude
+   ```
+
+4. 環境変数 `ANTHROPIC_API_KEY` を設定していないことを確かめます。設定していて Claude Code がそのキーを使うと、サブスクリプションではなく API の従量課金になります（AIDC の画面にもその旨を表示します）。
+
+   ```bash
+   echo $ANTHROPIC_API_KEY
+   ```
+
+   何も表示されなければ問題ありません。
+
+AIDC は Claude Code のログイン情報を読み取らず、保存もしません（要件定義書「認証と利用枠」）。
 
 ### 手順
 
@@ -44,6 +82,7 @@ pnpm start
 |---|---|
 | `AIDC_AGENT` | `replay`（試験用の応答）または `claude-code`（インストール済みの Claude Code を使う）。開発中の既定は `replay`、配布版の既定は `claude-code` |
 | `AIDC_DATA_DIR` | データの保存先を変える（試験用） |
+| `AIDC_CLAUDE_PATH` | Claude Code のコマンドの場所を指定する（通常は自動で見つけます） |
 
 ### 試験とビルド
 
