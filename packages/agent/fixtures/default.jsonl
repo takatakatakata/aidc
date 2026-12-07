@@ -1,0 +1,6 @@
+{"type":"system","subtype":"init","session_id":"replay-0001","model":"claude-sonnet-5-5","tools":["Read","Write"]}
+{"type":"assistant","message":{"content":[{"type":"text","text":"調査を始めます。"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Write","input":{"file_path":"report.md"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"報告書を保存しました。"}]}}
+{"type":"result","subtype":"success","is_error":false,"session_id":"replay-0001","total_cost_usd":0.0123,"result":"報告書を保存しました。"}

@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","session_id":"replay-0002","model":"claude-sonnet-5-5"}
+{"type":"result","subtype":"error_during_execution","is_error":true,"session_id":"replay-0002"}
