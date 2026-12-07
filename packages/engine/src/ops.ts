@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { CeoRequestKind, MessageKind } from "@aidc/shared";
@@ -167,6 +167,17 @@ export function saveDocument(
     d.title,
     d.kind,
   );
+  if (existing) {
+    // 同じ内容をもう一度保存しても版を増やさない（止まったあとのやり直しで二重に残さない。T3）
+    const latest = one<{ path: string }>(
+      ctx.db,
+      "SELECT path FROM document_versions WHERE document_id = ? AND version = ?",
+      existing.id,
+      existing.version,
+    );
+    if (latest && existsSync(latest.path) && readFileSync(latest.path, "utf8") === d.body)
+      return { id: existing.id, version: existing.version, unchanged: true };
+  }
   const id = existing?.id ?? newId("doc");
   const version = (existing?.version ?? 0) + 1;
   const dir = join(ctx.dataDir, "libraries", d.departmentId, id, String(version));
@@ -196,7 +207,7 @@ export function saveDocument(
     d.authorId,
     now(),
   );
-  return { id, version };
+  return { id, version, unchanged: false };
 }
 
 /**

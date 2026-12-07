@@ -49,4 +49,9 @@ export interface AgentConnector {
   readonly mode: AgentMode;
   status(): Promise<AgentStatus>;
   run(request: AgentRunRequest): AsyncIterable<AgentEvent>;
+  /**
+   * AIDCが落ちたあとに残った実行（プロセスのグループ）を止める。再起動時の復旧で使う（T3）。
+   * 実行のものと確かめられたときだけ止め、止めたら true を返す
+   */
+  stopLeftover?(pid: number): boolean;
 }

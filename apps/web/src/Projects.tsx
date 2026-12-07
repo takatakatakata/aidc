@@ -436,7 +436,21 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
                           {STEP[s.status]}
                           {s.returnCount > 0 && <div className="sub">差し戻し{s.returnCount}回</div>}
                         </td>
-                        <td className="nowrap">{t ? `${TASK[t.status]}（${t.attempt}回目）` : "—"}</td>
+                        <td>
+                          {t ? (
+                            <>
+                              <span className="nowrap">{`${TASK[t.status]}（${t.attempt}回目）`}</span>
+                              {(t.state === "確認待ち" || t.state === "失敗" || t.tries > 0) && t.stateReason && (
+                                <div className="sub">
+                                  {t.state}
+                                  {t.stateOwner ? `（${t.stateOwner}）` : ""}：{t.stateReason}
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
                       </tr>
                     );
                   })}

@@ -75,6 +75,7 @@ export type EmployeeState =
   | "レビュー待ち"
   | "承認待ち"
   | "対応待ち"
+  | "確認待ち"
   | "中断中"
   | "未配属"
   | "停止中";
@@ -174,6 +175,9 @@ export interface Plan {
 
 export type TaskStatus = "queued" | "running" | "reported" | "accepted" | "returned" | "failed" | "cancelled";
 
+/** 実行管理での作業の状態（要件「状態の管理」）。確認待ちには理由と判断を担当する役職を持たせる */
+export type TaskState = "待機" | "実行中" | "確認待ち" | "完了" | "失敗" | "取消";
+
 export interface Task {
   id: string;
   stepId: string;
@@ -181,6 +185,13 @@ export interface Task {
   attempt: number;
   instruction: string;
   status: TaskStatus;
+  state: TaskState;
+  /** 待機・確認待ち・失敗の理由 */
+  stateReason?: string;
+  /** 確認待ちを判断する役職 */
+  stateOwner?: "メンバー" | "部長" | "CEO";
+  /** 一時的な失敗のあとにやり直した回数 */
+  tries: number;
   report: string;
   review: string;
   createdAt: string;

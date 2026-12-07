@@ -159,6 +159,11 @@ svg.i {
   border-color: var(--accent);
   color: var(--accent);
 }
+.state.check {
+  border-style: dashed;
+  border-color: var(--text-2);
+  color: var(--text);
+}
 .state.wait {
   border-color: var(--accent);
   background: var(--accent-weak);

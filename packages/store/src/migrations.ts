@@ -253,6 +253,25 @@ export const migrations: readonly Migration[] = [
       ) STRICT;
     `,
   },
+  {
+    version: 3,
+    description: "停止と復旧：実行のプロセス、終わり方、再試行と確認待ち",
+    sql: `
+      -- AIの実行のプロセス（AIDCが落ちても残ったものを、再起動時に探して止める）と終わり方
+      ALTER TABLE agent_runs ADD COLUMN pid INTEGER;
+      ALTER TABLE agent_runs ADD COLUMN reason TEXT NOT NULL DEFAULT '';
+
+      -- 部長の出来事とメンバーの作業：失敗した回数、次に試してよい時刻、前回が途中で止まった印（確認待ち）
+      ALTER TABLE manager_events ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE manager_events ADD COLUMN not_before TEXT;
+      ALTER TABLE manager_events ADD COLUMN interrupted INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE manager_events ADD COLUMN failed_at TEXT;
+      ALTER TABLE manager_events ADD COLUMN error TEXT NOT NULL DEFAULT '';
+      ALTER TABLE tasks ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE tasks ADD COLUMN not_before TEXT;
+      ALTER TABLE tasks ADD COLUMN interrupted INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

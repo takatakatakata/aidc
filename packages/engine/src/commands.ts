@@ -365,6 +365,12 @@ export function postCeoMessage(ctx: Ctx, departmentId: string, body: unknown) {
     mentions: dept.manager_id ? [dept.manager_id] : [],
   });
   if (r) {
+    // 続けて失敗して止まった対応は、CEOの指示をきっかけにやり直す（T3）
+    run(
+      ctx.db,
+      "UPDATE manager_events SET failed_at = NULL, tries = 0, not_before = NULL, error = '' WHERE run_id = ? AND failed_at IS NOT NULL AND handled_at IS NULL",
+      r.id,
+    );
     addManagerEvent(
       ctx,
       r.id,

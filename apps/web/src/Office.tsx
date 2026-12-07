@@ -85,7 +85,17 @@ function People({ people }: { people: Employee[] }) {
               {e.position !== "ceo" && e.position !== "advisor" && <span className="muted">・{e.roleName}</span>}
             </td>
             <td className="nowrap">
-              <span className={BUSY.has(e.state) ? "state busy" : WAIT.has(e.state) ? "state wait" : "state"}>
+              <span
+                className={
+                  BUSY.has(e.state)
+                    ? "state busy"
+                    : WAIT.has(e.state)
+                      ? "state wait"
+                      : e.state === "確認待ち"
+                        ? "state check"
+                        : "state"
+                }
+              >
                 {e.state}
               </span>
             </td>

@@ -14,7 +14,10 @@ import type {
   RunPhase,
   Task,
 } from "@aidc/shared";
-import { all, one } from "./util.ts";
+import { all, now, one } from "./util.ts";
+
+/** 時刻を「15:04」の形にする（実行サービスは利用者のPCで動くため、PCの時刻帯で表す） */
+const hm = (iso: string) => new Date(iso).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
 
 // 画面とAIに渡す形に読み出す。書き込みは commands.ts と tools.ts で行う。
 
@@ -90,14 +93,20 @@ function employeeState(db: DatabaseSync, e: EmployeeRow): { state: EmployeeState
   const run = activeRun(db, e.department_id);
   if (!run) return { state: "担当なし" };
   if (e.position === "manager") {
+    const pending = one<{ interrupted: number; failed_at: string | null; not_before: string | null }>(
+      db,
+      "SELECT interrupted, failed_at, not_before FROM manager_events WHERE run_id = ? AND handled_at IS NULL ORDER BY failed_at IS NULL, created_at LIMIT 1",
+      run.id,
+    );
+    if (pending?.failed_at) return { state: "作業待ち", detail: "実行が止まりました。部屋で指示すると動き直します" };
+    if (pending?.interrupted)
+      return { state: "確認待ち", detail: "前回の対応が途中で止まりました。状況を確かめてから続けます" };
+    if (pending?.not_before && pending.not_before > now())
+      return { state: "作業待ち", detail: `${hm(pending.not_before)}ごろにやり直します` };
+    // 止まった対応の続き（上）は、CEOの確認待ちの間も行うため、承認待ちより先に示す
     if (run.phase === "plan_review" || run.phase === "awaiting_approval" || run.phase === "completion_review") {
       return { state: "承認待ち", detail: "CEOの確認を待っています" };
     }
-    const pending = one<{ id: string }>(
-      db,
-      "SELECT id FROM manager_events WHERE run_id = ? AND handled_at IS NULL LIMIT 1",
-      run.id,
-    );
     if (pending) return { state: "作業待ち", detail: "報告や依頼への対応" };
     const reported = one<{ id: string }>(db, "SELECT id FROM tasks WHERE run_id = ? AND status = 'reported'", run.id);
     if (reported) return { state: "作業待ち", detail: "メンバーの成果の確認" };
@@ -113,9 +122,9 @@ function employeeState(db: DatabaseSync, e: EmployeeRow): { state: EmployeeState
     if (run.phase === "planning") return { state: "作業待ち", detail: "計画書の作成" };
     return { state: "作業待ち", detail: "メンバーの作業を待っています" };
   }
-  const task = one<{ status: string; seq: number }>(
+  const task = one<{ status: string; seq: number; interrupted: number; not_before: string | null }>(
     db,
-    `SELECT t.status, s.seq FROM tasks t JOIN plan_steps s ON s.id = t.step_id
+    `SELECT t.status, s.seq, t.interrupted, t.not_before FROM tasks t JOIN plan_steps s ON s.id = t.step_id
       WHERE t.run_id = ? AND t.assignee_id = ? AND t.status IN ('queued', 'running', 'reported')
       ORDER BY t.created_at DESC LIMIT 1`,
     run.id,
@@ -123,6 +132,9 @@ function employeeState(db: DatabaseSync, e: EmployeeRow): { state: EmployeeState
   );
   if (!task) return { state: "担当なし" };
   if (task.status === "reported") return { state: "レビュー待ち", detail: `ステップ${task.seq}の成果` };
+  if (task.interrupted) return { state: "確認待ち", detail: `ステップ${task.seq}の作業が途中で止まりました` };
+  if (task.not_before && task.not_before > now())
+    return { state: "作業待ち", detail: `ステップ${task.seq}の作業（${hm(task.not_before)}ごろにやり直します）` };
   return { state: "作業待ち", detail: `ステップ${task.seq}の作業` };
 }
 
@@ -248,25 +260,63 @@ function withSteps(db: DatabaseSync, p: PlanRow): Plan {
   };
 }
 
+type TaskRow = {
+  id: string;
+  step_id: string;
+  assignee_id: string;
+  attempt: number;
+  instruction: string;
+  status: Task["status"];
+  report: string;
+  review: string;
+  tries: number;
+  not_before: string | null;
+  interrupted: number;
+  created_at: string;
+  updated_at: string;
+};
+
+/** 保存している作業の状態から、実行管理の状態（待機・実行中・確認待ち・完了・失敗・取消）を決める */
+export function taskState(t: TaskRow): Pick<Task, "state" | "stateReason" | "stateOwner"> {
+  switch (t.status) {
+    case "queued":
+      if (t.interrupted)
+        return {
+          state: "確認待ち",
+          stateReason: "前回の作業が途中で止まり、結果が分かりません。担当者が作業フォルダを確かめてから続けます",
+          stateOwner: "メンバー",
+        };
+      if (t.not_before && t.not_before > now())
+        return {
+          state: "待機",
+          stateReason: `${hm(t.not_before)}ごろに始めます${t.tries ? `（やり直し${t.tries}回目）` : ""}`,
+        };
+      return { state: "待機", stateReason: "順番を待っています" };
+    case "running":
+      return { state: "実行中" };
+    case "reported":
+      return { state: "確認待ち", stateReason: "報告が届いています。部長が成果を確認します", stateOwner: "部長" };
+    case "accepted":
+      return { state: "完了" };
+    case "returned":
+      return { state: "完了", stateReason: "差し戻し、やり直しを依頼しました" };
+    case "failed":
+      return { state: "失敗", stateReason: t.report };
+    case "cancelled":
+      return { state: "取消" };
+  }
+}
+
 export function tasksOf(db: DatabaseSync, runId: string): Task[] {
-  return all<{
-    id: string;
-    step_id: string;
-    assignee_id: string;
-    attempt: number;
-    instruction: string;
-    status: Task["status"];
-    report: string;
-    review: string;
-    created_at: string;
-    updated_at: string;
-  }>(db, "SELECT * FROM tasks WHERE run_id = ? ORDER BY created_at", runId).map((t) => ({
+  return all<TaskRow>(db, "SELECT * FROM tasks WHERE run_id = ? ORDER BY created_at", runId).map((t) => ({
     id: t.id,
     stepId: t.step_id,
     assigneeId: t.assignee_id,
     attempt: t.attempt,
     instruction: t.instruction,
     status: t.status,
+    ...taskState(t),
+    tries: t.tries,
     report: t.report,
     review: t.review,
     createdAt: t.created_at,

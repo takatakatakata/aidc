@@ -516,6 +516,8 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         authorId: caller.employeeId,
         body,
       });
+      if (doc.unchanged)
+        return `資料室の「${title}」（第${doc.version}版）と同じ内容のため、新しい版は作りませんでした。`;
       ctx.bus.emit({ topic: "projects", projectId: r.project_id });
       return `資料室に「${title}」（第${doc.version}版）を保存しました。`;
     }
@@ -523,6 +525,14 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
     case "message_ceo": {
       const body = text(input.body, "body（連絡の内容）");
       if (input.question === true) {
+        // 止まったあとのやり直しで同じ質問を二重に出さない（T3）
+        const same = one<{ id: string }>(
+          ctx.db,
+          "SELECT id FROM ceo_requests WHERE run_id = ? AND kind = 'question' AND status = 'open' AND body = ?",
+          r.id,
+          body,
+        );
+        if (same) return "同じ質問をすでにCEOに出しています。回答が届いたらお知らせします。";
         const reqId = createCeoRequest(ctx, {
           runId: r.id,
           departmentId: r.department_id,
@@ -534,7 +544,15 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         say("ceo_request", `@${ceoHandle} ${body}`, { requestId: reqId });
         return "CEOに質問しました。回答が届いたらお知らせします。回答が必要な作業はここで止めてください。";
       }
-      say("text", `@${ceoHandle} ${body}`, { mentions: [ceo] });
+      const text_ = `@${ceoHandle} ${body}`;
+      const lastSaid = one<{ body: string }>(
+        ctx.db,
+        "SELECT body FROM messages WHERE run_id = ? AND sender_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        r.id,
+        caller.employeeId,
+      );
+      if (lastSaid?.body === text_) return "同じ内容をすでにCEOに連絡しています。";
+      say("text", text_, { mentions: [ceo] });
       return "CEOに連絡しました。";
     }
 

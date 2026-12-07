@@ -1,16 +1,16 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AgentConnector, AgentRunRequest, Effort } from "@aidc/agent";
+import type { AgentConnector, AgentRunRequest, Effort, FinishReason } from "@aidc/agent";
 import type { Store } from "@aidc/store";
 import { ChangeBus } from "./bus.ts";
 import { handleRpc } from "./mcp.ts";
-import { addHistory, addManagerEvent, type Ctx, postMessage, workspaceDir } from "./ops.ts";
+import { addHistory, addManagerEvent, type Ctx, createCeoRequest, postMessage, workspaceDir } from "./ops.ts";
 import { managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
 import { ACTIVE_PHASES, employeeById } from "./queries.ts";
 import { seedIfEmpty } from "./seed.ts";
 import { type Caller, callTool, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
-import { newId, now, one, run } from "./util.ts";
+import { all, newId, now, one, run } from "./util.ts";
 
 export interface EngineOptions {
   store: Store;
@@ -23,7 +23,23 @@ export interface EngineOptions {
   recordDir?: string;
   /** 自動で実行を始めない（試験で1つずつ進めるとき） */
   manual?: boolean;
+  /** 一時的な失敗のあと、やり直すまでの最初の待ち時間（2回目からは倍にする）。既定は30秒 */
+  retryDelayMs?: number;
 }
+
+/** 一時的な失敗をやり直す回数の既定（設定 run.retries で変える） */
+export const DEFAULT_RETRIES = 2;
+/** ログインしていないときに、もう一度試すまでの待ち時間 */
+const LOGIN_WAIT_MS = 60_000;
+
+const INTERRUPTED_MANAGER = `【前回の対応が途中で止まりました】
+AIDCが止まったため、この出来事への前回の対応が途中で止まりました。下の「いまの状況」と、作業フォルダ・部屋のやり取りを確かめ、まだ済んでいないことだけを行ってください。済んだ操作をもう一度行う必要はありません（行っても、AIDCは重ねて登録しません）。
+
+`;
+const INTERRUPTED_MEMBER = `【前回の作業が途中で止まりました】
+AIDCが止まったため、この依頼への前回の作業が途中で止まりました。作業フォルダのファイルを確かめ、続きから仕上げて submit_report で報告してください。
+
+`;
 
 const activeIn = `(${ACTIVE_PHASES.map((p) => `'${p}'`).join(", ")})`;
 const MANAGER_BUILTIN_TOOLS = ["Read", "Glob", "Grep"];
@@ -47,6 +63,7 @@ export class Engine {
   private stopped = false;
   private current?: AbortController;
   private idleWaiters: (() => void)[] = [];
+  private wakeTimer?: NodeJS.Timeout;
 
   constructor(private readonly opts: EngineOptions) {
     this.ctx = { db: opts.store.db, bus: this.bus, dataDir: opts.dataDir, kick: () => this.kick() };
@@ -71,15 +88,89 @@ export class Engine {
     return { found: true, response: handleRpc(this.ctx, caller, body as Record<string, unknown>) };
   }
 
-  /** 再起動のとき、途中だった実行を「中断」として扱い、作業をやり直せる状態に戻す（本格的な復旧は M3） */
+  /**
+   * 再起動のときの復旧（T3）。AIDCが止まったときに実行中だったものは、結果が分からないため「確認待ち」にする。
+   * 残ったプロセスがあれば止め、次の実行では同じ会話を再開して、状況を確かめてから続きを行わせる。
+   * AIDCの道具による登録は1回ごとにまとめて保存しているため、途中まで登録されることはない。
+   */
   private recover() {
     const db = this.opts.store.db;
-    run(
+    const left = all<{
+      id: string;
+      pid: number | null;
+      task_id: string | null;
+      event_id: string | null;
+      run_id: string | null;
+      employee_id: string;
+    }>(db, "SELECT id, pid, task_id, event_id, run_id, employee_id FROM agent_runs WHERE status = 'running'");
+    for (const a of left) {
+      const stopped = a.pid ? (this.opts.agent.stopLeftover?.(a.pid) ?? false) : false;
+      run(
+        db,
+        "UPDATE agent_runs SET status = 'aborted', reason = 'interrupted', error = ?, ended_at = ? WHERE id = ?",
+        stopped ? "AIDCが止まったため中断しました（残っていた実行を止めました）" : "AIDCが止まったため中断しました",
+        now(),
+        a.id,
+      );
+      if (a.event_id) {
+        run(db, "UPDATE manager_events SET interrupted = 1 WHERE id = ? AND handled_at IS NULL", a.event_id);
+      }
+      if (a.task_id) {
+        run(
+          db,
+          "UPDATE tasks SET status = 'queued', interrupted = 1, updated_at = ? WHERE id = ? AND status = 'running'",
+          now(),
+          a.task_id,
+        );
+      }
+      const dept = a.run_id
+        ? one<{ department_id: string }>(db, "SELECT department_id FROM project_runs WHERE id = ?", a.run_id)
+        : undefined;
+      const who = employeeById(db, a.employee_id);
+      if (dept) {
+        postMessage(this.ctx, {
+          departmentId: dept.department_id,
+          runId: a.run_id,
+          senderId: a.employee_id,
+          kind: "system",
+          body: `AIDCが止まったため、${who?.name ?? ""}の${a.task_id ? "作業" : "対応"}が途中で止まりました。状況を確かめてから続けます。`,
+        });
+      }
+      addHistory(this.ctx, {
+        kind: "recovered",
+        summary: `${who?.name ?? ""}（@${who?.handle ?? ""}）の実行を確認待ちにしました${stopped ? "（残っていた実行を止めました）" : ""}`,
+        actorId: a.employee_id,
+        runId: a.run_id,
+        taskId: a.task_id,
+        data: { agentRunId: a.id, pid: a.pid },
+      });
+    }
+    // 実行の記録がないまま作業中になっているもの（記録の前に止まった場合）
+    run(db, "UPDATE tasks SET status = 'queued', interrupted = 1, updated_at = ? WHERE status = 'running'", now());
+  }
+
+  private retries() {
+    const v = Number(this.opts.store.getSetting("run.retries"));
+    return Number.isInteger(v) && v >= 0 ? v : DEFAULT_RETRIES;
+  }
+
+  /** やり直しの時刻が来たら動き出すように、いちばん早い時刻に合わせて起こす */
+  private scheduleWake() {
+    if (this.opts.manual || this.stopped) return;
+    const db = this.opts.store.db;
+    const next = one<{ t: string | null }>(
       db,
-      "UPDATE agent_runs SET status = 'aborted', error = '再起動で中断しました', ended_at = ? WHERE status = 'running'",
+      `SELECT min(t) AS t FROM (
+         SELECT not_before AS t FROM manager_events WHERE handled_at IS NULL AND failed_at IS NULL AND not_before > ?1
+         UNION ALL SELECT not_before FROM tasks WHERE status = 'queued' AND not_before > ?1)`,
       now(),
-    );
-    run(db, "UPDATE tasks SET status = 'queued', updated_at = ? WHERE status = 'running'", now());
+    )?.t;
+    if (this.wakeTimer) clearTimeout(this.wakeTimer);
+    this.wakeTimer = undefined;
+    if (!next) return;
+    const ms = Math.max(0, Date.parse(next) - Date.now()) + 50;
+    this.wakeTimer = setTimeout(() => this.kick(), ms);
+    this.wakeTimer.unref?.();
   }
 
   kick() {
@@ -107,6 +198,7 @@ export class Engine {
 
   async stop() {
     this.stopped = true;
+    if (this.wakeTimer) clearTimeout(this.wakeTimer);
     this.current?.abort();
     while (this.busy) await new Promise((r) => setTimeout(r, 50));
   }
@@ -115,6 +207,7 @@ export class Engine {
     if (this.busy || this.stopped) return;
     const job = this.nextJob();
     if (!job) {
+      this.scheduleWake();
       for (const w of this.idleWaiters.splice(0)) w();
       return;
     }
@@ -131,16 +224,21 @@ export class Engine {
 
   private nextJob(): Job | undefined {
     const db = this.opts.store.db;
+    const t = now();
     const event = one<{ id: string; run_id: string; body: string }>(
       db,
       `SELECT e.id, e.run_id, e.body FROM manager_events e JOIN project_runs r ON r.id = e.run_id
-        WHERE e.handled_at IS NULL AND r.phase IN ${activeIn} ORDER BY e.created_at, e.rowid LIMIT 1`,
+        WHERE e.handled_at IS NULL AND e.failed_at IS NULL AND (e.not_before IS NULL OR e.not_before <= ?)
+          AND r.phase IN ${activeIn} ORDER BY e.created_at, e.rowid LIMIT 1`,
+      t,
     );
     if (event) return { kind: "manager", eventId: event.id, runId: event.run_id, body: event.body };
     const task = one<{ id: string; run_id: string }>(
       db,
       `SELECT t.id, t.run_id FROM tasks t JOIN project_runs r ON r.id = t.run_id
-        WHERE t.status = 'queued' AND r.phase IN ${activeIn} ORDER BY t.created_at LIMIT 1`,
+        WHERE t.status = 'queued' AND (t.not_before IS NULL OR t.not_before <= ?)
+          AND r.phase IN ${activeIn} ORDER BY t.created_at LIMIT 1`,
+      t,
     );
     if (task) return { kind: "member", taskId: task.id, runId: task.run_id };
     return undefined;
@@ -165,46 +263,128 @@ export class Engine {
       return;
     }
     let session = r.manager_session;
-    const fresh = !session;
     if (!session) {
       session = randomUUID();
       run(db, "UPDATE project_runs SET manager_session = ? WHERE id = ?", session, job.runId);
     }
+    // 会話が実際に始まっていれば再開する（最初の実行がログイン前などで始まらなかった場合は新しく始める）
+    const fresh = !one<{ id: string }>(db, "SELECT id FROM agent_runs WHERE session_id = ? LIMIT 1", session);
     const system = managerSystem(db, dept.manager_id, r.department_id);
+    const ev = one<{ interrupted: number; tries: number }>(
+      db,
+      "SELECT interrupted, tries FROM manager_events WHERE id = ?",
+      job.eventId,
+    );
     const result = await this.invoke({
       employeeId: dept.manager_id,
       runId: job.runId,
       role: "manager",
       eventId: job.eventId,
-      prompt: managerPrompt(db, job.runId, job.body),
+      prompt: (ev?.interrupted ? INTERRUPTED_MANAGER : "") + managerPrompt(db, job.runId, job.body),
       system: system.text,
       skillVersion: system.skillVersion,
       builtinTools: MANAGER_BUILTIN_TOOLS,
       toolNames: MANAGER_TOOLS.map((t) => t.name),
       session: fresh ? { newSessionId: session } : { sessionId: session },
     });
-    run(db, "UPDATE manager_events SET handled_at = ? WHERE id = ?", now(), job.eventId);
-    if (!result.ok) {
+    if (result.ok) {
+      run(db, "UPDATE manager_events SET handled_at = ?, interrupted = 0 WHERE id = ?", now(), job.eventId);
+      return;
+    }
+    if (result.reason === "aborted") {
+      // 止められた（AIDCの終了など）。結果が分からないので確認待ちにして、次に続きから行う
+      run(db, "UPDATE manager_events SET interrupted = 1 WHERE id = ?", job.eventId);
+      return;
+    }
+    const say = (body: string) =>
       postMessage(this.ctx, {
         departmentId: r.department_id,
         runId: job.runId,
-        senderId: dept.manager_id,
+        senderId: dept.manager_id as string,
         kind: "system",
-        body: `部長の実行が止まりました：${result.error}`,
+        body,
       });
+    const next = this.afterFailure(result, ev?.tries ?? 0);
+    if (next.kind === "wait") {
+      // ログインしていないときは何も始まっていないので、確認待ちにはしない
+      run(db, "UPDATE manager_events SET not_before = ? WHERE id = ?", next.until, job.eventId);
+      say(next.message);
+      return;
     }
+    if (next.kind === "retry") {
+      run(
+        db,
+        "UPDATE manager_events SET tries = ?, not_before = ?, interrupted = 1, error = ? WHERE id = ?",
+        next.tries,
+        next.until,
+        result.error,
+        job.eventId,
+      );
+      say(`部長の実行が止まりました：${result.error}\n${next.message}`);
+      return;
+    }
+    run(
+      db,
+      "UPDATE manager_events SET tries = ?, failed_at = ?, error = ? WHERE id = ?",
+      next.tries,
+      now(),
+      result.error,
+      job.eventId,
+    );
+    say(
+      `部長の実行が${next.tries}回続けて失敗したため止めました：${result.error}\n部屋で指示を送ると、止まった対応からやり直します。`,
+    );
+    const title = one<{ title: string }>(db, "SELECT title FROM projects WHERE id = ?", r.project_id)?.title ?? "";
+    createCeoRequest(this.ctx, {
+      runId: job.runId,
+      departmentId: r.department_id,
+      fromId: dept.manager_id,
+      kind: "report",
+      title: `部長の実行が止まっています：${title}`,
+      body: `部長の実行が${next.tries}回続けて失敗しました。\n理由：${result.error}\n部署の部屋で指示を送ると、止まった対応からやり直します。`,
+    });
+  }
+
+  /**
+   * 失敗のあとどうするかを決める。ログインしていないときは待ってから試す（回数に数えない）。
+   * それ以外は一時的な障害として、設定の回数までやり直す
+   */
+  private afterFailure(
+    result: { reason: FinishReason; error: string },
+    tries: number,
+  ):
+    | { kind: "wait"; until: string; message: string }
+    | { kind: "retry"; tries: number; until: string; message: string }
+    | { kind: "fail"; tries: number } {
+    if (result.reason === "not-logged-in") {
+      return {
+        kind: "wait",
+        until: new Date(Date.now() + LOGIN_WAIT_MS).toISOString(),
+        message: "Claude Code にログインしていないため止まっています。ログインすると続きから進めます。",
+      };
+    }
+    const n = tries + 1;
+    const max = this.retries();
+    if (n > max) return { kind: "fail", tries: n };
+    const ms = (this.opts.retryDelayMs ?? 30_000) * 2 ** (n - 1);
+    return {
+      kind: "retry",
+      tries: n,
+      until: new Date(Date.now() + ms).toISOString(),
+      message: `一時的な問題の可能性があるため、${ms >= 60_000 ? `${Math.round(ms / 60_000)}分` : `${Math.round(ms / 1000)}秒`}後にやり直します（${n}/${max}回目）。`,
+    };
   }
 
   private async runMember(job: Extract<Job, { kind: "member" }>) {
     const db = this.opts.store.db;
-    const t = one<{ assignee_id: string; step_id: string; attempt: number }>(
+    const t = one<{ assignee_id: string; step_id: string; attempt: number; tries: number; interrupted: number }>(
       db,
-      "SELECT assignee_id, step_id, attempt FROM tasks WHERE id = ?",
+      "SELECT assignee_id, step_id, attempt, tries, interrupted FROM tasks WHERE id = ?",
       job.taskId,
     );
     const r = one<{ department_id: string }>(db, "SELECT department_id FROM project_runs WHERE id = ?", job.runId);
     if (!t || !r) return;
-    run(db, "UPDATE tasks SET status = 'running', updated_at = ? WHERE id = ?", now(), job.taskId);
+    run(db, "UPDATE tasks SET status = 'running', interrupted = 0, updated_at = ? WHERE id = ?", now(), job.taskId);
     this.bus.emit({ topic: "org" }, { topic: "runs" });
     // 差し戻しのやり直しは、同じステップの前回の会話を続ける
     const prev = one<{ session_id: string }>(
@@ -220,7 +400,7 @@ export class Engine {
       runId: job.runId,
       role: "member",
       taskId: job.taskId,
-      prompt: memberPrompt(db, job.taskId),
+      prompt: (t.interrupted ? INTERRUPTED_MEMBER : "") + memberPrompt(db, job.taskId),
       system: system.text,
       skillVersion: system.skillVersion,
       builtinTools: MEMBER_BUILTIN_TOOLS,
@@ -248,22 +428,52 @@ export class Engine {
           summary: result.text || "（報告の本文がありません）",
         },
       );
-    } else {
+      return;
+    }
+    if (result.reason === "aborted") {
+      // 止められた。結果が分からないので確認待ちに戻し、次に続きから行う
+      run(db, "UPDATE tasks SET status = 'queued', interrupted = 1, updated_at = ? WHERE id = ?", now(), job.taskId);
+      this.bus.emit({ topic: "org" });
+      return;
+    }
+    const next = this.afterFailure(result, t.tries);
+    const say = (body: string) =>
+      postMessage(this.ctx, {
+        departmentId: r.department_id,
+        runId: job.runId,
+        senderId: t.assignee_id,
+        kind: "system",
+        body,
+      });
+    if (next.kind === "wait" || next.kind === "retry") {
       run(
         db,
-        "UPDATE tasks SET status = 'failed', report = ?, updated_at = ? WHERE id = ?",
-        result.error,
+        "UPDATE tasks SET status = 'queued', interrupted = ?, tries = ?, not_before = ?, updated_at = ? WHERE id = ?",
+        next.kind === "retry" ? 1 : t.interrupted,
+        next.kind === "retry" ? next.tries : t.tries,
+        next.until,
         now(),
         job.taskId,
       );
-      addManagerEvent(
-        this.ctx,
-        job.runId,
-        "task_failed",
-        `@${me?.handle} のステップ${step?.seq}「${step?.title}」の作業が失敗しました：${result.error}\n状況を判断し、request_work で依頼し直すか、message_ceo でCEOに相談してください。`,
-      );
+      say(next.kind === "retry" ? `${me?.name}の作業が止まりました：${result.error}\n${next.message}` : next.message);
       this.bus.emit({ topic: "org" });
+      return;
     }
+    run(
+      db,
+      "UPDATE tasks SET status = 'failed', tries = ?, report = ?, updated_at = ? WHERE id = ?",
+      next.tries,
+      result.error,
+      now(),
+      job.taskId,
+    );
+    addManagerEvent(
+      this.ctx,
+      job.runId,
+      "task_failed",
+      `@${me?.handle} のステップ${step?.seq}「${step?.title}」の作業が${next.tries}回続けて失敗しました：${result.error}\n状況を判断し、request_work で依頼し直すか、message_ceo でCEOに相談してください。`,
+    );
+    this.bus.emit({ topic: "org" });
   }
 
   /** AIを1回動かし、実行記録を残す */
@@ -280,7 +490,7 @@ export class Engine {
     toolNames: string[];
     session: { sessionId?: string; newSessionId?: string };
     permissionMode?: AgentRunRequest["permissionMode"];
-  }): Promise<{ ok: boolean; text: string; error: string; agentRunId: string }> {
+  }): Promise<{ ok: boolean; reason: FinishReason; text: string; error: string; agentRunId: string }> {
     const db = this.opts.store.db;
     const me = employeeById(db, a.employeeId);
     if (!me) throw new Error("社員が見つかりません");
@@ -302,7 +512,7 @@ export class Engine {
       a.taskId ?? null,
       a.eventId ?? null,
       a.employeeId,
-      a.session.sessionId ?? a.session.newSessionId ?? null,
+      null,
       me.model,
       me.effort,
       a.skillVersion ?? null,
@@ -334,6 +544,7 @@ export class Engine {
     let text = "";
     let error = "";
     let ok = false;
+    let reason: FinishReason = "error";
     let cost: number | undefined;
     try {
       for await (const e of this.opts.agent.run({
@@ -352,12 +563,14 @@ export class Engine {
         toolHandler: async (name, input) => callTool(this.ctx, caller, name, input),
         signal: ac.signal,
       })) {
+        if (e.kind === "process") run(db, "UPDATE agent_runs SET pid = ? WHERE id = ?", e.pid, agentRunId);
         if (e.kind === "started" && e.sessionId) {
           run(db, "UPDATE agent_runs SET session_id = ? WHERE id = ?", e.sessionId, agentRunId);
         }
         if (e.kind === "text" && !e.parentToolUseId) text = e.text;
         if (e.kind === "finished") {
           ok = e.ok;
+          reason = e.reason ?? (e.ok ? "completed" : "error");
           error = e.error ?? "";
           cost = e.costUsd;
           if (e.result) text = e.result;
@@ -365,6 +578,7 @@ export class Engine {
       }
     } catch (e) {
       ok = false;
+      reason = ac.signal.aborted ? "aborted" : "error";
       error = e instanceof Error ? e.message : String(e);
     } finally {
       this.callers.delete(token);
@@ -373,8 +587,9 @@ export class Engine {
     }
     run(
       db,
-      "UPDATE agent_runs SET status = ?, result = ?, error = ?, cost_usd = ?, ended_at = ? WHERE id = ?",
-      ok ? "completed" : ac.signal.aborted ? "aborted" : "failed",
+      "UPDATE agent_runs SET status = ?, reason = ?, result = ?, error = ?, cost_usd = ?, ended_at = ? WHERE id = ?",
+      ok ? "completed" : reason === "aborted" || ac.signal.aborted ? "aborted" : "failed",
+      ac.signal.aborted && !ok ? "aborted" : reason,
       text,
       error,
       cost ?? null,
@@ -390,6 +605,7 @@ export class Engine {
       data: { agentRunId, cost },
     });
     this.bus.emit({ topic: "org" }, { topic: "runs" });
-    return { ok, text, error, agentRunId };
+    if (!ok && ac.signal.aborted) reason = "aborted";
+    return { ok, reason, text, error, agentRunId };
   }
 }

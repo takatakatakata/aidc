@@ -25,6 +25,8 @@ export type FinishReason = "completed" | "aborted" | "not-logged-in" | "error";
 
 export type AgentEvent =
   | { kind: "started"; sessionId?: string; model?: string; tools?: string[] }
+  /** 起動したプロセス（グループの番号）。AIDCが落ちたときに、再起動後に探して止めるために記録する */
+  | { kind: "process"; pid: number }
   /** 文章の途中経過（--include-partial-messages のときだけ届く） */
   | { kind: "delta"; text: string }
   | { kind: "text"; text: string; parentToolUseId?: string }

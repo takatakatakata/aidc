@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +10,7 @@ import {
   ClaudeCodeConnector,
   DEFAULT_TOOLS,
   describeStatus,
+  isClaudeProcess,
   NOT_LOGGED_IN_MESSAGE,
   parseAuthStatus,
 } from "../src/index.ts";
@@ -114,6 +116,8 @@ describe("ClaudeCodeConnector（偽の claude で確かめる）", () => {
   it("指示文を標準入力で渡し、結果を受け取る", async () => {
     const events = await collect(new ClaudeCodeConnector(fake).run({ prompt: "こんにちは", cwd: tmpdir() }));
     expect(records()[0]?.prompt).toBe("こんにちは");
+    // 再起動のときに残ったものを止められるよう、プロセスの番号を知らせる
+    expect(events[0]).toMatchObject({ kind: "process", pid: expect.any(Number) });
     expect(events.at(-1)).toMatchObject({ kind: "finished", ok: true, reason: "completed", result: "完了" });
   });
 
@@ -138,5 +142,39 @@ describe("ClaudeCodeConnector（偽の claude で確かめる）", () => {
       loggedIn: false,
       version: "9.9.9 (Claude Code)",
     });
+  });
+});
+
+describe("再起動のときに残った claude を止める（T3）", () => {
+  const launch = (name: string) => {
+    const dir = mkdtempSync(join(tmpdir(), "aidc-leftover-"));
+    const path = join(dir, name);
+    writeFileSync(path, "#!/bin/sh\nwhile true; do sleep 1; done\n");
+    chmodSync(path, 0o755);
+    const child = spawn(path, [], { detached: true, stdio: "ignore" });
+    child.unref();
+    return child.pid ?? 0;
+  };
+
+  it("claude のプロセスだけを、グループごと止める", async () => {
+    const pid = launch("claude");
+    const other = launch("not-claude");
+    await new Promise((r) => setTimeout(r, 100));
+    try {
+      expect(isClaudeProcess(pid)).toBe(true);
+      // 番号が別のプロセスに使い回されている場合は止めない
+      expect(isClaudeProcess(other)).toBe(false);
+      expect(new ClaudeCodeConnector(fake).stopLeftover(other)).toBe(false);
+      expect(alive(other)).toBe(true);
+      expect(new ClaudeCodeConnector(fake).stopLeftover(pid)).toBe(true);
+      await new Promise((r) => setTimeout(r, 200));
+      expect(alive(pid)).toBe(false);
+    } finally {
+      for (const p of [pid, other]) {
+        try {
+          process.kill(-p, "SIGKILL");
+        } catch {}
+      }
+    }
   });
 });

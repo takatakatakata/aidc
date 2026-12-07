@@ -4,6 +4,7 @@ export {
   ClaudeCodeConnector,
   DEFAULT_TOOLS,
   describeStatus,
+  isClaudeProcess,
   parseAuthStatus,
 } from "./claude-code.ts";
 export type { AgentConnector, AgentRunRequest, Effort } from "./connector.ts";
