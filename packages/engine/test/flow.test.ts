@@ -257,6 +257,83 @@ describe("一連の流れ（依頼から完了まで）", () => {
     expect(task).toMatchObject({ status: "reported", report: "対応しました" });
   });
 
+  it("実行中に計画を変える：完了したステップを引き継ぎ、CEOの確認を経て新しい計画書で進める", async () => {
+    const [research, writing, review] = plan3.input.steps as unknown as [
+      Record<string, unknown>,
+      Record<string, unknown>,
+      Record<string, unknown>,
+    ];
+    const changed = (steps: Record<string, unknown>[]) => ({
+      tool: "submit_plan",
+      input: { summary: "レビューの指摘を直すステップを足します", steps },
+    });
+    const { engine, db, ctx, dept, agent } = setup({
+      "misaki-01": [plan3],
+      "misaki-02": [
+        { tool: "request_work", input: { step: 1, instruction: "調べて" } },
+        // 依頼中の作業があるうちは計画を変えられない
+        changed([{ ...research, carry_over: 1 }, writing]),
+      ],
+      "ren-01": [{ tool: "submit_report", input: { summary: "調べました", files: [] } }],
+      "misaki-03": [
+        { tool: "review_work", input: { step: 1, decision: "accept", comment: "良い" } },
+        { tool: "complete_step", input: { step: 1, summary: "調査済み" } },
+        // まだ終わっていないステップは引き継げない
+        changed([{ ...research, carry_over: 1 }, { ...writing, carry_over: 2 }, review]),
+        // 引き継ぐステップは前に並べる
+        changed([writing, { ...research, carry_over: 1 }]),
+        changed([{ ...research, carry_over: 1 }, { ...writing, title: "執筆（例を多めに）" }, review]),
+      ],
+      "misaki-04": [changed([{ ...research, carry_over: 1 }, writing, review, { ...review, title: "再レビュー" }])],
+      "misaki-05": [{ tool: "request_work", input: { step: 2, instruction: "書いて" } }],
+    });
+    const pid = createProject(ctx, { title: "x", body: "x", goal: "x", completionApproval: true });
+    requestProject(ctx, pid, dept.id, 1);
+    await engine.step();
+    const first = queries.requests(db).find((r) => r.kind === "plan_review");
+    if (!first) throw new Error("no request");
+    decide(ctx, first.id, { decision: "approve", version: first.version });
+    await engine.step(); // ステップ1を依頼。変更は断られる
+    expect(agent.results["misaki-02"]?.[1]).toMatch(/^NG .*依頼中の作業があります/);
+    await engine.step(); // ren が報告
+    await engine.step(); // 受理して計画を変更
+    const r3 = agent.results["misaki-03"] ?? [];
+    expect(r3[2]).toMatch(/^NG .*ステップ2はまだ終わっていません/);
+    expect(r3[3]).toMatch(/^NG .*前に並べて/);
+    expect(r3[4]).toMatch(/^OK .*1ステップは完了済みとして引き継ぎ/);
+    expect(queries.project(db, pid)?.phase).toBe("plan_review");
+
+    // 確認中も、いまの計画書（第1版）は残る。変更は別に見える
+    let run = queries.project(db, pid)?.run;
+    expect(run?.plan?.revision).toBe(1);
+    expect(run?.proposedPlan?.revision).toBe(2);
+    expect(run?.proposedPlan?.steps[0]?.status).toBe("done");
+
+    // CEOが変更を差し戻すと、いまの計画書のまま実行中に戻る
+    const change = queries.requests(db).find((r) => r.kind === "plan_review" && r.status === "open");
+    if (!change) throw new Error("no change request");
+    expect(change.title).toMatch(/^計画の変更の確認/);
+    decide(ctx, change.id, { decision: "return", comment: "再レビューも入れて", version: change.version });
+    run = queries.project(db, pid)?.run;
+    expect(run?.phase).toBe("running");
+    expect(run?.plan?.revision).toBe(1);
+    expect(run?.proposedPlan).toBeNull();
+    expect(run?.planRevisions).toBe(1);
+
+    // 出し直した変更を承認すると、新しい計画書（ステップ1は完了済み）で進む
+    await engine.step();
+    const change2 = queries.requests(db).find((r) => r.kind === "plan_review" && r.status === "open");
+    if (!change2) throw new Error("no change request");
+    const steps = queries.project(db, pid)?.run?.proposedPlan?.steps ?? [];
+    decide(ctx, change2.id, { decision: "approve", version: change2.version, approvalStepIds: [steps[1]?.id ?? ""] });
+    run = queries.project(db, pid)?.run;
+    expect(run?.plan).toMatchObject({ revision: 3, status: "approved" });
+    expect(run?.plan?.steps.map((s) => s.status)).toEqual(["done", "pending", "pending", "pending"]);
+    await engine.step();
+    expect(agent.results["misaki-05"]?.[0]).toMatch(/^OK/);
+    expect(queries.project(db, pid)?.run?.plan?.steps[1]?.status).toBe("in_progress");
+  });
+
   it("初期データ：部署1つ、部長1人、メンバー3人、役割と共通スキル", () => {
     const { org, db } = setup({});
     expect(org.company).toMatchObject({ name: "AIDC" });

@@ -208,6 +208,8 @@ export interface ProjectRun {
   plan: Plan | null;
   /** 差し戻された計画書の数 */
   planRevisions: number;
+  /** 実行中に出された計画の変更（CEOの確認待ち） */
+  proposedPlan: Plan | null;
   tasks: Task[];
   documents: DocumentInfo[];
   usage: { runs: number; costUsd: number };

@@ -47,7 +47,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
   {
     name: "submit_plan",
     description:
-      "計画書をCEOに提出し、確認を依頼する。やることをステップとして順に並べる。CEOが承認するまで作業は始められない。",
+      "計画書をCEOに提出し、確認を依頼する。やることをステップとして順に並べる。CEOが承認するまで作業は始められない。実行中に計画を変える（ステップを足す・直す）ときも、変更後の計画書全体を出し直す。完了したステップは carry_over で引き継ぐ。",
     inputSchema: {
       type: "object",
       properties: {
@@ -63,6 +63,12 @@ export const MANAGER_TOOLS: ToolDef[] = [
               assignee: { ...str, description: "依頼するメンバーの@ID" },
               deliverable: { ...str, description: "成果物（ファイル名と形式）" },
               check_method: { ...str, description: "成果の確認方法" },
+              carry_over: {
+                type: "integer",
+                minimum: 1,
+                description:
+                  "計画の変更のときだけ使う。いまの計画書で完了したステップの番号を書くと、その成果を引き継ぎ、完了として扱う",
+              },
             },
             required: ["title", "detail", "assignee", "deliverable", "check_method"],
           },
@@ -239,7 +245,27 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
 
   switch (name) {
     case "submit_plan": {
-      if (r.phase !== "planning") throw new ToolError("計画書は、依頼を受けた直後か差し戻されたときに提出します");
+      const change = r.phase === "running";
+      if (!change && r.phase !== "planning") {
+        throw new ToolError(
+          r.phase === "plan_review"
+            ? "計画書はCEOの確認待ちです。CEOの判断を待ってください"
+            : "いまは計画書を出せません。CEOの承認を待っています",
+        );
+      }
+      const before = change ? plan() : null;
+      if (change) {
+        const busy = one<{ n: number }>(
+          ctx.db,
+          "SELECT count(*) AS n FROM tasks WHERE run_id = ? AND status IN ('queued', 'running', 'reported')",
+          r.id,
+        );
+        if (busy?.n) {
+          throw new ToolError(
+            "メンバーに依頼中の作業があります。報告を受けて review_work で確認してから、計画を変更してください",
+          );
+        }
+      }
       const summary = text(input.summary, "summary（計画の概要）");
       const steps = Array.isArray(input.steps) ? (input.steps as Record<string, unknown>[]) : [];
       if (steps.length === 0) throw new ToolError("steps にステップを1つ以上入れてください");
@@ -260,8 +286,28 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           assignee: m,
           deliverable: text(s.deliverable, `ステップ${i + 1}の deliverable`),
           check: text(s.check_method, `ステップ${i + 1}の check_method`),
+          carried: carriedStep(s.carry_over, i),
         };
       });
+      function carriedStep(n: unknown, i: number) {
+        if (n === undefined || n === null) return undefined;
+        if (!before) throw new ToolError("carry_over は、実行中に計画を変更するときだけ使えます");
+        const old = before.steps.find((x) => x.seq === n);
+        if (!old) throw new ToolError(`ステップ${i + 1}の carry_over：いまの計画書にステップ${String(n)}はありません`);
+        if (old.status !== "done") {
+          throw new ToolError(`ステップ${i + 1}の carry_over：いまの計画書のステップ${old.seq}はまだ終わっていません`);
+        }
+        return old;
+      }
+      const carriedSeqs = resolved.flatMap((s) => (s.carried ? [s.carried.seq] : []));
+      if (new Set(carriedSeqs).size !== carriedSeqs.length) {
+        throw new ToolError("同じステップを2回以上 carry_over で引き継いでいます");
+      }
+      const firstNew = resolved.findIndex((s) => !s.carried);
+      if (firstNew === -1) throw new ToolError("これから行うステップがありません。新しいステップを入れてください");
+      if (resolved.slice(firstNew).some((s) => s.carried)) {
+        throw new ToolError("引き継ぐステップ（carry_over）は、これから行うステップより前に並べてください");
+      }
       const revision =
         (one<{ n: number }>(ctx.db, "SELECT count(*) AS n FROM plans WHERE run_id = ?", r.id)?.n ?? 0) + 1;
       const planId = newId("plan");
@@ -276,8 +322,8 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       resolved.forEach((s, i) => {
         run(
           ctx.db,
-          `INSERT INTO plan_steps (id, plan_id, seq, title, detail, assignee_id, deliverable, check_method)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO plan_steps (id, plan_id, seq, title, detail, assignee_id, deliverable, check_method, status, return_count)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           newId("step"),
           planId,
           i + 1,
@@ -286,6 +332,8 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           s.assignee.id,
           s.deliverable,
           s.check,
+          s.carried ? "done" : "pending",
+          s.carried?.returnCount ?? 0,
         );
       });
       const title = projectRow(ctx.db, r.project_id)?.title ?? "";
@@ -294,19 +342,19 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         departmentId: r.department_id,
         fromId: caller.employeeId,
         kind: "plan_review",
-        title: `計画書の確認：${title}${revision > 1 ? `（第${revision}版）` : ""}`,
+        title: `${change ? "計画の変更" : "計画書"}の確認：${title}${revision > 1 ? `（第${revision}版）` : ""}`,
         body: summary,
         planId,
       });
       setPhase(ctx, r.id, "plan_review");
       say(
         "ceo_request",
-        `@${ceoHandle} 計画書${revision > 1 ? `（第${revision}版）` : ""}を作りました。確認をお願いします。\n${summary}\n${resolved
-          .map((s, i) => `${i + 1}. ${s.title}（@${s.assignee.handle}）`)
+        `@${ceoHandle} ${change ? "計画を変更したいので、" : ""}計画書${revision > 1 ? `（第${revision}版）` : ""}を${change ? "出し直しました" : "作りました"}。確認をお願いします。\n${summary}\n${resolved
+          .map((s, i) => `${i + 1}. ${s.title}（@${s.assignee.handle}）${s.carried ? "：完了済み（引き継ぎ）" : ""}`)
           .join("\n")}`,
         { requestId: reqId },
       );
-      return `計画書（第${revision}版、${resolved.length}ステップ）をCEOに提出しました。CEOの確認を待ってください。今回の作業はここで終えてください。`;
+      return `計画書（第${revision}版、${resolved.length}ステップ${carriedSeqs.length ? `、うち${carriedSeqs.length}ステップは完了済みとして引き継ぎ` : ""}）をCEOに提出しました。CEOの確認を待ってください。承認されるまで、いまの計画書のまま止まります。今回の作業はここで終えてください。`;
     }
 
     case "request_work": {

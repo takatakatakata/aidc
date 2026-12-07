@@ -16,13 +16,16 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
   const project = useLive<ProjectDetail>(request?.projectId ? `/api/projects/${request.projectId}` : null, [
     "projects",
   ]);
-  const plan = project.data?.run?.plan;
+  const run = project.data?.run;
+  // 確認するのは依頼に付いた計画書。実行中の計画の変更なら、いまの計画書とは別の版になる
+  const plan = [run?.proposedPlan, run?.plan].find((p) => p && p.id === request?.planId) ?? run?.plan;
+  const change = Boolean(run?.proposedPlan && run.proposedPlan.id === request?.planId);
   const [approval, setApproval] = useState<Set<string>>(new Set());
   const [comment, setComment] = useState("");
   const planId = plan?.id;
   // biome-ignore lint/correctness/useExhaustiveDependencies: 計画書が変わったときだけ初期値に戻す
   useEffect(() => {
-    if (plan) setApproval(new Set(plan.steps.filter((s) => s.needsApproval).map((s) => s.id)));
+    if (plan) setApproval(new Set(plan.steps.filter((s) => s.needsApproval && s.status !== "done").map((s) => s.id)));
   }, [planId]);
 
   const decision = useDecide(request, () => (onBack ? onBack() : nav.close()));
@@ -52,7 +55,7 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
 
   return (
     <Sheet
-      title="計画書の確認"
+      title={change ? "計画の変更の確認" : "計画書の確認"}
       sub={project.data ? `${project.data.title}・第${plan?.revision ?? "-"}版` : undefined}
       onClose={nav.close}
       onBack={onBack}
@@ -65,7 +68,7 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
       {plan && (
         <>
           <div className="section">
-            <h3>計画の概要</h3>
+            <h3>{change ? "変更の理由と概要" : "計画の概要"}</h3>
             <p className="pre">{plan.summary}</p>
           </div>
           <div className="section">
@@ -98,22 +101,26 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
                       <div className="sub pre">確認：{s.checkMethod}</div>
                     </td>
                     <td>
-                      <label className="inline-check">
-                        <input
-                          type="checkbox"
-                          className="chk"
-                          checked={approval.has(s.id)}
-                          disabled={!open}
-                          aria-label={`ステップ${s.seq}にCEOの承認を求める`}
-                          onChange={(e) => {
-                            const next = new Set(approval);
-                            if (e.target.checked) next.add(s.id);
-                            else next.delete(s.id);
-                            setApproval(next);
-                          }}
-                        />
-                        必要
-                      </label>
+                      {s.status === "done" ? (
+                        <span className="muted nowrap">完了済み（引き継ぎ）</span>
+                      ) : (
+                        <label className="inline-check">
+                          <input
+                            type="checkbox"
+                            className="chk"
+                            checked={approval.has(s.id)}
+                            disabled={!open}
+                            aria-label={`ステップ${s.seq}にCEOの承認を求める`}
+                            onChange={(e) => {
+                              const next = new Set(approval);
+                              if (e.target.checked) next.add(s.id);
+                              else next.delete(s.id);
+                              setApproval(next);
+                            }}
+                          />
+                          必要
+                        </label>
+                      )}
                     </td>
                   </tr>
                 ))}

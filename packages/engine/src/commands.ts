@@ -185,6 +185,15 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
 
     switch (req.kind) {
       case "plan_review": {
+        // 実行中の計画の変更か（すでに承認した計画書がある）
+        const change = Boolean(
+          one<{ id: string }>(
+            ctx.db,
+            "SELECT id FROM plans WHERE run_id = ? AND status = 'approved' AND id != ? LIMIT 1",
+            r.id,
+            req.planId ?? "",
+          ),
+        );
         if (input.decision === "approve") {
           const stepIds = new Set(input.approvalStepIds ?? []);
           const steps = all<{ id: string; seq: number; title: string }>(
@@ -211,12 +220,12 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
           const stageText = stages.length
             ? `CEOの承認が必要なステップ：${stages.join("、")}`
             : "CEOの承認が必要なステップはありません";
-          say(`${at} 計画書を承認しました。${stageText}。${comment}`.trim());
+          say(`${at} ${change ? "計画の変更" : "計画書"}を承認しました。${stageText}。${comment}`.trim());
           addManagerEvent(
             ctx,
             r.id,
             "plan_approved",
-            `CEOが計画書を承認しました。${stageText}。${comment ? `CEOのコメント：${comment}。` : ""}ステップ1から request_work でメンバーに依頼してください。`,
+            `CEOが${change ? "計画の変更" : "計画書"}を承認しました。${stageText}。${comment ? `CEOのコメント：${comment}。` : ""}${change ? "完了していない最初のステップ" : "ステップ1"}から request_work でメンバーに依頼してください。`,
           );
         } else if (input.decision === "return") {
           needComment();
@@ -228,14 +237,25 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
             req.planId ?? "",
           );
           close("returned");
-          setPhase(ctx, r.id, "planning");
-          say(`${at} 計画書を差し戻します。${comment}`);
-          addManagerEvent(
-            ctx,
-            r.id,
-            "plan_returned",
-            `CEOが計画書を差し戻しました。指摘：${comment}\n指摘を反映した計画書を submit_plan で出し直してください。`,
-          );
+          if (change) {
+            setPhase(ctx, r.id, "running");
+            say(`${at} 計画の変更を差し戻します。${comment}`);
+            addManagerEvent(
+              ctx,
+              r.id,
+              "plan_returned",
+              `CEOが計画の変更を差し戻しました。指摘：${comment}\nいまの計画書のまま進めるか、指摘を反映して submit_plan で出し直してください。`,
+            );
+          } else {
+            setPhase(ctx, r.id, "planning");
+            say(`${at} 計画書を差し戻します。${comment}`);
+            addManagerEvent(
+              ctx,
+              r.id,
+              "plan_returned",
+              `CEOが計画書を差し戻しました。指摘：${comment}\n指摘を反映した計画書を submit_plan で出し直してください。`,
+            );
+          }
         } else throw new OperationError("計画の確認では、承認か差し戻しを選んでください");
         break;
       }
@@ -290,7 +310,7 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
             ctx,
             r.id,
             "completion_returned",
-            `CEOが完了の報告を差し戻しました。指摘：${comment}\n必要な作業を依頼し直し、終わったら report_completion で報告し直してください。`,
+            `CEOが完了の報告を差し戻しました。指摘：${comment}\n直す作業が要るなら、ステップを足した計画書を submit_plan で出し直し（完了したステップは carry_over で引き継ぐ）、CEOの承認を得てから依頼してください。終わったら report_completion で報告し直してください。`,
           );
         } else throw new OperationError("承認か差し戻しを選んでください");
         break;

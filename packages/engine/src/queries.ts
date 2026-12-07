@@ -193,20 +193,32 @@ export function latestRun(db: DatabaseSync, projectId: string) {
   }>(db, "SELECT * FROM project_runs WHERE project_id = ? ORDER BY seq DESC LIMIT 1", projectId);
 }
 
+type PlanRow = { id: string; revision: number; summary: string; status: Plan["status"]; comment: string };
+const PLAN_COLUMNS = "id, revision, summary, status, comment";
+
 /** 回の最新の計画書（承認済みがあればそれ、なければ最後に出されたもの） */
 export function currentPlan(db: DatabaseSync, runId: string): Plan | null {
   const p =
-    one<{ id: string; revision: number; summary: string; status: Plan["status"]; comment: string }>(
+    one<PlanRow>(
       db,
-      "SELECT id, revision, summary, status, comment FROM plans WHERE run_id = ? AND status = 'approved' ORDER BY revision DESC LIMIT 1",
+      `SELECT ${PLAN_COLUMNS} FROM plans WHERE run_id = ? AND status = 'approved' ORDER BY revision DESC LIMIT 1`,
       runId,
-    ) ??
-    one<{ id: string; revision: number; summary: string; status: Plan["status"]; comment: string }>(
-      db,
-      "SELECT id, revision, summary, status, comment FROM plans WHERE run_id = ? ORDER BY revision DESC LIMIT 1",
-      runId,
-    );
-  if (!p) return null;
+    ) ?? one<PlanRow>(db, `SELECT ${PLAN_COLUMNS} FROM plans WHERE run_id = ? ORDER BY revision DESC LIMIT 1`, runId);
+  return p ? withSteps(db, p) : null;
+}
+
+/** 実行中に出された計画の変更（CEOの確認待ち）。なければ null */
+export function proposedPlan(db: DatabaseSync, runId: string): Plan | null {
+  const current = currentPlan(db, runId);
+  const p = one<PlanRow>(
+    db,
+    `SELECT ${PLAN_COLUMNS} FROM plans WHERE run_id = ? AND status = 'submitted' ORDER BY revision DESC LIMIT 1`,
+    runId,
+  );
+  return p && p.id !== current?.id ? withSteps(db, p) : null;
+}
+
+function withSteps(db: DatabaseSync, p: PlanRow): Plan {
   const steps = all<{
     id: string;
     seq: number;
@@ -338,7 +350,10 @@ export function project(db: DatabaseSync, id: string): ProjectDetail | undefined
       startedAt: r.started_at,
       endedAt: r.ended_at,
       plan: currentPlan(db, r.id),
-      planRevisions: one<{ n: number }>(db, "SELECT count(*) AS n FROM plans WHERE run_id = ?", r.id)?.n ?? 0,
+      proposedPlan: proposedPlan(db, r.id),
+      planRevisions:
+        one<{ n: number }>(db, "SELECT count(*) AS n FROM plans WHERE run_id = ? AND status = 'returned'", r.id)?.n ??
+        0,
       tasks: tasksOf(db, r.id),
       documents: documentsOf(db, { runId: r.id }),
       usage: { runs: usage?.n ?? 0, costUsd: usage?.cost ?? 0 },
