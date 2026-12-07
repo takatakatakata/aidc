@@ -2240,3 +2240,191 @@ ul.refs li {
 .del-confirm .inline-check {
   white-space: normal;
 }
+
+/* M5 定期実行の設定 */
+.sc {
+  margin-top: 12px;
+  display: grid;
+  gap: 12px;
+  max-width: 560px;
+}
+.sc-modes,
+.sc-days {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.sc-modes {
+  display: inline-flex;
+  justify-self: start;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.sc-mode-btn {
+  border: 0;
+  border-left: 1px solid var(--line);
+  padding: 4px 16px;
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.sc-mode-btn:first-child {
+  border-left: 0;
+}
+.sc-mode-btn.on {
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-weight: 600;
+}
+.sc-mode,
+.sc-common {
+  display: grid;
+  gap: 8px;
+}
+.sc-common {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.sc-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.sc-lab {
+  width: 112px;
+  flex: none;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.sc-row .sc-lab-in {
+  width: auto;
+  margin-left: 8px;
+}
+.sc .in {
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--text);
+}
+.field .sc input.sc-cron {
+  flex: 1;
+  min-width: 200px;
+  width: auto;
+  padding: 4px 8px;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+.sc-cnt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sc-cnt .in {
+  width: 72px;
+}
+.sc-days {
+  display: inline-flex;
+  gap: 4px;
+  border: 0;
+  padding: 0;
+}
+.sc-day {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.sc-day.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.sc-help {
+  margin: 0;
+  padding-left: 120px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
+.sc-prev {
+  border-left: 2px solid var(--accent);
+  padding: 4px 0 4px 12px;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.sc-sum {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sc-code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.sc-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-size: 12px;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.sc-next {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.sc-next .sc-lab {
+  width: auto;
+}
+.sc-next ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-variant-numeric: tabular-nums;
+}
+.sc-warn {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.sc-warn .sc-link {
+  margin-left: 8px;
+}
+.sc-err {
+  font-size: 13px;
+  color: var(--danger);
+}
+.skips {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.skips-sum {
+  cursor: pointer;
+  color: var(--text-2);
+}
+.skips ul {
+  margin-top: 8px;
+}
+.stack {
+  display: grid;
+  gap: 8px;
+}

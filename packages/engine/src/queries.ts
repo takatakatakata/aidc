@@ -15,10 +15,13 @@ import type {
   ProjectSummary,
   Role,
   RoleDetail,
+  RoundSummary,
   RunPhase,
+  Schedule,
+  ScheduleSlot,
   Task,
 } from "@aidc/shared";
-import { isAppearance } from "@aidc/shared";
+import { describeSchedule, isAppearance } from "@aidc/shared";
 import { documentsOfRun, projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
 import { capabilityList, DEFAULT_MANAGER_RANGE, deptAllowed, managerRange } from "./permissions.ts";
@@ -425,7 +428,16 @@ interface ProjectRow {
   version: number;
   created_at: string;
   updated_at: string;
+  schedule: string;
+  next_slot_at: string | null;
+  paused_at: string | null;
+  approval_steps: string;
+  folder: string;
 }
+
+/** 定期実行の設定（通常のプロジェクトは undefined） */
+export const scheduleOf = (p: { schedule: string }): Schedule | undefined =>
+  p.schedule ? (JSON.parse(p.schedule) as Schedule) : undefined;
 
 export function latestRun(db: DatabaseSync, projectId: string) {
   return one<{
@@ -577,6 +589,7 @@ export function tasksOf(db: DatabaseSync, runId: string): Task[] {
 
 function summary(db: DatabaseSync, p: ProjectRow): ProjectSummary {
   const r = latestRun(db, p.id);
+  const sched = scheduleOf(p);
   const plan = r ? currentPlan(db, r.id) : null;
   const approved = plan?.status === "approved";
   return {
@@ -591,8 +604,11 @@ function summary(db: DatabaseSync, p: ProjectRow): ProjectSummary {
       ? (one<{ n: number }>(db, "SELECT count(*) AS n FROM ceo_requests WHERE run_id = ? AND status = 'open'", r.id)
           ?.n ?? 0)
       : 0,
-    paused: Boolean(r?.paused_at) && !r?.cancel_requested_at,
+    paused: (Boolean(r?.paused_at) && !r?.cancel_requested_at) || Boolean(p.paused_at),
     cancelling: Boolean(r?.cancel_requested_at) && r?.phase !== "cancelled",
+    recurring: sched ? describeSchedule(sched) : "",
+    nextRunAt: p.status === "completed" || p.status === "cancelled" ? null : p.next_slot_at,
+    waiting: Boolean(one<{ id: string }>(db, "SELECT id FROM waiting_rounds WHERE project_id = ?", p.id)),
     version: p.version,
     createdAt: p.created_at,
     updatedAt: p.updated_at,
@@ -637,6 +653,11 @@ export function project(db: DatabaseSync, id: string): ProjectDetail | undefined
       usage: { runs: usage?.n ?? 0, costUsd: usage?.cost ?? 0 },
     };
   }
+  const waiting = one<{ slot_at: string | null; created_at: string }>(
+    db,
+    "SELECT slot_at, created_at FROM waiting_rounds WHERE project_id = ?",
+    p.id,
+  );
   return {
     ...summary(db, p),
     body: p.body,
@@ -647,7 +668,48 @@ export function project(db: DatabaseSync, id: string): ProjectDetail | undefined
     notes: p.notes,
     run,
     requests: r ? requests(db, { runId: r.id }) : [],
+    schedule: scheduleOf(p) ?? null,
+    rounds: p.schedule ? rounds(db, p.id) : [],
+    slots: all<{ slot_at: string; outcome: ScheduleSlot["outcome"]; reason: string; seq: number | null }>(
+      db,
+      `SELECT s.slot_at, s.outcome, s.reason, r.seq FROM schedule_slots s LEFT JOIN project_runs r ON r.id = s.run_id
+        WHERE s.project_id = ? ORDER BY s.slot_at DESC LIMIT 50`,
+      p.id,
+    ).map((x) => ({ slotAt: x.slot_at, outcome: x.outcome, reason: x.reason, runSeq: x.seq })),
+    waitingRound: waiting ? { slotAt: waiting.slot_at, since: waiting.created_at } : null,
+    approvalSteps: p.approval_steps ? (JSON.parse(p.approval_steps) as number[]) : null,
   };
+}
+
+/** 定期プロジェクトの各回（新しい順） */
+function rounds(db: DatabaseSync, projectId: string): RoundSummary[] {
+  return all<{
+    id: string;
+    seq: number;
+    phase: RunPhase;
+    started_at: string;
+    ended_at: string | null;
+    slot_at: string | null;
+    record_id: string | null;
+    docs: number;
+  }>(
+    db,
+    `SELECT r.id, r.seq, r.phase, r.started_at, r.ended_at,
+        (SELECT s.slot_at FROM schedule_slots s WHERE s.run_id = r.id) AS slot_at,
+        (SELECT d.id FROM documents d WHERE d.run_id = r.id AND d.kind = 'record' ORDER BY d.created_at DESC LIMIT 1) AS record_id,
+        (SELECT count(*) FROM documents d WHERE d.run_id = r.id AND d.trashed_at IS NULL) AS docs
+      FROM project_runs r WHERE r.project_id = ? ORDER BY r.seq DESC`,
+    projectId,
+  ).map((r) => ({
+    id: r.id,
+    seq: r.seq,
+    phase: r.phase,
+    startedAt: r.started_at,
+    endedAt: r.ended_at,
+    slotAt: r.slot_at,
+    recordId: r.record_id,
+    documents: r.docs,
+  }));
 }
 
 interface RequestRow {

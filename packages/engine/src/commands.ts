@@ -1,4 +1,5 @@
-import type { ApplicationData, DecisionInput, ProjectInput } from "@aidc/shared";
+import type { ApplicationData, DecisionInput, ProjectInput, Schedule } from "@aidc/shared";
+import { checkSchedule, normalizeSchedule } from "@aidc/shared";
 import { setProjectRefs } from "./library.ts";
 import {
   addHistory,
@@ -32,8 +33,17 @@ const checkVersion = (current: number | undefined, given: unknown) => {
   if (given !== current) throw new OperationError(STALE_MESSAGE, 409, true);
 };
 
+/** 定期実行の設定を確かめて JSON にする（なければ空） */
+function readSchedule(v: unknown) {
+  if (v === undefined || v === null) return "";
+  const err = checkSchedule(v as Schedule);
+  if (err) throw new OperationError(`定期実行：${err}`);
+  return JSON.stringify(normalizeSchedule(v as Schedule));
+}
+
 function readInput(input: ProjectInput) {
   return {
+    schedule: readSchedule(input?.schedule),
     title: required(input?.title, "プロジェクト名"),
     body: required(input?.body, "内容"),
     goal: required(input?.goal, "目標・合格条件"),
@@ -48,8 +58,8 @@ export function createProject(ctx: Ctx, input: ProjectInput) {
   const id = newId("prj");
   run(
     ctx.db,
-    `INSERT INTO projects (id, title, body, goal, completion_approval, refs, notes, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO projects (id, title, body, goal, completion_approval, refs, notes, schedule, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     p.title,
     p.body,
@@ -57,6 +67,7 @@ export function createProject(ctx: Ctx, input: ProjectInput) {
     p.completionApproval ? 1 : 0,
     p.refs,
     p.notes,
+    p.schedule,
     now(),
     now(),
   );
@@ -78,7 +89,7 @@ export function updateProject(ctx: Ctx, id: string, input: ProjectInput & { vers
   const p = readInput(input);
   run(
     ctx.db,
-    `UPDATE projects SET title = ?, body = ?, goal = ?, completion_approval = ?, refs = ?, notes = ?,
+    `UPDATE projects SET title = ?, body = ?, goal = ?, completion_approval = ?, refs = ?, notes = ?, schedule = ?,
        updated_at = ?, version = version + 1 WHERE id = ?`,
     p.title,
     p.body,
@@ -86,6 +97,7 @@ export function updateProject(ctx: Ctx, id: string, input: ProjectInput & { vers
     p.completionApproval ? 1 : 0,
     p.refs,
     p.notes,
+    p.schedule,
     now(),
     id,
   );

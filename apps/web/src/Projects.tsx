@@ -1,4 +1,15 @@
-import type { DocumentInfo, ProjectDetail, ProjectInput, ProjectSummary, RunPhase, TrashCheck } from "@aidc/shared";
+import {
+  checkSchedule,
+  type DocumentInfo,
+  defaultSchedule,
+  formatRun,
+  type ProjectDetail,
+  type ProjectInput,
+  type ProjectSummary,
+  type RunPhase,
+  type Schedule,
+  type TrashCheck,
+} from "@aidc/shared";
 import { useEffect, useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
@@ -18,6 +29,7 @@ import {
 } from "./labels.ts";
 import { controllable, ProjectControls } from "./ProjectControls.tsx";
 import { RequestCard } from "./RequestCard.tsx";
+import { ScheduleEditor } from "./Schedule.tsx";
 import { Icon, Notice, Sheet } from "./ui.tsx";
 
 type Back = { onBack?: () => void };
@@ -83,6 +95,7 @@ export function ProjectList({ onBack }: Back) {
               <th>プロジェクト名</th>
               <th>状態</th>
               <th>部署</th>
+              <th>定期実行</th>
               <th>ステップ</th>
               <th>CEOの対応</th>
               <th>更新</th>
@@ -100,6 +113,7 @@ export function ProjectList({ onBack }: Back) {
                   <span className={waitsForCeo(p.phase) ? "state wait" : "state"}>{projectState(p)}</span>
                 </td>
                 <td className="nowrap">{deptName(org, p.departmentId)}</td>
+                <td>{p.recurring || <span className="muted">なし</span>}</td>
                 <td className="num nowrap">{p.stepsTotal ? `${p.stepsDone} / ${p.stepsTotal}` : "—"}</td>
                 <td className="num">{p.openRequests ? `${p.openRequests}件` : "—"}</td>
                 <td className="nowrap muted">{when(p.updatedAt)}</td>
@@ -120,6 +134,8 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
   const { nav } = useApp();
   const [form, setForm] = useState<ProjectInput>(EMPTY);
   const [refDocs, setRefDocs] = useState<PickedRef[]>([]);
+  const [recurring, setRecurring] = useState(false);
+  const [schedule, setSchedule] = useState<Schedule>(() => defaultSchedule());
   const [version, setVersion] = useState<number>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -137,6 +153,8 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
           notes: p.notes,
         });
         setRefDocs(p.refDocs);
+        setRecurring(Boolean(p.schedule));
+        if (p.schedule) setSchedule(p.schedule);
         setVersion(p.version);
       },
       (e) => setError(errorText(e)),
@@ -145,13 +163,13 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
 
   const set = (k: keyof ProjectInput) => (e: { target: { value: string } }) =>
     setForm({ ...form, [k]: e.target.value });
-  const ready = form.title.trim() && form.body.trim() && form.goal.trim();
+  const ready = form.title.trim() && form.body.trim() && form.goal.trim() && !(recurring && checkSchedule(schedule));
 
   const save = async () => {
     setBusy(true);
     setError(undefined);
     try {
-      const body = { ...form, refDocs: refDocs.map((r) => r.id) };
+      const body = { ...form, refDocs: refDocs.map((r) => r.id), schedule: recurring ? schedule : null };
       const p = id
         ? await call<ProjectDetail>("PATCH", `/api/projects/${id}`, { ...body, version })
         : await call<ProjectDetail>("POST", "/api/projects", body);
@@ -226,14 +244,35 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
           optional
           help="資料室の資料を選ぶと、部署はその資料を読めます。他部署の資料は、選んだ時点の版を読み取りだけで参照します。会社の資料室の資料は選ばなくても参照できます"
         >
-          <RefPicker value={refDocs} onChange={setRefDocs} />
-          <textarea
-            id="pf-refs"
-            value={form.refs}
-            onChange={set("refs")}
-            aria-label="資料室にない参考資料"
-            placeholder="資料室にないもの（Webのページなど）と、参考にしてほしい点"
-          />
+          <div className="stack">
+            <RefPicker value={refDocs} onChange={setRefDocs} />
+            <textarea
+              id="pf-refs"
+              value={form.refs}
+              onChange={set("refs")}
+              aria-label="資料室にない参考資料"
+              placeholder="資料室にないもの（Webのページなど）と、参考にしてほしい点"
+            />
+          </div>
+        </Field>
+        <Field
+          label="定期実行"
+          id="pf-recurring"
+          optional
+          help="部署に依頼すると初回が始まり、2回目からは予定の時刻に始まります。2回目以降は前回の計画書を流用し、計画書の確認は行いません"
+        >
+          <div>
+            <label className="switch">
+              <input
+                id="pf-recurring"
+                type="checkbox"
+                checked={recurring}
+                onChange={(e) => setRecurring(e.target.checked)}
+              />
+              同じ内容で定期的に実行する
+            </label>
+            {recurring && <ScheduleEditor value={schedule} onChange={setSchedule} />}
+          </div>
         </Field>
         <Field label="補足" id="pf-notes" optional>
           <textarea
@@ -536,6 +575,8 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
             </section>
           )}
 
+          {p.schedule && p.status !== "draft" && <Rounds project={p} />}
+
           {run && run.documents.length > 0 && (
             <section className="pd-sec">
               <h3>資料</h3>
@@ -552,6 +593,21 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
               <dd className="pre">{p.goal}</dd>
               <dt>完了の承認</dt>
               <dd>{p.completionApproval ? "CEOが承認して完了にする" : "部長の報告で完了にする"}</dd>
+              <dt>定期実行</dt>
+              <dd>
+                {p.schedule ? (
+                  <>
+                    {p.recurring}
+                    <div className="sub">
+                      Cron式 <span className="sc-code">{p.schedule.cron}</span>・{p.schedule.tz}・
+                      {scheduleEnd(p.schedule)}・予定を逃したら
+                      {p.schedule.missed === "skip" ? "スキップ" : "復帰後に1回だけ実行"}
+                    </div>
+                  </>
+                ) : (
+                  <span className="muted">なし</span>
+                )}
+              </dd>
               {p.refDocs.length > 0 && (
                 <>
                   <dt>参考資料（資料室）</dt>
@@ -595,6 +651,95 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
         </div>
       )}
     </Sheet>
+  );
+}
+
+const scheduleEnd = (s: Schedule) =>
+  s.end === "date" ? `${s.until}まで` : s.end === "count" ? `${s.count}回で終了` : "終了なし";
+
+const ROUND_RESULT: Partial<Record<RunPhase, string>> = { completed: "完了", cancelled: "中止" };
+
+/** 定期プロジェクトの次回予定と各回（期間・結果・実績書）、スキップ・待機した予定回 */
+function Rounds({ project: p }: { project: ProjectDetail }) {
+  const { nav } = useApp();
+  const skipped = p.slots.filter((s) => s.outcome === "skipped");
+  const tz = p.schedule?.tz ?? "Asia/Tokyo";
+  return (
+    <section className="pd-sec">
+      <h3>
+        定期実行
+        <span className="muted">
+          {p.nextRunAt
+            ? `次回 ${formatRun(Date.parse(p.nextRunAt), tz)}`
+            : p.status === "draft"
+              ? "依頼すると初回が始まります"
+              : "予定はありません"}
+        </span>
+      </h3>
+      {p.waitingRound && (
+        <p className="lead">
+          {p.waitingRound.slotAt
+            ? `${formatRun(Date.parse(p.waitingRound.slotAt), tz)}の回が待機しています。`
+            : "初回が待機しています。"}
+          {p.run && ["completed", "cancelled"].includes(p.run.phase)
+            ? "部署で進行中のプロジェクトが終わると始まります。"
+            : "いまの回が終わると始まります。"}
+        </p>
+      )}
+      {p.rounds.length > 0 && (
+        <table className="t">
+          <thead>
+            <tr>
+              <th scope="col">回</th>
+              <th scope="col">予定</th>
+              <th scope="col">期間</th>
+              <th scope="col">結果</th>
+              <th scope="col">実績書</th>
+            </tr>
+          </thead>
+          <tbody>
+            {p.rounds.map((r) => (
+              <tr key={r.id}>
+                <td className="num nowrap">第{r.seq}回</td>
+                <td className="nowrap">{r.slotAt ? formatRun(Date.parse(r.slotAt), tz) : "依頼したとき"}</td>
+                <td className="nowrap">
+                  {when(r.startedAt)}〜{r.endedAt ? when(r.endedAt) : ""}
+                </td>
+                <td className="nowrap">
+                  {ROUND_RESULT[r.phase] ?? projectState({ status: "requested", phase: r.phase })}
+                </td>
+                <td>
+                  {r.recordId ? (
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => nav.open({ kind: "document", id: r.recordId ?? "" })}
+                    >
+                      開く
+                    </button>
+                  ) : (
+                    <span className="muted">—</span>
+                  )}
+                  {r.documents > 0 && <span className="muted">・資料{r.documents}件</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {skipped.length > 0 && (
+        <details className="skips">
+          <summary className="skips-sum">スキップした予定回（{skipped.length}件）</summary>
+          <ul className="plain">
+            {skipped.map((s) => (
+              <li key={s.slotAt}>
+                {formatRun(Date.parse(s.slotAt), tz)}：{s.reason}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
   );
 }
 

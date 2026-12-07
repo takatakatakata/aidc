@@ -594,6 +594,44 @@ export const migrations: readonly Migration[] = [
       CREATE INDEX task_submissions_doc ON task_submissions(document_id, version);
     `,
   },
+  {
+    version: 11,
+    description: "定期プロジェクト：予定の設定、予定回の記録、待機中の回、承認段階の変更、専用フォルダ",
+    sql: `
+      -- 定期実行の設定（JSON。空なら通常のプロジェクト）。予定は Cron 式とタイムゾーンで管理する
+      ALTER TABLE projects ADD COLUMN schedule TEXT NOT NULL DEFAULT '';
+      -- 次に確かめる予定回（実際の時刻）。依頼したときと予定回を処理するたびに進める。止まったら空
+      ALTER TABLE projects ADD COLUMN next_slot_at TEXT;
+      -- 回の合間に中断したとき（回の途中の中断は project_runs.paused_at）。中断中に来た予定回はスキップにする
+      ALTER TABLE projects ADD COLUMN paused_at TEXT;
+      -- 次の回から使う承認段階（計画書のステップ番号の JSON 配列）。空なら前回の計画書のまま
+      ALTER TABLE projects ADD COLUMN approval_steps TEXT NOT NULL DEFAULT '';
+      -- 専用フォルダ（CEOがPCで選んだフォルダの絶対パス）。空なら回ごとの作業フォルダ
+      ALTER TABLE projects ADD COLUMN folder TEXT NOT NULL DEFAULT '';
+
+      -- 予定回の記録。同じ予定回を二度処理しない（主キー）。スキップした回も理由と一緒に残す
+      CREATE TABLE schedule_slots (
+        project_id TEXT NOT NULL REFERENCES projects(id),
+        slot_at    TEXT NOT NULL,
+        outcome    TEXT NOT NULL CHECK (outcome IN ('started', 'waiting', 'skipped')),
+        reason     TEXT NOT NULL DEFAULT '',
+        run_id     TEXT REFERENCES project_runs(id),
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        PRIMARY KEY (project_id, slot_at)
+      ) STRICT;
+
+      -- 待機中の回。部署で別のプロジェクトが進行中、または前の回が終わっていないときに並ぶ（依頼した順に始める）。
+      -- 定期プロジェクトごとに待機できる回は一つまで。slot_at が空なのは、進行中の部署に依頼した初回
+      CREATE TABLE waiting_rounds (
+        id            TEXT PRIMARY KEY,
+        project_id    TEXT NOT NULL UNIQUE REFERENCES projects(id),
+        department_id TEXT NOT NULL REFERENCES departments(id),
+        slot_at       TEXT,
+        created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ) STRICT;
+      CREATE INDEX waiting_rounds_dept ON waiting_rounds(department_id, created_at);
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

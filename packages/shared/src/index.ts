@@ -1,6 +1,7 @@
 // 画面と実行サービスで共有する型。画面は実行サービスのAPIだけを通して操作する（要件定義書 Q096）。
 
 import type { Appearance, LookSpec } from "./look.ts";
+import type { Schedule } from "./schedule.ts";
 
 export * from "./look.ts";
 
@@ -329,6 +330,8 @@ export interface ProjectInput {
   /** 資料室から選んだ参考資料（資料の id） */
   refDocs?: string[];
   notes?: string;
+  /** 定期実行の設定（なければ通常のプロジェクト） */
+  schedule?: Schedule | null;
 }
 
 export interface ProjectSummary {
@@ -344,6 +347,12 @@ export interface ProjectSummary {
   paused: boolean;
   /** 中止を受け付け、部長が中止時点の実績書を作っている */
   cancelling: boolean;
+  /** 定期実行の説明（例：「毎週月曜 9:00」）。通常のプロジェクトは空 */
+  recurring: string;
+  /** 次の予定回（定期プロジェクト） */
+  nextRunAt: string | null;
+  /** 待機中の回がある（部署で別のプロジェクトが進行中、または前の回が終わっていない） */
+  waiting: boolean;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -547,6 +556,36 @@ export interface ProjectDetail extends ProjectSummary {
   notes: string;
   run: ProjectRun | null;
   requests: CeoRequest[];
+  schedule: Schedule | null;
+  /** 定期プロジェクトの各回（新しい順） */
+  rounds: RoundSummary[];
+  /** 予定回の記録（新しい順。スキップ・待機した回と理由） */
+  slots: ScheduleSlot[];
+  /** 待機中の回（あれば） */
+  waitingRound: { slotAt: string | null; since: string } | null;
+  /** 次の回から使う承認段階（計画書のステップ番号）。null なら前回の計画書のまま */
+  approvalSteps: number[] | null;
+}
+
+/** 定期プロジェクトの回 */
+export interface RoundSummary {
+  id: string;
+  seq: number;
+  phase: RunPhase;
+  startedAt: string;
+  endedAt: string | null;
+  /** 予定回（初回は依頼した時点のため空） */
+  slotAt: string | null;
+  /** 回のプロジェクト実績書 */
+  recordId: string | null;
+  documents: number;
+}
+
+export interface ScheduleSlot {
+  slotAt: string;
+  outcome: "started" | "waiting" | "skipped";
+  reason: string;
+  runSeq: number | null;
 }
 
 export type CeoRequestKind =
@@ -881,3 +920,4 @@ export interface StaleResponse {
   error: string;
   stale: true;
 }
+export * from "./schedule.ts";
