@@ -1,4 +1,4 @@
-import type { DocumentInfo, ProjectDetail, ProjectInput, ProjectSummary, RunPhase } from "@aidc/shared";
+import type { DocumentInfo, ProjectDetail, ProjectInput, ProjectSummary, RunPhase, TrashCheck } from "@aidc/shared";
 import { useEffect, useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
@@ -297,10 +297,16 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<{ text: string; stale: boolean }>();
 
+  const finished = p?.status === "completed" || p?.status === "cancelled";
+  const docs = useLive<{ count: number } & TrashCheck>(
+    confirmDelete && finished ? `/api/projects/${id}/documents` : null,
+    ["library"],
+  );
+  const [trashDocs, setTrashDocs] = useState(false);
   const remove = async () => {
     if (!p) return;
     try {
-      await call("DELETE", `/api/projects/${p.id}`, { version: p.version });
+      await call("DELETE", `/api/projects/${p.id}`, { version: p.version, trashDocs });
       if (onBack) onBack();
       else nav.close();
     } catch (e) {
@@ -340,12 +346,33 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
         </button>
       </>
     );
+  } else if (run && finished && confirmDelete) {
+    footer = (
+      <>
+        <span className="note-left">
+          一覧と詳細から取り除きます。実行記録・承認・実績書の記録は業務履歴に残ります。
+        </span>
+        <button type="button" className="btn" onClick={() => setConfirmDelete(false)}>
+          やめる
+        </button>
+        <button type="button" className="btn danger" onClick={() => void remove()}>
+          削除する
+        </button>
+      </>
+    );
   } else if (run) {
     footer = (
-      <button type="button" className="btn" onClick={() => nav.message({ departmentId: run.departmentId })}>
-        <Icon name="message" />
-        部署の部屋を開く
-      </button>
+      <>
+        {finished && (
+          <button type="button" className="btn danger quiet note-left-btn" onClick={() => setConfirmDelete(true)}>
+            削除
+          </button>
+        )}
+        <button type="button" className="btn" onClick={() => nav.message({ departmentId: run.departmentId })}>
+          <Icon name="message" />
+          部署の部屋を開く
+        </button>
+      </>
     );
   }
 
@@ -363,6 +390,39 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
     >
       <Notice text={res.error} />
       <Notice text={error?.text} />
+      {finished && confirmDelete && docs.data && (
+        <section className="section del-confirm" aria-label="削除の確認">
+          <h3>プロジェクトを削除</h3>
+          {docs.data.count > 0 ? (
+            <label className="inline-check">
+              <input
+                type="checkbox"
+                className="chk"
+                checked={trashDocs}
+                onChange={(e) => setTrashDocs(e.target.checked)}
+              />
+              このプロジェクトの資料（{docs.data.count}件）もゴミ箱に移す
+            </label>
+          ) : (
+            <p className="muted">このプロジェクトの資料はありません。</p>
+          )}
+          <p className="muted small">
+            オフのままなら、資料は資料室に残ります。ゴミ箱に移した資料は30日間は元に戻せます。
+          </p>
+          {trashDocs && docs.data.blocked.length > 0 && (
+            <>
+              <p>次の資料は移せないため、資料室に残します。</p>
+              <ul className="del-list">
+                {docs.data.blocked.map((b) => (
+                  <li key={b.id}>
+                    「{b.title}」：{b.reason}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
       {p && (
         <div className="pd">
           {run && run.phase !== "cancelled" && (

@@ -1,4 +1,11 @@
-import type { ApplicationSummary, DocumentDetail, DocumentInfo, DocumentPlace } from "@aidc/shared";
+import type {
+  ApplicationSummary,
+  DocumentDetail,
+  DocumentInfo,
+  DocumentPlace,
+  TrashCheck,
+  TrashItem,
+} from "@aidc/shared";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -44,7 +51,9 @@ export function LibrarySheet({ place: initial, onBack }: { place?: string } & Ba
   const { nav } = useApp();
   const places = useLive<DocumentPlace[]>("/api/library", ["library", "org"]);
   const [place, setPlace] = useState(initial);
-  const current = places.data?.find((p) => p.id === place) ?? places.data?.[0];
+  const trash = useLive<TrashItem[]>("/api/trash", ["library"]);
+  const inTrash = place === "trash";
+  const current = inTrash ? undefined : (places.data?.find((p) => p.id === place) ?? places.data?.[0]);
   const docs = useLive<DocumentInfo[]>(current ? `/api/library/${current.id}` : null, ["library", "projects"]);
   const [adding, setAdding] = useState(false);
   const apps = useLive<ApplicationSummary[]>(
@@ -84,7 +93,21 @@ export function LibrarySheet({ place: initial, onBack }: { place?: string } & Ba
             <span className="muted">（{p.count}）</span>
           </button>
         ))}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={inTrash}
+          className={inTrash ? "active" : ""}
+          onClick={() => {
+            setPlace("trash");
+            setAdding(false);
+          }}
+        >
+          ゴミ箱
+          <span className="muted">（{trash.data?.length ?? 0}）</span>
+        </button>
       </div>
+      {inTrash && <TrashView items={trash.data} error={trash.error} />}
       <Notice text={places.error ?? docs.error} />
       {current && (
         <div className="lib-head">
@@ -102,20 +125,120 @@ export function LibrarySheet({ place: initial, onBack }: { place?: string } & Ba
         </div>
       )}
       {current && adding && <AddDocument place={current} onDone={() => setAdding(false)} />}
-      {docs.data?.length === 0 && <p className="empty">資料はまだありません。</p>}
-      {groups.map(([g, rows]) => (
-        <section key={g} className="section">
-          <h3>{g}</h3>
-          <DocTable rows={rows} />
-        </section>
-      ))}
-      {(apps.data?.length ?? 0) > 0 && (
+      {current && docs.data?.length === 0 && <p className="empty">資料はまだありません。</p>}
+      {current &&
+        groups.map(([g, rows]) => (
+          <section key={g} className="section">
+            <h3>{g}</h3>
+            <DocTable rows={rows} />
+          </section>
+        ))}
+      {current && (apps.data?.length ?? 0) > 0 && (
         <section className="section">
           <h3>利用申請書</h3>
           <ApplicationTable rows={apps.data ?? []} />
         </section>
       )}
     </Sheet>
+  );
+}
+
+// ── ゴミ箱（要件「資料の削除とゴミ箱」）─────────────
+
+type TrashConfirm = { kind: "one"; item: TrashItem } | { kind: "all" };
+
+function TrashView({ items, error }: { items?: TrashItem[]; error?: string }) {
+  const [confirm, setConfirm] = useState<TrashConfirm>();
+  const [err, setErr] = useState<string>();
+  const act = async (f: () => Promise<unknown>) => {
+    setErr(undefined);
+    try {
+      await f();
+      setConfirm(undefined);
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  };
+  const remove = (c: TrashConfirm) =>
+    act(() => (c.kind === "all" ? call("DELETE", "/api/trash") : call("DELETE", `/api/trash/${c.item.id}`)));
+  return (
+    <>
+      <div className="lib-head">
+        <p className="muted lib-note">
+          ゴミ箱の資料は、移してから30日たつと自動で削除します。元に戻す・完全に削除するはPCで行います。
+        </p>
+        {(items?.length ?? 0) > 0 && !confirm && (
+          <button type="button" className="btn danger" onClick={() => setConfirm({ kind: "all" })}>
+            ゴミ箱を空にする
+          </button>
+        )}
+      </div>
+      <Notice text={error ?? err} />
+      {confirm && (
+        <div className="confirm-bar" role="alert">
+          <span className="confirm-text">
+            {confirm.kind === "all"
+              ? `ゴミ箱の資料${items?.length ?? 0}件を完全に削除します。元に戻せません。`
+              : `「${confirm.item.title}」を完全に削除します。すべての版のファイルを消し、元に戻せません。`}
+          </span>
+          <button type="button" className="btn" onClick={() => setConfirm(undefined)}>
+            やめる
+          </button>
+          <button type="button" className="btn danger-fill" onClick={() => void remove(confirm)}>
+            完全に削除する
+          </button>
+        </div>
+      )}
+      {items?.length === 0 && <p className="empty">ゴミ箱は空です。</p>}
+      {(items?.length ?? 0) > 0 && (
+        <table className="t">
+          <thead>
+            <tr>
+              <th scope="col">名前</th>
+              <th scope="col">元の場所</th>
+              <th scope="col">移した日時</th>
+              <th scope="col" className="num">
+                自動削除まで
+              </th>
+              <th scope="col">
+                <span className="sr-only">操作</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {items?.map((t) => (
+              <tr key={t.id}>
+                <td>
+                  {t.title}
+                  <span className="muted">・{DOCUMENT_KIND[t.kind]}</span>
+                </td>
+                <td>{t.from}</td>
+                <td className="nowrap">{when(t.trashedAt)}</td>
+                <td className="num nowrap">{t.daysLeft}日</td>
+                <td className="nowrap">
+                  <div className="row-actions">
+                    <button
+                      type="button"
+                      className="btn quiet"
+                      onClick={() => void act(() => call("POST", `/api/trash/${t.id}/restore`))}
+                    >
+                      元に戻す
+                    </button>
+                    <button
+                      type="button"
+                      className="btn quiet danger"
+                      onClick={() => setConfirm({ kind: "one", item: t })}
+                    >
+                      完全に削除
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
   );
 }
 
@@ -315,8 +438,51 @@ export function DocumentSheet({ id, version: initial, onBack }: { id: string; ve
         : "会社の資料室"
     : "";
   const shown = d?.versions.find((v) => v.version === d.shownVersion);
+  const [check, setCheck] = useState<TrashCheck>();
+  const [err, setErr] = useState<string>();
+  const startTrash = async () => {
+    setErr(undefined);
+    try {
+      setCheck(await call<TrashCheck>("POST", "/api/documents/trash-check", { ids: [id] }));
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  };
+  const doTrash = async () => {
+    try {
+      await call("POST", "/api/documents/trash", { ids: [id] });
+      if (onBack) onBack();
+      else nav.close();
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  };
+  const blocked = check?.blocked[0];
+  const footer =
+    !d || d.trashedAt ? undefined : check ? (
+      <>
+        <span className="note-left">
+          {blocked
+            ? `ゴミ箱に移せません。${blocked.reason}。`
+            : (check.records[0]?.note ?? "ゴミ箱に移します。30日間は元に戻せます。")}
+        </span>
+        <button type="button" className="btn" onClick={() => setCheck(undefined)}>
+          {blocked ? "閉じる" : "やめる"}
+        </button>
+        {!blocked && (
+          <button type="button" className="btn danger-fill" onClick={() => void doTrash()}>
+            ゴミ箱に移す
+          </button>
+        )}
+      </>
+    ) : (
+      <button type="button" className="btn danger quiet" onClick={() => void startTrash()}>
+        ゴミ箱に移す
+      </button>
+    );
   return (
     <Sheet
+      footer={footer}
       title={d?.title ?? "資料"}
       sub={
         d
@@ -327,7 +493,8 @@ export function DocumentSheet({ id, version: initial, onBack }: { id: string; ve
       onBack={onBack}
       wide
     >
-      <Notice text={res.error} />
+      <Notice text={res.error ?? err} />
+      {d?.trashedAt && <p className="muted">この資料はゴミ箱にあります。</p>}
       {d && d.versions.length > 1 && (
         <div className="field inline">
           <label htmlFor="doc-ver">版</label>

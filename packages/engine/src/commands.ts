@@ -15,6 +15,7 @@ import {
 } from "./ops.ts";
 import { pcOnly } from "./personnel.ts";
 import { ACTIVE_PHASES, activeRun, employeeById, projectRow, requests } from "./queries.ts";
+import { moveToTrash, projectDocuments } from "./trash.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
 
 // CEOの操作。画面（PC・スマホ）は API からここを呼ぶ。
@@ -97,21 +98,32 @@ export function updateProject(ctx: Ctx, id: string, input: ProjectInput & { vers
  * プロジェクトの削除。未依頼のものは消す。完了・中止したもの（PCだけ）は一覧と詳細から除き、
  * 実行記録・承認・実績書の記録は業務履歴として残す（記録からはプロジェクト名を表示する）。進行中は先に中止する
  */
-export function deleteProject(ctx: Ctx, id: string, version: unknown) {
+export function deleteProject(ctx: Ctx, id: string, version: unknown, opts: { trashDocs?: unknown } = {}) {
   const cur = projectRow(ctx.db, id);
   if (cur?.deleted_at) throw new OperationError("プロジェクトが見つかりません", 404);
   checkVersion(cur?.version, version);
+  let trashed = 0;
   if (cur?.status === "draft") {
+    run(ctx.db, "DELETE FROM project_refs WHERE project_id = ?", id);
     run(ctx.db, "DELETE FROM projects WHERE id = ?", id);
   } else if (cur?.status === "completed" || cur?.status === "cancelled") {
     pcOnly(ctx, "完了・中止したプロジェクトの削除");
     run(ctx.db, "UPDATE projects SET deleted_at = ?, version = version + 1 WHERE id = ?", now(), id);
+    // 資料もゴミ箱に移す（初期値は移さない）。移せない資料（ほかの進行中のプロジェクトの参考資料など）は残す
+    if (opts.trashDocs === true) {
+      const docs = projectDocuments(ctx.db, id);
+      trashed = moveToTrash(
+        ctx,
+        docs.movable.map((d) => d.id),
+        { quiet: true },
+      ).movable.length;
+    }
   } else {
     throw new OperationError("進行中のプロジェクトは削除できません。先に中止してください", 409);
   }
   addHistory(ctx, {
     kind: "project_deleted",
-    summary: `プロジェクト「${cur.title}」を削除`,
+    summary: `プロジェクト「${cur.title}」を削除${trashed ? `（資料${trashed}件をゴミ箱に移しました）` : ""}`,
     actorId: ceoId(ctx),
     projectId: cur.status === "draft" ? null : id,
   });

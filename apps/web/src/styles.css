@@ -2230,3 +2230,13 @@ ul.refs li {
   overflow: auto;
   margin-bottom: 8px;
 }
+
+/* M5 ゴミ箱 */
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.del-confirm .inline-check {
+  white-space: normal;
+}

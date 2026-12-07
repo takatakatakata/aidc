@@ -17,6 +17,7 @@ import { handleProblem, reassignedHandle, who } from "./names.ts";
 import { addHistory, addManagerEvent, type Ctx, ceoId, postMessage } from "./ops.ts";
 import { DEFAULT_DEPT_ALLOWED, parseCapability } from "./permissions.ts";
 import { activeRun, employeeById } from "./queries.ts";
+import { moveToTrash } from "./trash.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
 
 const MODELS = ["opus", "sonnet", "haiku"];
@@ -604,7 +605,13 @@ export function updateDepartment(ctx: Ctx, id: string, input: DepartmentInput & 
  * 部署の解体。部長とメンバーは未配属になって人事の窓口で配属を待ち、未対応の依頼は失効し、
  * 部署の資料は会社の資料室の「旧〇〇部」に移る。部屋のやり取りは読み取り専用で残し、業務履歴は消さない
  */
-export function dissolveDepartment(ctx: Ctx, id: string, confirmName: unknown, version: unknown) {
+export function dissolveDepartment(
+  ctx: Ctx,
+  id: string,
+  confirmName: unknown,
+  version: unknown,
+  opts: { docs?: unknown } = {},
+) {
   pcOnly(ctx, "部署の解体");
   tx(ctx.db, () => {
     const d = deptRow(ctx, id);
@@ -638,8 +645,20 @@ export function dissolveDepartment(ctx: Ctx, id: string, confirmName: unknown, v
       now(),
       id,
     );
-    const docs = all<{ id: string }>(ctx.db, "SELECT id FROM documents WHERE department_id = ?", id).length;
-    run(ctx.db, "UPDATE documents SET department_id = NULL, folder = ? WHERE department_id = ?", `旧${d.name}`, id);
+    // 資料の行き先：会社の資料室の「旧〇〇部」（初期値）か、ゴミ箱。ゴミ箱に移せない資料（利用申請書など）は「旧〇〇部」へ
+    const ids = all<{ id: string }>(
+      ctx.db,
+      "SELECT id FROM documents WHERE department_id = ? AND trashed_at IS NULL",
+      id,
+    ).map((r) => r.id);
+    const trashed = opts.docs === "trash" ? moveToTrash(ctx, ids, { quiet: true }).movable.length : 0;
+    const docs = ids.length - trashed;
+    run(
+      ctx.db,
+      "UPDATE documents SET department_id = NULL, folder = ? WHERE department_id = ? AND trashed_at IS NULL",
+      `旧${d.name}`,
+      id,
+    );
     postMessage(ctx, {
       departmentId: id,
       senderId: ceoId(ctx),
@@ -648,7 +667,7 @@ export function dissolveDepartment(ctx: Ctx, id: string, confirmName: unknown, v
     });
     addHistory(ctx, {
       kind: "department_dissolved",
-      summary: `部署「${d.name}」を解体：${people.length}人を未配属に、未対応の依頼${expired}件を失効、資料${docs}件を会社の資料室「旧${d.name}」に移しました`,
+      summary: `部署「${d.name}」を解体：${people.length}人を未配属に、未対応の依頼${expired}件を失効、資料${docs}件を会社の資料室「旧${d.name}」に${trashed ? `、${trashed}件をゴミ箱に` : ""}移しました`,
       actorId: ceoId(ctx),
       departmentId: id,
     });

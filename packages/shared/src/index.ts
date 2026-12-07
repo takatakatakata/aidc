@@ -473,6 +473,27 @@ export interface DocumentPlace {
   count: number;
 }
 
+/** ゴミ箱に移す前の確認 */
+export interface TrashCheck {
+  movable: { id: string; title: string }[];
+  /** 移せない資料と理由 */
+  blocked: { id: string; title: string; reason: string }[];
+  /** 移せるが、記録として使われている資料 */
+  records: { id: string; title: string; note: string }[];
+}
+
+/** ゴミ箱の資料 */
+export interface TrashItem {
+  id: string;
+  title: string;
+  kind: DocumentInfo["kind"];
+  trashedAt: string;
+  /** 元の場所 */
+  from: string;
+  /** 自動で削除されるまでの日数 */
+  daysLeft: number;
+}
+
 /** 資料室 › 利用申請書。承認はプロジェクトの回の間だけ有効 */
 export interface ApplicationSummary {
   requestId: string;

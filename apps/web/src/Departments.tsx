@@ -460,6 +460,7 @@ export function DissolveSheet({ id, onBack }: { id: string; onBack?: () => void 
   const { org, nav } = useApp();
   const d = org?.departments.find((x) => x.id === id);
   const [confirm, setConfirm] = useState("");
+  const [docs, setDocs] = useState<"company" | "trash">("company");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   if (!d) return null;
@@ -468,7 +469,7 @@ export function DissolveSheet({ id, onBack }: { id: string; onBack?: () => void 
     setBusy(true);
     setError(undefined);
     try {
-      await call("POST", `/api/departments/${d.id}/dissolve`, { name: confirm, version: d.version });
+      await call("POST", `/api/departments/${d.id}/dissolve`, { name: confirm, version: d.version, docs });
       nav.replace({ kind: "dept" });
     } catch (e) {
       setError(errorText(e));
@@ -509,10 +510,29 @@ export function DissolveSheet({ id, onBack }: { id: string; onBack?: () => void 
             Messageの「{d.name}
             」の部屋は「解体した部署」の区切りに移り、やり取りを読み取り専用で残します。未対応の依頼は失効します。
           </li>
-          <li>資料室の資料は、会社の資料室に「旧{d.name}」としてまとめて移します。</li>
           <li>過去のプロジェクトと業務履歴では「解体した{d.name}」と表示します。</li>
         </ul>
       </section>
+      <fieldset className="section choices">
+        <legend>資料室の資料の行き先</legend>
+        <label className="choice">
+          <input type="radio" name="dd-docs" checked={docs === "company"} onChange={() => setDocs("company")} />
+          <span>
+            <b className="strong">会社の資料室に「旧{d.name}」として移す（推奨）</b>
+            <span className="sub">すべての部署から参照できる会社の資料として残ります。</span>
+          </span>
+        </label>
+        <label className="choice">
+          <input type="radio" name="dd-docs" checked={docs === "trash"} onChange={() => setDocs("trash")} />
+          <span>
+            <b className="strong">ゴミ箱に移す</b>
+            <span className="sub">
+              30日間は元に戻せます（戻すと会社の資料室の「旧{d.name}」に入ります）。利用申請書はゴミ箱に移せないため「旧
+              {d.name}」に移します。
+            </span>
+          </span>
+        </label>
+      </fieldset>
       <section className="section">
         <Field label="確認のため部署名を入力" id="dd-confirm">
           <input

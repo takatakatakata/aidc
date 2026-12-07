@@ -54,5 +54,16 @@ export * as queries from "./queries.ts";
 export { seedIfEmpty } from "./seed.ts";
 export { SETTINGS, settingsOf, settingValue, updateSettings } from "./settings.ts";
 export { type Caller, callTool, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
+export {
+  deleteForever,
+  emptyTrash,
+  moveToTrash,
+  projectDocuments,
+  purgeExpiredTrash,
+  restoreFromTrash,
+  TRASH_DAYS,
+  trashCheck,
+  trashItems,
+} from "./trash.ts";
 export { usageOf } from "./usage.ts";
 export { OperationError, STALE_MESSAGE } from "./util.ts";

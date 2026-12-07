@@ -24,6 +24,7 @@ import { ACTIVE_PHASES, company, employeeById, limitedUntil } from "./queries.ts
 import { backfillAppearance, seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
 import { settingsVersion, settingValue } from "./settings.ts";
 import { type Caller, callTool, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
+import { purgeExpiredTrash } from "./trash.ts";
 import { clearLimited, markLimited, recordLimit } from "./usage.ts";
 import { all, newId, now, OperationError, one, run } from "./util.ts";
 
@@ -100,6 +101,9 @@ export class Engine {
   private readonly running = new Map<string, AbortController>();
   private idleWaiters: (() => void)[] = [];
   private wakeTimer?: NodeJS.Timeout;
+  /** 時刻で動く仕事（ゴミ箱の自動削除、定期実行の予定）を1分ごとに確かめる */
+  private minuteTimer?: NodeJS.Timeout;
+  private lastPurge = 0;
 
   constructor(private readonly opts: EngineOptions) {
     this.ctx = {
@@ -115,6 +119,24 @@ export class Engine {
     tokenizeLegacy(opts.store.db);
     ensureThread(opts.store.db);
     this.recover();
+    if (!opts.manual) {
+      this.onMinute();
+      this.minuteTimer = setInterval(() => this.onMinute(), 60_000);
+      this.minuteTimer.unref?.();
+    }
+  }
+
+  /** 1分ごとの確認。ゴミ箱の自動削除は1時間に1回 */
+  onMinute(at = Date.now()) {
+    if (this.stopped) return;
+    try {
+      if (at - this.lastPurge >= 60 * 60_000) {
+        this.lastPurge = at;
+        purgeExpiredTrash(this.ctx, at);
+      }
+    } catch (e) {
+      console.error("[engine] 時刻の確認で問題が起きました", e);
+    }
   }
 
   /** 実行サービスの MCP の受け口（http://127.0.0.1:<port>/mcp） */
@@ -280,6 +302,7 @@ export class Engine {
   async stop() {
     this.stopped = true;
     if (this.wakeTimer) clearTimeout(this.wakeTimer);
+    if (this.minuteTimer) clearInterval(this.minuteTimer);
     for (const ac of this.running.values()) ac.abort();
     while (this.running.size > 0) await new Promise((r) => setTimeout(r, 50));
   }
