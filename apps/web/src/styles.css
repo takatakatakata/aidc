@@ -1998,3 +1998,235 @@ td.end {
 .ask.proposal .op-more .skillbox {
   margin-top: 8px;
 }
+
+/* ── 資料室（M5） ─────────────────────────────── */
+.lib-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 8px 0 16px;
+}
+.lib-note {
+  margin: 0;
+}
+.doc-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 8px;
+}
+.muted.small,
+span.small {
+  font-size: 12px;
+}
+.addbox {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 24px;
+  background: var(--surface-2);
+}
+.addbox textarea {
+  min-height: 120px;
+}
+.addbox .btns,
+.pickbox .btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.grow {
+  flex: 1;
+}
+.picked {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.field.inline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.field.inline label {
+  margin: 0;
+}
+table.t tr.rowlink.on td {
+  background: var(--accent-weak);
+}
+.kind.warn {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+ul.plain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+ul.plain li {
+  padding: 4px 0;
+}
+
+/* Markdown の整形 */
+.doc-body.md {
+  white-space: normal;
+  line-height: 1.7;
+  margin-bottom: 24px;
+}
+.doc-body.md :is(h1, h2, h3, h4) {
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 24px 0 8px;
+}
+.doc-body.md h1 {
+  font-size: 20px;
+}
+.doc-body.md h2 {
+  font-size: 17px;
+}
+.doc-body.md :is(h3, h4) {
+  font-size: 15px;
+}
+.doc-body.md > :first-child {
+  margin-top: 0;
+}
+.doc-body.md :is(p, ul, ol, table, pre, blockquote) {
+  margin: 0 0 12px;
+}
+.doc-body.md :is(ul, ol) {
+  padding-left: 24px;
+}
+.doc-body.md table {
+  border-collapse: collapse;
+}
+.doc-body.md :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  text-align: left;
+}
+.doc-body.md th {
+  font-weight: 600;
+  background: var(--surface-2);
+}
+.doc-body.md code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 13px;
+  background: var(--surface-2);
+  padding: 0 4px;
+  border-radius: 4px;
+}
+.doc-body.md pre {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px;
+  overflow: auto;
+}
+.doc-body.md pre code {
+  padding: 0;
+}
+.doc-body.md blockquote {
+  border-left: 3px solid var(--line-strong);
+  padding-left: 12px;
+  color: var(--text-2);
+}
+.doc-body.md a {
+  color: var(--accent);
+}
+
+/* PDF・画像・動画 */
+.pdf {
+  display: grid;
+  gap: 16px;
+  background: var(--bg);
+  padding: 16px;
+  border-radius: 6px;
+  justify-items: center;
+}
+.pdf .page {
+  position: relative;
+  border: 1px solid var(--line-strong);
+  background: #fff;
+}
+.pdf .page {
+  max-width: 100%;
+}
+.pdf .page canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.pdf .pno {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.doc-image img {
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.videobox {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 24px;
+  align-items: start;
+}
+.videobox video {
+  width: 100%;
+  max-height: 480px;
+  background: #2b2a27;
+  border-radius: 6px;
+}
+.videobox {
+  margin-bottom: 24px;
+}
+.vinfo {
+  margin: 0;
+}
+.kv-row {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 8px;
+  padding: 4px 0;
+}
+.kv-row dt {
+  color: var(--text-3);
+}
+.kv-row dd {
+  margin: 0;
+}
+
+/* 参考資料の選択 */
+.refpick {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.refpick-open {
+  justify-self: start;
+}
+ul.refs li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pickbox {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 0;
+}
+.pickbox legend {
+  padding: 0 4px;
+  color: var(--text-2);
+}
+.pickbox .checks {
+  max-height: 240px;
+  overflow: auto;
+  margin-bottom: 8px;
+}

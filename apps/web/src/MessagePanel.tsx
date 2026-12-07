@@ -238,6 +238,17 @@ function Room({ departmentId }: { departmentId: string }) {
                     const r = inbox?.find((x) => x.id === m.requestId);
                     return r ? <RequestCard request={r} compact /> : null;
                   })()}
+                {m.attachments.map((a) => (
+                  <button
+                    key={`${a.documentId}-${a.version}`}
+                    type="button"
+                    className="file"
+                    onClick={() => nav.open({ kind: "document", id: a.documentId, version: a.version })}
+                  >
+                    <Icon name="file" />
+                    {a.title}（第{a.version}版）
+                  </button>
+                ))}
                 {m.documentId && (
                   <button
                     type="button"

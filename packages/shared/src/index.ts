@@ -445,6 +445,16 @@ export interface DocumentDetail extends DocumentInfo {
   body?: string;
   /** 参考資料に指定しているプロジェクト */
   referencedBy: { projectId: string; title: string; version: number; status: string }[];
+  /** 報告で提出された版と、その版の確認の結果（新しい順） */
+  submissions: {
+    version: number;
+    submittedAt: string;
+    submitterId: string;
+    reviewerId: string;
+    attempt: number;
+    result: "accepted" | "returned" | "pending";
+    comment: string;
+  }[];
   /** 作業で読まれた記録（新しい順） */
   uses: {
     employeeId: string | null;
@@ -461,6 +471,24 @@ export interface DocumentPlace {
   id: string;
   name: string;
   count: number;
+}
+
+/** 資料室 › 利用申請書。承認はプロジェクトの回の間だけ有効 */
+export interface ApplicationSummary {
+  requestId: string;
+  service: string;
+  purpose: string;
+  scope: string;
+  period: string;
+  approvedAt: string | null;
+  projectId: string;
+  projectTitle: string;
+  runSeq: number;
+  /** 回が終わり、承認が切れている */
+  expired: boolean;
+  /** その回でサービスを使わせた作業の数 */
+  uses: number;
+  documentId: string | null;
 }
 
 /** プロジェクトの参考資料（指定した時点の版） */
@@ -620,6 +648,8 @@ export interface Message {
   taskId: string | null;
   requestId: string | null;
   documentId: string | null;
+  /** 報告で提出した成果物（提出したときの版） */
+  attachments: { documentId: string; version: number; title: string }[];
   createdAt: string;
 }
 

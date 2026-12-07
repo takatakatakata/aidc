@@ -4,7 +4,15 @@ import { join } from "node:path";
 import type { AgentConnector, AgentEvent, AgentRunRequest } from "@aidc/agent";
 import { openStore } from "@aidc/store";
 import { describe, expect, it } from "vitest";
-import { createProject, decide, Engine, postCeoMessage, queries, requestProject } from "../src/index.ts";
+import {
+  createProject,
+  decide,
+  documentDetail,
+  Engine,
+  postCeoMessage,
+  queries,
+  requestProject,
+} from "../src/index.ts";
 
 /** 台本どおりに道具を呼ぶ試験用の接続先。社員ごとの回（@ID-01 など）に、呼ぶ道具を決めておく */
 type Action = { tool: string; input: Record<string, unknown> } | { write: string; content: string };
@@ -211,7 +219,30 @@ describe("一連の流れ（依頼から完了まで）", () => {
     const detail = queries.project(db, pid);
     const step2 = detail?.run?.plan?.steps[1];
     expect(step2?.returnCount).toBe(2); // 部長の差し戻し1回 + CEOの差し戻し1回
-    expect(detail?.run?.documents.map((d) => d.kind).sort()).toEqual(["deliverable", "record"]);
+    // 提出した成果物は提出のたびに資料室の版になる（調査・執筆・レビューの提出と、部長が保存した成果物）
+    expect(detail?.run?.documents.map((d) => d.kind).sort()).toEqual([
+      "deliverable",
+      "deliverable",
+      "deliverable",
+      "deliverable",
+      "record",
+    ]);
+    // 執筆の成果は3回提出され、版ごとに確認の結果が残る。作業フォルダの最新とは別に、前の版の中身も読める
+    const guide = detail?.run?.documents.find((d) => d.title === "執筆（guide.md）");
+    expect(guide?.version).toBe(3);
+    const gd = documentDetail(db, guide?.id ?? "", 1);
+    expect(gd?.body).toBe("# 議事録の書き方（初稿）\n");
+    expect(gd?.submissions.map((x) => `${x.version}:${x.result}`)).toEqual(["3:accepted", "2:accepted", "1:returned"]);
+    expect(gd?.submissions.at(-1)?.comment).toBe("例を足してください");
+    // 報告のメッセージから、そのとき提出した版を開ける
+    const reports = queries.messages(db, dept.id).filter((m) => m.kind === "report" && m.attachments.length);
+    expect(reports.map((m) => m.attachments.map((a) => `${a.title}:${a.version}`).join())).toEqual([
+      "調査（research.md）:1",
+      "執筆（guide.md）:1",
+      "執筆（guide.md）:2",
+      "執筆（guide.md）:3",
+      "レビュー（review.md）:1",
+    ]);
 
     // 部屋に依頼・報告・差し戻しが残っている
     const kinds = queries.messages(db, dept.id).map((m) => m.kind);

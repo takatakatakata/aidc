@@ -2,6 +2,8 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "nod
 import { extname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type {
+  ApplicationData,
+  ApplicationSummary,
   DocumentDetail,
   DocumentFileType,
   DocumentInfo,
@@ -215,8 +217,31 @@ export function documentDetail(db: DatabaseSync, id: string, version?: number): 
       WHERE u.document_id = ? ORDER BY u.at DESC LIMIT 20`,
     id,
   );
+  const submissions = all<{
+    version: number;
+    created_at: string;
+    assignee_id: string;
+    requester_id: string;
+    attempt: number;
+    status: string;
+    review: string;
+  }>(
+    db,
+    `SELECT s.version, s.created_at, t.assignee_id, t.requester_id, t.attempt, t.status, t.review
+      FROM task_submissions s JOIN tasks t ON t.id = s.task_id WHERE s.document_id = ? ORDER BY s.created_at DESC`,
+    id,
+  );
   return {
     ...d,
+    submissions: submissions.map((x) => ({
+      version: x.version,
+      submittedAt: x.created_at,
+      submitterId: x.assignee_id,
+      reviewerId: x.requester_id,
+      attempt: x.attempt,
+      result: x.status === "accepted" ? "accepted" : x.status === "returned" ? "returned" : "pending",
+      comment: x.status === "accepted" || x.status === "returned" ? x.review : "",
+    })),
     shownVersion: shown?.version ?? d.version,
     versions,
     body: file && isText(fileTypeOf(file.path)) ? readFileSync(file.path, "utf8") : undefined,
@@ -229,6 +254,60 @@ export function documentDetail(db: DatabaseSync, id: string, version?: number): 
       runSeq: u.seq,
     })),
   };
+}
+
+/**
+ * 部署の利用申請書（資料室 › 利用申請書）。承認はプロジェクトの回の間だけ有効で、回が終わると期限切れとする。
+ * 利用実績は、その回でサービスを使わせた作業の数
+ */
+export function applicationsIn(db: DatabaseSync, departmentId: string): ApplicationSummary[] {
+  const rows = all<{
+    id: string;
+    data: string;
+    decided_at: string | null;
+    run_id: string;
+    phase: string;
+    seq: number;
+    title: string;
+    project_id: string;
+  }>(
+    db,
+    `SELECT q.id, q.data, q.decided_at, q.run_id, r.phase, r.seq, p.title, p.id AS project_id
+      FROM ceo_requests q JOIN project_runs r ON r.id = q.run_id JOIN projects p ON p.id = r.project_id
+      WHERE q.kind = 'application' AND q.status = 'approved' AND r.department_id = ?
+      ORDER BY q.decided_at DESC`,
+    departmentId,
+  );
+  return rows.map((q) => {
+    const a = JSON.parse(q.data) as ApplicationData;
+    const used = one<{ n: number }>(
+      db,
+      `SELECT count(*) AS n FROM tasks t, json_each(t.grants) g
+        WHERE t.run_id = ? AND lower(g.value) = lower(?)`,
+      q.run_id,
+      `service:${a.service}`,
+    );
+    const doc = one<{ id: string }>(
+      db,
+      "SELECT id FROM documents WHERE run_id = ? AND kind = 'application' AND title = ?",
+      q.run_id,
+      `利用申請書：${a.service}`,
+    );
+    return {
+      requestId: q.id,
+      service: a.service,
+      purpose: a.purpose,
+      scope: a.approvedScope ?? "",
+      period: a.period,
+      approvedAt: q.decided_at,
+      projectId: q.project_id,
+      projectTitle: q.title,
+      runSeq: q.seq,
+      expired: q.phase === "completed" || q.phase === "cancelled",
+      uses: used?.n ?? 0,
+      documentId: doc?.id ?? null,
+    };
+  });
 }
 
 // ── CEOの操作 ─────────────────────────────
@@ -255,9 +334,7 @@ export function addDocument(
     pcOnly(ctx, "PCのファイルからの資料の追加");
     if (!existsSync(path) || !statSync(path).isFile()) throw new OperationError("ファイルが見つかりません", 400);
   } else if (!body.trim()) throw new OperationError("本文を入力するか、ファイルを選んでください");
-  const title =
-    (typeof input?.title === "string" && input.title.trim()) ||
-    (path ? safeFileName(path).replace(/\.[^.]+$/, "") : "");
+  const title = (typeof input?.title === "string" && input.title.trim()) || (path ? safeFileName(path) : "");
   if (!title) throw new OperationError("資料の名前を入力してください");
   const doc = saveDocument(ctx, {
     departmentId,

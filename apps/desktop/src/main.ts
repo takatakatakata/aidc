@@ -26,7 +26,10 @@ let sleepBlocker: number | undefined;
 
 // 資料のファイル（PDF・動画・画像）を画面に表示する入口。合言葉は画面に渡さず、メインが実行サービスに中継する
 protocol.registerSchemesAsPrivileged([
-  { scheme: "aidc-file", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+  {
+    scheme: "aidc-file",
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true },
+  },
 ]);
 
 if (!app.requestSingleInstanceLock()) {
@@ -71,9 +74,14 @@ async function boot() {
     if (!service || u.host !== "doc" || !/^[\w-]+$/.test(id ?? "") || !/^\d+$/.test(version ?? ""))
       return new Response(null, { status: 404 });
     const range = req.headers.get("range");
-    return fetch(`${service.connection.baseUrl}/api/documents/${id}/versions/${version}/file`, {
+    const res = await fetch(`${service.connection.baseUrl}/api/documents/${id}/versions/${version}/file`, {
       headers: { authorization: `Bearer ${service.connection.token}`, ...(range ? { range } : {}) },
     });
+    // PDFの表示（pdf.js）は fetch で読むため、画面のページから読めるようにする
+    const headers = new Headers(res.headers);
+    headers.set("access-control-allow-origin", "*");
+    headers.set("access-control-expose-headers", "content-range, content-length, accept-ranges");
+    return new Response(res.body, { status: res.status, headers });
   });
 
   // 資料室に追加するファイルを選ぶ（PCだけ）

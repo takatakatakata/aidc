@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 import type { AgentConnector } from "@aidc/agent";
 import {
   addDocument,
+  applicationsIn,
   assign,
   cancelProject,
   checkHandle,
@@ -357,6 +358,7 @@ export function createApp(deps: AppDeps) {
   // 資料室（要件「資料室」「資料の閲覧」）
   app.get("/api/library", (c) => c.json(libraryPlaces(db())));
   app.get("/api/library/:place", (c) => c.json(documentsIn(db(), c.req.param("place"))));
+  app.get("/api/library/:place/applications", (c) => c.json(applicationsIn(db(), c.req.param("place"))));
   app.post("/api/documents", async (c) => c.json(addDocument(ctx(c), await json(c)), 201));
   app.get("/api/documents/:id", (c) => {
     const v = Number(c.req.query("version")) || undefined;

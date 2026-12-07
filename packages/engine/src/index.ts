@@ -26,6 +26,7 @@ export { Engine, type EngineOptions } from "./engine.ts";
 export { HISTORY_CATEGORY_LABELS, type HistoryFilter, historyCategory, searchHistory } from "./history.ts";
 export {
   addDocument,
+  applicationsIn,
   documentDetail,
   documentsIn,
   places as libraryPlaces,

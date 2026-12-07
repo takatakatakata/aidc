@@ -577,6 +577,23 @@ export const migrations: readonly Migration[] = [
       CREATE INDEX document_uses_doc ON document_uses(document_id, at);
     `,
   },
+  {
+    version: 10,
+    description: "提出した成果物の版：報告で提出したファイルを資料室の版にひも付け、レビューを確認した版に関連付ける",
+    sql: `
+      -- メンバーが報告（submit_report）で提出したファイル。提出時に資料室へコピーした版を持つ。
+      -- 作業（tasks）は依頼の回ごとに1行なので、作業のレビュー（受理・差し戻し）がその版の確認結果になる
+      CREATE TABLE task_submissions (
+        task_id     TEXT NOT NULL REFERENCES tasks(id),
+        document_id TEXT NOT NULL REFERENCES documents(id),
+        version     INTEGER NOT NULL,
+        file        TEXT NOT NULL,
+        created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        PRIMARY KEY (task_id, document_id)
+      ) STRICT;
+      CREATE INDEX task_submissions_doc ON task_submissions(document_id, version);
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

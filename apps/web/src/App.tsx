@@ -4,12 +4,13 @@ import { useLive } from "./api.ts";
 import { AppContext, type AppData, type Nav, type SheetState } from "./context.tsx";
 import { DeptSheet, DissolveSheet } from "./Departments.tsx";
 import { HistorySheet } from "./History.tsx";
+import { DocumentSheet, LibrarySheet } from "./Library.tsx";
 import { isOpen } from "./labels.ts";
 import { MessagePanel, type MessageTarget } from "./MessagePanel.tsx";
 import { Office } from "./Office.tsx";
 import { HrSheet, PersonForm, PersonSheet } from "./Personnel.tsx";
 import { PlanReview } from "./PlanReview.tsx";
-import { DocumentSheet, ProjectDetailSheet, ProjectForm, ProjectList, RequestToDepartment } from "./Projects.tsx";
+import { ProjectDetailSheet, ProjectForm, ProjectList, RequestToDepartment } from "./Projects.tsx";
 import { RoleForm, RolesSheet } from "./Roles.tsx";
 import { SettingsSheet } from "./Settings.tsx";
 import { useHealth } from "./Status.tsx";
@@ -96,6 +97,10 @@ export function App() {
             <Icon name="people" />
             <span>人事</span>
           </button>
+          <button type="button" className="tool" onClick={() => setStack([{ kind: "library" }])}>
+            <Icon name="library" />
+            <span>資料室</span>
+          </button>
           <button type="button" className="tool" onClick={() => setStack([{ kind: "history" }])}>
             <Icon name="history" />
             <span>業務履歴</span>
@@ -117,7 +122,10 @@ export function App() {
         {top?.kind === "form" && <ProjectForm key={top.id ?? "new"} id={top.id} onBack={onBack} />}
         {top?.kind === "request" && <RequestToDepartment key={top.id} id={top.id} onBack={onBack} />}
         {top?.kind === "plan" && <PlanReview key={top.requestId} requestId={top.requestId} onBack={onBack} />}
-        {top?.kind === "document" && <DocumentSheet key={top.id} id={top.id} onBack={onBack} />}
+        {top?.kind === "document" && (
+          <DocumentSheet key={`${top.id}-${top.version ?? ""}`} id={top.id} version={top.version} onBack={onBack} />
+        )}
+        {top?.kind === "library" && <LibrarySheet key={top.place ?? "lib"} place={top.place} onBack={onBack} />}
         {top?.kind === "usage" && <UsageSheet onBack={onBack} />}
         {top?.kind === "settings" && <SettingsSheet key={top.tab ?? "ai"} tab={top.tab} onBack={onBack} />}
         {top?.kind === "history" && <HistorySheet onBack={onBack} />}

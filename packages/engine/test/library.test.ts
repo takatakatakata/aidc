@@ -101,7 +101,7 @@ describe("資料室", () => {
     expect(documentsIn(s.db, "company").map((d) => d.title)).toEqual(["表現ルール"]);
     expect(documentsIn(s.db, s.dev)[0]).toMatchObject({
       id: b.id,
-      title: "機能説明",
+      title: "機能説明.pdf",
       fileType: "pdf",
       kind: "reference",
     });

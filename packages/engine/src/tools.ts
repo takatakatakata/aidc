@@ -1378,7 +1378,28 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         "SELECT seq, title FROM plan_steps WHERE id = ?",
         task.step_id,
       );
-      const report = `${summary}${files.length ? `\n成果物：${files.join("、")}` : ""}`;
+      // 提出したファイルを資料室に版としてコピーする。作業フォルダを書き換えても提出済みの版は変わらない（Q020）
+      const submitted = files.map((f) => {
+        const doc = saveDocument(ctx, {
+          departmentId: r.department_id,
+          runId: r.id,
+          title: `${step?.title ?? "成果物"}（${f}）`,
+          kind: "deliverable",
+          authorId: caller.employeeId,
+          file: workspaceFile(ctx, r.id, f),
+        });
+        run(
+          ctx.db,
+          "INSERT OR REPLACE INTO task_submissions (task_id, document_id, version, file, created_at) VALUES (?, ?, ?, ?, ?)",
+          task.id,
+          doc.id,
+          doc.version,
+          f,
+          now(),
+        );
+        return `${f}（資料室の第${doc.version}版）`;
+      });
+      const report = `${summary}${submitted.length ? `\n成果物：${submitted.join("、")}` : ""}`;
       run(
         ctx.db,
         "UPDATE tasks SET status = 'reported', report = ?, updated_at = ? WHERE id = ?",

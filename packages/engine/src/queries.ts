@@ -726,6 +726,15 @@ export function messages(db: DatabaseSync, departmentId: string): Message[] {
     "SELECT * FROM messages WHERE department_id = ? AND cleared_at IS NULL ORDER BY created_at, rowid",
     departmentId,
   ).map((m) => ({
+    attachments:
+      m.kind === "report" && m.task_id
+        ? all<{ document_id: string; version: number; title: string }>(
+            db,
+            `SELECT s.document_id, s.version, d.title FROM task_submissions s JOIN documents d ON d.id = s.document_id
+              WHERE s.task_id = ? ORDER BY s.created_at, d.title`,
+            m.task_id,
+          ).map((a) => ({ documentId: a.document_id, version: a.version, title: a.title }))
+        : [],
     id: m.id,
     departmentId: m.department_id,
     senderId: m.sender_id,

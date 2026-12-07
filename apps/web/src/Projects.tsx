@@ -2,6 +2,7 @@ import type { DocumentInfo, ProjectDetail, ProjectInput, ProjectSummary, RunPhas
 import { useEffect, useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
+import { type PickedRef, RefPicker } from "./Library.tsx";
 import {
   capabilityLabel,
   DOCUMENT_KIND,
@@ -118,6 +119,7 @@ const EMPTY: ProjectInput = { title: "", body: "", goal: "", completionApproval:
 export function ProjectForm({ id, onBack }: { id?: string } & Back) {
   const { nav } = useApp();
   const [form, setForm] = useState<ProjectInput>(EMPTY);
+  const [refDocs, setRefDocs] = useState<PickedRef[]>([]);
   const [version, setVersion] = useState<number>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -134,6 +136,7 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
           refs: p.refs,
           notes: p.notes,
         });
+        setRefDocs(p.refDocs);
         setVersion(p.version);
       },
       (e) => setError(errorText(e)),
@@ -148,9 +151,10 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
     setBusy(true);
     setError(undefined);
     try {
+      const body = { ...form, refDocs: refDocs.map((r) => r.id) };
       const p = id
-        ? await call<ProjectDetail>("PATCH", `/api/projects/${id}`, { ...form, version })
-        : await call<ProjectDetail>("POST", "/api/projects", form);
+        ? await call<ProjectDetail>("PATCH", `/api/projects/${id}`, { ...body, version })
+        : await call<ProjectDetail>("POST", "/api/projects", body);
       nav.replace({ kind: "project", id: p.id });
     } catch (e) {
       setError(errorText(e));
@@ -216,12 +220,19 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
             {form.completionApproval ? "CEOが承認して完了にする" : "部長の報告で完了にする"}
           </label>
         </Field>
-        <Field label="参考資料" id="pf-refs" optional help="資料の場所や、参考にしてほしい点を書きます">
+        <Field
+          label="参考資料"
+          id="pf-refs"
+          optional
+          help="資料室の資料を選ぶと、部署はその資料を読めます。他部署の資料は、選んだ時点の版を読み取りだけで参照します。会社の資料室の資料は選ばなくても参照できます"
+        >
+          <RefPicker value={refDocs} onChange={setRefDocs} />
           <textarea
             id="pf-refs"
             value={form.refs}
             onChange={set("refs")}
-            placeholder="社内の議事録の書式（共有フォルダの「議事録テンプレート」）"
+            aria-label="資料室にない参考資料"
+            placeholder="資料室にないもの（Webのページなど）と、参考にしてほしい点"
           />
         </Field>
         <Field label="補足" id="pf-notes" optional>
@@ -481,6 +492,26 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
               <dd className="pre">{p.goal}</dd>
               <dt>完了の承認</dt>
               <dd>{p.completionApproval ? "CEOが承認して完了にする" : "部長の報告で完了にする"}</dd>
+              {p.refDocs.length > 0 && (
+                <>
+                  <dt>参考資料（資料室）</dt>
+                  <dd>
+                    {p.refDocs.map((r, i) => (
+                      <span key={r.id}>
+                        {i > 0 && "、"}
+                        <button
+                          type="button"
+                          className="link"
+                          onClick={() => nav.open({ kind: "document", id: r.id, version: r.version })}
+                        >
+                          {r.title}
+                        </button>
+                        （{r.place}・第{r.version}版）
+                      </span>
+                    ))}
+                  </dd>
+                </>
+              )}
               {p.refs && (
                 <>
                   <dt>参考資料</dt>
@@ -595,30 +626,6 @@ export function RequestToDepartment({ id, onBack }: { id: string } & Back) {
         })}
       </fieldset>
       <Notice text={error} />
-    </Sheet>
-  );
-}
-
-// ── 資料 ─────────────────────────────
-
-export function DocumentSheet({ id, onBack }: { id: string } & Back) {
-  const { org, nav } = useApp();
-  const res = useLive<DocumentInfo & { body: string }>(`/api/documents/${id}`, ["projects"]);
-  const d = res.data;
-  return (
-    <Sheet
-      title={d?.title ?? "資料"}
-      sub={
-        d
-          ? `${DOCUMENT_KIND[d.kind]}・第${d.version}版・${personName(org, d.authorId)}・${when(d.updatedAt)}`
-          : undefined
-      }
-      onClose={nav.close}
-      onBack={onBack}
-      wide
-    >
-      <Notice text={res.error} />
-      {d && <div className="doc-body pre">{d.body}</div>}
     </Sheet>
   );
 }
