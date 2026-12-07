@@ -130,6 +130,8 @@ export function App() {
             departmentId={top.departmentId}
             from={top.from}
             position={top.position}
+            roleId={top.roleId}
+            profile={top.profile}
             onBack={onBack}
           />
         )}

@@ -213,6 +213,49 @@ describe("プロジェクト進行中の人員変更", () => {
   });
 });
 
+describe("人員の追加依頼（部長の道具）", () => {
+  it("合う役割がいないステップは人員待ちにして依頼する。人員待ちのステップは依頼できず、重ねて依頼もできない", async () => {
+    const plan = {
+      summary: "テストしてまとめる。テスト担当がいないため人員の追加を依頼する",
+      steps: [
+        { title: "テスト", detail: "試す", assignee: "人員待ち", deliverable: "b.md", check_method: "全項目" },
+        { title: "まとめ", detail: "まとめる", assignee: "@ren", deliverable: "a.md", check_method: "要点" },
+      ],
+    };
+    const staff = { role: "レビュー", duties: "動作テストの担当", reason: "テストできる人がいない", steps: [1] };
+    const { db, ctx, engine } = setup("sample", {
+      "misaki-01": {
+        actions: [
+          { tool: "submit_plan", input: plan },
+          { tool: "request_staff", input: staff },
+          { tool: "request_staff", input: staff },
+        ],
+      },
+      "misaki-02": { actions: [{ tool: "request_work", input: { step: 1, instruction: "試してください" } }] },
+    });
+    const d = org(db).departments[0];
+    if (!d) throw new Error("部署がありません");
+    const p = createProject(ctx, { title: "テスト", body: "試す", goal: "全項目", completionApproval: false });
+    requestProject(ctx, p, d.id, 1);
+    await engine.step();
+    const results = (engine as unknown as { opts: { agent: TurnConnector } }).opts.agent.results;
+    expect(results["misaki-01"]?.[0]).toMatch(/^OK submit_plan/);
+    expect(results["misaki-01"]?.[1]).toMatch(/^OK request_staff/);
+    expect(results["misaki-01"]?.[2]).toMatch(/^NG .*対応待ちの人員の追加依頼があります/);
+    const req = queries.requests(db).find((r) => r.kind === "staffing");
+    expect(req?.staffing).toMatchObject({ role: "レビュー", roleId: "role_review", steps: [1] });
+    expect(req?.title).toBe("人員の追加：レビュー（ステップ1）");
+    expect(dept(db, d.id).staffingOpen).toBe(true);
+    const planReq = queries.requests(db).find((r) => r.kind === "plan_review");
+    const steps = queries.project(db, p)?.run?.plan?.steps ?? [];
+    expect(steps.map((s) => s.assigneeId === null)).toEqual([true, false]);
+    // 計画を承認しても、人員待ちのステップは依頼できない
+    decide(ctx, planReq?.id ?? "", { decision: "approve", version: planReq?.version ?? 0 });
+    await engine.step();
+    expect(results["misaki-02"]?.[0]).toMatch(/^NG .*人員待ち/);
+  });
+});
+
 describe("編集と解雇、IDの再利用", () => {
   it("配属中は編集・解雇できず、未配属は編集できる。CEOと相談役は解雇できない", () => {
     const { db, ctx } = setup();

@@ -15,7 +15,15 @@ export type SheetState =
   | { kind: "hr" }
   | { kind: "person"; id: string }
   | { kind: "person-edit"; id: string }
-  | { kind: "hire"; departmentId?: string | null; from?: string; position?: "member" | "manager" }
+  | {
+      kind: "hire";
+      departmentId?: string | null;
+      from?: string;
+      position?: "member" | "manager";
+      /** 人員の追加依頼から始めるときの役割と担当業務 */
+      roleId?: string;
+      profile?: string;
+    }
   | { kind: "dept"; id?: string }
   | { kind: "dissolve"; id: string }
   | { kind: "roles"; id?: string }

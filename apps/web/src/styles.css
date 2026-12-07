@@ -1840,3 +1840,8 @@ td.end {
 .help-in .bad {
   color: var(--danger);
 }
+.ask-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-3);
+}

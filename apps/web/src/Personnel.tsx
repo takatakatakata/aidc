@@ -668,6 +668,8 @@ export function PersonForm({
   departmentId,
   from,
   position: initialPosition,
+  roleId: initialRole,
+  profile: initialProfile,
   onBack,
 }: {
   /** 編集する社員 */
@@ -676,12 +678,18 @@ export function PersonForm({
   /** 同じ設定で雇用するときの元の社員 */
   from?: string;
   position?: "member" | "manager";
+  roleId?: string;
+  profile?: string;
   onBack?: () => void;
 }) {
   const { org, nav } = useApp();
   const roles = useRoles();
   const target = useLive<EmployeeDetail>(id ? `/api/employees/${id}` : from ? `/api/employees/${from}` : null, []);
-  const [form, setForm] = useState<Form>(() => emptyForm(departmentId ?? null, initialPosition ?? "member"));
+  const [form, setForm] = useState<Form>(() => ({
+    ...emptyForm(departmentId ?? null, initialPosition ?? "member"),
+    ...(initialRole ? { roleId: initialRole } : {}),
+    profile: initialProfile ?? "",
+  }));
   const [ready, setReady] = useState(!id && !from);
   const [hints, setHints] = useState<Partial<LookSpec>>();
   const [drafting, setDrafting] = useState(false);
@@ -724,12 +732,18 @@ export function PersonForm({
     const r = roleList.find((x) => x.id === rid);
     setForm((f) => ({ ...f, roleId: rid, model: r?.model ?? f.model, effort: r?.effort ?? f.effort }));
   };
-  // 新規雇用でメンバーの役割が未選択なら、一覧の最初を選ぶ（推奨のモデルも入れる）
+  // 新規雇用では、役割が未選択なら一覧の最初を選び、最初の一度だけモデルと推論強度に役割の推奨値を入れる
+  const seeded = useRef(false);
   useEffect(() => {
-    if (edit || !ready || form.roleId || !roles.data) return;
-    const first = roles.data.find((r) => r.position === form.position);
-    if (first) setForm((f) => ({ ...f, roleId: first.id, model: first.model, effort: first.effort }));
-  }, [edit, ready, form.roleId, form.position, roles.data]);
+    if (edit || from || !ready || !roles.data) return;
+    const r = form.roleId
+      ? roles.data.find((x) => x.id === form.roleId)
+      : roles.data.find((x) => x.position === form.position);
+    if (!r) return;
+    if (!form.roleId) setForm((f) => ({ ...f, roleId: r.id, model: r.model, effort: r.effort }));
+    else if (!seeded.current) setForm((f) => ({ ...f, model: r.model, effort: r.effort }));
+    seeded.current = true;
+  }, [edit, from, ready, form.roleId, form.position, roles.data]);
 
   const handle = useHandleCheck(form.handle, edit ? id : undefined);
   const isCeo = pos === "ceo";

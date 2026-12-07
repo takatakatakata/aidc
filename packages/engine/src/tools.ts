@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import type { ApplicationData, Capability } from "@aidc/shared";
+import type { ApplicationData, Capability, StaffingData } from "@aidc/shared";
 import { tokenize } from "./names.ts";
 import {
   addHistory,
@@ -68,6 +68,9 @@ const COUNT_TOOL: ToolDef = {
   },
 };
 
+/** 担当がまだいないステップの assignee に書く言葉 */
+const STAFF_WAIT = new Set(["人員待ち", "未定"]);
+
 export const MANAGER_TOOLS: ToolDef[] = [
   {
     name: "submit_plan",
@@ -85,7 +88,11 @@ export const MANAGER_TOOLS: ToolDef[] = [
             properties: {
               title: { ...str, description: "ステップの名前（例：調査）" },
               detail: { ...str, description: "やること" },
-              assignee: { ...str, description: "依頼するメンバーの@ID" },
+              assignee: {
+                ...str,
+                description:
+                  "依頼するメンバーの@ID。合う役割のメンバーがいないときは「人員待ち」とし、request_staff でCEOに人員の追加を依頼する",
+              },
               deliverable: { ...str, description: "成果物（ファイル名と形式）" },
               check_method: { ...str, description: "成果の確認方法" },
               carry_over: {
@@ -248,6 +255,25 @@ export const MANAGER_TOOLS: ToolDef[] = [
         },
       },
       required: ["service", "purpose", "usage", "period", "paid"],
+    },
+  },
+  {
+    name: "request_staff",
+    description:
+      "計画に要る役割のメンバーが部署にいないときに、CEOに人員の追加を依頼する。CEOが雇用・配属するか、雇用せずに進めるよう指示するまで、該当のステップは「人員待ち」になる。CEOの対応は出来事として届く。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        role: { ...str, description: "必要な役割（例：テスト）。役割管理にある名前を使う" },
+        duties: { ...str, description: "その人に任せる担当業務と、求める人材像（CEOが雇用の案を作るときに使う）" },
+        reason: { ...str, description: "いまのメンバーでは足りない理由" },
+        steps: {
+          type: "array",
+          items: { type: "integer", minimum: 1 },
+          description: "人員待ちになる計画書のステップの番号",
+        },
+      },
+      required: ["role", "duties", "reason"],
     },
   },
   COUNT_TOOL,
@@ -565,10 +591,11 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       );
       const resolved = steps.map((s, i) => {
         const handle = text(s.assignee, `ステップ${i + 1}の assignee`).replace(/^@/, "");
-        const m = members.find((x) => x.handle === handle);
-        if (!m) {
+        const waiting = STAFF_WAIT.has(handle);
+        const m = waiting ? null : members.find((x) => x.handle === handle);
+        if (m === undefined) {
           throw new ToolError(
-            `ステップ${i + 1}の @${handle} はこの部署のメンバーではありません（メンバー：${members.map((x) => `@${x.handle}（${x.role_name}）`).join("、")}）`,
+            `ステップ${i + 1}の @${handle} はこの部署のメンバーではありません（メンバー：${members.map((x) => `@${x.handle}（${x.role_name}）`).join("、")}）。合う役割のメンバーがいなければ「人員待ち」とし、request_staff で人員の追加を依頼してください`,
           );
         }
         return {
@@ -620,7 +647,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           i + 1,
           s.title,
           s.detail,
-          s.assignee.id,
+          s.assignee?.id ?? null,
           s.deliverable,
           s.check,
           s.carried ? "done" : "pending",
@@ -641,7 +668,10 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       say(
         "ceo_request",
         `@${ceoHandle} ${change ? "計画を変更したいので、" : ""}計画書${revision > 1 ? `（第${revision}版）` : ""}を${change ? "出し直しました" : "作りました"}。確認をお願いします。\n${summary}\n${resolved
-          .map((s, i) => `${i + 1}. ${s.title}（@${s.assignee.handle}）${s.carried ? "：完了済み（引き継ぎ）" : ""}`)
+          .map(
+            (s, i) =>
+              `${i + 1}. ${s.title}（${s.assignee ? `@${s.assignee.handle}` : "人員待ち"}）${s.carried ? "：完了済み（引き継ぎ）" : ""}`,
+          )
           .join("\n")}`,
         { requestId: reqId },
       );
@@ -677,7 +707,11 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
             : `ステップ${step.seq}はすでに依頼済みで、作業中です`,
         );
       }
-      const assignee = step.assigneeId ? employeeById(ctx.db, step.assigneeId) : undefined;
+      if (!step.assigneeId)
+        throw new ToolError(
+          `ステップ${step.seq}は人員待ちで、担当が決まっていません。CEOが人員を追加したら、submit_plan で担当を入れて計画を出し直してから依頼してください`,
+        );
+      const assignee = employeeById(ctx.db, step.assigneeId);
       if (!assignee) throw new ToolError(`ステップ${step.seq}の担当が見つかりません`);
       const grants = grantsOf(input.grant);
       const taskId = newId("task");
@@ -1094,6 +1128,55 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       );
       ctx.bus.emit({ topic: "projects", projectId: r.project_id }, { topic: "org" });
       return "CEOに決裁を依頼しました。回答が届いたらお知らせします。今回の作業はここで終えてください。";
+    }
+
+    case "request_staff": {
+      requireAll([
+        [input.role, "role（必要な役割）"],
+        [input.duties, "duties（担当業務と人材像）"],
+        [input.reason, "reason（足りない理由）"],
+      ]);
+      if (!["planning", "plan_review", "running"].includes(r.phase))
+        throw new ToolError("いまは人員の追加を依頼できません（計画中か実行中に依頼します）");
+      const open = one<{ id: string }>(
+        ctx.db,
+        "SELECT id FROM ceo_requests WHERE run_id = ? AND kind = 'staffing' AND status = 'open'",
+        r.id,
+      );
+      if (open) throw new ToolError("対応待ちの人員の追加依頼があります。CEOの対応を待ってください");
+      const role = text(input.role, "role（必要な役割）");
+      const duties = text(input.duties, "duties（担当業務と人材像）");
+      const reason = text(input.reason, "reason（足りない理由）");
+      const steps = Array.isArray(input.steps)
+        ? [...new Set(input.steps.map(Number).filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b)
+        : [];
+      const roleRow = one<{ id: string }>(
+        ctx.db,
+        "SELECT id FROM roles WHERE name = ? AND position = 'member' AND deleted_at IS NULL",
+        role,
+      );
+      const data: StaffingData = { role, roleId: roleRow?.id ?? null, duties, reason, steps };
+      const where = steps.length ? `（ステップ${steps.join("・")}）` : "";
+      const reqId = createCeoRequest(ctx, {
+        runId: r.id,
+        departmentId: r.department_id,
+        fromId: caller.employeeId,
+        kind: "staffing",
+        title: `人員の追加：${role}${where}`,
+        body: `${duties}
+
+【足りない理由】${reason}`,
+        data,
+      });
+      say(
+        "ceo_request",
+        `@${ceoHandle} 人員の追加をお願いします：役割「${role}」${where}
+担当業務と人材像：${duties}
+理由：${reason}`,
+        { requestId: reqId },
+      );
+      ctx.bus.emit({ topic: "projects", projectId: r.project_id }, { topic: "org" }, { topic: "inbox" });
+      return `CEOに人員の追加を依頼しました${roleRow ? "" : `（役割「${role}」は役割管理にないため、CEOが役割を選びます）`}。CEOが雇用・配属するか、雇用せずに進めるよう指示すると、出来事として届きます。それまで${where || "該当のステップ"}は人員待ちです。`;
     }
 
     case "submit_application": {
