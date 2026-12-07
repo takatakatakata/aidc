@@ -4,7 +4,6 @@ import type {
   Assignment,
   CeoRequest,
   Department,
-  DocumentInfo,
   Employee,
   EmployeeDetail,
   EmployeeState,
@@ -20,6 +19,7 @@ import type {
   Task,
 } from "@aidc/shared";
 import { isAppearance } from "@aidc/shared";
+import { documentsOfRun, projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
 import { capabilityList, DEFAULT_MANAGER_RANGE, deptAllowed, managerRange } from "./permissions.ts";
 import {
@@ -575,33 +575,6 @@ export function tasksOf(db: DatabaseSync, runId: string): Task[] {
   }));
 }
 
-export function documentsOf(db: DatabaseSync, where: { runId?: string; id?: string }): DocumentInfo[] {
-  const rows = all<{
-    id: string;
-    title: string;
-    kind: DocumentInfo["kind"];
-    department_id: string | null;
-    run_id: string | null;
-    author_id: string | null;
-    version: number;
-    updated_at: string;
-  }>(
-    db,
-    where.id ? "SELECT * FROM documents WHERE id = ?" : "SELECT * FROM documents WHERE run_id = ? ORDER BY created_at",
-    (where.id ?? where.runId) as string,
-  );
-  return rows.map((d) => ({
-    id: d.id,
-    title: d.title,
-    kind: d.kind,
-    departmentId: d.department_id,
-    runId: d.run_id,
-    authorId: d.author_id,
-    version: d.version,
-    updatedAt: d.updated_at,
-  }));
-}
-
 function summary(db: DatabaseSync, p: ProjectRow): ProjectSummary {
   const r = latestRun(db, p.id);
   const plan = r ? currentPlan(db, r.id) : null;
@@ -660,7 +633,7 @@ export function project(db: DatabaseSync, id: string): ProjectDetail | undefined
         one<{ n: number }>(db, "SELECT count(*) AS n FROM plans WHERE run_id = ? AND status = 'returned'", r.id)?.n ??
         0,
       tasks: tasksOf(db, r.id),
-      documents: documentsOf(db, { runId: r.id }),
+      documents: documentsOfRun(db, r.id),
       usage: { runs: usage?.n ?? 0, costUsd: usage?.cost ?? 0 },
     };
   }
@@ -670,6 +643,7 @@ export function project(db: DatabaseSync, id: string): ProjectDetail | undefined
     goal: p.goal,
     completionApproval: p.completion_approval === 1,
     refs: p.refs,
+    refDocs: projectRefs(db, p.id),
     notes: p.notes,
     run,
     requests: r ? requests(db, { runId: r.id }) : [],

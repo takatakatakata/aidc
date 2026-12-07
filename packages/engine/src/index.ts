@@ -24,6 +24,14 @@ export {
 } from "./commands.ts";
 export { Engine, type EngineOptions } from "./engine.ts";
 export { HISTORY_CATEGORY_LABELS, type HistoryFilter, historyCategory, searchHistory } from "./history.ts";
+export {
+  addDocument,
+  documentDetail,
+  documentsIn,
+  places as libraryPlaces,
+  setProjectRefs,
+  versionFile,
+} from "./library.ts";
 export { handleProblem, render, tokenize } from "./names.ts";
 export {
   addBlock,

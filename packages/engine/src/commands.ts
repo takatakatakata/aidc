@@ -1,4 +1,5 @@
 import type { ApplicationData, DecisionInput, ProjectInput } from "@aidc/shared";
+import { setProjectRefs } from "./library.ts";
 import {
   addHistory,
   addManagerEvent,
@@ -64,6 +65,7 @@ export function createProject(ctx: Ctx, input: ProjectInput) {
     actorId: ceoId(ctx),
     projectId: id,
   });
+  if (input?.refDocs !== undefined) setProjectRefs(ctx, id, input.refDocs);
   ctx.bus.emit({ topic: "projects", projectId: id });
   return id;
 }
@@ -86,6 +88,7 @@ export function updateProject(ctx: Ctx, id: string, input: ProjectInput & { vers
     now(),
     id,
   );
+  if (input?.refDocs !== undefined) setProjectRefs(ctx, id, input.refDocs);
   ctx.bus.emit({ topic: "projects", projectId: id });
 }
 

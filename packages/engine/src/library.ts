@@ -1,0 +1,507 @@
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { extname, join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import type {
+  DocumentDetail,
+  DocumentFileType,
+  DocumentInfo,
+  DocumentPlace,
+  DocumentVersionInfo,
+  ProjectRefDoc,
+} from "@aidc/shared";
+import { addHistory, type Ctx, ceoId, safeFileName, saveDocument, workspaceDir } from "./ops.ts";
+import { pcOnly } from "./personnel.ts";
+import { all, OperationError, one, run } from "./util.ts";
+
+// 資料室（要件「資料室」「資料の閲覧」「部署間の連携」）。
+// 資料は部署ごと（回のない資料は会社の資料室）に版ごとのファイルで持ち、記録は SQLite に置く。
+// 部長とメンバーが読めるのは、自部署の資料室・会社の資料室・プロジェクトの参考資料（他部署の資料は指定した時点の版）だけ
+
+const TYPES: Record<string, DocumentFileType> = {
+  ".md": "markdown",
+  ".markdown": "markdown",
+  ".txt": "text",
+  ".csv": "text",
+  ".json": "text",
+  ".html": "text",
+  ".pdf": "pdf",
+  ".mp4": "video",
+  ".mov": "video",
+  ".webm": "video",
+  ".m4v": "video",
+  ".png": "image",
+  ".jpg": "image",
+  ".jpeg": "image",
+  ".gif": "image",
+  ".webp": "image",
+  ".vtt": "subtitle",
+  ".srt": "subtitle",
+};
+
+export const fileTypeOf = (name: string): DocumentFileType => TYPES[extname(name).toLowerCase()] ?? "other";
+
+export const MIME: Record<string, string> = {
+  ".md": "text/markdown; charset=utf-8",
+  ".markdown": "text/markdown; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".csv": "text/csv; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  // 資料のHTMLは画面で動かさない（スクリプトを実行させない）。文字として返す
+  ".html": "text/plain; charset=utf-8",
+  ".pdf": "application/pdf",
+  ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
+  ".mov": "video/quicktime",
+  ".webm": "video/webm",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".vtt": "text/vtt; charset=utf-8",
+  ".srt": "text/plain; charset=utf-8",
+};
+
+const isText = (t: DocumentFileType) => t === "markdown" || t === "text" || t === "subtitle";
+
+interface DocRow {
+  id: string;
+  title: string;
+  kind: DocumentInfo["kind"];
+  department_id: string | null;
+  run_id: string | null;
+  project_id: string | null;
+  author_id: string | null;
+  version: number;
+  folder: string;
+  created_at: string;
+  updated_at: string;
+  trashed_at: string | null;
+  path: string;
+  size: number;
+  project_title: string | null;
+  run_seq: number | null;
+}
+
+const SELECT = `SELECT d.*, v.path, v.size, p.title AS project_title, r.seq AS run_seq
+  FROM documents d
+  JOIN document_versions v ON v.document_id = d.id AND v.version = d.version
+  LEFT JOIN projects p ON p.id = d.project_id
+  LEFT JOIN project_runs r ON r.id = d.run_id`;
+
+const sizeOf = (path: string, size: number) => {
+  if (size > 0) return size;
+  try {
+    return statSync(path).size;
+  } catch {
+    return 0;
+  }
+};
+
+const fileName = (path: string) => path.split(/[\\/]/).pop() ?? "";
+
+function info(d: DocRow): DocumentInfo {
+  const name = fileName(d.path);
+  return {
+    id: d.id,
+    title: d.title,
+    kind: d.kind,
+    departmentId: d.department_id,
+    runId: d.run_id,
+    projectId: d.project_id,
+    projectTitle: d.project_title,
+    runSeq: d.run_seq,
+    folder: d.folder,
+    authorId: d.author_id,
+    version: d.version,
+    createdAt: d.created_at,
+    updatedAt: d.updated_at,
+    fileName: name,
+    fileType: fileTypeOf(name),
+    size: sizeOf(d.path, d.size),
+    trashedAt: d.trashed_at,
+  };
+}
+
+/** 資料室の置き場所の一覧（部署・会社）。解体した部署の資料は会社の資料室の「旧〇〇部」にある */
+export function places(db: DatabaseSync): DocumentPlace[] {
+  const depts = all<{ id: string; name: string; n: number }>(
+    db,
+    `SELECT p.id, p.name, (SELECT count(*) FROM documents d WHERE d.department_id = p.id AND d.trashed_at IS NULL) AS n
+      FROM departments p WHERE p.dissolved_at IS NULL ORDER BY p.created_at`,
+  );
+  const company = one<{ n: number }>(
+    db,
+    "SELECT count(*) AS n FROM documents WHERE department_id IS NULL AND trashed_at IS NULL",
+  );
+  return [
+    ...depts.map((d) => ({ id: d.id, name: d.name, count: d.n })),
+    { id: "company", name: "会社の資料室", count: company?.n ?? 0 },
+  ];
+}
+
+/** 置き場所（部署の id か company）の資料。プロジェクトの回が新しい順 */
+export function documentsIn(db: DatabaseSync, place: string): DocumentInfo[] {
+  return all<DocRow>(
+    db,
+    `${SELECT} WHERE d.trashed_at IS NULL AND ${place === "company" ? "d.department_id IS NULL" : "d.department_id = ?"}
+      ORDER BY d.updated_at DESC`,
+    ...(place === "company" ? [] : [place]),
+  ).map(info);
+}
+
+/** 回の資料（プロジェクトの詳細に出す） */
+export function documentsOfRun(db: DatabaseSync, runId: string): DocumentInfo[] {
+  return all<DocRow>(db, `${SELECT} WHERE d.run_id = ? AND d.trashed_at IS NULL ORDER BY d.created_at`, runId).map(
+    info,
+  );
+}
+
+export function documentInfo(db: DatabaseSync, id: string): DocumentInfo | undefined {
+  const d = one<DocRow>(db, `${SELECT} WHERE d.id = ?`, id);
+  return d ? info(d) : undefined;
+}
+
+/** 版のファイル（画面の表示とダウンロード）。版を省くと最新 */
+export function versionFile(db: DatabaseSync, id: string, version?: number) {
+  const v = one<{ path: string; version: number }>(
+    db,
+    version
+      ? "SELECT path, version FROM document_versions WHERE document_id = ? AND version = ?"
+      : "SELECT v.path, v.version FROM document_versions v JOIN documents d ON d.id = v.document_id AND d.version = v.version WHERE d.id = ?",
+    ...(version ? [id, version] : [id]),
+  );
+  if (!v || !existsSync(v.path)) return undefined;
+  const ext = extname(v.path).toLowerCase();
+  return { path: v.path, version: v.version, mime: MIME[ext] ?? "application/octet-stream", name: fileName(v.path) };
+}
+
+/** 資料の詳細：版の一覧、利用状況（参考資料への指定と、作業で読まれた記録）、本文（文字の資料） */
+export function documentDetail(db: DatabaseSync, id: string, version?: number): DocumentDetail | undefined {
+  const d = documentInfo(db, id);
+  if (!d) return undefined;
+  const versions = all<{ version: number; path: string; size: number; author_id: string | null; created_at: string }>(
+    db,
+    "SELECT version, path, size, author_id, created_at FROM document_versions WHERE document_id = ? ORDER BY version DESC",
+    id,
+  ).map(
+    (v): DocumentVersionInfo => ({
+      version: v.version,
+      authorId: v.author_id,
+      createdAt: v.created_at,
+      fileName: fileName(v.path),
+      fileType: fileTypeOf(v.path),
+      size: sizeOf(v.path, v.size),
+    }),
+  );
+  const shown = versions.find((v) => v.version === (version ?? d.version)) ?? versions[0];
+  const file = shown ? versionFile(db, id, shown.version) : undefined;
+  const refs = all<{ id: string; title: string; version: number; status: string }>(
+    db,
+    `SELECT p.id, p.title, r.version, p.status FROM project_refs r JOIN projects p ON p.id = r.project_id
+      WHERE r.document_id = ? AND p.deleted_at IS NULL ORDER BY r.added_at DESC`,
+    id,
+  );
+  const uses = all<{
+    employee_id: string | null;
+    version: number;
+    at: string;
+    title: string | null;
+    seq: number | null;
+  }>(
+    db,
+    `SELECT u.employee_id, u.version, u.at, p.title, r.seq FROM document_uses u
+      LEFT JOIN project_runs r ON r.id = u.run_id LEFT JOIN projects p ON p.id = r.project_id
+      WHERE u.document_id = ? ORDER BY u.at DESC LIMIT 20`,
+    id,
+  );
+  return {
+    ...d,
+    shownVersion: shown?.version ?? d.version,
+    versions,
+    body: file && isText(fileTypeOf(file.path)) ? readFileSync(file.path, "utf8") : undefined,
+    referencedBy: refs.map((r) => ({ projectId: r.id, title: r.title, version: r.version, status: r.status })),
+    uses: uses.map((u) => ({
+      employeeId: u.employee_id,
+      version: u.version,
+      at: u.at,
+      projectTitle: u.title,
+      runSeq: u.seq,
+    })),
+  };
+}
+
+// ── CEOの操作 ─────────────────────────────
+
+/** CEOが資料を追加する（本文を書くか、PCのファイルを選ぶ）。ファイルを選ぶのはPCだけ */
+export function addDocument(
+  ctx: Ctx,
+  input: { place?: unknown; title?: unknown; body?: unknown; path?: unknown },
+): { id: string; version: number } {
+  const place = typeof input?.place === "string" ? input.place : "";
+  const departmentId = place === "company" ? null : place;
+  if (departmentId !== null) {
+    const d = one<{ dissolved_at: string | null }>(
+      ctx.db,
+      "SELECT dissolved_at FROM departments WHERE id = ?",
+      departmentId,
+    );
+    if (!d) throw new OperationError("資料を置く部署が見つかりません", 404);
+    if (d.dissolved_at) throw new OperationError("解体した部署の資料室には追加できません", 409);
+  }
+  const path = typeof input?.path === "string" ? input.path.trim() : "";
+  const body = typeof input?.body === "string" ? input.body : "";
+  if (path) {
+    pcOnly(ctx, "PCのファイルからの資料の追加");
+    if (!existsSync(path) || !statSync(path).isFile()) throw new OperationError("ファイルが見つかりません", 400);
+  } else if (!body.trim()) throw new OperationError("本文を入力するか、ファイルを選んでください");
+  const title =
+    (typeof input?.title === "string" && input.title.trim()) ||
+    (path ? safeFileName(path).replace(/\.[^.]+$/, "") : "");
+  if (!title) throw new OperationError("資料の名前を入力してください");
+  const doc = saveDocument(ctx, {
+    departmentId,
+    runId: null,
+    title,
+    kind: "reference",
+    authorId: ceoId(ctx),
+    ...(path ? { file: path } : { body }),
+  });
+  addHistory(ctx, {
+    kind: "document_added",
+    summary: `資料「${title}」（第${doc.version}版）を${departmentId ? "部署の" : "会社の"}資料室に追加`,
+    actorId: ceoId(ctx),
+    departmentId,
+  });
+  return { id: doc.id, version: doc.version };
+}
+
+/** プロジェクトの参考資料を決める。新しく指定した資料は、いまの版で固定する（すでに指定済みの資料は版を変えない） */
+export function setProjectRefs(ctx: Ctx, projectId: string, ids: unknown) {
+  const list = Array.isArray(ids) ? [...new Set(ids.filter((x): x is string => typeof x === "string"))] : [];
+  const current = new Map(
+    all<{ document_id: string; version: number }>(
+      ctx.db,
+      "SELECT document_id, version FROM project_refs WHERE project_id = ?",
+      projectId,
+    ).map((r) => [r.document_id, r.version]),
+  );
+  run(ctx.db, "DELETE FROM project_refs WHERE project_id = ?", projectId);
+  for (const id of list) {
+    const d = one<{ version: number; trashed_at: string | null }>(
+      ctx.db,
+      "SELECT version, trashed_at FROM documents WHERE id = ?",
+      id,
+    );
+    if (!d) throw new OperationError("参考資料に指定した資料が見つかりません", 400);
+    if (d.trashed_at && !current.has(id)) throw new OperationError("ゴミ箱の資料は参考資料に指定できません", 400);
+    run(
+      ctx.db,
+      "INSERT INTO project_refs (project_id, document_id, version) VALUES (?, ?, ?)",
+      projectId,
+      id,
+      current.get(id) ?? d.version,
+    );
+  }
+}
+
+export function projectRefs(db: DatabaseSync, projectId: string): ProjectRefDoc[] {
+  return all<{
+    id: string;
+    title: string;
+    version: number;
+    department_id: string | null;
+    folder: string;
+    dept: string | null;
+  }>(
+    db,
+    `SELECT d.id, d.title, r.version, d.department_id, d.folder, p.name AS dept FROM project_refs r
+      JOIN documents d ON d.id = r.document_id LEFT JOIN departments p ON p.id = d.department_id
+      WHERE r.project_id = ? ORDER BY r.added_at, d.title`,
+    projectId,
+  ).map((r) => ({
+    id: r.id,
+    title: r.title,
+    version: r.version,
+    departmentId: r.department_id,
+    place: r.dept ?? (r.folder ? `会社の資料室・${r.folder}` : "会社の資料室"),
+  }));
+}
+
+// ── 部長・メンバーが読める資料 ─────────────────────────────
+
+export interface Readable {
+  id: string;
+  title: string;
+  kind: DocumentInfo["kind"];
+  /** 読ませる版（他部署の参考資料は指定した時点の版。ほかは最新） */
+  version: number;
+  place: string;
+  ref: boolean;
+  /** 他部署の参考資料（指定した版だけ読める） */
+  pinned: boolean;
+  path: string;
+  projectTitle: string | null;
+  runSeq: number | null;
+}
+
+/** 回の作業で読める資料：自部署の資料室、会社の資料室、プロジェクトの参考資料（他部署は指定した版） */
+export function readableDocuments(db: DatabaseSync, runId: string): Readable[] {
+  const r = one<{ department_id: string; project_id: string }>(
+    db,
+    "SELECT department_id, project_id FROM project_runs WHERE id = ?",
+    runId,
+  );
+  if (!r) return [];
+  const own = all<DocRow & { dept: string | null }>(
+    db,
+    `${SELECT.replace("SELECT d.*", "SELECT d.*, dp.name AS dept")} LEFT JOIN departments dp ON dp.id = d.department_id
+      WHERE d.trashed_at IS NULL AND (d.department_id = ? OR d.department_id IS NULL) ORDER BY d.updated_at DESC`,
+    r.department_id,
+  );
+  const refs = all<{ id: string; version: number }>(
+    db,
+    "SELECT document_id AS id, version FROM project_refs WHERE project_id = ?",
+    r.project_id,
+  );
+  const refIds = new Set(refs.map((x) => x.id));
+  const out: Readable[] = own.map((d) => ({
+    id: d.id,
+    title: d.title,
+    kind: d.kind,
+    version: d.version,
+    place: d.department_id ? `${d.dept}の資料室` : d.folder ? `会社の資料室・${d.folder}` : "会社の資料室",
+    ref: refIds.has(d.id),
+    pinned: false,
+    path: d.path,
+    projectTitle: d.project_title,
+    runSeq: d.run_seq,
+  }));
+  for (const ref of refs) {
+    if (out.some((o) => o.id === ref.id)) continue;
+    const d = one<DocRow & { dept: string | null; vpath: string }>(
+      db,
+      `SELECT d.*, v.path AS vpath, dp.name AS dept, p.title AS project_title, rr.seq AS run_seq FROM documents d
+        JOIN document_versions v ON v.document_id = d.id AND v.version = ?
+        LEFT JOIN departments dp ON dp.id = d.department_id LEFT JOIN projects p ON p.id = d.project_id
+        LEFT JOIN project_runs rr ON rr.id = d.run_id WHERE d.id = ?`,
+      ref.version,
+      ref.id,
+    );
+    if (!d) continue;
+    out.push({
+      id: d.id,
+      title: d.title,
+      kind: d.kind,
+      version: ref.version,
+      place: d.dept ? `${d.dept}の資料室` : "会社の資料室",
+      ref: true,
+      pinned: true,
+      path: d.vpath,
+      projectTitle: d.project_title,
+      runSeq: d.run_seq,
+    });
+  }
+  return out;
+}
+
+const KIND_LABEL: Record<DocumentInfo["kind"], string> = {
+  deliverable: "成果物",
+  working: "途中資料",
+  record: "実績書",
+  application: "利用申請書",
+  reference: "参考資料",
+};
+
+const line = (d: Readable) =>
+  `- 「${d.title}」（${d.place}・${KIND_LABEL[d.kind]}・第${d.version}版${
+    d.projectTitle ? `・プロジェクト「${d.projectTitle}」${d.runSeq && d.runSeq > 1 ? `第${d.runSeq}回` : ""}` : ""
+  }${d.ref ? "・参考資料に指定" : ""}）`;
+
+/** list_documents：読める資料の一覧 */
+export function listForAgent(db: DatabaseSync, runId: string, keyword: string) {
+  const docs = readableDocuments(db, runId).filter((d) => !keyword || d.title.includes(keyword));
+  if (!docs.length) return keyword ? `「${keyword}」を含む資料はありません。` : "読める資料はありません。";
+  return ["読める資料（自部署の資料室・会社の資料室・プロジェクトの参考資料）：", ...docs.slice(0, 60).map(line)].join(
+    "\n",
+  );
+}
+
+/** 依頼文で指定された資料を、読める資料から探す（見つからない名前は返す） */
+export function findReadable(db: DatabaseSync, runId: string, titles: string[]) {
+  const docs = readableDocuments(db, runId);
+  const found: Readable[] = [];
+  const missing: string[] = [];
+  for (const t of titles) {
+    const d = docs.find((x) => x.title === t) ?? docs.filter((x) => x.title.includes(t)).at(0);
+    if (d) found.push(d);
+    else missing.push(t);
+  }
+  return { found, missing };
+}
+
+const MAX_CHARS = 30_000;
+
+/**
+ * read_document：読める資料の本文を返す。文字の資料は本文を、PDF・画像・動画などは
+ * 作業フォルダの「参考資料」にコピーして置き場所を返す（Claude Code の Read で読める）。読んだ記録を残す
+ */
+export function readForAgent(
+  ctx: Ctx,
+  caller: { runId: string; employeeId: string },
+  title: string,
+  version?: number,
+): { ok: true; text: string } | { ok: false; text: string } {
+  const docs = readableDocuments(ctx.db, caller.runId);
+  const d = docs.find((x) => x.title === title) ?? docs.filter((x) => x.title.includes(title)).at(0);
+  if (!title || !d)
+    return {
+      ok: false,
+      text: `「${title}」は読める資料にありません。list_documents で確かめてください。他部署の資料は、CEOがプロジェクトの参考資料に指定したものだけ読めます`,
+    };
+  let path = d.path;
+  let v = d.version;
+  if (version && version !== d.version) {
+    // 他部署の参考資料は指定した版だけを読ませる
+    if (d.pinned) return { ok: false, text: `「${d.title}」は参考資料に指定された第${d.version}版だけ読めます` };
+    if (version > d.version) return { ok: false, text: `「${d.title}」の最新は第${d.version}版です` };
+    const p = one<{ path: string }>(
+      ctx.db,
+      "SELECT path FROM document_versions WHERE document_id = ? AND version = ?",
+      d.id,
+      version,
+    );
+    if (!p) return { ok: false, text: `「${d.title}」に第${version}版はありません` };
+    path = p.path;
+    v = version;
+  }
+  if (!existsSync(path)) return { ok: false, text: "資料のファイルが見つかりませんでした" };
+  run(
+    ctx.db,
+    "INSERT INTO document_uses (document_id, version, employee_id, run_id) VALUES (?, ?, ?, ?)",
+    d.id,
+    v,
+    caller.employeeId,
+    caller.runId,
+  );
+  const head = `資料「${d.title}」（${d.place}・第${v}版）`;
+  const type = fileTypeOf(path);
+  if (isText(type)) {
+    const body = readFileSync(path, "utf8");
+    return {
+      ok: true,
+      text: `${head}\n\n${body.length > MAX_CHARS ? `${body.slice(0, MAX_CHARS)}\n（長いため、ここまで）` : body}`,
+    };
+  }
+  const dir = join(workspaceDir(ctx, caller.runId), "参考資料");
+  mkdirSync(dir, { recursive: true });
+  const name = safeFileName(`${d.title}_第${v}版${extname(path)}`);
+  copyFileSync(path, join(dir, name));
+  const how =
+    type === "pdf" || type === "image"
+      ? "Read で読めます"
+      : type === "video"
+        ? "動画は中身を読めません。題名・長さなどの情報や、同じ名前の字幕の資料を使ってください"
+        : "中身の形式によっては読めません";
+  return { ok: true, text: `${head}\n作業フォルダの「参考資料/${name}」に置きました。${how}。` };
+}

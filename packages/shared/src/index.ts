@@ -64,6 +64,8 @@ export interface AidcBridge {
   ): Promise<ApiResult<T>>;
   /** 状態の変化の知らせを受け取る。戻り値の関数で受け取りをやめる */
   onChange(listener: (events: ChangeEvent[]) => void): () => void;
+  /** PCのファイルを選ぶ（資料室への追加）。やめたときは undefined */
+  pickFile?(): Promise<string | undefined>;
 }
 
 // ── 組織とプロジェクト（M2） ─────────────────────────────
@@ -324,6 +326,8 @@ export interface ProjectInput {
   goal: string;
   completionApproval: boolean;
   refs?: string;
+  /** 資料室から選んだ参考資料（資料の id） */
+  refDocs?: string[];
   notes?: string;
 }
 
@@ -400,15 +404,72 @@ export interface Task {
   updatedAt: string;
 }
 
+export type DocumentFileType = "markdown" | "text" | "pdf" | "video" | "image" | "subtitle" | "other";
+
 export interface DocumentInfo {
   id: string;
   title: string;
   kind: "deliverable" | "working" | "record" | "application" | "reference";
+  /** 部署の資料室。会社の資料室は null */
   departmentId: string | null;
   runId: string | null;
+  projectId: string | null;
+  projectTitle: string | null;
+  runSeq: number | null;
+  /** 会社の資料室の中の区切り（解体した部署の「旧〇〇部」など） */
+  folder: string;
   authorId: string | null;
   version: number;
+  createdAt: string;
   updatedAt: string;
+  fileName: string;
+  fileType: DocumentFileType;
+  size: number;
+  trashedAt: string | null;
+}
+
+export interface DocumentVersionInfo {
+  version: number;
+  authorId: string | null;
+  createdAt: string;
+  fileName: string;
+  fileType: DocumentFileType;
+  size: number;
+}
+
+export interface DocumentDetail extends DocumentInfo {
+  /** 表示している版 */
+  shownVersion: number;
+  versions: DocumentVersionInfo[];
+  /** 文字の資料（Markdown・テキスト・字幕）の本文 */
+  body?: string;
+  /** 参考資料に指定しているプロジェクト */
+  referencedBy: { projectId: string; title: string; version: number; status: string }[];
+  /** 作業で読まれた記録（新しい順） */
+  uses: {
+    employeeId: string | null;
+    version: number;
+    at: string;
+    projectTitle: string | null;
+    runSeq: number | null;
+  }[];
+}
+
+/** 資料室の置き場所（部署か会社） */
+export interface DocumentPlace {
+  /** 部署の id か "company" */
+  id: string;
+  name: string;
+  count: number;
+}
+
+/** プロジェクトの参考資料（指定した時点の版） */
+export interface ProjectRefDoc {
+  id: string;
+  title: string;
+  version: number;
+  departmentId: string | null;
+  place: string;
 }
 
 export interface ProjectRun {
@@ -433,6 +494,7 @@ export interface ProjectDetail extends ProjectSummary {
   goal: string;
   completionApproval: boolean;
   refs: string;
+  refDocs: ProjectRefDoc[];
   notes: string;
   run: ProjectRun | null;
   requests: CeoRequest[];
@@ -758,7 +820,7 @@ export interface HistoryResponse {
 
 /** 状態の変化の知らせ。画面は受け取ったら必要なものを読み直す */
 export interface ChangeEvent {
-  topic: "org" | "projects" | "messages" | "inbox" | "runs" | "usage" | "settings" | "advisor";
+  topic: "org" | "projects" | "messages" | "inbox" | "runs" | "usage" | "settings" | "advisor" | "library";
   departmentId?: string;
   projectId?: string;
 }
