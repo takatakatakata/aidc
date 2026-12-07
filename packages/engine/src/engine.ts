@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentConnector, AgentRunRequest, Effort, FinishReason } from "@aidc/agent";
+import type { Capability } from "@aidc/shared";
 import type { Store } from "@aidc/store";
 import { ChangeBus } from "./bus.ts";
 import { handleRpc } from "./mcp.ts";
@@ -14,6 +15,7 @@ import {
   postMessage,
   workspaceDir,
 } from "./ops.ts";
+import { capabilityList, managerCapabilities, toolsFor } from "./permissions.ts";
 import { managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
 import { ACTIVE_PHASES, employeeById } from "./queries.ts";
 import { seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
@@ -254,7 +256,7 @@ export class Engine {
     const task = one<{ id: string; run_id: string }>(
       db,
       `SELECT t.id, t.run_id FROM tasks t JOIN project_runs r ON r.id = t.run_id
-        WHERE t.status = 'queued' AND (t.not_before IS NULL OR t.not_before <= ?)
+        WHERE t.status = 'queued' AND t.hold = '' AND (t.not_before IS NULL OR t.not_before <= ?)
           AND r.phase IN ${activeIn} AND r.paused_at IS NULL AND r.cancel_requested_at IS NULL
         ORDER BY t.created_at LIMIT 1`,
       t,
@@ -304,6 +306,7 @@ export class Engine {
       skillVersion: system.skillVersion,
       builtinTools: MANAGER_BUILTIN_TOOLS,
       toolNames: MANAGER_TOOLS.map((t) => t.name),
+      capabilities: managerCapabilities(db, job.runId, r.department_id),
       session: fresh ? { newSessionId: session } : { sessionId: session },
     });
     const cancelling = () =>
@@ -418,14 +421,27 @@ export class Engine {
 
   private async runMember(job: Extract<Job, { kind: "member" }>) {
     const db = this.opts.store.db;
-    const t = one<{ assignee_id: string; step_id: string; attempt: number; tries: number; interrupted: number }>(
+    const t = one<{
+      assignee_id: string;
+      step_id: string;
+      attempt: number;
+      tries: number;
+      interrupted: number;
+      grants: string;
+      resume_note: string;
+    }>(
       db,
-      "SELECT assignee_id, step_id, attempt, tries, interrupted FROM tasks WHERE id = ?",
+      "SELECT assignee_id, step_id, attempt, tries, interrupted, grants, resume_note FROM tasks WHERE id = ?",
       job.taskId,
     );
     const r = one<{ department_id: string }>(db, "SELECT department_id FROM project_runs WHERE id = ?", job.runId);
     if (!t || !r) return;
-    run(db, "UPDATE tasks SET status = 'running', interrupted = 0, updated_at = ? WHERE id = ?", now(), job.taskId);
+    run(
+      db,
+      "UPDATE tasks SET status = 'running', interrupted = 0, resume_note = '', updated_at = ? WHERE id = ?",
+      now(),
+      job.taskId,
+    );
     this.bus.emit({ topic: "org" }, { topic: "runs" });
     // 差し戻しのやり直しは、同じステップの前回の会話を続ける
     const prev = one<{ session_id: string }>(
@@ -441,11 +457,15 @@ export class Engine {
       runId: job.runId,
       role: "member",
       taskId: job.taskId,
-      prompt: (t.interrupted ? INTERRUPTED_MEMBER : "") + memberPrompt(db, job.taskId),
+      prompt:
+        (t.interrupted ? INTERRUPTED_MEMBER : "") +
+        (t.resume_note ? `${t.resume_note}\n\n` : "") +
+        memberPrompt(db, job.taskId),
       system: system.text,
       skillVersion: system.skillVersion,
       builtinTools: MEMBER_BUILTIN_TOOLS,
       toolNames: MEMBER_TOOLS.map((x) => x.name),
+      capabilities: capabilityList(t.grants),
       session: prev ? { sessionId: prev.session_id } : { newSessionId: randomUUID() },
       permissionMode: "acceptEdits",
     });
@@ -529,6 +549,8 @@ export class Engine {
     skillVersion?: number;
     builtinTools: string[];
     toolNames: string[];
+    /** この実行に使わせる権限（部署の許可範囲・部長の委任・決裁で決まったもの） */
+    capabilities: Capability[];
     session: { sessionId?: string; newSessionId?: string };
     permissionMode?: AgentRunRequest["permissionMode"];
   }): Promise<{ ok: boolean; reason: FinishReason; text: string; error: string; agentRunId: string }> {
@@ -544,10 +566,11 @@ export class Engine {
       )?.n ?? 0) + 1;
     const turnKey = `${me.handle}-${String(n).padStart(2, "0")}`;
     const agentRunId = newId("ar");
+    const perm = toolsFor(db, a.runId, a.capabilities);
     run(
       db,
-      `INSERT INTO agent_runs (id, run_id, task_id, event_id, employee_id, session_id, model, effort, role_skill_version, status, started_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?)`,
+      `INSERT INTO agent_runs (id, run_id, task_id, event_id, employee_id, session_id, model, effort, role_skill_version, permissions, status, started_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?)`,
       agentRunId,
       a.runId,
       a.taskId ?? null,
@@ -557,6 +580,7 @@ export class Engine {
       me.model,
       me.effort,
       a.skillVersion ?? null,
+      JSON.stringify(a.capabilities),
       now(),
     );
     this.bus.emit({ topic: "org" }, { topic: "runs" });
@@ -593,8 +617,9 @@ export class Engine {
         cwd: workspaceDir(this.ctx, a.runId),
         model: me.model ?? undefined,
         effort: (me.effort ?? undefined) as Effort | undefined,
-        tools: a.builtinTools,
-        allowedTools: a.toolNames.map((x) => `mcp__aidc__${x}`),
+        tools: [...a.builtinTools, ...perm.tools],
+        allowedTools: [...a.toolNames.map((x) => `mcp__aidc__${x}`), ...perm.allowed],
+        sandbox: perm.sandbox || undefined,
         appendSystemPrompt: a.system,
         mcpConfig: mcpFile,
         permissionMode: a.permissionMode,

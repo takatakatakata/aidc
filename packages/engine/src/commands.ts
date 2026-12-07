@@ -1,4 +1,4 @@
-import type { DecisionInput, ProjectInput } from "@aidc/shared";
+import type { ApplicationData, DecisionInput, ProjectInput } from "@aidc/shared";
 import {
   addHistory,
   addManagerEvent,
@@ -8,7 +8,9 @@ import {
   finishRun,
   latestRun,
   postMessage,
+  saveDocument,
   setPhase,
+  settlePermission,
 } from "./ops.ts";
 import { ACTIVE_PHASES, activeRun, employeeById, projectRow, requests } from "./queries.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
@@ -346,10 +348,152 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
         close("acknowledged");
         break;
       }
+      case "decision": {
+        const perm = one<{ id: string }>(
+          ctx.db,
+          "SELECT id FROM permission_requests WHERE ceo_request_id = ? AND status = 'escalated'",
+          requestId,
+        );
+        if (input.decision === "return") {
+          needComment();
+          close("returned");
+          if (perm)
+            run(ctx.db, "UPDATE permission_requests SET status = 'open', ceo_request_id = NULL WHERE id = ?", perm.id);
+          say(`${at} 決裁依頼「${req.title}」を差し戻します。${comment}`);
+          addManagerEvent(
+            ctx,
+            r.id,
+            "decision_returned",
+            `CEOが決裁依頼「${req.title}」を差し戻しました。指摘：${comment}\n指摘を踏まえて、選択肢を見直して request_decision で出し直すか、あなたの判断で進めてください。`,
+          );
+          break;
+        }
+        if (input.decision !== "choose") throw new OperationError("選択肢を選ぶか、差し戻してください");
+        const option = typeof input.choice === "number" ? req.options[input.choice] : undefined;
+        if (!option || input.choice === undefined) throw new OperationError("選択肢を選んでください");
+        run(
+          ctx.db,
+          "UPDATE ceo_requests SET status = 'decided', choice = ?, comment = ?, decided_at = ?, version = version + 1 WHERE id = ?",
+          input.choice,
+          comment,
+          now(),
+          requestId,
+        );
+        say(`${at} 決裁：「${option.label}」とします。${comment}`.trim());
+        if (perm) settlePermission(ctx, perm.id, input.choice === 0, ceo, comment);
+        addManagerEvent(
+          ctx,
+          r.id,
+          "decision_made",
+          `CEOが決裁依頼「${req.title}」に「${option.label}」を選びました（影響：${option.impact}）。${comment ? `コメント：${comment}。` : ""}${perm ? "申請したメンバーには AIDC が結果を伝え、作業を再開させます。" : "決裁に沿って進めてください。"}`,
+        );
+        break;
+      }
+      case "application": {
+        const app = req.application;
+        if (!app) throw new OperationError("申請の内容が見つかりません", 404);
+        if (input.decision === "return") {
+          needComment();
+          close("returned");
+          say(`${at} 利用申請「${app.service}」を差し戻します。${comment}`);
+          addManagerEvent(
+            ctx,
+            r.id,
+            "application_returned",
+            `CEOが利用申請「${app.service}」を差し戻しました。指摘：${comment}\n指摘を反映して submit_application で出し直すか、使わずに進める計画にしてください。`,
+          );
+          break;
+        }
+        if (!app.paid) {
+          if (input.decision !== "approve") throw new OperationError("承認か差し戻しを選んでください");
+          if (!comment) throw new OperationError("承認範囲（使ってよい用途・量・期間）を入力してください");
+          const approved = { ...app, approvedScope: comment };
+          run(
+            ctx.db,
+            "UPDATE ceo_requests SET status = 'approved', comment = ?, data = ?, decided_at = ?, version = version + 1 WHERE id = ?",
+            comment,
+            JSON.stringify(approved),
+            now(),
+            requestId,
+          );
+          const doc = saveDocument(ctx, {
+            departmentId: r.department_id,
+            runId: r.id,
+            title: `利用申請書：${app.service}`,
+            kind: "application",
+            authorId: req.fromId,
+            body: applicationRecord(approved, manager?.name ?? "", now()),
+          });
+          say(`${at} 利用申請「${app.service}」を承認します。承認範囲：${comment}`);
+          addManagerEvent(
+            ctx,
+            r.id,
+            "application_approved",
+            `CEOが利用申請「${app.service}」を承認しました。承認範囲：${comment}\n申請書は資料室に保管しました。この範囲の中でだけ使えます。メンバーに使わせるときは request_work の grant に service:${app.service} を入れてください。`,
+          );
+          addHistory(ctx, {
+            kind: "application_approved",
+            summary: `利用申請「${app.service}」を承認（${comment}）`,
+            actorId: ceo,
+            departmentId: r.department_id,
+            projectId: r.project_id,
+            runId: r.id,
+            data: { requestId, documentId: doc.id },
+          });
+          break;
+        }
+        // 有料のもの：代案の採用、プロジェクトの変更、破棄から選ぶ（初版では有料のものは使わない）
+        const choices = { adopt_alternative: 0, change_project: 1, discard: 2 } as const;
+        if (!(input.decision in choices))
+          throw new OperationError("代案の採用、プロジェクトの変更、破棄から選んでください");
+        const choice = choices[input.decision as keyof typeof choices];
+        if (input.decision === "change_project" && !comment) throw new OperationError("どう変えるかを入力してください");
+        run(
+          ctx.db,
+          "UPDATE ceo_requests SET status = 'decided', choice = ?, comment = ?, decided_at = ?, version = version + 1 WHERE id = ?",
+          choice,
+          comment,
+          now(),
+          requestId,
+        );
+        if (input.decision === "adopt_alternative") {
+          say(`${at} 「${app.service}」は使わず、無料の代案で進めてください。${comment}`.trim());
+          addManagerEvent(
+            ctx,
+            r.id,
+            "application_alternative",
+            `CEOが有料の「${app.service}」の代わりに、無料の代案（${app.freeAlternative ?? ""}）で進めるよう決めました。${comment ? `コメント：${comment}。` : ""}計画が変わるなら submit_plan で出し直してください。`,
+          );
+        } else if (input.decision === "change_project") {
+          say(`${at} 「${app.service}」が要らないように、プロジェクトを変えます。${comment}`);
+          addManagerEvent(
+            ctx,
+            r.id,
+            "application_change",
+            `CEOが有料の「${app.service}」を使わずに済むよう、プロジェクトを変えると決めました。変更：${comment}\n変更に合わせて計画を見直し、submit_plan で出し直してください。`,
+          );
+        } else {
+          say(`${at} 「${app.service}」が要るため、このプロジェクトは破棄します。${comment}`.trim());
+          cancelledRun = cancelInTx(ctx, r.project_id, comment || `有料の「${app.service}」が要るため破棄`);
+        }
+        break;
+      }
     }
     addHistory(ctx, {
       kind: "ceo_decision",
-      summary: `${req.title}：${{ approve: "承認", return: "差し戻し", answer: "回答", acknowledge: "確認", cancel: "中止" }[input.decision] ?? input.decision}`,
+      summary: `${req.title}：${
+        {
+          approve: "承認",
+          return: "差し戻し",
+          answer: "回答",
+          acknowledge: "確認",
+          cancel: "中止",
+          choose: `「${req.options[input.choice ?? -1]?.label ?? ""}」`,
+          adopt_alternative: "代案を採用",
+          change_project: "プロジェクトを変更",
+          discard: "破棄",
+        }[input.decision] ?? input.decision
+      }`,
       actorId: ceo,
       departmentId: r.department_id,
       projectId: r.project_id,
@@ -360,6 +504,28 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
   });
   if (cancelledRun) ctx.abortRun?.(cancelledRun);
   return result;
+}
+
+/** 承認された利用申請書（資料室の申請書の置き場に保管する） */
+function applicationRecord(a: ApplicationData, managerName: string, at: string) {
+  return [
+    `# 利用申請書：${a.service}`,
+    "",
+    `- 申請者：${managerName}（部長）`,
+    `- 承認日：${at.slice(0, 10)}`,
+    "",
+    "## 申請の内容",
+    `- ツール・サービス：${a.service}`,
+    `- 用途：${a.purpose}`,
+    `- 利用量の見込み：${a.usage}`,
+    `- 期間：${a.period}`,
+    `- 費用：${a.paid ? "有料" : "無料"}`,
+    ...(a.domains.length ? [`- 使う場所：${a.domains.join("、")}`] : []),
+    "",
+    "## 承認範囲（CEO）",
+    a.approvedScope ?? "",
+    "",
+  ].join("\n");
 }
 
 /** 依頼済みで進行中の回（中止を受け付けたものを除く）を取り出す */

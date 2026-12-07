@@ -62,14 +62,22 @@ export function migrate(db: DatabaseSync, list: readonly Migration[]): void {
   }
   for (const m of list) {
     if (m.version <= current) continue;
+    // 表を作り直すときは、外部キーの確認を止める（トランザクションの外でしか切り替えられない）
+    if (m.rebuild) db.exec("PRAGMA foreign_keys = OFF;");
     db.exec("BEGIN");
     try {
       db.exec(m.sql);
+      if (m.rebuild) {
+        const broken = db.prepare("PRAGMA foreign_key_check").all();
+        if (broken.length) throw new Error(`外部キーの整合が取れません（${broken.length}件）`);
+      }
       db.exec(`PRAGMA user_version = ${m.version}`);
       db.exec("COMMIT");
     } catch (e) {
       db.exec("ROLLBACK");
       throw new Error(`保存データの移行（版${m.version}：${m.description}）に失敗しました: ${String(e)}`);
+    } finally {
+      if (m.rebuild) db.exec("PRAGMA foreign_keys = ON;");
     }
   }
 }

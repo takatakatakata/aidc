@@ -70,6 +70,8 @@ export const REQUEST_KIND: Record<CeoRequestKind, string> = {
   completion_approval: "完了の承認",
   question: "質問",
   report: "報告",
+  decision: "決裁依頼",
+  application: "利用申請",
 };
 
 export const REQUEST_STATUS: Record<CeoRequestStatus, string> = {
@@ -79,7 +81,16 @@ export const REQUEST_STATUS: Record<CeoRequestStatus, string> = {
   answered: "回答済み",
   acknowledged: "確認済み",
   withdrawn: "取り下げ",
+  decided: "決定済み",
 };
+
+/** 権限の名前 */
+export function capabilityLabel(c: string) {
+  if (c === "web") return "Web検索・閲覧";
+  if (c === "command") return "コマンド実行（砂場の中）";
+  if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」`;
+  return c;
+}
 
 export const MESSAGE_KIND: Partial<Record<MessageKind, string>> = {
   request: "依頼",

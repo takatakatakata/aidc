@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import {
+  capabilityLabel,
   DOCUMENT_KIND,
   deptName,
   isOpen,
@@ -442,6 +443,9 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
                           {t ? (
                             <>
                               <span className="nowrap">{`${t.blocker ? "手詰まり" : TASK[t.status]}（${t.attempt}回目）`}</span>
+                              {t.grants.length > 0 && (
+                                <div className="sub">権限：{t.grants.map(capabilityLabel).join("、")}</div>
+                              )}
                               {(t.state === "確認待ち" || t.state === "失敗" || t.tries > 0) && t.stateReason && (
                                 <div className="sub">
                                   {t.state}

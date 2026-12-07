@@ -5,6 +5,11 @@ export interface Migration {
   version: number;
   description: string;
   sql: string;
+  /**
+   * 表を作り直す移行（CHECK の変更など）。SQLite の手順に従い、外部キーの確認を止めて適用し、
+   * コミットの前に外部キーの整合を確かめる
+   */
+  rebuild?: boolean;
 }
 
 export const migrations: readonly Migration[] = [
@@ -290,6 +295,67 @@ export const migrations: readonly Migration[] = [
         count        INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (agent_run_id, tool)
       );
+    `,
+  },
+  {
+    version: 5,
+    description: "権限と決裁・利用申請：決裁依頼と利用申請、権限の申請、部署の許可範囲と部長の決裁範囲",
+    rebuild: true,
+    sql: `
+      -- CEOへの依頼に、決裁依頼（選択肢から選ぶ）と利用申請（承認範囲を決める）を足す
+      CREATE TABLE ceo_requests_new (
+        id            TEXT PRIMARY KEY,
+        run_id        TEXT REFERENCES project_runs(id),
+        department_id TEXT REFERENCES departments(id),
+        from_id       TEXT NOT NULL REFERENCES employees(id),
+        kind          TEXT NOT NULL CHECK (kind IN ('plan_review', 'stage_approval', 'completion_approval', 'question', 'report', 'decision', 'application')),
+        title         TEXT NOT NULL,
+        body          TEXT NOT NULL DEFAULT '',
+        plan_id       TEXT REFERENCES plans(id),
+        step_id       TEXT REFERENCES plan_steps(id),
+        status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'approved', 'returned', 'answered', 'acknowledged', 'withdrawn', 'decided')),
+        comment       TEXT NOT NULL DEFAULT '',
+        -- 決裁依頼の選択肢（[{label, impact}]）と、CEOが選んだ番号
+        options       TEXT NOT NULL DEFAULT '[]',
+        choice        INTEGER,
+        -- 利用申請の内容（ツール・サービス、用途、利用量、期間、有料か、代案、使う場所）
+        data          TEXT NOT NULL DEFAULT '{}',
+        version       INTEGER NOT NULL DEFAULT 1,
+        created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        decided_at    TEXT
+      ) STRICT;
+      INSERT INTO ceo_requests_new (id, run_id, department_id, from_id, kind, title, body, plan_id, step_id, status, comment, version, created_at, decided_at)
+        SELECT id, run_id, department_id, from_id, kind, title, body, plan_id, step_id, status, comment, version, created_at, decided_at FROM ceo_requests;
+      DROP TABLE ceo_requests;
+      ALTER TABLE ceo_requests_new RENAME TO ceo_requests;
+
+      -- 部署の許可範囲と部長の決裁範囲（JSON の配列。NULL は AIDC の既定）。編集の画面は部署の管理（M4）で作る
+      ALTER TABLE departments ADD COLUMN allowed TEXT;
+      ALTER TABLE employees ADD COLUMN decision_range TEXT;
+
+      -- 作業ごとに部長が委任した権限、申請の決裁待ちの印、再開のときに伝えること
+      ALTER TABLE tasks ADD COLUMN grants TEXT NOT NULL DEFAULT '[]';
+      ALTER TABLE tasks ADD COLUMN hold TEXT NOT NULL DEFAULT '';
+      ALTER TABLE tasks ADD COLUMN resume_note TEXT NOT NULL DEFAULT '';
+
+      -- AIの実行ごとに使わせた権限（利用を申請書にひも付けて記録する）
+      ALTER TABLE agent_runs ADD COLUMN permissions TEXT NOT NULL DEFAULT '[]';
+
+      -- メンバーから部長への権限の申請
+      CREATE TABLE permission_requests (
+        id             TEXT PRIMARY KEY,
+        run_id         TEXT NOT NULL REFERENCES project_runs(id),
+        task_id        TEXT NOT NULL REFERENCES tasks(id),
+        requester_id   TEXT NOT NULL REFERENCES employees(id),
+        capability     TEXT NOT NULL,
+        reason         TEXT NOT NULL,
+        status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'escalated', 'approved', 'denied', 'withdrawn')),
+        decided_by     TEXT REFERENCES employees(id),
+        comment        TEXT NOT NULL DEFAULT '',
+        ceo_request_id TEXT REFERENCES ceo_requests(id),
+        created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        decided_at     TEXT
+      ) STRICT;
     `,
   },
 ];

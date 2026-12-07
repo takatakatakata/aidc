@@ -97,6 +97,12 @@ export interface Employee {
   stateDetail?: string;
 }
 
+/**
+ * 権限の単位。部署の許可範囲・部長の決裁範囲・作業ごとの委任をこの単位で扱う。
+ * web = Web検索・閲覧、command = コマンド実行（砂場の中）、service:<名前> = 利用申請で承認された外部ツール・サービス
+ */
+export type Capability = "web" | "command" | `service:${string}`;
+
 export interface Department {
   id: string;
   name: string;
@@ -106,6 +112,10 @@ export interface Department {
   /** 進行中のプロジェクト */
   activeProjectId: string | null;
   dissolved: boolean;
+  /** 部署の許可範囲（部長が委任できる上限。越えるものはCEOの決裁） */
+  allowed: Capability[];
+  /** 部長の決裁範囲（メンバーの申請を部長だけで承認できるもの） */
+  decisionRange: Capability[];
 }
 
 export interface Org {
@@ -198,6 +208,8 @@ export interface Task {
   tries: number;
   /** メンバーが報告した手詰まり（理由・影響・選択肢） */
   blocker: string;
+  /** 部長が委任した権限（と、決裁で許可されたもの） */
+  grants: Capability[];
   report: string;
   review: string;
   createdAt: string;
@@ -242,8 +254,39 @@ export interface ProjectDetail extends ProjectSummary {
   requests: CeoRequest[];
 }
 
-export type CeoRequestKind = "plan_review" | "stage_approval" | "completion_approval" | "question" | "report";
-export type CeoRequestStatus = "open" | "approved" | "returned" | "answered" | "acknowledged" | "withdrawn";
+export type CeoRequestKind =
+  | "plan_review"
+  | "stage_approval"
+  | "completion_approval"
+  | "question"
+  | "report"
+  | "decision"
+  | "application";
+export type CeoRequestStatus = "open" | "approved" | "returned" | "answered" | "acknowledged" | "withdrawn" | "decided";
+
+/** 決裁依頼の選択肢 */
+export interface DecisionOption {
+  label: string;
+  /** 選んだときの影響 */
+  impact: string;
+}
+
+/** 利用申請の内容（部長の目線で書く） */
+export interface ApplicationData {
+  /** 使うツール・サービス */
+  service: string;
+  purpose: string;
+  /** 利用量の見込み */
+  usage: string;
+  period: string;
+  /** 有料か。初版では有料のものは使わず、無料の代案を示す */
+  paid: boolean;
+  freeAlternative?: string;
+  /** 使う場所（Webのドメイン）。承認されると、そのドメインに限って閲覧できる */
+  domains: string[];
+  /** CEOが決めた承認範囲 */
+  approvedScope?: string;
+}
 
 export interface CeoRequest {
   id: string;
@@ -257,6 +300,11 @@ export interface CeoRequest {
   stepId: string | null;
   status: CeoRequestStatus;
   comment: string;
+  /** 決裁依頼の選択肢と、CEOが選んだ番号 */
+  options: DecisionOption[];
+  choice: number | null;
+  /** 利用申請の内容 */
+  application: ApplicationData | null;
   version: number;
   createdAt: string;
   decidedAt: string | null;
@@ -264,9 +312,23 @@ export interface CeoRequest {
 
 /** CEOの判断。計画の確認では、承認するステップ（承認段階）も選ぶ */
 export interface DecisionInput {
-  /** cancel はプロジェクトの中止（承認段階の確認で選べる） */
-  decision: "approve" | "return" | "answer" | "acknowledge" | "cancel";
+  /**
+   * cancel はプロジェクトの中止（承認段階の確認で選べる）。choose は決裁依頼の選択肢を選ぶ。
+   * 有料の利用申請では adopt_alternative（代案の採用）・change_project（プロジェクトの変更）・discard（破棄）から選ぶ
+   */
+  decision:
+    | "approve"
+    | "return"
+    | "answer"
+    | "acknowledge"
+    | "cancel"
+    | "choose"
+    | "adopt_alternative"
+    | "change_project"
+    | "discard";
   comment?: string;
+  /** 決裁依頼で選んだ選択肢の番号（0から） */
+  choice?: number;
   version: number;
   /** 計画の確認で、CEOの承認を必要とするステップの id */
   approvalStepIds?: string[];

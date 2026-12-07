@@ -55,6 +55,56 @@ describe("openStore", () => {
     store.close();
   });
 
+  it("表を作り直す移行では、参照されている行を残したまま作り直し、外部キーの確認を戻す", () => {
+    const path = tempDb();
+    const list = [
+      {
+        version: 1,
+        description: "親と子",
+        sql: `CREATE TABLE p (id TEXT PRIMARY KEY, kind TEXT CHECK (kind IN ('a'))) STRICT;
+              CREATE TABLE c (id TEXT PRIMARY KEY, p_id TEXT REFERENCES p(id)) STRICT;
+              INSERT INTO p VALUES ('p1', 'a'); INSERT INTO c VALUES ('c1', 'p1');`,
+      },
+      {
+        version: 2,
+        description: "親の CHECK を広げる",
+        rebuild: true,
+        sql: `CREATE TABLE p_new (id TEXT PRIMARY KEY, kind TEXT CHECK (kind IN ('a', 'b'))) STRICT;
+              INSERT INTO p_new SELECT * FROM p; DROP TABLE p; ALTER TABLE p_new RENAME TO p;`,
+      },
+    ];
+    const store = openStore(path, list);
+    expect(store.schemaVersion()).toBe(2);
+    store.db.exec("INSERT INTO p VALUES ('p2', 'b')");
+    expect(store.db.prepare("SELECT p_id FROM c").all()).toEqual([{ p_id: "p1" }]);
+    expect(store.db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+    expect(() => store.db.exec("INSERT INTO c VALUES ('c2', 'nope')")).toThrow(/FOREIGN KEY/);
+    store.close();
+  });
+
+  it("作り直しで外部キーの整合が崩れる移行は適用しない", () => {
+    const path = tempDb();
+    const list = [
+      {
+        version: 1,
+        description: "親と子",
+        sql: `CREATE TABLE p (id TEXT PRIMARY KEY) STRICT;
+              CREATE TABLE c (id TEXT PRIMARY KEY, p_id TEXT REFERENCES p(id)) STRICT;
+              INSERT INTO p VALUES ('p1'); INSERT INTO c VALUES ('c1', 'p1');`,
+      },
+      {
+        version: 2,
+        description: "親の行を落とす",
+        rebuild: true,
+        sql: "CREATE TABLE p_new (id TEXT PRIMARY KEY) STRICT; DROP TABLE p; ALTER TABLE p_new RENAME TO p;",
+      },
+    ];
+    expect(() => openStore(path, list)).toThrow(/外部キーの整合/);
+    const store = openStore(path, list.slice(0, 1));
+    expect(store.db.prepare("SELECT id FROM p").all()).toEqual([{ id: "p1" }]);
+    store.close();
+  });
+
   it("アプリより新しい版のデータは開かない", () => {
     const path = tempDb();
     openStore(path, [

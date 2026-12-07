@@ -14,6 +14,7 @@ import type {
   RunPhase,
   Task,
 } from "@aidc/shared";
+import { capabilityList, deptAllowed, managerRange } from "./permissions.ts";
 import { all, now, one } from "./util.ts";
 
 /** 時刻を「15:04」の形にする（実行サービスは利用者のPCで動くため、PCの時刻帯で表す） */
@@ -133,9 +134,9 @@ function employeeState(db: DatabaseSync, e: EmployeeRow): { state: EmployeeState
     if (run.phase === "planning") return { state: "作業待ち", detail: "計画書の作成" };
     return { state: "作業待ち", detail: "メンバーの作業を待っています" };
   }
-  const task = one<{ status: string; seq: number; interrupted: number; not_before: string | null }>(
+  const task = one<{ status: string; seq: number; interrupted: number; not_before: string | null; hold: string }>(
     db,
-    `SELECT t.status, s.seq, t.interrupted, t.not_before FROM tasks t JOIN plan_steps s ON s.id = t.step_id
+    `SELECT t.status, s.seq, t.interrupted, t.not_before, t.hold FROM tasks t JOIN plan_steps s ON s.id = t.step_id
       WHERE t.run_id = ? AND t.assignee_id = ? AND t.status IN ('queued', 'running', 'reported')
       ORDER BY t.created_at DESC LIMIT 1`,
     run.id,
@@ -143,6 +144,7 @@ function employeeState(db: DatabaseSync, e: EmployeeRow): { state: EmployeeState
   );
   if (!task) return { state: "担当なし" };
   if (task.status === "reported") return { state: "レビュー待ち", detail: `ステップ${task.seq}の成果` };
+  if (task.hold) return { state: "確認待ち", detail: `ステップ${task.seq}：${task.hold}` };
   if (task.interrupted) return { state: "確認待ち", detail: `ステップ${task.seq}の作業が途中で止まりました` };
   if (task.not_before && task.not_before > now())
     return { state: "作業待ち", detail: `ステップ${task.seq}の作業（${hm(task.not_before)}ごろにやり直します）` };
@@ -184,6 +186,8 @@ export function org(db: DatabaseSync): Org {
       .map((e) => e.id),
     activeProjectId: activeRun(db, d.id)?.project_id ?? null,
     dissolved: d.status !== "active",
+    allowed: deptAllowed(db, d.id),
+    decisionRange: managerRange(db, d.id),
   }));
   return { company: company(db), departments, employees };
 }
@@ -283,6 +287,8 @@ type TaskRow = {
   report: string;
   review: string;
   blocker: string;
+  hold: string;
+  grants: string;
   tries: number;
   not_before: string | null;
   interrupted: number;
@@ -294,6 +300,8 @@ type TaskRow = {
 export function taskState(t: TaskRow): Pick<Task, "state" | "stateReason" | "stateOwner"> {
   switch (t.status) {
     case "queued":
+      if (t.hold)
+        return { state: "確認待ち", stateReason: t.hold, stateOwner: t.hold.includes("CEO") ? "CEO" : "部長" };
       if (t.interrupted)
         return {
           state: "確認待ち",
@@ -333,6 +341,7 @@ export function tasksOf(db: DatabaseSync, runId: string): Task[] {
     ...taskState(t),
     tries: t.tries,
     blocker: t.blocker,
+    grants: capabilityList(t.grants),
     report: t.report,
     review: t.review,
     createdAt: t.created_at,
@@ -451,6 +460,9 @@ interface RequestRow {
   step_id: string | null;
   status: CeoRequest["status"];
   comment: string;
+  options: string;
+  choice: number | null;
+  data: string;
   version: number;
   created_at: string;
   decided_at: string | null;
@@ -468,6 +480,9 @@ const toRequest = (r: RequestRow): CeoRequest => ({
   stepId: r.step_id,
   status: r.status,
   comment: r.comment,
+  options: JSON.parse(r.options) as CeoRequest["options"],
+  choice: r.choice,
+  application: r.kind === "application" ? (JSON.parse(r.data) as CeoRequest["application"]) : null,
   version: r.version,
   createdAt: r.created_at,
   decidedAt: r.decided_at,
