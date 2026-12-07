@@ -28,6 +28,15 @@ export interface AgentRunRequest {
   permissionPromptTool?: string;
   /** Bash を渡すときに、OS の砂場で書き込み先と通信先を制限する（T2） */
   sandbox?: boolean;
+  /** 許可の扱い。acceptEdits にすると作業フォルダの中の編集は確認なしで行える */
+  permissionMode?: "default" | "acceptEdits";
+  /**
+   * 試験用の応答を再生するときに、AIが呼んだ AIDC の道具（mcp__aidc__*）を実際の処理に通す。
+   * 実際の Claude Code では道具は MCP で呼ばれるため使わない。
+   */
+  toolHandler?: (name: string, input: Record<string, unknown>) => Promise<{ text: string; isError?: boolean }>;
+  /** 出力（stream-json）をそのまま記録するファイル。試験用の応答を作るときに使う */
+  recordPath?: string;
   /** 途中経過の文字を細かく受け取る */
   partial?: boolean;
   /** 試験用の応答を再生するときの場面の名前 */

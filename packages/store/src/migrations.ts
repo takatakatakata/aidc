@@ -19,6 +19,240 @@ export const migrations: readonly Migration[] = [
       ) STRICT;
     `,
   },
+  {
+    version: 2,
+    description: "会社・組織・プロジェクト・計画書・作業・実行記録・メッセージ・CEOへの依頼・資料",
+    // 社員・部署は変わらない内部の識別子（id）でひも付ける。@ID（handle）や名前は表示用で、変更できる。
+    // 依頼や承認など、PCとスマホから同時に操作されうるものは version を持ち、古い状態への操作を断る。
+    sql: `
+      CREATE TABLE company (
+        id      INTEGER PRIMARY KEY CHECK (id = 1),
+        name    TEXT NOT NULL,
+        ceo_id  TEXT NOT NULL
+      ) STRICT;
+
+      CREATE TABLE roles (
+        id            TEXT PRIMARY KEY,
+        name          TEXT NOT NULL,
+        position      TEXT NOT NULL CHECK (position IN ('ceo', 'advisor', 'manager', 'member')),
+        model         TEXT,
+        effort        TEXT,
+        skill_version INTEGER NOT NULL DEFAULT 1,
+        builtin       INTEGER NOT NULL DEFAULT 0,
+        sort          INTEGER NOT NULL DEFAULT 0
+      ) STRICT;
+
+      -- 役割の共通スキル（版ごと）。実行記録には使った版を残す
+      CREATE TABLE role_skills (
+        role_id    TEXT NOT NULL REFERENCES roles(id),
+        version    INTEGER NOT NULL,
+        body       TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        PRIMARY KEY (role_id, version)
+      ) STRICT;
+
+      CREATE TABLE departments (
+        id         TEXT PRIMARY KEY,
+        name       TEXT NOT NULL,
+        domain     TEXT NOT NULL DEFAULT '',
+        policy     TEXT NOT NULL DEFAULT '',
+        manager_id TEXT,
+        status     TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'dissolved')),
+        sort       INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ) STRICT;
+
+      CREATE TABLE employees (
+        id            TEXT PRIMARY KEY,
+        handle        TEXT NOT NULL,
+        name          TEXT NOT NULL,
+        kana          TEXT NOT NULL DEFAULT '',
+        position      TEXT NOT NULL CHECK (position IN ('ceo', 'advisor', 'manager', 'member')),
+        role_id       TEXT NOT NULL REFERENCES roles(id),
+        department_id TEXT REFERENCES departments(id),
+        model         TEXT,
+        effort        TEXT,
+        skill         TEXT NOT NULL DEFAULT '',
+        appearance    TEXT,
+        status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'dismissed')),
+        created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ) STRICT;
+      -- @ID は在籍中の社員どうしで重複させない
+      CREATE UNIQUE INDEX employees_active_handle ON employees(handle) WHERE status = 'active';
+
+      CREATE TABLE projects (
+        id                  TEXT PRIMARY KEY,
+        title               TEXT NOT NULL,
+        body                TEXT NOT NULL,
+        goal                TEXT NOT NULL,
+        completion_approval INTEGER NOT NULL DEFAULT 1,
+        refs                TEXT NOT NULL DEFAULT '',
+        notes               TEXT NOT NULL DEFAULT '',
+        status              TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'requested', 'completed', 'cancelled')),
+        department_id       TEXT REFERENCES departments(id),
+        version             INTEGER NOT NULL DEFAULT 1,
+        created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        updated_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ) STRICT;
+
+      -- プロジェクトの回。定期プロジェクト（M5）では回ごとに1行。通常のプロジェクトは1回だけ
+      CREATE TABLE project_runs (
+        id              TEXT PRIMARY KEY,
+        project_id      TEXT NOT NULL REFERENCES projects(id),
+        seq             INTEGER NOT NULL,
+        department_id   TEXT NOT NULL REFERENCES departments(id),
+        phase           TEXT NOT NULL CHECK (phase IN ('planning', 'plan_review', 'running', 'awaiting_approval', 'completion_review', 'completed', 'cancelled')),
+        manager_session TEXT,
+        started_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        ended_at        TEXT,
+        version         INTEGER NOT NULL DEFAULT 1,
+        UNIQUE (project_id, seq)
+      ) STRICT;
+
+      CREATE TABLE plans (
+        id         TEXT PRIMARY KEY,
+        run_id     TEXT NOT NULL REFERENCES project_runs(id),
+        revision   INTEGER NOT NULL,
+        summary    TEXT NOT NULL DEFAULT '',
+        status     TEXT NOT NULL CHECK (status IN ('submitted', 'approved', 'returned')),
+        comment    TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        decided_at TEXT,
+        UNIQUE (run_id, revision)
+      ) STRICT;
+
+      CREATE TABLE plan_steps (
+        id            TEXT PRIMARY KEY,
+        plan_id       TEXT NOT NULL REFERENCES plans(id),
+        seq           INTEGER NOT NULL,
+        title         TEXT NOT NULL,
+        detail        TEXT NOT NULL DEFAULT '',
+        assignee_id   TEXT REFERENCES employees(id),
+        deliverable   TEXT NOT NULL DEFAULT '',
+        check_method  TEXT NOT NULL DEFAULT '',
+        refs          TEXT NOT NULL DEFAULT '',
+        needs_approval INTEGER NOT NULL DEFAULT 0,
+        status        TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'in_progress', 'awaiting_approval', 'done')),
+        return_count  INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (plan_id, seq)
+      ) STRICT;
+
+      -- 部長からメンバーへの依頼（作業）。差し戻しは同じステップの次の依頼として attempt を増やす
+      CREATE TABLE tasks (
+        id           TEXT PRIMARY KEY,
+        run_id       TEXT NOT NULL REFERENCES project_runs(id),
+        step_id      TEXT NOT NULL REFERENCES plan_steps(id),
+        assignee_id  TEXT NOT NULL REFERENCES employees(id),
+        requester_id TEXT NOT NULL REFERENCES employees(id),
+        attempt      INTEGER NOT NULL DEFAULT 1,
+        instruction  TEXT NOT NULL,
+        status       TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'reported', 'accepted', 'returned', 'failed', 'cancelled')),
+        report       TEXT NOT NULL DEFAULT '',
+        review       TEXT NOT NULL DEFAULT '',
+        created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ) STRICT;
+
+      -- 部長に届ける出来事（依頼の受領、メンバーの報告、CEOの判断など）。部長は出来事ごとに短く動く
+      CREATE TABLE manager_events (
+        id          TEXT PRIMARY KEY,
+        run_id      TEXT NOT NULL REFERENCES project_runs(id),
+        kind        TEXT NOT NULL,
+        body        TEXT NOT NULL,
+        created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        handled_at  TEXT
+      ) STRICT;
+
+      -- AIの実行の記録
+      CREATE TABLE agent_runs (
+        id            TEXT PRIMARY KEY,
+        run_id        TEXT REFERENCES project_runs(id),
+        task_id       TEXT REFERENCES tasks(id),
+        event_id      TEXT REFERENCES manager_events(id),
+        employee_id   TEXT NOT NULL REFERENCES employees(id),
+        session_id    TEXT,
+        model         TEXT,
+        effort        TEXT,
+        role_skill_version INTEGER,
+        status        TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed', 'aborted')),
+        result        TEXT NOT NULL DEFAULT '',
+        error         TEXT NOT NULL DEFAULT '',
+        cost_usd      REAL,
+        started_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        ended_at      TEXT
+      ) STRICT;
+
+      -- CEOへの依頼（受信箱）。計画の確認、承認段階、完了承認、質問、報告
+      CREATE TABLE ceo_requests (
+        id            TEXT PRIMARY KEY,
+        run_id        TEXT REFERENCES project_runs(id),
+        department_id TEXT REFERENCES departments(id),
+        from_id       TEXT NOT NULL REFERENCES employees(id),
+        kind          TEXT NOT NULL CHECK (kind IN ('plan_review', 'stage_approval', 'completion_approval', 'question', 'report')),
+        title         TEXT NOT NULL,
+        body          TEXT NOT NULL DEFAULT '',
+        plan_id       TEXT REFERENCES plans(id),
+        step_id       TEXT REFERENCES plan_steps(id),
+        status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'approved', 'returned', 'answered', 'acknowledged', 'withdrawn')),
+        comment       TEXT NOT NULL DEFAULT '',
+        version       INTEGER NOT NULL DEFAULT 1,
+        created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        decided_at    TEXT
+      ) STRICT;
+
+      CREATE TABLE messages (
+        id            TEXT PRIMARY KEY,
+        department_id TEXT NOT NULL REFERENCES departments(id),
+        run_id        TEXT REFERENCES project_runs(id),
+        sender_id     TEXT NOT NULL REFERENCES employees(id),
+        kind          TEXT NOT NULL CHECK (kind IN ('text', 'request', 'report', 'review', 'ceo_request', 'decision', 'system')),
+        body          TEXT NOT NULL,
+        mentions      TEXT NOT NULL DEFAULT '[]',
+        task_id       TEXT REFERENCES tasks(id),
+        request_id    TEXT REFERENCES ceo_requests(id),
+        document_id   TEXT,
+        created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        cleared_at    TEXT
+      ) STRICT;
+      CREATE INDEX messages_room ON messages(department_id, created_at);
+
+      -- 資料室の資料。本文のファイルはデータ領域の libraries/ に版ごとに置く
+      CREATE TABLE documents (
+        id            TEXT PRIMARY KEY,
+        department_id TEXT REFERENCES departments(id),
+        run_id        TEXT REFERENCES project_runs(id),
+        title         TEXT NOT NULL,
+        kind          TEXT NOT NULL CHECK (kind IN ('deliverable', 'working', 'record', 'application', 'reference')),
+        author_id     TEXT REFERENCES employees(id),
+        version       INTEGER NOT NULL DEFAULT 1,
+        created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        updated_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ) STRICT;
+
+      CREATE TABLE document_versions (
+        document_id TEXT NOT NULL REFERENCES documents(id),
+        version     INTEGER NOT NULL,
+        path        TEXT NOT NULL,
+        author_id   TEXT REFERENCES employees(id),
+        created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        PRIMARY KEY (document_id, version)
+      ) STRICT;
+
+      -- 業務履歴（指示・報告・実行・承認・雇用）。検索の画面は M3
+      CREATE TABLE history (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        kind          TEXT NOT NULL,
+        actor_id      TEXT,
+        department_id TEXT,
+        project_id    TEXT,
+        run_id        TEXT,
+        task_id       TEXT,
+        summary       TEXT NOT NULL,
+        data          TEXT NOT NULL DEFAULT '{}'
+      ) STRICT;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

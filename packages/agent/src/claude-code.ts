@@ -1,4 +1,6 @@
 import { execFile, spawn } from "node:child_process";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import type { AgentStatus } from "@aidc/shared";
 import type { AgentConnector, AgentRunRequest } from "./connector.ts";
 import { type AgentEvent, createLineParser, NOT_LOGGED_IN_MESSAGE, toEvents } from "./events.ts";
@@ -27,6 +29,8 @@ export function buildArgs(request: AgentRunRequest): string[] {
   else if (request.newSessionId) args.push("--session-id", request.newSessionId);
   if (request.appendSystemPrompt) args.push("--append-system-prompt", request.appendSystemPrompt);
   if (request.mcpConfig) args.push("--mcp-config", request.mcpConfig);
+  if (request.permissionMode && request.permissionMode !== "default")
+    args.push("--permission-mode", request.permissionMode);
   if (request.permissionPromptTool) args.push("--permission-prompt-tool", request.permissionPromptTool);
   else args.push("--permission-prompts", "none");
   if (request.sandbox) {
@@ -176,8 +180,10 @@ export class ClaudeCodeConnector implements AgentConnector {
       child.on("error", () => resolve(null));
     });
     let finished = false;
+    if (request.recordPath) mkdirSync(dirname(request.recordPath), { recursive: true });
     try {
       for await (const chunk of child.stdout.setEncoding("utf8")) {
+        if (request.recordPath) appendFileSync(request.recordPath, chunk as string);
         for (const m of parser.push(chunk as string)) {
           for (const e of toEvents(m)) {
             if (e.kind === "finished") finished = true;

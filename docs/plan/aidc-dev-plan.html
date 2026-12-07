@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="AIDC初版の開発計画。段階、完了の条件、確認の方法、懸念と判断記録。">
-<title>AIDC 開発計画｜v0.4</title>
+<title>AIDC 開発計画｜v0.5</title>
 <style>
   :root {
     color-scheme: light;
@@ -166,7 +166,7 @@
 <body>
 <a class="skip" href="#main">本文へ移動</a>
 <header class="hero"><div class="wrap">
-  <div class="line"><span class="brand">AI駆動カンパニー（AIDC）</span><span class="version">開発計画 v0.4（要件定義書 v0.58 に対応）</span></div>
+  <div class="line"><span class="brand">AI駆動カンパニー（AIDC）</span><span class="version">開発計画 v0.5（要件定義書 v0.59 に対応）</span></div>
   <h1>AIDC 開発計画</h1>
   <p><a href="../requirements/aidc-requirements.html" style="color:inherit">要件定義書</a>の初版を、どの順番で作り、どう確かめながら進めるかを決める。段階ごとに動くものを作り、段階の終わりにCEOが触って確かめてから次へ進む。</p>
 </div></header>
@@ -298,6 +298,29 @@
     <li>試験用のプロジェクトを依頼し、計画書を承認する。承認段階で一度差し戻し、やり直しを確かめ、完了まで見届ける。</li>
     <li>部長とメンバーの判断や成果の質が、仕事として使えそうかを見る。</li>
   </ul>
+  <h3>結果</h3>
+  <p>2026年12月7日に実施。試験用のプロジェクト「新人向けに『良い議事録の書き方』を1ページにまとめる」を、アプリの画面からCEOとして操作し、実際のAIで依頼から完了まで通した（T4）。部長はSonnet、メンバーはHaikuで、推論強度はどちらも低。操作と記録は<code>spikes/m2/t4-drive.mjs</code>。</p>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="T4の結果">
+  <table><thead><tr><th scope="col">項目</th><th scope="col">1回目</th><th scope="col">2回目（記録として採用）</th></tr></thead><tbody>
+    <tr><th scope="row">結果</th><td>完了。ただし未達のまま完了を報告</td><td>完了</td></tr>
+    <tr><th scope="row">かかった時間</th><td>5.2分</td><td>7.7分</td></tr>
+    <tr><th scope="row">AIの実行（部長・メンバー）</th><td>15回（10・5）、失敗0</td><td>16回（10・6）、失敗0</td></tr>
+    <tr><th scope="row">計画書</th><td>3ステップ。承認段階は部長の提案なし（CEOがステップ2に付けた）</td><td>4ステップ（調査・作成・レビュー・指摘の反映）。承認段階はCEOがステップ3に付けた</td></tr>
+    <tr><th scope="row">差し戻し</th><td>部長1回、CEO1回</td><td>部長1回、CEO1回</td></tr>
+    <tr><th scope="row">CEOへの依頼</th><td>計画書の確認1、承認段階2、質問1、完了の承認1</td><td>計画書の確認1、承認段階2、完了の承認1</td></tr>
+    <tr><th scope="row">介入（CEOが促した回数）</th><td>0</td><td>0</td></tr>
+    <tr><th scope="row">例外の届き先</th><td>レビューで不合格になり、部長が計画の変更をCEOに質問。変更の道具がなく、未達として完了を報告（下記）</td><td>なし。道具の使い方の誤りもなし</td></tr>
+    <tr><th scope="row">利用量（料金の見積もり）</th><td>1.93ドル相当</td><td>2.20ドル相当（部長2.11・メンバー0.09）</td></tr>
+    <tr><th scope="row">利用枠（5時間ごと）</th><td colspan="2">2回あわせて約2ポイント（15%→17%。週の枠は3%のまま）。Maxプラン。料金の見積もりはAPIで実行した場合の参考値で、請求額ではない</td></tr>
+  </tbody></table></div>
+  <p>分かったことと直したこと：</p>
+  <ul>
+    <li><strong>実行中の計画の変更がなかった</strong>（1回目）。レビューで直す点が見つかり、部長は「修正のステップを足して計画書を出し直す」を選んだが、実行中の計画書の提出と、終わったステップの再依頼が断られた。要件定義書の「計画を変更する場合はCEOの確認を取る」に沿って、変更後の計画書を出し直せるようにした（完了したステップは引き継ぐ。要件定義書 v0.59 の<a href="../requirements/aidc-requirements.html#Q014">部長によるプロジェクトの管理</a>）。2回目は部長が最初から「指摘の反映」のステップを計画に入れたため、変更は記録済みの台本の試験で確かめた。</li>
+    <li><strong>部長の料金は回を追うごとに増える</strong>。出来事ごとに同じ会話を再開するため、1回あたり0.07ドル相当から0.39ドル相当まで増えた（大半はキャッシュの読み込み）。M3以降で会話の長さを見て、要約して新しい会話にするかを検討する。</li>
+    <li><strong>メンバーが字数を正確に数えられない</strong>。Bashを渡していないため、「A4で1ページ」を行数と概算で判断し、部長も完了報告で「未確認」とした。字数などを数える道具をAIDCの道具として渡すか、砂場付きのBashを渡すかをM3で決める。</li>
+    <li>部長は合格条件の確認方法を具体化し（行数・字数の目安、試し書きでの確認）、確認できない点は「未確認」と明示して報告した。依頼文には前のステップの成果の場所と要点が入っていた。</li>
+  </ul>
+  <p>試験：T4の記録を<code>packages/agent/fixtures/m2-flow/</code>に置き、記録を再生して同じ判断で完了まで進む単体試験とe2eを足した。実際のAIを使わずに、計画書の確認・承認段階での停止と差し戻し・完了の承認・実績書の保管・部屋の整理までを毎回確かめられる。</p>
 </section>
 
 <section id="m3">
@@ -531,6 +554,10 @@
     <tr><th scope="row">技術の細部</th><td>決定（M0）</td><td>pnpm workspace、Vite（画面）、esbuild（Electronのメイン）、Hono（API）、electron-builder（インストール版）、Vitest・Playwright（試験）、Biome（整形と静的検査）、TypeScript 7、Electron 45。</td></tr>
     <tr><th scope="row">SQLiteの読み書き</th><td>決定（M0）</td><td>計画の候補だったbetter-sqlite3ではなく、Node.js 24とElectron 45に組み込みの<code>node:sqlite</code>を使う。端末ごとに組み立て直す部品がなくなり、試験用のNode.jsとElectronで同じものが動き、インストール版でも動くことを確かめた。</td></tr>
     <tr><th scope="row">実行サービスと画面のつなぎ方</th><td>決定（M0）</td><td>実行サービスは127.0.0.1だけで受け付け、合言葉（トークン）を求める。PCの画面には合言葉を渡さず、Electronのメインが<code>/api/</code>への要求だけを中継する。スマホ（M8）は同じAPIに端末の登録を加えてつなぐ。</td></tr>
+    <tr><th scope="row">部長の動かし方</th><td>決定・検証済み（M2）</td><td>部長は常駐させず、出来事（依頼、メンバーの報告、CEOの判断・投稿）ごとに同じ会話を再開して短く動かす。出来事は保存して順に処理するため、AIDCを再起動しても失われない。同時に動かすAIの実行は1つ（仮置き。並行はM3以降で利用枠と合わせて決める）。</td></tr>
+    <tr><th scope="row">AIDCの道具の渡し方</th><td>決定・検証済み（M2）</td><td>実行サービスの中のMCP（HTTP、<code>/mcp</code>）で渡す。実行ごとに合言葉を発行し、誰のどの実行かを決める。道具の入力はステップの番号など人が読める値にし、内部の識別子をAIに扱わせない（記録の再生でも同じ結果になる）。</td></tr>
+    <tr><th scope="row">実行中の計画の変更</th><td>決定（M2）</td><td>部長は変更後の計画書全体を出し直し、完了したステップは成果を引き継ぐ。依頼中の作業があるうちは変更できない。CEOの確認までいまの計画書のまま止め、差し戻されたらいまの計画書のまま進める。</td></tr>
+    <tr><th scope="row">一連の流れの記録と試験</th><td>決定（M2）</td><td>実際のAIの出力を社員と回ごとに記録し（<code>AIDC_RECORD_DIR</code>）、<code>fixtures/&lt;流れ&gt;/&lt;@ID&gt;-&lt;回&gt;.jsonl</code>として再生する。再生ではAIDCの道具とファイルの書き込みを実際に処理する。</td></tr>
     <tr><th scope="row">開発中のAI接続</th><td>決定（M0）</td><td>開発中の既定は試験用の応答の再生、配布版の既定はインストール済みのClaude Code。環境変数<code>AIDC_AGENT</code>で切り替える。</td></tr>
   </tbody></table></div>
 </section>

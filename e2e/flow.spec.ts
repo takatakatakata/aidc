@@ -1,0 +1,115 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { _electron as electron, expect, type Page, test } from "@playwright/test";
+
+// 実際のAIの記録（packages/agent/fixtures/m2-flow）を再生し、CEOの操作を画面から行って、
+// 依頼から完了までの流れを確かめる。CEOの判断は記録したとき（spikes/m2/t4-drive.mjs）と同じにする。
+
+const appDir = join(import.meta.dirname, "..", "apps", "desktop");
+const TITLE = "新人向けに『良い議事録の書き方』を1ページにまとめる";
+
+const inboxOpen = (win: Page) =>
+  win.evaluate(async () => {
+    const w = window as unknown as {
+      aidc: { request(m: string, p: string): Promise<{ body: { kind: string; status: string; title: string }[] }> };
+    };
+    return (await w.aidc.request("GET", "/api/inbox")).body.filter((r) => r.status === "open");
+  });
+
+test("プロジェクトを作って依頼し、計画書の確認・承認段階・完了の承認を画面から行える", async () => {
+  test.setTimeout(120_000);
+  const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-flow-"));
+  const app = await electron.launch({
+    args: [appDir],
+    env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_REPLAY_SCENARIO: "m2-flow" },
+  });
+  try {
+    const win = await app.firstWindow();
+    await expect(win.getByText("高橋 美咲")).toBeVisible();
+
+    // 作成と依頼
+    await win.getByRole("button", { name: "プロジェクトを作成" }).first().click();
+    await win.getByLabel("プロジェクト名").fill(TITLE);
+    await win
+      .getByLabel("内容")
+      .fill(
+        "今年入った新人が、会議のあとすぐに議事録を書けるようにしたい。要点・決定事項・宿題（担当と期限）の書き分けが分かる、1ページの手引きを作る。",
+      );
+    await win
+      .getByLabel("目標・合格条件")
+      .fill(
+        "A4で1ページに収まる。短い見本（架空の定例会議）が付いている。新人が読んで、見本と同じ形で議事録を書ける。",
+      );
+    await win.getByRole("button", { name: "作成する" }).click();
+    await win.getByRole("button", { name: "部署に依頼" }).click();
+    await win.getByRole("radio", { name: /企画部/ }).check();
+    await win.getByRole("button", { name: "依頼する" }).click();
+
+    // 受信箱から、届いた依頼に順に応える。計画書（計画の変更を含む）はステップごとに承認の要否を選んで承認する。
+    // 承認段階は1回差し戻し、次は承認する。最後に完了を承認する
+    const dock = win.getByRole("navigation", { name: "操作" });
+    await expect(dock.getByRole("button", { name: /受信箱\s*1/ })).toBeVisible({ timeout: 20_000 });
+    await win.getByRole("button", { name: "閉じる" }).click();
+    await dock.getByRole("button", { name: /受信箱/ }).click();
+    const panel = win.getByRole("region", { name: "Message" });
+    const decided: string[] = [];
+    let stageReturned = false;
+    for (let i = 0; i < 20; i++) {
+      await expect.poll(async () => (await inboxOpen(win)).length, { timeout: 30_000 }).toBeGreaterThan(0);
+      const [open] = await inboxOpen(win);
+      const title = (open?.title ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const card = panel.getByRole("article", { name: new RegExp(title) }).first();
+      decided.push(open?.kind ?? "");
+      if (open?.kind === "plan_review") {
+        await card.getByRole("button", { name: "計画書を確認する" }).click();
+        const review = win.getByRole("dialog", { name: /計画(書|の変更)の確認/ });
+        const boxes = review.getByRole("checkbox");
+        await review.getByRole("table").waitFor();
+        const n = await boxes.count();
+        let checked = 0;
+        for (let j = 0; j < n; j++) if (await boxes.nth(j).isChecked()) checked++;
+        if (checked === 0 && n > 0) await boxes.nth(Math.max(0, n - 2)).check();
+        await review.getByRole("button", { name: "承認する" }).click();
+        await expect(review).toBeHidden();
+        continue;
+      }
+      if (open?.kind === "stage_approval" && !stageReturned) {
+        stageReturned = true;
+        await card
+          .getByRole("textbox")
+          .fill(
+            "見本の議事録に「次回までの宿題」の担当者と期限が入っているか、もう一度確かめてください。入っていなければ足してください。",
+          );
+        await card.getByRole("button", { name: "差し戻す" }).click();
+        continue;
+      }
+      if (open?.kind === "question") {
+        await card.getByRole("textbox").fill("おまかせします。目標・合格条件を満たす範囲で判断してください。");
+        await card.getByRole("button", { name: "回答する" }).click();
+        continue;
+      }
+      if (open?.kind === "report") {
+        await card.getByRole("button", { name: "確認しました" }).click();
+        continue;
+      }
+      await card.getByRole("button", { name: "承認する" }).click();
+      if (open?.kind === "completion_approval") break;
+    }
+    expect(decided[0]).toBe("plan_review");
+    expect(decided).toContain("stage_approval");
+    expect(decided.at(-1)).toBe("completion_approval");
+
+    // 完了：一覧で完了になり、実績書が資料として開ける
+    await dock.getByRole("button", { name: "プロジェクト", exact: true }).click();
+    const list = win.getByRole("dialog", { name: "プロジェクト" });
+    await expect(list.getByRole("row", { name: new RegExp(`${TITLE}.*完了`) })).toBeVisible({ timeout: 20_000 });
+    await list.getByRole("button", { name: TITLE }).click();
+    const detail = win.getByRole("dialog", { name: TITLE });
+    await detail.getByRole("listitem").filter({ hasText: "実績書" }).getByRole("button").first().click();
+    await expect(win.getByRole("dialog").getByText(/^実績書・第1版/)).toBeVisible();
+  } finally {
+    await app.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});

@@ -76,11 +76,26 @@ importers:
         specifier: workspace:*
         version: link:../shared
 
+  packages/engine:
+    dependencies:
+      '@aidc/agent':
+        specifier: workspace:*
+        version: link:../agent
+      '@aidc/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@aidc/store':
+        specifier: workspace:*
+        version: link:../store
+
   packages/service:
     dependencies:
       '@aidc/agent':
         specifier: workspace:*
         version: link:../agent
+      '@aidc/engine':
+        specifier: workspace:*
+        version: link:../engine
       '@aidc/shared':
         specifier: workspace:*
         version: link:../shared

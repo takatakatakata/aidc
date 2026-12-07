@@ -91,6 +91,8 @@ pnpm start
 |---|---|
 | `AIDC_AGENT` | `replay`（試験用の応答）または `claude-code`（インストール済みの Claude Code を使う）。開発中の既定は `replay`、配布版の既定は `claude-code` |
 | `AIDC_DATA_DIR` | データの保存先を変える（試験用） |
+| `AIDC_REPLAY_SCENARIO` | 試験用の応答で再生する一連の流れの名前（`packages/agent/fixtures/<名前>/`）。既定は `m2-flow` |
+| `AIDC_RECORD_DIR` | 実際のAIの出力（stream-json）を社員・回ごとに記録するフォルダ。試験用の応答を作るときに使う |
 | `AIDC_CLAUDE_PATH` | Claude Code のコマンドの場所を指定する（通常は自動で見つけます） |
 
 ### 試験とビルド

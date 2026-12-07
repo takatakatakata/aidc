@@ -1,0 +1,177 @@
+import type { DatabaseSync } from "node:sqlite";
+import { currentPlan, employeeRows, projectRow, tasksOf } from "./queries.ts";
+import { one } from "./util.ts";
+
+// 社員に渡す指示文を組み立てる。共通スキル → 個別スキル → 立場と道具の使い方 の順（要件定義書「共通スキルと個別スキル」）。
+
+const STEP_STATUS: Record<string, string> = {
+  pending: "未着手",
+  in_progress: "作業中",
+  awaiting_approval: "CEOの承認待ち",
+  done: "完了",
+};
+const TASK_STATUS: Record<string, string> = {
+  queued: "依頼済み（着手待ち）",
+  running: "作業中",
+  reported: "報告あり（確認待ち）",
+  accepted: "受理",
+  returned: "差し戻し",
+  failed: "失敗",
+  cancelled: "取消",
+};
+const PHASE: Record<string, string> = {
+  planning: "計画書の作成",
+  plan_review: "計画書のCEO確認待ち",
+  running: "実行中",
+  awaiting_approval: "承認段階のCEO確認待ち",
+  completion_review: "完了のCEO承認待ち",
+  completed: "完了",
+  cancelled: "中止",
+};
+
+export function roleSkill(db: DatabaseSync, roleId: string) {
+  return one<{ body: string; version: number }>(
+    db,
+    "SELECT s.body, s.version FROM role_skills s JOIN roles r ON r.id = s.role_id AND r.skill_version = s.version WHERE r.id = ?",
+    roleId,
+  );
+}
+
+function department(db: DatabaseSync, departmentId: string) {
+  return one<{ name: string; domain: string; policy: string }>(
+    db,
+    "SELECT name, domain, policy FROM departments WHERE id = ?",
+    departmentId,
+  );
+}
+
+function projectBlock(db: DatabaseSync, projectId: string) {
+  const p = projectRow(db, projectId);
+  if (!p) return "";
+  return [
+    `プロジェクト名：${p.title}`,
+    `内容：${p.body}`,
+    `目標・合格条件：${p.goal}`,
+    `完了承認：${p.completion_approval ? "必要（CEOの承認で完了）" : "不要（部長の報告で完了）"}`,
+    p.refs && `参考資料：${p.refs}`,
+    p.notes && `補足：${p.notes}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function managerSystem(db: DatabaseSync, employeeId: string, departmentId: string) {
+  const people = employeeRows(db);
+  const me = people.find((e) => e.id === employeeId);
+  if (!me) throw new Error("部長が見つかりません");
+  const dept = department(db, departmentId);
+  const skill = roleSkill(db, me.role_id);
+  const members = people.filter(
+    (e) => e.department_id === departmentId && e.position === "member" && e.status === "active",
+  );
+  return {
+    skillVersion: skill?.version,
+    text: [
+      skill?.body ?? "",
+      "# 個別スキル",
+      me.skill || "（なし）",
+      "# あなたについて",
+      `あなたは ${dept?.name ?? ""} の部長、${me.name}（@${me.handle}）です。CEOは @${people.find((e) => e.position === "ceo")?.handle}。`,
+      `部署の担当領域：${dept?.domain ?? ""}`,
+      `部署の方針：${dept?.policy ?? ""}`,
+      "部署のメンバー：",
+      ...members.map((m) => `- @${m.handle} ${m.name}（役割：${m.role_name}）${m.skill ? `：${m.skill}` : ""}`),
+      "# AIDCでの動き方",
+      "- 操作はAIDCの道具（mcp__aidc__ で始まる道具）で行います。メッセージは道具が部屋に投稿します。",
+      "- 作業フォルダ（いまのフォルダ）にメンバーの成果物があります。Read・Glob・Grep で読めます。ファイルは書き換えません。",
+      "- 1回の実行では、届いた出来事に対応したら終えます。メンバーの報告やCEOの判断は、次の出来事として届きます。",
+      "- 最後に、今回したことを1〜2文で書いて終えます。",
+    ].join("\n"),
+  };
+}
+
+export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string) {
+  const r = one<{ project_id: string; phase: string }>(
+    db,
+    "SELECT project_id, phase FROM project_runs WHERE id = ?",
+    runId,
+  );
+  if (!r) throw new Error("プロジェクトの回が見つかりません");
+  const people = employeeRows(db);
+  const handle = (id: string | null) => (id ? `@${people.find((e) => e.id === id)?.handle ?? "?"}` : "未定");
+  const plan = currentPlan(db, runId);
+  const tasks = tasksOf(db, runId);
+  const lines = [
+    "【出来事】",
+    eventBody,
+    "",
+    "【プロジェクト】",
+    projectBlock(db, r.project_id),
+    "",
+    "【いまの状況】",
+    `段階：${PHASE[r.phase] ?? r.phase}`,
+  ];
+  if (plan) {
+    lines.push(
+      `計画書：第${plan.revision}版（${{ submitted: "CEO確認待ち", approved: "承認済み", returned: "差し戻し" }[plan.status]}）`,
+    );
+    for (const s of plan.steps) {
+      const t = tasks.filter((x) => x.stepId === s.id).at(-1);
+      lines.push(
+        `${s.seq}. ${s.title}（${handle(s.assigneeId)}）${STEP_STATUS[s.status] ?? s.status}${s.needsApproval ? "・CEOの承認が必要" : ""}${s.returnCount ? `・差し戻し${s.returnCount}回` : ""}${t ? `／依頼：${TASK_STATUS[t.status]}（${t.attempt}回目）` : ""}`,
+      );
+    }
+  } else {
+    lines.push("計画書：まだありません");
+  }
+  return lines.join("\n");
+}
+
+export function memberSystem(db: DatabaseSync, employeeId: string, departmentId: string) {
+  const people = employeeRows(db);
+  const me = people.find((e) => e.id === employeeId);
+  if (!me) throw new Error("メンバーが見つかりません");
+  const dept = department(db, departmentId);
+  const skill = roleSkill(db, me.role_id);
+  const manager = people.find((e) => e.department_id === departmentId && e.position === "manager");
+  return {
+    skillVersion: skill?.version,
+    text: [
+      skill?.body ?? "",
+      "# 個別スキル",
+      me.skill || "（なし）",
+      "# あなたについて",
+      `あなたは ${dept?.name ?? ""} のメンバー、${me.name}（@${me.handle}、役割：${me.role_name}）です。部長は ${manager ? `${manager.name}（@${manager.handle}）` : "未定"}。`,
+      `部署の方針：${dept?.policy ?? ""}`,
+      "# AIDCでの動き方",
+      "- 作業フォルダ（いまのフォルダ）の中で作業します。成果物はこのフォルダにファイルとして保存します。",
+      "- 終わったら、AIDCの道具 submit_report（mcp__aidc__submit_report）で部長に報告します。",
+    ].join("\n"),
+  };
+}
+
+export function memberPrompt(db: DatabaseSync, taskId: string) {
+  const t = one<{ run_id: string; step_id: string; instruction: string; attempt: number }>(
+    db,
+    "SELECT run_id, step_id, instruction, attempt FROM tasks WHERE id = ?",
+    taskId,
+  );
+  if (!t) throw new Error("作業が見つかりません");
+  const r = one<{ project_id: string }>(db, "SELECT project_id FROM project_runs WHERE id = ?", t.run_id);
+  const s = one<{ seq: number; title: string; deliverable: string; check_method: string }>(
+    db,
+    "SELECT seq, title, deliverable, check_method FROM plan_steps WHERE id = ?",
+    t.step_id,
+  );
+  return [
+    "【部長からの依頼】",
+    t.instruction,
+    "",
+    `【ステップ】${s?.seq}. ${s?.title}（${t.attempt}回目）`,
+    `成果物：${s?.deliverable}`,
+    `確認方法：${s?.check_method}`,
+    "",
+    "【プロジェクト】",
+    r ? projectBlock(db, r.project_id) : "",
+  ].join("\n");
+}
