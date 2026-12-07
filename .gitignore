@@ -22,3 +22,6 @@ playwright-report/
 # 秘密情報
 .env
 .env.*
+
+# 技術検証の出力（記録は必要なものだけ fixtures に移す）
+spikes/*/out/
