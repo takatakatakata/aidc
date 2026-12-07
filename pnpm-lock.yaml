@@ -32,6 +32,9 @@ importers:
       '@aidc/agent':
         specifier: workspace:*
         version: link:../../packages/agent
+      '@aidc/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       '@aidc/service':
         specifier: workspace:*
         version: link:../../packages/service

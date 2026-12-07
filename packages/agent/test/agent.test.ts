@@ -42,6 +42,39 @@ describe("toEvents", () => {
       },
     ]);
   });
+
+  it("利用枠の上限で止まった結果を limit とし、利用枠の状態を読み取る", () => {
+    for (const text of ["Claude AI usage limit reached|1765000000", "You've hit your limit · resets 3pm"]) {
+      expect(toEvents({ type: "result", subtype: "success", is_error: true, result: text })[0]).toMatchObject({
+        kind: "finished",
+        ok: false,
+        reason: "limit",
+        error: `利用枠の上限に達しました（${text}）`,
+      });
+    }
+    expect(
+      toEvents({
+        type: "rate_limit_event",
+        rate_limit_info: {
+          status: "rejected",
+          unifiedWindows: { five_hour: { utilization: 1, resetsAt: 1765000000, status: "rejected" } },
+        },
+      }),
+    ).toEqual([
+      {
+        kind: "limit",
+        status: "rejected",
+        windows: [
+          {
+            name: "five_hour",
+            utilization: 1,
+            resetsAt: new Date(1765000000 * 1000).toISOString(),
+            status: "rejected",
+          },
+        ],
+      },
+    ]);
+  });
 });
 
 describe("ReplayConnector", () => {

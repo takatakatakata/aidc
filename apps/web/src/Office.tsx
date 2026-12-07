@@ -1,7 +1,7 @@
 import type { Employee, ProjectSummary } from "@aidc/shared";
 import { useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
-import { POSITION, projectState, waitsForCeo } from "./labels.ts";
+import { capabilityLabel, POSITION, projectState, waitsForCeo } from "./labels.ts";
 import { Notice } from "./ui.tsx";
 
 const BUSY = new Set(["作業中", "レビュー待ち"]);
@@ -55,6 +55,16 @@ export function Office() {
                 <span className="muted">進行中のプロジェクトはありません</span>
               )}
             </p>
+            <p className="dept-scope">
+              <span>
+                <span className="scope-name">許可範囲</span>
+                {d.allowed.length ? d.allowed.map(capabilityLabel).join("、") : "なし"}
+              </span>
+              <span>
+                <span className="scope-name">部長の決裁範囲</span>
+                {d.decisionRange.length ? d.decisionRange.map(capabilityLabel).join("、") : "なし"}
+              </span>
+            </p>
             <People people={people} />
           </section>
         );
@@ -85,7 +95,17 @@ function People({ people }: { people: Employee[] }) {
               {e.position !== "ceo" && e.position !== "advisor" && <span className="muted">・{e.roleName}</span>}
             </td>
             <td className="nowrap">
-              <span className={BUSY.has(e.state) ? "state busy" : WAIT.has(e.state) ? "state wait" : "state"}>
+              <span
+                className={
+                  BUSY.has(e.state)
+                    ? "state busy"
+                    : WAIT.has(e.state)
+                      ? "state wait"
+                      : e.state === "確認待ち"
+                        ? "state check"
+                        : "state"
+                }
+              >
                 {e.state}
               </span>
             </td>

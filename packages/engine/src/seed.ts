@@ -81,3 +81,30 @@ export function seedIfEmpty(db: DatabaseSync): boolean {
   });
   return true;
 }
+
+/**
+ * 組み込みの役割の共通スキルを、AIDC の版に合わせる。新しい本文があれば次の版として足し、役割の版を上げる。
+ * 役割のスキルの編集（M4）ができるまでは、組み込みの役割のスキルは AIDC だけが更新する。
+ */
+export function syncBuiltinSkills(db: DatabaseSync) {
+  tx(db, () => {
+    for (const r of DEFAULT_ROLES) {
+      const id = `role_${r.key}`;
+      const role = one<{ skill_version: number }>(
+        db,
+        "SELECT skill_version FROM roles WHERE id = ? AND builtin = 1",
+        id,
+      );
+      if (!role) continue;
+      const latest = one<{ version: number; body: string }>(
+        db,
+        "SELECT version, body FROM role_skills WHERE role_id = ? ORDER BY version DESC LIMIT 1",
+        id,
+      );
+      if (latest?.body === r.skill) continue;
+      const version = (latest?.version ?? 0) + 1;
+      run(db, "INSERT INTO role_skills (role_id, version, body) VALUES (?, ?, ?)", id, version, r.skill);
+      run(db, "UPDATE roles SET skill_version = ? WHERE id = ?", version, id);
+    }
+  });
+}

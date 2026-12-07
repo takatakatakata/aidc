@@ -159,6 +159,11 @@ svg.i {
   border-color: var(--accent);
   color: var(--accent);
 }
+.state.check {
+  border-style: dashed;
+  border-color: var(--text-2);
+  color: var(--text);
+}
 .state.wait {
   border-color: var(--accent);
   background: var(--accent-weak);
@@ -247,6 +252,18 @@ svg.i {
   gap: 8px 12px;
   margin: 0 0 8px;
   font-size: 13px;
+}
+.dept-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.scope-name {
+  color: var(--text-3);
+  margin-right: 8px;
 }
 /* 下のツールバー */
 .dock {
@@ -475,6 +492,45 @@ table.people td:nth-child(3) {
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.controls.confirm {
+  display: block;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.confirm-text {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text);
+}
+.controls .btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.ctl-reason {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.ctl-reason input {
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 13px;
+  background: var(--surface);
+}
 .threads {
   display: flex;
   gap: 4px;
@@ -617,6 +673,45 @@ table.people td:nth-child(3) {
 }
 .wide-input {
   min-height: 72px;
+}
+.ask-options {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+.opt {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 8px;
+  align-items: baseline;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.opt.on {
+  border-color: var(--accent);
+}
+.opt .impact {
+  grid-column: 2;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.ask-fields {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+.ask-fields dt {
+  color: var(--text-3);
+}
+.ask-fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 .ask .btns {
   display: flex;
@@ -1048,7 +1143,7 @@ table.people td:nth-child(3) {
   max-width: 720px;
 }
 
-/* 接続の状態 */
+/* 状態の行（設定 › AI接続） */
 .status {
   border-top: 1px solid var(--line);
 }
@@ -1072,6 +1167,149 @@ table.people td:nth-child(3) {
   grid-column: 2;
   font-size: 13px;
   color: var(--text-3);
+}
+
+/* 利用枠 */
+.usage-tool {
+  padding-left: 8px;
+}
+.ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ring-track {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 3;
+}
+.ring-bar {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.ring-bar.high {
+  stroke: var(--accent);
+}
+.ring-text {
+  position: relative;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.ring-text.long {
+  font-size: 8px;
+}
+.windows {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+.windows li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.windows li .ring-text {
+  font-size: 12px;
+}
+.windows li .ring-text.long {
+  font-size: 11px;
+}
+.windows li div {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+.windows .bad {
+  color: var(--danger);
+}
+.limit-banner {
+  margin: 0 0 24px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--danger);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 13px;
+}
+
+/* 設定 */
+.test-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 16px;
+  font-size: 13px;
+}
+.pair {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.field select,
+.filters select {
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  background: var(--surface);
+}
+.num-input {
+  width: 96px;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  background: var(--surface);
+}
+
+/* 業務履歴 */
+.filters {
+  display: grid;
+  grid-template-columns: 1fr repeat(3, minmax(136px, auto));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.search-input {
+  width: 100%;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  background: var(--surface);
+}
+table.history td:nth-child(3) {
+  width: 48%;
+}
+.more {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* 状態（最後に置き、ほかの指定より優先する） */
@@ -1099,6 +1337,7 @@ table.people td:nth-child(3) {
 }
 .field ::placeholder,
 .wide-input::placeholder,
+.search-input::placeholder,
 .ask-input::placeholder,
 .composer ::placeholder {
   color: #a8a398;

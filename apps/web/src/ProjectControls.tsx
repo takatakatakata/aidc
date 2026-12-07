@@ -1,0 +1,82 @@
+import type { ProjectSummary } from "@aidc/shared";
+import { useState } from "react";
+import { ApiError, call, errorText } from "./api.ts";
+import { Notice } from "./ui.tsx";
+
+type Target = Pick<ProjectSummary, "id" | "title" | "status" | "phase" | "paused" | "cancelling" | "version">;
+
+/** 進行中のプロジェクトを中断・再開・中止できるか */
+export const controllable = (p: Target | undefined): p is Target =>
+  Boolean(p && p.status === "requested" && !p.cancelling && p.phase !== "completed" && p.phase !== "cancelled");
+
+/**
+ * プロジェクトの中断・再開・中止のボタン。部署の部屋の見出しとプロジェクトの詳細に置く。
+ * 中止は元に戻せないため、確認してから行う
+ */
+export function ProjectControls({ project, onDone }: { project: Target; onDone?: () => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const send = async (action: "pause" | "resume" | "cancel") => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await call("POST", `/api/projects/${project.id}/${action}`, {
+        version: project.version,
+        ...(action === "cancel" && { reason }),
+      });
+      setConfirm(false);
+      setReason("");
+      onDone?.();
+    } catch (e) {
+      setError(errorText(e));
+      if (e instanceof ApiError && e.stale) onDone?.();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!controllable(project)) return null;
+  if (confirm) {
+    return (
+      <div className="controls confirm">
+        <p className="confirm-text">
+          「{project.title}」を中止します。依頼中の作業を取り消し、CEOへの未対応の依頼を取り下げます。
+          部長が中止時点の実績書を作って資料室に保管し、部屋のメッセージは整理されます。中止したプロジェクトは再開できません。
+        </p>
+        <label className="ctl-reason">
+          <span>中止の理由（任意。部長に伝わり、実績書に残ります）</span>
+          <input type="text" value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+        <div className="btns">
+          <button type="button" className="btn" disabled={busy} onClick={() => setConfirm(false)}>
+            やめる
+          </button>
+          <button type="button" className="btn danger" disabled={busy} onClick={() => void send("cancel")}>
+            中止する
+          </button>
+        </div>
+        <Notice text={error} />
+      </div>
+    );
+  }
+  return (
+    <div className="controls">
+      {project.paused ? (
+        <button type="button" className="btn" disabled={busy} onClick={() => void send("resume")}>
+          再開する
+        </button>
+      ) : (
+        <button type="button" className="btn" disabled={busy} onClick={() => void send("pause")}>
+          中断する
+        </button>
+      )}
+      <button type="button" className="btn danger quiet" disabled={busy} onClick={() => setConfirm(true)}>
+        中止する
+      </button>
+      <Notice text={error} />
+    </div>
+  );
+}

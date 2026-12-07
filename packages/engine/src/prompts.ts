@@ -1,6 +1,14 @@
 import type { DatabaseSync } from "node:sqlite";
+import {
+  approvedServices,
+  capabilityLabel,
+  capabilityList,
+  deptAllowed,
+  managerCapabilities,
+  managerRange,
+} from "./permissions.ts";
 import { currentPlan, employeeRows, projectRow, tasksOf } from "./queries.ts";
-import { one } from "./util.ts";
+import { all, one } from "./util.ts";
 
 // 社員に渡す指示文を組み立てる。共通スキル → 個別スキル → 立場と道具の使い方 の順（要件定義書「共通スキルと個別スキル」）。
 
@@ -124,7 +132,76 @@ export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string
   } else {
     lines.push("計画書：まだありません");
   }
+  const run = one<{ department_id: string }>(db, "SELECT department_id FROM project_runs WHERE id = ?", runId);
+  if (run) {
+    const list = (cs: string[]) => (cs.length ? cs.map(capabilityLabel).join("、") : "なし");
+    const apps = approvedServices(db, runId);
+    lines.push(
+      "",
+      "【権限】",
+      `部署の許可範囲：${list(deptAllowed(db, run.department_id))}`,
+      `あなたの決裁範囲：${list(managerRange(db, run.department_id))}`,
+      `あなたが使える道具：作業フォルダの読み取り${managerCapabilities(db, runId, run.department_id)
+        .map((c) => `、${capabilityLabel(c)}`)
+        .join("")}`,
+      `承認済みの利用申請：${apps.length ? apps.map((a) => `${a.service}（service:${a.service}、承認範囲：${a.approvedScope ?? ""}）`).join("、") : "なし"}`,
+    );
+    const pending = all<{ seq: number; handle: string; capability: string; status: string }>(
+      db,
+      `SELECT s.seq, e.handle, p.capability, p.status FROM permission_requests p
+         JOIN tasks t ON t.id = p.task_id JOIN plan_steps s ON s.id = t.step_id JOIN employees e ON e.id = p.requester_id
+        WHERE p.run_id = ? AND p.status IN ('open', 'escalated') ORDER BY p.created_at`,
+      runId,
+    );
+    for (const p of pending) {
+      lines.push(
+        `決裁待ちの申請：ステップ${p.seq}の @${p.handle} が「${capabilityLabel(p.capability)}」を申請（${p.status === "open" ? "あなたの決裁待ち" : "CEOの決裁待ち"}）`,
+      );
+    }
+  }
   return lines.join("\n");
+}
+
+/**
+ * 部長の会話を新しくするときの引き継ぎ。【いまの状況】（計画・依頼・権限）に加えて、
+ * 部屋の最近のやり取り、作った資料、CEOへの未対応の依頼を AIDC の記録から渡す
+ */
+export function managerHandover(db: DatabaseSync, runId: string) {
+  const cut = (t: string, n = 300) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  const messages = all<{ name: string; handle: string; kind: string; body: string }>(
+    db,
+    `SELECT e.name, e.handle, m.kind, m.body FROM messages m JOIN employees e ON e.id = m.sender_id
+      WHERE m.run_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 20`,
+    runId,
+  ).reverse();
+  const docs = all<{ title: string; kind: string; version: number }>(
+    db,
+    `SELECT d.title, d.kind, max(v.version) AS version FROM documents d JOIN document_versions v ON v.document_id = d.id
+      WHERE d.run_id = ? GROUP BY d.id ORDER BY d.created_at`,
+    runId,
+  );
+  const open = all<{ kind: string; title: string }>(
+    db,
+    "SELECT kind, title FROM ceo_requests WHERE run_id = ? AND status = 'open' ORDER BY created_at",
+    runId,
+  );
+  return [
+    "【引き継ぎ】",
+    "これまでの会話が長くなったため、新しい会話で続けます。経緯は下の記録と【いまの状況】のとおりです。資料の中身は作業フォルダと資料室で確かめてください。",
+    "",
+    "最近のやり取り（古い順）：",
+    ...(messages.length
+      ? messages.map((m) => `- ${m.name}（@${m.handle}）：${cut(m.body.replace(/\s+/g, " "))}`)
+      : ["- なし"]),
+    "",
+    "作った資料：",
+    ...(docs.length ? docs.map((d) => `- ${d.title}（第${d.version}版）`) : ["- なし"]),
+    "",
+    "CEOへの未対応の依頼：",
+    ...(open.length ? open.map((o) => `- ${o.title}`) : ["- なし"]),
+    "",
+    "",
+  ].join("\n");
 }
 
 export function memberSystem(db: DatabaseSync, employeeId: string, departmentId: string) {
@@ -151,9 +228,9 @@ export function memberSystem(db: DatabaseSync, employeeId: string, departmentId:
 }
 
 export function memberPrompt(db: DatabaseSync, taskId: string) {
-  const t = one<{ run_id: string; step_id: string; instruction: string; attempt: number }>(
+  const t = one<{ run_id: string; step_id: string; instruction: string; attempt: number; grants: string }>(
     db,
-    "SELECT run_id, step_id, instruction, attempt FROM tasks WHERE id = ?",
+    "SELECT run_id, step_id, instruction, attempt, grants FROM tasks WHERE id = ?",
     taskId,
   );
   if (!t) throw new Error("作業が見つかりません");
@@ -170,6 +247,12 @@ export function memberPrompt(db: DatabaseSync, taskId: string) {
     `【ステップ】${s?.seq}. ${s?.title}（${t.attempt}回目）`,
     `成果物：${s?.deliverable}`,
     `確認方法：${s?.check_method}`,
+    "",
+    "【使える権限】",
+    `作業フォルダのファイルの読み書き${capabilityList(t.grants)
+      .map((c) => `、${capabilityLabel(c)}`)
+      .join("")}`,
+    "ほかの道具が要るときは、request_permission で部長に申請します（web、command、service:<名前>）。",
     "",
     "【プロジェクト】",
     r ? projectBlock(db, r.project_id) : "",

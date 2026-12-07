@@ -1,10 +1,11 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { CeoRequestKind, MessageKind } from "@aidc/shared";
 import type { ChangeBus } from "./bus.ts";
-import { company, employeeRows, latestRun } from "./queries.ts";
-import { newId, now, one, run } from "./util.ts";
+import { capabilityLabel } from "./permissions.ts";
+import { company, currentPlan, employeeRows, latestRun } from "./queries.ts";
+import { all, newId, now, one, run } from "./util.ts";
 
 /** 書き込みに使う共通の文脈 */
 export interface Ctx {
@@ -14,6 +15,10 @@ export interface Ctx {
   dataDir: string;
   /** 次の実行を検討させる（実行管理） */
   kick(): void;
+  /** 回の実行中のAIに終了を求める（中止のとき） */
+  abortRun?(runId: string): void;
+  /** CEOが操作した端末（APIの入口で決める。AIの道具による操作では空） */
+  device?: string;
 }
 
 export const ceoId = (ctx: Ctx) => company(ctx.db).ceoId;
@@ -72,22 +77,33 @@ export function addHistory(
     projectId?: string | null;
     runId?: string | null;
     taskId?: string | null;
+    /** 操作した端末（CEOの操作のとき） */
+    device?: string | null;
     data?: unknown;
   },
 ) {
+  // 業務履歴を部署・プロジェクトで絞り込めるよう、回から部署とプロジェクトを補う
+  const r = h.runId
+    ? one<{ department_id: string; project_id: string }>(
+        ctx.db,
+        "SELECT department_id, project_id FROM project_runs WHERE id = ?",
+        h.runId,
+      )
+    : undefined;
   run(
     ctx.db,
-    `INSERT INTO history (at, kind, actor_id, department_id, project_id, run_id, task_id, summary, data)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO history (at, kind, actor_id, department_id, project_id, run_id, task_id, summary, data, device)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     now(),
     h.kind,
     h.actorId ?? null,
-    h.departmentId ?? null,
-    h.projectId ?? null,
+    h.departmentId ?? r?.department_id ?? null,
+    h.projectId ?? r?.project_id ?? null,
     h.runId ?? null,
     h.taskId ?? null,
     h.summary,
     JSON.stringify(h.data ?? {}),
+    h.device ?? ctx.device ?? null,
   );
 }
 
@@ -116,13 +132,15 @@ export function createCeoRequest(
     body: string;
     planId?: string;
     stepId?: string;
+    options?: { label: string; impact: string }[];
+    data?: object;
   },
 ) {
   const id = newId("req");
   run(
     ctx.db,
-    `INSERT INTO ceo_requests (id, run_id, department_id, from_id, kind, title, body, plan_id, step_id, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO ceo_requests (id, run_id, department_id, from_id, kind, title, body, plan_id, step_id, options, data, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     r.runId,
     r.departmentId,
@@ -132,6 +150,8 @@ export function createCeoRequest(
     r.body,
     r.planId ?? null,
     r.stepId ?? null,
+    JSON.stringify(r.options ?? []),
+    JSON.stringify(r.data ?? {}),
     now(),
   );
   ctx.bus.emit({ topic: "inbox" });
@@ -167,6 +187,17 @@ export function saveDocument(
     d.title,
     d.kind,
   );
+  if (existing) {
+    // 同じ内容をもう一度保存しても版を増やさない（止まったあとのやり直しで二重に残さない。T3）
+    const latest = one<{ path: string }>(
+      ctx.db,
+      "SELECT path FROM document_versions WHERE document_id = ? AND version = ?",
+      existing.id,
+      existing.version,
+    );
+    if (latest && existsSync(latest.path) && readFileSync(latest.path, "utf8") === d.body)
+      return { id: existing.id, version: existing.version, unchanged: true };
+  }
   const id = existing?.id ?? newId("doc");
   const version = (existing?.version ?? 0) + 1;
   const dir = join(ctx.dataDir, "libraries", d.departmentId, id, String(version));
@@ -196,7 +227,7 @@ export function saveDocument(
     d.authorId,
     now(),
   );
-  return { id, version };
+  return { id, version, unchanged: false };
 }
 
 /**
@@ -239,6 +270,113 @@ export function finishRun(ctx: Ctx, runId: string, status: "completed" | "cancel
     { topic: "inbox" },
     { topic: "org" },
   );
+}
+
+/**
+ * 中止を締めくくる。部長が作った中止時点の実績書（なければ AIDC が記録からまとめたもの）を資料室に保管し、回を中止にする。
+ */
+export function finishCancelled(ctx: Ctx, runId: string, authorId: string, record?: string, note?: string) {
+  const r = one<{ project_id: string; department_id: string; started_at: string; cancel_requested_at: string | null }>(
+    ctx.db,
+    "SELECT project_id, department_id, started_at, cancel_requested_at FROM project_runs WHERE id = ?",
+    runId,
+  );
+  if (!r) return undefined;
+  const title = one<{ title: string }>(ctx.db, "SELECT title FROM projects WHERE id = ?", r.project_id)?.title ?? "";
+  const doc = saveDocument(ctx, {
+    departmentId: r.department_id,
+    runId,
+    title: `プロジェクト実績書：${title}（中止）`,
+    kind: "record",
+    authorId,
+    body:
+      record?.trim() ||
+      cancellationRecord(ctx, runId, title, r.started_at, r.cancel_requested_at ?? now()) +
+        (note?.trim() ? `\n## 部長の最後の返答\n\n${note.trim()}\n` : ""),
+  });
+  finishRun(ctx, runId, "cancelled");
+  return doc;
+}
+
+/** 部長が実績書を作れなかったときに、AIDC が記録から中止時点の実績書をまとめる */
+function cancellationRecord(ctx: Ctx, runId: string, title: string, startedAt: string, cancelledAt: string) {
+  const plan = currentPlan(ctx.db, runId);
+  const steps = plan?.steps ?? [];
+  const label: Record<string, string> = {
+    pending: "未着手",
+    in_progress: "途中",
+    awaiting_approval: "承認待ち",
+    done: "完了",
+  };
+  const docs = all<{ title: string; version: number }>(
+    ctx.db,
+    "SELECT title, version FROM documents WHERE run_id = ? AND kind != 'record' ORDER BY title",
+    runId,
+  );
+  return [
+    `# プロジェクト実績書：${title}（中止）`,
+    "",
+    "部長が実績書を作れなかったため、AIDCが記録からまとめました。",
+    "",
+    `- 依頼：${startedAt.slice(0, 10)}`,
+    `- 中止：${cancelledAt.slice(0, 10)}`,
+    "",
+    "## 計画書のステップ",
+    ...(steps.length
+      ? steps.map((s) => `${s.seq}. ${s.title}：${label[s.status] ?? s.status}`)
+      : ["計画書は承認前でした。"]),
+    "",
+    "## 資料室に残した資料",
+    ...(docs.length ? docs.map((d) => `- ${d.title}（第${d.version}版）`) : ["なし"]),
+    "",
+  ].join("\n");
+}
+
+/**
+ * メンバーの権限の申請に決裁を下す（部長の決裁、またはCEOの決裁依頼への回答）。
+ * 承認なら作業の権限に足し、どちらでも作業を再開させる（同じ会話の続きで、結果を伝える）
+ */
+export function settlePermission(ctx: Ctx, permissionId: string, approve: boolean, deciderId: string, comment: string) {
+  const p = one<{ task_id: string; capability: string; requester_id: string; run_id: string }>(
+    ctx.db,
+    "SELECT task_id, capability, requester_id, run_id FROM permission_requests WHERE id = ?",
+    permissionId,
+  );
+  if (!p) return;
+  const t = one<{ grants: string }>(ctx.db, "SELECT grants FROM tasks WHERE id = ?", p.task_id);
+  const grants = new Set(JSON.parse(t?.grants ?? "[]") as string[]);
+  if (approve) grants.add(p.capability);
+  const by = deciderId === ceoId(ctx) ? "CEO" : "部長";
+  const label = capabilityLabel(p.capability);
+  run(
+    ctx.db,
+    "UPDATE permission_requests SET status = ?, decided_by = ?, comment = ?, decided_at = ? WHERE id = ?",
+    approve ? "approved" : "denied",
+    deciderId,
+    comment,
+    now(),
+    permissionId,
+  );
+  run(
+    ctx.db,
+    "UPDATE tasks SET grants = ?, hold = '', resume_note = ?, updated_at = ? WHERE id = ? AND status = 'queued'",
+    JSON.stringify([...grants]),
+    approve
+      ? `【申請の結果】${by}が「${label}」の利用を承認しました。${comment ? `コメント：${comment}。` : ""}この作業に限り使えます。続きから作業してください。`
+      : `【申請の結果】${by}が「${label}」の利用を却下しました。${comment ? `理由：${comment}。` : ""}いま使える道具で続けてください。それでも進められなければ report_blocker で部長に報告してください。`,
+    now(),
+    p.task_id,
+  );
+  addHistory(ctx, {
+    kind: approve ? "permission_approved" : "permission_denied",
+    summary: `${label}の申請を${by}が${approve ? "承認" : "却下"}`,
+    actorId: deciderId,
+    runId: p.run_id,
+    taskId: p.task_id,
+    data: { permissionId, capability: p.capability, comment },
+  });
+  ctx.bus.emit({ topic: "org" }, { topic: "projects" });
+  ctx.kick();
 }
 
 export { latestRun };

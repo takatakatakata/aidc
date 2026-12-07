@@ -1,16 +1,28 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AgentConnector, AgentRunRequest, Effort } from "@aidc/agent";
+import type { AgentConnector, AgentRunRequest, Effort, FinishReason } from "@aidc/agent";
+import type { Capability } from "@aidc/shared";
 import type { Store } from "@aidc/store";
 import { ChangeBus } from "./bus.ts";
 import { handleRpc } from "./mcp.ts";
-import { addHistory, addManagerEvent, type Ctx, postMessage, workspaceDir } from "./ops.ts";
-import { managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
-import { ACTIVE_PHASES, employeeById } from "./queries.ts";
-import { seedIfEmpty } from "./seed.ts";
+import {
+  addHistory,
+  addManagerEvent,
+  type Ctx,
+  createCeoRequest,
+  finishCancelled,
+  postMessage,
+  workspaceDir,
+} from "./ops.ts";
+import { capabilityList, managerCapabilities, toolsFor } from "./permissions.ts";
+import { managerHandover, managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
+import { ACTIVE_PHASES, employeeById, limitedUntil } from "./queries.ts";
+import { seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
+import { settingsVersion, settingValue } from "./settings.ts";
 import { type Caller, callTool, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
-import { newId, now, one, run } from "./util.ts";
+import { clearLimited, markLimited, recordLimit } from "./usage.ts";
+import { all, newId, now, one, run } from "./util.ts";
 
 export interface EngineOptions {
   store: Store;
@@ -23,7 +35,31 @@ export interface EngineOptions {
   recordDir?: string;
   /** 自動で実行を始めない（試験で1つずつ進めるとき） */
   manual?: boolean;
+  /** 一時的な失敗のあと、やり直すまでの最初の待ち時間（2回目からは倍にする）。既定は30秒 */
+  retryDelayMs?: number;
+  /** 部長の会話をこの回数まで続けたら、引き継ぎを付けて新しい会話にする。既定は MANAGER_SESSION_TURNS */
+  managerTurns?: number;
 }
+
+/**
+ * 部長の会話を新しくするまでの回数（仮置き）。出来事ごとに同じ会話を再開すると、読み込む会話が伸びて
+ * 1回あたりの利用量が増える（M2の実測で0.07→0.39ドル相当）。超えたら AIDC の記録から引き継ぎを作って新しい会話にする
+ */
+export const MANAGER_SESSION_TURNS = 12;
+
+/** 時刻を「15:04」の形にする */
+const hm = (iso: string) => new Date(iso).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+/** ログインしていないときに、もう一度試すまでの待ち時間 */
+const LOGIN_WAIT_MS = 60_000;
+
+const INTERRUPTED_MANAGER = `【前回の対応が途中で止まりました】
+AIDCが止まったため、この出来事への前回の対応が途中で止まりました。下の「いまの状況」と、作業フォルダ・部屋のやり取りを確かめ、まだ済んでいないことだけを行ってください。済んだ操作をもう一度行う必要はありません（行っても、AIDCは重ねて登録しません）。
+
+`;
+const INTERRUPTED_MEMBER = `【前回の作業が途中で止まりました】
+AIDCが止まったため、この依頼への前回の作業が途中で止まりました。作業フォルダのファイルを確かめ、続きから仕上げて submit_report で報告してください。
+
+`;
 
 const activeIn = `(${ACTIVE_PHASES.map((p) => `'${p}'`).join(", ")})`;
 const MANAGER_BUILTIN_TOOLS = ["Read", "Glob", "Grep"];
@@ -34,23 +70,33 @@ type Job =
   | { kind: "member"; taskId: string; runId: string };
 
 /**
- * 実行管理。部長に届いた出来事と、メンバーへの依頼を、1件ずつ（初版の同時実行は1つ）AIに渡す。
+ * 実行管理。部長に届いた出来事と、メンバーへの依頼をAIに渡す。
+ * 同時に動かす数は設定（run.concurrency、既定1）で決め、同じ回（プロジェクト）の中では1件ずつ動かす。
  * 部長は常駐させず、出来事ごとに同じ会話を再開して短く動かす。状態は AIDC が持つ。
+ * 利用枠の上限に達したら新しい作業を始めず、リセット予定を過ぎたら回復を確かめて再開する。
  */
 export class Engine {
   readonly bus = new ChangeBus();
   readonly ctx: Ctx;
   private mcpUrl?: string;
   private readonly callers = new Map<string, Caller>();
-  private busy = false;
   private scheduled = false;
   private stopped = false;
-  private current?: AbortController;
+  /** 実行中の回（id → 止めるための合図） */
+  private readonly running = new Map<string, AbortController>();
   private idleWaiters: (() => void)[] = [];
+  private wakeTimer?: NodeJS.Timeout;
 
   constructor(private readonly opts: EngineOptions) {
-    this.ctx = { db: opts.store.db, bus: this.bus, dataDir: opts.dataDir, kick: () => this.kick() };
+    this.ctx = {
+      db: opts.store.db,
+      bus: this.bus,
+      dataDir: opts.dataDir,
+      kick: () => this.kick(),
+      abortRun: (runId) => this.running.get(runId)?.abort(),
+    };
     seedIfEmpty(opts.store.db);
+    syncBuiltinSkills(opts.store.db);
     this.recover();
   }
 
@@ -71,15 +117,93 @@ export class Engine {
     return { found: true, response: handleRpc(this.ctx, caller, body as Record<string, unknown>) };
   }
 
-  /** 再起動のとき、途中だった実行を「中断」として扱い、作業をやり直せる状態に戻す（本格的な復旧は M3） */
+  /**
+   * 再起動のときの復旧（T3）。AIDCが止まったときに実行中だったものは、結果が分からないため「確認待ち」にする。
+   * 残ったプロセスがあれば止め、次の実行では同じ会話を再開して、状況を確かめてから続きを行わせる。
+   * AIDCの道具による登録は1回ごとにまとめて保存しているため、途中まで登録されることはない。
+   */
   private recover() {
     const db = this.opts.store.db;
-    run(
+    const left = all<{
+      id: string;
+      pid: number | null;
+      task_id: string | null;
+      event_id: string | null;
+      run_id: string | null;
+      employee_id: string;
+    }>(db, "SELECT id, pid, task_id, event_id, run_id, employee_id FROM agent_runs WHERE status = 'running'");
+    for (const a of left) {
+      const stopped = a.pid ? (this.opts.agent.stopLeftover?.(a.pid) ?? false) : false;
+      run(
+        db,
+        "UPDATE agent_runs SET status = 'aborted', reason = 'interrupted', error = ?, ended_at = ? WHERE id = ?",
+        stopped ? "AIDCが止まったため中断しました（残っていた実行を止めました）" : "AIDCが止まったため中断しました",
+        now(),
+        a.id,
+      );
+      if (a.event_id) {
+        run(db, "UPDATE manager_events SET interrupted = 1 WHERE id = ? AND handled_at IS NULL", a.event_id);
+      }
+      if (a.task_id) {
+        run(
+          db,
+          "UPDATE tasks SET status = 'queued', interrupted = 1, updated_at = ? WHERE id = ? AND status = 'running'",
+          now(),
+          a.task_id,
+        );
+      }
+      const dept = a.run_id
+        ? one<{ department_id: string }>(db, "SELECT department_id FROM project_runs WHERE id = ?", a.run_id)
+        : undefined;
+      const who = employeeById(db, a.employee_id);
+      if (dept) {
+        postMessage(this.ctx, {
+          departmentId: dept.department_id,
+          runId: a.run_id,
+          senderId: a.employee_id,
+          kind: "system",
+          body: `AIDCが止まったため、${who?.name ?? ""}の${a.task_id ? "作業" : "対応"}が途中で止まりました。状況を確かめてから続けます。`,
+        });
+      }
+      addHistory(this.ctx, {
+        kind: "recovered",
+        summary: `${who?.name ?? ""}（@${who?.handle ?? ""}）の実行を確認待ちにしました${stopped ? "（残っていた実行を止めました）" : ""}`,
+        actorId: a.employee_id,
+        runId: a.run_id,
+        taskId: a.task_id,
+        data: { agentRunId: a.id, pid: a.pid },
+      });
+    }
+    // 実行の記録がないまま作業中になっているもの（記録の前に止まった場合）
+    run(db, "UPDATE tasks SET status = 'queued', interrupted = 1, updated_at = ? WHERE status = 'running'", now());
+  }
+
+  private retries() {
+    return Number(settingValue(this.opts.store.db, "run.retries"));
+  }
+
+  private concurrency() {
+    return Math.max(1, Number(settingValue(this.opts.store.db, "run.concurrency")) || 1);
+  }
+
+  /** やり直しの時刻が来たら動き出すように、いちばん早い時刻に合わせて起こす */
+  private scheduleWake() {
+    if (this.opts.manual || this.stopped) return;
+    const db = this.opts.store.db;
+    const next = one<{ t: string | null }>(
       db,
-      "UPDATE agent_runs SET status = 'aborted', error = '再起動で中断しました', ended_at = ? WHERE status = 'running'",
+      `SELECT min(t) AS t FROM (
+         SELECT not_before AS t FROM manager_events WHERE handled_at IS NULL AND failed_at IS NULL AND not_before > ?1
+         UNION ALL SELECT not_before FROM tasks WHERE status = 'queued' AND not_before > ?1
+         UNION ALL SELECT limited_until FROM usage_state WHERE limited_until > ?1)`,
       now(),
-    );
-    run(db, "UPDATE tasks SET status = 'queued', updated_at = ? WHERE status = 'running'", now());
+    )?.t;
+    if (this.wakeTimer) clearTimeout(this.wakeTimer);
+    this.wakeTimer = undefined;
+    if (!next) return;
+    const ms = Math.max(0, Date.parse(next) - Date.now()) + 50;
+    this.wakeTimer = setTimeout(() => this.kick(), ms);
+    this.wakeTimer.unref?.();
   }
 
   kick() {
@@ -95,63 +219,101 @@ export class Engine {
   async step(): Promise<boolean> {
     const job = this.nextJob();
     if (!job) return false;
-    await this.execute(job);
+    await this.runJob(job);
     return true;
+  }
+
+  /**
+   * いまの動き（常駐の表示とスリープの抑止に使う）。running は実行中の数、waiting は始められるのを待っている仕事の数、
+   * limitedUntil は利用枠の上限で止めているときの再開予定
+   */
+  activity(): { running: number; waiting: number; limitedUntil?: string } {
+    const db = this.opts.store.db;
+    const waiting =
+      one<{ n: number }>(
+        db,
+        `SELECT (SELECT count(*) FROM manager_events e JOIN project_runs r ON r.id = e.run_id
+                  WHERE e.handled_at IS NULL AND e.failed_at IS NULL AND r.phase IN ${activeIn} AND r.paused_at IS NULL)
+              + (SELECT count(*) FROM tasks t JOIN project_runs r ON r.id = t.run_id
+                  WHERE t.status = 'queued' AND t.hold = '' AND r.phase IN ${activeIn} AND r.paused_at IS NULL) AS n`,
+      )?.n ?? 0;
+    return { running: this.running.size, waiting, limitedUntil: limitedUntil(db) };
   }
 
   /** 実行中のものがなくなるまで待つ */
   idle(): Promise<void> {
-    if (!this.busy && !this.scheduled && !this.nextJob()) return Promise.resolve();
+    if (this.running.size === 0 && !this.scheduled && !this.nextJob()) return Promise.resolve();
     return new Promise((r) => this.idleWaiters.push(r));
   }
 
   async stop() {
     this.stopped = true;
-    this.current?.abort();
-    while (this.busy) await new Promise((r) => setTimeout(r, 50));
+    if (this.wakeTimer) clearTimeout(this.wakeTimer);
+    for (const ac of this.running.values()) ac.abort();
+    while (this.running.size > 0) await new Promise((r) => setTimeout(r, 50));
   }
 
+  /** 空きがあるだけ、次の仕事を始める（同じ回の仕事は重ねない） */
   private async tick() {
-    if (this.busy || this.stopped) return;
-    const job = this.nextJob();
-    if (!job) {
-      for (const w of this.idleWaiters.splice(0)) w();
-      return;
+    if (this.stopped) return;
+    while (this.running.size < this.concurrency()) {
+      const job = this.nextJob();
+      if (!job) break;
+      void this.runJob(job)
+        .catch((e) => console.error("[engine]", e))
+        .finally(() => this.kick());
     }
-    this.busy = true;
-    try {
-      await this.execute(job);
-    } catch (e) {
-      console.error("[engine]", e);
-    } finally {
-      this.busy = false;
-      this.kick();
+    if (this.running.size === 0) {
+      this.scheduleWake();
+      for (const w of this.idleWaiters.splice(0)) w();
+    } else {
+      this.scheduleWake();
     }
   }
 
+  private async runJob(job: Job) {
+    const ac = new AbortController();
+    this.running.set(job.runId, ac);
+    try {
+      if (job.kind === "manager") await this.runManager(job, ac);
+      else await this.runMember(job, ac);
+    } finally {
+      this.running.delete(job.runId);
+    }
+  }
+
+  /** 次に動かす仕事。利用枠の上限に達している間は始めない。実行中の回の仕事は選ばない */
   private nextJob(): Job | undefined {
     const db = this.opts.store.db;
+    if (limitedUntil(db)) return undefined;
+    const t = now();
+    const busy = JSON.stringify([...this.running.keys()]);
     const event = one<{ id: string; run_id: string; body: string }>(
       db,
       `SELECT e.id, e.run_id, e.body FROM manager_events e JOIN project_runs r ON r.id = e.run_id
-        WHERE e.handled_at IS NULL AND r.phase IN ${activeIn} ORDER BY e.created_at, e.rowid LIMIT 1`,
+        WHERE e.handled_at IS NULL AND e.failed_at IS NULL AND (e.not_before IS NULL OR e.not_before <= ?)
+          AND r.phase IN ${activeIn} AND (r.paused_at IS NULL OR r.cancel_requested_at IS NOT NULL)
+          AND r.id NOT IN (SELECT value FROM json_each(?))
+        ORDER BY e.created_at, e.rowid LIMIT 1`,
+      t,
+      busy,
     );
     if (event) return { kind: "manager", eventId: event.id, runId: event.run_id, body: event.body };
     const task = one<{ id: string; run_id: string }>(
       db,
       `SELECT t.id, t.run_id FROM tasks t JOIN project_runs r ON r.id = t.run_id
-        WHERE t.status = 'queued' AND r.phase IN ${activeIn} ORDER BY t.created_at LIMIT 1`,
+        WHERE t.status = 'queued' AND t.hold = '' AND (t.not_before IS NULL OR t.not_before <= ?)
+          AND r.phase IN ${activeIn} AND r.paused_at IS NULL AND r.cancel_requested_at IS NULL
+          AND r.id NOT IN (SELECT value FROM json_each(?))
+        ORDER BY t.created_at LIMIT 1`,
+      t,
+      busy,
     );
     if (task) return { kind: "member", taskId: task.id, runId: task.run_id };
     return undefined;
   }
 
-  private async execute(job: Job) {
-    if (job.kind === "manager") await this.runManager(job);
-    else await this.runMember(job);
-  }
-
-  private async runManager(job: Extract<Job, { kind: "manager" }>) {
+  private async runManager(job: Extract<Job, { kind: "manager" }>, ac: AbortController) {
     const db = this.opts.store.db;
     const r = one<{ department_id: string; manager_session: string | null; project_id: string }>(
       db,
@@ -164,47 +326,209 @@ export class Engine {
       run(db, "UPDATE manager_events SET handled_at = ? WHERE id = ?", now(), job.eventId);
       return;
     }
+    const ev = one<{ interrupted: number; tries: number }>(
+      db,
+      "SELECT interrupted, tries FROM manager_events WHERE id = ?",
+      job.eventId,
+    );
     let session = r.manager_session;
-    const fresh = !session;
+    let handover = "";
+    const turns = session
+      ? (one<{ n: number }>(
+          db,
+          "SELECT count(*) AS n FROM agent_runs WHERE session_id = ? AND status = 'completed'",
+          session,
+        )?.n ?? 0)
+      : 0;
+    // 会話が長くなったら、引き継ぎを付けて新しい会話にする。途中で止まった対応の続きは、同じ会話で確かめさせる
+    if (session && !ev?.interrupted && turns >= (this.opts.managerTurns ?? MANAGER_SESSION_TURNS)) {
+      handover = managerHandover(db, job.runId);
+      session = null;
+      addHistory(this.ctx, {
+        kind: "manager_handover",
+        summary: `部長の会話が${turns}回に達したため、引き継ぎを付けて新しい会話にしました`,
+        actorId: dept.manager_id,
+        runId: job.runId,
+      });
+    }
     if (!session) {
       session = randomUUID();
       run(db, "UPDATE project_runs SET manager_session = ? WHERE id = ?", session, job.runId);
     }
+    // 会話が実際に始まっていれば再開する（最初の実行がログイン前などで始まらなかった場合は新しく始める）
+    const fresh = !one<{ id: string }>(db, "SELECT id FROM agent_runs WHERE session_id = ? LIMIT 1", session);
     const system = managerSystem(db, dept.manager_id, r.department_id);
     const result = await this.invoke({
       employeeId: dept.manager_id,
       runId: job.runId,
       role: "manager",
       eventId: job.eventId,
-      prompt: managerPrompt(db, job.runId, job.body),
+      prompt: (ev?.interrupted ? INTERRUPTED_MANAGER : "") + handover + managerPrompt(db, job.runId, job.body),
       system: system.text,
       skillVersion: system.skillVersion,
       builtinTools: MANAGER_BUILTIN_TOOLS,
       toolNames: MANAGER_TOOLS.map((t) => t.name),
+      capabilities: managerCapabilities(db, job.runId, r.department_id),
       session: fresh ? { newSessionId: session } : { sessionId: session },
+      ac,
     });
-    run(db, "UPDATE manager_events SET handled_at = ? WHERE id = ?", now(), job.eventId);
-    if (!result.ok) {
+    const cancelling = () =>
+      one<{ c: string | null }>(db, "SELECT cancel_requested_at AS c FROM project_runs WHERE id = ?", job.runId)?.c;
+    if (result.ok) {
+      run(
+        db,
+        "UPDATE manager_events SET handled_at = ?, interrupted = 0, wait_reason = '' WHERE id = ?",
+        now(),
+        job.eventId,
+      );
+      // 中止の対応で実績書を出さずに終えた場合は、AIDCが記録からまとめる（部長の最後の返答を添える）
+      if (cancelling()) this.closeCancelled(job.runId, dept.manager_id, result.text);
+      return;
+    }
+    if (result.reason === "aborted") {
+      // 中止で止めた対応は、中止の受付の時点で片付けている
+      if (cancelling()) return;
+      // 止められた（AIDCの終了など）。結果が分からないので確認待ちにして、次に続きから行う
+      run(db, "UPDATE manager_events SET interrupted = 1 WHERE id = ?", job.eventId);
+      return;
+    }
+    const say = (body: string) =>
       postMessage(this.ctx, {
         departmentId: r.department_id,
         runId: job.runId,
-        senderId: dept.manager_id,
+        senderId: dept.manager_id as string,
         kind: "system",
-        body: `部長の実行が止まりました：${result.error}`,
+        body,
       });
+    const next = this.afterFailure(result, ev?.tries ?? 0);
+    if (next.kind === "wait") {
+      // ログインしていないときは何も始まっていないので、確認待ちにはしない。
+      // 利用枠の上限は途中で止まった場合もあるため、再開のときに状況を確かめさせる
+      run(
+        db,
+        "UPDATE manager_events SET not_before = ?, wait_reason = ?, interrupted = CASE WHEN ? = 'limit' THEN 1 ELSE interrupted END WHERE id = ?",
+        next.until,
+        next.reason,
+        next.reason,
+        job.eventId,
+      );
+      say(next.message);
+      return;
     }
+    if (next.kind === "retry") {
+      run(
+        db,
+        "UPDATE manager_events SET tries = ?, not_before = ?, interrupted = 1, wait_reason = 'retry', error = ? WHERE id = ?",
+        next.tries,
+        next.until,
+        result.error,
+        job.eventId,
+      );
+      say(`部長の実行が止まりました：${result.error}\n${next.message}`);
+      return;
+    }
+    run(
+      db,
+      "UPDATE manager_events SET tries = ?, failed_at = ?, error = ? WHERE id = ?",
+      next.tries,
+      now(),
+      result.error,
+      job.eventId,
+    );
+    if (cancelling()) {
+      // 中止は止めずに締めくくる
+      this.closeCancelled(job.runId, dept.manager_id);
+      return;
+    }
+    say(
+      `部長の実行が${next.tries}回続けて失敗したため止めました：${result.error}\n部屋で指示を送ると、止まった対応からやり直します。`,
+    );
+    const title = one<{ title: string }>(db, "SELECT title FROM projects WHERE id = ?", r.project_id)?.title ?? "";
+    createCeoRequest(this.ctx, {
+      runId: job.runId,
+      departmentId: r.department_id,
+      fromId: dept.manager_id,
+      kind: "report",
+      title: `部長の実行が止まっています：${title}`,
+      body: `部長の実行が${next.tries}回続けて失敗しました。\n理由：${result.error}\n部署の部屋で指示を送ると、止まった対応からやり直します。`,
+    });
   }
 
-  private async runMember(job: Extract<Job, { kind: "member" }>) {
+  /** 中止を締めくくる（すでに中止になっていれば何もしない） */
+  private closeCancelled(runId: string, managerId: string, note?: string) {
+    const phase = one<{ phase: string }>(
+      this.opts.store.db,
+      "SELECT phase FROM project_runs WHERE id = ?",
+      runId,
+    )?.phase;
+    if (!phase || phase === "cancelled") return;
+    finishCancelled(this.ctx, runId, managerId, undefined, note);
+  }
+
+  /**
+   * 失敗のあとどうするかを決める。ログインしていないとき・利用枠の上限に達したときは待ってから試す（回数に数えない）。
+   * それ以外は一時的な障害として、設定の回数までやり直す
+   */
+  private afterFailure(
+    result: { reason: FinishReason; error: string },
+    tries: number,
+  ):
+    | { kind: "wait"; reason: "login" | "limit"; until: string; message: string }
+    | { kind: "retry"; tries: number; until: string; message: string }
+    | { kind: "fail"; tries: number } {
+    if (result.reason === "not-logged-in") {
+      return {
+        kind: "wait",
+        reason: "login",
+        until: new Date(Date.now() + LOGIN_WAIT_MS).toISOString(),
+        message: "Claude Code にログインしていないため止まっています。ログインすると続きから進めます。",
+      };
+    }
+    if (result.reason === "limit") {
+      const until = markLimited(this.opts.store.db);
+      this.bus.emit({ topic: "usage" }, { topic: "org" });
+      return {
+        kind: "wait",
+        reason: "limit",
+        until,
+        message: `利用枠の上限に達したため、新しい作業を止めています。${hm(until)}ごろのリセット後、回復を確かめてから続きを進めます。`,
+      };
+    }
+    const n = tries + 1;
+    const max = this.retries();
+    if (n > max) return { kind: "fail", tries: n };
+    const ms = (this.opts.retryDelayMs ?? 30_000) * 2 ** (n - 1);
+    return {
+      kind: "retry",
+      tries: n,
+      until: new Date(Date.now() + ms).toISOString(),
+      message: `一時的な問題の可能性があるため、${ms >= 60_000 ? `${Math.round(ms / 60_000)}分` : `${Math.round(ms / 1000)}秒`}後にやり直します（${n}/${max}回目）。`,
+    };
+  }
+
+  private async runMember(job: Extract<Job, { kind: "member" }>, ac: AbortController) {
     const db = this.opts.store.db;
-    const t = one<{ assignee_id: string; step_id: string; attempt: number }>(
+    const t = one<{
+      assignee_id: string;
+      step_id: string;
+      attempt: number;
+      tries: number;
+      interrupted: number;
+      grants: string;
+      resume_note: string;
+    }>(
       db,
-      "SELECT assignee_id, step_id, attempt FROM tasks WHERE id = ?",
+      "SELECT assignee_id, step_id, attempt, tries, interrupted, grants, resume_note FROM tasks WHERE id = ?",
       job.taskId,
     );
     const r = one<{ department_id: string }>(db, "SELECT department_id FROM project_runs WHERE id = ?", job.runId);
     if (!t || !r) return;
-    run(db, "UPDATE tasks SET status = 'running', updated_at = ? WHERE id = ?", now(), job.taskId);
+    run(
+      db,
+      "UPDATE tasks SET status = 'running', interrupted = 0, resume_note = '', wait_reason = '', updated_at = ? WHERE id = ?",
+      now(),
+      job.taskId,
+    );
     this.bus.emit({ topic: "org" }, { topic: "runs" });
     // 差し戻しのやり直しは、同じステップの前回の会話を続ける
     const prev = one<{ session_id: string }>(
@@ -220,13 +544,18 @@ export class Engine {
       runId: job.runId,
       role: "member",
       taskId: job.taskId,
-      prompt: memberPrompt(db, job.taskId),
+      prompt:
+        (t.interrupted ? INTERRUPTED_MEMBER : "") +
+        (t.resume_note ? `${t.resume_note}\n\n` : "") +
+        memberPrompt(db, job.taskId),
       system: system.text,
       skillVersion: system.skillVersion,
       builtinTools: MEMBER_BUILTIN_TOOLS,
       toolNames: MEMBER_TOOLS.map((x) => x.name),
+      capabilities: capabilityList(t.grants),
       session: prev ? { sessionId: prev.session_id } : { newSessionId: randomUUID() },
       permissionMode: "acceptEdits",
+      ac,
     });
     // 報告の道具を使わずに終えた場合は、最後の返答を報告として扱う
     const still = one<{ status: string }>(db, "SELECT status FROM tasks WHERE id = ?", job.taskId);
@@ -248,22 +577,53 @@ export class Engine {
           summary: result.text || "（報告の本文がありません）",
         },
       );
-    } else {
+      return;
+    }
+    if (result.reason === "aborted") {
+      // 止められた。結果が分からないので確認待ちに戻し、次に続きから行う
+      run(db, "UPDATE tasks SET status = 'queued', interrupted = 1, updated_at = ? WHERE id = ?", now(), job.taskId);
+      this.bus.emit({ topic: "org" });
+      return;
+    }
+    const next = this.afterFailure(result, t.tries);
+    const say = (body: string) =>
+      postMessage(this.ctx, {
+        departmentId: r.department_id,
+        runId: job.runId,
+        senderId: t.assignee_id,
+        kind: "system",
+        body,
+      });
+    if (next.kind === "wait" || next.kind === "retry") {
       run(
         db,
-        "UPDATE tasks SET status = 'failed', report = ?, updated_at = ? WHERE id = ?",
-        result.error,
+        "UPDATE tasks SET status = 'queued', interrupted = ?, tries = ?, not_before = ?, wait_reason = ?, updated_at = ? WHERE id = ?",
+        next.kind === "retry" || next.reason === "limit" ? 1 : t.interrupted,
+        next.kind === "retry" ? next.tries : t.tries,
+        next.until,
+        next.kind === "retry" ? "retry" : next.reason,
         now(),
         job.taskId,
       );
-      addManagerEvent(
-        this.ctx,
-        job.runId,
-        "task_failed",
-        `@${me?.handle} のステップ${step?.seq}「${step?.title}」の作業が失敗しました：${result.error}\n状況を判断し、request_work で依頼し直すか、message_ceo でCEOに相談してください。`,
-      );
+      say(next.kind === "retry" ? `${me?.name}の作業が止まりました：${result.error}\n${next.message}` : next.message);
       this.bus.emit({ topic: "org" });
+      return;
     }
+    run(
+      db,
+      "UPDATE tasks SET status = 'failed', tries = ?, report = ?, updated_at = ? WHERE id = ?",
+      next.tries,
+      result.error,
+      now(),
+      job.taskId,
+    );
+    addManagerEvent(
+      this.ctx,
+      job.runId,
+      "task_failed",
+      `@${me?.handle} のステップ${step?.seq}「${step?.title}」の作業が${next.tries}回続けて失敗しました：${result.error}\n状況を判断し、request_work で依頼し直すか、message_ceo でCEOに相談してください。`,
+    );
+    this.bus.emit({ topic: "org" });
   }
 
   /** AIを1回動かし、実行記録を残す */
@@ -278,9 +638,13 @@ export class Engine {
     skillVersion?: number;
     builtinTools: string[];
     toolNames: string[];
+    /** この実行に使わせる権限（部署の許可範囲・部長の委任・決裁で決まったもの） */
+    capabilities: Capability[];
     session: { sessionId?: string; newSessionId?: string };
     permissionMode?: AgentRunRequest["permissionMode"];
-  }): Promise<{ ok: boolean; text: string; error: string; agentRunId: string }> {
+    /** 止めるための合図（中止・AIDCの終了） */
+    ac: AbortController;
+  }): Promise<{ ok: boolean; reason: FinishReason; text: string; error: string; agentRunId: string }> {
     const db = this.opts.store.db;
     const me = employeeById(db, a.employeeId);
     if (!me) throw new Error("社員が見つかりません");
@@ -293,19 +657,27 @@ export class Engine {
       )?.n ?? 0) + 1;
     const turnKey = `${me.handle}-${String(n).padStart(2, "0")}`;
     const agentRunId = newId("ar");
+    const perm = toolsFor(db, a.runId, a.capabilities);
+    // 社員ごとのモデルと推論強度がなければ、設定の管理役・実務役の初期値を使う（要件「認証と利用枠」）
+    const model = me.model || settingValue(db, a.role === "manager" ? "ai.manager.model" : "ai.member.model") || null;
+    const effort =
+      me.effort || settingValue(db, a.role === "manager" ? "ai.manager.effort" : "ai.member.effort") || null;
     run(
       db,
-      `INSERT INTO agent_runs (id, run_id, task_id, event_id, employee_id, session_id, model, effort, role_skill_version, status, started_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?)`,
+      `INSERT INTO agent_runs (id, run_id, task_id, event_id, employee_id, session_id, model, effort, role_skill_version, permissions, connector, settings_version, status, started_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?)`,
       agentRunId,
       a.runId,
       a.taskId ?? null,
       a.eventId ?? null,
       a.employeeId,
-      a.session.sessionId ?? a.session.newSessionId ?? null,
-      me.model,
-      me.effort,
+      null,
+      model,
+      effort,
       a.skillVersion ?? null,
+      JSON.stringify(a.capabilities),
+      this.opts.agent.mode,
+      settingsVersion(db),
       now(),
     );
     this.bus.emit({ topic: "org" }, { topic: "runs" });
@@ -329,20 +701,21 @@ export class Engine {
       }),
       { mode: 0o600 },
     );
-    const ac = new AbortController();
-    this.current = ac;
+    const ac = a.ac;
     let text = "";
     let error = "";
     let ok = false;
+    let reason: FinishReason = "error";
     let cost: number | undefined;
     try {
       for await (const e of this.opts.agent.run({
         prompt: a.prompt,
         cwd: workspaceDir(this.ctx, a.runId),
-        model: me.model ?? undefined,
-        effort: (me.effort ?? undefined) as Effort | undefined,
-        tools: a.builtinTools,
-        allowedTools: a.toolNames.map((x) => `mcp__aidc__${x}`),
+        model: model ?? undefined,
+        effort: (effort ?? undefined) as Effort | undefined,
+        tools: [...a.builtinTools, ...perm.tools],
+        allowedTools: [...a.toolNames.map((x) => `mcp__aidc__${x}`), ...perm.allowed],
+        sandbox: perm.sandbox || undefined,
         appendSystemPrompt: a.system,
         mcpConfig: mcpFile,
         permissionMode: a.permissionMode,
@@ -352,12 +725,18 @@ export class Engine {
         toolHandler: async (name, input) => callTool(this.ctx, caller, name, input),
         signal: ac.signal,
       })) {
+        if (e.kind === "process") run(db, "UPDATE agent_runs SET pid = ? WHERE id = ?", e.pid, agentRunId);
         if (e.kind === "started" && e.sessionId) {
           run(db, "UPDATE agent_runs SET session_id = ? WHERE id = ?", e.sessionId, agentRunId);
         }
         if (e.kind === "text" && !e.parentToolUseId) text = e.text;
+        if (e.kind === "limit") {
+          recordLimit(db, e.status, e.windows);
+          this.bus.emit({ topic: "usage" });
+        }
         if (e.kind === "finished") {
           ok = e.ok;
+          reason = e.reason ?? (e.ok ? "completed" : "error");
           error = e.error ?? "";
           cost = e.costUsd;
           if (e.result) text = e.result;
@@ -365,16 +744,19 @@ export class Engine {
       }
     } catch (e) {
       ok = false;
+      reason = ac.signal.aborted ? "aborted" : "error";
       error = e instanceof Error ? e.message : String(e);
     } finally {
       this.callers.delete(token);
-      this.current = undefined;
       rmSync(mcpFile, { force: true });
     }
+    // 上限で止まらずに終わったら、利用枠は回復している
+    if (ok) clearLimited(db);
     run(
       db,
-      "UPDATE agent_runs SET status = ?, result = ?, error = ?, cost_usd = ?, ended_at = ? WHERE id = ?",
-      ok ? "completed" : ac.signal.aborted ? "aborted" : "failed",
+      "UPDATE agent_runs SET status = ?, reason = ?, result = ?, error = ?, cost_usd = ?, ended_at = ? WHERE id = ?",
+      ok ? "completed" : reason === "aborted" || ac.signal.aborted ? "aborted" : "failed",
+      ac.signal.aborted && !ok ? "aborted" : reason,
       text,
       error,
       cost ?? null,
@@ -389,7 +771,8 @@ export class Engine {
       taskId: a.taskId,
       data: { agentRunId, cost },
     });
-    this.bus.emit({ topic: "org" }, { topic: "runs" });
-    return { ok, text, error, agentRunId };
+    this.bus.emit({ topic: "org" }, { topic: "runs" }, { topic: "usage" });
+    if (!ok && ac.signal.aborted) reason = "aborted";
+    return { ok, reason, text, error, agentRunId };
   }
 }

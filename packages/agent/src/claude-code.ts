@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { AgentStatus } from "@aidc/shared";
@@ -109,6 +109,13 @@ function killGroup(pid: number | undefined, signal: NodeJS.Signals) {
   }
 }
 
+/** pid のプロセスが Claude Code（claude）かを確かめる。番号が別のプロセスに使い回されている場合に止めないため */
+export function isClaudeProcess(pid: number) {
+  const r = spawnSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" });
+  if (r.status !== 0) return false;
+  return /(^|[\s/])claude(\s|$)/.test(r.stdout.trim());
+}
+
 /**
  * インストール済みの Claude Code を `claude -p` で起動する接続先（Q010・Q067）。
  * - Claude Code は改変・同梱せず、利用者が導入しログインしたものを使う。
@@ -138,6 +145,13 @@ export class ClaudeCodeConnector implements AgentConnector {
     return describeStatus(version.stdout.trim(), parseAuthStatus(auth.stdout), Boolean(process.env.ANTHROPIC_API_KEY));
   }
 
+  stopLeftover(pid: number) {
+    if (!isClaudeProcess(pid)) return false;
+    // 会話は止めた時点まで保存されている（M1）。残っていても続きは使えないので、グループごと止める
+    killGroup(pid, "SIGKILL");
+    return true;
+  }
+
   async *run(request: AgentRunRequest): AsyncIterable<AgentEvent> {
     const command = this.resolve();
     if (!command) {
@@ -161,6 +175,7 @@ export class ClaudeCodeConnector implements AgentConnector {
     });
     child.stdin.on("error", () => {});
     child.stdin.end(request.prompt);
+    if (child.pid) yield { kind: "process", pid: child.pid };
 
     let killTimer: NodeJS.Timeout | undefined;
     const onAbort = () => {

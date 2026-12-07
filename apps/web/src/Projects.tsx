@@ -3,10 +3,10 @@ import { useEffect, useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import {
+  capabilityLabel,
   DOCUMENT_KIND,
   deptName,
   isOpen,
-  PHASE,
   personHandle,
   personName,
   projectState,
@@ -15,6 +15,7 @@ import {
   waitsForCeo,
   when,
 } from "./labels.ts";
+import { controllable, ProjectControls } from "./ProjectControls.tsx";
 import { RequestCard } from "./RequestCard.tsx";
 import { Icon, Notice, Sheet } from "./ui.tsx";
 
@@ -237,7 +238,7 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
   );
 }
 
-function Field({
+export function Field({
   label,
   id,
   required,
@@ -388,6 +389,8 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
             </dl>
           )}
 
+          {controllable(p) && <ProjectControls project={p} onDone={() => void res.reload()} />}
+
           {openRequests.length > 0 && (
             <section className="pd-sec">
               <h3>CEOの対応が必要です</h3>
@@ -436,7 +439,24 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
                           {STEP[s.status]}
                           {s.returnCount > 0 && <div className="sub">差し戻し{s.returnCount}回</div>}
                         </td>
-                        <td className="nowrap">{t ? `${TASK[t.status]}（${t.attempt}回目）` : "—"}</td>
+                        <td>
+                          {t ? (
+                            <>
+                              <span className="nowrap">{`${t.blocker ? "手詰まり" : TASK[t.status]}（${t.attempt}回目）`}</span>
+                              {t.grants.length > 0 && (
+                                <div className="sub">権限：{t.grants.map(capabilityLabel).join("、")}</div>
+                              )}
+                              {(t.state === "確認待ち" || t.state === "失敗" || t.tries > 0) && t.stateReason && (
+                                <div className="sub">
+                                  {t.state}
+                                  {t.stateOwner ? `（${t.stateOwner}）` : ""}：{t.stateReason}
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
                       </tr>
                     );
                   })}
@@ -476,7 +496,7 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
               {run && (
                 <>
                   <dt>段階</dt>
-                  <dd>{PHASE[run.phase]}</dd>
+                  <dd>{projectState(p)}</dd>
                 </>
               )}
             </dl>

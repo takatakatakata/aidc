@@ -33,6 +33,9 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
   const { org, nav } = useApp();
   const [comment, setComment] = useState("");
   const { busy, error, decide } = useDecide(request, () => setComment(""));
+  const [cancelling, setCancelling] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const [choice, setChoice] = useState<number>();
   const open = request.status === "open";
   const label = `${REQUEST_KIND[request.kind]}：${request.title}`;
 
@@ -82,6 +85,11 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
             >
               差し戻す
             </button>
+            {request.kind === "stage_approval" && !cancelling && (
+              <button type="button" className="btn danger quiet" disabled={busy} onClick={() => setCancelling(true)}>
+                中止する
+              </button>
+            )}
             {request.projectId && (
               <button
                 type="button"
@@ -93,6 +101,28 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
             )}
           </div>
         </>
+      )}
+
+      {open && request.kind === "stage_approval" && cancelling && (
+        <div className="controls confirm">
+          <p className="confirm-text">
+            プロジェクトを中止します。依頼中の作業を取り消し、部長が中止時点の実績書を作って資料室に保管します。
+            中止したプロジェクトは再開できません。コメントは中止の理由として部長に伝わります。
+          </p>
+          <div className="btns">
+            <button type="button" className="btn" disabled={busy} onClick={() => setCancelling(false)}>
+              やめる
+            </button>
+            <button
+              type="button"
+              className="btn danger"
+              disabled={busy}
+              onClick={() => void decide({ decision: "cancel", comment })}
+            >
+              中止する
+            </button>
+          </div>
+        </div>
       )}
 
       {open && request.kind === "question" && (
@@ -114,6 +144,171 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
               回答する
             </button>
           </div>
+        </>
+      )}
+
+      {open && request.kind === "decision" && (
+        <>
+          <fieldset className="ask-options" aria-label="選択肢">
+            {request.options.map((o, i) => (
+              <label key={o.label} className={choice === i ? "opt on" : "opt"}>
+                <input
+                  type="radio"
+                  name={`choice-${request.id}`}
+                  checked={choice === i}
+                  onChange={() => setChoice(i)}
+                />
+                <span>{o.label}</span>
+                {o.impact && <span className="impact">{o.impact}</span>}
+              </label>
+            ))}
+          </fieldset>
+          <textarea
+            className="ask-input"
+            aria-label="コメント（差し戻すときは理由）"
+            placeholder="コメント（差し戻すときは、見直してほしい点を書きます）"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+          />
+          <div className="btns">
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy || choice === undefined}
+              onClick={() => void decide({ decision: "choose", choice, comment })}
+            >
+              決定する
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy || !comment.trim()}
+              onClick={() => void decide({ decision: "return", comment })}
+            >
+              差し戻す
+            </button>
+          </div>
+        </>
+      )}
+
+      {request.kind === "application" && request.application && (
+        <dl className="ask-fields">
+          <dt>ツール・サービス</dt>
+          <dd>
+            {request.application.service}
+            {request.application.paid ? "（有料）" : "（無料）"}
+          </dd>
+          <dt>用途</dt>
+          <dd>{request.application.purpose}</dd>
+          <dt>利用量の見込み</dt>
+          <dd>{request.application.usage}</dd>
+          <dt>期間</dt>
+          <dd>{request.application.period}</dd>
+          {request.application.domains.length > 0 && (
+            <>
+              <dt>使う場所</dt>
+              <dd>{request.application.domains.join("、")}</dd>
+            </>
+          )}
+          {request.application.freeAlternative && (
+            <>
+              <dt>無料の代案</dt>
+              <dd>{request.application.freeAlternative}</dd>
+            </>
+          )}
+          {request.application.approvedScope && (
+            <>
+              <dt>承認範囲</dt>
+              <dd>{request.application.approvedScope}</dd>
+            </>
+          )}
+        </dl>
+      )}
+
+      {open && request.kind === "application" && !request.application?.paid && (
+        <>
+          <textarea
+            className="ask-input"
+            aria-label="承認範囲（差し戻すときは理由）"
+            placeholder="承認範囲（使ってよい用途・量・期間）を書きます。差し戻すときは理由を書きます"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+          />
+          <div className="btns">
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy || !comment.trim()}
+              onClick={() => void decide({ decision: "approve", comment })}
+            >
+              この範囲で承認する
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy || !comment.trim()}
+              onClick={() => void decide({ decision: "return", comment })}
+            >
+              差し戻す
+            </button>
+          </div>
+        </>
+      )}
+
+      {open && request.kind === "application" && request.application?.paid && (
+        <>
+          <p className="ask-body">
+            初版では有料のツール・サービスは使いません。代案の採用、プロジェクトの変更、破棄から選びます。
+          </p>
+          <textarea
+            className="ask-input"
+            aria-label="コメント（プロジェクトを変えるときは、どう変えるか）"
+            placeholder="コメント（プロジェクトを変えるときは、どう変えるかを書きます）"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+          />
+          {discarding ? (
+            <div className="controls confirm">
+              <p className="confirm-text">
+                このプロジェクトを破棄（中止）します。部長が中止時点の実績書を作ります。元に戻せません。
+              </p>
+              <div className="btns">
+                <button type="button" className="btn" disabled={busy} onClick={() => setDiscarding(false)}>
+                  やめる
+                </button>
+                <button
+                  type="button"
+                  className="btn danger"
+                  disabled={busy}
+                  onClick={() => void decide({ decision: "discard", comment })}
+                >
+                  破棄する
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="btns">
+              <button
+                type="button"
+                className="btn primary"
+                disabled={busy}
+                onClick={() => void decide({ decision: "adopt_alternative", comment })}
+              >
+                代案を採用する
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy || !comment.trim()}
+                onClick={() => void decide({ decision: "change_project", comment })}
+              >
+                プロジェクトを変更する
+              </button>
+              <button type="button" className="btn danger quiet" disabled={busy} onClick={() => setDiscarding(true)}>
+                破棄する
+              </button>
+            </div>
+          )}
         </>
       )}
 
@@ -142,6 +337,9 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
       {!open && (
         <p className="done">
           {REQUEST_STATUS[request.status]}
+          {request.choice !== null &&
+            request.options[request.choice] &&
+            `「${request.options[request.choice]?.label}」`}
           {request.decidedAt && `（${when(request.decidedAt)}）`}
           {request.comment && `：${request.comment}`}
         </p>

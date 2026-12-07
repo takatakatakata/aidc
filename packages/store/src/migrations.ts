@@ -5,6 +5,11 @@ export interface Migration {
   version: number;
   description: string;
   sql: string;
+  /**
+   * 表を作り直す移行（CHECK の変更など）。SQLite の手順に従い、外部キーの確認を止めて適用し、
+   * コミットの前に外部キーの整合を確かめる
+   */
+  rebuild?: boolean;
 }
 
 export const migrations: readonly Migration[] = [
@@ -251,6 +256,146 @@ export const migrations: readonly Migration[] = [
         summary       TEXT NOT NULL,
         data          TEXT NOT NULL DEFAULT '{}'
       ) STRICT;
+    `,
+  },
+  {
+    version: 3,
+    description: "停止と復旧：実行のプロセス、終わり方、再試行と確認待ち",
+    sql: `
+      -- AIの実行のプロセス（AIDCが落ちても残ったものを、再起動時に探して止める）と終わり方
+      ALTER TABLE agent_runs ADD COLUMN pid INTEGER;
+      ALTER TABLE agent_runs ADD COLUMN reason TEXT NOT NULL DEFAULT '';
+
+      -- 部長の出来事とメンバーの作業：失敗した回数、次に試してよい時刻、前回が途中で止まった印（確認待ち）
+      ALTER TABLE manager_events ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE manager_events ADD COLUMN not_before TEXT;
+      ALTER TABLE manager_events ADD COLUMN interrupted INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE manager_events ADD COLUMN failed_at TEXT;
+      ALTER TABLE manager_events ADD COLUMN error TEXT NOT NULL DEFAULT '';
+      ALTER TABLE tasks ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE tasks ADD COLUMN not_before TEXT;
+      ALTER TABLE tasks ADD COLUMN interrupted INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
+  {
+    version: 4,
+    description: "中断・中止、手詰まりの報告、必須項目の訂正",
+    sql: `
+      -- 中断（新しい作業を始めない）と中止の受付（部長が中止時点の実績書を作るまで）
+      ALTER TABLE project_runs ADD COLUMN paused_at TEXT;
+      ALTER TABLE project_runs ADD COLUMN cancel_requested_at TEXT;
+
+      -- メンバーが報告した手詰まり（理由・影響・選択肢）
+      ALTER TABLE tasks ADD COLUMN blocker TEXT NOT NULL DEFAULT '';
+
+      -- 必須項目が足りずに訂正を求めた回数（実行ごと・道具ごと）
+      CREATE TABLE tool_corrections (
+        agent_run_id TEXT NOT NULL REFERENCES agent_runs(id),
+        tool         TEXT NOT NULL,
+        count        INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (agent_run_id, tool)
+      );
+    `,
+  },
+  {
+    version: 5,
+    description: "権限と決裁・利用申請：決裁依頼と利用申請、権限の申請、部署の許可範囲と部長の決裁範囲",
+    rebuild: true,
+    sql: `
+      -- CEOへの依頼に、決裁依頼（選択肢から選ぶ）と利用申請（承認範囲を決める）を足す
+      CREATE TABLE ceo_requests_new (
+        id            TEXT PRIMARY KEY,
+        run_id        TEXT REFERENCES project_runs(id),
+        department_id TEXT REFERENCES departments(id),
+        from_id       TEXT NOT NULL REFERENCES employees(id),
+        kind          TEXT NOT NULL CHECK (kind IN ('plan_review', 'stage_approval', 'completion_approval', 'question', 'report', 'decision', 'application')),
+        title         TEXT NOT NULL,
+        body          TEXT NOT NULL DEFAULT '',
+        plan_id       TEXT REFERENCES plans(id),
+        step_id       TEXT REFERENCES plan_steps(id),
+        status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'approved', 'returned', 'answered', 'acknowledged', 'withdrawn', 'decided')),
+        comment       TEXT NOT NULL DEFAULT '',
+        -- 決裁依頼の選択肢（[{label, impact}]）と、CEOが選んだ番号
+        options       TEXT NOT NULL DEFAULT '[]',
+        choice        INTEGER,
+        -- 利用申請の内容（ツール・サービス、用途、利用量、期間、有料か、代案、使う場所）
+        data          TEXT NOT NULL DEFAULT '{}',
+        version       INTEGER NOT NULL DEFAULT 1,
+        created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        decided_at    TEXT
+      ) STRICT;
+      INSERT INTO ceo_requests_new (id, run_id, department_id, from_id, kind, title, body, plan_id, step_id, status, comment, version, created_at, decided_at)
+        SELECT id, run_id, department_id, from_id, kind, title, body, plan_id, step_id, status, comment, version, created_at, decided_at FROM ceo_requests;
+      DROP TABLE ceo_requests;
+      ALTER TABLE ceo_requests_new RENAME TO ceo_requests;
+
+      -- 部署の許可範囲と部長の決裁範囲（JSON の配列。NULL は AIDC の既定）。編集の画面は部署の管理（M4）で作る
+      ALTER TABLE departments ADD COLUMN allowed TEXT;
+      ALTER TABLE employees ADD COLUMN decision_range TEXT;
+
+      -- 作業ごとに部長が委任した権限、申請の決裁待ちの印、再開のときに伝えること
+      ALTER TABLE tasks ADD COLUMN grants TEXT NOT NULL DEFAULT '[]';
+      ALTER TABLE tasks ADD COLUMN hold TEXT NOT NULL DEFAULT '';
+      ALTER TABLE tasks ADD COLUMN resume_note TEXT NOT NULL DEFAULT '';
+
+      -- AIの実行ごとに使わせた権限（利用を申請書にひも付けて記録する）
+      ALTER TABLE agent_runs ADD COLUMN permissions TEXT NOT NULL DEFAULT '[]';
+
+      -- メンバーから部長への権限の申請
+      CREATE TABLE permission_requests (
+        id             TEXT PRIMARY KEY,
+        run_id         TEXT NOT NULL REFERENCES project_runs(id),
+        task_id        TEXT NOT NULL REFERENCES tasks(id),
+        requester_id   TEXT NOT NULL REFERENCES employees(id),
+        capability     TEXT NOT NULL,
+        reason         TEXT NOT NULL,
+        status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'escalated', 'approved', 'denied', 'withdrawn')),
+        decided_by     TEXT REFERENCES employees(id),
+        comment        TEXT NOT NULL DEFAULT '',
+        ceo_request_id TEXT REFERENCES ceo_requests(id),
+        created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        decided_at     TEXT
+      ) STRICT;
+    `,
+  },
+  {
+    version: 6,
+    description: "利用枠と設定：利用枠の状態、待つ理由、設定の版、実行の接続先と設定版、操作した端末",
+    sql: `
+      -- 最後に取得した利用枠（Claude Code が実行ごとに出す、枠ごとの使用率・リセット予定・状態）
+      CREATE TABLE usage_state (
+        id         INTEGER PRIMARY KEY CHECK (id = 1),
+        status     TEXT NOT NULL DEFAULT '',
+        windows    TEXT NOT NULL DEFAULT '[]',
+        fetched_at TEXT,
+        -- 上限に達して待っているときの、再開してよい時刻
+        limited_until TEXT
+      ) STRICT;
+      INSERT INTO usage_state (id) VALUES (1);
+
+      -- 待っている理由（limit = 利用枠待ち、login = ログイン待ち、retry = やり直し待ち）
+      ALTER TABLE manager_events ADD COLUMN wait_reason TEXT NOT NULL DEFAULT '';
+      ALTER TABLE tasks ADD COLUMN wait_reason TEXT NOT NULL DEFAULT '';
+
+      -- 設定の変更の記録。保存のたびに版を1つ上げ、その版で変えた項目を1行ずつ残す
+      CREATE TABLE settings_history (
+        version    INTEGER NOT NULL,
+        key        TEXT NOT NULL,
+        value      TEXT NOT NULL,
+        previous   TEXT,
+        changed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        actor_id   TEXT,
+        device     TEXT,
+        PRIMARY KEY (version, key)
+      ) STRICT;
+
+      -- 実行に使った接続先と設定版
+      ALTER TABLE agent_runs ADD COLUMN connector TEXT NOT NULL DEFAULT '';
+      ALTER TABLE agent_runs ADD COLUMN settings_version INTEGER NOT NULL DEFAULT 0;
+
+      -- 操作した端末（PC、スマホ。M8 で端末の登録と合わせて使う）
+      ALTER TABLE history ADD COLUMN device TEXT;
+      CREATE INDEX history_at ON history(at);
     `,
   },
 ];

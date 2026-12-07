@@ -1,0 +1,89 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { AgentConnector, AgentEvent, AgentRunRequest, FinishReason } from "@aidc/agent";
+
+// 試験用の接続先。社員ごとの回（@ID-01 など）に、呼ぶ道具と終わり方を決めておく。
+
+export type Action = { tool: string; input: Record<string, unknown> } | { write: string; content: string };
+export type Turn = {
+  actions?: Action[];
+  /** 道具を呼んだあと、終わらずに止まる（AIDCが強制終了した場面） */
+  hang?: boolean;
+  /** 道具を呼んだあと、中断の合図が来るまで待つ */
+  untilAbort?: boolean;
+  /** 道具を呼んだあと、これが解決するまで待ってから終える */
+  gate?: Promise<void>;
+  fail?: FinishReason;
+  /** 実行中に届く利用枠の状態 */
+  limit?: Extract<AgentEvent, { kind: "limit" }>;
+  /** 最後の返答 */
+  result?: string;
+};
+
+export class TurnConnector implements AgentConnector {
+  readonly mode = "replay" as const;
+  readonly requests: AgentRunRequest[] = [];
+  readonly results: Record<string, string[]> = {};
+  readonly stopped: number[] = [];
+  /** 待っている実行が道具を呼び終えたら解決する */
+  readonly hung: Promise<void>;
+  private onHung?: () => void;
+  constructor(private readonly turns: Record<string, Turn>) {
+    this.hung = new Promise((r) => {
+      this.onHung = r;
+    });
+  }
+  async status() {
+    return { mode: this.mode, available: true, detail: "台本" };
+  }
+  stopLeftover(pid: number) {
+    this.stopped.push(pid);
+    return true;
+  }
+  async *run(req: AgentRunRequest): AsyncIterable<AgentEvent> {
+    this.requests.push(req);
+    const key = (req.replayKey ?? "").split("/")[1] ?? "";
+    const turn = this.turns[key];
+    if (!turn) throw new Error(`台本がありません: ${key}`);
+    if (turn.limit) yield turn.limit;
+    if (turn.fail) {
+      yield {
+        kind: "finished",
+        ok: false,
+        reason: turn.fail,
+        error: turn.fail === "error" ? "一時的な障害" : turn.fail === "limit" ? "利用枠の上限" : "未ログイン",
+      };
+      return;
+    }
+    yield { kind: "process", pid: 424242 };
+    yield { kind: "started", sessionId: req.sessionId ?? req.newSessionId };
+    const out: string[] = [];
+    this.results[key] = out;
+    for (const a of turn.actions ?? []) {
+      if ("write" in a) {
+        writeFileSync(join(req.cwd, a.write), a.content);
+        continue;
+      }
+      const res = await req.toolHandler?.(a.tool, a.input);
+      out.push(`${res?.isError ? "NG" : "OK"} ${a.tool}: ${res?.text}`);
+    }
+    if (turn.hang) {
+      this.onHung?.();
+      await new Promise(() => {});
+    }
+    if (turn.untilAbort) {
+      this.onHung?.();
+      await new Promise<void>((r) => {
+        if (req.signal?.aborted) r();
+        req.signal?.addEventListener("abort", () => r(), { once: true });
+      });
+      yield { kind: "finished", ok: false, reason: "aborted", error: "中断しました" };
+      return;
+    }
+    if (turn.gate) {
+      this.onHung?.();
+      await turn.gate;
+    }
+    yield { kind: "finished", ok: true, result: turn.result ?? "対応しました" };
+  }
+}

@@ -75,6 +75,7 @@ export type EmployeeState =
   | "レビュー待ち"
   | "承認待ち"
   | "対応待ち"
+  | "確認待ち"
   | "中断中"
   | "未配属"
   | "停止中";
@@ -96,6 +97,12 @@ export interface Employee {
   stateDetail?: string;
 }
 
+/**
+ * 権限の単位。部署の許可範囲・部長の決裁範囲・作業ごとの委任をこの単位で扱う。
+ * web = Web検索・閲覧、command = コマンド実行（砂場の中）、service:<名前> = 利用申請で承認された外部ツール・サービス
+ */
+export type Capability = "web" | "command" | `service:${string}`;
+
 export interface Department {
   id: string;
   name: string;
@@ -105,6 +112,10 @@ export interface Department {
   /** 進行中のプロジェクト */
   activeProjectId: string | null;
   dissolved: boolean;
+  /** 部署の許可範囲（部長が委任できる上限。越えるものはCEOの決裁） */
+  allowed: Capability[];
+  /** 部長の決裁範囲（メンバーの申請を部長だけで承認できるもの） */
+  decisionRange: Capability[];
 }
 
 export interface Org {
@@ -143,6 +154,10 @@ export interface ProjectSummary {
   stepsDone: number;
   stepsTotal: number;
   openRequests: number;
+  /** CEOが中断している（新しい作業を始めない） */
+  paused: boolean;
+  /** 中止を受け付け、部長が中止時点の実績書を作っている */
+  cancelling: boolean;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -174,6 +189,9 @@ export interface Plan {
 
 export type TaskStatus = "queued" | "running" | "reported" | "accepted" | "returned" | "failed" | "cancelled";
 
+/** 実行管理での作業の状態（要件「状態の管理」）。確認待ちには理由と判断を担当する役職を持たせる */
+export type TaskState = "待機" | "実行中" | "確認待ち" | "完了" | "失敗" | "取消";
+
 export interface Task {
   id: string;
   stepId: string;
@@ -181,6 +199,19 @@ export interface Task {
   attempt: number;
   instruction: string;
   status: TaskStatus;
+  state: TaskState;
+  /** 待機・確認待ち・失敗の理由 */
+  stateReason?: string;
+  /** 確認待ちを判断する役職 */
+  stateOwner?: "メンバー" | "部長" | "CEO";
+  /** 一時的な失敗のあとにやり直した回数 */
+  tries: number;
+  /** 待っている理由（limit = 利用枠待ち、login = ログイン待ち、retry = やり直し待ち） */
+  waitReason: "" | "limit" | "login" | "retry";
+  /** メンバーが報告した手詰まり（理由・影響・選択肢） */
+  blocker: string;
+  /** 部長が委任した権限（と、決裁で許可されたもの） */
+  grants: Capability[];
   report: string;
   review: string;
   createdAt: string;
@@ -225,8 +256,39 @@ export interface ProjectDetail extends ProjectSummary {
   requests: CeoRequest[];
 }
 
-export type CeoRequestKind = "plan_review" | "stage_approval" | "completion_approval" | "question" | "report";
-export type CeoRequestStatus = "open" | "approved" | "returned" | "answered" | "acknowledged" | "withdrawn";
+export type CeoRequestKind =
+  | "plan_review"
+  | "stage_approval"
+  | "completion_approval"
+  | "question"
+  | "report"
+  | "decision"
+  | "application";
+export type CeoRequestStatus = "open" | "approved" | "returned" | "answered" | "acknowledged" | "withdrawn" | "decided";
+
+/** 決裁依頼の選択肢 */
+export interface DecisionOption {
+  label: string;
+  /** 選んだときの影響 */
+  impact: string;
+}
+
+/** 利用申請の内容（部長の目線で書く） */
+export interface ApplicationData {
+  /** 使うツール・サービス */
+  service: string;
+  purpose: string;
+  /** 利用量の見込み */
+  usage: string;
+  period: string;
+  /** 有料か。初版では有料のものは使わず、無料の代案を示す */
+  paid: boolean;
+  freeAlternative?: string;
+  /** 使う場所（Webのドメイン）。承認されると、そのドメインに限って閲覧できる */
+  domains: string[];
+  /** CEOが決めた承認範囲 */
+  approvedScope?: string;
+}
 
 export interface CeoRequest {
   id: string;
@@ -240,6 +302,11 @@ export interface CeoRequest {
   stepId: string | null;
   status: CeoRequestStatus;
   comment: string;
+  /** 決裁依頼の選択肢と、CEOが選んだ番号 */
+  options: DecisionOption[];
+  choice: number | null;
+  /** 利用申請の内容 */
+  application: ApplicationData | null;
   version: number;
   createdAt: string;
   decidedAt: string | null;
@@ -247,8 +314,23 @@ export interface CeoRequest {
 
 /** CEOの判断。計画の確認では、承認するステップ（承認段階）も選ぶ */
 export interface DecisionInput {
-  decision: "approve" | "return" | "answer" | "acknowledge";
+  /**
+   * cancel はプロジェクトの中止（承認段階の確認で選べる）。choose は決裁依頼の選択肢を選ぶ。
+   * 有料の利用申請では adopt_alternative（代案の採用）・change_project（プロジェクトの変更）・discard（破棄）から選ぶ
+   */
+  decision:
+    | "approve"
+    | "return"
+    | "answer"
+    | "acknowledge"
+    | "cancel"
+    | "choose"
+    | "adopt_alternative"
+    | "change_project"
+    | "discard";
   comment?: string;
+  /** 決裁依頼で選んだ選択肢の番号（0から） */
+  choice?: number;
   version: number;
   /** 計画の確認で、CEOの承認を必要とするステップの id */
   approvalStepIds?: string[];
@@ -270,9 +352,119 @@ export interface Message {
   createdAt: string;
 }
 
-/** 画面に知らせる変化。画面は受け取ったら必要なものを読み直す */
+// ── 利用枠・設定・業務履歴（M3） ─────────────────────────────
+
+/** 利用枠の1つ（5時間ごとの枠、週の枠など） */
+export interface UsageWindow {
+  name: string;
+  /** 画面に出す名前（例：5時間ごとの枠） */
+  label: string;
+  /** 使用率（0〜100の%）。取得できなければ null */
+  percent: number | null;
+  resetsAt: string | null;
+  /** 上限に達しているか */
+  reached: boolean;
+}
+
+/** 利用枠待ちの仕事 */
+export interface WaitingJob {
+  kind: "manager" | "member";
+  departmentId: string;
+  departmentName: string;
+  projectTitle: string;
+  employeeId: string;
+  employeeName: string;
+  /** 何を待っているか（例：ステップ2の作業） */
+  what: string;
+}
+
+/** GET /api/usage の応答 */
+export interface UsageResponse {
+  /** Claude Code が出した利用枠の状態。取得できていなければ空 */
+  windows: UsageWindow[];
+  /** 最後に取得した時刻 */
+  fetchedAt: string | null;
+  /** 上限に達して新しい作業を止めているとき、再開を試す時刻 */
+  limitedUntil: string | null;
+  auth: { mode: AgentMode; method?: string; plan?: string; loggedIn?: boolean };
+  /** 利用枠待ちの仕事（上限に達していないときは空） */
+  waiting: WaitingJob[];
+  /** 今日の利用量（部署・相談役ごと）。料金はAPIで実行した場合の参考値 */
+  today: { departmentId: string | null; name: string; runs: number; costUsd: number }[];
+}
+
+/** 設定の項目（キー → 値。値はすべて文字列で保存する） */
+export interface SettingsValues {
+  /** 同時に動かす作業の数（同じプロジェクトの中では1つずつ） */
+  "run.concurrency": string;
+  /** 一時的な失敗をやり直す回数 */
+  "run.retries": string;
+  /** 必須項目の不足を差し戻す回数 */
+  "run.corrections": string;
+  /** 役割に推奨値がないときの管理役（部長）の初期モデル・推論強度 */
+  "ai.manager.model": string;
+  "ai.manager.effort": string;
+  /** 役割に推奨値がないときの実務役（メンバー）の初期モデル・推論強度 */
+  "ai.member.model": string;
+  "ai.member.effort": string;
+  /** 作業中はスリープを防ぐ */
+  "power.preventSleep": string;
+  /** メニューバー（Windowsはタスクトレイ）に常駐し、ウィンドウを閉じても作業を続ける */
+  "app.resident": string;
+}
+
+export interface SettingsChange {
+  version: number;
+  key: keyof SettingsValues;
+  value: string;
+  previous: string | null;
+  changedAt: string;
+  actorName: string | null;
+  device: string | null;
+}
+
+/** GET /api/settings の応答 */
+export interface SettingsResponse {
+  /** 設定の版。保存のたびに1つ上がり、実行記録に残す */
+  version: number;
+  values: SettingsValues;
+  history: SettingsChange[];
+}
+
+/** POST /api/settings の入力 */
+export interface SettingsInput {
+  values: Partial<SettingsValues>;
+  version: number;
+}
+
+/** 業務履歴の種類 */
+export type HistoryCategory = "instruction" | "report" | "run" | "approval" | "project" | "settings" | "personnel";
+
+export interface HistoryItem {
+  id: number;
+  at: string;
+  kind: string;
+  category: HistoryCategory;
+  summary: string;
+  actorId: string | null;
+  actorName: string | null;
+  departmentId: string | null;
+  departmentName: string | null;
+  projectId: string | null;
+  projectTitle: string | null;
+  device: string | null;
+}
+
+/** GET /api/history の応答 */
+export interface HistoryResponse {
+  items: HistoryItem[];
+  /** さらに古い履歴があるか（before に最後の id を渡して続きを読む） */
+  hasMore: boolean;
+}
+
+/** 状態の変化の知らせ。画面は受け取ったら必要なものを読み直す */
 export interface ChangeEvent {
-  topic: "org" | "projects" | "messages" | "inbox" | "runs";
+  topic: "org" | "projects" | "messages" | "inbox" | "runs" | "usage" | "settings";
   departmentId?: string;
   projectId?: string;
 }

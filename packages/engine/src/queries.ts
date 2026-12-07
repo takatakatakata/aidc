@@ -14,7 +14,23 @@ import type {
   RunPhase,
   Task,
 } from "@aidc/shared";
-import { all, one } from "./util.ts";
+import { capabilityList, deptAllowed, managerRange } from "./permissions.ts";
+import { all, now, one } from "./util.ts";
+
+/** 時刻を「15:04」の形にする（実行サービスは利用者のPCで動くため、PCの時刻帯で表す） */
+const hm = (iso: string) => new Date(iso).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+
+/** 利用枠の上限に達して新しい作業を止めているとき、再開を試す時刻（止めていなければ undefined） */
+export function limitedUntil(db: DatabaseSync): string | undefined {
+  const t = one<{ t: string | null }>(db, "SELECT limited_until AS t FROM usage_state WHERE id = 1")?.t;
+  return t && t > now() ? t : undefined;
+}
+
+/** 利用枠待ちの理由（画面とAIに出す） */
+export const limitText = (until: string | undefined) =>
+  until
+    ? `利用枠待ち（${hm(until)}ごろのリセット後、回復を確かめてから始めます）`
+    : "利用枠待ち（回復を確かめてから始めます）";
 
 // 画面とAIに渡す形に読み出す。書き込みは commands.ts と tools.ts で行う。
 
@@ -68,9 +84,15 @@ export function employeeByHandle(db: DatabaseSync, handle: string) {
 
 /** 部署で進行中の回 */
 export function activeRun(db: DatabaseSync, departmentId: string) {
-  return one<{ id: string; project_id: string; phase: RunPhase }>(
+  return one<{
+    id: string;
+    project_id: string;
+    phase: RunPhase;
+    paused_at: string | null;
+    cancel_requested_at: string | null;
+  }>(
     db,
-    `SELECT id, project_id, phase FROM project_runs WHERE department_id = ? AND phase IN ${activeIn} ORDER BY started_at DESC LIMIT 1`,
+    `SELECT id, project_id, phase, paused_at, cancel_requested_at FROM project_runs WHERE department_id = ? AND phase IN ${activeIn} ORDER BY started_at DESC LIMIT 1`,
     departmentId,
   );
 }
@@ -89,15 +111,34 @@ function employeeState(db: DatabaseSync, e: EmployeeRow): { state: EmployeeState
   if (!e.department_id) return { state: e.position === "advisor" ? "担当なし" : "未配属" };
   const run = activeRun(db, e.department_id);
   if (!run) return { state: "担当なし" };
+  if (run.cancel_requested_at)
+    return e.position === "manager"
+      ? { state: "作業待ち", detail: "中止時点の実績書の作成" }
+      : { state: "担当なし", detail: "プロジェクトは中止されました" };
+  if (run.paused_at) return { state: "中断中", detail: "CEOがプロジェクトを中断しています" };
+  const limited = limitedUntil(db);
   if (e.position === "manager") {
+    const pending = one<{
+      interrupted: number;
+      failed_at: string | null;
+      not_before: string | null;
+      wait_reason: string;
+    }>(
+      db,
+      "SELECT interrupted, failed_at, not_before, wait_reason FROM manager_events WHERE run_id = ? AND handled_at IS NULL ORDER BY failed_at IS NULL, created_at LIMIT 1",
+      run.id,
+    );
+    if (pending?.failed_at) return { state: "作業待ち", detail: "実行が止まりました。部屋で指示すると動き直します" };
+    if (pending && (limited || pending.wait_reason === "limit"))
+      return { state: "作業待ち", detail: limitText(limited) };
+    if (pending?.interrupted)
+      return { state: "確認待ち", detail: "前回の対応が途中で止まりました。状況を確かめてから続けます" };
+    if (pending?.not_before && pending.not_before > now())
+      return { state: "作業待ち", detail: `${hm(pending.not_before)}ごろにやり直します` };
+    // 止まった対応の続き（上）は、CEOの確認待ちの間も行うため、承認待ちより先に示す
     if (run.phase === "plan_review" || run.phase === "awaiting_approval" || run.phase === "completion_review") {
       return { state: "承認待ち", detail: "CEOの確認を待っています" };
     }
-    const pending = one<{ id: string }>(
-      db,
-      "SELECT id FROM manager_events WHERE run_id = ? AND handled_at IS NULL LIMIT 1",
-      run.id,
-    );
     if (pending) return { state: "作業待ち", detail: "報告や依頼への対応" };
     const reported = one<{ id: string }>(db, "SELECT id FROM tasks WHERE run_id = ? AND status = 'reported'", run.id);
     if (reported) return { state: "作業待ち", detail: "メンバーの成果の確認" };
@@ -113,9 +154,16 @@ function employeeState(db: DatabaseSync, e: EmployeeRow): { state: EmployeeState
     if (run.phase === "planning") return { state: "作業待ち", detail: "計画書の作成" };
     return { state: "作業待ち", detail: "メンバーの作業を待っています" };
   }
-  const task = one<{ status: string; seq: number }>(
+  const task = one<{
+    status: string;
+    seq: number;
+    interrupted: number;
+    not_before: string | null;
+    hold: string;
+    wait_reason: string;
+  }>(
     db,
-    `SELECT t.status, s.seq FROM tasks t JOIN plan_steps s ON s.id = t.step_id
+    `SELECT t.status, s.seq, t.interrupted, t.not_before, t.hold, t.wait_reason FROM tasks t JOIN plan_steps s ON s.id = t.step_id
       WHERE t.run_id = ? AND t.assignee_id = ? AND t.status IN ('queued', 'running', 'reported')
       ORDER BY t.created_at DESC LIMIT 1`,
     run.id,
@@ -123,6 +171,12 @@ function employeeState(db: DatabaseSync, e: EmployeeRow): { state: EmployeeState
   );
   if (!task) return { state: "担当なし" };
   if (task.status === "reported") return { state: "レビュー待ち", detail: `ステップ${task.seq}の成果` };
+  if (task.hold) return { state: "確認待ち", detail: `ステップ${task.seq}：${task.hold}` };
+  if (task.status === "queued" && (limited || task.wait_reason === "limit"))
+    return { state: "作業待ち", detail: `ステップ${task.seq}の作業：${limitText(limited)}` };
+  if (task.interrupted) return { state: "確認待ち", detail: `ステップ${task.seq}の作業が途中で止まりました` };
+  if (task.not_before && task.not_before > now())
+    return { state: "作業待ち", detail: `ステップ${task.seq}の作業（${hm(task.not_before)}ごろにやり直します）` };
   return { state: "作業待ち", detail: `ステップ${task.seq}の作業` };
 }
 
@@ -161,6 +215,8 @@ export function org(db: DatabaseSync): Org {
       .map((e) => e.id),
     activeProjectId: activeRun(db, d.id)?.project_id ?? null,
     dissolved: d.status !== "active",
+    allowed: deptAllowed(db, d.id),
+    decisionRange: managerRange(db, d.id),
   }));
   return { company: company(db), departments, employees };
 }
@@ -189,6 +245,8 @@ export function latestRun(db: DatabaseSync, projectId: string) {
     manager_session: string | null;
     started_at: string;
     ended_at: string | null;
+    paused_at: string | null;
+    cancel_requested_at: string | null;
     version: number;
   }>(db, "SELECT * FROM project_runs WHERE project_id = ? ORDER BY seq DESC LIMIT 1", projectId);
 }
@@ -248,25 +306,77 @@ function withSteps(db: DatabaseSync, p: PlanRow): Plan {
   };
 }
 
+type TaskRow = {
+  id: string;
+  step_id: string;
+  assignee_id: string;
+  attempt: number;
+  instruction: string;
+  status: Task["status"];
+  report: string;
+  review: string;
+  blocker: string;
+  hold: string;
+  grants: string;
+  tries: number;
+  not_before: string | null;
+  interrupted: number;
+  wait_reason: Task["waitReason"];
+  created_at: string;
+  updated_at: string;
+};
+
+/** 保存している作業の状態から、実行管理の状態（待機・実行中・確認待ち・完了・失敗・取消）を決める */
+export function taskState(t: TaskRow, limited?: string): Pick<Task, "state" | "stateReason" | "stateOwner"> {
+  switch (t.status) {
+    case "queued":
+      if (t.hold)
+        return { state: "確認待ち", stateReason: t.hold, stateOwner: t.hold.includes("CEO") ? "CEO" : "部長" };
+      if (limited || t.wait_reason === "limit") return { state: "待機", stateReason: limitText(limited) };
+      if (t.wait_reason === "login" && t.not_before && t.not_before > now())
+        return { state: "待機", stateReason: "Claude Code へのログインを待っています" };
+      if (t.interrupted)
+        return {
+          state: "確認待ち",
+          stateReason: "前回の作業が途中で止まり、結果が分かりません。担当者が作業フォルダを確かめてから続けます",
+          stateOwner: "メンバー",
+        };
+      if (t.not_before && t.not_before > now())
+        return {
+          state: "待機",
+          stateReason: `${hm(t.not_before)}ごろに始めます${t.tries ? `（やり直し${t.tries}回目）` : ""}`,
+        };
+      return { state: "待機", stateReason: "順番を待っています" };
+    case "running":
+      return { state: "実行中" };
+    case "reported":
+      return { state: "確認待ち", stateReason: "報告が届いています。部長が成果を確認します", stateOwner: "部長" };
+    case "accepted":
+      return { state: "完了" };
+    case "returned":
+      return { state: "完了", stateReason: "差し戻し、やり直しを依頼しました" };
+    case "failed":
+      if (t.blocker) return { state: "確認待ち", stateReason: `手詰まりの報告：${t.blocker}`, stateOwner: "部長" };
+      return { state: "失敗", stateReason: t.report };
+    case "cancelled":
+      return { state: "取消" };
+  }
+}
+
 export function tasksOf(db: DatabaseSync, runId: string): Task[] {
-  return all<{
-    id: string;
-    step_id: string;
-    assignee_id: string;
-    attempt: number;
-    instruction: string;
-    status: Task["status"];
-    report: string;
-    review: string;
-    created_at: string;
-    updated_at: string;
-  }>(db, "SELECT * FROM tasks WHERE run_id = ? ORDER BY created_at", runId).map((t) => ({
+  const limited = limitedUntil(db);
+  return all<TaskRow>(db, "SELECT * FROM tasks WHERE run_id = ? ORDER BY created_at", runId).map((t) => ({
     id: t.id,
     stepId: t.step_id,
     assigneeId: t.assignee_id,
     attempt: t.attempt,
     instruction: t.instruction,
     status: t.status,
+    ...taskState(t, limited),
+    tries: t.tries,
+    waitReason: t.wait_reason,
+    blocker: t.blocker,
+    grants: capabilityList(t.grants),
     report: t.report,
     review: t.review,
     createdAt: t.created_at,
@@ -317,6 +427,8 @@ function summary(db: DatabaseSync, p: ProjectRow): ProjectSummary {
       ? (one<{ n: number }>(db, "SELECT count(*) AS n FROM ceo_requests WHERE run_id = ? AND status = 'open'", r.id)
           ?.n ?? 0)
       : 0,
+    paused: Boolean(r?.paused_at) && !r?.cancel_requested_at,
+    cancelling: Boolean(r?.cancel_requested_at) && r?.phase !== "cancelled",
     version: p.version,
     createdAt: p.created_at,
     updatedAt: p.updated_at,
@@ -383,6 +495,9 @@ interface RequestRow {
   step_id: string | null;
   status: CeoRequest["status"];
   comment: string;
+  options: string;
+  choice: number | null;
+  data: string;
   version: number;
   created_at: string;
   decided_at: string | null;
@@ -400,6 +515,9 @@ const toRequest = (r: RequestRow): CeoRequest => ({
   stepId: r.step_id,
   status: r.status,
   comment: r.comment,
+  options: JSON.parse(r.options) as CeoRequest["options"],
+  choice: r.choice,
+  application: r.kind === "application" ? (JSON.parse(r.data) as CeoRequest["application"]) : null,
   version: r.version,
   createdAt: r.created_at,
   decidedAt: r.decided_at,

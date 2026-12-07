@@ -2,18 +2,22 @@ import type { CeoRequest, Org } from "@aidc/shared";
 import { useMemo, useState } from "react";
 import { useLive } from "./api.ts";
 import { AppContext, type AppData, type Nav, type SheetState } from "./context.tsx";
+import { HistorySheet } from "./History.tsx";
 import { isOpen } from "./labels.ts";
 import { MessagePanel, type MessageTarget } from "./MessagePanel.tsx";
 import { Office } from "./Office.tsx";
 import { PlanReview } from "./PlanReview.tsx";
 import { DocumentSheet, ProjectDetailSheet, ProjectForm, ProjectList, RequestToDepartment } from "./Projects.tsx";
-import { StatusSheet, useHealth } from "./Status.tsx";
+import { SettingsSheet } from "./Settings.tsx";
+import { useHealth } from "./Status.tsx";
+import { UsageButton, UsageSheet, useUsage } from "./Usage.tsx";
 import { Icon, Notice } from "./ui.tsx";
 
 export function App() {
   const org = useLive<Org>("/api/org", ["org"]);
   const inbox = useLive<CeoRequest[]>("/api/inbox", ["inbox"]);
   const health = useHealth();
+  const usage = useUsage();
   const [stack, setStack] = useState<SheetState[]>([]);
   const [message, setMessage] = useState<MessageTarget | null>(null);
 
@@ -85,10 +89,15 @@ export function App() {
             <Icon name="folder" />
             <span>プロジェクト</span>
           </button>
-          <button type="button" className="tool" onClick={() => setStack([{ kind: "status" }])}>
-            <Icon name="pulse" />
-            <span>接続の状態</span>
+          <button type="button" className="tool" onClick={() => setStack([{ kind: "history" }])}>
+            <Icon name="history" />
+            <span>業務履歴</span>
           </button>
+          <button type="button" className="tool" onClick={() => setStack([{ kind: "settings" }])}>
+            <Icon name="settings" />
+            <span>設定</span>
+          </button>
+          <UsageButton usage={usage.data} />
           <span className="sep" />
           <button type="button" className="btn primary" onClick={() => setStack([{ kind: "form" }])}>
             <Icon name="plus" />
@@ -102,7 +111,9 @@ export function App() {
         {top?.kind === "request" && <RequestToDepartment key={top.id} id={top.id} onBack={onBack} />}
         {top?.kind === "plan" && <PlanReview key={top.requestId} requestId={top.requestId} onBack={onBack} />}
         {top?.kind === "document" && <DocumentSheet key={top.id} id={top.id} onBack={onBack} />}
-        {top?.kind === "status" && <StatusSheet onBack={onBack} />}
+        {top?.kind === "usage" && <UsageSheet onBack={onBack} />}
+        {top?.kind === "settings" && <SettingsSheet onBack={onBack} />}
+        {top?.kind === "history" && <HistorySheet onBack={onBack} />}
       </div>
     </AppContext.Provider>
   );

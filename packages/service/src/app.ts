@@ -2,17 +2,24 @@ import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { AgentConnector } from "@aidc/agent";
 import {
+  cancelProject,
   createProject,
   decide,
   deleteProject,
   type Engine,
   OperationError,
+  pauseProject,
   postCeoMessage,
   queries,
   requestProject,
+  resumeProject,
+  searchHistory,
+  settingsOf,
   updateProject,
+  updateSettings,
+  usageOf,
 } from "@aidc/engine";
-import type { ChangeEvent, HealthResponse } from "@aidc/shared";
+import type { AgentStatus, ChangeEvent, HealthResponse } from "@aidc/shared";
 import type { Store } from "@aidc/store";
 import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -21,6 +28,12 @@ import { streamSSE } from "hono/streaming";
 export interface Client {
   kind: "desktop";
 }
+
+/** 業務履歴に残す端末の名前 */
+const deviceName = (c: Client) => (c.kind === "desktop" ? "PC" : "スマホ");
+
+/** AI接続の状態を確かめ直すまでの時間（確かめるたびに claude を起動するため） */
+const AGENT_STATUS_TTL_MS = 60_000;
 
 export interface AppDeps {
   store: Store;
@@ -49,6 +62,13 @@ const sameSecret = (a: string, b: string) => {
 export function createApp(deps: AppDeps) {
   const startedAt = (deps.startedAt ?? new Date()).toISOString();
   const app = new Hono<Env>();
+  let agentStatus: { at: number; status: Promise<AgentStatus> } | undefined;
+  const agentStatusOf = (fresh = false) => {
+    if (fresh || !agentStatus || Date.now() - agentStatus.at > AGENT_STATUS_TTL_MS) {
+      agentStatus = { at: Date.now(), status: deps.agent.status() };
+    }
+    return agentStatus.status;
+  };
 
   app.onError((err, c) => {
     if (err instanceof OperationError) {
@@ -98,17 +118,23 @@ export function createApp(deps: AppDeps) {
       appVersion: deps.appVersion,
       startedAt,
       store: { ok: true, schemaVersion: deps.store.schemaVersion() },
-      agent: await deps.agent.status(),
+      agent: await agentStatusOf(true),
     };
     return c.json(body);
   });
+
+  // 設定 › AI接続の接続テスト。Claude Code の導入とログインを確かめ直す（AIへの依頼はしないので利用枠を使わない）
+  app.post("/api/agent/test", async (c) =>
+    c.json({ ...(await agentStatusOf(true)), checkedAt: new Date().toISOString() }),
+  );
 
   const engine = () => {
     if (!deps.engine) throw new OperationError("実行管理が起動していません", 409);
     return deps.engine;
   };
   const db = () => engine().ctx.db;
-  const ctx = () => engine().ctx;
+  /** 操作の文脈。業務履歴に、どの端末からの操作かを残す */
+  const ctx = (c: Context<Env>) => ({ ...engine().ctx, device: deviceName(c.get("client")) });
   const json = async (c: Context) => (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
 
   // 組織
@@ -117,7 +143,7 @@ export function createApp(deps: AppDeps) {
   // プロジェクト
   app.get("/api/projects", (c) => c.json(queries.projects(db())));
   app.post("/api/projects", async (c) => {
-    const id = createProject(ctx(), (await json(c)) as never);
+    const id = createProject(ctx(c), (await json(c)) as never);
     return c.json(queries.project(db(), id), 201);
   });
   app.get("/api/projects/:id", (c) => {
@@ -125,30 +151,79 @@ export function createApp(deps: AppDeps) {
     return p ? c.json(p) : c.json({ error: "プロジェクトが見つかりません" }, 404);
   });
   app.patch("/api/projects/:id", async (c) => {
-    updateProject(ctx(), c.req.param("id"), (await json(c)) as never);
+    updateProject(ctx(c), c.req.param("id"), (await json(c)) as never);
     return c.json(queries.project(db(), c.req.param("id")));
   });
   app.delete("/api/projects/:id", async (c) => {
-    deleteProject(ctx(), c.req.param("id"), (await json(c)).version);
+    deleteProject(ctx(c), c.req.param("id"), (await json(c)).version);
     return c.json({ ok: true });
   });
   app.post("/api/projects/:id/request", async (c) => {
     const b = await json(c);
-    requestProject(ctx(), c.req.param("id"), b.departmentId, b.version);
+    requestProject(ctx(c), c.req.param("id"), b.departmentId, b.version);
     return c.json(queries.project(db(), c.req.param("id")));
+  });
+
+  // 中断・再開・中止（PCとスマホから同時に操作されうるため、プロジェクトの版を確かめる）
+  app.post("/api/projects/:id/pause", async (c) => {
+    pauseProject(ctx(c), c.req.param("id"), (await json(c)).version);
+    return c.json(queries.project(db(), c.req.param("id")));
+  });
+  app.post("/api/projects/:id/resume", async (c) => {
+    resumeProject(ctx(c), c.req.param("id"), (await json(c)).version);
+    return c.json(queries.project(db(), c.req.param("id")));
+  });
+  app.post("/api/projects/:id/cancel", async (c) => {
+    const b = await json(c);
+    cancelProject(ctx(c), c.req.param("id"), b.version, b.reason);
+    return c.json(queries.project(db(), c.req.param("id")));
+  });
+
+  // 利用枠
+  app.get("/api/usage", async (c) => c.json(usageOf(db(), await agentStatusOf())));
+
+  // 設定（AI接続・実行管理）。版が古い保存は断る
+  app.get("/api/settings", (c) => c.json(settingsOf(db())));
+  app.post("/api/settings", async (c) => {
+    const b = await json(c);
+    return c.json(
+      updateSettings(
+        ctx(c),
+        { values: b.values as Record<string, unknown>, version: b.version },
+        {
+          device: deviceName(c.get("client")),
+        },
+      ),
+    );
+  });
+
+  // 記録 › 業務履歴
+  app.get("/api/history", (c) => {
+    const q = c.req.query();
+    const num = (v?: string) => (v && /^\d+$/.test(v) ? Number(v) : undefined);
+    return c.json(
+      searchHistory(db(), {
+        departmentId: q.departmentId || undefined,
+        projectId: q.projectId || undefined,
+        category: q.category || undefined,
+        q: q.q || undefined,
+        before: num(q.before),
+        limit: num(q.limit),
+      }),
+    );
   });
 
   // CEOへの依頼（受信箱）
   app.get("/api/inbox", (c) => c.json(queries.requests(db())));
   app.post("/api/requests/:id/decide", async (c) => {
-    decide(ctx(), c.req.param("id"), (await json(c)) as never);
+    decide(ctx(c), c.req.param("id"), (await json(c)) as never);
     return c.json(queries.requests(db(), { id: c.req.param("id") })[0]);
   });
 
   // 部署の部屋
   app.get("/api/rooms/:departmentId/messages", (c) => c.json(queries.messages(db(), c.req.param("departmentId"))));
   app.post("/api/rooms/:departmentId/messages", async (c) => {
-    postCeoMessage(ctx(), c.req.param("departmentId"), (await json(c)).body);
+    postCeoMessage(ctx(c), c.req.param("departmentId"), (await json(c)).body);
     return c.json({ ok: true }, 201);
   });
 

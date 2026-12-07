@@ -1,13 +1,17 @@
 import { join } from "node:path";
 import { ClaudeCodeConnector, ReplayConnector } from "@aidc/agent";
+import { settingValue } from "@aidc/engine";
 import { type RunningService, startService } from "@aidc/service";
 import type { ApiResult } from "@aidc/shared";
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, shell, Tray } from "electron";
 import { isAllowedApiPath, resolveAgentMode, resolveDataDir } from "./paths.ts";
+import { shouldBlockSleep, statusLine, trayBitmap } from "./resident.ts";
 
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 let service: RunningService | undefined;
 let quitting = false;
+let tray: Tray | undefined;
+let sleepBlocker: number | undefined;
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -70,8 +74,63 @@ async function boot() {
   );
 
   void relayChanges();
+  // 常駐の表示とスリープの抑止を、実行管理の動きと設定に合わせる
+  let pending = false;
+  service.engine.bus.subscribe(() => {
+    if (pending) return;
+    pending = true;
+    setTimeout(() => {
+      pending = false;
+      updateResidency();
+    }, 200);
+  });
+  setInterval(updateResidency, 30_000).unref();
+  updateResidency();
   showWindow();
   app.on("activate", () => showWindow());
+}
+
+const isOn = (key: "app.resident" | "power.preventSleep") =>
+  service ? settingValue(service.store.db, key) === "1" : false;
+
+const trayIcon = (busy: boolean) => {
+  const { buffer, size } = trayBitmap(busy);
+  const image = nativeImage.createFromBitmap(buffer, { width: size, height: size, scaleFactor: 2 });
+  image.setTemplateImage(true);
+  return image;
+};
+
+/**
+ * メニューバー（Windowsはタスクトレイ）に常駐し、作業中はスリープを抑止する（要件「常駐表示・スリープの抑止」）。
+ * どちらも設定で切り替えられる
+ */
+function updateResidency() {
+  if (!service || quitting) return;
+  const a = service.engine.activity();
+  if (isOn("app.resident")) {
+    tray ??= new Tray(trayIcon(false));
+    const line = statusLine(a);
+    tray.setImage(trayIcon(a.running > 0));
+    tray.setToolTip(`AIDC：${line}`);
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: "AIDCを開く", click: () => showWindow() },
+        { type: "separator" },
+        { label: line, enabled: false },
+        { type: "separator" },
+        { label: "AIDCを終了（作業を止めます）", click: () => app.quit() },
+      ]),
+    );
+  } else if (tray) {
+    tray.destroy();
+    tray = undefined;
+  }
+  const block = shouldBlockSleep(a, isOn("power.preventSleep"));
+  if (block && sleepBlocker === undefined) sleepBlocker = powerSaveBlocker.start("prevent-app-suspension");
+  if (!block && sleepBlocker !== undefined) {
+    powerSaveBlocker.stop(sleepBlocker);
+    sleepBlocker = undefined;
+  }
 }
 
 /** 状態の変化（SSE）を受け、画面に知らせる。合言葉は画面に渡さない。切れたらつなぎ直す */
@@ -113,6 +172,8 @@ function isTrustedSender(url: string | undefined): boolean {
 }
 
 function showWindow() {
+  // 常駐中にウィンドウを閉じたときは Dock から隠しているので、開くときに戻す
+  void app.dock?.show();
   const existing = BrowserWindow.getAllWindows()[0];
   if (existing) {
     if (existing.isMinimized()) existing.restore();
@@ -151,15 +212,23 @@ function fail(e: unknown) {
   app.exit(1);
 }
 
-// Mac ではウィンドウを閉じてもアプリ（実行サービス）は動き続ける。常駐の作り込みは M3
+// 常駐する設定なら、ウィンドウを閉じても実行サービスは作業を続ける（メニューバーから開き直す）。
+// 常駐しない設定なら終了する。作業は次の起動で続きから進む
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
+  if (service && isOn("app.resident")) {
+    updateResidency();
+    app.dock?.hide();
+    return;
+  }
+  app.quit();
 });
 
 app.on("before-quit", (e) => {
   if (quitting || !service) return;
   e.preventDefault();
   quitting = true;
+  if (sleepBlocker !== undefined) powerSaveBlocker.stop(sleepBlocker);
+  tray?.destroy();
   const s = service;
   service = undefined;
   void s.close().finally(() => app.quit());
