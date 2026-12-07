@@ -264,6 +264,8 @@ export interface Department {
   memberIds: string[];
   /** 進行中のプロジェクト */
   activeProjectId: string | null;
+  /** 待機中の定期プロジェクト（依頼した順） */
+  waitingProjectIds: string[];
   dissolved: boolean;
   dissolvedAt: string | null;
   /** 部長からの人員の追加依頼が対応中か（進行中でもメンバーを追加・雇用できる） */

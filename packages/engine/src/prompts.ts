@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { describeSchedule } from "@aidc/shared";
 import { projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
 import {
@@ -73,6 +74,8 @@ function projectBlock(db: DatabaseSync, projectId: string) {
     `内容：${p.body}`,
     `目標・合格条件：${p.goal}`,
     `完了承認：${p.completion_approval ? "必要（CEOの承認で完了）" : "不要（部長の報告で完了）"}`,
+    p.schedule &&
+      `定期プロジェクト：${describeSchedule(JSON.parse(p.schedule))}に同じ内容で新しい回を行います。前回までの回の成果物と実績書は資料室（list_documents）で読めます`,
     p.refs && `参考資料：${p.refs}`,
     refDocsBlock(db, projectId),
     p.notes && `補足：${p.notes}`,

@@ -681,9 +681,9 @@ function Rounds({ project: p }: { project: ProjectDetail }) {
           {p.waitingRound.slotAt
             ? `${formatRun(Date.parse(p.waitingRound.slotAt), tz)}の回が待機しています。`
             : "初回が待機しています。"}
-          {p.run && ["completed", "cancelled"].includes(p.run.phase)
-            ? "部署で進行中のプロジェクトが終わると始まります。"
-            : "いまの回が終わると始まります。"}
+          {p.run && !["completed", "cancelled"].includes(p.run.phase)
+            ? "いまの回が終わると始まります。"
+            : "部署で進行中のプロジェクトが終わると始まります。"}
         </p>
       )}
       {p.rounds.length > 0 && (
@@ -727,6 +727,7 @@ function Rounds({ project: p }: { project: ProjectDetail }) {
           </tbody>
         </table>
       )}
+      {p.status === "requested" && <RecurringApprovals project={p} />}
       {skipped.length > 0 && (
         <details className="skips">
           <summary className="skips-sum">スキップした予定回（{skipped.length}件）</summary>
@@ -740,6 +741,87 @@ function Rounds({ project: p }: { project: ProjectDetail }) {
         </details>
       )}
     </section>
+  );
+}
+
+/** 定期プロジェクトの承認段階と完了承認の変更（安定してきたら承認なしで続けられる） */
+function RecurringApprovals({ project: p }: { project: ProjectDetail }) {
+  const steps = p.run?.plan?.status === "approved" ? p.run.plan.steps : [];
+  const current = p.approvalSteps ?? steps.filter((s) => s.needsApproval).map((s) => s.seq);
+  const [open, setOpen] = useState(false);
+  const [stages, setStages] = useState<number[]>(current);
+  const [completion, setCompletion] = useState(p.completionApproval);
+  const [error, setError] = useState<string>();
+  const save = async () => {
+    setError(undefined);
+    try {
+      await call("POST", `/api/projects/${p.id}/approvals`, {
+        version: p.version,
+        completionApproval: completion,
+        ...(steps.length ? { approvalSteps: stages } : {}),
+      });
+      setOpen(false);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
+  if (!open) {
+    return (
+      <div className="row-end">
+        <span className="note-left">
+          CEOが承認するステップ：
+          {current.length ? current.map((n) => `ステップ${n}`).join("、") : "なし"}・完了の承認：
+          {p.completionApproval ? "あり" : "なし"}
+        </span>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setStages(current);
+            setCompletion(p.completionApproval);
+            setOpen(true);
+          }}
+        >
+          承認を変更
+        </button>
+      </div>
+    );
+  }
+  return (
+    <fieldset className="approvals">
+      <legend>承認の変更</legend>
+      {steps.length > 0 ? (
+        <div className="stack">
+          <span className="muted small">CEOが承認するステップ（次の回から）</span>
+          {steps.map((s) => (
+            <label key={s.id} className="inline-check">
+              <input
+                type="checkbox"
+                className="chk"
+                checked={stages.includes(s.seq)}
+                onChange={(e) => setStages(e.target.checked ? [...stages, s.seq] : stages.filter((x) => x !== s.seq))}
+              />
+              ステップ{s.seq}「{s.title}」
+            </label>
+          ))}
+        </div>
+      ) : (
+        <p className="muted small">承認段階は、計画書が承認されると変えられます。</p>
+      )}
+      <label className="switch">
+        <input type="checkbox" checked={completion} onChange={(e) => setCompletion(e.target.checked)} />
+        {completion ? "CEOが承認して完了にする（いまの回から）" : "部長の報告で完了にする（いまの回から）"}
+      </label>
+      <Notice text={error} />
+      <div className="btns">
+        <button type="button" className="btn" onClick={() => setOpen(false)}>
+          やめる
+        </button>
+        <button type="button" className="btn primary" onClick={() => void save()}>
+          保存する
+        </button>
+      </div>
+    </fieldset>
   );
 }
 
@@ -771,6 +853,7 @@ export function RequestToDepartment({ id, onBack }: { id: string } & Back) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const departments = (org?.departments ?? []).filter((d) => !d.dissolved);
+  const recurring = Boolean(res.data?.recurring);
 
   const submit = async () => {
     if (!res.data) return;
@@ -801,12 +884,13 @@ export function RequestToDepartment({ id, onBack }: { id: string } & Back) {
     >
       <p className="lead">
         依頼を受けた部長が計画書を作り、CEOの確認を求めます。1つの部署が進めるプロジェクトは一度に1つです。
+        {recurring && `定期プロジェクト（${res.data?.recurring}）は、2回目から予定の時刻に始まります。`}
       </p>
       <fieldset className="choices">
         <legend>依頼先の部署</legend>
         {departments.map((d) => {
-          const busyDept = Boolean(d.activeProjectId);
-          const blocked = busyDept || !d.managerId;
+          const busyDept = Boolean(d.activeProjectId) || d.waitingProjectIds.length > 0;
+          const blocked = (busyDept && !recurring) || !d.managerId;
           return (
             <label key={d.id} className={blocked ? "choice off" : "choice"}>
               <input
@@ -821,7 +905,10 @@ export function RequestToDepartment({ id, onBack }: { id: string } & Back) {
                 <b className="strong">{d.name}</b>
                 <span className="sub">
                   部長：{personName(org, d.managerId)}・メンバー{d.memberIds.length}人
-                  {busyDept && "・進行中のプロジェクトがあります"}
+                  {busyDept &&
+                    (recurring
+                      ? "・進行中のプロジェクトがあるため、終わってから初回が始まります"
+                      : "・進行中のプロジェクトがあります（定期プロジェクトだけ依頼できます）")}
                   {!d.managerId && "・部長がいません"}
                 </span>
                 <span className="sub">{d.domain}</span>

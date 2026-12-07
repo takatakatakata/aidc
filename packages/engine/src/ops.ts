@@ -6,6 +6,7 @@ import type { ChangeBus } from "./bus.ts";
 import { tokenize } from "./names.ts";
 import { capabilityLabel } from "./permissions.ts";
 import { company, currentPlan, employeeRows, latestRun } from "./queries.ts";
+import { afterRunEnded } from "./schedule.ts";
 import { all, newId, now, one, run } from "./util.ts";
 
 /** 書き込みに使う共通の文脈 */
@@ -296,13 +297,27 @@ export function finishRun(ctx: Ctx, runId: string, status: "completed" | "cancel
     runId,
   );
   run(ctx.db, "UPDATE manager_events SET handled_at = ? WHERE run_id = ? AND handled_at IS NULL", t, runId);
+  const recurring = one<{ seq: number }>(
+    ctx.db,
+    "SELECT r.seq FROM project_runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ? AND p.schedule != ''",
+    runId,
+  );
   addHistory(ctx, {
     kind: status === "completed" ? "project_completed" : "project_cancelled",
-    summary: status === "completed" ? "プロジェクトが完了しました" : "プロジェクトを中止しました",
+    summary:
+      status === "completed"
+        ? recurring
+          ? `定期プロジェクトの第${recurring.seq}回が完了しました`
+          : "プロジェクトが完了しました"
+        : recurring
+          ? `定期プロジェクトを中止しました（第${recurring.seq}回の途中。以後の回も始めません）`
+          : "プロジェクトを中止しました",
     departmentId: r.department_id,
     projectId: r.project_id,
     runId,
   });
+  // 定期プロジェクトの次の回、部署で待機中の回を始める
+  afterRunEnded(ctx, runId, status);
   ctx.bus.emit(
     { topic: "projects", projectId: r.project_id },
     { topic: "messages", departmentId: r.department_id },

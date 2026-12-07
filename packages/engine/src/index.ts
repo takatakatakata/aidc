@@ -20,6 +20,7 @@ export {
   postCeoMessage,
   requestProject,
   resumeProject,
+  setRecurringApprovals,
   updateProject,
 } from "./commands.ts";
 export { Engine, type EngineOptions } from "./engine.ts";
@@ -51,6 +52,7 @@ export {
   updateRole,
 } from "./personnel.ts";
 export * as queries from "./queries.ts";
+export { SLOT_GRACE_MS, startWaiting, tickSchedules } from "./schedule.ts";
 export { seedIfEmpty } from "./seed.ts";
 export { SETTINGS, settingsOf, settingValue, updateSettings } from "./settings.ts";
 export { type Caller, callTool, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";

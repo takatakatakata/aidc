@@ -24,7 +24,15 @@ const RULES: [HistoryCategory, (k: string) => boolean][] = [
       ].includes(k),
   ],
   ["run", (k) => k === "agent_run" || k === "recovered" || k === "correction_escalated" || k === "tool:count_text"],
-  ["project", (k) => k.startsWith("project_") || k.startsWith("document_") || k.startsWith("trash_")],
+  [
+    "project",
+    (k) =>
+      k.startsWith("project_") ||
+      k.startsWith("document_") ||
+      k.startsWith("trash_") ||
+      k.startsWith("round_") ||
+      k.startsWith("schedule_"),
+  ],
   ["settings", (k) => k.startsWith("settings_")],
   ["personnel", (k) => k.startsWith("employee_") || k.startsWith("department_") || k.startsWith("role_")],
   ["report", (k) => k.startsWith("tool:")],

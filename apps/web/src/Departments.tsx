@@ -214,6 +214,25 @@ function DeptDetail({ d }: { d: Department }) {
                 <span className="muted">なし</span>
               )}
             </dd>
+            {d.waitingProjectIds.length > 0 && (
+              <>
+                <dt>待機中のプロジェクト</dt>
+                <dd>
+                  {d.waitingProjectIds.map((pid, i) => {
+                    const w = projects.data?.find((x) => x.id === pid);
+                    return (
+                      <span key={pid}>
+                        {i > 0 && "、"}
+                        <button type="button" className="link" onClick={() => nav.open({ kind: "project", id: pid })}>
+                          {w?.title ?? "プロジェクト"}
+                        </button>
+                      </span>
+                    );
+                  })}
+                  <span className="muted">（進行中のプロジェクトが終わると、依頼した順に始まります）</span>
+                </dd>
+              </>
+            )}
           </dl>
         )}
       </section>

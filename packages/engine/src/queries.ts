@@ -282,6 +282,11 @@ export function org(db: DatabaseSync): Org {
         .filter((e) => e.department_id === d.id && e.position === "member" && e.status === "active")
         .map((e) => e.id),
       activeProjectId: activeRun(db, d.id)?.project_id ?? null,
+      waitingProjectIds: all<{ project_id: string }>(
+        db,
+        "SELECT project_id FROM waiting_rounds WHERE department_id = ? ORDER BY created_at, rowid",
+        d.id,
+      ).map((w) => w.project_id),
       dissolved: d.status !== "active",
       dissolvedAt: d.dissolved_at,
       staffingOpen: staffingOpen(c, d.id),

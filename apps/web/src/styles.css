@@ -2428,3 +2428,21 @@ ul.refs li {
   display: grid;
   gap: 8px;
 }
+.approvals {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+.approvals legend {
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.approvals .btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

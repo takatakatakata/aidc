@@ -179,6 +179,16 @@ export function dissolveBlock(ctx: Pick<Ctx, "db">, deptId: string): string | un
   const d = one<{ status: string }>(ctx.db, "SELECT status FROM departments WHERE id = ?", deptId);
   if (d?.status !== "active") return "解体済みです";
   if (activeRun(ctx.db, deptId)) return "進行中のプロジェクトがあるため解体できません。先に完了するか中止してください";
+  if (one(ctx.db, "SELECT 1 AS x FROM waiting_rounds WHERE department_id = ?", deptId))
+    return "待機中の定期プロジェクトがあるため解体できません。先に中止してください";
+  if (
+    one(
+      ctx.db,
+      "SELECT 1 AS x FROM projects WHERE department_id = ? AND schedule != '' AND status = 'requested' AND deleted_at IS NULL",
+      deptId,
+    )
+  )
+    return "定期実行中のプロジェクトがあるため解体できません。先に中止してください";
   return undefined;
 }
 

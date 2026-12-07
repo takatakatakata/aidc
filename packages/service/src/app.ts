@@ -39,6 +39,7 @@ import {
   resumeProject,
   retryThread,
   searchHistory,
+  setRecurringApprovals,
   settingsOf,
   threadDetail,
   threads,
@@ -285,6 +286,11 @@ export function createApp(deps: AppDeps) {
   });
   app.post("/api/projects/:id/resume", async (c) => {
     resumeProject(ctx(c), c.req.param("id"), (await json(c)).version);
+    return c.json(queries.project(db(), c.req.param("id")));
+  });
+  // 定期プロジェクトの承認段階と完了承認の変更
+  app.post("/api/projects/:id/approvals", async (c) => {
+    setRecurringApprovals(ctx(c), c.req.param("id"), (await json(c)) as never);
     return c.json(queries.project(db(), c.req.param("id")));
   });
   app.post("/api/projects/:id/cancel", async (c) => {

@@ -21,6 +21,7 @@ import {
 import { capabilityList, managerCapabilities, toolsFor } from "./permissions.ts";
 import { managerHandover, managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
 import { ACTIVE_PHASES, company, employeeById, limitedUntil } from "./queries.ts";
+import { tickSchedules } from "./schedule.ts";
 import { backfillAppearance, seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
 import { settingsVersion, settingValue } from "./settings.ts";
 import { type Caller, callTool, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
@@ -134,6 +135,8 @@ export class Engine {
         this.lastPurge = at;
         purgeExpiredTrash(this.ctx, at);
       }
+      // 定期プロジェクトの予定回と、待機中の回
+      if (tickSchedules(this.ctx, at)) this.kick();
     } catch (e) {
       console.error("[engine] 時刻の確認で問題が起きました", e);
     }
