@@ -158,6 +158,28 @@ describe("定期プロジェクトの実行", () => {
     expect(ev.body).toContain("前回の承認済みの計画書を流用");
   });
 
+  it("完了の承認なしの回は、部長の完了の報告がCEOの受信箱に残る（回ごとに届く）", () => {
+    const t = recurringSetup();
+    requestProject(t.ctx, t.id, t.dept.id, 1);
+    t.approvePlan();
+    const runId = t.project().run?.id ?? "";
+    t.db
+      .prepare("UPDATE plan_steps SET status = 'done' WHERE plan_id IN (SELECT id FROM plans WHERE run_id = ?)")
+      .run(runId);
+    const manager = { role: "manager" as const, employeeId: t.dept.managerId ?? "", runId, agentRunId: "" };
+    const r = callTool(t.ctx, manager, "report_completion", {
+      summary: "完成",
+      assessment: "満たす",
+      record: "# 実績書",
+    });
+    expect(r.isError).toBeFalsy();
+    expect(t.project().run).toMatchObject({ seq: 1, phase: "completed" });
+    const report = queries.requests(t.db).find((x) => x.kind === "report");
+    expect(report).toMatchObject({ status: "open", title: "完了の報告：毎時の速報" });
+    decide(t.ctx, report?.id ?? "", { decision: "acknowledge", version: report?.version ?? 0 });
+    expect(queries.requests(t.db).find((x) => x.kind === "report")?.status).toBe("acknowledged");
+  });
+
   it("前の回が終わっていなければ次の回は待機し、待機できるのは一つまで。終わったら待機中の回が始まる", () => {
     const t = recurringSetup();
     requestProject(t.ctx, t.id, t.dept.id, 1);

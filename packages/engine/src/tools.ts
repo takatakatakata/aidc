@@ -992,6 +992,8 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         return "完了の承認をCEOに依頼しました。実績書を資料室に保存しました。今回の作業はここで終えてください。";
       }
       say("report", `@${ceoHandle} プロジェクトが完了しました。\n${body}`, { documentId: doc.id, mentions: [ceo] });
+      // 回を終えると未対応の依頼を取り下げるため、完了の報告は終えたあとに置く（CEOが確認するまで受信箱に残す）
+      finishRun(ctx, r.id, "completed");
       createCeoRequest(ctx, {
         runId: r.id,
         departmentId: r.department_id,
@@ -1000,7 +1002,6 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         title: `完了の報告：${project?.title ?? ""}`,
         body,
       });
-      finishRun(ctx, r.id, "completed");
       return "完了を報告しました。プロジェクトは完了です。";
     }
 
