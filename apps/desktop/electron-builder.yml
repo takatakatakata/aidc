@@ -1,0 +1,20 @@
+# Mac版のインストール版（.dmg）を作る。M0 は署名なし。署名・公証・自動更新は M9（開発計画）
+appId: io.github.takatakatakata.aidc
+productName: AIDC
+copyright: Copyright © takatakatakata
+directories:
+  output: release
+files:
+  - dist/**/*
+  - "!dist/**/*.map"
+  - package.json
+asar: true
+npmRebuild: false
+mac:
+  target:
+    - target: dmg
+      arch: [arm64]
+  category: public.app-category.productivity
+  identity: null
+dmg:
+  title: AIDC ${version}

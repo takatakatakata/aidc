@@ -1,0 +1,19 @@
+{
+  "name": "@aidc/service",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@aidc/agent": "workspace:*",
+    "@aidc/shared": "workspace:*",
+    "@aidc/store": "workspace:*",
+    "@hono/node-server": "2.1.11",
+    "hono": "4.13.23"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "name": "aidc",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AI駆動カンパニー（AIDC）",
+  "type": "module",
+  "packageManager": "pnpm@10.34.5",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "pnpm --filter @aidc/web build && pnpm --filter @aidc/desktop build",
+    "start": "pnpm build && pnpm --filter @aidc/desktop start",
+    "typecheck": "pnpm -r typecheck && tsc --noEmit -p e2e",
+    "test": "vitest run",
+    "test:e2e": "pnpm build && playwright test",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "package:mac": "pnpm build && pnpm --filter @aidc/desktop package:mac"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@playwright/test": "1.65.2",
+    "@types/node": "^24.19.4",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

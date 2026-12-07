@@ -1,0 +1,21 @@
+{
+  "name": "@aidc/desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AI駆動カンパニー（AIDC）",
+  "author": "takatakatakata",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "electron .",
+    "package:mac": "electron-builder --mac --config electron-builder.yml",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@aidc/agent": "workspace:*",
+    "@aidc/service": "workspace:*",
+    "@aidc/shared": "workspace:*",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  }
+}

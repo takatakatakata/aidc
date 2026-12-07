@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="AIDC初版の開発計画。段階、完了の条件、確認の方法、懸念と判断記録。">
-<title>AIDC 開発計画｜v0.2</title>
+<title>AIDC 開発計画｜v0.3</title>
 <style>
   :root {
     color-scheme: light;
@@ -166,7 +166,7 @@
 <body>
 <a class="skip" href="#main">本文へ移動</a>
 <header class="hero"><div class="wrap">
-  <div class="line"><span class="brand">AI駆動カンパニー（AIDC）</span><span class="version">開発計画 v0.2（要件定義書 v0.57 に対応）</span></div>
+  <div class="line"><span class="brand">AI駆動カンパニー（AIDC）</span><span class="version">開発計画 v0.3（要件定義書 v0.57 に対応）</span></div>
   <h1>AIDC 開発計画</h1>
   <p><a href="../requirements/aidc-requirements.html" style="color:inherit">要件定義書</a>の初版を、どの順番で作り、どう確かめながら進めるかを決める。段階ごとに動くものを作り、段階の終わりにCEOが触って確かめてから次へ進む。</p>
 </div></header>
@@ -236,8 +236,8 @@
     <li>READMEの起動手順（cloneから起動まで）。</li>
     <li>署名なしのインストール版（.dmg）を作る仕組み。SQLiteのように端末ごとに組み立て直す部品は、入れ物に詰めたときに初めて不具合が出やすいため、最初に一度通しておく。</li>
   </ul>
-  <h3>この段階で決める技術の細部</h3>
-  <p>次を候補とし、M0で決めて判断記録に残す：複数のフォルダをまとめて管理する仕組み（pnpmのworkspace）、画面の組み立て（Vite）、インストール版の作成（electron-builder）、SQLiteの読み書きと保存データの移行（better-sqlite3と移行の仕組み）、自動の試験（Vitest）、画面の試験（Playwright）。</p>
+  <h3>技術の細部（M0で決定）</h3>
+  <p>pnpmのworkspaceで複数のフォルダをまとめて管理する。画面はViteで組み立て、Electronのメインはesbuildで1ファイルにまとめる（配布物にnode_modulesを含めない）。実行サービスのAPIはHono。保存はNode.jsとElectronに組み込みのSQLite（<code>node:sqlite</code>）を使い、端末ごとの組み立て直しが要る部品をなくした。インストール版はelectron-builder。試験はVitest（単体）とPlaywright（Electronの画面）、整形と静的検査はBiome。詳しくは<a href="#log">判断記録</a>。</p>
   <h3>完了の条件</h3>
   <ul>
     <li>cloneしてREADMEの手順で起動すると、Electronのウィンドウに空の画面が開き、実行サービスとSQLiteが動く。</li>
@@ -522,7 +522,10 @@
     <tr><th scope="row">見た目の描き方</th><td>決定</td><td>AIが生成の条件を決め、AIDCがドット絵を描く。</td></tr>
     <tr><th scope="row">オフィスの描画</th><td>決定（M6で速度を確認）</td><td>Canvasと画面部品の組み合わせ。</td></tr>
     <tr><th scope="row">メンバーの動かし方</th><td>M1で決める</td><td>AIDCが別に起動する方式と、Claude Codeのサブエージェント機能の方式を比べる。</td></tr>
-    <tr><th scope="row">技術の細部</th><td>M0で決める</td><td>フォルダの管理、画面の組み立て、SQLiteの読み書きと移行、試験の道具。</td></tr>
+    <tr><th scope="row">技術の細部</th><td>決定（M0）</td><td>pnpm workspace、Vite（画面）、esbuild（Electronのメイン）、Hono（API）、electron-builder（インストール版）、Vitest・Playwright（試験）、Biome（整形と静的検査）、TypeScript 7、Electron 45。</td></tr>
+    <tr><th scope="row">SQLiteの読み書き</th><td>決定（M0）</td><td>計画の候補だったbetter-sqlite3ではなく、Node.js 24とElectron 45に組み込みの<code>node:sqlite</code>を使う。端末ごとに組み立て直す部品がなくなり、試験用のNode.jsとElectronで同じものが動き、インストール版でも動くことを確かめた。</td></tr>
+    <tr><th scope="row">実行サービスと画面のつなぎ方</th><td>決定（M0）</td><td>実行サービスは127.0.0.1だけで受け付け、合言葉（トークン）を求める。PCの画面には合言葉を渡さず、Electronのメインが<code>/api/</code>への要求だけを中継する。スマホ（M8）は同じAPIに端末の登録を加えてつなぐ。</td></tr>
+    <tr><th scope="row">開発中のAI接続</th><td>決定（M0）</td><td>開発中の既定は試験用の応答の再生、配布版の既定はインストール済みのClaude Code。環境変数<code>AIDC_AGENT</code>で切り替える。</td></tr>
   </tbody></table></div>
 </section>
 
