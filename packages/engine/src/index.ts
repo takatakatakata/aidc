@@ -1,5 +1,15 @@
 export { ChangeBus } from "./bus.ts";
-export { createProject, decide, deleteProject, postCeoMessage, requestProject, updateProject } from "./commands.ts";
+export {
+  cancelProject,
+  createProject,
+  decide,
+  deleteProject,
+  pauseProject,
+  postCeoMessage,
+  requestProject,
+  resumeProject,
+  updateProject,
+} from "./commands.ts";
 export { Engine, type EngineOptions } from "./engine.ts";
 export * as queries from "./queries.ts";
 export { seedIfEmpty } from "./seed.ts";

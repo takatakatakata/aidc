@@ -6,7 +6,6 @@ import {
   DOCUMENT_KIND,
   deptName,
   isOpen,
-  PHASE,
   personHandle,
   personName,
   projectState,
@@ -15,6 +14,7 @@ import {
   waitsForCeo,
   when,
 } from "./labels.ts";
+import { controllable, ProjectControls } from "./ProjectControls.tsx";
 import { RequestCard } from "./RequestCard.tsx";
 import { Icon, Notice, Sheet } from "./ui.tsx";
 
@@ -388,6 +388,8 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
             </dl>
           )}
 
+          {controllable(p) && <ProjectControls project={p} onDone={() => void res.reload()} />}
+
           {openRequests.length > 0 && (
             <section className="pd-sec">
               <h3>CEOの対応が必要です</h3>
@@ -439,7 +441,7 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
                         <td>
                           {t ? (
                             <>
-                              <span className="nowrap">{`${TASK[t.status]}（${t.attempt}回目）`}</span>
+                              <span className="nowrap">{`${t.blocker ? "手詰まり" : TASK[t.status]}（${t.attempt}回目）`}</span>
                               {(t.state === "確認待ち" || t.state === "失敗" || t.tries > 0) && t.stateReason && (
                                 <div className="sub">
                                   {t.state}
@@ -490,7 +492,7 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
               {run && (
                 <>
                   <dt>段階</dt>
-                  <dd>{PHASE[run.phase]}</dd>
+                  <dd>{projectState(p)}</dd>
                 </>
               )}
             </dl>

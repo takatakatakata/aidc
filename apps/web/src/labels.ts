@@ -32,11 +32,15 @@ export const PHASE: Record<RunPhase, string> = {
 };
 
 /** プロジェクトの状態を一言で */
-export function projectState(p: Pick<ProjectSummary, "status" | "phase">) {
+export function projectState(
+  p: Pick<ProjectSummary, "status" | "phase"> & Partial<Pick<ProjectSummary, "paused" | "cancelling">>,
+) {
   if (p.status === "draft") return "下書き";
   if (p.status === "cancelled") return "中止";
   if (p.status === "completed") return "完了";
-  return p.phase ? PHASE[p.phase] : "依頼済み";
+  if (p.cancelling) return "中止の手続き中";
+  const phase = p.phase ? PHASE[p.phase] : "依頼済み";
+  return p.paused ? `中断中（${phase}）` : phase;
 }
 
 /** CEOの対応を待っている段階か */

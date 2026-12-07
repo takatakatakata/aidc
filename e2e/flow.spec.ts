@@ -113,3 +113,50 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
     rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test("進行中のプロジェクトを、詳細から中断・再開し、確認してから中止できる", async () => {
+  test.setTimeout(60_000);
+  const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-control-"));
+  const app = await electron.launch({
+    args: [appDir],
+    env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_REPLAY_SCENARIO: "m2-flow" },
+  });
+  try {
+    const win = await app.firstWindow();
+    await expect(win.getByText("高橋 美咲")).toBeVisible();
+    await win.getByRole("button", { name: "プロジェクトを作成" }).first().click();
+    await win.getByLabel("プロジェクト名").fill(TITLE);
+    await win.getByLabel("内容").fill("新人向けの議事録の手引きを作る。");
+    await win.getByLabel("目標・合格条件").fill("A4で1ページに収まる。");
+    await win.getByRole("button", { name: "作成する" }).click();
+    await win.getByRole("button", { name: "部署に依頼" }).click();
+    await win.getByRole("radio", { name: /企画部/ }).check();
+    await win.getByRole("button", { name: "依頼する" }).click();
+
+    const dock = win.getByRole("navigation", { name: "操作" });
+    await expect(dock.getByRole("button", { name: /受信箱\s*1/ })).toBeVisible({ timeout: 20_000 });
+    await win.getByRole("button", { name: "閉じる" }).click();
+    await dock.getByRole("button", { name: "プロジェクト", exact: true }).click();
+    const list = win.getByRole("dialog", { name: "プロジェクト" });
+    await list.getByRole("button", { name: TITLE }).click();
+    const detail = win.getByRole("dialog", { name: TITLE });
+
+    await detail.getByRole("button", { name: "中断する" }).click();
+    await expect(detail.getByRole("button", { name: "再開する" })).toBeVisible();
+    await detail.getByRole("button", { name: "再開する" }).click();
+    await expect(detail.getByRole("button", { name: "中断する" })).toBeVisible();
+
+    // 中止は確認してから行う。やめると何も起きない
+    await detail.getByRole("button", { name: "中止する" }).click();
+    await expect(detail.getByText(/中止したプロジェクトは再開できません/)).toBeVisible();
+    await detail.getByRole("button", { name: "やめる" }).click();
+    await detail.getByRole("button", { name: "中止する" }).click();
+    await detail.getByLabel(/中止の理由/).fill("方針が変わったため");
+    await detail.getByRole("button", { name: "中止する" }).click();
+    await expect(detail.getByRole("listitem").filter({ hasText: "（中止）" })).toBeVisible({ timeout: 20_000 });
+    await expect(dock.getByRole("button", { name: /受信箱\s*1/ })).toBeHidden();
+  } finally {
+    await app.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});

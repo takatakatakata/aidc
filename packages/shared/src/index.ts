@@ -144,6 +144,10 @@ export interface ProjectSummary {
   stepsDone: number;
   stepsTotal: number;
   openRequests: number;
+  /** CEOが中断している（新しい作業を始めない） */
+  paused: boolean;
+  /** 中止を受け付け、部長が中止時点の実績書を作っている */
+  cancelling: boolean;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -192,6 +196,8 @@ export interface Task {
   stateOwner?: "メンバー" | "部長" | "CEO";
   /** 一時的な失敗のあとにやり直した回数 */
   tries: number;
+  /** メンバーが報告した手詰まり（理由・影響・選択肢） */
+  blocker: string;
   report: string;
   review: string;
   createdAt: string;
@@ -258,7 +264,8 @@ export interface CeoRequest {
 
 /** CEOの判断。計画の確認では、承認するステップ（承認段階）も選ぶ */
 export interface DecisionInput {
-  decision: "approve" | "return" | "answer" | "acknowledge";
+  /** cancel はプロジェクトの中止（承認段階の確認で選べる） */
+  decision: "approve" | "return" | "answer" | "acknowledge" | "cancel";
   comment?: string;
   version: number;
   /** 計画の確認で、CEOの承認を必要とするステップの id */

@@ -6,6 +6,7 @@ import {
   type Ctx,
   ceoId,
   createCeoRequest,
+  finishCancelled,
   finishRun,
   postMessage,
   saveDocument,
@@ -39,6 +40,16 @@ export interface ToolResult {
 
 /** 道具の使い方の誤りなど、AIに直してもらうためのエラー */
 class ToolError extends Error {}
+
+/** 提出物の必須項目が足りない（要件「計画・レビュー・報告の必須項目」）。回数まで訂正を求め、超えたら責任者に渡す */
+class MissingFields extends ToolError {
+  constructor(readonly fields: string[]) {
+    super(`必須項目が足りません：${fields.join("、")}`);
+  }
+}
+
+/** 必須項目の訂正を求める回数の既定（設定 run.corrections で変える） */
+export const DEFAULT_CORRECTIONS = 2;
 
 const str = { type: "string" };
 const stepNo = { type: "integer", minimum: 1, description: "計画書のステップの番号（1から）" };
@@ -159,6 +170,22 @@ export const MANAGER_TOOLS: ToolDef[] = [
       required: ["summary", "assessment", "record"],
     },
   },
+  {
+    name: "report_cancellation",
+    description:
+      "CEOがプロジェクトを中止したときだけ使う。中止時点のプロジェクト実績書を出す。出すとプロジェクトは中止になる。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        record: {
+          ...str,
+          description:
+            "中止時点のプロジェクト実績書（Markdown）。行ったこと、終わったステップと成果物、途中のもの、残った課題",
+        },
+      },
+      required: ["record"],
+    },
+  },
 ];
 
 export const MEMBER_TOOLS: ToolDef[] = [
@@ -174,12 +201,37 @@ export const MEMBER_TOOLS: ToolDef[] = [
       required: ["summary"],
     },
   },
+  {
+    name: "report_blocker",
+    description:
+      "情報が足りない、判断がつかない、道具や権限が足りないなどで作業を進められないときに、部長に手詰まりを報告する。報告すると作業はここで止まり、部長が判断する。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        reason: { ...str, description: "進められない理由（何が足りないか、何を試したか）" },
+        impact: { ...str, description: "影響（このままだと成果物や期限にどう響くか）" },
+        options: {
+          type: "array",
+          minItems: 1,
+          items: str,
+          description: "部長が選べる選択肢（例：条件を緩める、資料を追加する、CEOに確認する）",
+        },
+      },
+      required: ["reason", "impact", "options"],
+    },
+  },
 ];
 
 const text = (v: unknown, label: string) => {
-  if (typeof v !== "string" || !v.trim()) throw new ToolError(`${label}を入れてください`);
+  if (typeof v !== "string" || !v.trim()) throw new MissingFields([label]);
   return v.trim();
 };
+
+/** 必須の文字列項目をまとめて確かめる（足りないものをすべて示す） */
+function requireAll(fields: [unknown, string][]) {
+  const missing = fields.filter(([v]) => typeof v !== "string" || !v.trim()).map(([, label]) => label);
+  if (missing.length) throw new MissingFields(missing);
+}
 
 /** 作業フォルダの中のファイルだけを読む（外を指す名前は断る） */
 function readWorkspaceFile(ctx: Ctx, runId: string, file: string) {
@@ -206,9 +258,116 @@ export function callTool(ctx: Ctx, caller: Caller, name: string, input: Record<s
     });
     return { text: res };
   } catch (e) {
+    if (e instanceof MissingFields) return correction(ctx, caller, name, input ?? {}, e.fields);
     if (e instanceof ToolError) return { text: e.message, isError: true };
     throw e;
   }
+}
+
+/**
+ * 必須項目が足りない提出を数え、設定の回数までは作成したAIに訂正を求める。
+ * 回数を超えたら、原文と不足項目を責任者（メンバーの提出は部長、部長の提出はCEO）に渡す
+ */
+function correction(
+  ctx: Ctx,
+  caller: Caller,
+  name: string,
+  input: Record<string, unknown>,
+  fields: string[],
+): ToolResult {
+  const setting = Number(
+    one<{ value: string }>(ctx.db, "SELECT value FROM settings WHERE key = 'run.corrections'")?.value,
+  );
+  const limit = Number.isInteger(setting) && setting >= 0 ? setting : DEFAULT_CORRECTIONS;
+  run(
+    ctx.db,
+    `INSERT INTO tool_corrections (agent_run_id, tool, count) VALUES (?, ?, 1)
+     ON CONFLICT (agent_run_id, tool) DO UPDATE SET count = count + 1`,
+    caller.agentRunId,
+    name,
+  );
+  const count =
+    one<{ count: number }>(
+      ctx.db,
+      "SELECT count FROM tool_corrections WHERE agent_run_id = ? AND tool = ?",
+      caller.agentRunId,
+      name,
+    )?.count ?? 1;
+  if (count <= limit) {
+    return {
+      text: `必須項目が足りません：${fields.join("、")}。そろえて ${name} を出し直してください（訂正の依頼 ${count}/${limit}回目）`,
+      isError: true,
+    };
+  }
+  return { text: tx(ctx.db, () => escalate(ctx, caller, name, input, fields)) };
+}
+
+function escalate(ctx: Ctx, caller: Caller, name: string, input: Record<string, unknown>, fields: string[]) {
+  const r = one<{ id: string; project_id: string; department_id: string }>(
+    ctx.db,
+    "SELECT id, project_id, department_id FROM project_runs WHERE id = ?",
+    caller.runId,
+  );
+  if (!r) throw new ToolError("プロジェクトが見つかりません");
+  const me = employeeById(ctx.db, caller.employeeId);
+  const original = JSON.stringify(input, null, 2);
+  const detail = `不足している項目：${fields.join("、")}\n原文（${name}）：\n${original}`;
+  addHistory(ctx, {
+    kind: "correction_escalated",
+    summary: `${me?.name ?? ""}の ${name} は訂正しても必須項目が足りないため、責任者に渡しました`,
+    actorId: caller.employeeId,
+    runId: r.id,
+    taskId: caller.taskId,
+    data: { tool: name, fields },
+  });
+  if (caller.role === "member" && caller.taskId) {
+    // 作業は報告として部長に渡し、部長が受理か差し戻しを判断する
+    const task = one<{ status: string; step_id: string }>(
+      ctx.db,
+      "SELECT status, step_id FROM tasks WHERE id = ?",
+      caller.taskId,
+    );
+    if (task?.status === "running") {
+      run(
+        ctx.db,
+        "UPDATE tasks SET status = 'reported', report = ?, updated_at = ? WHERE id = ?",
+        `【必須項目が足りないまま届いた報告】\n${detail}`,
+        now(),
+        caller.taskId,
+      );
+    }
+    const step = one<{ seq: number; title: string }>(
+      ctx.db,
+      "SELECT seq, title FROM plan_steps WHERE id = ?",
+      task?.step_id ?? "",
+    );
+    addManagerEvent(
+      ctx,
+      r.id,
+      "correction_escalated",
+      `@${me?.handle} のステップ${step?.seq}「${step?.title}」の ${name} は、訂正を求めても必須項目が足りませんでした。\n${detail}\n原文を読んで、review_work で受理するか差し戻してください。`,
+    );
+    ctx.bus.emit({ topic: "projects", projectId: r.project_id }, { topic: "org" });
+    return "訂正の回数を超えたため、原文と不足項目を部長に渡しました。作業はここで終えてください。";
+  }
+  const title = projectRow(ctx.db, r.project_id)?.title ?? "";
+  const reqId = createCeoRequest(ctx, {
+    runId: r.id,
+    departmentId: r.department_id,
+    fromId: caller.employeeId,
+    kind: "report",
+    title: `必須項目が足りない提出：${title}`,
+    body: `部長の ${name} は、訂正を求めても必須項目が足りませんでした。部屋で指示を送ってください。\n${detail}`,
+  });
+  postMessage(ctx, {
+    departmentId: r.department_id,
+    runId: r.id,
+    senderId: caller.employeeId,
+    kind: "system",
+    body: `${name} の必須項目（${fields.join("、")}）が足りないまま訂正の回数を超えたため、原文と不足項目をCEOに渡しました。`,
+    requestId: reqId,
+  });
+  return "訂正の回数を超えたため、原文と不足項目をCEOに渡しました。CEOの指示を待ってください。今回の作業はここで終えてください。";
 }
 
 function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, unknown>): string {
@@ -219,6 +378,16 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
   );
   if (!r) throw new ToolError("プロジェクトが見つかりません");
   if (r.phase === "completed" || r.phase === "cancelled") throw new ToolError("このプロジェクトは終了しています");
+  const cancelling = Boolean(
+    one<{ c: string | null }>(ctx.db, "SELECT cancel_requested_at AS c FROM project_runs WHERE id = ?", r.id)?.c,
+  );
+  if (cancelling && name !== "report_cancellation") {
+    throw new ToolError(
+      caller.role === "manager"
+        ? "CEOがプロジェクトを中止しました。新しい作業は行わず、report_cancellation で中止時点の実績書を出してください"
+        : "CEOがプロジェクトを中止しました。作業はここで終えてください",
+    );
+  }
   const me = employeeById(ctx.db, caller.employeeId);
   const ceo = ceoId(ctx);
   const ceoHandle = employeeById(ctx.db, ceo)?.handle ?? "ceo";
@@ -266,9 +435,19 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           );
         }
       }
-      const summary = text(input.summary, "summary（計画の概要）");
       const steps = Array.isArray(input.steps) ? (input.steps as Record<string, unknown>[]) : [];
-      if (steps.length === 0) throw new ToolError("steps にステップを1つ以上入れてください");
+      requireAll([
+        [input.summary, "summary（計画の概要）"],
+        ...steps.flatMap((s, i): [unknown, string][] => [
+          [s.title, `ステップ${i + 1}の title`],
+          [s.detail, `ステップ${i + 1}の detail`],
+          [s.assignee, `ステップ${i + 1}の assignee（担当者）`],
+          [s.deliverable, `ステップ${i + 1}の deliverable（成果物）`],
+          [s.check_method, `ステップ${i + 1}の check_method（確認方法）`],
+        ]),
+      ]);
+      if (steps.length === 0) throw new MissingFields(["steps（ステップを1つ以上）"]);
+      const summary = text(input.summary, "summary（計画の概要）");
       const members = employeeRows(ctx.db).filter(
         (e) => e.department_id === r.department_id && e.position === "member" && e.status === "active",
       );
@@ -563,6 +742,11 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       if (left.length)
         throw new ToolError(`終わっていないステップがあります：${left.map((s) => `ステップ${s.seq}`).join("、")}`);
       if (r.phase !== "running") throw new ToolError("いまは完了を報告できません");
+      requireAll([
+        [input.summary, "summary（成果の要約）"],
+        [input.assessment, "assessment（達成状況と根拠）"],
+        [input.record, "record（プロジェクト実績書）"],
+      ]);
       const summary = text(input.summary, "summary（成果の要約）");
       const assessment = text(input.assessment, "assessment（達成状況と根拠）");
       const record = text(input.record, "record（プロジェクト実績書）");
@@ -603,6 +787,63 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       });
       finishRun(ctx, r.id, "completed");
       return "完了を報告しました。プロジェクトは完了です。";
+    }
+
+    case "report_cancellation": {
+      if (!cancelling) throw new ToolError("中止されていないプロジェクトでは使えません");
+      const record = text(input.record, "record（中止時点の実績書）");
+      const doc = finishCancelled(ctx, r.id, caller.employeeId, record);
+      return `中止時点の実績書（第${doc?.version ?? 1}版）を資料室に保存し、プロジェクトを中止しました。今回の作業はここで終えてください。`;
+    }
+
+    case "report_blocker": {
+      if (!caller.taskId) throw new ToolError("報告する作業がありません");
+      const task = one<{ id: string; status: string; step_id: string }>(
+        ctx.db,
+        "SELECT id, status, step_id FROM tasks WHERE id = ?",
+        caller.taskId,
+      );
+      if (task?.status !== "running") throw new ToolError("この作業はすでに報告済みか、取り消されています");
+      const options = Array.isArray(input.options)
+        ? input.options.filter((o): o is string => typeof o === "string" && o.trim() !== "")
+        : [];
+      requireAll([
+        [input.reason, "reason（理由）"],
+        [input.impact, "impact（影響）"],
+        [options.length ? "x" : "", "options（選択肢）"],
+      ]);
+      const blocker = `理由：${text(input.reason, "reason（理由）")}\n影響：${text(input.impact, "impact（影響）")}\n選択肢：\n${options.map((o, i) => `${i + 1}. ${o.trim()}`).join("\n")}`;
+      run(
+        ctx.db,
+        "UPDATE tasks SET status = 'failed', blocker = ?, report = ?, updated_at = ? WHERE id = ?",
+        blocker,
+        blocker,
+        now(),
+        task.id,
+      );
+      const step = one<{ seq: number; title: string }>(
+        ctx.db,
+        "SELECT seq, title FROM plan_steps WHERE id = ?",
+        task.step_id,
+      );
+      const managerId = one<{ manager_id: string }>(
+        ctx.db,
+        "SELECT manager_id FROM departments WHERE id = ?",
+        r.department_id,
+      )?.manager_id;
+      const managerHandle = managerId ? employeeById(ctx.db, managerId)?.handle : undefined;
+      say("report", `@${managerHandle} ステップ${step?.seq}「${step?.title}」を進められません。\n${blocker}`, {
+        taskId: task.id,
+        mentions: managerId ? [managerId] : [],
+      });
+      addManagerEvent(
+        ctx,
+        r.id,
+        "task_blocked",
+        `@${me?.handle} からステップ${step?.seq}「${step?.title}」の手詰まりの報告が届きました。\n${blocker}\n選択肢を判断し、条件や資料を足して request_work で依頼し直す、submit_plan で計画を変える、CEOの判断が要るなら message_ceo（question）で選択肢と影響を添えて相談する、のいずれかで対応してください。`,
+      );
+      ctx.bus.emit({ topic: "projects", projectId: r.project_id }, { topic: "org" });
+      return "部長に手詰まりを報告しました。作業はここで終えてください。";
     }
 
     case "submit_report": {

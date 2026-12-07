@@ -71,9 +71,15 @@ export function employeeByHandle(db: DatabaseSync, handle: string) {
 
 /** 部署で進行中の回 */
 export function activeRun(db: DatabaseSync, departmentId: string) {
-  return one<{ id: string; project_id: string; phase: RunPhase }>(
+  return one<{
+    id: string;
+    project_id: string;
+    phase: RunPhase;
+    paused_at: string | null;
+    cancel_requested_at: string | null;
+  }>(
     db,
-    `SELECT id, project_id, phase FROM project_runs WHERE department_id = ? AND phase IN ${activeIn} ORDER BY started_at DESC LIMIT 1`,
+    `SELECT id, project_id, phase, paused_at, cancel_requested_at FROM project_runs WHERE department_id = ? AND phase IN ${activeIn} ORDER BY started_at DESC LIMIT 1`,
     departmentId,
   );
 }
@@ -92,6 +98,11 @@ function employeeState(db: DatabaseSync, e: EmployeeRow): { state: EmployeeState
   if (!e.department_id) return { state: e.position === "advisor" ? "担当なし" : "未配属" };
   const run = activeRun(db, e.department_id);
   if (!run) return { state: "担当なし" };
+  if (run.cancel_requested_at)
+    return e.position === "manager"
+      ? { state: "作業待ち", detail: "中止時点の実績書の作成" }
+      : { state: "担当なし", detail: "プロジェクトは中止されました" };
+  if (run.paused_at) return { state: "中断中", detail: "CEOがプロジェクトを中断しています" };
   if (e.position === "manager") {
     const pending = one<{ interrupted: number; failed_at: string | null; not_before: string | null }>(
       db,
@@ -201,6 +212,8 @@ export function latestRun(db: DatabaseSync, projectId: string) {
     manager_session: string | null;
     started_at: string;
     ended_at: string | null;
+    paused_at: string | null;
+    cancel_requested_at: string | null;
     version: number;
   }>(db, "SELECT * FROM project_runs WHERE project_id = ? ORDER BY seq DESC LIMIT 1", projectId);
 }
@@ -269,6 +282,7 @@ type TaskRow = {
   status: Task["status"];
   report: string;
   review: string;
+  blocker: string;
   tries: number;
   not_before: string | null;
   interrupted: number;
@@ -301,6 +315,7 @@ export function taskState(t: TaskRow): Pick<Task, "state" | "stateReason" | "sta
     case "returned":
       return { state: "完了", stateReason: "差し戻し、やり直しを依頼しました" };
     case "failed":
+      if (t.blocker) return { state: "確認待ち", stateReason: `手詰まりの報告：${t.blocker}`, stateOwner: "部長" };
       return { state: "失敗", stateReason: t.report };
     case "cancelled":
       return { state: "取消" };
@@ -317,6 +332,7 @@ export function tasksOf(db: DatabaseSync, runId: string): Task[] {
     status: t.status,
     ...taskState(t),
     tries: t.tries,
+    blocker: t.blocker,
     report: t.report,
     review: t.review,
     createdAt: t.created_at,
@@ -367,6 +383,8 @@ function summary(db: DatabaseSync, p: ProjectRow): ProjectSummary {
       ? (one<{ n: number }>(db, "SELECT count(*) AS n FROM ceo_requests WHERE run_id = ? AND status = 'open'", r.id)
           ?.n ?? 0)
       : 0,
+    paused: Boolean(r?.paused_at) && !r?.cancel_requested_at,
+    cancelling: Boolean(r?.cancel_requested_at) && r?.phase !== "cancelled",
     version: p.version,
     createdAt: p.created_at,
     updatedAt: p.updated_at,

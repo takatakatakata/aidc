@@ -5,10 +5,18 @@ import type { AgentConnector, AgentRunRequest, Effort, FinishReason } from "@aid
 import type { Store } from "@aidc/store";
 import { ChangeBus } from "./bus.ts";
 import { handleRpc } from "./mcp.ts";
-import { addHistory, addManagerEvent, type Ctx, createCeoRequest, postMessage, workspaceDir } from "./ops.ts";
+import {
+  addHistory,
+  addManagerEvent,
+  type Ctx,
+  createCeoRequest,
+  finishCancelled,
+  postMessage,
+  workspaceDir,
+} from "./ops.ts";
 import { managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
 import { ACTIVE_PHASES, employeeById } from "./queries.ts";
-import { seedIfEmpty } from "./seed.ts";
+import { seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
 import { type Caller, callTool, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
 import { all, newId, now, one, run } from "./util.ts";
 
@@ -61,13 +69,22 @@ export class Engine {
   private busy = false;
   private scheduled = false;
   private stopped = false;
-  private current?: AbortController;
+  private current?: { ac: AbortController; runId: string };
   private idleWaiters: (() => void)[] = [];
   private wakeTimer?: NodeJS.Timeout;
 
   constructor(private readonly opts: EngineOptions) {
-    this.ctx = { db: opts.store.db, bus: this.bus, dataDir: opts.dataDir, kick: () => this.kick() };
+    this.ctx = {
+      db: opts.store.db,
+      bus: this.bus,
+      dataDir: opts.dataDir,
+      kick: () => this.kick(),
+      abortRun: (runId) => {
+        if (this.current?.runId === runId) this.current.ac.abort();
+      },
+    };
     seedIfEmpty(opts.store.db);
+    syncBuiltinSkills(opts.store.db);
     this.recover();
   }
 
@@ -199,7 +216,7 @@ export class Engine {
   async stop() {
     this.stopped = true;
     if (this.wakeTimer) clearTimeout(this.wakeTimer);
-    this.current?.abort();
+    this.current?.ac.abort();
     while (this.busy) await new Promise((r) => setTimeout(r, 50));
   }
 
@@ -229,7 +246,8 @@ export class Engine {
       db,
       `SELECT e.id, e.run_id, e.body FROM manager_events e JOIN project_runs r ON r.id = e.run_id
         WHERE e.handled_at IS NULL AND e.failed_at IS NULL AND (e.not_before IS NULL OR e.not_before <= ?)
-          AND r.phase IN ${activeIn} ORDER BY e.created_at, e.rowid LIMIT 1`,
+          AND r.phase IN ${activeIn} AND (r.paused_at IS NULL OR r.cancel_requested_at IS NOT NULL)
+        ORDER BY e.created_at, e.rowid LIMIT 1`,
       t,
     );
     if (event) return { kind: "manager", eventId: event.id, runId: event.run_id, body: event.body };
@@ -237,7 +255,8 @@ export class Engine {
       db,
       `SELECT t.id, t.run_id FROM tasks t JOIN project_runs r ON r.id = t.run_id
         WHERE t.status = 'queued' AND (t.not_before IS NULL OR t.not_before <= ?)
-          AND r.phase IN ${activeIn} ORDER BY t.created_at LIMIT 1`,
+          AND r.phase IN ${activeIn} AND r.paused_at IS NULL AND r.cancel_requested_at IS NULL
+        ORDER BY t.created_at LIMIT 1`,
       t,
     );
     if (task) return { kind: "member", taskId: task.id, runId: task.run_id };
@@ -287,11 +306,17 @@ export class Engine {
       toolNames: MANAGER_TOOLS.map((t) => t.name),
       session: fresh ? { newSessionId: session } : { sessionId: session },
     });
+    const cancelling = () =>
+      one<{ c: string | null }>(db, "SELECT cancel_requested_at AS c FROM project_runs WHERE id = ?", job.runId)?.c;
     if (result.ok) {
       run(db, "UPDATE manager_events SET handled_at = ?, interrupted = 0 WHERE id = ?", now(), job.eventId);
+      // 中止の対応で実績書を出さずに終えた場合は、AIDCが記録からまとめる（部長の最後の返答を添える）
+      if (cancelling()) this.closeCancelled(job.runId, dept.manager_id, result.text);
       return;
     }
     if (result.reason === "aborted") {
+      // 中止で止めた対応は、中止の受付の時点で片付けている
+      if (cancelling()) return;
       // 止められた（AIDCの終了など）。結果が分からないので確認待ちにして、次に続きから行う
       run(db, "UPDATE manager_events SET interrupted = 1 WHERE id = ?", job.eventId);
       return;
@@ -331,6 +356,11 @@ export class Engine {
       result.error,
       job.eventId,
     );
+    if (cancelling()) {
+      // 中止は止めずに締めくくる
+      this.closeCancelled(job.runId, dept.manager_id);
+      return;
+    }
     say(
       `部長の実行が${next.tries}回続けて失敗したため止めました：${result.error}\n部屋で指示を送ると、止まった対応からやり直します。`,
     );
@@ -343,6 +373,17 @@ export class Engine {
       title: `部長の実行が止まっています：${title}`,
       body: `部長の実行が${next.tries}回続けて失敗しました。\n理由：${result.error}\n部署の部屋で指示を送ると、止まった対応からやり直します。`,
     });
+  }
+
+  /** 中止を締めくくる（すでに中止になっていれば何もしない） */
+  private closeCancelled(runId: string, managerId: string, note?: string) {
+    const phase = one<{ phase: string }>(
+      this.opts.store.db,
+      "SELECT phase FROM project_runs WHERE id = ?",
+      runId,
+    )?.phase;
+    if (!phase || phase === "cancelled") return;
+    finishCancelled(this.ctx, runId, managerId, undefined, note);
   }
 
   /**
@@ -540,7 +581,7 @@ export class Engine {
       { mode: 0o600 },
     );
     const ac = new AbortController();
-    this.current = ac;
+    this.current = { ac, runId: a.runId };
     let text = "";
     let error = "";
     let ok = false;

@@ -33,6 +33,7 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
   const { org, nav } = useApp();
   const [comment, setComment] = useState("");
   const { busy, error, decide } = useDecide(request, () => setComment(""));
+  const [cancelling, setCancelling] = useState(false);
   const open = request.status === "open";
   const label = `${REQUEST_KIND[request.kind]}：${request.title}`;
 
@@ -82,6 +83,11 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
             >
               差し戻す
             </button>
+            {request.kind === "stage_approval" && !cancelling && (
+              <button type="button" className="btn danger quiet" disabled={busy} onClick={() => setCancelling(true)}>
+                中止する
+              </button>
+            )}
             {request.projectId && (
               <button
                 type="button"
@@ -93,6 +99,28 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
             )}
           </div>
         </>
+      )}
+
+      {open && request.kind === "stage_approval" && cancelling && (
+        <div className="controls confirm">
+          <p className="confirm-text">
+            プロジェクトを中止します。依頼中の作業を取り消し、部長が中止時点の実績書を作って資料室に保管します。
+            中止したプロジェクトは再開できません。コメントは中止の理由として部長に伝わります。
+          </p>
+          <div className="btns">
+            <button type="button" className="btn" disabled={busy} onClick={() => setCancelling(false)}>
+              やめる
+            </button>
+            <button
+              type="button"
+              className="btn danger"
+              disabled={busy}
+              onClick={() => void decide({ decision: "cancel", comment })}
+            >
+              中止する
+            </button>
+          </div>
+        </div>
       )}
 
       {open && request.kind === "question" && (

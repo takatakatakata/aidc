@@ -2,14 +2,17 @@ import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { AgentConnector } from "@aidc/agent";
 import {
+  cancelProject,
   createProject,
   decide,
   deleteProject,
   type Engine,
   OperationError,
+  pauseProject,
   postCeoMessage,
   queries,
   requestProject,
+  resumeProject,
   updateProject,
 } from "@aidc/engine";
 import type { ChangeEvent, HealthResponse } from "@aidc/shared";
@@ -135,6 +138,21 @@ export function createApp(deps: AppDeps) {
   app.post("/api/projects/:id/request", async (c) => {
     const b = await json(c);
     requestProject(ctx(), c.req.param("id"), b.departmentId, b.version);
+    return c.json(queries.project(db(), c.req.param("id")));
+  });
+
+  // 中断・再開・中止（PCとスマホから同時に操作されうるため、プロジェクトの版を確かめる）
+  app.post("/api/projects/:id/pause", async (c) => {
+    pauseProject(ctx(), c.req.param("id"), (await json(c)).version);
+    return c.json(queries.project(db(), c.req.param("id")));
+  });
+  app.post("/api/projects/:id/resume", async (c) => {
+    resumeProject(ctx(), c.req.param("id"), (await json(c)).version);
+    return c.json(queries.project(db(), c.req.param("id")));
+  });
+  app.post("/api/projects/:id/cancel", async (c) => {
+    const b = await json(c);
+    cancelProject(ctx(), c.req.param("id"), b.version, b.reason);
     return c.json(queries.project(db(), c.req.param("id")));
   });
 

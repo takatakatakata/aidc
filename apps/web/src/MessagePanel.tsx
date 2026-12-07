@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { isOpen, MESSAGE_KIND, personName, projectState, when } from "./labels.ts";
+import { ProjectControls } from "./ProjectControls.tsx";
 import { RequestCard } from "./RequestCard.tsx";
 import { Icon, Mentions, Notice } from "./ui.tsx";
 
@@ -152,6 +153,7 @@ function Room({ departmentId }: { departmentId: string }) {
             <span>進行中のプロジェクトはありません</span>
           )}
         </div>
+        {project && <ProjectControls project={project} onDone={() => void projects.reload()} />}
       </div>
       <div className="timeline" aria-live="polite">
         <Notice text={messages.error} />

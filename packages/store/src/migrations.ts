@@ -272,6 +272,26 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE tasks ADD COLUMN interrupted INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    version: 4,
+    description: "中断・中止、手詰まりの報告、必須項目の訂正",
+    sql: `
+      -- 中断（新しい作業を始めない）と中止の受付（部長が中止時点の実績書を作るまで）
+      ALTER TABLE project_runs ADD COLUMN paused_at TEXT;
+      ALTER TABLE project_runs ADD COLUMN cancel_requested_at TEXT;
+
+      -- メンバーが報告した手詰まり（理由・影響・選択肢）
+      ALTER TABLE tasks ADD COLUMN blocker TEXT NOT NULL DEFAULT '';
+
+      -- 必須項目が足りずに訂正を求めた回数（実行ごと・道具ごと）
+      CREATE TABLE tool_corrections (
+        agent_run_id TEXT NOT NULL REFERENCES agent_runs(id),
+        tool         TEXT NOT NULL,
+        count        INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (agent_run_id, tool)
+      );
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

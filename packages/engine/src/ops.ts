@@ -3,8 +3,8 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { CeoRequestKind, MessageKind } from "@aidc/shared";
 import type { ChangeBus } from "./bus.ts";
-import { company, employeeRows, latestRun } from "./queries.ts";
-import { newId, now, one, run } from "./util.ts";
+import { company, currentPlan, employeeRows, latestRun } from "./queries.ts";
+import { all, newId, now, one, run } from "./util.ts";
 
 /** 書き込みに使う共通の文脈 */
 export interface Ctx {
@@ -14,6 +14,8 @@ export interface Ctx {
   dataDir: string;
   /** 次の実行を検討させる（実行管理） */
   kick(): void;
+  /** 回の実行中のAIに終了を求める（中止のとき） */
+  abortRun?(runId: string): void;
 }
 
 export const ceoId = (ctx: Ctx) => company(ctx.db).ceoId;
@@ -250,6 +252,66 @@ export function finishRun(ctx: Ctx, runId: string, status: "completed" | "cancel
     { topic: "inbox" },
     { topic: "org" },
   );
+}
+
+/**
+ * 中止を締めくくる。部長が作った中止時点の実績書（なければ AIDC が記録からまとめたもの）を資料室に保管し、回を中止にする。
+ */
+export function finishCancelled(ctx: Ctx, runId: string, authorId: string, record?: string, note?: string) {
+  const r = one<{ project_id: string; department_id: string; started_at: string; cancel_requested_at: string | null }>(
+    ctx.db,
+    "SELECT project_id, department_id, started_at, cancel_requested_at FROM project_runs WHERE id = ?",
+    runId,
+  );
+  if (!r) return undefined;
+  const title = one<{ title: string }>(ctx.db, "SELECT title FROM projects WHERE id = ?", r.project_id)?.title ?? "";
+  const doc = saveDocument(ctx, {
+    departmentId: r.department_id,
+    runId,
+    title: `プロジェクト実績書：${title}（中止）`,
+    kind: "record",
+    authorId,
+    body:
+      record?.trim() ||
+      cancellationRecord(ctx, runId, title, r.started_at, r.cancel_requested_at ?? now()) +
+        (note?.trim() ? `\n## 部長の最後の返答\n\n${note.trim()}\n` : ""),
+  });
+  finishRun(ctx, runId, "cancelled");
+  return doc;
+}
+
+/** 部長が実績書を作れなかったときに、AIDC が記録から中止時点の実績書をまとめる */
+function cancellationRecord(ctx: Ctx, runId: string, title: string, startedAt: string, cancelledAt: string) {
+  const plan = currentPlan(ctx.db, runId);
+  const steps = plan?.steps ?? [];
+  const label: Record<string, string> = {
+    pending: "未着手",
+    in_progress: "途中",
+    awaiting_approval: "承認待ち",
+    done: "完了",
+  };
+  const docs = all<{ title: string; version: number }>(
+    ctx.db,
+    "SELECT title, version FROM documents WHERE run_id = ? AND kind != 'record' ORDER BY title",
+    runId,
+  );
+  return [
+    `# プロジェクト実績書：${title}（中止）`,
+    "",
+    "部長が実績書を作れなかったため、AIDCが記録からまとめました。",
+    "",
+    `- 依頼：${startedAt.slice(0, 10)}`,
+    `- 中止：${cancelledAt.slice(0, 10)}`,
+    "",
+    "## 計画書のステップ",
+    ...(steps.length
+      ? steps.map((s) => `${s.seq}. ${s.title}：${label[s.status] ?? s.status}`)
+      : ["計画書は承認前でした。"]),
+    "",
+    "## 資料室に残した資料",
+    ...(docs.length ? docs.map((d) => `- ${d.title}（第${d.version}版）`) : ["なし"]),
+    "",
+  ].join("\n");
 }
 
 export { latestRun };

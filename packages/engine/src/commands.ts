@@ -1,6 +1,16 @@
 import type { DecisionInput, ProjectInput } from "@aidc/shared";
-import { addHistory, addManagerEvent, type Ctx, ceoId, finishRun, latestRun, postMessage, setPhase } from "./ops.ts";
-import { activeRun, employeeById, projectRow, requests } from "./queries.ts";
+import {
+  addHistory,
+  addManagerEvent,
+  type Ctx,
+  ceoId,
+  finishCancelled,
+  finishRun,
+  latestRun,
+  postMessage,
+  setPhase,
+} from "./ops.ts";
+import { ACTIVE_PHASES, activeRun, employeeById, projectRow, requests } from "./queries.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
 
 // CEOの操作。画面（PC・スマホ）は API からここを呼ぶ。
@@ -146,7 +156,8 @@ export function requestProject(ctx: Ctx, id: string, departmentId: unknown, vers
 
 /** CEOへの依頼（受信箱）に答える：承認・差し戻し・回答・確認済み */
 export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
-  return tx(ctx.db, () => {
+  let cancelledRun: string | undefined;
+  const result = tx(ctx.db, () => {
     const req = requests(ctx.db, { id: requestId })[0];
     checkVersion(req?.version, input?.version);
     if (req?.status !== "open") throw new OperationError(STALE_MESSAGE, 409, true);
@@ -293,7 +304,10 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
             "stage_returned",
             `CEOがステップ${step.seq}「${step.title}」を差し戻しました。指摘：${comment}\n指摘をもとに request_work でやり直しを依頼し、確認してから complete_step で出し直してください。`,
           );
-        } else throw new OperationError("承認か差し戻しを選んでください");
+        } else if (input.decision === "cancel") {
+          close("withdrawn");
+          cancelledRun = cancelInTx(ctx, r.project_id, comment);
+        } else throw new OperationError("承認・差し戻し・中止から選んでください");
         break;
       }
       case "completion_approval": {
@@ -335,7 +349,7 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
     }
     addHistory(ctx, {
       kind: "ceo_decision",
-      summary: `${req.title}：${{ approve: "承認", return: "差し戻し", answer: "回答", acknowledge: "確認" }[input.decision] ?? input.decision}`,
+      summary: `${req.title}：${{ approve: "承認", return: "差し戻し", answer: "回答", acknowledge: "確認", cancel: "中止" }[input.decision] ?? input.decision}`,
       actorId: ceo,
       departmentId: r.department_id,
       projectId: r.project_id,
@@ -344,6 +358,156 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
     });
     ctx.bus.emit({ topic: "inbox" }, { topic: "projects", projectId: r.project_id });
   });
+  if (cancelledRun) ctx.abortRun?.(cancelledRun);
+  return result;
+}
+
+/** 依頼済みで進行中の回（中止を受け付けたものを除く）を取り出す */
+function runningRun(ctx: Ctx, projectId: string) {
+  const p = projectRow(ctx.db, projectId);
+  const r = latestRun(ctx.db, projectId);
+  if (!p || !r || !ACTIVE_PHASES.includes(r.phase)) throw new OperationError("進行中のプロジェクトではありません", 409);
+  if (r.cancel_requested_at) throw new OperationError("このプロジェクトは中止を受け付けています", 409, true);
+  const dept = one<{ manager_id: string | null }>(
+    ctx.db,
+    "SELECT manager_id FROM departments WHERE id = ?",
+    r.department_id,
+  );
+  return { p, r, managerId: dept?.manager_id ?? null };
+}
+
+function bumpProject(ctx: Ctx, projectId: string, runId: string) {
+  run(ctx.db, "UPDATE projects SET version = version + 1, updated_at = ? WHERE id = ?", now(), projectId);
+  run(ctx.db, "UPDATE project_runs SET version = version + 1 WHERE id = ?", runId);
+}
+
+/**
+ * プロジェクトを中断する。新しい作業を始めず、実行中の作業は結果を受け取ってから止める（一時停止）。
+ * 部署と社員は「中断中」になる
+ */
+export function pauseProject(ctx: Ctx, projectId: string, version: unknown) {
+  tx(ctx.db, () => {
+    checkVersion(projectRow(ctx.db, projectId)?.version, version);
+    const { p, r, managerId } = runningRun(ctx, projectId);
+    if (r.paused_at) throw new OperationError("すでに中断しています", 409, true);
+    run(ctx.db, "UPDATE project_runs SET paused_at = ? WHERE id = ?", now(), r.id);
+    bumpProject(ctx, projectId, r.id);
+    postMessage(ctx, {
+      departmentId: r.department_id,
+      runId: r.id,
+      senderId: ceoId(ctx),
+      kind: "system",
+      body: "CEOがプロジェクトを中断しました。新しい作業は始めません。実行中の作業は結果を受け取ってから止めます。",
+      mentions: managerId ? [managerId] : [],
+    });
+    addHistory(ctx, {
+      kind: "project_paused",
+      summary: `プロジェクト「${p.title}」を中断`,
+      actorId: ceoId(ctx),
+      departmentId: r.department_id,
+      projectId,
+      runId: r.id,
+    });
+    ctx.bus.emit(
+      { topic: "projects", projectId },
+      { topic: "org" },
+      { topic: "messages", departmentId: r.department_id },
+    );
+  });
+}
+
+/** 中断したプロジェクトを再開する。中断前の状態から続ける */
+export function resumeProject(ctx: Ctx, projectId: string, version: unknown) {
+  tx(ctx.db, () => {
+    checkVersion(projectRow(ctx.db, projectId)?.version, version);
+    const { p, r } = runningRun(ctx, projectId);
+    if (!r.paused_at) throw new OperationError("中断していません", 409, true);
+    run(ctx.db, "UPDATE project_runs SET paused_at = NULL WHERE id = ?", r.id);
+    bumpProject(ctx, projectId, r.id);
+    postMessage(ctx, {
+      departmentId: r.department_id,
+      runId: r.id,
+      senderId: ceoId(ctx),
+      kind: "system",
+      body: "CEOがプロジェクトを再開しました。中断前の状態から続けます。",
+    });
+    addHistory(ctx, {
+      kind: "project_resumed",
+      summary: `プロジェクト「${p.title}」を再開`,
+      actorId: ceoId(ctx),
+      departmentId: r.department_id,
+      projectId,
+      runId: r.id,
+    });
+    ctx.bus.emit(
+      { topic: "projects", projectId },
+      { topic: "org" },
+      { topic: "messages", departmentId: r.department_id },
+    );
+  });
+  ctx.kick();
+}
+
+/**
+ * プロジェクトを中止する（画面で確認のうえ）。依頼中の作業を取り消し、CEOへの未対応の依頼を取り下げ、
+ * 実行中のAIに終了を求める。部長が中止時点の実績書を作って資料室に保管すると、回が中止になる。
+ * 中止したプロジェクトは再開できない
+ */
+export function cancelProject(ctx: Ctx, projectId: string, version: unknown, reason?: unknown) {
+  const runId = tx(ctx.db, () => {
+    checkVersion(projectRow(ctx.db, projectId)?.version, version);
+    return cancelInTx(ctx, projectId, optional(reason));
+  });
+  ctx.abortRun?.(runId);
+  return runId;
+}
+
+function cancelInTx(ctx: Ctx, projectId: string, reason: string) {
+  const { p, r, managerId } = runningRun(ctx, projectId);
+  const t = now();
+  run(
+    ctx.db,
+    "UPDATE tasks SET status = 'cancelled', updated_at = ? WHERE run_id = ? AND status IN ('queued', 'running', 'reported')",
+    t,
+    r.id,
+  );
+  run(
+    ctx.db,
+    "UPDATE ceo_requests SET status = 'withdrawn', version = version + 1 WHERE run_id = ? AND status = 'open'",
+    r.id,
+  );
+  run(ctx.db, "UPDATE manager_events SET handled_at = ? WHERE run_id = ? AND handled_at IS NULL", t, r.id);
+  run(ctx.db, "UPDATE project_runs SET cancel_requested_at = ?, paused_at = NULL WHERE id = ?", t, r.id);
+  bumpProject(ctx, projectId, r.id);
+  addHistory(ctx, {
+    kind: "project_cancel_requested",
+    summary: `プロジェクト「${p.title}」の中止${reason ? `（理由：${reason}）` : ""}`,
+    actorId: ceoId(ctx),
+    departmentId: r.department_id,
+    projectId,
+    runId: r.id,
+  });
+  const manager = managerId ? employeeById(ctx.db, managerId) : undefined;
+  if (!manager) {
+    finishCancelled(ctx, r.id, ceoId(ctx));
+    return r.id;
+  }
+  postMessage(ctx, {
+    departmentId: r.department_id,
+    runId: r.id,
+    senderId: ceoId(ctx),
+    kind: "text",
+    body: `@${manager.handle} プロジェクトを中止します。${reason ? `理由：${reason}。` : ""}中止時点の実績書を作ってください。`,
+    mentions: [manager.id],
+  });
+  addManagerEvent(
+    ctx,
+    r.id,
+    "cancel_requested",
+    `CEOがプロジェクトを中止しました。${reason ? `理由：${reason}。` : ""}メンバーへの依頼はAIDCが取り消しました。新しい作業は行わず、report_cancellation で中止時点のプロジェクト実績書（行ったこと、終わったステップと成果物、途中のもの、残った課題）を出してください。`,
+  );
+  ctx.bus.emit({ topic: "projects", projectId }, { topic: "org" }, { topic: "inbox" });
+  return r.id;
 }
 
 /** CEOが部署の部屋に投稿する。CEOの投稿は部長が受け取る */
