@@ -173,6 +173,10 @@ export function createApp(deps: AppDeps) {
   });
   app.get("/api/handles/check", (c) => c.json(checkHandle(ctx(c), c.req.query("handle"), c.req.query("self"))));
 
+  // AIの案（相談役が作る。CEOが確認・編集してから登録する）
+  app.post("/api/drafts/hire", async (c) => c.json(await engine().draftHire((await json(c)) as never)));
+  app.post("/api/drafts/authority", async (c) => c.json(await engine().draftAuthority((await json(c)) as never)));
+
   // 部署の管理
   app.post("/api/departments", async (c) => {
     const id = createDepartment(ctx(c), (await json(c)) as never);

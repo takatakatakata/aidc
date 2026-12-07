@@ -37,7 +37,7 @@ export function tx<T>(db: DatabaseSync, fn: () => T): T {
 export class OperationError extends Error {
   constructor(
     message: string,
-    readonly status: 400 | 403 | 404 | 409 = 400,
+    readonly status: 400 | 403 | 404 | 409 | 502 = 400,
     readonly stale = false,
   ) {
     super(message);

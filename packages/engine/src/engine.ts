@@ -2,9 +2,10 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentConnector, AgentRunRequest, Effort, FinishReason } from "@aidc/agent";
-import type { Capability } from "@aidc/shared";
+import type { AuthorityDraft, AuthorityDraftInput, Capability, HireDraft, HireDraftInput } from "@aidc/shared";
 import type { Store } from "@aidc/store";
 import { ChangeBus } from "./bus.ts";
+import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
 import { handleRpc } from "./mcp.ts";
 import { tokenizeLegacy } from "./names.ts";
 import {
@@ -23,7 +24,7 @@ import { backfillAppearance, seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
 import { settingsVersion, settingValue } from "./settings.ts";
 import { type Caller, callTool, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
 import { clearLimited, markLimited, recordLimit } from "./usage.ts";
-import { all, newId, now, one, run } from "./util.ts";
+import { all, newId, now, OperationError, one, run } from "./util.ts";
 
 export interface EngineOptions {
   store: Store;
@@ -631,6 +632,120 @@ export class Engine {
       `@${me?.handle} のステップ${step?.seq}「${step?.title}」の作業が${next.tries}回続けて失敗しました：${result.error}\n状況を判断し、request_work で依頼し直すか、message_ceo でCEOに相談してください。`,
     );
     this.bus.emit({ topic: "org" });
+  }
+
+  /** 新規雇用の案（名前・読み・ID・個別スキル・見た目の条件）。相談役が担当業務と人材像から作る */
+  async draftHire(input: HireDraftInput): Promise<HireDraft> {
+    const db = this.opts.store.db;
+    const text = await this.oneShot("hire_draft", hirePrompt(db, input), "雇用の案");
+    return parseHireDraft(db, text);
+  }
+
+  /** 部長の権限の案。CEOが書いた文章から、実行時に確かめられる項目を選ぶ */
+  async draftAuthority(input: AuthorityDraftInput): Promise<AuthorityDraft> {
+    const db = this.opts.store.db;
+    const text = await this.oneShot("authority_draft", authorityPrompt(db, input), "権限の案");
+    return parseAuthorityDraft(db, input, text);
+  }
+
+  /**
+   * 相談役を道具なしで1回だけ動かし、返答の文を返す（案づくり）。実行記録には目的（purpose）を残し、
+   * 利用量は相談役に数える。プロジェクトの実行とは別に、すぐ動かす（CEOが画面で待っているため）
+   */
+  private async oneShot(purpose: string, prompt: string, label: string): Promise<string> {
+    const db = this.opts.store.db;
+    const adv = one<{
+      id: string;
+      name: string;
+      handle: string;
+      model: string | null;
+      effort: string | null;
+      skill_version: number;
+    }>(
+      db,
+      "SELECT id, name, handle, model, effort, skill_version FROM employees WHERE position = 'advisor' AND status = 'active' LIMIT 1",
+    );
+    if (!adv) throw new OperationError("相談役がいないため、案を作れません", 409);
+    if (limitedUntil(db)) throw new OperationError("利用枠の上限に達しているため、いまは案を作れません", 409);
+    const model = adv.model || settingValue(db, "ai.manager.model") || null;
+    const effort = adv.effort || settingValue(db, "ai.manager.effort") || null;
+    const agentRunId = newId("ar");
+    run(
+      db,
+      `INSERT INTO agent_runs (id, employee_id, model, effort, personal_skill_version, permissions, connector, settings_version, purpose, status, started_at)
+       VALUES (?, ?, ?, ?, ?, '[]', ?, ?, ?, 'running', ?)`,
+      agentRunId,
+      adv.id,
+      model,
+      effort,
+      adv.skill_version,
+      this.opts.agent.mode,
+      settingsVersion(db),
+      purpose,
+      now(),
+    );
+    this.bus.emit({ topic: "runs" });
+    const cwd = join(this.opts.dataDir, "drafts");
+    mkdirSync(cwd, { recursive: true, mode: 0o700 });
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 3 * 60_000);
+    let text = "";
+    let error = "";
+    let ok = false;
+    let reason: FinishReason = "error";
+    let cost: number | undefined;
+    try {
+      for await (const e of this.opts.agent.run({
+        prompt,
+        cwd,
+        model: model ?? undefined,
+        effort: (effort ?? undefined) as Effort | undefined,
+        tools: [],
+        appendSystemPrompt: DRAFT_SYSTEM,
+        replayKey: `draft/${purpose.replace("_", "-")}`,
+        recordPath: this.opts.recordDir ? join(this.opts.recordDir, `draft-${purpose}.jsonl`) : undefined,
+        signal: ac.signal,
+      })) {
+        if (e.kind === "text" && !e.parentToolUseId) text = e.text;
+        if (e.kind === "limit") {
+          recordLimit(db, e.status, e.windows);
+          this.bus.emit({ topic: "usage" });
+        }
+        if (e.kind === "finished") {
+          ok = e.ok;
+          reason = e.reason ?? (e.ok ? "completed" : "error");
+          error = e.error ?? "";
+          cost = e.costUsd;
+          if (e.result) text = e.result;
+        }
+      }
+    } catch (e) {
+      ok = false;
+      reason = ac.signal.aborted ? "aborted" : "error";
+      error = ac.signal.aborted ? "時間がかかりすぎたため止めました" : e instanceof Error ? e.message : String(e);
+    } finally {
+      clearTimeout(timer);
+    }
+    run(
+      db,
+      "UPDATE agent_runs SET status = ?, reason = ?, result = ?, error = ?, cost_usd = ?, ended_at = ? WHERE id = ?",
+      ok ? "completed" : reason === "aborted" ? "aborted" : "failed",
+      reason,
+      text,
+      error,
+      cost ?? null,
+      now(),
+      agentRunId,
+    );
+    addHistory(this.ctx, {
+      kind: "agent_run",
+      summary: `${adv.name}（相談役）が${label}を作成：${ok ? "完了" : `失敗（${error}）`}`,
+      actorId: adv.id,
+      data: { agentRunId, cost, purpose },
+    });
+    this.bus.emit({ topic: "runs" }, { topic: "usage" });
+    if (!ok) throw new OperationError(`${label}を作れませんでした：${error || "AIの実行に失敗しました"}`, 502);
+    return text;
   }
 
   /** AIを1回動かし、実行記録を残す */

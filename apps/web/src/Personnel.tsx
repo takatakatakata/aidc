@@ -1,11 +1,13 @@
 import type {
   Appearance,
+  AuthorityDraft,
   Capability,
   Department,
   Employee,
   EmployeeDetail,
   EmployeeEditInput,
   HandleCheck,
+  HireDraft,
   HireInput,
   LookSpec,
   Org,
@@ -681,7 +683,9 @@ export function PersonForm({
   const target = useLive<EmployeeDetail>(id ? `/api/employees/${id}` : from ? `/api/employees/${from}` : null, []);
   const [form, setForm] = useState<Form>(() => emptyForm(departmentId ?? null, initialPosition ?? "member"));
   const [ready, setReady] = useState(!id && !from);
-  const [hints] = useState<Partial<LookSpec>>();
+  const [hints, setHints] = useState<Partial<LookSpec>>();
+  const [drafting, setDrafting] = useState(false);
+  const [drafted, setDrafted] = useState(false);
   const [error, setError] = useState<string>();
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -742,6 +746,27 @@ export function PersonForm({
     handle?.problem,
     !isCeo && !form.roleId && "役割を選んでください",
   ].filter(Boolean) as string[];
+
+  // 相談役に雇用の案を頼み、名前・読み・ID・個別スキルに入れる。見た目の条件は「おまかせ」の項目に使う
+  const draft = async () => {
+    setDrafting(true);
+    setError(undefined);
+    try {
+      const d = await call<HireDraft>("POST", "/api/drafts/hire", {
+        profile: form.profile,
+        roleId: form.roleId,
+        position: form.position,
+        departmentId: form.departmentId,
+      });
+      setForm((f) => ({ ...f, name: d.name, kana: d.kana, handle: d.handle, skill: d.skill }));
+      setHints(d.look);
+      setDrafted(true);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setDrafting(false);
+    }
+  };
 
   const submit = async () => {
     setBusy(true);
@@ -877,10 +902,14 @@ export function PersonForm({
                   value={form.position}
                   onChange={(e) => {
                     const p = e.target.value as "member" | "manager";
+                    const mgmt = roleList.find((r) => r.id === "role_management");
                     setForm((f) => ({
                       ...f,
                       position: p,
                       roleId: p === "manager" ? "role_management" : "",
+                      // 部長は役割「マネジメント」の推奨値にする（メンバーは役割を選び直したときに入る）
+                      model: p === "manager" ? (mgmt?.model ?? f.model) : f.model,
+                      effort: p === "manager" ? (mgmt?.effort ?? f.effort) : f.effort,
                       departmentId:
                         f.departmentId &&
                         depts.find((d) => d.id === f.departmentId && (p === "manager" ? d.managerId : d.addBlock))
@@ -895,19 +924,34 @@ export function PersonForm({
               </Field>
             )}
             {!edit && (
-              <Field
-                label="担当業務と人材像"
-                id="h-profile"
-                optional
-                help="AIが名前・ID・個別スキル・見た目の案を作るときに使います。"
-              >
-                <textarea
-                  id="h-profile"
-                  value={form.profile}
-                  placeholder="例：社内向けツールの動作テスト。合格条件に沿ってテスト項目を作り、結果を記録する。漏れのないテスト項目を作れる人。"
-                  onChange={(e) => set("profile", e.target.value)}
-                />
-              </Field>
+              <div className="field">
+                <label htmlFor="h-profile">担当業務と人材像</label>
+                <div>
+                  <textarea
+                    id="h-profile"
+                    value={form.profile}
+                    placeholder="例：社内向けツールの動作テスト。合格条件に沿ってテスト項目を作り、結果を記録する。漏れのないテスト項目を作れる人。"
+                    onChange={(e) => set("profile", e.target.value)}
+                  />
+                  <div className="draft-row">
+                    <button
+                      type="button"
+                      className="btn sm"
+                      disabled={!form.profile.trim() || !form.roleId || drafting}
+                      onClick={() => void draft()}
+                    >
+                      {drafting ? "案を作っています…" : drafted ? "案を作り直す" : "案を作る"}
+                    </button>
+                    <span className="help-in" aria-live="polite">
+                      {drafting
+                        ? "相談役が案を作っています。数秒〜数十秒かかります"
+                        : drafted
+                          ? "案を入れました。確認・変更してから登録してください。見た目は「生成する」で案の条件を使います"
+                          : "相談役が名前・読み・ID・個別スキル・見た目の条件の案を作ります"}
+                    </span>
+                  </div>
+                </div>
+              </div>
             )}
             <Field label="名前" id="h-name" required>
               <input id="h-name" type="text" value={form.name} onChange={(e) => set("name", e.target.value)} />
@@ -1026,6 +1070,7 @@ export function PersonForm({
                 </Field>
                 {pos === "manager" && (
                   <AuthorityFields
+                    departmentId={form.departmentId}
                     allowed={dept?.allowed}
                     value={form.decisionRange}
                     note={form.authorityNote}
@@ -1045,32 +1090,64 @@ export function PersonForm({
 
 /** 部長の権限：何をしてよいかを書いた文章と、決裁範囲の項目（部署の許可範囲の中で選ぶ） */
 export function AuthorityFields({
+  departmentId,
   allowed,
   value,
   note,
   onChange,
 }: {
+  departmentId?: string | null;
   allowed?: Capability[];
   value: Capability[];
   note: string;
   onChange(range: Capability[], note: string): void;
 }) {
   const items: Capability[] = ["web", "command"];
+  const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState<string>();
+  const [error, setError] = useState<string>();
+  // 方法(1)：文章からAIが権限の案を作る。CEOが確かめて確定する
+  const draft = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const d = await call<AuthorityDraft>("POST", "/api/drafts/authority", { text: note, departmentId });
+      onChange(d.decisionRange, note);
+      setReason(d.reason);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <>
-      <Field
-        label="権限の説明"
-        id="h-authority"
-        optional
-        help="部長に何をしてよいかを文章で書きます。下の項目が実行時に確かめる権限です。"
-      >
-        <textarea
-          id="h-authority"
-          value={note}
-          placeholder="例：調べもののためのWeb検索は部長の判断で進めてよい。コマンドの実行はCEOに確認する。"
-          onChange={(e) => onChange(value, e.target.value)}
-        />
-      </Field>
+      <div className="field">
+        <label htmlFor="h-authority">
+          権限の説明<span className="req">任意</span>
+        </label>
+        <div>
+          <textarea
+            id="h-authority"
+            value={note}
+            placeholder="例：調べもののためのWeb検索は部長の判断で進めてよい。コマンドの実行はCEOに確認する。"
+            onChange={(e) => onChange(value, e.target.value)}
+          />
+          <div className="draft-row">
+            <button type="button" className="btn sm" disabled={!note.trim() || busy} onClick={() => void draft()}>
+              {busy ? "案を作っています…" : "文章から権限の案を作る"}
+            </button>
+            <span className="help-in" aria-live="polite">
+              {error ? (
+                <span className="bad">{error}</span>
+              ) : (
+                (reason ??
+                "部長に何をしてよいかを書くと、相談役が下の項目の案を作ります。項目を直接選んでもかまいません。")
+              )}
+            </span>
+          </div>
+        </div>
+      </div>
       <div className="field">
         <span className="lab">決裁範囲</span>
         <div>

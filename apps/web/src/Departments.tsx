@@ -438,6 +438,7 @@ function BossAuthority({ boss, d, onError }: { boss: Employee; d: Department; on
   return (
     <div className="edit-block">
       <AuthorityFields
+        departmentId={d.id}
         allowed={d.allowed}
         value={draft.range}
         note={draft.note}

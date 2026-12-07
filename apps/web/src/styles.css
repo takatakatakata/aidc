@@ -969,6 +969,12 @@ table.people td:nth-child(3) {
   accent-color: var(--accent);
   margin: 0;
 }
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+}
 .inline-check {
   display: inline-flex;
   align-items: center;
@@ -1817,4 +1823,20 @@ td.end {
 }
 .content .section > table + p {
   margin-top: 8px;
+}
+.draft-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 8px;
+}
+.draft-row .btn.sm {
+  flex: none;
+}
+.draft-row .help-in {
+  margin-top: 0;
+}
+.help-in .bad {
+  color: var(--danger);
 }

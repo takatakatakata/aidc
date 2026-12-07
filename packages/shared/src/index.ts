@@ -1,6 +1,6 @@
 // 画面と実行サービスで共有する型。画面は実行サービスのAPIだけを通して操作する（要件定義書 Q096）。
 
-import type { Appearance } from "./look.ts";
+import type { Appearance, LookSpec } from "./look.ts";
 
 export * from "./look.ts";
 
@@ -184,6 +184,32 @@ export interface EmployeeEditInput {
 }
 
 /** IDの確認（GET /api/handles/check）。解雇済みの社員のIDなら付け替え先を示す */
+/** AIに雇用の案を頼む（担当業務と人材像から） */
+export interface HireDraftInput {
+  profile: string;
+  roleId: string;
+  position: "member" | "manager";
+  departmentId?: string | null;
+}
+/** AIが作った雇用の案。CEOが確認・編集してから登録する */
+export interface HireDraft {
+  name: string;
+  kana: string;
+  handle: string;
+  skill: string;
+  /** 見た目の条件（「おまかせ」の項目に使う） */
+  look: Partial<LookSpec>;
+}
+/** AIに部長の権限の案を頼む（何をしてよいかを書いた文章から） */
+export interface AuthorityDraftInput {
+  text: string;
+  departmentId?: string | null;
+}
+export interface AuthorityDraft {
+  decisionRange: Capability[];
+  /** 選んだ理由 */
+  reason: string;
+}
 export interface HandleCheck {
   handle: string;
   problem?: string;
