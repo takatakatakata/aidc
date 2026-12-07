@@ -1,5 +1,9 @@
 // 画面と実行サービスで共有する型。画面は実行サービスのAPIだけを通して操作する（要件定義書 Q096）。
 
+import type { Appearance, LookSpec } from "./look.ts";
+
+export * from "./look.ts";
+
 /** AIの接続方式。試験では記録済みの応答を再生し、実際の利用ではインストール済みのClaude Codeを起動する（Q010） */
 export type AgentMode = "replay" | "claude-code";
 
@@ -85,6 +89,8 @@ export interface Employee {
   /** @ID（変更できる。ひも付けには id を使う） */
   handle: string;
   name: string;
+  /** 名前の読み（並べ替えに使う） */
+  kana: string;
   position: Position;
   roleId: string;
   roleName: string;
@@ -92,9 +98,152 @@ export interface Employee {
   model: string | null;
   effort: string | null;
   dismissed: boolean;
+  /** 解雇日 */
+  dismissedAt: string | null;
+  /** 解雇したときのID（付け替えられていれば、いまの handle と違う） */
+  originalHandle: string | null;
+  /** 見た目（生成していなければ null） */
+  appearance: Appearance | null;
   state: EmployeeState;
   /** 状態の補足（例：「ステップ2の作業」） */
   stateDetail?: string;
+  /** 状態の版（編集・配置・解雇で上がる） */
+  version: number;
+}
+
+/** 配置履歴の1件 */
+export interface Assignment {
+  departmentId: string | null;
+  departmentName: string;
+  position: Position;
+  startedAt: string;
+  endedAt: string | null;
+  reason: string;
+}
+
+/** 社員の詳細（社員台帳の行を開いたとき） */
+export interface EmployeeDetail extends Employee {
+  /** 個別スキル（共通スキルとの差分）と版 */
+  skill: string;
+  skillVersion: number;
+  /** いま使う共通スキルの版 */
+  roleSkillVersion: number;
+  /** 担当業務と人材像（雇用のときに書いたもの） */
+  profile: string;
+  /** 部長の決裁範囲と、それを書いた文章 */
+  decisionRange: Capability[];
+  authorityNote: string;
+  /** 担当中の作業 */
+  work: { projectId: string; projectTitle: string; what: string }[];
+  assignments: Assignment[];
+  /** 編集できるか、できないときの理由 */
+  editable: boolean;
+  editBlock?: string;
+  /** 解雇できるか、できないときの理由 */
+  dismissable: boolean;
+  dismissBlock?: string;
+  /** 外せるか、外せないときの理由（配属中のとき） */
+  unassignBlock?: string;
+}
+
+/** 雇用の入力（POST /api/employees） */
+export interface HireInput {
+  /** 所属部署（未配属なら null） */
+  departmentId: string | null;
+  name: string;
+  kana?: string;
+  handle: string;
+  position: "member" | "manager";
+  roleId: string;
+  model: string | null;
+  effort: string | null;
+  skill: string;
+  appearance: Appearance | null;
+  /** 担当業務と人材像 */
+  profile?: string;
+  /** 部長の決裁範囲（部長のとき） */
+  decisionRange?: Capability[];
+  /** 部長の権限を書いた文章（AIが権限の案を作るときに使ったもの） */
+  authorityNote?: string;
+}
+
+/** 社員の編集（PATCH /api/employees/:id）。渡した項目だけを変える */
+export interface EmployeeEditInput {
+  name?: string;
+  kana?: string;
+  handle?: string;
+  roleId?: string;
+  model?: string | null;
+  effort?: string | null;
+  skill?: string;
+  appearance?: Appearance;
+  profile?: string;
+  decisionRange?: Capability[];
+  authorityNote?: string;
+  version: number;
+}
+
+/** IDの確認（GET /api/handles/check）。解雇済みの社員のIDなら付け替え先を示す */
+/** AIに雇用の案を頼む（担当業務と人材像から） */
+export interface HireDraftInput {
+  profile: string;
+  roleId: string;
+  position: "member" | "manager";
+  departmentId?: string | null;
+}
+/** AIが作った雇用の案。CEOが確認・編集してから登録する */
+export interface HireDraft {
+  name: string;
+  kana: string;
+  handle: string;
+  skill: string;
+  /** 見た目の条件（「おまかせ」の項目に使う） */
+  look: Partial<LookSpec>;
+}
+/** AIに部長の権限の案を頼む（何をしてよいかを書いた文章から） */
+export interface AuthorityDraftInput {
+  text: string;
+  departmentId?: string | null;
+}
+export interface AuthorityDraft {
+  decisionRange: Capability[];
+  /** 選んだ理由 */
+  reason: string;
+}
+export interface HandleCheck {
+  handle: string;
+  problem?: string;
+  reuse?: { employeeId: string; name: string; newHandle: string };
+}
+
+/** 役割（人事 › 役割管理） */
+export interface Role {
+  id: string;
+  name: string;
+  position: Position;
+  model: string | null;
+  effort: string | null;
+  skillVersion: number;
+  builtin: boolean;
+  /** 役職に対応する役割（経営・CEO補佐・マネジメント）。削除できない */
+  fixed: boolean;
+  /** 使っている在籍中の社員 */
+  employeeIds: string[];
+  deleteBlock?: string;
+  version: number;
+  updatedAt: string;
+}
+
+export interface RoleDetail extends Role {
+  skill: string;
+  versions: { version: number; createdAt: string; authorName: string }[];
+}
+
+export interface RoleInput {
+  name: string;
+  model: string | null;
+  effort: string | null;
+  skill: string;
 }
 
 /**
@@ -107,19 +256,52 @@ export interface Department {
   id: string;
   name: string;
   domain: string;
+  policy: string;
   managerId: string | null;
   memberIds: string[];
   /** 進行中のプロジェクト */
   activeProjectId: string | null;
   dissolved: boolean;
+  dissolvedAt: string | null;
+  /** 部長からの人員の追加依頼が対応中か（進行中でもメンバーを追加・雇用できる） */
+  staffingOpen: boolean;
+  /** メンバーを追加できないときの理由 */
+  addBlock?: string;
+  /** メンバーを外せないときの理由 */
+  removeBlock?: string;
+  /** 解体できないときの理由 */
+  dissolveBlock?: string;
+  version: number;
   /** 部署の許可範囲（部長が委任できる上限。越えるものはCEOの決裁） */
   allowed: Capability[];
   /** 部長の決裁範囲（メンバーの申請を部長だけで承認できるもの） */
   decisionRange: Capability[];
 }
 
+/** 部署の作成・編集 */
+export interface DepartmentInput {
+  name: string;
+  domain: string;
+  policy?: string;
+  /** 部署の許可範囲（作成のときは省略すると既定） */
+  allowed?: Capability[];
+  /** 部長に任命する未配属の部長（作成のとき） */
+  managerId?: string | null;
+}
+
+/** 会社情報（設定 › 会社情報） */
+export interface CompanyInput {
+  name: string;
+  ceoName: string;
+  ceoHandle: string;
+  version: number;
+}
+
+/** 部署のメンバーの上限（部長は別に1人） */
+export const MAX_MEMBERS = 9;
+
 export interface Org {
-  company: { name: string; ceoId: string };
+  company: { name: string; ceoId: string; version: number };
   departments: Department[];
   employees: Employee[];
 }
@@ -263,8 +445,32 @@ export type CeoRequestKind =
   | "question"
   | "report"
   | "decision"
-  | "application";
-export type CeoRequestStatus = "open" | "approved" | "returned" | "answered" | "acknowledged" | "withdrawn" | "decided";
+  | "application"
+  | "staffing";
+export type CeoRequestStatus =
+  | "open"
+  | "approved"
+  | "returned"
+  | "answered"
+  | "acknowledged"
+  | "withdrawn"
+  | "decided"
+  /** 部署の解体により失効 */
+  | "expired";
+
+/** 人員の追加依頼の内容（部長が計画作成時に出す） */
+export interface StaffingData {
+  /** 必要な役割（役割管理の役割の名前） */
+  role: string;
+  roleId: string | null;
+  /** 担当業務 */
+  duties: string;
+  reason: string;
+  /** 人員待ちのステップの番号 */
+  steps: number[];
+  /** CEOが対応したあとに追加したメンバー */
+  added?: string[];
+}
 
 /** 決裁依頼の選択肢 */
 export interface DecisionOption {
@@ -307,6 +513,8 @@ export interface CeoRequest {
   choice: number | null;
   /** 利用申請の内容 */
   application: ApplicationData | null;
+  /** 人員の追加依頼の内容 */
+  staffing: StaffingData | null;
   version: number;
   createdAt: string;
   decidedAt: string | null;
@@ -327,7 +535,8 @@ export interface DecisionInput {
     | "choose"
     | "adopt_alternative"
     | "change_project"
-    | "discard";
+    | "discard"
+    | "proceed";
   comment?: string;
   /** 決裁依頼で選んだ選択肢の番号（0から） */
   choice?: number;
@@ -350,6 +559,91 @@ export interface Message {
   requestId: string | null;
   documentId: string | null;
   createdAt: string;
+}
+
+// ── 相談役の部屋（M4） ─────────────────────────────
+
+/** 相談役が用意する操作（要件「相談役が行える操作」）。上から順に実行する */
+export type ProposalOp =
+  | { kind: "create_department"; name: string; domain: string; policy: string; allowed: Capability[] | null }
+  | { kind: "create_role"; name: string; skill: string; model: string | null; effort: string | null }
+  | {
+      kind: "hire";
+      name: string;
+      kana: string;
+      handle: string;
+      position: "member" | "manager";
+      /** 役割の名前（部長は「マネジメント」） */
+      role: string;
+      /** 所属部署の名前（未配属なら null）。同じ案で作る部署も指せる */
+      department: string | null;
+      model: string | null;
+      effort: string | null;
+      skill: string;
+      profile: string;
+      appearance: Appearance;
+      decisionRange: Capability[];
+    }
+  | { kind: "assign"; handle: string; name: string; department: string }
+  | {
+      kind: "project_draft";
+      title: string;
+      body: string;
+      goal: string;
+      completionApproval: boolean;
+      refs: string;
+      notes: string;
+    };
+
+export type ProposalStatus = "open" | "executed" | "withdrawn";
+
+/** 実行した操作の結果（画面から開けるように識別子を持つ） */
+export interface ProposalResult {
+  kind: ProposalOp["kind"];
+  label: string;
+  id: string;
+}
+
+export interface Proposal {
+  id: string;
+  threadId: string | null;
+  title: string;
+  ops: ProposalOp[];
+  status: ProposalStatus;
+  results: ProposalResult[];
+  version: number;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+/** スレッドの状態。queued は回答待ち、answering は回答中、waiting はログイン・利用枠・やり直しの待ち、failed は止まった */
+export type AdvisorThreadState = "idle" | "queued" | "answering" | "waiting" | "failed";
+
+export interface AdvisorThread {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messageCount: number;
+  openProposals: number;
+  state: AdvisorThreadState;
+  stateDetail: string;
+}
+
+export interface AdvisorMessage {
+  id: string;
+  threadId: string;
+  senderId: string;
+  kind: "text" | "proposal" | "system";
+  body: string;
+  proposalId: string | null;
+  createdAt: string;
+}
+
+/** GET /api/advisor/threads/:id の応答 */
+export interface AdvisorThreadDetail extends AdvisorThread {
+  messages: AdvisorMessage[];
+  proposals: Proposal[];
 }
 
 // ── 利用枠・設定・業務履歴（M3） ─────────────────────────────
@@ -464,7 +758,7 @@ export interface HistoryResponse {
 
 /** 状態の変化の知らせ。画面は受け取ったら必要なものを読み直す */
 export interface ChangeEvent {
-  topic: "org" | "projects" | "messages" | "inbox" | "runs" | "usage" | "settings";
+  topic: "org" | "projects" | "messages" | "inbox" | "runs" | "usage" | "settings" | "advisor";
   departmentId?: string;
   projectId?: string;
 }

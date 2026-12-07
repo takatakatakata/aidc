@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { CeoRequestKind, MessageKind } from "@aidc/shared";
 import type { ChangeBus } from "./bus.ts";
+import { tokenize } from "./names.ts";
 import { capabilityLabel } from "./permissions.ts";
 import { company, currentPlan, employeeRows, latestRun } from "./queries.ts";
 import { all, newId, now, one, run } from "./util.ts";
@@ -49,14 +50,14 @@ export function postMessage(
   const mentions = [...new Set([...(m.mentions ?? []), ...parseMentions(ctx.db, m.body)])];
   run(
     ctx.db,
-    `INSERT INTO messages (id, department_id, run_id, sender_id, kind, body, mentions, task_id, request_id, document_id, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO messages (id, department_id, run_id, sender_id, kind, body, mentions, task_id, request_id, document_id, created_at, tokens)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
     id,
     m.departmentId,
     m.runId ?? null,
     m.senderId,
     m.kind,
-    m.body,
+    tokenize(ctx.db, m.body),
     JSON.stringify(mentions),
     m.taskId ?? null,
     m.requestId ?? null,
@@ -92,8 +93,8 @@ export function addHistory(
     : undefined;
   run(
     ctx.db,
-    `INSERT INTO history (at, kind, actor_id, department_id, project_id, run_id, task_id, summary, data, device)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO history (at, kind, actor_id, department_id, project_id, run_id, task_id, summary, data, device, tokens)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
     now(),
     h.kind,
     h.actorId ?? null,
@@ -101,7 +102,7 @@ export function addHistory(
     h.projectId ?? r?.project_id ?? null,
     h.runId ?? null,
     h.taskId ?? null,
-    h.summary,
+    tokenize(ctx.db, h.summary),
     JSON.stringify(h.data ?? {}),
     h.device ?? ctx.device ?? null,
   );
@@ -139,15 +140,15 @@ export function createCeoRequest(
   const id = newId("req");
   run(
     ctx.db,
-    `INSERT INTO ceo_requests (id, run_id, department_id, from_id, kind, title, body, plan_id, step_id, options, data, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO ceo_requests (id, run_id, department_id, from_id, kind, title, body, plan_id, step_id, options, data, created_at, tokens)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
     id,
     r.runId,
     r.departmentId,
     r.fromId,
     r.kind,
-    r.title,
-    r.body,
+    tokenize(ctx.db, r.title),
+    tokenize(ctx.db, r.body),
     r.planId ?? null,
     r.stepId ?? null,
     JSON.stringify(r.options ?? []),

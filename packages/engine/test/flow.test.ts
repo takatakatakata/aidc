@@ -40,6 +40,7 @@ const setup = (script: Record<string, Action[]>) => {
   const store = openStore(":memory:");
   const agent = new ScriptConnector(script);
   const engine = new Engine({
+    seed: "sample",
     store,
     agent,
     dataDir: mkdtempSync(join(tmpdir(), "aidc-flow-")),

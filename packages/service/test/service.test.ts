@@ -47,7 +47,7 @@ describe("組織とプロジェクトのAPI", () => {
   const dir = mkdtempSync(join(tmpdir(), "aidc-api-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   const store = openStore(":memory:");
-  const engine = new Engine({ store, agent, dataDir: dir, manual: true });
+  const engine = new Engine({ seed: "sample", store, agent, dataDir: dir, manual: true });
   const app = createApp({ store, agent, engine, appVersion: "x", token: "secret" });
   const call = (method: string, path: string, body?: unknown) =>
     app.request(path, {

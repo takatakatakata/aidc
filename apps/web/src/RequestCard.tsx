@@ -312,6 +312,67 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
         </>
       )}
 
+      {open && request.kind === "staffing" && request.staffing && (
+        <>
+          {request.staffing.steps.length > 0 && (
+            <p className="ask-note">
+              人員待ちのステップ：{request.staffing.steps.map((n) => `ステップ${n}`).join("・")}
+            </p>
+          )}
+          <textarea
+            className="ask-input"
+            aria-label="部長へのコメント"
+            placeholder="部長へのコメント（任意）"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+          />
+          <div className="btns">
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() =>
+                nav.open({
+                  kind: "hire",
+                  departmentId: request.departmentId,
+                  roleId: request.staffing?.roleId ?? undefined,
+                  profile: request.staffing?.duties,
+                })
+              }
+            >
+              雇用を始める
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => void decide({ decision: "approve", comment })}
+            >
+              追加を終える
+            </button>
+            <button
+              type="button"
+              className="btn quiet"
+              disabled={busy}
+              onClick={() => void decide({ decision: "proceed", comment })}
+            >
+              雇用せずに進める
+            </button>
+            {request.departmentId && (
+              <button
+                type="button"
+                className="btn quiet"
+                onClick={() => request.departmentId && nav.open({ kind: "dept", id: request.departmentId })}
+              >
+                部署の管理
+              </button>
+            )}
+          </div>
+          <p className="ask-note">
+            雇用・配属（未配属の社員は部署の管理から追加）したら「追加を終える」を押すと、部長に伝わります。対応するまで、該当のステップは人員待ちです。
+          </p>
+        </>
+      )}
+
       {open && request.kind === "report" && (
         <div className="btns">
           <button

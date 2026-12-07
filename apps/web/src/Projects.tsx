@@ -432,7 +432,7 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
                           <div className="sub">成果物：{s.deliverable}</div>
                         </td>
                         <td className="nowrap">
-                          {personName(org, s.assigneeId)}
+                          {s.assigneeId ? personName(org, s.assigneeId) : <span className="state wait">人員待ち</span>}
                           <div className="handle">{personHandle(org, s.assigneeId)}</div>
                         </td>
                         <td className="nowrap">

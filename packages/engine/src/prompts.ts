@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { renderer } from "./names.ts";
 import {
   approvedServices,
   capabilityLabel,
@@ -79,6 +80,7 @@ export function managerSystem(db: DatabaseSync, employeeId: string, departmentId
   );
   return {
     skillVersion: skill?.version,
+    personalSkillVersion: me.skill_version,
     text: [
       skill?.body ?? "",
       "# 個別スキル",
@@ -106,7 +108,7 @@ export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string
   );
   if (!r) throw new Error("プロジェクトの回が見つかりません");
   const people = employeeRows(db);
-  const handle = (id: string | null) => (id ? `@${people.find((e) => e.id === id)?.handle ?? "?"}` : "未定");
+  const handle = (id: string | null) => (id ? `@${people.find((e) => e.id === id)?.handle ?? "?"}` : "人員待ち");
   const plan = currentPlan(db, runId);
   const tasks = tasksOf(db, runId);
   const lines = [
@@ -158,6 +160,23 @@ export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string
         `決裁待ちの申請：ステップ${p.seq}の @${p.handle} が「${capabilityLabel(p.capability)}」を申請（${p.status === "open" ? "あなたの決裁待ち" : "CEOの決裁待ち"}）`,
       );
     }
+    const staffing = one<{ data: string }>(
+      db,
+      "SELECT data FROM ceo_requests WHERE run_id = ? AND kind = 'staffing' AND status = 'open'",
+      runId,
+    );
+    if (staffing) {
+      const d = JSON.parse(staffing.data) as { role?: string; steps?: number[] };
+      lines.push(
+        `人員の追加依頼：役割「${d.role ?? ""}」${d.steps?.length ? `（ステップ${d.steps.join("・")}）` : ""}をCEOに依頼中（CEOの対応待ち）`,
+      );
+    }
+    const members = people.filter(
+      (e) => e.department_id === run.department_id && e.position === "member" && e.status === "active",
+    );
+    lines.push(
+      `部署のメンバー：${members.length ? members.map((e) => `@${e.handle}（${e.role_name}）`).join("、") : "いません"}`,
+    );
   }
   return lines.join("\n");
 }
@@ -185,20 +204,21 @@ export function managerHandover(db: DatabaseSync, runId: string) {
     "SELECT kind, title FROM ceo_requests WHERE run_id = ? AND status = 'open' ORDER BY created_at",
     runId,
   );
+  const show = renderer(db);
   return [
     "【引き継ぎ】",
     "これまでの会話が長くなったため、新しい会話で続けます。経緯は下の記録と【いまの状況】のとおりです。資料の中身は作業フォルダと資料室で確かめてください。",
     "",
     "最近のやり取り（古い順）：",
     ...(messages.length
-      ? messages.map((m) => `- ${m.name}（@${m.handle}）：${cut(m.body.replace(/\s+/g, " "))}`)
+      ? messages.map((m) => `- ${m.name}（@${m.handle}）：${cut(show(m.body).replace(/\s+/g, " "))}`)
       : ["- なし"]),
     "",
     "作った資料：",
     ...(docs.length ? docs.map((d) => `- ${d.title}（第${d.version}版）`) : ["- なし"]),
     "",
     "CEOへの未対応の依頼：",
-    ...(open.length ? open.map((o) => `- ${o.title}`) : ["- なし"]),
+    ...(open.length ? open.map((o) => `- ${show(o.title)}`) : ["- なし"]),
     "",
     "",
   ].join("\n");
@@ -213,6 +233,7 @@ export function memberSystem(db: DatabaseSync, employeeId: string, departmentId:
   const manager = people.find((e) => e.department_id === departmentId && e.position === "manager");
   return {
     skillVersion: skill?.version,
+    personalSkillVersion: me.skill_version,
     text: [
       skill?.body ?? "",
       "# 個別スキル",

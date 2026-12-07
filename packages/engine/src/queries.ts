@@ -1,9 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
 import type {
+  Appearance,
+  Assignment,
   CeoRequest,
   Department,
   DocumentInfo,
   Employee,
+  EmployeeDetail,
   EmployeeState,
   Message,
   Org,
@@ -11,10 +14,24 @@ import type {
   ProjectDetail,
   ProjectRun,
   ProjectSummary,
+  Role,
+  RoleDetail,
   RunPhase,
   Task,
 } from "@aidc/shared";
-import { capabilityList, deptAllowed, managerRange } from "./permissions.ts";
+import { isAppearance } from "@aidc/shared";
+import { renderer } from "./names.ts";
+import { capabilityList, DEFAULT_MANAGER_RANGE, deptAllowed, managerRange } from "./permissions.ts";
+import {
+  addBlock,
+  dismissBlock,
+  dissolveBlock,
+  editBlock,
+  FIXED_ROLES,
+  removeBlock,
+  roleDeleteBlock,
+  staffingOpen,
+} from "./personnel.ts";
 import { all, now, one } from "./util.ts";
 
 /** 時刻を「15:04」の形にする（実行サービスは利用者のPCで動くため、PCの時刻帯で表す） */
@@ -38,6 +55,7 @@ interface EmployeeRow {
   id: string;
   handle: string;
   name: string;
+  kana: string;
   position: Employee["position"];
   role_id: string;
   role_name: string;
@@ -46,6 +64,14 @@ interface EmployeeRow {
   effort: string | null;
   status: string;
   skill: string;
+  skill_version: number;
+  appearance: string | null;
+  version: number;
+  dismissed_at: string | null;
+  original_handle: string | null;
+  profile: string;
+  authority_note: string;
+  decision_range: string | null;
 }
 
 export const ACTIVE_PHASES: RunPhase[] = [
@@ -58,15 +84,20 @@ export const ACTIVE_PHASES: RunPhase[] = [
 const activeIn = `(${ACTIVE_PHASES.map((p) => `'${p}'`).join(", ")})`;
 
 export function company(db: DatabaseSync) {
-  const row = one<{ name: string; ceo_id: string }>(db, "SELECT name, ceo_id FROM company WHERE id = 1");
+  const row = one<{ name: string; ceo_id: string; version: number }>(
+    db,
+    "SELECT name, ceo_id, version FROM company WHERE id = 1",
+  );
   if (!row) throw new Error("会社の情報がありません");
-  return { name: row.name, ceoId: row.ceo_id };
+  return { name: row.name, ceoId: row.ceo_id, version: row.version };
 }
 
 export function employeeRows(db: DatabaseSync): EmployeeRow[] {
   return all<EmployeeRow>(
     db,
-    `SELECT e.id, e.handle, e.name, e.position, e.role_id, r.name AS role_name, e.department_id, e.model, e.effort, e.status, e.skill
+    `SELECT e.id, e.handle, e.name, e.kana, e.position, e.role_id, r.name AS role_name, e.department_id, e.model, e.effort,
+            e.status, e.skill, e.skill_version, e.appearance, e.version, e.dismissed_at, e.original_handle, e.profile,
+            e.authority_note, e.decision_range
        FROM employees e JOIN roles r ON r.id = e.role_id
       ORDER BY CASE e.position WHEN 'ceo' THEN 0 WHEN 'advisor' THEN 1 WHEN 'manager' THEN 2 ELSE 3 END, e.kana`,
   );
@@ -105,7 +136,12 @@ function employeeState(db: DatabaseSync, e: EmployeeRow): { state: EmployeeState
   );
   if (working) return { state: "作業中" };
   if (e.position === "ceo") {
-    const n = one<{ n: number }>(db, "SELECT count(*) AS n FROM ceo_requests WHERE status = 'open'")?.n ?? 0;
+    // 部署からの依頼と、相談役の部屋の確認待ちの操作の案
+    const n =
+      one<{ n: number }>(
+        db,
+        "SELECT (SELECT count(*) FROM ceo_requests WHERE status = 'open') + (SELECT count(*) FROM proposals WHERE status = 'open') AS n",
+      )?.n ?? 0;
     return n > 0 ? { state: "対応待ち", detail: `対応待ち ${n}件` } : { state: "担当なし" };
   }
   if (!e.department_id) return { state: e.position === "advisor" ? "担当なし" : "未配属" };
@@ -180,49 +216,204 @@ function employeeState(db: DatabaseSync, e: EmployeeRow): { state: EmployeeState
   return { state: "作業待ち", detail: `ステップ${task.seq}の作業` };
 }
 
+function parseAppearance(json: string | null): Appearance | null {
+  if (!json) return null;
+  try {
+    const v = JSON.parse(json) as unknown;
+    return isAppearance(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function toEmployee(db: DatabaseSync, e: EmployeeRow): Employee {
+  const s = e.status === "active" ? employeeState(db, e) : { state: "担当なし" as EmployeeState };
+  return {
+    id: e.id,
+    handle: e.handle,
+    name: e.name,
+    kana: e.kana,
+    position: e.position,
+    roleId: e.role_id,
+    roleName: e.role_name,
+    departmentId: e.department_id,
+    model: e.model,
+    effort: e.effort,
+    dismissed: e.status !== "active",
+    dismissedAt: e.dismissed_at,
+    originalHandle: e.original_handle,
+    appearance: parseAppearance(e.appearance),
+    state: s.state,
+    ...(s.detail && { stateDetail: s.detail }),
+    version: e.version,
+  };
+}
+
 export function org(db: DatabaseSync): Org {
   const rows = employeeRows(db);
-  const employees: Employee[] = rows.map((e) => {
-    const s = e.status === "active" ? employeeState(db, e) : { state: "担当なし" as EmployeeState };
-    return {
-      id: e.id,
-      handle: e.handle,
-      name: e.name,
-      position: e.position,
-      roleId: e.role_id,
-      roleName: e.role_name,
-      departmentId: e.department_id,
-      model: e.model,
-      effort: e.effort,
-      dismissed: e.status !== "active",
-      state: s.state,
-      ...(s.detail && { stateDetail: s.detail }),
-    };
-  });
+  const employees = rows.map((e) => toEmployee(db, e));
   const departments: Department[] = all<{
     id: string;
     name: string;
     domain: string;
+    policy: string;
     manager_id: string | null;
     status: string;
-  }>(db, "SELECT id, name, domain, manager_id, status FROM departments ORDER BY sort, created_at").map((d) => ({
-    id: d.id,
-    name: d.name,
-    domain: d.domain,
-    managerId: d.manager_id,
-    memberIds: rows
-      .filter((e) => e.department_id === d.id && e.position === "member" && e.status === "active")
-      .map((e) => e.id),
-    activeProjectId: activeRun(db, d.id)?.project_id ?? null,
-    dissolved: d.status !== "active",
-    allowed: deptAllowed(db, d.id),
-    decisionRange: managerRange(db, d.id),
-  }));
+    dissolved_at: string | null;
+    version: number;
+  }>(
+    db,
+    "SELECT id, name, domain, policy, manager_id, status, dissolved_at, version FROM departments ORDER BY sort, created_at",
+  ).map((d) => {
+    const c = { db };
+    const add = addBlock(c, d.id);
+    const remove = removeBlock(c, d.id);
+    const dissolve = dissolveBlock(c, d.id);
+    return {
+      id: d.id,
+      name: d.name,
+      domain: d.domain,
+      policy: d.policy,
+      managerId: d.manager_id,
+      memberIds: rows
+        .filter((e) => e.department_id === d.id && e.position === "member" && e.status === "active")
+        .map((e) => e.id),
+      activeProjectId: activeRun(db, d.id)?.project_id ?? null,
+      dissolved: d.status !== "active",
+      dissolvedAt: d.dissolved_at,
+      staffingOpen: staffingOpen(c, d.id),
+      ...(add && { addBlock: add }),
+      ...(remove && { removeBlock: remove }),
+      ...(dissolve && { dissolveBlock: dissolve }),
+      allowed: deptAllowed(db, d.id),
+      decisionRange: managerRange(db, d.id),
+      version: d.version,
+    };
+  });
   return { company: company(db), departments, employees };
+}
+
+/** 社員の詳細（共通スキルの版と個別スキル、担当中の作業、配置履歴、編集・解雇の可否） */
+export function employeeDetail(db: DatabaseSync, id: string): EmployeeDetail | undefined {
+  const e = employeeRows(db).find((x) => x.id === id);
+  if (!e) return undefined;
+  const base = toEmployee(db, e);
+  const roleVersion = one<{ v: number }>(db, "SELECT skill_version AS v FROM roles WHERE id = ?", e.role_id)?.v ?? 1;
+  const work = all<{ project_id: string; title: string; seq: number; step: string; status: string }>(
+    db,
+    `SELECT p.id AS project_id, p.title, s.seq, s.title AS step, t.status FROM tasks t
+       JOIN plan_steps s ON s.id = t.step_id JOIN project_runs r ON r.id = t.run_id JOIN projects p ON p.id = r.project_id
+      WHERE t.assignee_id = ? AND t.status IN ('queued', 'running', 'reported') AND r.phase IN ${activeIn}
+      ORDER BY t.created_at`,
+    id,
+  ).map((w) => ({ projectId: w.project_id, projectTitle: w.title, what: `ステップ${w.seq}「${w.step}」` }));
+  if (e.position === "manager" && e.department_id) {
+    const r = activeRun(db, e.department_id);
+    const p = r ? projectRow(db, r.project_id) : undefined;
+    if (r && p) work.unshift({ projectId: p.id, projectTitle: p.title, what: "プロジェクトの管理" });
+  }
+  const assignments = all<{
+    department_id: string | null;
+    name: string | null;
+    status: string | null;
+    position: Employee["position"];
+    started_at: string;
+    ended_at: string | null;
+    reason: string;
+  }>(
+    db,
+    `SELECT a.department_id, d.name, d.status, a.position, a.started_at, a.ended_at, a.reason
+       FROM assignments a LEFT JOIN departments d ON d.id = a.department_id
+      WHERE a.employee_id = ? ORDER BY a.started_at DESC, a.id DESC`,
+    id,
+  ).map(
+    (a): Assignment => ({
+      departmentId: a.department_id,
+      departmentName: a.name ? (a.status === "dissolved" ? `解体した${a.name}` : a.name) : "未配属",
+      position: a.position,
+      startedAt: a.started_at,
+      endedAt: a.ended_at,
+      reason: a.reason,
+    }),
+  );
+  const edit = editBlock(e);
+  const dismiss = dismissBlock(e);
+  const unassign = e.department_id ? removeBlock({ db }, e.department_id) : undefined;
+  return {
+    ...base,
+    skill: e.skill,
+    skillVersion: e.skill_version,
+    roleSkillVersion: roleVersion,
+    profile: e.profile,
+    decisionRange:
+      e.position === "manager" ? capabilityList(e.decision_range ?? JSON.stringify(DEFAULT_MANAGER_RANGE)) : [],
+    authorityNote: e.authority_note,
+    work,
+    assignments,
+    editable: !edit,
+    ...(edit && { editBlock: edit }),
+    dismissable: !dismiss,
+    ...(dismiss && { dismissBlock: dismiss }),
+    ...(unassign && { unassignBlock: unassign }),
+  };
+}
+
+/** 役割の一覧（削除した役割を除く） */
+export function roles(db: DatabaseSync): Role[] {
+  const people = all<{ id: string; role_id: string }>(db, "SELECT id, role_id FROM employees WHERE status = 'active'");
+  return all<{
+    id: string;
+    name: string;
+    position: Role["position"];
+    model: string | null;
+    effort: string | null;
+    skill_version: number;
+    builtin: number;
+    version: number;
+    updated: string | null;
+  }>(
+    db,
+    `SELECT r.id, r.name, r.position, r.model, r.effort, r.skill_version, r.builtin, r.version,
+            (SELECT created_at FROM role_skills s WHERE s.role_id = r.id AND s.version = r.skill_version) AS updated
+       FROM roles r WHERE r.deleted_at IS NULL
+      ORDER BY CASE r.position WHEN 'ceo' THEN 0 WHEN 'advisor' THEN 1 WHEN 'manager' THEN 2 ELSE 3 END, r.sort`,
+  ).map((r) => {
+    const block = roleDeleteBlock({ db }, r.id);
+    return {
+      id: r.id,
+      name: r.name,
+      position: r.position,
+      model: r.model,
+      effort: r.effort,
+      skillVersion: r.skill_version,
+      builtin: r.builtin === 1,
+      fixed: FIXED_ROLES.includes(r.id),
+      employeeIds: people.filter((p) => p.role_id === r.id).map((p) => p.id),
+      ...(block && { deleteBlock: block }),
+      version: r.version,
+      updatedAt: r.updated ?? "",
+    };
+  });
+}
+
+export function role(db: DatabaseSync, id: string): RoleDetail | undefined {
+  const r = roles(db).find((x) => x.id === id);
+  if (!r) return undefined;
+  const versions = all<{ version: number; created_at: string; author: string | null }>(
+    db,
+    `SELECT s.version, s.created_at, e.name AS author FROM role_skills s LEFT JOIN employees e ON e.id = s.author_id
+      WHERE s.role_id = ? ORDER BY s.version DESC`,
+    id,
+  ).map((v) => ({ version: v.version, createdAt: v.created_at, authorName: v.author ?? "AIDC" }));
+  const skill =
+    one<{ body: string }>(db, "SELECT body FROM role_skills WHERE role_id = ? AND version = ?", id, r.skillVersion)
+      ?.body ?? "";
+  return { ...r, skill, versions };
 }
 
 interface ProjectRow {
   id: string;
+  deleted_at: string | null;
   title: string;
   body: string;
   goal: string;
@@ -440,12 +631,14 @@ export function projectRow(db: DatabaseSync, id: string) {
 }
 
 export function projects(db: DatabaseSync): ProjectSummary[] {
-  return all<ProjectRow>(db, "SELECT * FROM projects ORDER BY created_at DESC").map((p) => summary(db, p));
+  return all<ProjectRow>(db, "SELECT * FROM projects WHERE deleted_at IS NULL ORDER BY created_at DESC").map((p) =>
+    summary(db, p),
+  );
 }
 
 export function project(db: DatabaseSync, id: string): ProjectDetail | undefined {
   const p = projectRow(db, id);
-  if (!p) return undefined;
+  if (!p || p.deleted_at) return undefined;
   const r = latestRun(db, id);
   let run: ProjectRun | null = null;
   if (r) {
@@ -503,43 +696,46 @@ interface RequestRow {
   decided_at: string | null;
 }
 
-const toRequest = (r: RequestRow): CeoRequest => ({
-  id: r.id,
-  kind: r.kind,
-  title: r.title,
-  body: r.body,
-  fromId: r.from_id,
-  departmentId: r.department_id,
-  projectId: r.project_id,
-  planId: r.plan_id,
-  stepId: r.step_id,
-  status: r.status,
-  comment: r.comment,
-  options: JSON.parse(r.options) as CeoRequest["options"],
-  choice: r.choice,
-  application: r.kind === "application" ? (JSON.parse(r.data) as CeoRequest["application"]) : null,
-  version: r.version,
-  createdAt: r.created_at,
-  decidedAt: r.decided_at,
-});
+const toRequest =
+  (show: (t: string) => string) =>
+  (r: RequestRow): CeoRequest => ({
+    id: r.id,
+    kind: r.kind,
+    title: show(r.title),
+    body: show(r.body),
+    fromId: r.from_id,
+    departmentId: r.department_id,
+    projectId: r.project_id,
+    planId: r.plan_id,
+    stepId: r.step_id,
+    status: r.status,
+    comment: show(r.comment),
+    options: JSON.parse(r.options) as CeoRequest["options"],
+    choice: r.choice,
+    application: r.kind === "application" ? (JSON.parse(r.data) as CeoRequest["application"]) : null,
+    staffing: r.kind === "staffing" ? (JSON.parse(r.data) as CeoRequest["staffing"]) : null,
+    version: r.version,
+    createdAt: r.created_at,
+    decidedAt: r.decided_at,
+  });
 
 const requestSelect = `SELECT q.*, pr.project_id FROM ceo_requests q LEFT JOIN project_runs pr ON pr.id = q.run_id`;
 
 export function requests(db: DatabaseSync, where: { runId?: string; id?: string } = {}): CeoRequest[] {
-  if (where.id) return all<RequestRow>(db, `${requestSelect} WHERE q.id = ?`, where.id).map(toRequest);
+  const map = toRequest(renderer(db));
+  if (where.id) return all<RequestRow>(db, `${requestSelect} WHERE q.id = ?`, where.id).map(map);
   if (where.runId) {
-    return all<RequestRow>(db, `${requestSelect} WHERE q.run_id = ? ORDER BY q.created_at DESC`, where.runId).map(
-      toRequest,
-    );
+    return all<RequestRow>(db, `${requestSelect} WHERE q.run_id = ? ORDER BY q.created_at DESC`, where.runId).map(map);
   }
   // 受信箱：未対応を先に、新しい順
   return all<RequestRow>(
     db,
     `${requestSelect} ORDER BY CASE q.status WHEN 'open' THEN 0 ELSE 1 END, q.created_at DESC LIMIT 200`,
-  ).map(toRequest);
+  ).map(map);
 }
 
 export function messages(db: DatabaseSync, departmentId: string): Message[] {
+  const show = renderer(db);
   return all<{
     id: string;
     department_id: string;
@@ -560,7 +756,7 @@ export function messages(db: DatabaseSync, departmentId: string): Message[] {
     departmentId: m.department_id,
     senderId: m.sender_id,
     kind: m.kind,
-    body: m.body,
+    body: show(m.body),
     mentions: JSON.parse(m.mentions) as string[],
     taskId: m.task_id,
     requestId: m.request_id,

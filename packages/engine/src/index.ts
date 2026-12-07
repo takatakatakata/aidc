@@ -1,3 +1,15 @@
+export {
+  ADVISOR_TOOLS,
+  applyOps,
+  createThread,
+  deleteThread,
+  executeProposal,
+  postToAdvisor,
+  retryThread,
+  threadDetail,
+  threads,
+  withdrawProposal,
+} from "./advisor.ts";
 export { ChangeBus } from "./bus.ts";
 export {
   cancelProject,
@@ -12,6 +24,23 @@ export {
 } from "./commands.ts";
 export { Engine, type EngineOptions } from "./engine.ts";
 export { HISTORY_CATEGORY_LABELS, type HistoryFilter, historyCategory, searchHistory } from "./history.ts";
+export { handleProblem, render, tokenize } from "./names.ts";
+export {
+  addBlock,
+  assign,
+  checkHandle,
+  createDepartment,
+  createRole,
+  deleteRole,
+  dismiss,
+  dissolveDepartment,
+  editEmployee,
+  hire,
+  unassign,
+  updateCompany,
+  updateDepartment,
+  updateRole,
+} from "./personnel.ts";
 export * as queries from "./queries.ts";
 export { seedIfEmpty } from "./seed.ts";
 export { SETTINGS, settingsOf, settingValue, updateSettings } from "./settings.ts";

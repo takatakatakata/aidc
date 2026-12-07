@@ -24,7 +24,13 @@ test("決裁依頼で選択肢を選び、無料の利用申請は承認範囲�
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-decision-"));
   const app = await electron.launch({
     args: [appDir],
-    env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_REPLAY_SCENARIO: "m3-decision" },
+    env: {
+      ...process.env,
+      AIDC_DATA_DIR: dataDir,
+      AIDC_AGENT: "replay",
+      AIDC_SEED: "sample",
+      AIDC_REPLAY_SCENARIO: "m3-decision",
+    },
   });
   try {
     const win = await app.firstWindow();

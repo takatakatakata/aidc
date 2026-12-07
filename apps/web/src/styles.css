@@ -969,6 +969,12 @@ table.people td:nth-child(3) {
   accent-color: var(--accent);
   margin: 0;
 }
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+}
 .inline-check {
   display: inline-flex;
   align-items: center;
@@ -1341,4 +1347,654 @@ table.history td:nth-child(3) {
 .ask-input::placeholder,
 .composer ::placeholder {
   color: #a8a398;
+}
+
+/* 人事（社員台帳・社員の詳細・雇用・部署の管理・役割管理） */
+.small {
+  font-size: 12px;
+}
+.avatar {
+  display: block;
+  flex: none;
+  border-radius: 4px;
+  image-rendering: pixelated;
+}
+.avname {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  vertical-align: middle;
+}
+.figure {
+  width: 112px;
+  height: 176px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.figure canvas {
+  width: 96px;
+  height: 160px;
+  image-rendering: pixelated;
+}
+.figure.big {
+  width: 100%;
+  height: 216px;
+}
+.figure.big canvas {
+  width: 120px;
+  height: 200px;
+}
+.avatar.dimmed,
+.figure.dimmed canvas {
+  filter: grayscale(1);
+  opacity: 0.7;
+}
+.figure span {
+  font-size: 12px;
+  color: var(--text-3);
+  text-align: center;
+  padding: 8px;
+}
+.person {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 24px;
+  align-items: start;
+}
+.kv.detail {
+  row-gap: 12px;
+}
+.skillbox {
+  margin-top: 4px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-size: 13px;
+}
+textarea.mono {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  min-height: 160px;
+}
+textarea.mono.tall {
+  min-height: 320px;
+}
+.hr-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.hr-bar .search-input {
+  width: 224px;
+}
+.hr-bar .push {
+  margin-left: auto;
+}
+table.t th .sorth {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+table.t th .sorth svg.i {
+  width: 12px;
+  height: 12px;
+  opacity: 0.45;
+}
+table.t th .sorth:hover,
+table.t th .sorth.on {
+  color: var(--text);
+}
+table.t th .sorth.on svg.i {
+  opacity: 1;
+  color: var(--accent);
+}
+tr.rowlink {
+  cursor: pointer;
+}
+tr.rowlink:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+table.t.mid td {
+  vertical-align: middle;
+}
+table.t tr.fired td {
+  color: var(--text-3);
+}
+table.hrt tr.grp td {
+  padding: 24px 8px 8px;
+  border-bottom: 1px solid var(--line-strong);
+}
+table.hrt thead + tbody tr.grp td {
+  padding-top: 16px;
+}
+table.t tr.rowlink:hover td,
+table.t tr.rowlink:focus-visible td {
+  background: var(--hover);
+}
+td.end {
+  text-align: right;
+}
+.mhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.mhead h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.madd-wrap {
+  position: relative;
+  flex: none;
+}
+.madd {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 5;
+  width: 320px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  text-align: left;
+}
+.madd-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 12px 16px 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.madd .madd-h .muted {
+  font-size: 12px;
+  font-weight: 400;
+}
+.madd-list {
+  max-height: 280px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+.madd-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 400;
+}
+.madd-row + .madd-row {
+  border-top: 1px solid var(--line);
+}
+.madd-row:hover {
+  background: var(--hover);
+}
+.madd-row.off {
+  cursor: not-allowed;
+  color: var(--text-3);
+}
+.madd-row small {
+  display: block;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.madd .madd-row input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.madd-empty,
+.madd-err {
+  padding: 8px 16px;
+  font-size: 12px;
+  margin: 0;
+}
+.madd-err {
+  color: var(--danger);
+}
+.madd-f {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px 12px;
+  border-top: 1px solid var(--line);
+}
+.split {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.split .list {
+  border-right: 1px solid var(--line);
+  padding-right: 16px;
+  display: grid;
+  gap: 2px;
+}
+.split .list .nav-item {
+  border-radius: 6px;
+}
+.split .list .nav-item.add {
+  margin-top: 8px;
+}
+.nav-n {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.room-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.room-title h3 {
+  margin: 0;
+}
+.room-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.row-end,
+.row-start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.row-end {
+  justify-content: flex-end;
+}
+.sheet .row-end .note-left {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.edit-block {
+  padding-top: 4px;
+}
+.people-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.link.plain {
+  color: inherit;
+}
+.dd-zone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.dd-zone b {
+  font-weight: 600;
+}
+.sheet .dd-zone p {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.del-list {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.btn.danger-fill {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+.btn.danger-fill:disabled {
+  opacity: 0.5;
+}
+.confirm-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+.confirm-bar .confirm-text {
+  margin-right: auto;
+  font-size: 13px;
+}
+.field .lab {
+  font-weight: 600;
+  font-size: 13px;
+  padding-top: 8px;
+}
+.field-text {
+  padding-top: 8px;
+  font-size: 13px;
+}
+.help-in {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.help-in.bad {
+  color: var(--danger);
+}
+.help-in.strong-note {
+  color: var(--text);
+}
+/* 雇用・編集：左に見た目、右にそれ以外 */
+.pf-split {
+  display: grid;
+  grid-template-columns: 288px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.look-editor {
+  display: grid;
+  gap: 12px;
+  padding-right: 24px;
+  border-right: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+}
+.look-editor .seg {
+  margin: 0;
+  justify-self: start;
+}
+.pf-main .field {
+  grid-template-columns: 144px 1fr;
+}
+.pf-main select,
+.edit-block select {
+  width: 100%;
+}
+.pf-main .inline select {
+  width: auto;
+  flex: 1;
+}
+.pf-h {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pf-h .req {
+  font-weight: 400;
+  color: var(--text-3);
+  font-size: 12px;
+  margin-left: 4px;
+}
+.lksum {
+  margin: -4px 0 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.lkrow {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.look-editor .lkrow select {
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--text);
+}
+.sws {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.sw-c {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  padding: 0;
+  cursor: pointer;
+}
+.sw-c.on {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sw-any {
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font-size: 11px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.sw-any.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-weak);
+  font-weight: 600;
+}
+.sw-c:focus-visible,
+.sw-any:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.lkgen {
+  justify-self: start;
+}
+.lkhelp {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+.content .section > p.gap-top {
+  margin-top: 12px;
+}
+.content .section > table + p {
+  margin-top: 8px;
+}
+.draft-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 8px;
+}
+.draft-row .btn.sm {
+  flex: none;
+}
+.draft-row .help-in {
+  margin-top: 0;
+}
+.help-in .bad {
+  color: var(--danger);
+}
+.ask-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+/* Message：メンションの候補・送信者・解体した部署 */
+.composer {
+  position: relative;
+}
+.mention-pop {
+  position: absolute;
+  left: 16px;
+  bottom: calc(100% - 4px);
+  width: min(360px, calc(100% - 32px));
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  padding: 4px;
+  z-index: 5;
+}
+.mp-head {
+  font-size: 12px;
+  color: var(--text-3);
+  padding: 4px 8px;
+}
+.mp-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+  color: var(--text);
+}
+.mp-item b {
+  font-weight: 600;
+}
+.mp-item .mp-role {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.mp-item.sel,
+.mp-item:hover {
+  background: var(--accent-weak);
+}
+.m .av {
+  background: none;
+}
+.gone-tag {
+  margin-left: 8px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.room-head .gone-note {
+  margin-top: 4px;
+}
+.nav-item.gone {
+  color: var(--text-3);
+}
+
+/* 相談役の部屋：スレッドと操作の案 */
+.thread.th {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  cursor: default;
+}
+.th .th-name {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 22px;
+  padding: 0 4px 0 8px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.th .th-name {
+  max-width: 200px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.room-head .confirm-bar {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin: 8px 0 0;
+}
+.room-head .confirm-bar .confirm-text {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.th .th-n {
+  margin-left: 4px;
+  color: var(--accent);
+}
+.th .th-del {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.th .th-del svg {
+  width: 12px;
+  height: 12px;
+}
+.th .th-del:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.thread.th-new {
+  border-style: dashed;
+}
+.ask.proposal .ops {
+  margin: 8px 0 0;
+  padding: 0 0 0 20px;
+  display: grid;
+  gap: 12px;
+}
+.ask.proposal .ops li::marker {
+  color: var(--text-3);
+}
+.ask.proposal .op-t {
+  font-weight: 600;
+}
+.ask.proposal .op-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ask.proposal .op-more {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.ask.proposal .op-more summary {
+  cursor: pointer;
+  color: var(--text-2);
+}
+.ask.proposal .op-more .skillbox {
+  margin-top: 8px;
 }

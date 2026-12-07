@@ -35,6 +35,7 @@ function setup(turns: Record<string, Turn>, opts: { manual?: boolean } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-limits-"));
   const agent = new TurnConnector(turns);
   const engine = new Engine({
+    seed: "sample",
     store,
     agent,
     dataDir,
@@ -278,7 +279,15 @@ describe("部長の会話の引き継ぎ", () => {
       "misaki-02": { result: "承知しました" },
       "misaki-03": { result: "承知しました" },
     });
-    const engine = new Engine({ store, agent, dataDir, replayScenario: "t", manual: true, managerTurns: 2 });
+    const engine = new Engine({
+      seed: "sample",
+      store,
+      agent,
+      dataDir,
+      replayScenario: "t",
+      manual: true,
+      managerTurns: 2,
+    });
     const dept = queries.org(store.db).departments[0];
     if (!dept) throw new Error("部署がありません");
     project(engine, dept.id);

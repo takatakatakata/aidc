@@ -13,6 +13,11 @@ const PATHS = {
   plus: "M12 5v14M5 12h14",
   history: "M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v4h4",
   settings: "M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4",
+  people: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 7.5M21 21v-1a6 6 0 0 0-4-5.6",
+  refresh: "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5",
+  sortUp: "M6 15l6-6 6 6",
+  sortDown: "M6 9l6 6 6-6",
+  sortBoth: "M8 9l4-4 4 4M8 15l4 4 4-4",
 } as const;
 
 export function Icon({ name }: { name: keyof typeof PATHS }) {

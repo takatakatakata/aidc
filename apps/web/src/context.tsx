@@ -10,8 +10,30 @@ export type SheetState =
   | { kind: "plan"; requestId: string }
   | { kind: "document"; id: string }
   | { kind: "usage" }
-  | { kind: "settings" }
-  | { kind: "history" };
+  | { kind: "settings"; tab?: "ai" | "run" | "company" }
+  | { kind: "history" }
+  | { kind: "hr" }
+  | { kind: "person"; id: string }
+  | { kind: "person-edit"; id: string }
+  | {
+      kind: "hire";
+      departmentId?: string | null;
+      from?: string;
+      position?: "member" | "manager";
+      /** 人員の追加依頼から始めるときの役割と担当業務 */
+      roleId?: string;
+      profile?: string;
+    }
+  | { kind: "dept"; id?: string }
+  | { kind: "dissolve"; id: string }
+  | { kind: "roles"; id?: string }
+  | { kind: "role-edit"; id?: string };
+
+/** Message で開くところ：部署の部屋、受信箱、相談役の部屋 */
+export type MessageTarget =
+  | { departmentId: string }
+  | { inbox: true; requestId?: string }
+  | { advisor: true; threadId?: string };
 
 export interface Nav {
   /** シートを開く（前のシートには「戻る」で戻れる） */
@@ -20,8 +42,8 @@ export interface Nav {
   replace(s: SheetState): void;
   back(): void;
   close(): void;
-  /** Message を開く。部署の部屋か受信箱 */
-  message(target: { departmentId: string } | { inbox: true; requestId?: string }): void;
+  /** Message を開く。部署の部屋、受信箱、相談役の部屋 */
+  message(target: MessageTarget): void;
 }
 
 export interface AppData {

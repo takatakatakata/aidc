@@ -2,12 +2,15 @@ import type { CeoRequest, Org } from "@aidc/shared";
 import { useMemo, useState } from "react";
 import { useLive } from "./api.ts";
 import { AppContext, type AppData, type Nav, type SheetState } from "./context.tsx";
+import { DeptSheet, DissolveSheet } from "./Departments.tsx";
 import { HistorySheet } from "./History.tsx";
 import { isOpen } from "./labels.ts";
 import { MessagePanel, type MessageTarget } from "./MessagePanel.tsx";
 import { Office } from "./Office.tsx";
+import { HrSheet, PersonForm, PersonSheet } from "./Personnel.tsx";
 import { PlanReview } from "./PlanReview.tsx";
 import { DocumentSheet, ProjectDetailSheet, ProjectForm, ProjectList, RequestToDepartment } from "./Projects.tsx";
+import { RoleForm, RolesSheet } from "./Roles.tsx";
 import { SettingsSheet } from "./Settings.tsx";
 import { useHealth } from "./Status.tsx";
 import { UsageButton, UsageSheet, useUsage } from "./Usage.tsx";
@@ -89,6 +92,10 @@ export function App() {
             <Icon name="folder" />
             <span>プロジェクト</span>
           </button>
+          <button type="button" className="tool" onClick={() => setStack([{ kind: "hr" }])}>
+            <Icon name="people" />
+            <span>人事</span>
+          </button>
           <button type="button" className="tool" onClick={() => setStack([{ kind: "history" }])}>
             <Icon name="history" />
             <span>業務履歴</span>
@@ -112,8 +119,26 @@ export function App() {
         {top?.kind === "plan" && <PlanReview key={top.requestId} requestId={top.requestId} onBack={onBack} />}
         {top?.kind === "document" && <DocumentSheet key={top.id} id={top.id} onBack={onBack} />}
         {top?.kind === "usage" && <UsageSheet onBack={onBack} />}
-        {top?.kind === "settings" && <SettingsSheet onBack={onBack} />}
+        {top?.kind === "settings" && <SettingsSheet key={top.tab ?? "ai"} tab={top.tab} onBack={onBack} />}
         {top?.kind === "history" && <HistorySheet onBack={onBack} />}
+        {top?.kind === "hr" && <HrSheet onBack={onBack} />}
+        {top?.kind === "person" && <PersonSheet key={top.id} id={top.id} onBack={onBack} />}
+        {top?.kind === "person-edit" && <PersonForm key={`e-${top.id}`} id={top.id} onBack={onBack} />}
+        {top?.kind === "hire" && (
+          <PersonForm
+            key={`h-${stack.length}`}
+            departmentId={top.departmentId}
+            from={top.from}
+            position={top.position}
+            roleId={top.roleId}
+            profile={top.profile}
+            onBack={onBack}
+          />
+        )}
+        {top?.kind === "dept" && <DeptSheet key={top.id ?? "dept"} id={top.id} onBack={onBack} />}
+        {top?.kind === "dissolve" && <DissolveSheet key={top.id} id={top.id} onBack={onBack} />}
+        {top?.kind === "roles" && <RolesSheet key={top.id ?? "roles"} id={top.id} onBack={onBack} />}
+        {top?.kind === "role-edit" && <RoleForm key={top.id ?? "new"} id={top.id} onBack={onBack} />}
       </div>
     </AppContext.Provider>
   );

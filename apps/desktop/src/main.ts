@@ -40,6 +40,8 @@ async function boot() {
       // 再生では一連の流れの記録（fixtures/<名前>/）を使う。実際のAIの出力を記録するときは AIDC_RECORD_DIR を指定する
       replayScenario: mode === "replay" ? (process.env.AIDC_REPLAY_SCENARIO ?? "m2-flow") : undefined,
       recordDir: mode === "claude-code" ? process.env.AIDC_RECORD_DIR : undefined,
+      // 試験と開発では AIDC_SEED=sample で初期データの企画部を作る（ふだんはCEOと相談役だけで始める）
+      seed: process.env.AIDC_SEED === "sample" ? "sample" : "empty",
     });
   } catch (e) {
     fail(e);
@@ -106,6 +108,8 @@ const trayIcon = (busy: boolean) => {
  */
 function updateResidency() {
   if (!service || quitting) return;
+  // 終了の途中で Electron がトレイを先に破棄することがある。破棄済みのトレイは使わない
+  if (tray?.isDestroyed()) tray = undefined;
   const a = service.engine.activity();
   if (isOn("app.resident")) {
     tray ??= new Tray(trayIcon(false));
@@ -221,6 +225,11 @@ app.on("window-all-closed", () => {
     return;
   }
   app.quit();
+});
+
+// before-quit を経ない終了（app.exit や終了のシグナル）でも、残ったタイマーがトレイを触らないようにする
+app.on("will-quit", () => {
+  quitting = true;
 });
 
 app.on("before-quit", (e) => {
