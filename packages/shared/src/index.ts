@@ -67,6 +67,8 @@ export interface AidcBridge {
   onChange(listener: (events: ChangeEvent[]) => void): () => void;
   /** PCのファイルを選ぶ（資料室への追加）。やめたときは undefined */
   pickFile?(): Promise<string | undefined>;
+  /** フォルダを選ぶ（専用フォルダ。PCだけ） */
+  pickFolder?(): Promise<string | undefined>;
 }
 
 // ── 組織とプロジェクト（M2） ─────────────────────────────
@@ -334,6 +336,8 @@ export interface ProjectInput {
   notes?: string;
   /** 定期実行の設定（なければ通常のプロジェクト） */
   schedule?: Schedule | null;
+  /** 専用フォルダ（PCで選ぶ。空なら回ごとの作業フォルダ。送らなければ変えない） */
+  folder?: string;
 }
 
 export interface ProjectSummary {
@@ -567,6 +571,8 @@ export interface ProjectDetail extends ProjectSummary {
   waitingRound: { slotAt: string | null; since: string } | null;
   /** 次の回から使う承認段階（計画書のステップ番号）。null なら前回の計画書のまま */
   approvalSteps: number[] | null;
+  /** 専用フォルダ（空なら回ごとの作業フォルダ） */
+  folder: string;
 }
 
 /** 定期プロジェクトの回 */

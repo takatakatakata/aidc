@@ -11,7 +11,7 @@ import type {
   DocumentVersionInfo,
   ProjectRefDoc,
 } from "@aidc/shared";
-import { addHistory, type Ctx, ceoId, safeFileName, saveDocument, workspaceDir } from "./ops.ts";
+import { addHistory, type Ctx, ceoId, projectFolder, safeFileName, saveDocument, workspaceDir } from "./ops.ts";
 import { pcOnly } from "./personnel.ts";
 import { all, OperationError, one, run } from "./util.ts";
 
@@ -570,7 +570,9 @@ export function readForAgent(
       text: `${head}\n\n${body.length > MAX_CHARS ? `${body.slice(0, MAX_CHARS)}\n（長いため、ここまで）` : body}`,
     };
   }
-  const dir = join(workspaceDir(ctx, caller.runId), "参考資料");
+  // 専用フォルダ（利用者が用意したコードのコピーなど）では、中身と混ざらないよう .aidc/参考資料 に置く
+  const sub = projectFolder(ctx.db, caller.runId) ? join(".aidc", "参考資料") : "参考資料";
+  const dir = join(workspaceDir(ctx, caller.runId), sub);
   mkdirSync(dir, { recursive: true });
   const name = safeFileName(`${d.title}_第${v}版${extname(path)}`);
   copyFileSync(path, join(dir, name));
@@ -580,5 +582,5 @@ export function readForAgent(
       : type === "video"
         ? "動画は中身を読めません。題名・長さなどの情報や、同じ名前の字幕の資料を使ってください"
         : "中身の形式によっては読めません";
-  return { ok: true, text: `${head}\n作業フォルダの「参考資料/${name}」に置きました。${how}。` };
+  return { ok: true, text: `${head}\n作業フォルダの「${join(sub, name)}」に置きました。${how}。` };
 }

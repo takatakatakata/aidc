@@ -1027,6 +1027,9 @@ table.people td:nth-child(3) {
 .pd-sec {
   margin-top: 32px;
 }
+.pd > .pd-sec:first-child {
+  margin-top: 0;
+}
 .pd-sec h3 {
   display: flex;
   align-items: baseline;
@@ -2445,4 +2448,18 @@ ul.refs li {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* M5 専用フォルダ */
+.folder-pick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 13px;
+}
+.path {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 12px;
+  word-break: break-all;
 }

@@ -94,6 +94,15 @@ async function boot() {
     return r.canceled ? undefined : r.filePaths[0];
   });
 
+  // 専用フォルダを選ぶ（既存のコードのコピーなどを入れたフォルダ）
+  ipcMain.handle("aidc:pickFolder", async (event) => {
+    if (!isTrustedSender(event.senderFrame?.url)) return undefined;
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const opts: Electron.OpenDialogOptions = { properties: ["openDirectory", "createDirectory"] };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    return r.canceled ? undefined : r.filePaths[0];
+  });
+
   // 画面からの操作を実行サービスへ中継する。合言葉（トークン）は画面に渡さない
   ipcMain.handle(
     "aidc:request",

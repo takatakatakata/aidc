@@ -1,10 +1,11 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultSchedule, type Schedule } from "@aidc/shared";
 import { openStore } from "@aidc/store";
 import { describe, expect, it } from "vitest";
 import {
+  addDocument,
   callTool,
   cancelProject,
   createProject,
@@ -18,7 +19,7 @@ import {
   tickSchedules,
   updateProject,
 } from "../src/index.ts";
-import { finishRun } from "../src/ops.ts";
+import { finishRun, workspaceDir } from "../src/ops.ts";
 import { TurnConnector } from "./turns.ts";
 
 // 定期プロジェクト（M5⑤〜⑦）：設定の保存、予定回の検知、待機、2回目以降の計画の流用
@@ -270,3 +271,47 @@ describe("定期プロジェクトの実行", () => {
     expect(t.project().run?.plan?.steps.some((x) => x.needsApproval)).toBe(false);
   });
 });
+
+describe("専用フォルダ", () => {
+  it("指定したプロジェクトでは各回がそのフォルダで作業し、参考資料のコピーは .aidc に置く", () => {
+    const s = setup();
+    const folder = mkdtempSync(join(tmpdir(), "aidc-own-"));
+    writeFileSync(join(folder, "index.html"), "<h1>商品サイト</h1>");
+    const dept = queries.org(s.db).departments[0];
+    const id = createProject(s.ctx, {
+      title: "サイト修正",
+      body: "直す",
+      goal: "表示",
+      completionApproval: false,
+      folder,
+    });
+    expect(queries.project(s.db, id)?.folder).toBe(realpathSync(folder));
+    requestProject(s.ctx, id, dept?.id, 1);
+    const runId = queries.project(s.db, id)?.run?.id ?? "";
+    expect(workspaceDir(s.ctx, runId)).toBe(realpathSync(folder));
+    // 作業フォルダの道具は専用フォルダの中のファイルを扱う
+    const manager = { role: "manager" as const, employeeId: dept?.managerId ?? "", runId, agentRunId: "" };
+    expect(callTool(s.ctx, manager, "count_text", { file: "index.html" }).text).toMatch(/字/);
+    addDocument(s.ctx, { place: "company", path: writeTmp("図.png", Buffer.from([1, 2])) });
+    const r = callTool(s.ctx, manager, "read_document", { title: "図.png" });
+    expect(r.text).toContain(join(".aidc", "参考資料"));
+    expect(existsSync(join(folder, ".aidc", "参考資料", "図.png_第1版.png"))).toBe(true);
+  });
+
+  it("フォルダでない・データ領域・ホームフォルダは指定できず、スマホからは指定できない", () => {
+    const s = setup();
+    const base = { title: "x", body: "x", goal: "x", completionApproval: false };
+    expect(() => createProject(s.ctx, { ...base, folder: "relative/dir" })).toThrow(/PCのフォルダを選んで/);
+    expect(() => createProject(s.ctx, { ...base, folder: "/no/such/dir" })).toThrow(/見つかりません/);
+    expect(() => createProject(s.ctx, { ...base, folder: s.ctx.dataDir })).toThrow(/データ領域/);
+    expect(() => createProject(s.ctx, { ...base, folder: homedir() })).toThrow(/ホームフォルダ/);
+    const folder = mkdtempSync(join(tmpdir(), "aidc-own-"));
+    expect(() => createProject({ ...s.ctx, device: "スマホ" }, { ...base, folder })).toThrow(/PCで行います/);
+  });
+});
+
+function writeTmp(name: string, data: Buffer) {
+  const p = join(mkdtempSync(join(tmpdir(), "aidc-src-")), name);
+  writeFileSync(p, data);
+  return p;
+}

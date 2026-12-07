@@ -135,6 +135,7 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
   const [form, setForm] = useState<ProjectInput>(EMPTY);
   const [refDocs, setRefDocs] = useState<PickedRef[]>([]);
   const [recurring, setRecurring] = useState(false);
+  const [folder, setFolder] = useState("");
   const [schedule, setSchedule] = useState<Schedule>(() => defaultSchedule());
   const [version, setVersion] = useState<number>();
   const [error, setError] = useState<string>();
@@ -154,6 +155,7 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
         });
         setRefDocs(p.refDocs);
         setRecurring(Boolean(p.schedule));
+        setFolder(p.folder);
         if (p.schedule) setSchedule(p.schedule);
         setVersion(p.version);
       },
@@ -169,7 +171,13 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
     setBusy(true);
     setError(undefined);
     try {
-      const body = { ...form, refDocs: refDocs.map((r) => r.id), schedule: recurring ? schedule : null };
+      const body = {
+        ...form,
+        refDocs: refDocs.map((r) => r.id),
+        schedule: recurring ? schedule : null,
+        // 専用フォルダはPCでだけ選ぶ。選べない画面では送らず、いまの指定のままにする
+        ...(window.aidc?.pickFolder ? { folder } : {}),
+      };
       const p = id
         ? await call<ProjectDetail>("PATCH", `/api/projects/${id}`, { ...body, version })
         : await call<ProjectDetail>("POST", "/api/projects", body);
@@ -256,6 +264,14 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
           </div>
         </Field>
         <Field
+          label="専用フォルダ"
+          id="pf-folder"
+          optional
+          help="既存のコードなどを使うときに、コピーを入れたフォルダを選びます。各回はこのフォルダで作業し、AIDCによる書き込みはこのフォルダの中に限ります。選ばなければ回ごとの作業フォルダで作業します"
+        >
+          <FolderPicker value={folder} onChange={setFolder} />
+        </Field>
+        <Field
           label="定期実行"
           id="pf-recurring"
           optional
@@ -285,6 +301,35 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
       </form>
       <Notice text={error} />
     </Sheet>
+  );
+}
+
+/** 専用フォルダの選択（PCだけ） */
+function FolderPicker({ value, onChange }: { value: string; onChange(v: string): void }) {
+  const pick = window.aidc?.pickFolder;
+  return (
+    <div className="folder-pick" id="pf-folder">
+      {value ? (
+        <span className="path">{value}</span>
+      ) : (
+        <span className="muted">指定しない（回ごとの作業フォルダ）</span>
+      )}
+      {pick ? (
+        <>
+          <button type="button" className="btn" onClick={() => void pick().then((f) => f && onChange(f))}>
+            <Icon name="folder" />
+            フォルダを選ぶ
+          </button>
+          {value && (
+            <button type="button" className="btn quiet" onClick={() => onChange("")}>
+              指定をやめる
+            </button>
+          )}
+        </>
+      ) : (
+        <span className="muted small">専用フォルダはPCで選びます</span>
+      )}
+    </div>
   );
 }
 
@@ -593,6 +638,8 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
               <dd className="pre">{p.goal}</dd>
               <dt>完了の承認</dt>
               <dd>{p.completionApproval ? "CEOが承認して完了にする" : "部長の報告で完了にする"}</dd>
+              <dt>作業場所</dt>
+              <dd>{p.folder ? <span className="path">{p.folder}</span> : "回ごとの作業フォルダ"}</dd>
               <dt>定期実行</dt>
               <dd>
                 {p.schedule ? (

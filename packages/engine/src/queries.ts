@@ -683,6 +683,7 @@ export function project(db: DatabaseSync, id: string): ProjectDetail | undefined
     ).map((x) => ({ slotAt: x.slot_at, outcome: x.outcome, reason: x.reason, runSeq: x.seq })),
     waitingRound: waiting ? { slotAt: waiting.slot_at, since: waiting.created_at } : null,
     approvalSteps: p.approval_steps ? (JSON.parse(p.approval_steps) as number[]) : null,
+    folder: p.folder,
   };
 }
 

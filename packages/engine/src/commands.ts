@@ -1,3 +1,6 @@
+import { existsSync, realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, parse, relative } from "node:path";
 import type { ApplicationData, DecisionInput, ProjectInput, Schedule } from "@aidc/shared";
 import { checkSchedule, normalizeSchedule } from "@aidc/shared";
 import { setProjectRefs } from "./library.ts";
@@ -42,6 +45,30 @@ function readSchedule(v: unknown) {
   return JSON.stringify(normalizeSchedule(v as Schedule));
 }
 
+/**
+ * 専用フォルダを確かめる（PCで選んだ、既存のフォルダ）。AIDCのデータ領域やホームフォルダそのものは指定できない
+ */
+function readFolder(ctx: Ctx, v: unknown, current = "") {
+  const folder = typeof v === "string" ? v.trim() : "";
+  if (folder === current) return folder;
+  pcOnly(ctx, "専用フォルダの指定");
+  if (!folder) return "";
+  if (!isAbsolute(folder)) throw new OperationError("専用フォルダはPCのフォルダを選んで指定してください");
+  if (!existsSync(folder) || !statSync(folder).isDirectory())
+    throw new OperationError(`専用フォルダが見つかりません：${folder}`);
+  const real = realpathSync(folder);
+  const data = realpathSync(ctx.dataDir);
+  const inside = (a: string, b: string) => {
+    const r = relative(b, a);
+    return r === "" || (!r.startsWith("..") && !isAbsolute(r));
+  };
+  if (real === parse(real).root || real === realpathSync(homedir()))
+    throw new OperationError("ドライブやホームフォルダそのものは指定できません。作業用のフォルダを選んでください");
+  if (inside(real, data) || inside(data, real))
+    throw new OperationError("AIDCのデータ領域は専用フォルダに指定できません");
+  return real;
+}
+
 function readInput(input: ProjectInput) {
   return {
     schedule: readSchedule(input?.schedule),
@@ -56,11 +83,12 @@ function readInput(input: ProjectInput) {
 
 export function createProject(ctx: Ctx, input: ProjectInput) {
   const p = readInput(input);
+  const folder = readFolder(ctx, input?.folder);
   const id = newId("prj");
   run(
     ctx.db,
-    `INSERT INTO projects (id, title, body, goal, completion_approval, refs, notes, schedule, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO projects (id, title, body, goal, completion_approval, refs, notes, schedule, folder, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     p.title,
     p.body,
@@ -69,6 +97,7 @@ export function createProject(ctx: Ctx, input: ProjectInput) {
     p.refs,
     p.notes,
     p.schedule,
+    folder,
     now(),
     now(),
   );
@@ -88,10 +117,12 @@ export function updateProject(ctx: Ctx, id: string, input: ProjectInput & { vers
   checkVersion(cur?.version, input?.version);
   if (cur?.status !== "draft") throw new OperationError("依頼済みのプロジェクトは編集できません", 409);
   const p = readInput(input);
+  // 専用フォルダは送られたときだけ変える（スマホの編集では変えない）
+  const folder = input?.folder === undefined ? cur.folder : readFolder(ctx, input.folder, cur.folder);
   run(
     ctx.db,
     `UPDATE projects SET title = ?, body = ?, goal = ?, completion_approval = ?, refs = ?, notes = ?, schedule = ?,
-       updated_at = ?, version = version + 1 WHERE id = ?`,
+       folder = ?, updated_at = ?, version = version + 1 WHERE id = ?`,
     p.title,
     p.body,
     p.goal,
@@ -99,6 +130,7 @@ export function updateProject(ctx: Ctx, id: string, input: ProjectInput & { vers
     p.refs,
     p.notes,
     p.schedule,
+    folder,
     now(),
     id,
   );

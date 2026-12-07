@@ -170,11 +170,30 @@ export function setPhase(ctx: Ctx, runId: string, phase: string) {
   ctx.bus.emit({ topic: "projects", projectId: r?.project_id }, { topic: "org" });
 }
 
-/** プロジェクトの回の作業フォルダ（メンバーが成果物を作り、部長が読む） */
+/**
+ * プロジェクトの回の作業フォルダ（メンバーが成果物を作り、部長が読む）。
+ * プロジェクトに専用フォルダを指定していれば、各回はそのフォルダで作業する（要件「作業場所」）
+ */
 export function workspaceDir(ctx: Ctx, runId: string) {
+  const folder = projectFolder(ctx.db, runId);
+  if (folder) {
+    if (!existsSync(folder)) throw new Error(`専用フォルダが見つかりません：${folder}`);
+    return folder;
+  }
   const dir = join(ctx.dataDir, "workspaces", runId);
   mkdirSync(dir, { recursive: true });
   return dir;
+}
+
+/** 回のプロジェクトの専用フォルダ（指定していなければ空） */
+export function projectFolder(db: DatabaseSync, runId: string) {
+  return (
+    one<{ folder: string }>(
+      db,
+      "SELECT p.folder FROM project_runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
+      runId,
+    )?.folder ?? ""
+  );
 }
 
 /** 資料室の版の置き場所。会社の資料室は libraries/company/ に置く */
