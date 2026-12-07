@@ -133,7 +133,8 @@ export function createApp(deps: AppDeps) {
     return deps.engine;
   };
   const db = () => engine().ctx.db;
-  const ctx = () => engine().ctx;
+  /** 操作の文脈。業務履歴に、どの端末からの操作かを残す */
+  const ctx = (c: Context<Env>) => ({ ...engine().ctx, device: deviceName(c.get("client")) });
   const json = async (c: Context) => (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
 
   // 組織
@@ -142,7 +143,7 @@ export function createApp(deps: AppDeps) {
   // プロジェクト
   app.get("/api/projects", (c) => c.json(queries.projects(db())));
   app.post("/api/projects", async (c) => {
-    const id = createProject(ctx(), (await json(c)) as never);
+    const id = createProject(ctx(c), (await json(c)) as never);
     return c.json(queries.project(db(), id), 201);
   });
   app.get("/api/projects/:id", (c) => {
@@ -150,31 +151,31 @@ export function createApp(deps: AppDeps) {
     return p ? c.json(p) : c.json({ error: "プロジェクトが見つかりません" }, 404);
   });
   app.patch("/api/projects/:id", async (c) => {
-    updateProject(ctx(), c.req.param("id"), (await json(c)) as never);
+    updateProject(ctx(c), c.req.param("id"), (await json(c)) as never);
     return c.json(queries.project(db(), c.req.param("id")));
   });
   app.delete("/api/projects/:id", async (c) => {
-    deleteProject(ctx(), c.req.param("id"), (await json(c)).version);
+    deleteProject(ctx(c), c.req.param("id"), (await json(c)).version);
     return c.json({ ok: true });
   });
   app.post("/api/projects/:id/request", async (c) => {
     const b = await json(c);
-    requestProject(ctx(), c.req.param("id"), b.departmentId, b.version);
+    requestProject(ctx(c), c.req.param("id"), b.departmentId, b.version);
     return c.json(queries.project(db(), c.req.param("id")));
   });
 
   // 中断・再開・中止（PCとスマホから同時に操作されうるため、プロジェクトの版を確かめる）
   app.post("/api/projects/:id/pause", async (c) => {
-    pauseProject(ctx(), c.req.param("id"), (await json(c)).version);
+    pauseProject(ctx(c), c.req.param("id"), (await json(c)).version);
     return c.json(queries.project(db(), c.req.param("id")));
   });
   app.post("/api/projects/:id/resume", async (c) => {
-    resumeProject(ctx(), c.req.param("id"), (await json(c)).version);
+    resumeProject(ctx(c), c.req.param("id"), (await json(c)).version);
     return c.json(queries.project(db(), c.req.param("id")));
   });
   app.post("/api/projects/:id/cancel", async (c) => {
     const b = await json(c);
-    cancelProject(ctx(), c.req.param("id"), b.version, b.reason);
+    cancelProject(ctx(c), c.req.param("id"), b.version, b.reason);
     return c.json(queries.project(db(), c.req.param("id")));
   });
 
@@ -187,7 +188,7 @@ export function createApp(deps: AppDeps) {
     const b = await json(c);
     return c.json(
       updateSettings(
-        ctx(),
+        ctx(c),
         { values: b.values as Record<string, unknown>, version: b.version },
         {
           device: deviceName(c.get("client")),
@@ -215,14 +216,14 @@ export function createApp(deps: AppDeps) {
   // CEOへの依頼（受信箱）
   app.get("/api/inbox", (c) => c.json(queries.requests(db())));
   app.post("/api/requests/:id/decide", async (c) => {
-    decide(ctx(), c.req.param("id"), (await json(c)) as never);
+    decide(ctx(c), c.req.param("id"), (await json(c)) as never);
     return c.json(queries.requests(db(), { id: c.req.param("id") })[0]);
   });
 
   // 部署の部屋
   app.get("/api/rooms/:departmentId/messages", (c) => c.json(queries.messages(db(), c.req.param("departmentId"))));
   app.post("/api/rooms/:departmentId/messages", async (c) => {
-    postCeoMessage(ctx(), c.req.param("departmentId"), (await json(c)).body);
+    postCeoMessage(ctx(c), c.req.param("departmentId"), (await json(c)).body);
     return c.json({ ok: true }, 201);
   });
 

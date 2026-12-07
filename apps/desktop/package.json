@@ -13,6 +13,7 @@
   },
   "devDependencies": {
     "@aidc/agent": "workspace:*",
+    "@aidc/engine": "workspace:*",
     "@aidc/service": "workspace:*",
     "@aidc/shared": "workspace:*",
     "electron": "45.6.1",

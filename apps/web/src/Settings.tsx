@@ -37,6 +37,7 @@ export const SETTING_LABELS: Record<Key, string> = {
   "ai.member.model": "実務役の初期モデル",
   "ai.member.effort": "実務役の初期の推論強度",
   "power.preventSleep": "作業中はスリープを防ぐ",
+  "app.resident": "メニューバーに常駐する",
 };
 
 export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => void; tab?: Tab }) {
@@ -176,6 +177,7 @@ function show(k: Key, v: string) {
   if (k.endsWith(".model")) return MODELS.find(([m]) => m === v)?.[1] ?? v;
   if (k.endsWith(".effort")) return EFFORTS.find(([m]) => m === v)?.[1] ?? v;
   if (k === "power.preventSleep") return v === "1" ? "防ぐ" : "防がない";
+  if (k === "app.resident") return v === "1" ? "常駐する" : "常駐しない";
   return v;
 }
 
@@ -308,8 +310,24 @@ function NumberField({ k, min, max, help, value, set }: TabProps & { k: Key; min
   );
 }
 
-function RunTab({ value, set }: TabProps) {
+function Toggle({ k, on, off, help, value, set }: TabProps & { k: Key; on: string; off: string; help: string }) {
   const id = useId();
+  return (
+    <Field label={SETTING_LABELS[k]} id={id} help={help}>
+      <label className="switch">
+        <input
+          id={id}
+          type="checkbox"
+          checked={value(k) === "1"}
+          onChange={(e) => set(k, e.target.checked ? "1" : "0")}
+        />
+        {value(k) === "1" ? on : off}
+      </label>
+    </Field>
+  );
+}
+
+function RunTab({ value, set }: TabProps) {
   return (
     <section className="section">
       <h3>実行管理</h3>
@@ -337,21 +355,22 @@ function RunTab({ value, set }: TabProps) {
         value={value}
         set={set}
       />
-      <Field
-        label={SETTING_LABELS["power.preventSleep"]}
-        id={id}
-        help="AIが作業している間だけ、PCがスリープしないようにします"
-      >
-        <label className="switch">
-          <input
-            id={id}
-            type="checkbox"
-            checked={value("power.preventSleep") === "1"}
-            onChange={(e) => set("power.preventSleep", e.target.checked ? "1" : "0")}
-          />
-          {value("power.preventSleep") === "1" ? "防ぐ" : "防がない"}
-        </label>
-      </Field>
+      <Toggle
+        k="app.resident"
+        on="常駐する"
+        off="常駐しない"
+        help="ウィンドウを閉じても、メニューバーのアイコンから作業を続けます。常駐しない場合は、ウィンドウを閉じるとAIDCを終了し、作業は次の起動で続きから進めます"
+        value={value}
+        set={set}
+      />
+      <Toggle
+        k="power.preventSleep"
+        on="防ぐ"
+        off="防がない"
+        help="AIが作業している間だけ、PCがスリープしないようにします。ノートPCを閉じたときや電源を切ったときは止まります"
+        value={value}
+        set={set}
+      />
     </section>
   );
 }

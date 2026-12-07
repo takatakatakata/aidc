@@ -17,6 +17,8 @@ export interface Ctx {
   kick(): void;
   /** 回の実行中のAIに終了を求める（中止のとき） */
   abortRun?(runId: string): void;
+  /** CEOが操作した端末（APIの入口で決める。AIの道具による操作では空） */
+  device?: string;
 }
 
 export const ceoId = (ctx: Ctx) => company(ctx.db).ceoId;
@@ -101,7 +103,7 @@ export function addHistory(
     h.taskId ?? null,
     h.summary,
     JSON.stringify(h.data ?? {}),
-    h.device ?? null,
+    h.device ?? ctx.device ?? null,
   );
 }
 

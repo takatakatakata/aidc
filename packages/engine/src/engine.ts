@@ -215,6 +215,23 @@ export class Engine {
     return true;
   }
 
+  /**
+   * いまの動き（常駐の表示とスリープの抑止に使う）。running は実行中の数、waiting は始められるのを待っている仕事の数、
+   * limitedUntil は利用枠の上限で止めているときの再開予定
+   */
+  activity(): { running: number; waiting: number; limitedUntil?: string } {
+    const db = this.opts.store.db;
+    const waiting =
+      one<{ n: number }>(
+        db,
+        `SELECT (SELECT count(*) FROM manager_events e JOIN project_runs r ON r.id = e.run_id
+                  WHERE e.handled_at IS NULL AND e.failed_at IS NULL AND r.phase IN ${activeIn} AND r.paused_at IS NULL)
+              + (SELECT count(*) FROM tasks t JOIN project_runs r ON r.id = t.run_id
+                  WHERE t.status = 'queued' AND t.hold = '' AND r.phase IN ${activeIn} AND r.paused_at IS NULL) AS n`,
+      )?.n ?? 0;
+    return { running: this.running.size, waiting, limitedUntil: limitedUntil(db) };
+  }
+
   /** 実行中のものがなくなるまで待つ */
   idle(): Promise<void> {
     if (this.running.size === 0 && !this.scheduled && !this.nextJob()) return Promise.resolve();

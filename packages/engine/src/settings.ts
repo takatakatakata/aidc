@@ -26,6 +26,7 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   "ai.member.model": { default: "", check: oneOf(MODELS), label: "実務役の初期モデル" },
   "ai.member.effort": { default: "", check: oneOf(EFFORTS), label: "実務役の初期の推論強度" },
   "power.preventSleep": { default: "1", check: oneOf(["0", "1"]), label: "作業中はスリープを防ぐ" },
+  "app.resident": { default: "1", check: oneOf(["0", "1"]), label: "メニューバーに常駐する" },
 };
 
 const KEYS = Object.keys(SETTINGS) as Key[];
@@ -117,14 +118,14 @@ export function updateSettings(
           c.previous,
           at,
           actorId,
-          who.device ?? null,
+          who.device ?? ctx.device ?? null,
         );
       }
       addHistory(ctx, {
         kind: "settings_changed",
         summary: `設定を変更（版${version}）：${changes.map((c) => `${SETTINGS[c.key].label} ${show(c.previous)} → ${show(c.value)}`).join("、")}`,
         actorId,
-        device: who.device ?? null,
+        device: who.device ?? ctx.device ?? null,
         data: { version, changes },
       });
     }

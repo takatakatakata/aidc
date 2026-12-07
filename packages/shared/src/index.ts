@@ -409,6 +409,8 @@ export interface SettingsValues {
   "ai.member.effort": string;
   /** 作業中はスリープを防ぐ */
   "power.preventSleep": string;
+  /** メニューバー（Windowsはタスクトレイ）に常駐し、ウィンドウを閉じても作業を続ける */
+  "app.resident": string;
 }
 
 export interface SettingsChange {
