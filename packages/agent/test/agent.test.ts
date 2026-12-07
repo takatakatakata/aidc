@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { type AgentEvent, createLineParser, ReplayConnector, toEvents } from "../src/index.ts";
+import { type AgentEvent, createLineParser, NOT_LOGGED_IN_MESSAGE, ReplayConnector, toEvents } from "../src/index.ts";
 
 const fixtures = fileURLToPath(new URL("../fixtures", import.meta.url));
 const collect = async (it: AsyncIterable<AgentEvent>) => {
@@ -32,7 +32,14 @@ describe("createLineParser", () => {
 describe("toEvents", () => {
   it("失敗の結果を ok:false にする", () => {
     expect(toEvents({ type: "result", subtype: "error_max_turns", is_error: true })).toEqual([
-      { kind: "finished", ok: false, sessionId: undefined, costUsd: undefined, error: "error_max_turns" },
+      {
+        kind: "finished",
+        ok: false,
+        reason: "error",
+        sessionId: undefined,
+        costUsd: undefined,
+        error: "error_max_turns",
+      },
     ]);
   });
 });
@@ -42,7 +49,7 @@ describe("ReplayConnector", () => {
 
   it("記録済みの応答を順に再生する", async () => {
     const events = await collect(connector.run({ prompt: "調べて", cwd: "/tmp" }));
-    expect(events.map((e) => e.kind)).toEqual(["started", "text", "tool", "other", "text", "finished"]);
+    expect(events.map((e) => e.kind)).toEqual(["started", "text", "tool", "tool-result", "text", "finished"]);
     expect(events.at(-1)).toMatchObject({ kind: "finished", ok: true, sessionId: "replay-0001", costUsd: 0.0123 });
   });
 
@@ -55,7 +62,7 @@ describe("ReplayConnector", () => {
     const ac = new AbortController();
     ac.abort();
     const events = await collect(connector.run({ prompt: "x", cwd: "/tmp", signal: ac.signal }));
-    expect(events).toEqual([{ kind: "finished", ok: false, error: "中断しました" }]);
+    expect(events).toEqual([{ kind: "finished", ok: false, reason: "aborted", error: "中断しました" }]);
   });
 
   it("場面の名前にフォルダの外を指す文字を使えない", async () => {
@@ -64,5 +71,59 @@ describe("ReplayConnector", () => {
 
   it("状態を返す", async () => {
     expect(await connector.status()).toMatchObject({ mode: "replay", available: true });
+  });
+});
+
+// 技術検証 M1 で記録した Claude Code 2.1.337 の実物の出力
+describe("記録した実物の出力", () => {
+  const connector = new ReplayConnector(fixtures);
+  const play = (replayKey: string) => collect(connector.run({ prompt: "x", cwd: "/tmp", replayKey }));
+
+  it("途中経過・利用枠・結果を読み取る", async () => {
+    const events = await play("basic");
+    expect(events[0]).toMatchObject({ kind: "started", model: "claude-haiku-5-5" });
+    expect(
+      events
+        .filter((e) => e.kind === "delta")
+        .map((e) => (e.kind === "delta" ? e.text : ""))
+        .join(""),
+    ).toBe("東京");
+    const limit = events.find((e) => e.kind === "limit");
+    expect(limit).toMatchObject({ kind: "limit", status: "allowed" });
+    expect(limit?.kind === "limit" && limit.windows.map((w) => w.name)).toEqual(["five_hour", "seven_day"]);
+    expect(limit?.kind === "limit" && limit.windows[0]?.utilization).toBe(0.07);
+    expect(events.at(-1)).toMatchObject({ kind: "finished", ok: true, reason: "completed", result: "東京" });
+  });
+
+  it("中断を見分ける", async () => {
+    expect((await play("aborted")).at(-1)).toMatchObject({ kind: "finished", ok: false, reason: "aborted" });
+  });
+
+  it("ログインしていないことを見分けて案内する", async () => {
+    expect((await play("not-logged-in")).at(-1)).toMatchObject({
+      kind: "finished",
+      ok: false,
+      reason: "not-logged-in",
+      error: NOT_LOGGED_IN_MESSAGE,
+    });
+  });
+
+  it("許可されなかった道具を残す", async () => {
+    const last = (await play("permission-denied")).at(-1);
+    expect(last).toMatchObject({ kind: "finished", ok: true });
+    expect(last?.kind === "finished" && last.denied).toEqual(expect.arrayContaining(["Write"]));
+  });
+
+  it("部長が AIDC の道具でメンバーに依頼し、範囲外の依頼は断られる", async () => {
+    const events = await play("member-flow");
+    const tools = events.flatMap((e) => (e.kind === "tool" ? [e.name] : []));
+    expect(tools).toEqual([
+      "mcp__aidc__ask_member",
+      "mcp__aidc__ask_member",
+      "mcp__aidc__save_document",
+      "mcp__aidc__submit_to_ceo",
+    ]);
+    const refused = events.find((e) => e.kind === "tool-result" && e.isError);
+    expect(refused?.kind === "tool-result" && refused.text).toMatch(/企画部のメンバーではありません/);
   });
 });

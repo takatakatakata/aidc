@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="AIDC初版の開発計画。段階、完了の条件、確認の方法、懸念と判断記録。">
-<title>AIDC 開発計画｜v0.3</title>
+<title>AIDC 開発計画｜v0.4</title>
 <style>
   :root {
     color-scheme: light;
@@ -166,7 +166,7 @@
 <body>
 <a class="skip" href="#main">本文へ移動</a>
 <header class="hero"><div class="wrap">
-  <div class="line"><span class="brand">AI駆動カンパニー（AIDC）</span><span class="version">開発計画 v0.3（要件定義書 v0.57 に対応）</span></div>
+  <div class="line"><span class="brand">AI駆動カンパニー（AIDC）</span><span class="version">開発計画 v0.4（要件定義書 v0.58 に対応）</span></div>
   <h1>AIDC 開発計画</h1>
   <p><a href="../requirements/aidc-requirements.html" style="color:inherit">要件定義書</a>の初版を、どの順番で作り、どう確かめながら進めるかを決める。段階ごとに動くものを作り、段階の終わりにCEOが触って確かめてから次へ進む。</p>
 </div></header>
@@ -267,6 +267,8 @@
     <li>メンバーの動かし方と、取得できない項目（利用枠の一部など）の扱いを決め、判断記録に残す。</li>
     <li>合格しない項目は、代わりの方式を提案し、CEOの判断を受ける。</li>
   </ul>
+  <h3>結果</h3>
+  <p>2026年12月7日に実施。T1は合格、T2の基本は条件付きで合格、T6は合格でメンバーの動かし方を決めた。T3は実行と会話の復旧が合格で、成果の二重登録の確認はM3で行う。詳しくは要件定義書の<a href="../requirements/aidc-requirements.html#verify-results">技術検証の結果</a>、決めたことは<a href="#log">判断記録</a>。</p>
   <h3>CEOの確認</h3>
   <ul>
     <li>検証結果の報告を読み、方式の決定を承認する。</li>
@@ -521,7 +523,11 @@
     <tr><th scope="row">技術構成</th><td>決定</td><td>Electron、React・TypeScript、Node.js、SQLite（要件定義書の<a href="../requirements/aidc-requirements.html#technology">技術構成</a>）。</td></tr>
     <tr><th scope="row">見た目の描き方</th><td>決定</td><td>AIが生成の条件を決め、AIDCがドット絵を描く。</td></tr>
     <tr><th scope="row">オフィスの描画</th><td>決定（M6で速度を確認）</td><td>Canvasと画面部品の組み合わせ。</td></tr>
-    <tr><th scope="row">メンバーの動かし方</th><td>M1で決める</td><td>AIDCが別に起動する方式と、Claude Codeのサブエージェント機能の方式を比べる。</td></tr>
+    <tr><th scope="row">メンバーの動かし方</th><td>決定（M1）</td><td>AIDCがメンバーごとに別の実行として起動し、部長はAIDCのMCPの道具で依頼する。サブエージェント機能の方式は速く並行に動くが、メンバーごとの停止・再開・許可・記録を分けられない。並行に動かすため、依頼はすぐに受付を返し、完了報告を部長に届ける形にする（M2）。</td></tr>
+    <tr><th scope="row">Claude Codeの起動のしかた</th><td>決定（M1）</td><td>指示文は標準入力で渡す。利用者自身の設定・スキル・MCPサーバーを混ぜない指定（<code>--setting-sources ""</code>、<code>--disable-slash-commands</code>、<code>--strict-mcp-config</code>）で起動し、道具は<code>--tools</code>で役割ごとに渡す。会話のIDはAIDCが決めて記録する。進捗は<code>--include-partial-messages</code>、追加指示は入力をストリーム形式のJSONにして送る。</td></tr>
+    <tr><th scope="row">作業の範囲の守り方</th><td>決定（M1）</td><td>既定ではBashを渡さない。ファイル操作の許可の確認はAIDCのMCPの道具が答え、場所は実際の場所に直して比べる。Bashが要る役割はClaude Codeの砂場を有効にする（フックだけではコマンドの書き方次第で外に書けたため）。役割ごとのAIDCの道具は、MCPサーバーが渡すものを変えて絞る（<code>--tools</code>ではMCPの道具を絞れないため）。</td></tr>
+    <tr><th scope="row">停止と復旧</th><td>決定（M1）、M3で仕上げる</td><td>プロセスのグループで起動し、止めるときはまずSIGINT、残ればグループごと止める。強制終了しても会話は保存されるため、記録した会話のIDで再開する。AIDCが落ちても実行は続くので、再起動時に実行中だったものを探して止めるか待つ。</td></tr>
+    <tr><th scope="row">利用枠の取得</th><td>検証済み（M1）、一部仮置き</td><td>実行ごとに5時間ごとの枠と週の枠の使用率・リセット予定・状態が届く。上限に達したときの出力は確かめられていないため、状態が「使える」以外になったら利用枠待ちにする扱いで仮置きし、実際に起きたときに記録して直す。</td></tr>
     <tr><th scope="row">技術の細部</th><td>決定（M0）</td><td>pnpm workspace、Vite（画面）、esbuild（Electronのメイン）、Hono（API）、electron-builder（インストール版）、Vitest・Playwright（試験）、Biome（整形と静的検査）、TypeScript 7、Electron 45。</td></tr>
     <tr><th scope="row">SQLiteの読み書き</th><td>決定（M0）</td><td>計画の候補だったbetter-sqlite3ではなく、Node.js 24とElectron 45に組み込みの<code>node:sqlite</code>を使う。端末ごとに組み立て直す部品がなくなり、試験用のNode.jsとElectronで同じものが動き、インストール版でも動くことを確かめた。</td></tr>
     <tr><th scope="row">実行サービスと画面のつなぎ方</th><td>決定（M0）</td><td>実行サービスは127.0.0.1だけで受け付け、合言葉（トークン）を求める。PCの画面には合言葉を渡さず、Electronのメインが<code>/api/</code>への要求だけを中継する。スマホ（M8）は同じAPIに端末の登録を加えてつなぐ。</td></tr>

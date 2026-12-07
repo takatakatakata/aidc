@@ -50,6 +50,8 @@ pnpm format           # 整形を直す
 - インストール済みの Claude Code を `claude -p` で起動する。Claude Code を改変・同梱しない。Agent SDK を組み込まない。
 - ログイン情報（トークン）を読まない・保存しない・中継しない。`--bare` を付けない（サブスクリプションのログインを使わなくなる）。
 - 接続に関わるコードは `packages/agent` に集める。
+- 起動のしかたは技術検証 M1 で決めた（開発計画の判断記録）。指示文は標準入力で渡す。利用者自身の設定・スキル・MCPを混ぜない（`--setting-sources ""` など、`buildArgs` を使う）。既定では Bash を渡さず、渡すときは砂場を有効にする。プロセスのグループで起動し、グループごと止める。
+- 検証用の試作は `spikes/<段階>/` に置く（出力の `out/` は Git に含めない）。記録した出力を試験用の応答にするときは `spikes/m1/to-fixture.mjs` で利用者の環境に依存する値を取り除く。
 
 ### 試験
 - 日常の試験では実際のAIを使わない。`packages/agent/fixtures/<場面>.jsonl` の記録済みの応答（Claude Code の stream-json 出力）を `ReplayConnector` で再生する。
