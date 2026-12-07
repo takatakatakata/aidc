@@ -1143,7 +1143,7 @@ table.people td:nth-child(3) {
   max-width: 720px;
 }
 
-/* 接続の状態 */
+/* 状態の行（設定 › AI接続） */
 .status {
   border-top: 1px solid var(--line);
 }
