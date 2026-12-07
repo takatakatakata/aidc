@@ -39,6 +39,15 @@
 
    バージョン（例：`2.1.211 (Claude Code)`）が出れば入っています。
 
+   `zsh: command not found: claude` と出る場合は、入った場所（`~/.local/bin`）がコマンドを探す場所（PATH）に登録されていません。次を実行してから、もう一度 `claude --version` で確かめます。
+
+   ```bash
+   echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+   source ~/.zshrc
+   ```
+
+   AIDC のアプリは、この設定がなくても `~/.local/bin` の Claude Code を見つけます。
+
 3. ログインします。`claude` を実行し、ブラウザの案内に沿って、普段使っている Claude のアカウントでログインします。終わったら `/exit` で閉じます。
 
    ```bash
