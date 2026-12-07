@@ -334,7 +334,12 @@ export function editEmployee(ctx: Ctx, id: string, input: EmployeeEditInput) {
     >(ctx.db, "SELECT * FROM employees WHERE id = ?", id);
     if (!e) throw new OperationError("社員が見つかりません", 404);
     checkVersion(e.version, input.version);
-    const block = editBlock(e);
+    // 部長の権限（決裁範囲）だけの変更は、配属中でも部署の管理から行える
+    const authorityOnly =
+      e.position === "manager" &&
+      e.status === "active" &&
+      Object.keys(input).every((k) => k === "decisionRange" || k === "authorityNote" || k === "version");
+    const block = authorityOnly ? undefined : editBlock(e);
     if (block) throw new OperationError(block, 409);
     const ceo = e.position === "ceo";
     const advisor = e.position === "advisor";

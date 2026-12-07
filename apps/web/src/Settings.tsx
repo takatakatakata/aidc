@@ -11,7 +11,7 @@ import { Notice, Sheet } from "./ui.tsx";
 // 設定 › AI接続・実行管理。保存のたびに設定の版が上がり、実行記録に残る（要件「接続先・モデルの変更と記録」）
 
 type Key = keyof SettingsValues;
-type Tab = "ai" | "run";
+type Tab = "ai" | "run" | "company";
 
 const MODELS = [
   ["", "指定しない（Claude Code の既定）"],
@@ -84,26 +84,33 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       onBack={onBack}
       wide
       footer={
-        <>
-          <span className="note-left" aria-live="polite">
-            {saved !== undefined
-              ? `保存しました（設定の版 ${saved}）。次の実行から使います`
-              : changed.length > 0
-                ? `${changed.length}件の変更があります`
-                : "変更は次の実行から使います"}
-          </span>
-          <button type="button" className="btn" disabled={changed.length === 0 || saving} onClick={() => setDraft({})}>
-            元に戻す
-          </button>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={changed.length === 0 || saving}
-            onClick={() => void save()}
-          >
-            保存する
-          </button>
-        </>
+        tab === "company" ? undefined : (
+          <>
+            <span className="note-left" aria-live="polite">
+              {saved !== undefined
+                ? `保存しました（設定の版 ${saved}）。次の実行から使います`
+                : changed.length > 0
+                  ? `${changed.length}件の変更があります`
+                  : "変更は次の実行から使います"}
+            </span>
+            <button
+              type="button"
+              className="btn"
+              disabled={changed.length === 0 || saving}
+              onClick={() => setDraft({})}
+            >
+              元に戻す
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              disabled={changed.length === 0 || saving}
+              onClick={() => void save()}
+            >
+              保存する
+            </button>
+          </>
+        )
       }
     >
       <div className="seg">
@@ -111,6 +118,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
           [
             ["ai", "AI接続"],
             ["run", "実行管理"],
+            ["company", "会社情報"],
           ] as const
         ).map(([k, label]) => (
           <button
@@ -139,7 +147,8 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       />
       {s && tab === "ai" && <AiTab value={value} set={set} />}
       {s && tab === "run" && <RunTab value={value} set={set} />}
-      {s && s.history.length > 0 && (
+      {tab === "company" && <CompanyTab />}
+      {s && tab !== "company" && s.history.length > 0 && (
         <section className="section">
           <h3>変更の記録</h3>
           <table className="t">
@@ -382,5 +391,88 @@ function Row({ label, value, note, bad }: { label: string; value: string; note?:
       <span className={bad ? "value bad" : "value"}>{value}</span>
       {note && <span className="note">{note}</span>}
     </div>
+  );
+}
+
+/** 設定 › 会社情報：会社名、CEOの名前とID。変更は過去のメッセージのメンションを含むすべての表示に反映する */
+function CompanyTab() {
+  const { org } = useApp();
+  const ceo = org?.employees.find((e) => e.id === org.company.ceoId);
+  const [form, setForm] = useState<{ name: string; ceoName: string; ceoHandle: string }>();
+  const [error, setError] = useState<string>();
+  const [stale, setStale] = useState(false);
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (!org || !ceo) return null;
+  const v = form ?? { name: org.company.name, ceoName: ceo.name, ceoHandle: ceo.handle };
+  const set = (k: keyof typeof v, val: string) => {
+    setDone(false);
+    setForm({ ...v, [k]: val });
+  };
+  const changed = v.name !== org.company.name || v.ceoName !== ceo.name || v.ceoHandle !== ceo.handle;
+  const save = async () => {
+    setBusy(true);
+    setError(undefined);
+    setStale(false);
+    try {
+      await call("POST", "/api/company", { ...v, version: org.company.version });
+      setForm(undefined);
+      setDone(true);
+    } catch (e) {
+      setError(errorText(e));
+      setStale(e instanceof ApiError && e.stale);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="section">
+      <Notice
+        text={error}
+        onRetry={
+          stale
+            ? () => {
+                setForm(undefined);
+                setError(undefined);
+                setStale(false);
+              }
+            : undefined
+        }
+      />
+      <Field label="会社名" id="co-name" required>
+        <input id="co-name" type="text" value={v.name} onChange={(e) => set("name", e.target.value)} />
+      </Field>
+      <Field label="CEOの名前" id="co-ceo" required>
+        <input id="co-ceo" type="text" value={v.ceoName} onChange={(e) => set("ceoName", e.target.value)} />
+      </Field>
+      <Field
+        label="CEOのID"
+        id="co-handle"
+        required
+        help="Messageでのメンションに使います。半角の英小文字・数字・「.」「-」が使えます。"
+      >
+        <input
+          id="co-handle"
+          type="text"
+          value={v.ceoHandle}
+          autoComplete="off"
+          onChange={(e) => set("ceoHandle", e.target.value.replace(/^@/, ""))}
+        />
+      </Field>
+      <p className="muted small gap-top">
+        変更は、画面左上の会社名、Message、過去のメッセージのメンションを含むすべての表示に反映します。CEOの見た目は社員台帳のCEOの詳細から変えられます。
+      </p>
+      <div className="row-end">
+        <span className="note-left" aria-live="polite">
+          {done ? "保存しました" : ""}
+        </span>
+        <button type="button" className="btn" disabled={!changed || busy} onClick={() => setForm(undefined)}>
+          元に戻す
+        </button>
+        <button type="button" className="btn primary" disabled={!changed || busy} onClick={() => void save()}>
+          保存する
+        </button>
+      </div>
+    </section>
   );
 }

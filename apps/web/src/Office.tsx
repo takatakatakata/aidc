@@ -2,6 +2,7 @@ import type { Employee, ProjectSummary } from "@aidc/shared";
 import { useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { capabilityLabel, POSITION, projectState, waitsForCeo } from "./labels.ts";
+import { NameWithAvatar } from "./Personnel.tsx";
 import { Notice } from "./ui.tsx";
 
 const BUSY = new Set(["作業中", "レビュー待ち"]);
@@ -14,6 +15,13 @@ export function Office() {
   if (!org) return null;
   const top = org.employees.filter((e) => (e.position === "ceo" || e.position === "advisor") && !e.dismissed);
   const departments = org.departments.filter((d) => !d.dissolved);
+  // 人事の窓口：未配属の部長とメンバーが配属を待つ
+  const waiting = org.employees.filter(
+    (e) =>
+      !e.dismissed &&
+      (e.position === "manager" || e.position === "member") &&
+      !departments.some((d) => d.id === e.departmentId),
+  );
 
   return (
     <div className="office-list">
@@ -23,6 +31,20 @@ export function Office() {
           <h2>経営</h2>
         </div>
         <People people={top} />
+      </section>
+      <section className="dept" aria-label="人事の窓口">
+        <div className="dept-head">
+          <h2>人事の窓口</h2>
+          <span className="muted">未配属の社員が配属を待っています</span>
+          <button type="button" className="btn sm" onClick={() => nav.open({ kind: "hr" })}>
+            社員台帳を開く
+          </button>
+        </div>
+        {waiting.length > 0 ? (
+          <People people={waiting} />
+        ) : (
+          <p className="dept-project muted">未配属の社員はいません</p>
+        )}
       </section>
       {departments.map((d) => {
         const people = org.employees.filter((e) => e.departmentId === d.id && !e.dismissed);
@@ -74,8 +96,9 @@ export function Office() {
 }
 
 function People({ people }: { people: Employee[] }) {
+  const { nav } = useApp();
   return (
-    <table className="t people">
+    <table className="t people mid">
       <thead>
         <tr>
           <th>名前</th>
@@ -86,9 +109,15 @@ function People({ people }: { people: Employee[] }) {
       </thead>
       <tbody>
         {people.map((e) => (
-          <tr key={e.id}>
+          <tr
+            key={e.id}
+            className="rowlink"
+            tabIndex={0}
+            onClick={() => nav.open({ kind: "person", id: e.id })}
+            onKeyDown={(ev) => ev.key === "Enter" && nav.open({ kind: "person", id: e.id })}
+          >
             <td className="nowrap">
-              {e.name} <span className="handle">@{e.handle}</span>
+              <NameWithAvatar e={e} /> <span className="handle">@{e.handle}</span>
             </td>
             <td className="nowrap">
               {POSITION[e.position]}

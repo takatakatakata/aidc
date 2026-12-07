@@ -10,8 +10,16 @@ export type SheetState =
   | { kind: "plan"; requestId: string }
   | { kind: "document"; id: string }
   | { kind: "usage" }
-  | { kind: "settings" }
-  | { kind: "history" };
+  | { kind: "settings"; tab?: "ai" | "run" | "company" }
+  | { kind: "history" }
+  | { kind: "hr" }
+  | { kind: "person"; id: string }
+  | { kind: "person-edit"; id: string }
+  | { kind: "hire"; departmentId?: string | null; from?: string; position?: "member" | "manager" }
+  | { kind: "dept"; id?: string }
+  | { kind: "dissolve"; id: string }
+  | { kind: "roles"; id?: string }
+  | { kind: "role-edit"; id?: string };
 
 export interface Nav {
   /** シートを開く（前のシートには「戻る」で戻れる） */

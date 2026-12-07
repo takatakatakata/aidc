@@ -236,6 +236,18 @@ describe("編集と解雇、IDの再利用", () => {
     );
   });
 
+  it("配属中の部長でも、権限（決裁範囲）だけは部署の管理から変えられる", () => {
+    const { db, ctx } = setup();
+    const d = createDepartment(ctx, { name: "宣伝部", domain: "宣伝" });
+    const m = hire(ctx, member({ departmentId: d, handle: "boss", position: "manager", roleId: "role_management" }));
+    editEmployee(ctx, m, { decisionRange: ["web"], authorityNote: "Web検索は任せる", version: emp(db, m).version });
+    expect(emp(db, m)).toMatchObject({ decisionRange: ["web"], authorityNote: "Web検索は任せる" });
+    expect(dept(db, d).decisionRange).toEqual(["web"]);
+    expect(() => editEmployee(ctx, m, { decisionRange: [], name: "別の名前", version: emp(db, m).version })).toThrow(
+      "配属中",
+    );
+  });
+
   it("解雇した社員のIDを使うと ID_n に付け替え、過去のメッセージは付け替えたIDで表示する", () => {
     const { db, ctx } = setup();
     const d = createDepartment(ctx, { name: "宣伝部", domain: "宣伝" });
