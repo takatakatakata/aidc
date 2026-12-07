@@ -2,11 +2,24 @@
 //  - approve: --permission-prompt-tool。許可の確認を AIDC が受け、方針で答える（実際は CEO に聞く）
 //  - ask_member: 部長からメンバーへの依頼。AIDC がメンバーの claude -p を別に起動し、結果を返す
 import { spawn } from "node:child_process";
-import { appendFileSync, createWriteStream, mkdtempSync } from "node:fs";
+import { appendFileSync, createWriteStream, existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+
+// シンボリックリンクをたどった実際の場所で比べる（Mac の /var と /private/var など）
+const real = (p) => {
+  let cur = p;
+  const rest = [];
+  while (!existsSync(cur)) {
+    rest.unshift(basename(cur));
+    const up = dirname(cur);
+    if (up === cur) break;
+    cur = up;
+  }
+  return join(realpathSync(cur), ...rest);
+};
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "out");
 const log = (f, o) => appendFileSync(join(OUT, f), `${JSON.stringify({ at: new Date().toISOString(), ...o })}\n`);
@@ -29,13 +42,49 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        member: { type: "string", enum: ["miki", "ken"] },
+        member: { type: "string" },
         task: { type: "string", description: "依頼の内容" },
       },
       required: ["member", "task"],
     },
   },
+  {
+    name: "save_document",
+    description: "成果を資料室に保存する",
+    inputSchema: {
+      type: "object",
+      properties: { title: { type: "string" }, body: { type: "string" } },
+      required: ["title", "body"],
+    },
+  },
+  {
+    name: "submit_to_ceo",
+    description: "CEOに提出・報告する",
+    inputSchema: {
+      type: "object",
+      properties: { summary: { type: "string" }, document: { type: "string", description: "資料室の資料の名前" } },
+      required: ["summary"],
+    },
+  },
 ];
+
+// AIDC が依頼を記録し、部署・権限を確かめてから受け付ける（範囲外は道具のエラーとして返す）
+const MEMBERS = ["miki", "ken"];
+function call(name, a) {
+  log("tool-log.jsonl", { name, a });
+  if (name === "approve") return { text: approve(a) };
+  if (name === "ask_member") {
+    if (!MEMBERS.includes(a.member))
+      return {
+        text: `依頼できません：${a.member} は企画部のメンバーではありません（企画部：${MEMBERS.join("、")}）`,
+        isError: true,
+      };
+    return askMember(a).then((text) => ({ text }));
+  }
+  if (name === "save_document") return { text: `資料室に保存しました：${a.title}` };
+  if (name === "submit_to_ceo") return { text: "CEOに提出しました。返答を待っています" };
+  return { text: `不明な道具：${name}`, isError: true };
+}
 
 function approve({ tool_name, input }) {
   const root = process.env.AIDC_WORKDIR || process.cwd();
@@ -43,7 +92,7 @@ function approve({ tool_name, input }) {
   const inside =
     p &&
     (() => {
-      const r = relative(root, resolve(root, p));
+      const r = relative(real(root), real(resolve(root, p)));
       return !r.startsWith("..") && !isAbsolute(r);
     })();
   const allow = (tool_name === "Write" || tool_name === "Edit") && inside;
@@ -132,8 +181,8 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
   if (m.method === "tools/list") return send({ jsonrpc: "2.0", id: m.id, result: { tools: TOOLS } });
   if (m.method === "tools/call") {
     const { name, arguments: a } = m.params;
-    const text = name === "approve" ? approve(a) : name === "ask_member" ? await askMember(a) : `不明な道具：${name}`;
-    return send({ jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text }] } });
+    const { text, isError } = await call(name, a);
+    return send({ jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text }], isError: Boolean(isError) } });
   }
   send({ jsonrpc: "2.0", id: m.id, result: {} });
 });

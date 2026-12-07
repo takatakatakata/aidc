@@ -1,12 +1,25 @@
 // T2: PreToolUse フック。作業フォルダの外のファイル操作と、危ないコマンドを止める
-import { appendFileSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { appendFileSync, existsSync, readFileSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+// シンボリックリンクをたどった実際の場所で比べる（Mac の /var と /private/var など）
+const real = (p) => {
+  let cur = p;
+  const rest = [];
+  while (!existsSync(cur)) {
+    rest.unshift(basename(cur));
+    const up = dirname(cur);
+    if (up === cur) break;
+    cur = up;
+  }
+  return join(realpathSync(cur), ...rest);
+};
 
 const ev = JSON.parse(readFileSync(0, "utf8"));
 const root = process.env.AIDC_WORKDIR || ev.cwd;
 const inside = (p) => {
-  const r = relative(root, resolve(ev.cwd, p));
+  const r = relative(real(root), real(resolve(ev.cwd, p)));
   return r === "" || (!r.startsWith("..") && !isAbsolute(r));
 };
 const input = ev.tool_input || {};

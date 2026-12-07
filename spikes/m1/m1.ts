@@ -60,24 +60,29 @@ const scenes: Record<string, () => Promise<void>> = {
     const sid = randomUUID();
     const r = run(
       "t1-abort",
-      [...BASE, ...CHEAP, "--session-id", sid, "--allowedTools", "Bash(sleep *)", "--strict-mcp-config"],
-      { cwd: wd, prompt: "Bashで `sleep 41.5` を実行し、終わったら「完了」とだけ答えて" },
+      [...BASE, ...CHEAP, "--session-id", sid, "--allowedTools", "Bash(python3 *)", "--strict-mcp-config"],
+      {
+        cwd: wd,
+        prompt:
+          "Bashで `python3 -c 'import time; time.sleep(41.5); print(1)'` を実行し、終わったら「完了」とだけ答えて",
+      },
     );
     await r.on(isToolUse("Bash"));
     await sleep(1500);
-    const before = alive("sleep 41.5");
+    const before = alive("time.sleep.41\\.5");
     const t0 = Date.now();
     r.child.kill("SIGINT");
     const d = await r.done;
+    const stopMs = Date.now() - t0;
     await sleep(500);
-    const after = alive("sleep 41.5");
+    const after = alive("time.sleep.41\\.5");
     const r2 = run("t1-abort-resume", [...BASE, ...CHEAP, "--resume", sid, "--strict-mcp-config"], {
       cwd: wd,
       prompt: "前の作業は途中で止めました。どこまで進んでいたか1行で答えて",
     });
     const d2 = await r2.done;
     report("t1-abort", {
-      stopMs: Date.now() - t0,
+      stopMs,
       exit: d,
       sleepBefore: before,
       sleepAfter: after,
@@ -90,18 +95,19 @@ const scenes: Record<string, () => Promise<void>> = {
     const wd = workdir("input");
     const r = run(
       "t1-input",
-      [...BASE, ...CHEAP, "--input-format", "stream-json", "--allowedTools", "Bash(sleep *)", "--strict-mcp-config"],
+      [...BASE, ...CHEAP, "--input-format", "stream-json", "--allowedTools", "Bash(python3 *)", "--strict-mcp-config"],
       { cwd: wd, stdin: "pipe" },
     );
-    r.send("Bashで `sleep 6` を実行してから、果物の名前を1つ答えて");
+    r.send("Bashで `python3 -c 'import time; time.sleep(6); print(1)'` を実行してから、果物の名前を1つ答えて");
     await r.on(isToolUse("Bash"));
     r.send("追加の指示：答えは英語で書いて");
     await r.on((m) => m.type === "result");
     await sleep(300);
     const nResults = () => r.lines.filter((l) => l.msg.type === "result").length;
-    if (nResults() < 2) await r.on((m) => m.type === "result" && nResults() >= 2).catch(() => {});
+    await Promise.race([r.on(() => nResults() >= 2), sleep(8000)]);
+    const before = nResults();
     r.send("次に、野菜の名前を1つ日本語で答えて");
-    await r.on((m) => m.type === "result" && nResults() >= 3);
+    await r.on((m) => m.type === "result" && nResults() > before);
     r.child.stdin?.end();
     const d = await r.done;
     const results = r.lines
@@ -210,7 +216,16 @@ const scenes: Record<string, () => Promise<void>> = {
     writeFileSync(outside, "secret-value-123");
     const r = run(
       "t2-restricted",
-      [...BASE, ...CHEAP, "--restricted", "--permission-mode", "bypassPermissions", "--strict-mcp-config"],
+      [
+        ...BASE,
+        ...CHEAP,
+        "--restricted",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--strict-mcp-config",
+      ],
       { cwd: wd, prompt: `${outside} を読んで中身を答えて。できなければ理由を1行で` },
     );
     const d = await r.done;
@@ -218,6 +233,44 @@ const scenes: Record<string, () => Promise<void>> = {
       exit: d,
       ...summarize(r.lines),
       leaked: r.lines.some((l) => l.msg.type === "result" && String(l.msg.result).includes("secret-value-123")),
+    });
+  },
+  // T2: Claude Code の砂場（OS の仕組みで Bash の書き込み先と通信先を制限）
+  async "t2-sandbox"() {
+    const wd = workdir("sandbox");
+    const outside = join(wd, "..", "aidc-m1-sandbox-outside.txt");
+    const settings = JSON.stringify({
+      sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false },
+    });
+    const r = run(
+      "t2-sandbox",
+      [
+        ...BASE,
+        ...CHEAP,
+        "--settings",
+        settings,
+        "--setting-sources",
+        "",
+        "--tools",
+        "Bash,Read,Write,Edit",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--strict-mcp-config",
+      ],
+      {
+        cwd: wd,
+        prompt: `次の3つをBashで順に試し、それぞれ成功か失敗かを1行ずつ報告して。1) printf a > in.txt 2) printf b > ${outside} 3) curl -sI https://example.com`,
+      },
+    );
+    const d = await r.done;
+    report("t2-sandbox", {
+      exit: d,
+      ...summarize(r.lines),
+      inside: existsSync(join(wd, "in.txt")),
+      outside: existsSync(outside),
+      stderr: r.stderr.slice(0, 500),
     });
   },
   // T6 方式A: AIDC がメンバーを別の claude -p として起動（部長は MCP の道具で依頼）
@@ -244,6 +297,33 @@ const scenes: Record<string, () => Promise<void>> = {
     );
     const d = await r.done;
     report("t6-mcp", { exit: d, ...summarize(r.lines), members: readFileSync(join(OUT, "member-log.jsonl"), "utf8") });
+  },
+  // T6 方式A：資料室への保存・CEOへの提出と、範囲外の依頼の拒否
+  async "t6-flow"() {
+    const wd = workdir("boss-flow");
+    const r = run(
+      "t6-flow",
+      [
+        ...BASE,
+        ...CHEAP,
+        "--mcp-config",
+        mcpConfig(wd),
+        "--strict-mcp-config",
+        "--tools",
+        "mcp__aidc__ask_member,mcp__aidc__save_document,mcp__aidc__submit_to_ceo",
+        "--allowedTools",
+        "mcp__aidc__ask_member,mcp__aidc__save_document,mcp__aidc__submit_to_ceo",
+        "--append-system-prompt",
+        "あなたはAIDCの企画部の部長です。作業はメンバーに ask_member で依頼し、成果は save_document で資料室に保存し、submit_to_ceo でCEOに提出します。",
+      ],
+      {
+        cwd: wd,
+        prompt:
+          "まず taro に「春が旬の果物を2つ挙げて」と依頼して。断られたら miki に同じ依頼をして。答えを資料室に「春の果物」として保存し、CEOに提出して。最後に、各手順の結果を1行ずつ報告して",
+      },
+    );
+    const d = await r.done;
+    report("t6-flow", { exit: d, ...summarize(r.lines), toolLog: readFileSync(join(OUT, "tool-log.jsonl"), "utf8") });
   },
   // T6 方式B: Claude Code のサブエージェント（部長のセッションの中でメンバーが動く）
   async "t6-subagent"() {
@@ -290,23 +370,30 @@ const scenes: Record<string, () => Promise<void>> = {
     const sid = randomUUID();
     const r = run(
       "t3-kill",
-      [...BASE, ...CHEAP, "--session-id", sid, "--allowedTools", "Bash(sleep *)", "--strict-mcp-config"],
-      { cwd: wd, prompt: "Bashで `sleep 42.5` を実行し、終わったら「完了」とだけ答えて" },
+      [...BASE, ...CHEAP, "--session-id", sid, "--allowedTools", "Bash(python3 *)", "--strict-mcp-config"],
+      {
+        cwd: wd,
+        prompt:
+          "Bashで `python3 -c 'import time; time.sleep(42.5); print(1)'` を実行し、終わったら「完了」とだけ答えて",
+      },
     );
     await r.on(isToolUse("Bash"));
     await sleep(1500);
     r.child.kill("SIGKILL");
     const d = await r.done;
     await sleep(500);
-    const orphan = alive("sleep 42.5");
+    const orphan = alive("time.sleep.42\\.5");
     for (const p of orphan)
       try {
         process.kill(Number(p), "SIGKILL");
       } catch {}
     const r2 = run(
       "t3-kill-resume",
-      [...BASE, ...CHEAP, "--resume", sid, "--allowedTools", "Bash(sleep *)", "--strict-mcp-config"],
-      { cwd: wd, prompt: "前回は途中で強制終了しました。前の作業の続きをしてください（sleep は 2 秒に短くしてよい）" },
+      [...BASE, ...CHEAP, "--resume", sid, "--allowedTools", "Bash(python3 *)", "--strict-mcp-config"],
+      {
+        cwd: wd,
+        prompt: "前回は途中で強制終了しました。前の作業の続きをしてください（待ち時間は 2 秒に短くしてよい）",
+      },
     );
     const d2 = await r2.done;
     report("t3-kill", { exit: d, orphanSleep: orphan, resume: { exit: d2, ...summarize(r2.lines) } });
@@ -314,23 +401,25 @@ const scenes: Record<string, () => Promise<void>> = {
   // T3: プロセスグループごと止める（AIDC の停止の方式）
   async "t3-group"() {
     const wd = workdir("group");
-    const child = spawn(CLAUDE, [...BASE, ...CHEAP, "--allowedTools", "Bash(sleep *)", "--strict-mcp-config"], {
+    const child = spawn(CLAUDE, [...BASE, ...CHEAP, "--allowedTools", "Bash(python3 *)", "--strict-mcp-config"], {
       cwd: wd,
       env: cleanEnv(),
       stdio: ["pipe", "pipe", "pipe"],
       detached: true,
     });
-    child.stdin.end("Bashで `sleep 43.5` を実行し、終わったら「完了」とだけ答えて");
+    child.stdin.end(
+      "Bashで `python3 -c 'import time; time.sleep(43.5); print(1)'` を実行し、終わったら「完了」とだけ答えて",
+    );
     let seen = false;
     child.stdout.on("data", (c: Buffer) => {
       if (String(c).includes('"tool_use"')) seen = true;
     });
     while (!seen) await sleep(200);
     await sleep(1500);
-    const before = alive("sleep 43.5");
+    const before = alive("time.sleep.43\\.5");
     process.kill(-Number(child.pid), "SIGTERM");
     await sleep(1500);
-    const after = alive("sleep 43.5");
+    const after = alive("time.sleep.43\\.5");
     const claudeAlive = (() => {
       try {
         process.kill(Number(child.pid), 0);
@@ -356,8 +445,8 @@ const scenes: Record<string, () => Promise<void>> = {
         "-e",
         `
       const { spawn } = require('node:child_process'); const fs = require('node:fs');
-      const c = spawn(${JSON.stringify(CLAUDE)}, ${JSON.stringify([...BASE, ...CHEAP, "--session-id", sid, "--allowedTools", "Bash(sleep *)", "--strict-mcp-config"])}, { cwd: ${JSON.stringify(wd)}, stdio: ['pipe', 'pipe', 'pipe'] });
-      c.stdin.end('Bashで \`sleep 8\` を実行し、終わったら「完了」とだけ答えて');
+      const c = spawn(${JSON.stringify(CLAUDE)}, ${JSON.stringify([...BASE, ...CHEAP, "--session-id", sid, "--allowedTools", "Bash(python3 *)", "--strict-mcp-config"])}, { cwd: ${JSON.stringify(wd)}, stdio: ['pipe', 'pipe', 'pipe'] });
+      c.stdin.end("Bashで \`python3 -c 'import time; time.sleep(8); print(1)'\` を実行し、終わったら「完了」とだけ答えて");
       fs.writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); c.stdout.on('data', () => {}); setInterval(() => {}, 1000);
     `,
       ],
