@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ReplayConnector } from "@aidc/agent";
-import type { HealthResponse } from "@aidc/shared";
+import { Engine } from "@aidc/engine";
+import type { HealthResponse, Org, ProjectDetail } from "@aidc/shared";
 import { openStore } from "@aidc/store";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp, startService } from "../src/index.ts";
@@ -39,6 +40,60 @@ describe("createApp", () => {
       headers: { authorization: "Bearer secret", host: "evil.example" },
     });
     expect(res.status).toBe(403);
+  });
+});
+
+describe("組織とプロジェクトのAPI", () => {
+  const dir = mkdtempSync(join(tmpdir(), "aidc-api-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const store = openStore(":memory:");
+  const engine = new Engine({ store, agent, dataDir: dir, manual: true });
+  const app = createApp({ store, agent, engine, appVersion: "x", token: "secret" });
+  const call = (method: string, path: string, body?: unknown) =>
+    app.request(path, {
+      method,
+      headers: { authorization: "Bearer secret", "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+  it("初期の組織を返す", async () => {
+    const org = (await (await call("GET", "/api/org")).json()) as Org;
+    expect(org.company.name).toBe("AIDC");
+    expect(org.departments.map((d) => d.name)).toContain("企画部");
+  });
+
+  it("古い版への操作は「すでに対応済み」で断る", async () => {
+    const res = await call("POST", "/api/projects", { title: "試験", body: "内容", goal: "目標" });
+    expect(res.status).toBe(201);
+    const p = (await res.json()) as ProjectDetail;
+    const edited = (await (
+      await call("PATCH", `/api/projects/${p.id}`, { ...p, title: "試験2" })
+    ).json()) as ProjectDetail;
+    expect(edited.version).toBe(p.version + 1);
+    const stale = await call("DELETE", `/api/projects/${p.id}`, { version: p.version });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ stale: true });
+    expect((await call("DELETE", `/api/projects/${p.id}`, { version: edited.version })).status).toBe(200);
+  });
+
+  it("入力が足りないと 400 で理由を返す", async () => {
+    const res = await call("POST", "/api/projects", { title: "" });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBeTruthy();
+  });
+
+  it("AIDC の道具（MCP）は実行ごとの合言葉がないと受け付けない", async () => {
+    const rpc = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+    const post = (auth?: string) =>
+      app.request("/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(auth && { authorization: auth }) },
+        body: JSON.stringify(rpc),
+      });
+    expect((await post()).status).toBe(401);
+    expect((await post("Bearer secret")).status).toBe(401);
+    expect((await post("Bearer nope")).status).toBe(401);
+    expect((await app.request("/mcp")).status).toBe(405);
   });
 });
 

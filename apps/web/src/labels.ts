@@ -1,0 +1,122 @@
+import type {
+  CeoRequest,
+  CeoRequestKind,
+  CeoRequestStatus,
+  DocumentInfo,
+  MessageKind,
+  Org,
+  Position,
+  ProjectSummary,
+  RunPhase,
+  StepStatus,
+  TaskStatus,
+} from "@aidc/shared";
+
+// 画面の用語は要件定義書に合わせる
+
+export const POSITION: Record<Position, string> = {
+  ceo: "CEO",
+  advisor: "相談役",
+  manager: "部長",
+  member: "メンバー",
+};
+
+export const PHASE: Record<RunPhase, string> = {
+  planning: "計画書の作成中",
+  plan_review: "計画書の確認待ち",
+  running: "実行中",
+  awaiting_approval: "承認待ち",
+  completion_review: "完了の承認待ち",
+  completed: "完了",
+  cancelled: "中止",
+};
+
+/** プロジェクトの状態を一言で */
+export function projectState(p: Pick<ProjectSummary, "status" | "phase">) {
+  if (p.status === "draft") return "下書き";
+  if (p.status === "cancelled") return "中止";
+  if (p.status === "completed") return "完了";
+  return p.phase ? PHASE[p.phase] : "依頼済み";
+}
+
+/** CEOの対応を待っている段階か */
+export const waitsForCeo = (phase: RunPhase | null) =>
+  phase === "plan_review" || phase === "awaiting_approval" || phase === "completion_review";
+
+export const STEP: Record<StepStatus, string> = {
+  pending: "未着手",
+  in_progress: "作業中",
+  awaiting_approval: "承認待ち",
+  done: "完了",
+};
+
+export const TASK: Record<TaskStatus, string> = {
+  queued: "着手待ち",
+  running: "作業中",
+  reported: "報告あり",
+  accepted: "受理",
+  returned: "差し戻し",
+  failed: "失敗",
+  cancelled: "取消",
+};
+
+export const REQUEST_KIND: Record<CeoRequestKind, string> = {
+  plan_review: "計画書の確認",
+  stage_approval: "承認段階",
+  completion_approval: "完了の承認",
+  question: "質問",
+  report: "報告",
+};
+
+export const REQUEST_STATUS: Record<CeoRequestStatus, string> = {
+  open: "対応待ち",
+  approved: "承認済み",
+  returned: "差し戻し済み",
+  answered: "回答済み",
+  acknowledged: "確認済み",
+  withdrawn: "取り下げ",
+};
+
+export const MESSAGE_KIND: Partial<Record<MessageKind, string>> = {
+  request: "依頼",
+  report: "報告",
+  review: "レビュー",
+  ceo_request: "CEOへの依頼",
+  decision: "CEOの判断",
+};
+
+export const DOCUMENT_KIND: Record<DocumentInfo["kind"], string> = {
+  deliverable: "成果物",
+  working: "作業資料",
+  record: "実績書",
+  application: "申請書",
+  reference: "参考資料",
+};
+
+export const isOpen = (r: CeoRequest) => r.status === "open";
+
+/** 社員の名前（見つからなければ「不明」）。記録は内部の id でひも付けるので、名前は表示のたびに引く */
+export function personName(org: Org | undefined, id: string | null | undefined) {
+  if (!id) return "未定";
+  return org?.employees.find((e) => e.id === id)?.name ?? "不明";
+}
+
+export function personHandle(org: Org | undefined, id: string | null | undefined) {
+  const e = org?.employees.find((x) => x.id === id);
+  return e ? `@${e.handle}` : "";
+}
+
+export function deptName(org: Org | undefined, id: string | null | undefined) {
+  if (!id) return "—";
+  return org?.departments.find((d) => d.id === id)?.name ?? "不明";
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** 日時。今日なら時刻だけ */
+export function when(iso: string | null | undefined) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const t = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return d.toDateString() === new Date().toDateString() ? t : `${d.getMonth() + 1}月${d.getDate()}日 ${t}`;
+}

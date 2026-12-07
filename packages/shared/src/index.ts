@@ -58,6 +58,8 @@ export interface AidcBridge {
     path: string,
     body?: unknown,
   ): Promise<ApiResult<T>>;
+  /** 状態の変化の知らせを受け取る。戻り値の関数で受け取りをやめる */
+  onChange(listener: (events: ChangeEvent[]) => void): () => void;
 }
 
 // ── 組織とプロジェクト（M2） ─────────────────────────────

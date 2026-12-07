@@ -5,7 +5,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
 
-test("起動すると実行サービス・保存・AI接続の状態が表示される", async () => {
+test("起動すると、接続の状態で実行サービス・保存・AI接続を確かめられる", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-"));
   const app = await electron.launch({
     args: [appDir],
@@ -14,8 +14,9 @@ test("起動すると実行サービス・保存・AI接続の状態が表示さ
   try {
     const win = await app.firstWindow();
     await expect(win.getByRole("heading", { name: "AIDC" })).toBeVisible();
+    await win.getByRole("button", { name: "接続の状態" }).click();
     await expect(win.getByText("接続しています")).toBeVisible();
-    await expect(win.getByText("保存データの版 1")).toBeVisible();
+    await expect(win.getByText(/保存データの版 \d+/)).toBeVisible();
     await expect(win.getByText("試験用の応答", { exact: true })).toBeVisible();
     expect(existsSync(join(dataDir, "aidc.sqlite"))).toBe(true);
 

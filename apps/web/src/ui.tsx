@@ -1,0 +1,117 @@
+import { type ReactNode, useEffect, useId, useRef } from "react";
+
+// 線のアイコン（絵文字は使わない）
+const PATHS = {
+  message: "M4 5h16v11H9l-5 4z",
+  folder: "M3 6h6l2 2h10v11H3z",
+  inbox: "M3 13h5l1 3h6l1-3h5M5 5h14l2 8v6H3v-6z",
+  close: "M6 6l12 12M18 6L6 18",
+  back: "M15 5l-7 7 7 7",
+  check: "M5 12l5 5 9-10",
+  pulse: "M3 12h4l3-7 4 14 3-7h4",
+  file: "M6 3h8l4 4v14H6zM14 3v4h4",
+  plus: "M12 5v14M5 12h14",
+} as const;
+
+export function Icon({ name }: { name: keyof typeof PATHS }) {
+  return (
+    <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
+
+/** 画面の上に重ねるシート。見出し・内容・下の操作 */
+export function Sheet({
+  title,
+  sub,
+  onClose,
+  onBack,
+  footer,
+  wide,
+  children,
+}: {
+  title: ReactNode;
+  sub?: ReactNode;
+  onClose(): void;
+  onBack?: () => void;
+  footer?: ReactNode;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: 背景を押したら閉じる。キーボードでは Esc と「閉じる」で閉じられる
+    <div className="scrim" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <section
+        className={wide ? "sheet wide" : "sheet"}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={id}
+        tabIndex={-1}
+        ref={ref}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            onClose();
+          }
+        }}
+      >
+        <header>
+          {onBack && (
+            <button type="button" className="btn quiet icon" onClick={onBack} aria-label="戻る">
+              <Icon name="back" />
+            </button>
+          )}
+          <div className="sheet-title">
+            <h2 id={id}>{title}</h2>
+            {sub && <p>{sub}</p>}
+          </div>
+          <button type="button" className="btn quiet icon close" onClick={onClose} aria-label="閉じる">
+            <Icon name="close" />
+          </button>
+        </header>
+        <div className="content">{children}</div>
+        {footer && <footer>{footer}</footer>}
+      </section>
+    </div>
+  );
+}
+
+/** 操作の結果や断られた理由 */
+export function Notice({ text, onRetry }: { text?: string; onRetry?: () => void }) {
+  if (!text) return null;
+  return (
+    <div className="notice" role="alert">
+      <span>{text}</span>
+      {onRetry && (
+        <button type="button" className="btn sm" onClick={onRetry}>
+          最新の状態を読み直す
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** 本文中の @ID を目立たせる */
+export function Mentions({ text, handles, me }: { text: string; handles: Set<string>; me?: string }) {
+  const parts = text.split(/(@[a-z0-9][a-z0-9.-]*)/g);
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.startsWith("@") && handles.has(p.slice(1)) ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: 分割した文字列は並びが変わらない
+          <span key={i} className={p.slice(1) === me ? "mention me" : "mention"}>
+            {p}
+          </span>
+        ) : (
+          p
+        ),
+      )}
+    </>
+  );
+}

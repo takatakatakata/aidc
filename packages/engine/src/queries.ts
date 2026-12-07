@@ -101,6 +101,16 @@ function employeeState(db: DatabaseSync, e: EmployeeRow): { state: EmployeeState
     if (pending) return { state: "作業待ち", detail: "報告や依頼への対応" };
     const reported = one<{ id: string }>(db, "SELECT id FROM tasks WHERE run_id = ? AND status = 'reported'", run.id);
     if (reported) return { state: "作業待ち", detail: "メンバーの成果の確認" };
+    const last = one<{ status: string }>(
+      db,
+      "SELECT status FROM agent_runs WHERE run_id = ? AND employee_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1",
+      run.id,
+      e.id,
+    );
+    if (last && last.status !== "completed") {
+      return { state: "作業待ち", detail: "実行が止まりました。部屋で指示すると動き直します" };
+    }
+    if (run.phase === "planning") return { state: "作業待ち", detail: "計画書の作成" };
     return { state: "作業待ち", detail: "メンバーの作業を待っています" };
   }
   const task = one<{ status: string; seq: number }>(

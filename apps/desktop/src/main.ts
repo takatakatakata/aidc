@@ -29,7 +29,14 @@ async function boot() {
       ? new ReplayConnector(join(app.getAppPath(), "..", "..", "packages", "agent", "fixtures"))
       : new ClaudeCodeConnector();
   try {
-    service = await startService({ dataDir: resolveDataDir(inputs), agent, appVersion: app.getVersion() });
+    service = await startService({
+      dataDir: resolveDataDir(inputs),
+      agent,
+      appVersion: app.getVersion(),
+      // 再生では一連の流れの記録（fixtures/<名前>/）を使う。実際のAIの出力を記録するときは AIDC_RECORD_DIR を指定する
+      replayScenario: mode === "replay" ? (process.env.AIDC_REPLAY_SCENARIO ?? "m2-flow") : undefined,
+      recordDir: mode === "claude-code" ? process.env.AIDC_RECORD_DIR : undefined,
+    });
   } catch (e) {
     fail(e);
     return;
@@ -62,8 +69,40 @@ async function boot() {
     },
   );
 
+  void relayChanges();
   showWindow();
   app.on("activate", () => showWindow());
+}
+
+/** 状態の変化（SSE）を受け、画面に知らせる。合言葉は画面に渡さない。切れたらつなぎ直す */
+async function relayChanges() {
+  while (service && !quitting) {
+    const s = service;
+    try {
+      const res = await fetch(`${s.connection.baseUrl}/api/events`, {
+        headers: { authorization: `Bearer ${s.connection.token}`, accept: "text/event-stream" },
+      });
+      if (!res.body) throw new Error("知らせを受け取れません");
+      const decoder = new TextDecoder();
+      let buf = "";
+      for await (const chunk of res.body) {
+        buf += decoder.decode(chunk as Uint8Array, { stream: true });
+        let i = buf.indexOf("\n\n");
+        while (i >= 0) {
+          const block = buf.slice(0, i);
+          buf = buf.slice(i + 2);
+          i = buf.indexOf("\n\n");
+          const event = /^event: (.*)$/m.exec(block)?.[1];
+          const data = /^data: (.*)$/m.exec(block)?.[1];
+          if (event !== "change" || !data) continue;
+          for (const w of BrowserWindow.getAllWindows()) w.webContents.send("aidc:change", JSON.parse(data));
+        }
+      }
+    } catch {
+      // 実行サービスの終了時など。少し待ってつなぎ直す
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
 }
 
 function isTrustedSender(url: string | undefined): boolean {

@@ -1,0 +1,604 @@
+import type { DocumentInfo, ProjectDetail, ProjectInput, ProjectSummary, RunPhase } from "@aidc/shared";
+import { useEffect, useState } from "react";
+import { ApiError, call, errorText, useLive } from "./api.ts";
+import { useApp } from "./context.tsx";
+import {
+  DOCUMENT_KIND,
+  deptName,
+  isOpen,
+  PHASE,
+  personHandle,
+  personName,
+  projectState,
+  STEP,
+  TASK,
+  waitsForCeo,
+  when,
+} from "./labels.ts";
+import { RequestCard } from "./RequestCard.tsx";
+import { Icon, Notice, Sheet } from "./ui.tsx";
+
+type Back = { onBack?: () => void };
+
+// ── 一覧 ─────────────────────────────
+
+const FILTERS = [
+  { key: "all", label: "すべて", test: () => true },
+  { key: "draft", label: "下書き", test: (p: ProjectSummary) => p.status === "draft" },
+  { key: "active", label: "進行中", test: (p: ProjectSummary) => p.status === "requested" },
+  {
+    key: "done",
+    label: "完了・中止",
+    test: (p: ProjectSummary) => p.status === "completed" || p.status === "cancelled",
+  },
+] as const;
+
+export function ProjectList({ onBack }: Back) {
+  const { org, nav } = useApp();
+  const list = useLive<ProjectSummary[]>("/api/projects", ["projects"]);
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("all");
+  const rows = (list.data ?? []).filter(FILTERS.find((f) => f.key === filter)?.test ?? (() => true));
+
+  return (
+    <Sheet
+      title="プロジェクト"
+      sub="作成したプロジェクトを部署に依頼します"
+      onClose={nav.close}
+      onBack={onBack}
+      wide
+      footer={
+        <button type="button" className="btn primary" onClick={() => nav.open({ kind: "form" })}>
+          <Icon name="plus" />
+          プロジェクトを作成
+        </button>
+      }
+    >
+      <div className="seg">
+        {FILTERS.map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            className={filter === f.key ? "active" : ""}
+            aria-pressed={filter === f.key}
+            onClick={() => setFilter(f.key)}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+      <Notice text={list.error} />
+      {list.data && rows.length === 0 && (
+        <p className="empty">
+          {list.data.length === 0
+            ? "まだプロジェクトがありません。「プロジェクトを作成」から始めます。"
+            : "該当するプロジェクトはありません。"}
+        </p>
+      )}
+      {rows.length > 0 && (
+        <table className="t">
+          <thead>
+            <tr>
+              <th>プロジェクト名</th>
+              <th>状態</th>
+              <th>部署</th>
+              <th>ステップ</th>
+              <th>CEOの対応</th>
+              <th>更新</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((p) => (
+              <tr key={p.id}>
+                <td>
+                  <button type="button" className="link" onClick={() => nav.open({ kind: "project", id: p.id })}>
+                    {p.title}
+                  </button>
+                </td>
+                <td className="nowrap">
+                  <span className={waitsForCeo(p.phase) ? "state wait" : "state"}>{projectState(p)}</span>
+                </td>
+                <td className="nowrap">{deptName(org, p.departmentId)}</td>
+                <td className="num nowrap">{p.stepsTotal ? `${p.stepsDone} / ${p.stepsTotal}` : "—"}</td>
+                <td className="num">{p.openRequests ? `${p.openRequests}件` : "—"}</td>
+                <td className="nowrap muted">{when(p.updatedAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Sheet>
+  );
+}
+
+// ── 作成・編集 ─────────────────────────────
+
+const EMPTY: ProjectInput = { title: "", body: "", goal: "", completionApproval: true, refs: "", notes: "" };
+
+export function ProjectForm({ id, onBack }: { id?: string } & Back) {
+  const { nav } = useApp();
+  const [form, setForm] = useState<ProjectInput>(EMPTY);
+  const [version, setVersion] = useState<number>();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!id) return;
+    call<ProjectDetail>("GET", `/api/projects/${id}`).then(
+      (p) => {
+        setForm({
+          title: p.title,
+          body: p.body,
+          goal: p.goal,
+          completionApproval: p.completionApproval,
+          refs: p.refs,
+          notes: p.notes,
+        });
+        setVersion(p.version);
+      },
+      (e) => setError(errorText(e)),
+    );
+  }, [id]);
+
+  const set = (k: keyof ProjectInput) => (e: { target: { value: string } }) =>
+    setForm({ ...form, [k]: e.target.value });
+  const ready = form.title.trim() && form.body.trim() && form.goal.trim();
+
+  const save = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const p = id
+        ? await call<ProjectDetail>("PATCH", `/api/projects/${id}`, { ...form, version })
+        : await call<ProjectDetail>("POST", "/api/projects", form);
+      nav.replace({ kind: "project", id: p.id });
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet
+      title={id ? "プロジェクトを編集" : "プロジェクトを作成"}
+      sub="作成したあと、部署に依頼します"
+      onClose={nav.close}
+      onBack={onBack}
+      footer={
+        <>
+          <span className="note-left">入力欄の灰色の文字は例です。</span>
+          <button type="button" className="btn primary" disabled={!ready || busy} onClick={() => void save()}>
+            {id ? "保存する" : "作成する"}
+          </button>
+        </>
+      }
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ready) void save();
+        }}
+      >
+        <Field label="プロジェクト名" required id="pf-title">
+          <input
+            id="pf-title"
+            type="text"
+            value={form.title}
+            onChange={set("title")}
+            placeholder="新人向けに「良い議事録の書き方」を1ページにまとめる"
+          />
+        </Field>
+        <Field label="内容" required id="pf-body" help="何をしてほしいか、背景や読み手を書きます">
+          <textarea
+            id="pf-body"
+            value={form.body}
+            onChange={set("body")}
+            placeholder="今年入った新人が、会議のあとすぐに議事録を書けるようにしたい。要点・決定事項・宿題の書き分けが分かる1ページの手引きにする。"
+          />
+        </Field>
+        <Field label="目標・合格条件" required id="pf-goal" help="部長は、これを満たしたかで完了を判断します">
+          <textarea
+            id="pf-goal"
+            value={form.goal}
+            onChange={set("goal")}
+            placeholder="A4で1ページに収まる。新人が読んで、見本と同じ形で議事録を書ける。"
+          />
+        </Field>
+        <Field label="完了の承認" id="pf-approval">
+          <label className="switch">
+            <input
+              id="pf-approval"
+              type="checkbox"
+              checked={form.completionApproval}
+              onChange={(e) => setForm({ ...form, completionApproval: e.target.checked })}
+            />
+            {form.completionApproval ? "CEOが承認して完了にする" : "部長の報告で完了にする"}
+          </label>
+        </Field>
+        <Field label="参考資料" id="pf-refs" optional help="資料の場所や、参考にしてほしい点を書きます">
+          <textarea
+            id="pf-refs"
+            value={form.refs}
+            onChange={set("refs")}
+            placeholder="社内の議事録の書式（共有フォルダの「議事録テンプレート」）"
+          />
+        </Field>
+        <Field label="補足" id="pf-notes" optional>
+          <textarea
+            id="pf-notes"
+            value={form.notes}
+            onChange={set("notes")}
+            placeholder="専門用語は使わず、入社1か月の人が読める言葉で書く"
+          />
+        </Field>
+      </form>
+      <Notice text={error} />
+    </Sheet>
+  );
+}
+
+function Field({
+  label,
+  id,
+  required,
+  optional,
+  help,
+  children,
+}: {
+  label: string;
+  id: string;
+  required?: boolean;
+  optional?: boolean;
+  help?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>
+        {label}
+        {required && <span className="req">必須</span>}
+        {optional && <span className="req">任意</span>}
+      </label>
+      {children}
+      {help && <span className="help">{help}</span>}
+    </div>
+  );
+}
+
+// ── 詳細 ─────────────────────────────
+
+function phaseSteps(completionApproval: boolean) {
+  const steps: { label: string; phases: RunPhase[] }[] = [
+    { label: "計画書の作成", phases: ["planning"] },
+    { label: "計画書の確認", phases: ["plan_review"] },
+    { label: "実行", phases: ["running", "awaiting_approval"] },
+  ];
+  if (completionApproval) steps.push({ label: "完了の承認", phases: ["completion_review"] });
+  steps.push({ label: "完了", phases: ["completed"] });
+  return steps;
+}
+
+export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
+  const { org, nav } = useApp();
+  const res = useLive<ProjectDetail>(`/api/projects/${id}`, ["projects", "inbox"]);
+  const p = res.data;
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [error, setError] = useState<{ text: string; stale: boolean }>();
+
+  const remove = async () => {
+    if (!p) return;
+    try {
+      await call("DELETE", `/api/projects/${p.id}`, { version: p.version });
+      if (onBack) onBack();
+      else nav.close();
+    } catch (e) {
+      setError({ text: errorText(e), stale: e instanceof ApiError && e.stale });
+      setConfirmDelete(false);
+      void res.reload();
+    }
+  };
+
+  const run = p?.run;
+  const plan = run?.plan;
+  const tasks = run?.tasks ?? [];
+  const openRequests = (p?.requests ?? []).filter(isOpen);
+
+  let footer: React.ReactNode;
+  if (p?.status === "draft") {
+    footer = confirmDelete ? (
+      <>
+        <span className="note-left">このプロジェクトを削除します。元に戻せません。</span>
+        <button type="button" className="btn" onClick={() => setConfirmDelete(false)}>
+          やめる
+        </button>
+        <button type="button" className="btn danger" onClick={() => void remove()}>
+          削除する
+        </button>
+      </>
+    ) : (
+      <>
+        <button type="button" className="btn danger quiet note-left-btn" onClick={() => setConfirmDelete(true)}>
+          削除
+        </button>
+        <button type="button" className="btn" onClick={() => nav.open({ kind: "form", id: p.id })}>
+          編集
+        </button>
+        <button type="button" className="btn primary" onClick={() => nav.open({ kind: "request", id: p.id })}>
+          部署に依頼
+        </button>
+      </>
+    );
+  } else if (run) {
+    footer = (
+      <button type="button" className="btn" onClick={() => nav.message({ departmentId: run.departmentId })}>
+        <Icon name="message" />
+        部署の部屋を開く
+      </button>
+    );
+  }
+
+  const steps = p ? phaseSteps(p.completionApproval) : [];
+  const nowIndex = run ? steps.findIndex((s) => s.phases.includes(run.phase)) : -1;
+
+  return (
+    <Sheet
+      title={p?.title ?? "プロジェクト"}
+      sub={p ? `${projectState(p)}${p.departmentId ? `・${deptName(org, p.departmentId)}` : ""}` : undefined}
+      onClose={nav.close}
+      onBack={onBack}
+      footer={footer}
+      wide
+    >
+      <Notice text={res.error} />
+      <Notice text={error?.text} />
+      {p && (
+        <div className="pd">
+          {run && run.phase !== "cancelled" && (
+            <ol className="phases" aria-label="進み具合">
+              {steps.map((s, i) => {
+                const cls = run.phase === "completed" || i < nowIndex ? "done" : i === nowIndex ? "now" : "";
+                return (
+                  <li key={s.label} className={cls} aria-current={i === nowIndex ? "step" : undefined}>
+                    <span className="dot">{cls === "done" && <Icon name="check" />}</span>
+                    {s.label}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+
+          {run && (
+            <dl className="figures">
+              <div>
+                <dt>終わったステップ</dt>
+                <dd>{p.stepsTotal ? `${p.stepsDone} / ${p.stepsTotal}` : "—"}</dd>
+              </div>
+              <div>
+                <dt>CEOの対応待ち</dt>
+                <dd>{openRequests.length}件</dd>
+              </div>
+              <div>
+                <dt>計画書の差し戻し</dt>
+                <dd>{run.planRevisions}回</dd>
+              </div>
+              <div>
+                <dt>AIの実行</dt>
+                <dd>{run.usage.runs}回</dd>
+              </div>
+            </dl>
+          )}
+
+          {openRequests.length > 0 && (
+            <section className="pd-sec">
+              <h3>CEOの対応が必要です</h3>
+              {openRequests.map((r) => (
+                <RequestCard key={r.id} request={r} />
+              ))}
+            </section>
+          )}
+
+          {plan && run && (
+            <section className="pd-sec">
+              <h3>
+                計画書
+                <span className="muted">
+                  第{plan.revision}版・
+                  {run.phase === "plan_review" ? "確認待ち" : plan.status === "approved" ? "承認済み" : "作成中"}
+                </span>
+              </h3>
+              {plan.summary && <p className="pre lead">{plan.summary}</p>}
+              <table className="t">
+                <thead>
+                  <tr>
+                    <th>No.</th>
+                    <th>ステップ</th>
+                    <th>担当</th>
+                    <th>状態</th>
+                    <th>最新の依頼</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {plan.steps.map((s) => {
+                    const t = tasks.filter((x) => x.stepId === s.id).at(-1);
+                    return (
+                      <tr key={s.id}>
+                        <td className="num">{s.seq}</td>
+                        <td>
+                          {s.title}
+                          {s.needsApproval && <span className="mark">CEOの承認</span>}
+                          <div className="sub">成果物：{s.deliverable}</div>
+                        </td>
+                        <td className="nowrap">
+                          {personName(org, s.assigneeId)}
+                          <div className="handle">{personHandle(org, s.assigneeId)}</div>
+                        </td>
+                        <td className="nowrap">
+                          {STEP[s.status]}
+                          {s.returnCount > 0 && <div className="sub">差し戻し{s.returnCount}回</div>}
+                        </td>
+                        <td className="nowrap">{t ? `${TASK[t.status]}（${t.attempt}回目）` : "—"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </section>
+          )}
+
+          {run && run.documents.length > 0 && (
+            <section className="pd-sec">
+              <h3>資料</h3>
+              <DocumentList docs={run.documents} />
+            </section>
+          )}
+
+          <section className="pd-sec">
+            <h3>プロジェクトの内容</h3>
+            <dl className="kv">
+              <dt>内容</dt>
+              <dd className="pre">{p.body}</dd>
+              <dt>目標・合格条件</dt>
+              <dd className="pre">{p.goal}</dd>
+              <dt>完了の承認</dt>
+              <dd>{p.completionApproval ? "CEOが承認して完了にする" : "部長の報告で完了にする"}</dd>
+              {p.refs && (
+                <>
+                  <dt>参考資料</dt>
+                  <dd className="pre">{p.refs}</dd>
+                </>
+              )}
+              {p.notes && (
+                <>
+                  <dt>補足</dt>
+                  <dd className="pre">{p.notes}</dd>
+                </>
+              )}
+              {run && (
+                <>
+                  <dt>段階</dt>
+                  <dd>{PHASE[run.phase]}</dd>
+                </>
+              )}
+            </dl>
+          </section>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+function DocumentList({ docs }: { docs: DocumentInfo[] }) {
+  const { org, nav } = useApp();
+  return (
+    <ul className="docs">
+      {docs.map((d) => (
+        <li key={d.id}>
+          <button type="button" className="file" onClick={() => nav.open({ kind: "document", id: d.id })}>
+            <Icon name="file" />
+            {d.title}
+          </button>
+          <span className="muted">
+            {DOCUMENT_KIND[d.kind]}・第{d.version}版・{personName(org, d.authorId)}・{when(d.updatedAt)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ── 部署に依頼 ─────────────────────────────
+
+export function RequestToDepartment({ id, onBack }: { id: string } & Back) {
+  const { org, nav } = useApp();
+  const res = useLive<ProjectDetail>(`/api/projects/${id}`, ["projects"]);
+  const [dept, setDept] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const departments = (org?.departments ?? []).filter((d) => !d.dissolved);
+
+  const submit = async () => {
+    if (!res.data) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await call("POST", `/api/projects/${id}/request`, { departmentId: dept, version: res.data.version });
+      nav.replace({ kind: "project", id });
+    } catch (e) {
+      setError(errorText(e));
+      void res.reload();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet
+      title="部署に依頼"
+      sub={res.data?.title}
+      onClose={nav.close}
+      onBack={onBack}
+      footer={
+        <button type="button" className="btn primary" disabled={!dept || busy} onClick={() => void submit()}>
+          依頼する
+        </button>
+      }
+    >
+      <p className="lead">
+        依頼を受けた部長が計画書を作り、CEOの確認を求めます。1つの部署が進めるプロジェクトは一度に1つです。
+      </p>
+      <fieldset className="choices">
+        <legend>依頼先の部署</legend>
+        {departments.map((d) => {
+          const busyDept = Boolean(d.activeProjectId);
+          const blocked = busyDept || !d.managerId;
+          return (
+            <label key={d.id} className={blocked ? "choice off" : "choice"}>
+              <input
+                type="radio"
+                name="dept"
+                value={d.id}
+                checked={dept === d.id}
+                disabled={blocked}
+                onChange={() => setDept(d.id)}
+              />
+              <span>
+                <b className="strong">{d.name}</b>
+                <span className="sub">
+                  部長：{personName(org, d.managerId)}・メンバー{d.memberIds.length}人
+                  {busyDept && "・進行中のプロジェクトがあります"}
+                  {!d.managerId && "・部長がいません"}
+                </span>
+                <span className="sub">{d.domain}</span>
+              </span>
+            </label>
+          );
+        })}
+      </fieldset>
+      <Notice text={error} />
+    </Sheet>
+  );
+}
+
+// ── 資料 ─────────────────────────────
+
+export function DocumentSheet({ id, onBack }: { id: string } & Back) {
+  const { org, nav } = useApp();
+  const res = useLive<DocumentInfo & { body: string }>(`/api/documents/${id}`, ["projects"]);
+  const d = res.data;
+  return (
+    <Sheet
+      title={d?.title ?? "資料"}
+      sub={
+        d
+          ? `${DOCUMENT_KIND[d.kind]}・第${d.version}版・${personName(org, d.authorId)}・${when(d.updatedAt)}`
+          : undefined
+      }
+      onClose={nav.close}
+      onBack={onBack}
+      wide
+    >
+      <Notice text={res.error} />
+      {d && <div className="doc-body pre">{d.body}</div>}
+    </Sheet>
+  );
+}

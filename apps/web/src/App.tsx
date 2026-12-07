@@ -1,83 +1,109 @@
-import type { HealthResponse } from "@aidc/shared";
-import { useCallback, useEffect, useState } from "react";
-import { api } from "./api.ts";
+import type { CeoRequest, Org } from "@aidc/shared";
+import { useMemo, useState } from "react";
+import { useLive } from "./api.ts";
+import { AppContext, type AppData, type Nav, type SheetState } from "./context.tsx";
+import { isOpen } from "./labels.ts";
+import { MessagePanel, type MessageTarget } from "./MessagePanel.tsx";
+import { Office } from "./Office.tsx";
+import { PlanReview } from "./PlanReview.tsx";
+import { DocumentSheet, ProjectDetailSheet, ProjectForm, ProjectList, RequestToDepartment } from "./Projects.tsx";
+import { StatusSheet, useHealth } from "./Status.tsx";
+import { Icon, Notice } from "./ui.tsx";
 
-type State =
-  | { kind: "loading" }
-  | { kind: "ok"; health: HealthResponse; checkedAt: Date }
-  | { kind: "error"; message: string };
-
-const time = (d: Date) => d.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-
-/** M0：起動の確認だけを行う画面。M2以降で本来の画面に置き換える */
 export function App() {
-  const [state, setState] = useState<State>({ kind: "loading" });
+  const org = useLive<Org>("/api/org", ["org"]);
+  const inbox = useLive<CeoRequest[]>("/api/inbox", ["inbox"]);
+  const health = useHealth();
+  const [stack, setStack] = useState<SheetState[]>([]);
+  const [message, setMessage] = useState<MessageTarget | null>(null);
 
-  const check = useCallback(async () => {
-    try {
-      const res = await api<HealthResponse>("GET", "/api/health");
-      if (res.status !== 200) throw new Error(`実行サービスが応答しません（${res.status}）`);
-      setState({ kind: "ok", health: res.body, checkedAt: new Date() });
-    } catch (e) {
-      setState({ kind: "error", message: e instanceof Error ? e.message : String(e) });
-    }
-  }, []);
-
-  useEffect(() => {
-    void check();
-  }, [check]);
-
-  return (
-    <main className="page">
-      <header className="head">
-        <h1>AIDC</h1>
-        <p>起動の確認</p>
-      </header>
-
-      {state.kind === "loading" && <p className="muted">確認しています…</p>}
-
-      {state.kind === "error" && (
-        <section className="status" aria-live="polite">
-          <Row label="実行サービス" value="接続できません" note={state.message} bad />
-        </section>
-      )}
-
-      {state.kind === "ok" && (
-        <section className="status" aria-live="polite">
-          <Row label="実行サービス" value="接続しています" note={`版 ${state.health.appVersion}`} />
-          <Row
-            label="保存（SQLite）"
-            value={state.health.store.ok ? "使えます" : "使えません"}
-            note={`保存データの版 ${state.health.store.schemaVersion}`}
-            bad={!state.health.store.ok}
-          />
-          <Row
-            label="AI接続"
-            value={state.health.agent.mode === "replay" ? "試験用の応答" : "Claude Code"}
-            note={[state.health.agent.detail, state.health.agent.version].filter(Boolean).join("・")}
-            bad={!state.health.agent.available}
-          />
-        </section>
-      )}
-
-      {state.kind !== "loading" && (
-        <footer className="foot">
-          <button type="button" className="btn" onClick={() => void check()}>
-            もう一度確認する
-          </button>
-          {state.kind === "ok" && <span className="muted">最終確認 {time(state.checkedAt)}</span>}
-        </footer>
-      )}
-    </main>
+  const nav = useMemo<Nav>(
+    () => ({
+      open: (s) => setStack((st) => [...st, s]),
+      replace: (s) => setStack((st) => [...st.slice(0, -1), s]),
+      back: () => setStack((st) => st.slice(0, -1)),
+      close: () => setStack([]),
+      message: (t) => {
+        setStack([]);
+        setMessage(t);
+      },
+    }),
+    [],
   );
-}
+  const data: AppData = { org: org.data, inbox: inbox.data, reloadInbox: () => void inbox.reload(), nav };
+  const openCount = (inbox.data ?? []).filter(isOpen).length;
+  const ceo = org.data?.employees.find((e) => e.id === org.data?.company.ceoId);
+  const top = stack.at(-1);
+  const onBack = stack.length > 1 ? nav.back : undefined;
+  const firstDept = org.data?.departments.find((d) => !d.dissolved);
+  const msgOn = (t: "room" | "inbox") => message !== null && ("inbox" in message ? t === "inbox" : t === "room");
 
-function Row({ label, value, note, bad }: { label: string; value: string; note?: string; bad?: boolean }) {
   return (
-    <div className="row">
-      <span className="label">{label}</span>
-      <span className={bad ? "value bad" : "value"}>{value}</span>
-      {note && <span className="note">{note}</span>}
-    </div>
+    <AppContext.Provider value={data}>
+      <div className="app">
+        <header className="topbar">
+          <div className="brand-chip">
+            <h1>{org.data?.company.name ?? "AIDC"}</h1>
+            {ceo && (
+              <span>
+                {ceo.name}（@{ceo.handle}）
+              </span>
+            )}
+          </div>
+          {health.state.kind === "error" && <Notice text={health.state.message} onRetry={() => void health.check()} />}
+          <Notice text={org.error} />
+        </header>
+
+        <main className="main">
+          <Office />
+        </main>
+
+        {message && <MessagePanel target={message} onTarget={setMessage} onClose={() => setMessage(null)} />}
+
+        <nav className="dock" aria-label="操作">
+          <button
+            type="button"
+            className={msgOn("room") ? "tool on" : "tool"}
+            aria-pressed={msgOn("room")}
+            onClick={() => (msgOn("room") ? setMessage(null) : firstDept && setMessage({ departmentId: firstDept.id }))}
+          >
+            <Icon name="message" />
+            <span>Message</span>
+          </button>
+          <button
+            type="button"
+            className={msgOn("inbox") ? "tool on" : "tool"}
+            aria-pressed={msgOn("inbox")}
+            onClick={() => (msgOn("inbox") ? setMessage(null) : setMessage({ inbox: true }))}
+          >
+            <Icon name="inbox" />
+            <span>受信箱</span>
+            {openCount > 0 && <span className="badge">{openCount}</span>}
+          </button>
+          <span className="sep" />
+          <button type="button" className="tool" onClick={() => setStack([{ kind: "projects" }])}>
+            <Icon name="folder" />
+            <span>プロジェクト</span>
+          </button>
+          <button type="button" className="tool" onClick={() => setStack([{ kind: "status" }])}>
+            <Icon name="pulse" />
+            <span>接続の状態</span>
+          </button>
+          <span className="sep" />
+          <button type="button" className="btn primary" onClick={() => setStack([{ kind: "form" }])}>
+            <Icon name="plus" />
+            プロジェクトを作成
+          </button>
+        </nav>
+
+        {top?.kind === "projects" && <ProjectList key={stack.length} onBack={onBack} />}
+        {top?.kind === "project" && <ProjectDetailSheet key={top.id} id={top.id} onBack={onBack} />}
+        {top?.kind === "form" && <ProjectForm key={top.id ?? "new"} id={top.id} onBack={onBack} />}
+        {top?.kind === "request" && <RequestToDepartment key={top.id} id={top.id} onBack={onBack} />}
+        {top?.kind === "plan" && <PlanReview key={top.requestId} requestId={top.requestId} onBack={onBack} />}
+        {top?.kind === "document" && <DocumentSheet key={top.id} id={top.id} onBack={onBack} />}
+        {top?.kind === "status" && <StatusSheet onBack={onBack} />}
+      </div>
+    </AppContext.Provider>
   );
 }
