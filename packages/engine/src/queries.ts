@@ -136,7 +136,12 @@ function employeeState(db: DatabaseSync, e: EmployeeRow): { state: EmployeeState
   );
   if (working) return { state: "作業中" };
   if (e.position === "ceo") {
-    const n = one<{ n: number }>(db, "SELECT count(*) AS n FROM ceo_requests WHERE status = 'open'")?.n ?? 0;
+    // 部署からの依頼と、相談役の部屋の確認待ちの操作の案
+    const n =
+      one<{ n: number }>(
+        db,
+        "SELECT (SELECT count(*) FROM ceo_requests WHERE status = 'open') + (SELECT count(*) FROM proposals WHERE status = 'open') AS n",
+      )?.n ?? 0;
     return n > 0 ? { state: "対応待ち", detail: `対応待ち ${n}件` } : { state: "担当なし" };
   }
   if (!e.department_id) return { state: e.position === "advisor" ? "担当なし" : "未配属" };

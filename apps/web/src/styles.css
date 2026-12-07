@@ -1910,3 +1910,91 @@ td.end {
 .nav-item.gone {
   color: var(--text-3);
 }
+
+/* 相談役の部屋：スレッドと操作の案 */
+.thread.th {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  cursor: default;
+}
+.th .th-name {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 22px;
+  padding: 0 4px 0 8px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.th .th-name {
+  max-width: 200px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.room-head .confirm-bar {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin: 8px 0 0;
+}
+.room-head .confirm-bar .confirm-text {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.th .th-n {
+  margin-left: 4px;
+  color: var(--accent);
+}
+.th .th-del {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.th .th-del svg {
+  width: 12px;
+  height: 12px;
+}
+.th .th-del:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.thread.th-new {
+  border-style: dashed;
+}
+.ask.proposal .ops {
+  margin: 8px 0 0;
+  padding: 0 0 0 20px;
+  display: grid;
+  gap: 12px;
+}
+.ask.proposal .ops li::marker {
+  color: var(--text-3);
+}
+.ask.proposal .op-t {
+  font-weight: 600;
+}
+.ask.proposal .op-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ask.proposal .op-more {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.ask.proposal .op-more summary {
+  cursor: pointer;
+  color: var(--text-2);
+}
+.ask.proposal .op-more .skillbox {
+  margin-top: 8px;
+}

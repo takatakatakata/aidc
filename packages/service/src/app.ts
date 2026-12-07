@@ -8,22 +8,29 @@ import {
   createDepartment,
   createProject,
   createRole,
+  createThread,
   decide,
   deleteProject,
   deleteRole,
+  deleteThread,
   dismiss,
   dissolveDepartment,
   type Engine,
   editEmployee,
+  executeProposal,
   hire,
   OperationError,
   pauseProject,
   postCeoMessage,
+  postToAdvisor,
   queries,
   requestProject,
   resumeProject,
+  retryThread,
   searchHistory,
   settingsOf,
+  threadDetail,
+  threads,
   unassign,
   updateCompany,
   updateDepartment,
@@ -31,6 +38,7 @@ import {
   updateRole,
   updateSettings,
   usageOf,
+  withdrawProposal,
 } from "@aidc/engine";
 import type { AgentStatus, ChangeEvent, HealthResponse } from "@aidc/shared";
 import type { Store } from "@aidc/store";
@@ -314,6 +322,30 @@ export function createApp(deps: AppDeps) {
   app.post("/api/rooms/:departmentId/messages", async (c) => {
     postCeoMessage(ctx(c), c.req.param("departmentId"), (await json(c)).body);
     return c.json({ ok: true }, 201);
+  });
+
+  // 相談役の部屋（スレッドごとの相談と、操作の案の実行・取り下げ）
+  app.get("/api/advisor/threads", (c) => c.json(threads(db())));
+  app.post("/api/advisor/threads", (c) => c.json({ id: createThread(ctx(c)) }, 201));
+  app.get("/api/advisor/threads/:id", (c) => {
+    const t = threadDetail(db(), c.req.param("id"));
+    return t ? c.json(t) : c.json({ error: "スレッドが見つかりません" }, 404);
+  });
+  app.delete("/api/advisor/threads/:id", (c) => c.json(deleteThread(ctx(c), c.req.param("id"))));
+  app.post("/api/advisor/threads/:id/messages", async (c) => {
+    postToAdvisor(ctx(c), c.req.param("id"), (await json(c)).body);
+    return c.json({ ok: true }, 201);
+  });
+  app.post("/api/advisor/threads/:id/retry", (c) => {
+    retryThread(ctx(c), c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  app.post("/api/proposals/:id/execute", async (c) =>
+    c.json(executeProposal(ctx(c), c.req.param("id"), (await json(c)).version)),
+  );
+  app.post("/api/proposals/:id/withdraw", async (c) => {
+    withdrawProposal(ctx(c), c.req.param("id"), (await json(c)).version);
+    return c.json({ ok: true });
   });
 
   // 資料（本文を含む）

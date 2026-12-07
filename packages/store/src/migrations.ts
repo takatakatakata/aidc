@@ -531,6 +531,15 @@ export const migrations: readonly Migration[] = [
       ) STRICT;
     `,
   },
+  {
+    version: 8,
+    description: "相談役の部屋：実行の記録にスレッドを持たせる",
+    sql: `
+      -- 相談役の実行がどのスレッドへの回答か（スレッドの状態の表示と、再起動のときの復旧に使う）
+      ALTER TABLE agent_runs ADD COLUMN advisor_thread_id TEXT;
+      CREATE INDEX agent_runs_advisor_thread ON agent_runs(advisor_thread_id);
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

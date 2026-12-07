@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { AgentConnector, AgentRunRequest, Effort, FinishReason } from "@aidc/agent";
 import type { AuthorityDraft, AuthorityDraftInput, Capability, HireDraft, HireDraftInput } from "@aidc/shared";
 import type { Store } from "@aidc/store";
+import { ADVISOR_TOOLS, advisorOf, advisorPrompt, advisorSystem, ensureThread } from "./advisor.ts";
 import { ChangeBus } from "./bus.ts";
 import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
 import { handleRpc } from "./mcp.ts";
@@ -19,7 +20,7 @@ import {
 } from "./ops.ts";
 import { capabilityList, managerCapabilities, toolsFor } from "./permissions.ts";
 import { managerHandover, managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
-import { ACTIVE_PHASES, employeeById, limitedUntil } from "./queries.ts";
+import { ACTIVE_PHASES, company, employeeById, limitedUntil } from "./queries.ts";
 import { backfillAppearance, seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
 import { settingsVersion, settingValue } from "./settings.ts";
 import { type Caller, callTool, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
@@ -69,9 +70,18 @@ const activeIn = `(${ACTIVE_PHASES.map((p) => `'${p}'`).join(", ")})`;
 const MANAGER_BUILTIN_TOOLS = ["Read", "Glob", "Grep"];
 const MEMBER_BUILTIN_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep"];
 
+const INTERRUPTED_ADVISOR = `【前回の回答が途中で止まりました】
+AIDCが止まったため、この相談への前回の回答が途中で止まりました。用意した操作の案は下の「この相談で用意した操作の案」にあります。同じ案を重ねて出さず、答えを書いてください。
+
+`;
+
+/** 相談役の実行を見分ける名前（running の鍵）。プロジェクトの回とは別に、相談役は1件ずつ動かす */
+const ADVISOR_KEY = "advisor:";
+
 type Job =
   | { kind: "manager"; eventId: string; runId: string; body: string }
-  | { kind: "member"; taskId: string; runId: string };
+  | { kind: "member"; taskId: string; runId: string }
+  | { kind: "advisor"; threadId: string; runId: string };
 
 /**
  * 実行管理。部長に届いた出来事と、メンバーへの依頼をAIに渡す。
@@ -103,6 +113,7 @@ export class Engine {
     syncBuiltinSkills(opts.store.db);
     backfillAppearance(opts.store.db);
     tokenizeLegacy(opts.store.db);
+    ensureThread(opts.store.db);
     this.recover();
   }
 
@@ -137,7 +148,11 @@ export class Engine {
       event_id: string | null;
       run_id: string | null;
       employee_id: string;
-    }>(db, "SELECT id, pid, task_id, event_id, run_id, employee_id FROM agent_runs WHERE status = 'running'");
+      advisor_thread_id: string | null;
+    }>(
+      db,
+      "SELECT id, pid, task_id, event_id, run_id, employee_id, advisor_thread_id FROM agent_runs WHERE status = 'running'",
+    );
     for (const a of left) {
       const stopped = a.pid ? (this.opts.agent.stopLeftover?.(a.pid) ?? false) : false;
       run(
@@ -149,6 +164,13 @@ export class Engine {
       );
       if (a.event_id) {
         run(db, "UPDATE manager_events SET interrupted = 1 WHERE id = ? AND handled_at IS NULL", a.event_id);
+      }
+      if (a.advisor_thread_id) {
+        run(
+          db,
+          "UPDATE advisor_messages SET interrupted = 1 WHERE thread_id = ? AND handled_at IS NULL AND kind = 'text'",
+          a.advisor_thread_id,
+        );
       }
       if (a.task_id) {
         run(
@@ -201,6 +223,7 @@ export class Engine {
       `SELECT min(t) AS t FROM (
          SELECT not_before AS t FROM manager_events WHERE handled_at IS NULL AND failed_at IS NULL AND not_before > ?1
          UNION ALL SELECT not_before FROM tasks WHERE status = 'queued' AND not_before > ?1
+         UNION ALL SELECT not_before FROM advisor_messages WHERE handled_at IS NULL AND failed_at IS NULL AND not_before > ?1
          UNION ALL SELECT limited_until FROM usage_state WHERE limited_until > ?1)`,
       now(),
     )?.t;
@@ -241,7 +264,9 @@ export class Engine {
         `SELECT (SELECT count(*) FROM manager_events e JOIN project_runs r ON r.id = e.run_id
                   WHERE e.handled_at IS NULL AND e.failed_at IS NULL AND r.phase IN ${activeIn} AND r.paused_at IS NULL)
               + (SELECT count(*) FROM tasks t JOIN project_runs r ON r.id = t.run_id
-                  WHERE t.status = 'queued' AND t.hold = '' AND r.phase IN ${activeIn} AND r.paused_at IS NULL) AS n`,
+                  WHERE t.status = 'queued' AND t.hold = '' AND r.phase IN ${activeIn} AND r.paused_at IS NULL)
+              + (SELECT count(DISTINCT thread_id) FROM advisor_messages
+                  WHERE handled_at IS NULL AND failed_at IS NULL AND kind = 'text') AS n`,
       )?.n ?? 0;
     return { running: this.running.size, waiting, limitedUntil: limitedUntil(db) };
   }
@@ -262,8 +287,8 @@ export class Engine {
   /** 空きがあるだけ、次の仕事を始める（同じ回の仕事は重ねない） */
   private async tick() {
     if (this.stopped) return;
-    while (this.running.size < this.concurrency()) {
-      const job = this.nextJob();
+    for (;;) {
+      const job = this.nextJob(this.projectRunning() < this.concurrency());
       if (!job) break;
       void this.runJob(job)
         .catch((e) => console.error("[engine]", e))
@@ -277,22 +302,42 @@ export class Engine {
     }
   }
 
+  /** 実行中のプロジェクトの仕事の数（相談役は同時実行の数に含めない。CEOが部屋で待っているため） */
+  private projectRunning() {
+    return [...this.running.keys()].filter((k) => !k.startsWith(ADVISOR_KEY)).length;
+  }
+
   private async runJob(job: Job) {
     const ac = new AbortController();
     this.running.set(job.runId, ac);
     try {
       if (job.kind === "manager") await this.runManager(job, ac);
+      else if (job.kind === "advisor") await this.runAdvisor(job, ac);
       else await this.runMember(job, ac);
     } finally {
       this.running.delete(job.runId);
     }
   }
 
-  /** 次に動かす仕事。利用枠の上限に達している間は始めない。実行中の回の仕事は選ばない */
-  private nextJob(): Job | undefined {
+  /**
+   * 次に動かす仕事。利用枠の上限に達している間は始めない。実行中の回の仕事は選ばない。
+   * 相談役への相談を先に選び、1件ずつ動かす。project が false ならプロジェクトの仕事は選ばない（同時実行の数に達している）
+   */
+  private nextJob(project = true): Job | undefined {
     const db = this.opts.store.db;
     if (limitedUntil(db)) return undefined;
     const t = now();
+    if (![...this.running.keys()].some((k) => k.startsWith(ADVISOR_KEY))) {
+      const ask = one<{ thread_id: string }>(
+        db,
+        `SELECT thread_id FROM advisor_messages
+          WHERE handled_at IS NULL AND failed_at IS NULL AND kind = 'text' AND (not_before IS NULL OR not_before <= ?)
+          ORDER BY created_at, rowid LIMIT 1`,
+        t,
+      );
+      if (ask) return { kind: "advisor", threadId: ask.thread_id, runId: `${ADVISOR_KEY}${ask.thread_id}` };
+    }
+    if (!project) return undefined;
     const busy = JSON.stringify([...this.running.keys()]);
     const event = one<{ id: string; run_id: string; body: string }>(
       db,
@@ -634,6 +679,107 @@ export class Engine {
     this.bus.emit({ topic: "org" });
   }
 
+  /**
+   * 相談役の部屋で、届いた相談に答える。スレッドに溜まったCEOの相談をまとめて渡し、スレッドの会話を再開する。
+   * 返答の文を相談役のメッセージとして部屋に出す。操作の案は道具（propose_operations）が部屋に出す
+   */
+  private async runAdvisor(job: Extract<Job, { kind: "advisor" }>, ac: AbortController) {
+    const db = this.opts.store.db;
+    const thread = one<{ id: string; session_id: string | null }>(
+      db,
+      "SELECT id, session_id FROM advisor_threads WHERE id = ?",
+      job.threadId,
+    );
+    const asks = all<{ id: string; body: string; interrupted: number; tries: number }>(
+      db,
+      `SELECT id, body, interrupted, tries FROM advisor_messages
+        WHERE thread_id = ? AND handled_at IS NULL AND failed_at IS NULL AND kind = 'text' ORDER BY created_at, rowid`,
+      job.threadId,
+    );
+    if (!thread || !asks.length) return;
+    const ids = JSON.stringify(asks.map((a) => a.id));
+    const mark = (sql: string, ...params: (string | number | null)[]) =>
+      run(db, `UPDATE advisor_messages SET ${sql} WHERE id IN (SELECT value FROM json_each(?))`, ...params, ids);
+    const note = (kind: "text" | "system", body: string, senderId: string) => {
+      run(
+        db,
+        "INSERT INTO advisor_messages (id, thread_id, sender_id, kind, body, created_at, handled_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        newId("am"),
+        job.threadId,
+        senderId,
+        kind,
+        body,
+        now(),
+        now(),
+      );
+      run(db, "UPDATE advisor_threads SET updated_at = ? WHERE id = ?", now(), job.threadId);
+    };
+    const adv = advisorOf(db);
+    if (!adv) {
+      mark("handled_at = ?", now());
+      note("system", "相談役がいないため、答えられません。", company(db).ceoId);
+      this.bus.emit({ topic: "advisor" });
+      return;
+    }
+    let session = thread.session_id;
+    if (!session) {
+      session = randomUUID();
+      run(db, "UPDATE advisor_threads SET session_id = ? WHERE id = ?", session, job.threadId);
+    }
+    const fresh = !one<{ id: string }>(db, "SELECT id FROM agent_runs WHERE session_id = ? LIMIT 1", session);
+    const system = advisorSystem(db, adv.id);
+    this.bus.emit({ topic: "advisor" });
+    const result = await this.invoke({
+      employeeId: adv.id,
+      threadId: job.threadId,
+      role: "advisor",
+      prompt: (asks.some((a) => a.interrupted) ? INTERRUPTED_ADVISOR : "") + advisorPrompt(db, job.threadId, asks),
+      system: system.text,
+      skillVersion: system.skillVersion,
+      personalSkillVersion: system.personalSkillVersion,
+      builtinTools: [],
+      toolNames: ADVISOR_TOOLS.map((t) => t.name),
+      capabilities: [],
+      session: fresh ? { newSessionId: session } : { sessionId: session },
+      ac,
+    });
+    // 答えている間にスレッドが削除された
+    if (!one(db, "SELECT id FROM advisor_threads WHERE id = ?", job.threadId)) return;
+    try {
+      if (result.ok) {
+        mark("handled_at = ?, interrupted = 0, wait_reason = '', not_before = NULL", now());
+        note("text", result.text.trim() || "（返答の文はありませんでした）", adv.id);
+        return;
+      }
+      if (result.reason === "aborted") {
+        mark("interrupted = 1");
+        return;
+      }
+      const next = this.afterFailure(result, Math.max(...asks.map((a) => a.tries)));
+      if (next.kind === "wait") {
+        mark(
+          "not_before = ?, wait_reason = ?, interrupted = CASE WHEN ? = 'limit' THEN 1 ELSE interrupted END",
+          next.until,
+          next.reason,
+          next.reason,
+        );
+        return;
+      }
+      if (next.kind === "retry") {
+        mark("tries = ?, not_before = ?, interrupted = 1, wait_reason = 'retry'", next.tries, next.until);
+        return;
+      }
+      mark("tries = ?, failed_at = ?", next.tries, now());
+      note(
+        "system",
+        `相談役の回答が${next.tries}回続けて失敗したため止めました：${result.error}\n「もう一度試す」でやり直せます。`,
+        adv.id,
+      );
+    } finally {
+      this.bus.emit({ topic: "advisor" }, { topic: "org" });
+    }
+  }
+
   /** 新規雇用の案（名前・読み・ID・個別スキル・見た目の条件）。相談役が担当業務と人材像から作る */
   async draftHire(input: HireDraftInput): Promise<HireDraft> {
     const db = this.opts.store.db;
@@ -751,8 +897,11 @@ export class Engine {
   /** AIを1回動かし、実行記録を残す */
   private async invoke(a: {
     employeeId: string;
-    runId: string;
-    role: "manager" | "member";
+    /** プロジェクトの回（相談役は持たない） */
+    runId?: string;
+    /** 相談役が答えるスレッド */
+    threadId?: string;
+    role: "manager" | "member" | "advisor";
     eventId?: string;
     taskId?: string;
     prompt: string;
@@ -771,26 +920,32 @@ export class Engine {
     const db = this.opts.store.db;
     const me = employeeById(db, a.employeeId);
     if (!me) throw new Error("社員が見つかりません");
+    // 記録した応答の名前。プロジェクトでは回ごとに「@ID-回」、相談役は「advisor/advisor-回」（流れの名前によらない）
     const n =
-      (one<{ n: number }>(
-        db,
-        "SELECT count(*) AS n FROM agent_runs WHERE run_id = ? AND employee_id = ?",
-        a.runId,
-        a.employeeId,
-      )?.n ?? 0) + 1;
-    const turnKey = `${me.handle}-${String(n).padStart(2, "0")}`;
+      (a.runId
+        ? one<{ n: number }>(
+            db,
+            "SELECT count(*) AS n FROM agent_runs WHERE run_id = ? AND employee_id = ?",
+            a.runId,
+            a.employeeId,
+          )?.n
+        : one<{ n: number }>(db, "SELECT count(*) AS n FROM agent_runs WHERE purpose = 'advisor'")?.n) ?? 0;
+    const turnKey = `${a.runId ? me.handle : "advisor"}-${String(n + 1).padStart(2, "0")}`;
+    const replayKey = a.runId
+      ? this.opts.replayScenario && `${this.opts.replayScenario}/${turnKey}`
+      : `advisor/${turnKey}`;
     const agentRunId = newId("ar");
-    const perm = toolsFor(db, a.runId, a.capabilities);
-    // 社員ごとのモデルと推論強度がなければ、設定の管理役・実務役の初期値を使う（要件「認証と利用枠」）
-    const model = me.model || settingValue(db, a.role === "manager" ? "ai.manager.model" : "ai.member.model") || null;
-    const effort =
-      me.effort || settingValue(db, a.role === "manager" ? "ai.manager.effort" : "ai.member.effort") || null;
+    const perm = a.runId ? toolsFor(db, a.runId, a.capabilities) : { tools: [], allowed: [], sandbox: false };
+    // 社員ごとのモデルと推論強度がなければ、設定の管理役・実務役の初期値を使う（要件「認証と利用枠」）。相談役は管理役の値
+    const kind = a.role === "member" ? "member" : "manager";
+    const model = me.model || settingValue(db, `ai.${kind}.model`) || null;
+    const effort = me.effort || settingValue(db, `ai.${kind}.effort`) || null;
     run(
       db,
-      `INSERT INTO agent_runs (id, run_id, task_id, event_id, employee_id, session_id, model, effort, role_skill_version, personal_skill_version, permissions, connector, settings_version, status, started_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?)`,
+      `INSERT INTO agent_runs (id, run_id, task_id, event_id, employee_id, session_id, model, effort, role_skill_version, personal_skill_version, permissions, connector, settings_version, purpose, advisor_thread_id, status, started_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?)`,
       agentRunId,
-      a.runId,
+      a.runId ?? null,
       a.taskId ?? null,
       a.eventId ?? null,
       a.employeeId,
@@ -802,11 +957,20 @@ export class Engine {
       JSON.stringify(a.capabilities),
       this.opts.agent.mode,
       settingsVersion(db),
+      a.role === "advisor" ? "advisor" : "",
+      a.threadId ?? null,
       now(),
     );
     this.bus.emit({ topic: "org" }, { topic: "runs" });
 
-    const caller: Caller = { agentRunId, employeeId: a.employeeId, runId: a.runId, role: a.role, taskId: a.taskId };
+    const caller: Caller = {
+      agentRunId,
+      employeeId: a.employeeId,
+      runId: a.runId ?? "",
+      role: a.role,
+      taskId: a.taskId,
+      threadId: a.threadId,
+    };
     const token = randomBytes(24).toString("base64url");
     this.callers.set(token, caller);
     const runDir = join(this.opts.dataDir, "run");
@@ -826,6 +990,9 @@ export class Engine {
       { mode: 0o600 },
     );
     const ac = a.ac;
+    let cwd = join(this.opts.dataDir, "advisor");
+    if (a.runId) cwd = workspaceDir(this.ctx, a.runId);
+    else mkdirSync(cwd, { recursive: true, mode: 0o700 });
     let text = "";
     let error = "";
     let ok = false;
@@ -834,7 +1001,7 @@ export class Engine {
     try {
       for await (const e of this.opts.agent.run({
         prompt: a.prompt,
-        cwd: workspaceDir(this.ctx, a.runId),
+        cwd,
         model: model ?? undefined,
         effort: (effort ?? undefined) as Effort | undefined,
         tools: [...a.builtinTools, ...perm.tools],
@@ -844,7 +1011,7 @@ export class Engine {
         mcpConfig: mcpFile,
         permissionMode: a.permissionMode,
         ...a.session,
-        replayKey: this.opts.replayScenario ? `${this.opts.replayScenario}/${turnKey}` : undefined,
+        replayKey: replayKey || undefined,
         recordPath: this.opts.recordDir ? join(this.opts.recordDir, `${turnKey}.jsonl`) : undefined,
         toolHandler: async (name, input) => callTool(this.ctx, caller, name, input),
         signal: ac.signal,
@@ -889,11 +1056,11 @@ export class Engine {
     );
     addHistory(this.ctx, {
       kind: "agent_run",
-      summary: `${me.name}（@${me.handle}）の実行：${ok ? "完了" : `失敗（${error}）`}`,
+      summary: `${me.name}（@${me.handle}）の${a.role === "advisor" ? "相談への回答" : "実行"}：${ok ? "完了" : `失敗（${error}）`}`,
       actorId: a.employeeId,
       runId: a.runId,
       taskId: a.taskId,
-      data: { agentRunId, cost },
+      data: { agentRunId, cost, ...(a.threadId && { threadId: a.threadId }) },
     });
     this.bus.emit({ topic: "org" }, { topic: "runs" }, { topic: "usage" });
     if (!ok && ac.signal.aborted) reason = "aborted";

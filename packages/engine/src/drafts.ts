@@ -138,7 +138,7 @@ export function parseHireDraft(db: DatabaseSync, text: string): HireDraft {
   };
 }
 
-function parseLook(v: unknown): Partial<LookSpec> {
+export function parseLook(v: unknown): Partial<LookSpec> {
   if (!v || typeof v !== "object") return {};
   const o = v as Record<string, unknown>;
   const gender = LOOK.gender.includes(o.gender as Gender) ? (o.gender as Gender) : undefined;

@@ -561,6 +561,91 @@ export interface Message {
   createdAt: string;
 }
 
+// ── 相談役の部屋（M4） ─────────────────────────────
+
+/** 相談役が用意する操作（要件「相談役が行える操作」）。上から順に実行する */
+export type ProposalOp =
+  | { kind: "create_department"; name: string; domain: string; policy: string; allowed: Capability[] | null }
+  | { kind: "create_role"; name: string; skill: string; model: string | null; effort: string | null }
+  | {
+      kind: "hire";
+      name: string;
+      kana: string;
+      handle: string;
+      position: "member" | "manager";
+      /** 役割の名前（部長は「マネジメント」） */
+      role: string;
+      /** 所属部署の名前（未配属なら null）。同じ案で作る部署も指せる */
+      department: string | null;
+      model: string | null;
+      effort: string | null;
+      skill: string;
+      profile: string;
+      appearance: Appearance;
+      decisionRange: Capability[];
+    }
+  | { kind: "assign"; handle: string; name: string; department: string }
+  | {
+      kind: "project_draft";
+      title: string;
+      body: string;
+      goal: string;
+      completionApproval: boolean;
+      refs: string;
+      notes: string;
+    };
+
+export type ProposalStatus = "open" | "executed" | "withdrawn";
+
+/** 実行した操作の結果（画面から開けるように識別子を持つ） */
+export interface ProposalResult {
+  kind: ProposalOp["kind"];
+  label: string;
+  id: string;
+}
+
+export interface Proposal {
+  id: string;
+  threadId: string | null;
+  title: string;
+  ops: ProposalOp[];
+  status: ProposalStatus;
+  results: ProposalResult[];
+  version: number;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+/** スレッドの状態。queued は回答待ち、answering は回答中、waiting はログイン・利用枠・やり直しの待ち、failed は止まった */
+export type AdvisorThreadState = "idle" | "queued" | "answering" | "waiting" | "failed";
+
+export interface AdvisorThread {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messageCount: number;
+  openProposals: number;
+  state: AdvisorThreadState;
+  stateDetail: string;
+}
+
+export interface AdvisorMessage {
+  id: string;
+  threadId: string;
+  senderId: string;
+  kind: "text" | "proposal" | "system";
+  body: string;
+  proposalId: string | null;
+  createdAt: string;
+}
+
+/** GET /api/advisor/threads/:id の応答 */
+export interface AdvisorThreadDetail extends AdvisorThread {
+  messages: AdvisorMessage[];
+  proposals: Proposal[];
+}
+
 // ── 利用枠・設定・業務履歴（M3） ─────────────────────────────
 
 /** 利用枠の1つ（5時間ごとの枠、週の枠など） */
@@ -673,7 +758,7 @@ export interface HistoryResponse {
 
 /** 状態の変化の知らせ。画面は受け取ったら必要なものを読み直す */
 export interface ChangeEvent {
-  topic: "org" | "projects" | "messages" | "inbox" | "runs" | "usage" | "settings";
+  topic: "org" | "projects" | "messages" | "inbox" | "runs" | "usage" | "settings" | "advisor";
   departmentId?: string;
   projectId?: string;
 }

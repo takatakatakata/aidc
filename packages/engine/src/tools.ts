@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { ApplicationData, Capability, StaffingData } from "@aidc/shared";
+import { callAdvisorTool } from "./advisor.ts";
 import { tokenize } from "./names.ts";
 import {
   addHistory,
@@ -29,9 +30,12 @@ const CAPABILITY_HELP = "web、command、service:<名前> のいずれか";
 export type Caller = {
   agentRunId: string;
   employeeId: string;
+  /** プロジェクトの回（相談役の実行では空） */
   runId: string;
-  role: "manager" | "member";
+  role: "manager" | "member" | "advisor";
   taskId?: string;
+  /** 相談役が答えているスレッド */
+  threadId?: string;
 };
 
 export interface ToolDef {
@@ -369,6 +373,7 @@ function readWorkspaceFile(ctx: Ctx, runId: string, file: string) {
 }
 
 export function callTool(ctx: Ctx, caller: Caller, name: string, input: Record<string, unknown>): ToolResult {
+  if (caller.role === "advisor") return callAdvisorTool(ctx, caller, name, input);
   const allowed = (caller.role === "manager" ? MANAGER_TOOLS : MEMBER_TOOLS).some((t) => t.name === name);
   if (!allowed) return { text: `この道具は使えません：${name}`, isError: true };
   try {

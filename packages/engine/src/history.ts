@@ -11,6 +11,7 @@ const RULES: [HistoryCategory, (k: string) => boolean][] = [
     "approval",
     (k) =>
       k === "ceo_decision" ||
+      k.startsWith("proposal_") ||
       k.startsWith("application_") ||
       k.startsWith("permission_") ||
       [

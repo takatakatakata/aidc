@@ -1,3 +1,15 @@
+export {
+  ADVISOR_TOOLS,
+  applyOps,
+  createThread,
+  deleteThread,
+  executeProposal,
+  postToAdvisor,
+  retryThread,
+  threadDetail,
+  threads,
+  withdrawProposal,
+} from "./advisor.ts";
 export { ChangeBus } from "./bus.ts";
 export {
   cancelProject,

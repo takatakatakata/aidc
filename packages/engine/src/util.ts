@@ -20,8 +20,26 @@ export function run(db: DatabaseSync, sql: string, ...params: SQLInputValue[]) {
   return db.prepare(sql).run(...params);
 }
 
-/** まとめて書き込む。途中で失敗したらすべて取り消す */
+let savepoints = 0;
+
+/**
+ * まとめて書き込む。途中で失敗したらすべて取り消す。すでにまとめて書き込んでいる途中なら、
+ * その中の区切り（SAVEPOINT）にして、失敗したらこの中だけを取り消す（相談役の案の実行で、操作を重ねて使う）
+ */
 export function tx<T>(db: DatabaseSync, fn: () => T): T {
+  if (db.isTransaction) {
+    const sp = `sp${++savepoints}`;
+    db.exec(`SAVEPOINT ${sp}`);
+    try {
+      const r = fn();
+      db.exec(`RELEASE ${sp}`);
+      return r;
+    } catch (e) {
+      db.exec(`ROLLBACK TO ${sp}`);
+      db.exec(`RELEASE ${sp}`);
+      throw e;
+    }
+  }
   db.exec("BEGIN IMMEDIATE");
   try {
     const r = fn();

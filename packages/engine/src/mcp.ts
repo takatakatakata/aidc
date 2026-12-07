@@ -1,3 +1,4 @@
+import { ADVISOR_TOOLS } from "./advisor.ts";
 import type { Ctx } from "./ops.ts";
 import { type Caller, callTool, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
 
@@ -25,7 +26,9 @@ export function handleRpc(ctx: Ctx, caller: Caller, req: RpcRequest): Record<str
         serverInfo: { name: "aidc", version: "1" },
       });
     case "tools/list":
-      return ok({ tools: caller.role === "manager" ? MANAGER_TOOLS : MEMBER_TOOLS });
+      return ok({
+        tools: caller.role === "manager" ? MANAGER_TOOLS : caller.role === "advisor" ? ADVISOR_TOOLS : MEMBER_TOOLS,
+      });
     case "tools/call": {
       const name = String(req.params?.name ?? "");
       const args = (req.params?.arguments ?? {}) as Record<string, unknown>;

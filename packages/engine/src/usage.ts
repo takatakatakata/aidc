@@ -113,7 +113,7 @@ function waitingJobs(db: DatabaseSync): WaitingJob[] {
   return [...managers, ...members];
 }
 
-/** 今日（PCの時刻帯の0時から）の利用量を、部署ごとに集める。部署のない実行は相談役・その他にまとめる */
+/** 今日（PCの時刻帯の0時から）の利用量を、部署ごとに集める。部署のない実行（相談役の部屋と、雇用・権限の案）は相談役にまとめる */
 function todayUsage(db: DatabaseSync): UsageResponse["today"] {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
@@ -126,7 +126,7 @@ function todayUsage(db: DatabaseSync): UsageResponse["today"] {
     start.toISOString(),
   ).map((u) => ({
     departmentId: u.dept,
-    name: u.name ?? "相談役・その他",
+    name: u.name ?? "相談役",
     runs: u.runs,
     costUsd: u.cost ?? 0,
   }));
