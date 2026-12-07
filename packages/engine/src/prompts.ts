@@ -162,6 +162,48 @@ export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string
   return lines.join("\n");
 }
 
+/**
+ * 部長の会話を新しくするときの引き継ぎ。【いまの状況】（計画・依頼・権限）に加えて、
+ * 部屋の最近のやり取り、作った資料、CEOへの未対応の依頼を AIDC の記録から渡す
+ */
+export function managerHandover(db: DatabaseSync, runId: string) {
+  const cut = (t: string, n = 300) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  const messages = all<{ name: string; handle: string; kind: string; body: string }>(
+    db,
+    `SELECT e.name, e.handle, m.kind, m.body FROM messages m JOIN employees e ON e.id = m.sender_id
+      WHERE m.run_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 20`,
+    runId,
+  ).reverse();
+  const docs = all<{ title: string; kind: string; version: number }>(
+    db,
+    `SELECT d.title, d.kind, max(v.version) AS version FROM documents d JOIN document_versions v ON v.document_id = d.id
+      WHERE d.run_id = ? GROUP BY d.id ORDER BY d.created_at`,
+    runId,
+  );
+  const open = all<{ kind: string; title: string }>(
+    db,
+    "SELECT kind, title FROM ceo_requests WHERE run_id = ? AND status = 'open' ORDER BY created_at",
+    runId,
+  );
+  return [
+    "【引き継ぎ】",
+    "これまでの会話が長くなったため、新しい会話で続けます。経緯は下の記録と【いまの状況】のとおりです。資料の中身は作業フォルダと資料室で確かめてください。",
+    "",
+    "最近のやり取り（古い順）：",
+    ...(messages.length
+      ? messages.map((m) => `- ${m.name}（@${m.handle}）：${cut(m.body.replace(/\s+/g, " "))}`)
+      : ["- なし"]),
+    "",
+    "作った資料：",
+    ...(docs.length ? docs.map((d) => `- ${d.title}（第${d.version}版）`) : ["- なし"]),
+    "",
+    "CEOへの未対応の依頼：",
+    ...(open.length ? open.map((o) => `- ${o.title}`) : ["- なし"]),
+    "",
+    "",
+  ].join("\n");
+}
+
 export function memberSystem(db: DatabaseSync, employeeId: string, departmentId: string) {
   const people = employeeRows(db);
   const me = people.find((e) => e.id === employeeId);

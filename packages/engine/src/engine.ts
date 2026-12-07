@@ -16,7 +16,7 @@ import {
   workspaceDir,
 } from "./ops.ts";
 import { capabilityList, managerCapabilities, toolsFor } from "./permissions.ts";
-import { managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
+import { managerHandover, managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
 import { ACTIVE_PHASES, employeeById, limitedUntil } from "./queries.ts";
 import { seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
 import { settingsVersion, settingValue } from "./settings.ts";
@@ -37,7 +37,15 @@ export interface EngineOptions {
   manual?: boolean;
   /** 一時的な失敗のあと、やり直すまでの最初の待ち時間（2回目からは倍にする）。既定は30秒 */
   retryDelayMs?: number;
+  /** 部長の会話をこの回数まで続けたら、引き継ぎを付けて新しい会話にする。既定は MANAGER_SESSION_TURNS */
+  managerTurns?: number;
 }
+
+/**
+ * 部長の会話を新しくするまでの回数（仮置き）。出来事ごとに同じ会話を再開すると、読み込む会話が伸びて
+ * 1回あたりの利用量が増える（M2の実測で0.07→0.39ドル相当）。超えたら AIDC の記録から引き継ぎを作って新しい会話にする
+ */
+export const MANAGER_SESSION_TURNS = 12;
 
 /** 時刻を「15:04」の形にする */
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
@@ -318,7 +326,31 @@ export class Engine {
       run(db, "UPDATE manager_events SET handled_at = ? WHERE id = ?", now(), job.eventId);
       return;
     }
+    const ev = one<{ interrupted: number; tries: number }>(
+      db,
+      "SELECT interrupted, tries FROM manager_events WHERE id = ?",
+      job.eventId,
+    );
     let session = r.manager_session;
+    let handover = "";
+    const turns = session
+      ? (one<{ n: number }>(
+          db,
+          "SELECT count(*) AS n FROM agent_runs WHERE session_id = ? AND status = 'completed'",
+          session,
+        )?.n ?? 0)
+      : 0;
+    // 会話が長くなったら、引き継ぎを付けて新しい会話にする。途中で止まった対応の続きは、同じ会話で確かめさせる
+    if (session && !ev?.interrupted && turns >= (this.opts.managerTurns ?? MANAGER_SESSION_TURNS)) {
+      handover = managerHandover(db, job.runId);
+      session = null;
+      addHistory(this.ctx, {
+        kind: "manager_handover",
+        summary: `部長の会話が${turns}回に達したため、引き継ぎを付けて新しい会話にしました`,
+        actorId: dept.manager_id,
+        runId: job.runId,
+      });
+    }
     if (!session) {
       session = randomUUID();
       run(db, "UPDATE project_runs SET manager_session = ? WHERE id = ?", session, job.runId);
@@ -326,17 +358,12 @@ export class Engine {
     // 会話が実際に始まっていれば再開する（最初の実行がログイン前などで始まらなかった場合は新しく始める）
     const fresh = !one<{ id: string }>(db, "SELECT id FROM agent_runs WHERE session_id = ? LIMIT 1", session);
     const system = managerSystem(db, dept.manager_id, r.department_id);
-    const ev = one<{ interrupted: number; tries: number }>(
-      db,
-      "SELECT interrupted, tries FROM manager_events WHERE id = ?",
-      job.eventId,
-    );
     const result = await this.invoke({
       employeeId: dept.manager_id,
       runId: job.runId,
       role: "manager",
       eventId: job.eventId,
-      prompt: (ev?.interrupted ? INTERRUPTED_MANAGER : "") + managerPrompt(db, job.runId, job.body),
+      prompt: (ev?.interrupted ? INTERRUPTED_MANAGER : "") + handover + managerPrompt(db, job.runId, job.body),
       system: system.text,
       skillVersion: system.skillVersion,
       builtinTools: MANAGER_BUILTIN_TOOLS,

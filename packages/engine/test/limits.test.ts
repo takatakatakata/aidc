@@ -7,6 +7,7 @@ import {
   createProject,
   decide,
   Engine,
+  postCeoMessage,
   queries,
   requestProject,
   searchHistory,
@@ -265,5 +266,36 @@ describe("業務履歴", () => {
     const rest = searchHistory(db, { limit: 10, before: page.items[1]?.id });
     expect(rest.items.map((h) => h.kind)).toEqual(["tool:submit_plan", "project_requested", "project_created"]);
     expect(rest.hasMore).toBe(false);
+  });
+});
+
+describe("部長の会話の引き継ぎ", () => {
+  it("会話が設定の回数に達したら、部屋のやり取りと状況を引き継いで新しい会話にする", async () => {
+    const store = openStore(":memory:");
+    const dataDir = mkdtempSync(join(tmpdir(), "aidc-handover-"));
+    const agent = new TurnConnector({
+      "misaki-01": { actions: [PLAN] },
+      "misaki-02": { result: "承知しました" },
+      "misaki-03": { result: "承知しました" },
+    });
+    const engine = new Engine({ store, agent, dataDir, replayScenario: "t", manual: true, managerTurns: 2 });
+    const dept = queries.org(store.db).departments[0];
+    if (!dept) throw new Error("部署がありません");
+    project(engine, dept.id);
+    await engine.step();
+    postCeoMessage(engine.ctx, dept.id, "対象は新人向けでお願いします");
+    await engine.step();
+    postCeoMessage(engine.ctx, dept.id, "見本は架空の定例会議にしてください");
+    await engine.step();
+
+    const [first, second, third] = agent.requests;
+    expect(second?.sessionId).toBe(first?.newSessionId);
+    expect(third?.newSessionId).toBeTruthy();
+    expect(third?.newSessionId).not.toBe(first?.newSessionId);
+    expect(third?.prompt).toMatch(/^【引き継ぎ】/);
+    expect(third?.prompt).toMatch(/CEO（@ceo）：対象は新人向けでお願いします/);
+    expect(third?.prompt).toMatch(/【出来事】\nCEOが部屋に投稿しました：見本は架空の定例会議にしてください/);
+    expect(third?.prompt).toMatch(/CEOへの未対応の依頼：\n- 計画書の確認/);
+    expect(searchHistory(store.db, { q: "引き継ぎ" }).items.map((h) => h.kind)).toEqual(["manager_handover"]);
   });
 });
