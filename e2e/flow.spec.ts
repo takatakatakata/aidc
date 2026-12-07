@@ -38,7 +38,7 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
     await win.getByRole("button", { name: "プロジェクトを作成" }).first().click();
     await win.getByLabel("プロジェクト名").fill(TITLE);
     await win
-      .getByLabel("内容")
+      .getByRole("textbox", { name: "内容" })
       .fill(
         "今年入った新人が、会議のあとすぐに議事録を書けるようにしたい。要点・決定事項・宿題（担当と期限）の書き分けが分かる、1ページの手引きを作る。",
       );
@@ -113,7 +113,7 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
     await list.getByRole("button", { name: TITLE }).click();
     const detail = win.getByRole("dialog", { name: TITLE });
     await detail.getByRole("listitem").filter({ hasText: "実績書" }).getByRole("button").first().click();
-    await expect(win.getByRole("dialog").getByText(/^実績書・第1版/)).toBeVisible();
+    await expect(win.getByRole("dialog").getByText(/の資料室・実績書・第1版/)).toBeVisible();
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });
@@ -138,7 +138,7 @@ test("進行中のプロジェクトを、詳細から中断・再開し、確�
     await expect(win.getByText("高橋 美咲")).toBeVisible();
     await win.getByRole("button", { name: "プロジェクトを作成" }).first().click();
     await win.getByLabel("プロジェクト名").fill(TITLE);
-    await win.getByLabel("内容").fill("新人向けの議事録の手引きを作る。");
+    await win.getByRole("textbox", { name: "内容" }).fill("新人向けの議事録の手引きを作る。");
     await win.getByLabel("目標・合格条件").fill("A4で1ページに収まる。");
     await win.getByRole("button", { name: "作成する" }).click();
     await win.getByRole("button", { name: "部署に依頼" }).click();

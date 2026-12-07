@@ -1,0 +1,114 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { _electron as electron, expect, type Page, test } from "@playwright/test";
+
+// 資料室・ゴミ箱・定期実行の設定（M5）。実際のAIは使わない
+
+const appDir = join(import.meta.dirname, "..", "apps", "desktop");
+
+const api = <T>(win: Page, method: string, path: string, body?: unknown) =>
+  win.evaluate(
+    async ([m, p, b]) => {
+      const w = window as unknown as {
+        aidc: { request(m: string, p: string, b?: unknown): Promise<{ body: unknown }> };
+      };
+      return (await w.aidc.request(m as string, p as string, b)).body;
+    },
+    [method, path, body] as const,
+  ) as Promise<T>;
+
+async function launch(name: string) {
+  const dataDir = mkdtempSync(join(tmpdir(), `aidc-e2e-${name}-`));
+  const app = await electron.launch({
+    args: [appDir],
+    env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_SEED: "sample" },
+  });
+  const win = await app.firstWindow();
+  await expect(win.getByText("高橋 美咲")).toBeVisible();
+  return {
+    win,
+    close: async () => {
+      await app.close();
+      rmSync(dataDir, { recursive: true, force: true });
+    },
+  };
+}
+
+test("会社の資料室に資料を追加して読み、ゴミ箱に移して元に戻す", async () => {
+  const { win, close } = await launch("library");
+  try {
+    await win.getByRole("navigation", { name: "操作" }).getByRole("button", { name: "資料室" }).click();
+    await win.getByRole("tab", { name: /会社の資料室/ }).click();
+    await win.getByRole("button", { name: "資料を追加" }).click();
+    await win.getByLabel("資料の名前").fill("表現ルール");
+    await win.getByLabel("本文（Markdown）").fill("# 表現ルール\n\n- 敬体で書く\n- 数字は半角");
+    await win.getByRole("button", { name: "追加する" }).click();
+
+    // Markdown を整形して表示する
+    await win.getByRole("row", { name: /表現ルール/ }).click();
+    await expect(win.getByRole("heading", { name: "表現ルール", level: 1 })).toBeVisible();
+    await expect(win.getByRole("listitem").filter({ hasText: "敬体で書く" })).toBeVisible();
+
+    // ゴミ箱に移す（確認してから）
+    await win.getByRole("button", { name: "ゴミ箱に移す" }).click();
+    await expect(win.getByText("ゴミ箱に移します。30日間は元に戻せます。")).toBeVisible();
+    await win.getByRole("button", { name: "ゴミ箱に移す" }).click();
+    await expect(win.getByRole("tab", { name: /ゴミ箱（1）/ })).toBeVisible();
+    await win.getByRole("tab", { name: /ゴミ箱/ }).click();
+    const row = win.getByRole("row", { name: /表現ルール/ });
+    await expect(row).toContainText("会社の資料室");
+    await expect(row).toContainText("30日");
+
+    // 完全に削除は確認を挟む。やめて、元に戻す
+    await row.getByRole("button", { name: "完全に削除" }).click();
+    await expect(win.getByText(/完全に削除します。すべての版のファイルを消し、元に戻せません/)).toBeVisible();
+    await win.getByRole("button", { name: "やめる" }).click();
+    await row.getByRole("button", { name: "元に戻す" }).click();
+    await expect(win.getByText("ゴミ箱は空です。")).toBeVisible();
+    await win.getByRole("tab", { name: /会社の資料室（1）/ }).click();
+    await expect(win.getByRole("row", { name: /表現ルール/ })).toBeVisible();
+  } finally {
+    await close();
+  }
+});
+
+test("定期実行をフォームとCron式で設定し、説明・Cron式・次回の予定を確かめて保存する", async () => {
+  const { win, close } = await launch("schedule");
+  try {
+    await win.getByRole("button", { name: "プロジェクトを作成" }).click();
+    await win.locator("#pf-title").fill("週次のショート動画");
+    await win.locator("#pf-body").fill("新商品の紹介動画を作る");
+    await win.locator("#pf-goal").fill("30秒に収まる");
+    await win.getByText("同じ内容で定期的に実行する").click();
+
+    // 毎週：月曜に水・金を足す
+    await win.getByRole("button", { name: "水", exact: true }).click();
+    await win.getByRole("button", { name: "金", exact: true }).click();
+    await expect(win.getByText("毎週月・水・金曜 9:00")).toBeVisible();
+    await expect(win.getByText("0 9 * * 1,3,5")).toBeVisible();
+    await expect(win.locator(".sc-next li")).toHaveCount(3);
+
+    // Cron式で書く。短すぎる間隔は理由を示し、保存できない
+    await win.getByRole("button", { name: "Cron式で編集" }).click();
+    await expect(win.getByLabel("Cron式")).toHaveValue("0 9 * * 1,3,5");
+    await win.getByLabel("Cron式").fill("*/30 * * * *");
+    await expect(win.getByText("1時間より短い間隔では実行できません")).toBeVisible();
+    await expect(win.getByRole("button", { name: "作成する" })).toBeDisabled();
+    // フォームで表せない式は、確かめてから切り替える
+    await win.getByLabel("Cron式").fill("0 9,17 * * *");
+    await expect(win.getByText("フォームでは表せない式です")).toBeVisible();
+    // フォームで表せる式は、合う繰り返し方で開く
+    await win.getByLabel("Cron式").fill("45 7 * * 2,4");
+    await win.getByRole("button", { name: "フォームで編集" }).click();
+    await expect(win.getByRole("button", { name: "火", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(win.getByLabel("時刻")).toHaveValue("07:45");
+
+    await win.getByRole("button", { name: "作成する" }).click();
+    await expect(win.getByText("Cron式 45 7 * * 2,4")).toBeVisible();
+    const list = await api<{ title: string; recurring: string }[]>(win, "GET", "/api/projects");
+    expect(list.find((p) => p.title === "週次のショート動画")?.recurring).toBe("毎週火・木曜 7:45");
+  } finally {
+    await close();
+  }
+});
