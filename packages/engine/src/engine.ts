@@ -7,6 +7,7 @@ import type { Store } from "@aidc/store";
 import { ADVISOR_TOOLS, advisorHandover, advisorOf, advisorPrompt, advisorSystem, ensureThread } from "./advisor.ts";
 import { ChangeBus } from "./bus.ts";
 import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
+import { purgeHistory } from "./history.ts";
 import { handleRpc } from "./mcp.ts";
 import { tokenizeLegacy } from "./names.ts";
 import {
@@ -23,6 +24,7 @@ import { managerHandover, managerPrompt, managerSystem, memberPrompt, memberSyst
 import { ACTIVE_PHASES, company, employeeById, limitedUntil } from "./queries.ts";
 import { restoredAt } from "./restore.ts";
 import { tickSchedules } from "./schedule.ts";
+import { installMasker } from "./secrets.ts";
 import { backfillAppearance, seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
 import { settingsVersion, settingValue } from "./settings.ts";
 import { type Caller, callTool, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
@@ -118,6 +120,7 @@ export class Engine {
       kick: () => this.kick(),
       abortRun: (runId) => this.running.get(runId)?.abort(),
     };
+    installMasker(opts.store);
     seedIfEmpty(opts.store.db, opts.seed ?? "empty");
     syncBuiltinSkills(opts.store.db);
     backfillAppearance(opts.store.db);
@@ -138,6 +141,14 @@ export class Engine {
       if (at - this.lastPurge >= 60 * 60_000) {
         this.lastPurge = at;
         purgeExpiredTrash(this.ctx, at);
+        // 保存期間を過ぎた業務履歴（設定 › データ管理）
+        const days = Number(settingValue(this.opts.store.db, "data.historyDays"));
+        const n = purgeHistory(this.opts.store.db, days, at);
+        if (n > 0)
+          this.recordData("data_history_purged", `保存期間（${days}日）を過ぎた業務履歴${n}件を消しました`, {
+            days,
+            n,
+          });
       }
       // 定期プロジェクトの予定回と、待機中の回
       if (tickSchedules(this.ctx, at)) this.kick();

@@ -14,9 +14,12 @@ import {
   createThread,
   decide,
   deleteForever,
+  deleteHistoryBefore,
   deleteProject,
   deleteRole,
+  deleteSecret,
   deleteThread,
+  diagnostics,
   dismiss,
   dissolveDepartment,
   documentDetail,
@@ -25,8 +28,12 @@ import {
   editEmployee,
   emptyTrash,
   executeProposal,
+  exportHistory,
   hire,
+  historyCountBefore,
+  installMasker,
   libraryPlaces,
+  maskEverywhere,
   moveToTrash,
   OperationError,
   pauseProject,
@@ -35,6 +42,7 @@ import {
   projectDocuments,
   proposalOf,
   queries,
+  registerSecret,
   requestProject,
   restoreFailed,
   restoreFromTrash,
@@ -42,6 +50,7 @@ import {
   resumeProject,
   retryThread,
   searchHistory,
+  secretsOf,
   setRecurringApprovals,
   settingsOf,
   startRestoreProposal,
@@ -336,15 +345,19 @@ export function createApp(deps: AppDeps) {
   app.get("/api/settings", (c) => c.json(settingsOf(db())));
   app.post("/api/settings", async (c) => {
     const b = await json(c);
-    return c.json(
-      updateSettings(
-        ctx(c),
-        { values: b.values as Record<string, unknown>, version: b.version },
-        {
-          device: deviceName(c.get("client")),
-        },
-      ),
+    const before = settingsOf(db()).values["data.maskPatterns"];
+    const res = updateSettings(
+      ctx(c),
+      { values: b.values as Record<string, unknown>, version: b.version },
+      { device: deviceName(c.get("client")) },
     );
+    // 決まった形を伏せる設定を変えたら伏せ方を付け直す。伏せるようにしたときは、保存済みのものからも伏せる
+    const after = res.values["data.maskPatterns"];
+    if (after !== before) {
+      installMasker(deps.store);
+      if (after === "1") maskEverywhere(deps.store, engine().ctx.dataDir);
+    }
+    return c.json(res);
   });
 
   // 設定 › データ管理：バックアップの一覧と手動のバックアップ（PCでだけ行う）
@@ -359,6 +372,46 @@ export function createApp(deps: AppDeps) {
       throw new OperationError("バックアップが見つかりません", 404);
     return c.json({ ok: true });
   });
+
+  // 設定 › データ管理：機密値の登録（値そのものは保存しない）、業務履歴の出力と削除、診断ログ
+  app.get("/api/data/secrets", (c) => c.json(secretsOf(db())));
+  app.post("/api/data/secrets", async (c) => c.json(registerSecret(ctx(c), deps.store, await json(c)), 201));
+  app.delete("/api/data/secrets/:id", (c) => {
+    deleteSecret(ctx(c), deps.store, c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  app.get("/api/data/history/export", (c) => {
+    const q = c.req.query();
+    return c.json(
+      exportHistory(db(), {
+        from: q.from || undefined,
+        to: q.to || undefined,
+        category: q.category || undefined,
+        departmentId: q.departmentId || undefined,
+        format: q.format,
+      }),
+    );
+  });
+  app.get("/api/data/history/count", (c) => c.json({ count: historyCountBefore(db(), c.req.query("before") ?? "") }));
+  app.post("/api/data/history/delete", async (c) => {
+    const before = (await json(c)).before;
+    return c.json({ deleted: deleteHistoryBefore(ctx(c), typeof before === "string" ? before : "") });
+  });
+  app.get("/api/data/diagnostics", async (c) =>
+    c.json(
+      diagnostics(db(), {
+        appVersion: deps.appVersion,
+        agent: await agentStatusOf(),
+        dataDir: deps.data?.dataDir ?? "",
+        backups: (deps.data?.list().backups ?? []).map((b) => ({
+          id: b.id,
+          reason: b.reason,
+          schemaVersion: b.schemaVersion,
+          bytes: b.counts.bytes,
+        })),
+      }),
+    ),
+  );
 
   // 記録 › 業務履歴
   app.get("/api/history", (c) => {

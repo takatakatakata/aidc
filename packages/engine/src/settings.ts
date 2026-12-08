@@ -28,6 +28,12 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   "power.preventSleep": { default: "1", check: oneOf(["0", "1"]), label: "作業中はスリープを防ぐ" },
   "app.resident": { default: "1", check: oneOf(["0", "1"]), label: "メニューバーに常駐する" },
   "office.names": { default: "always", check: oneOf(["always", "hover"]), label: "オフィスの名前の札" },
+  "data.historyDays": {
+    default: "0",
+    check: oneOf(["0", "30", "90", "180", "365"]),
+    label: "業務履歴の保存期間（日。0は無期限）",
+  },
+  "data.maskPatterns": { default: "1", check: oneOf(["0", "1"]), label: "APIキーなどの決まった形も伏せる" },
 };
 
 const KEYS = Object.keys(SETTINGS) as Key[];

@@ -921,6 +921,16 @@ table.people td:nth-child(3) {
   font-size: 14px;
   font-weight: 600;
 }
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.section-head h3 {
+  margin: 0;
+}
 .content .section > p {
   margin: 0 0 8px;
   font-size: 13px;

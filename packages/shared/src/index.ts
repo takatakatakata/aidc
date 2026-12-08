@@ -81,6 +81,8 @@ export interface AidcBridge {
   pickFile?(): Promise<string | undefined>;
   /** フォルダを選ぶ（専用フォルダ。PCだけ） */
   pickFolder?(): Promise<string | undefined>;
+  /** 文字のファイルを、保存先を選んで保存する（業務履歴の出力・診断ログ。PCだけ）。保存した場所を返す */
+  saveText?(fileName: string, text: string): Promise<string | undefined>;
 }
 
 // ── 組織とプロジェクト（M2） ─────────────────────────────
@@ -882,6 +884,10 @@ export interface SettingsValues {
   "app.resident": string;
   /** オフィスの名前の札：always 常に表示／hover マウスを当てたとき */
   "office.names": string;
+  /** 業務履歴の保存期間（日）。0 なら消さない */
+  "data.historyDays": string;
+  /** APIキーなどの決まった形の値も伏せる */
+  "data.maskPatterns": string;
 }
 
 export interface SettingsChange {
@@ -995,4 +1001,13 @@ export interface RestoreReport {
   login?: { ok: boolean; detail: string };
   /** 結果を残した相談役のスレッド */
   threadId?: string;
+}
+
+/** 登録した機密値（値そのものは保存しない。前後2文字と長さだけを示す） */
+export interface SecretItem {
+  id: string;
+  name: string;
+  /** 例：sk…9f（40文字） */
+  hint: string;
+  createdAt: string;
 }

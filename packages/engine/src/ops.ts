@@ -7,6 +7,7 @@ import { tokenize } from "./names.ts";
 import { capabilityLabel } from "./permissions.ts";
 import { company, currentPlan, employeeRows, latestRun } from "./queries.ts";
 import { afterRunEnded } from "./schedule.ts";
+import { maskText, textOf } from "./secrets.ts";
 import { all, newId, now, one, run } from "./util.ts";
 
 /** 書き込みに使う共通の文脈 */
@@ -227,7 +228,10 @@ export function saveDocument(
     file?: string;
   },
 ) {
-  const content = d.file !== undefined ? readFileSync(d.file) : Buffer.from(d.body ?? "");
+  // 文章のファイルは、資料室に保存する時点で機密値を伏せる（要件定義書 Q018）
+  const raw = d.file !== undefined ? readFileSync(d.file) : Buffer.from(d.body ?? "");
+  const text = textOf(raw);
+  const content = text === undefined ? raw : Buffer.from(maskText(ctx.db, text));
   const fileName = d.file !== undefined ? safeFileName(d.file) : "content.md";
   const existing = one<{ id: string; version: number; department_id: string | null }>(
     ctx.db,

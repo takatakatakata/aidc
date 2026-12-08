@@ -131,6 +131,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       reason,
       appVersion: opts.appVersion,
       claudeCodeVersion: await claudeVersion().catch(() => null),
+      mask: store.masker(),
     });
     pruneBackups(opts.dataDir);
     bus.emit({ topic: "data" });

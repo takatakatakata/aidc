@@ -13,6 +13,8 @@ export interface OpenOptions {
    * 新しく作った保存データ（版0）では呼ばない
    */
   beforeMigrate?: (db: DatabaseSync, from: number, to: number) => void;
+  /** 移行しない（バックアップの中の保存データを、そのままの版で書き換えるとき） */
+  noMigrate?: boolean;
 }
 
 export interface Store {
@@ -21,6 +23,9 @@ export interface Store {
   schemaVersion(): number;
   getSetting(key: string): string | undefined;
   setSetting(key: string, value: string): void;
+  /** 文章を保存する時点で機密値を伏せる関数（SQL の aidc_mask）。null なら何も変えない */
+  setMasker(fn: ((text: string) => string) | null): void;
+  masker(): ((text: string) => string) | null;
   close(): void;
 }
 
@@ -34,11 +39,18 @@ export function openStore(path: string, list: readonly Migration[] = migrations,
   db.exec("PRAGMA journal_mode = WAL;");
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec("PRAGMA busy_timeout = 5000;");
+  // 機密値を伏せる関数（移行 版12 のトリガーが使う）。伏せ方は実行管理が setMasker で決める
+  let masker: ((text: string) => string) | null = null;
+  db.function("aidc_mask", { deterministic: false }, (v) =>
+    typeof v === "string" && masker ? masker(v) : (v as string | null),
+  );
   const from = readVersion(db);
   const to = list.at(-1)?.version ?? 0;
   try {
-    if (opts.beforeMigrate && from > 0 && from < to) opts.beforeMigrate(db, from, to);
-    migrate(db, list);
+    if (!opts.noMigrate) {
+      if (opts.beforeMigrate && from > 0 && from < to) opts.beforeMigrate(db, from, to);
+      migrate(db, list);
+    }
   } catch (e) {
     db.close();
     throw e;
@@ -59,6 +71,10 @@ export function openStore(path: string, list: readonly Migration[] = migrations,
            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
       ).run(key, value);
     },
+    setMasker(fn) {
+      masker = fn;
+    },
+    masker: () => masker,
     close: () => db.close(),
   };
 }

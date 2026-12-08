@@ -65,6 +65,8 @@ export interface CreateBackupOptions {
   appVersion: string;
   claudeCodeVersion?: string | null;
   now?: Date;
+  /** 文章のファイルを写すときに機密値を伏せる（作業フォルダの元の値をバックアップに残さない） */
+  mask?: ((text: string) => string) | null;
 }
 
 /**
@@ -89,7 +91,7 @@ export function createBackup(o: CreateBackupOptions): BackupManifest {
     for (const dir of MANAGED_DIRS) {
       const src = join(o.dataDir, dir);
       if (!existsSync(src)) continue;
-      const r = copyTree(src, join(tmp, "files", dir));
+      const r = copyTree(src, join(tmp, "files", dir), o.mask ?? undefined);
       files += r.files;
       bytes += r.bytes;
     }
@@ -234,8 +236,8 @@ function inspect(path: string) {
   }
 }
 
-/** フォルダを写す。ファイルは、できればクローン（書き込むまで容量を使わない写し）にする */
-function copyTree(src: string, dst: string): { files: number; bytes: number } {
+/** フォルダを写す。ファイルは、できればクローン（書き込むまで容量を使わない写し）にする。mask があれば文章を伏せる */
+function copyTree(src: string, dst: string, mask?: (text: string) => string): { files: number; bytes: number } {
   let files = 0;
   let bytes = 0;
   mkdirSync(dst, { recursive: true });
@@ -243,15 +245,29 @@ function copyTree(src: string, dst: string): { files: number; bytes: number } {
     const from = join(src, e.name);
     const to = join(dst, e.name);
     if (e.isDirectory()) {
-      const r = copyTree(from, to);
+      const r = copyTree(from, to, mask);
       files += r.files;
       bytes += r.bytes;
     } else if (e.isFile()) {
-      copyFileSync(from, to, constants.COPYFILE_FICLONE);
+      const size = statSync(from).size;
+      const text = mask && size <= 20 * 1024 * 1024 ? textOf(readFileSync(from)) : undefined;
+      const masked = text === undefined || !mask ? undefined : mask(text);
+      if (masked !== undefined && masked !== text) writeFileSync(to, masked);
+      else copyFileSync(from, to, constants.COPYFILE_FICLONE);
       files++;
-      bytes += statSync(from).size;
+      bytes += size;
     }
     // シンボリックリンクなどは写さない（データ領域の外を指しうるため）
   }
   return { files, bytes };
+}
+
+/** 文章として扱えるファイルか。NUL を含まず、UTF-8 として読めるもの */
+export function textOf(buf: Buffer): string | undefined {
+  if (buf.subarray(0, 8000).includes(0)) return undefined;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(buf);
+  } catch {
+    return undefined;
+  }
 }

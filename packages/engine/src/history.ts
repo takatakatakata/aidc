@@ -156,3 +156,13 @@ export function searchHistory(db: DatabaseSync, f: HistoryFilter): HistoryRespon
   );
   return { items, hasMore: rows.length > limit };
 }
+
+/**
+ * 保存期間（設定 › データ管理）を過ぎた業務履歴を消す。消した件数を返す。
+ * 保存期間を変えた・消したという記録は、消したあとに残す
+ */
+export function purgeHistory(db: DatabaseSync, days: number, at = Date.now()): number {
+  if (!(days > 0)) return 0;
+  const cutoff = new Date(at - days * 24 * 60 * 60_000).toISOString();
+  return Number(db.prepare("DELETE FROM history WHERE at < ?").run(cutoff).changes);
+}

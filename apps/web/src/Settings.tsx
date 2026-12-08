@@ -2,6 +2,7 @@ import type { AgentStatus, SettingsResponse, SettingsValues } from "@aidc/shared
 import { useEffect, useId, useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
+import { DataTab, historyDaysText } from "./DataTab.tsx";
 import { when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import { useHealth } from "./Status.tsx";
@@ -11,7 +12,7 @@ import { Notice, Sheet } from "./ui.tsx";
 // 設定 › AI接続・実行管理。保存のたびに設定の版が上がり、実行記録に残る（要件「接続先・モデルの変更と記録」）
 
 type Key = keyof SettingsValues;
-type Tab = "ai" | "run" | "office" | "company";
+type Tab = "ai" | "run" | "office" | "data" | "company";
 
 const MODELS = [
   ["", "指定しない（Claude Code の既定）"],
@@ -39,6 +40,8 @@ export const SETTING_LABELS: Record<Key, string> = {
   "power.preventSleep": "作業中はスリープを防ぐ",
   "app.resident": "メニューバーに常駐する",
   "office.names": "オフィスの名前の札",
+  "data.historyDays": "業務履歴の保存期間",
+  "data.maskPatterns": "APIキーなどの決まった形も伏せる",
 };
 
 export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => void; tab?: Tab }) {
@@ -89,12 +92,14 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
           <>
             <span className="note-left" aria-live="polite">
               {saved !== undefined
-                ? `保存しました（設定の版 ${saved}）。${tab === "office" ? "オフィスの表示に反映しました" : "次の実行から使います"}`
+                ? `保存しました（設定の版 ${saved}）。${tab === "office" ? "オフィスの表示に反映しました" : tab === "data" ? "保存期間と伏せ方に反映しました" : "次の実行から使います"}`
                 : changed.length > 0
                   ? `${changed.length}件の変更があります`
                   : tab === "office"
                     ? "保存するとオフィスの表示に反映します"
-                    : "変更は次の実行から使います"}
+                    : tab === "data"
+                      ? "保存期間と伏せ方は、保存すると反映します"
+                      : "変更は次の実行から使います"}
             </span>
             <button
               type="button"
@@ -122,6 +127,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
             ["ai", "AI接続"],
             ["run", "実行管理"],
             ["office", "オフィス表示"],
+            ["data", "データ管理"],
             ["company", "会社情報"],
           ] as const
         ).map(([k, label]) => (
@@ -152,6 +158,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       {s && tab === "ai" && <AiTab value={value} set={set} />}
       {s && tab === "run" && <RunTab value={value} set={set} />}
       {s && tab === "office" && <OfficeTab value={value} set={set} />}
+      {s && tab === "data" && <DataTab value={value} set={set} />}
       {tab === "company" && <CompanyTab />}
       {s && tab !== "company" && s.history.length > 0 && (
         <section className="section">
@@ -192,6 +199,8 @@ function show(k: Key, v: string) {
   if (k.endsWith(".effort")) return EFFORTS.find(([m]) => m === v)?.[1] ?? v;
   if (k === "power.preventSleep") return v === "1" ? "防ぐ" : "防がない";
   if (k === "app.resident") return v === "1" ? "常駐する" : "常駐しない";
+  if (k === "data.maskPatterns") return v === "1" ? "伏せる" : "伏せない";
+  if (k === "data.historyDays") return historyDaysText(v);
   return v;
 }
 

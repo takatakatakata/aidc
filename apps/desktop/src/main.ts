@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { ClaudeCodeConnector, ReplayConnector } from "@aidc/agent";
 import { settingValue } from "@aidc/engine";
 import { type RunningService, startService } from "@aidc/service";
@@ -120,6 +121,24 @@ async function boot() {
     const opts: Electron.OpenDialogOptions = { properties: ["openDirectory", "createDirectory"] };
     const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     return r.canceled ? undefined : r.filePaths[0];
+  });
+
+  // 業務履歴の出力・診断ログを、保存先を選んで保存する。試験では AIDC_SAVE_DIR に、選ばずに保存する
+  ipcMain.handle("aidc:saveText", async (event, req: { fileName?: unknown; text?: unknown }) => {
+    if (!isTrustedSender(event.senderFrame?.url)) return undefined;
+    if (typeof req.fileName !== "string" || typeof req.text !== "string") return undefined;
+    const name = basename(req.fileName).replace(/[/\\:]/g, "_");
+    let path: string | undefined;
+    if (process.env.AIDC_SAVE_DIR) path = join(process.env.AIDC_SAVE_DIR, name);
+    else {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const opts: Electron.SaveDialogOptions = { defaultPath: join(app.getPath("downloads"), name) };
+      const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+      path = r.canceled ? undefined : r.filePath;
+    }
+    if (!path) return undefined;
+    await writeFile(path, req.text, "utf8");
+    return path;
   });
 
   // 画面からの操作を実行サービスへ中継する。合言葉（トークン）は画面に渡さない
