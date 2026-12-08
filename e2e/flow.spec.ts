@@ -60,6 +60,10 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
     await win.getByRole("button", { name: "閉じる" }).click();
     await openInbox(win);
     const panel = win.getByRole("region", { name: "Message" });
+    // 受信箱だけでなく、依頼を出した部署の部屋にも対応待ちの件数が付く
+    const rooms = panel.getByRole("navigation", { name: "部屋" });
+    await expect(rooms.getByRole("button", { name: /受信箱\s*1/ })).toBeVisible();
+    await expect(rooms.getByRole("button", { name: /企画部\s*1/ })).toBeVisible();
     const decided: string[] = [];
     let stageReturned = false;
     for (let i = 0; i < 20; i++) {
