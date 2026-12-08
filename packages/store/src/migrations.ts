@@ -723,6 +723,28 @@ export const migrations: readonly Migration[] = [
       BEGIN UPDATE schedule_slots SET reason = aidc_mask(reason) WHERE rowid = NEW.rowid; END;
     `,
   },
+  {
+    version: 13,
+    description: "作成の下書き：プロジェクト・部署・新規雇用の入力の途中",
+    sql: `
+      -- 作成画面の入力の途中（Q106）。data は画面の入力欄の値（JSON）。作成を終えたら消す
+      CREATE TABLE form_drafts (
+        id         TEXT PRIMARY KEY,
+        kind       TEXT NOT NULL CHECK (kind IN ('project', 'department', 'hire')),
+        title      TEXT NOT NULL DEFAULT '',
+        data       TEXT NOT NULL,
+        version    INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ) STRICT;
+      CREATE INDEX form_drafts_kind ON form_drafts(kind, updated_at);
+
+      CREATE TRIGGER mask_form_drafts_insert AFTER INSERT ON form_drafts WHEN aidc_mask(NEW.title) IS NOT NEW.title OR aidc_mask(NEW.data) IS NOT NEW.data
+      BEGIN UPDATE form_drafts SET title = aidc_mask(title), data = aidc_mask(data) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_form_drafts_update AFTER UPDATE OF title, data ON form_drafts WHEN aidc_mask(NEW.title) IS NOT NEW.title OR aidc_mask(NEW.data) IS NOT NEW.data
+      BEGIN UPDATE form_drafts SET title = aidc_mask(title), data = aidc_mask(data) WHERE rowid = NEW.rowid; END;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

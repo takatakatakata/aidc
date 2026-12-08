@@ -39,6 +39,7 @@ export {
   historyCountBefore,
 } from "./data.ts";
 export { Engine, type EngineOptions } from "./engine.ts";
+export { createFromDraft, deleteFormDraft, formDraft, listFormDrafts, saveFormDraft } from "./form-drafts.ts";
 export {
   HISTORY_CATEGORY_LABELS,
   type HistoryFilter,
