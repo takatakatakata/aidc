@@ -1,0 +1,89 @@
+// Message の投稿をオフィスの動きに割り当てる（要件「Messageと直接話す動き」）。描画に依らない部分。
+// ふだんは席で入力して紙飛行機を飛ばす。新しい仕事の依頼（その社員への最初の依頼）と差し戻しだけ直接話しに行く。
+
+export interface MotionPerson {
+  id: string;
+  position: "ceo" | "advisor" | "manager" | "member";
+  departmentId: string | null;
+}
+
+export interface MotionMessage {
+  senderId: string;
+  kind: string;
+  body: string;
+  mentions: string[];
+}
+
+export type MotionHow = "msg" | "face" | "board";
+
+export interface Motion {
+  from: string;
+  to: string;
+  /** msg：紙飛行機、face：相手の席まで歩いて話す、board：二人でホワイトボードの前に行く */
+  how: MotionHow;
+  /** 吹き出しの文面（Message の投稿と同じ。先頭の宛先は除き、長いときは詰める） */
+  text: string;
+  /** 完了の報告（席で喜んでから送る） */
+  cheer: boolean;
+}
+
+/** 吹き出しに出す長さに詰める */
+export const shortText = (t: string) => {
+  const s = t.replace(/\s+/g, " ").trim();
+  return s.length > 40 ? `${s.slice(0, 39)}…` : s;
+};
+
+/**
+ * 投稿をオフィスの動きにする。動きにしない投稿（システムの記録、宛先のない投稿）は null。
+ * given はこれまでに仕事を受けた社員（最初の依頼かどうかを決める）。依頼と差し戻しで書き足す。
+ */
+export function messageMotion(m: MotionMessage, people: MotionPerson[], given: Set<string>): Motion | null {
+  if (m.kind === "system") return null;
+  const from = people.find((p) => p.id === m.senderId);
+  let to = m.mentions.map((id) => people.find((p) => p.id === id)).find((p) => p && p.id !== m.senderId);
+  if (!to && m.kind === "ceo_request") to = people.find((p) => p.position === "ceo");
+  if (!from || !to) return null;
+  const returned = m.kind === "review" && /差し戻/.test(m.body);
+  let how: MotionHow = "msg";
+  if (returned && from.departmentId && from.departmentId === to.departmentId) how = "board";
+  else if (m.kind === "request" && to.position === "member" && !given.has(to.id)) how = "face";
+  if (m.kind === "request" || returned) given.add(to.id);
+  const text = shortText(m.body.replace(/^@\S+\s*/, ""));
+  return { from: from.id, to: to.id, how, text, cheer: m.kind === "report" };
+}
+
+/** 状態ごとの行動の種類（要件「状態ごとの行動」） */
+export type Behavior =
+  /** 中断中：ドアから部屋を出ていく */
+  | "leave"
+  /** 未配属：人事の窓口で配属を待つ */
+  | "hr"
+  /** 作業中：席でタイピングする */
+  | "work"
+  /** レビュー中：席で提出物を読む */
+  | "read"
+  /** レビュー待ち・承認待ち・確認待ち：手を止めて席で待ち、ときどき部長の方を見る */
+  | "wait"
+  /** 担当なし・作業待ち：コーヒー・本棚・窓・席を順に回る */
+  | "idle"
+  /** CEO：席で作業する */
+  | "ceo"
+  /** 対応待ち・停止中など：手を止めて席で待つ */
+  | "stop";
+
+const WORK = new Set(["作業中"]);
+const READ = new Set(["レビュー中"]);
+const WAITING = new Set(["レビュー待ち", "承認待ち", "確認待ち"]);
+const IDLE = new Set(["担当なし", "作業待ち"]);
+
+/** 状態と役職から行動の種類を決める。hasDesk は席があるか（部署に配属されている、または CEO・相談役） */
+export function behaviorOf(state: string, position: MotionPerson["position"], hasDesk: boolean): Behavior {
+  if (state === "中断中") return "leave";
+  if (!hasDesk) return "hr";
+  if (WORK.has(state)) return "work";
+  if (READ.has(state)) return "read";
+  if (WAITING.has(state)) return "wait";
+  if (position === "ceo") return "ceo";
+  if (IDLE.has(state)) return "idle";
+  return "stop";
+}

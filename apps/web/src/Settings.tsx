@@ -89,10 +89,12 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
           <>
             <span className="note-left" aria-live="polite">
               {saved !== undefined
-                ? `保存しました（設定の版 ${saved}）。次の実行から使います`
+                ? `保存しました（設定の版 ${saved}）。${tab === "office" ? "オフィスの表示に反映しました" : "次の実行から使います"}`
                 : changed.length > 0
                   ? `${changed.length}件の変更があります`
-                  : "変更は次の実行から使います"}
+                  : tab === "office"
+                    ? "保存するとオフィスの表示に反映します"
+                    : "変更は次の実行から使います"}
             </span>
             <button
               type="button"

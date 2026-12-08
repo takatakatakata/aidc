@@ -10,6 +10,7 @@ import {
   type Position,
 } from "@aidc/shared";
 import { buildLayout, findPath, isoOf, K, type Layout, type Pt, RW, type Slot, TH, TW } from "./layout.ts";
+import { behaviorOf, messageMotion } from "./motion.ts";
 import { Painter, type PaintLayer, toRgb } from "./paint.ts";
 
 // オフィスの再生：社員の動き（状態ごとの行動、Messageのやり取り）を決めて Canvas に描き、
@@ -104,7 +105,6 @@ interface Actor {
 const WORK: EmployeeState[] = ["作業中"];
 const READ: EmployeeState[] = ["レビュー中"];
 const WAITING: EmployeeState[] = ["レビュー待ち", "承認待ち", "確認待ち"];
-const IDLE: EmployeeState[] = ["担当なし", "作業待ち"];
 /** 状態名を吹き出しで示す状態 */
 const SHOW_STATE: EmployeeState[] = ["対応待ち", "停止中"];
 const ROLE_LINE: Record<Position, string> = {
@@ -134,10 +134,6 @@ const ZOOM_MAX = 8;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const esc = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
-const shortText = (t: string) => {
-  const s = t.replace(/\s+/g, " ").trim();
-  return s.length > 40 ? `${s.slice(0, 39)}…` : s;
-};
 
 export class OfficeEngine {
   private L: Layout;
@@ -589,12 +585,13 @@ export class OfficeEngine {
     const p = a.p;
     const s = p.state;
     if (!this.placed(a)) return [{ act: "stand", dur: 9999 }];
-    if (s === "中断中")
+    const kind = behaviorOf(s, p.position, Boolean(a.desk));
+    if (kind === "leave")
       return a.hidden
         ? [{ act: "stand", dur: 9999, doing: "席を外している" }]
         : [{ go: this.L.door, doing: "部屋を出ていく" }, { hide: true }];
     if (a.hidden) return [{ show: true }];
-    if (!a.desk) {
+    if (kind === "hr" || !a.desk) {
       // 未配属：人事の窓口で配属を待つ
       const sp = this.hrSpot(p);
       const there = Math.hypot(a.pos[0] - sp[0], a.pos[1] - sp[1]) < 0.05;
@@ -604,7 +601,7 @@ export class OfficeEngine {
         { act: "look", back: false, side: 1, dur: 1.6, doing: "人事の窓口で配属を待っている" },
       ];
     }
-    if (WORK.includes(s))
+    if (kind === "work")
       return [
         ...this.toSeat(a),
         { act: "type", side: -1, dur: rnd(6, 11), doing: "PCで作業している" },
@@ -612,13 +609,13 @@ export class OfficeEngine {
           ? { act: "stretch", dur: 1.4, doing: "ひと息ついている" }
           : { act: "think", dur: 2.4, doing: "考えている" },
       ];
-    if (READ.includes(s))
+    if (kind === "read")
       return [
         ...this.toSeat(a),
         { act: "read", side: -1, dur: rnd(6, 9), doing: "提出物を読んでいる" },
         { act: "think", dur: 2, doing: "提出物について考えている" },
       ];
-    if (WAITING.includes(s))
+    if (kind === "wait")
       return [
         ...this.toSeat(a),
         {
@@ -634,7 +631,7 @@ export class OfficeEngine {
           doing: p.position === "manager" ? "まわりの様子を見ている" : "部長の様子を見ている",
         },
       ];
-    if (IDLE.includes(s) && p.position !== "ceo") {
+    if (kind === "idle") {
       const sp = this.spotsOf(a);
       const kinds = sp ? (["coffee", "books", "window", "desk"] as const) : (["desk"] as const);
       for (let n = 0; n < 4; n++) {
@@ -680,7 +677,7 @@ export class OfficeEngine {
         ];
       }
     }
-    if (p.position === "ceo")
+    if (kind === "ceo")
       return [
         ...this.toSeat(a),
         {
@@ -811,18 +808,8 @@ export class OfficeEngine {
   // ふだんは席で入力して紙飛行機が飛び、相手に「！」。新しい仕事の依頼と差し戻しだけ直接話しに行く
 
   private queueMessage(m: OfficeMessage) {
-    if (m.kind === "system") return;
-    const from = this.people.find((p) => p.id === m.senderId);
-    let to = m.mentions.map((id) => this.people.find((p) => p.id === id)).find((p) => p && p.id !== m.senderId);
-    if (!to && m.kind === "ceo_request") to = this.people.find((p) => p.position === "ceo");
-    if (!from || !to) return;
-    const returned = m.kind === "review" && /差し戻/.test(m.body);
-    let how: "msg" | "face" | "board" = "msg";
-    if (returned && from.departmentId && from.departmentId === to.departmentId) how = "board";
-    else if (m.kind === "request" && to.position === "member" && !this.given.has(to.id)) how = "face";
-    if (m.kind === "request" || returned) this.given.add(to.id);
-    const text = shortText(m.body.replace(/^@\S+\s*/, ""));
-    this.queue.push({ from: from.id, to: to.id, how, text, cheer: m.kind === "report", at: this.T });
+    const mo = messageMotion(m, this.people, this.given);
+    if (mo) this.queue.push({ ...mo, at: this.T });
   }
 
   private runQueue() {

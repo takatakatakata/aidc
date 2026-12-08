@@ -1,0 +1,155 @@
+import { describe, expect, it } from "vitest";
+import { buildLayout, findPath, freeAt, type Layout, MIN_ROOMS, type Pt } from "../src/office/layout.ts";
+import { behaviorOf, type MotionPerson, messageMotion } from "../src/office/motion.ts";
+
+const depts = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `d${i}`, name: `部署${i}` }));
+
+/** 経路が壁や家具を通らずに目的地まで届くか（目的地の席のすぐ手前は机に接するので除く） */
+function walkable(L: Layout, from: Pt, path: Pt[]) {
+  const to = path.at(-1) as Pt;
+  let cur = from;
+  for (const p of path) {
+    const n = Math.ceil(Math.hypot(p[0] - cur[0], p[1] - cur[1]) / 0.1);
+    for (let k = 1; k < n; k++) {
+      const x = cur[0] + ((p[0] - cur[0]) * k) / n;
+      const y = cur[1] + ((p[1] - cur[1]) * k) / n;
+      if (Math.hypot(x - to[0], y - to[1]) < 0.75) continue;
+      if (!freeAt(L, x, y)) return false;
+    }
+    cur = p;
+  }
+  return true;
+}
+
+describe("オフィスの配置", () => {
+  it("部署が3つに満たないときは空き部屋を足して3部屋にする", () => {
+    for (const n of [0, 1, 2, 3]) {
+      const L = buildLayout(depts(n));
+      expect(L.rooms).toBe(MIN_ROOMS);
+      expect(L.deptRooms).toHaveLength(MIN_ROOMS);
+      const labels = L.plaques.filter((p) => p.deptId || p.key.startsWith("empty-")).map((p) => p.label);
+      expect(labels.filter((l) => l === "空き部屋")).toHaveLength(MIN_ROOMS - n);
+    }
+  });
+
+  it("部署が4つ以上のときは奥の列を右に伸ばし、部署の順に左から部屋を置く", () => {
+    const three = buildLayout(depts(3));
+    const five = buildLayout(depts(5));
+    expect(five.rooms).toBe(5);
+    expect(five.NX).toBeGreaterThan(three.NX);
+    expect(five.W).toBeGreaterThan(three.W);
+    expect(five.deptRooms.map((r) => r.deptId)).toEqual(["d0", "d1", "d2", "d3", "d4"]);
+    const xs = five.deptRooms.map((r) => r.x0);
+    expect([...xs].sort((a, b) => a - b)).toEqual(xs);
+    // 部屋ごとに部長の席1つとメンバーの席 3×3
+    for (const r of five.deptRooms) {
+      expect(r.boss.boss).toBe(true);
+      expect(r.desks).toHaveLength(9);
+      expect(new Set(r.desks.map((d) => `${d.x},${d.y}`)).size).toBe(9);
+    }
+  });
+
+  it("どの席にも、人事の窓口の待つ位置にも、廊下の入口から歩いて行ける", () => {
+    for (const n of [1, 3, 5]) {
+      const L = buildLayout(depts(n));
+      const goals: Pt[] = [
+        L.ceoSlot.seat,
+        L.advSlot.seat,
+        ...L.hrSpots,
+        ...L.deptRooms.flatMap((r) => [
+          r.boss.seat,
+          ...r.desks.map((d) => d.seat),
+          r.spots.coffee,
+          r.spots.books,
+          r.spots.window,
+          r.spots.wbM,
+          r.spots.wbB,
+        ]),
+      ];
+      for (const g of goals) {
+        const path = findPath(L, L.door, g);
+        expect(path.at(-1)).toEqual(g);
+        expect(walkable(L, L.door, path), `入口から (${g.join(",")}) へ`).toBe(true);
+      }
+    }
+  });
+
+  it("部屋をまたいで歩くときも壁を通らない", () => {
+    const L = buildLayout(depts(4));
+    const a = L.deptRooms[0]?.desks[0]?.seat as Pt;
+    const b = L.deptRooms[3]?.desks[8]?.seat as Pt;
+    expect(walkable(L, a, findPath(L, a, b))).toBe(true);
+    expect(walkable(L, b, findPath(L, b, L.ceoSlot.seat))).toBe(true);
+  });
+});
+
+describe("状態ごとの行動", () => {
+  it("要件の状態ごとの行動の表のとおりに選ぶ", () => {
+    expect(behaviorOf("作業中", "member", true)).toBe("work");
+    expect(behaviorOf("レビュー中", "manager", true)).toBe("read");
+    expect(behaviorOf("レビュー待ち", "manager", true)).toBe("wait");
+    expect(behaviorOf("承認待ち", "manager", true)).toBe("wait");
+    expect(behaviorOf("担当なし", "member", true)).toBe("idle");
+    expect(behaviorOf("作業待ち", "member", true)).toBe("idle");
+    expect(behaviorOf("対応待ち", "member", true)).toBe("stop");
+    expect(behaviorOf("停止中", "member", true)).toBe("stop");
+    expect(behaviorOf("中断中", "member", true)).toBe("leave");
+  });
+  it("未配属は人事の窓口で待ち、CEO は待っていても席で作業する", () => {
+    expect(behaviorOf("担当なし", "member", false)).toBe("hr");
+    expect(behaviorOf("担当なし", "manager", false)).toBe("hr");
+    expect(behaviorOf("対応待ち", "ceo", true)).toBe("ceo");
+  });
+});
+
+describe("Message の投稿とオフィスの動き", () => {
+  const people: MotionPerson[] = [
+    { id: "ceo", position: "ceo", departmentId: null },
+    { id: "boss", position: "manager", departmentId: "d1" },
+    { id: "m1", position: "member", departmentId: "d1" },
+    { id: "m2", position: "member", departmentId: "d1" },
+    { id: "x1", position: "member", departmentId: "d2" },
+  ];
+  const msg = (senderId: string, kind: string, body: string, mentions: string[]) => ({
+    senderId,
+    kind,
+    body,
+    mentions,
+  });
+
+  it("その社員への最初の依頼は席まで歩いて話し、2回目からは紙飛行機にする", () => {
+    const given = new Set<string>();
+    const first = messageMotion(msg("boss", "request", "@m1 調査をお願いします", ["m1"]), people, given);
+    expect(first).toMatchObject({ from: "boss", to: "m1", how: "face", text: "調査をお願いします", cheer: false });
+    expect(messageMotion(msg("boss", "request", "@m1 続きも", ["m1"]), people, given)?.how).toBe("msg");
+  });
+
+  it("同じ部署の差し戻しはホワイトボードの前で話し、差し戻しでないレビューは紙飛行機にする", () => {
+    const given = new Set<string>(["m2"]);
+    expect(messageMotion(msg("boss", "review", "差し戻します。出典を足してください", ["m2"]), people, given)?.how).toBe(
+      "board",
+    );
+    expect(messageMotion(msg("boss", "review", "確認しました", ["m2"]), people, given)?.how).toBe("msg");
+    // 別の部署の社員への差し戻しは歩いて行かない
+    expect(messageMotion(msg("boss", "review", "差し戻します", ["x1"]), people, given)?.how).toBe("msg");
+  });
+
+  it("完了の報告は喜んでから送る。CEOへの依頼は宛先がなくてもCEOに飛ばす", () => {
+    const given = new Set<string>();
+    expect(messageMotion(msg("m1", "report", "報告です", ["boss"]), people, given)).toMatchObject({
+      how: "msg",
+      cheer: true,
+      to: "boss",
+    });
+    expect(messageMotion(msg("boss", "ceo_request", "計画書の確認をお願いします", []), people, given)?.to).toBe("ceo");
+  });
+
+  it("システムの記録と宛先のない投稿は動きにしない。長い文面は吹き出し用に詰める", () => {
+    const given = new Set<string>();
+    expect(messageMotion(msg("boss", "system", "ステップ1を始めました", ["m1"]), people, given)).toBeNull();
+    expect(messageMotion(msg("boss", "comment", "独り言", []), people, given)).toBeNull();
+    const long = messageMotion(msg("boss", "comment", `@m1 ${"あ".repeat(60)}`, ["m1"]), people, given);
+    expect(long?.text).toHaveLength(40);
+    expect(long?.text.endsWith("…")).toBe(true);
+  });
+});
