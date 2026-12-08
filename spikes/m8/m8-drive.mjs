@@ -93,7 +93,10 @@ try {
 
   // 2. 開き直し、下書きから続けて雇用する
   await openHire();
-  await hire.getByRole("region", { name: "下書き（1件）" }).getByRole("button", { name: proposed.name }).click();
+  await hire
+    .getByRole("region", { name: "下書き（1件）" })
+    .getByRole("button", { name: proposed.name, exact: true })
+    .click();
   const reopened = {
     name: await win.locator("#h-name").inputValue(),
     handle: await win.locator("#h-id").inputValue(),
