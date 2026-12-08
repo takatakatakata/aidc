@@ -33,14 +33,18 @@ import {
   postCeoMessage,
   postToAdvisor,
   projectDocuments,
+  proposalOf,
   queries,
   requestProject,
+  restoreFailed,
   restoreFromTrash,
+  restoreOpOf,
   resumeProject,
   retryThread,
   searchHistory,
   setRecurringApprovals,
   settingsOf,
+  startRestoreProposal,
   threadDetail,
   threads,
   trashCheck,
@@ -400,9 +404,32 @@ export function createApp(deps: AppDeps) {
     retryThread(ctx(c), c.req.param("id"));
     return c.json({ ok: true });
   });
-  app.post("/api/proposals/:id/execute", async (c) =>
-    c.json(executeProposal(ctx(c), c.req.param("id"), (await json(c)).version)),
-  );
+  app.post("/api/proposals/:id/execute", async (c) => {
+    const id = c.req.param("id");
+    const version = (await json(c)).version;
+    const detail = proposalOf(db(), id);
+    const op = detail && restoreOpOf(detail);
+    if (!op) return c.json(executeProposal(ctx(c), id, version));
+    // バックアップからの復元（PCでだけ行う）。案を実行したことにしてから、保存データを置き換える
+    if (c.get("client").kind !== "desktop") throw new OperationError("復元はPCで行います", 403);
+    const host = data();
+    if (!host.find(op.backup.id))
+      throw new OperationError("バックアップが見つかりません。相談役にもう一度頼んでください", 404);
+    const device = deviceName(c.get("client"));
+    const started = startRestoreProposal(ctx(c), id, version);
+    try {
+      const restore = await host.restore(op.backup.id, {
+        threadId: started.proposal.threadId ?? undefined,
+        request: started.request,
+        device,
+      });
+      return c.json({ ...started.proposal, restore });
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      restoreFailed(ctx(c), id, reason);
+      throw new OperationError(`復元に失敗しました：${reason}`, 409);
+    }
+  });
   app.post("/api/proposals/:id/withdraw", async (c) => {
     withdrawProposal(ctx(c), c.req.param("id"), (await json(c)).version);
     return c.json({ ok: true });

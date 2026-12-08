@@ -755,7 +755,9 @@ export type ProposalOp =
       completionApproval: boolean;
       refs: string;
       notes: string;
-    };
+    }
+  /** バックアップからの復元（1つの案に1件だけ。実行すると今のデータを置き換える） */
+  | { kind: "restore_backup"; backup: BackupInfo };
 
 export type ProposalStatus = "open" | "executed" | "withdrawn";
 

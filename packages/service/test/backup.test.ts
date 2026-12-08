@@ -6,6 +6,7 @@ import { ReplayConnector } from "@aidc/agent";
 import type { BackupInfo, BackupsResponse, ProjectSummary } from "@aidc/shared";
 import { DB_FILE, LATEST_SCHEMA_VERSION, listBackups, migrations, openStore } from "@aidc/store";
 import { afterEach, describe, expect, it } from "vitest";
+import { type Turn, TurnConnector } from "../../engine/test/turns.ts";
 import { MigrationError, startService } from "../src/index.ts";
 
 const fixtures = fileURLToPath(new URL("../../agent/fixtures", import.meta.url));
@@ -135,5 +136,85 @@ describe("バックアップと復元（実行サービス）", () => {
     s.close();
     await expect(start(dir)).rejects.toThrow(/より新しいため開けません/);
     void MigrationError;
+  });
+
+  it("相談役に頼むと、候補を確かめて復元の案を出し、CEOが確認して実行すると戻る", async () => {
+    const dir = dataDir();
+    const turns: Record<string, Turn> = {};
+    const svc = await startService({
+      dataDir: dir,
+      agent: new TurnConnector(turns),
+      appVersion: "9.9.9",
+      seed: "sample",
+      backupCheckMs: 0,
+    });
+    const call = api(svc);
+    try {
+      await call("POST", "/api/projects", { title: "前", body: "内容", goal: "目標" });
+      const b = (await call("POST", "/api/data/backups")).body as BackupInfo;
+      await call("POST", "/api/projects", { title: "後", body: "内容", goal: "目標" });
+      const restoreOp = { kind: "restore_backup", backup_id: b.id };
+      turns["advisor-01"] = {
+        actions: [
+          { tool: "list_backups", input: {} },
+          // ほかの操作と一緒には出せない。ないIDも出せない
+          {
+            tool: "propose_operations",
+            input: {
+              title: "x",
+              summary: "x",
+              operations: [restoreOp, { kind: "assign", handle: "a", department: "b" }],
+            },
+          },
+          {
+            tool: "propose_operations",
+            input: { title: "x", summary: "x", operations: [{ ...restoreOp, backup_id: "nope" }] },
+          },
+          {
+            tool: "propose_operations",
+            input: { title: "手動のバックアップから復元", summary: "戻します", operations: [restoreOp] },
+          },
+        ],
+        result: "復元の案を出しました。",
+      };
+      const threads = (await call("GET", "/api/advisor/threads")).body as { id: string }[];
+      const th = threads[0]?.id ?? "";
+      await call("POST", `/api/advisor/threads/${th}/messages`, { body: "さっきのバックアップから復元して" });
+      type Detail = { proposals: { id: string; version: number; status: string; ops: { kind: string }[] }[] };
+      let d: Detail = { proposals: [] };
+      for (let i = 0; i < 100 && !d.proposals.length; i++) {
+        await new Promise((r) => setTimeout(r, 20));
+        d = (await call("GET", `/api/advisor/threads/${th}`)).body as Detail;
+      }
+      const out = (svc.engine as unknown as { opts: { agent: TurnConnector } }).opts.agent.results["advisor-01"] ?? [];
+      expect(out[0]).toContain(`ID ${b.id}：`);
+      expect(out[1]).toMatch(/ほかの操作と一緒に出せません/);
+      expect(out[2]).toMatch(/バックアップ「nope」はありません/);
+      const p = d.proposals[0];
+      expect(p?.ops.map((o) => o.kind)).toEqual(["restore_backup"]);
+
+      const res = await call("POST", `/api/proposals/${p?.id}/execute`, { version: p?.version });
+      expect(res.status).toBe(200);
+      const body = res.body as { status: string; restore: { backup: { id: string }; threadId: string } };
+      expect(body).toMatchObject({ status: "executed", restore: { backup: { id: b.id } } });
+      const titles = ((await call("GET", "/api/projects")).body as ProjectSummary[]).map((x) => x.title);
+      expect(titles).toEqual(["前"]);
+      // 結果は相談役の部屋に残る
+      const after = (await call("GET", `/api/advisor/threads/${body.restore.threadId}`)).body as {
+        messages: { kind: string; body: string }[];
+      };
+      expect(after.messages.at(-1)?.body).toMatch(/から復元しました/);
+      // 置き換える前の状態（復元の直前）には、実行した記録が残っている
+      const before = listBackups(dir).find((x) => x.reason === "restore");
+      const old = openStore(join(dir, "backups", before?.id ?? "", DB_FILE));
+      try {
+        const row = old.db.prepare("SELECT status FROM proposals WHERE id = ?").get(p?.id ?? "") as { status: string };
+        expect(row.status).toBe("executed");
+      } finally {
+        old.close();
+      }
+    } finally {
+      await svc.close();
+    }
   });
 });
