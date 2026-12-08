@@ -743,6 +743,8 @@ export interface Message {
   documentId: string | null;
   /** 報告で提出した成果物（提出したときの版） */
   attachments: { documentId: string; version: number; title: string }[];
+  /** オフィスで特別な動きにする投稿の目印（celebrate：プロジェクトの完了の労い） */
+  tag?: "celebrate";
   createdAt: string;
 }
 

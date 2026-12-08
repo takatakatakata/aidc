@@ -248,12 +248,12 @@ describe("一連の流れ（依頼から完了まで）", () => {
     const kinds = queries.messages(db, dept.id).map((m) => m.kind);
     expect(kinds).toEqual(expect.arrayContaining(["request", "report", "review", "ceo_request", "decision"]));
 
-    // CEO が完了を承認 → 完了し、部屋が整理される（業務履歴は残る）
+    // CEO が完了を承認 → 完了し、部屋が整理される（業務履歴は残る）。部長の労いの投稿だけが残る
     const fin = queries.requests(db).find((r) => r.kind === "completion_approval" && r.status === "open");
     if (!fin) throw new Error("完了承認の依頼がありません");
     decide(ctx, fin.id, { decision: "approve", version: fin.version });
     expect(queries.project(db, pid)).toMatchObject({ status: "completed", phase: "completed" });
-    expect(queries.messages(db, dept.id)).toEqual([]);
+    expect(queries.messages(db, dept.id).map((m) => [m.senderId, m.tag])).toEqual([[dept.managerId, "celebrate"]]);
     const history = db.prepare("SELECT count(*) AS n FROM history").get() as { n: number };
     expect(history.n).toBeGreaterThan(10);
     // 部署は次のプロジェクトを受けられる

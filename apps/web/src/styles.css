@@ -2716,6 +2716,12 @@ ul.refs li {
   transform: translateX(-50%) rotate(45deg);
   border-bottom-right-radius: 2px;
 }
+/* 完了の労い：長い文面を折り返して全文を出す */
+.of-bub.wrap {
+  width: max-content;
+  max-width: 240px;
+  white-space: normal;
+}
 .of-bub .mention {
   color: var(--accent);
   font-weight: 600;

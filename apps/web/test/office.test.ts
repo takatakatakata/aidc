@@ -157,4 +157,15 @@ describe("Message の投稿とオフィスの動き", () => {
     expect(long?.text).toHaveLength(40);
     expect(long?.text.endsWith("…")).toBe(true);
   });
+
+  it("完了の労いは、宛先のメンバー全員を万歳させ、全文を吹き出しに出す", () => {
+    const body = `@m1 @m2 おつかれさまでした！プロジェクト「${"い".repeat(40)}」が完了しました。`;
+    const mo = messageMotion(
+      { ...msg("boss", "text", body, ["m1", "m2", "gone"]), tag: "celebrate" },
+      people,
+      new Set(),
+    );
+    expect(mo).toMatchObject({ from: "boss", how: "celebrate", crowd: ["m1", "m2"], cheer: false });
+    expect(mo?.text).toBe(body.replace("@m1 @m2 ", ""));
+  });
 });

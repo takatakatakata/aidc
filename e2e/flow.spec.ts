@@ -111,6 +111,9 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
     expect(decided).toContain("stage_approval");
     expect(decided.at(-1)).toBe("completion_approval");
 
+    // 完了の直後、部長がメンバー全員に労いの言葉を送り、オフィスに吹き出しを長く出す
+    await expect(win.locator(".of-bub.wrap", { hasText: TITLE })).toBeVisible({ timeout: 20_000 });
+
     // 完了：一覧で完了になり、実績書が資料として開ける
     await dock.getByRole("button", { name: "プロジェクト一覧", exact: true }).click();
     const list = win.getByRole("dialog", { name: "プロジェクト" });

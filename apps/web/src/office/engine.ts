@@ -10,7 +10,7 @@ import {
   type Position,
 } from "@aidc/shared";
 import { BY, buildLayout, findPath, isoOf, K, type Layout, type Pt, RW, type Slot, TH, TW, WH0 } from "./layout.ts";
-import { behaviorOf, messageMotion, showsWorking } from "./motion.ts";
+import { behaviorOf, CELEBRATE_SECONDS, type MotionHow, messageMotion, showsWorking } from "./motion.ts";
 import { Painter, type PaintLayer, toRgb } from "./paint.ts";
 
 // オフィスの再生：社員の動き（状態ごとの行動、Messageのやり取り）を決めて Canvas に描き、
@@ -43,6 +43,8 @@ export interface OfficeMessage {
   kind: string;
   body: string;
   mentions: string[];
+  /** celebrate：プロジェクトの完了の労い（メンバーが万歳する） */
+  tag?: string;
 }
 
 export interface OfficeHooks {
@@ -93,7 +95,7 @@ interface Actor {
   phase: number;
   idleIdx: number;
   walkDist: number;
-  bubble: { text: string; kind: BubbleKind; start: number; until: number } | null;
+  bubble: { text: string; kind: BubbleKind; start: number; until: number; wrap?: boolean } | null;
   doing: string;
   alertUntil: number;
   screen: { x: number; top: number; hit: { x: number; y: number; w: number; h: number } } | null;
@@ -185,9 +187,10 @@ export class OfficeEngine {
   private readonly queue: {
     from: string;
     to: string;
-    how: "msg" | "face" | "board";
+    how: MotionHow;
     text: string;
     cheer: boolean;
+    crowd: string[];
     at: number;
   }[] = [];
   private readonly planes: { to: Actor; t0: number; dur: number; start: Pt; cb?: () => void }[] = [];
@@ -595,8 +598,8 @@ export class OfficeEngine {
     a.cur = null;
     this.release(a);
   }
-  private say(a: Actor, text: string, dur = 2.6, kind: BubbleKind = "face") {
-    a.bubble = { text, kind, start: this.T, until: this.T + dur };
+  private say(a: Actor, text: string, dur = 2.6, kind: BubbleKind = "face", wrap = false) {
+    a.bubble = { text, kind, start: this.T, until: this.T + dur, ...(wrap ? { wrap } : {}) };
   }
   /** 部長の方を向く（左右） */
   private sideToBoss(a: Actor): 1 | -1 {
@@ -834,7 +837,16 @@ export class OfficeEngine {
 
   private queueMessage(m: OfficeMessage) {
     const mo = messageMotion(m, this.people, this.given);
-    if (mo) this.queue.push({ ...mo, at: this.T });
+    if (!mo) return;
+    if (mo.how === "celebrate") {
+      // 完了で部屋は整理された。まだ動きにしていないその部署のやり取りは見せず、労いを先に出す
+      const room = new Set([mo.from, ...mo.crowd]);
+      for (let i = this.queue.length - 1; i >= 0; i--) {
+        const e = this.queue[i];
+        if (e && (room.has(e.from) || room.has(e.to))) this.queue.splice(i, 1);
+      }
+    }
+    this.queue.push({ ...mo, at: this.T });
   }
 
   private runQueue() {
@@ -845,6 +857,16 @@ export class OfficeEngine {
       const t = this.actors.get(e.to);
       if (!f || !t || this.T - e.at > 30 || f.hidden || !f.desk) {
         this.queue.splice(i--, 1);
+        continue;
+      }
+      if (e.how === "celebrate") {
+        // 部長と、動きの途中のメンバーを少し待つ（待ちきれないメンバーは万歳に加わらない）
+        const busy = e.crowd.some((id) => this.actors.get(id)?.lock);
+        if (f.lock || (busy && this.T - e.at < 12)) continue;
+        this.queue.splice(i--, 1);
+        // アニメーションを止めているときは万歳せず、吹き出しだけを出す
+        if (!this.motion) this.say(f, e.text, CELEBRATE_SECONDS, "msg", true);
+        else this.celebrate(f, e.crowd, e.text);
         continue;
       }
       if (e.how !== "msg" && (t.hidden || !t.desk)) e.how = "msg";
@@ -924,6 +946,35 @@ export class OfficeEngine {
             },
           }),
       },
+      { call: () => this.unlock(from) },
+    ];
+  }
+
+  /** プロジェクトの完了：部長が席で労いの言葉を入力し、吹き出しが出たらメンバー全員が席で万歳する */
+  private celebrate(from: Actor, crowd: string[], text: string) {
+    const ev = { posted: false, until: this.T + 20 };
+    const members = crowd
+      .map((id) => this.actors.get(id))
+      .filter((a): a is Actor => Boolean(a && !a.lock && !a.hidden && a.desk));
+    this.lockAll(from, ...members);
+    for (const m of members)
+      m.plan = [
+        ...this.toSeat(m),
+        { act: "look", side: -1, until: () => ev.posted || this.T > ev.until, doing: "部長の言葉を待っている" },
+        { act: "cheer", side: -1, dur: 3.2, doing: "プロジェクトの完了を喜んでいる" },
+        { act: "look", side: this.sideToBoss(m), dur: 1.2, doing: "部長の言葉を読んでいる" },
+        { call: () => this.unlock(m) },
+      ];
+    from.plan = [
+      ...this.toSeat(from),
+      { act: "type", side: -1, dur: 1.5, doing: "メンバーに労いの言葉を送っている" },
+      {
+        call: () => {
+          this.say(from, text, CELEBRATE_SECONDS, "msg", true);
+          ev.posted = true;
+        },
+      },
+      { act: "look", side: -1, dur: CELEBRATE_SECONDS - 1, doing: "メンバーをねぎらっている" },
       { call: () => this.unlock(from) },
     ];
   }
@@ -1406,7 +1457,7 @@ export class OfficeEngine {
         const k = b.kind + b.text + b.start;
         if (a.bub.dataset.k !== k) {
           a.bub.dataset.k = k;
-          a.bub.className = `of-bub${b.kind === "msg" ? " mail" : b.kind === "st" ? " st" : ""}`;
+          a.bub.className = `of-bub${b.kind === "msg" ? " mail" : b.kind === "st" ? " st" : ""}${b.wrap ? " wrap" : ""}`;
           a.bub.innerHTML =
             (b.kind === "msg" ? MAIL : "") +
             esc(b.text).replace(/@[A-Za-z0-9._-]+/g, (m) => `<span class="mention">${m}</span>`);
