@@ -82,7 +82,7 @@ import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { agentCheckOf } from "./agent-check.ts";
 
-/** 操作元。M3で端末と本人の確認を、M8でスマホの登録済み端末をここにつなぐ（開発計画） */
+/** 操作元。M3で端末と本人の確認を、M9でスマホの登録済み端末をここにつなぐ（開発計画） */
 export interface Client {
   kind: "desktop";
 }
