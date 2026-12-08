@@ -34,6 +34,7 @@ const RULES: [HistoryCategory, (k: string) => boolean][] = [
       k.startsWith("schedule_"),
   ],
   ["settings", (k) => k.startsWith("settings_")],
+  ["data", (k) => k.startsWith("data_")],
   ["personnel", (k) => k.startsWith("employee_") || k.startsWith("department_") || k.startsWith("role_")],
   ["report", (k) => k.startsWith("tool:")],
 ];
@@ -50,6 +51,7 @@ export const HISTORY_CATEGORY_LABELS: Record<HistoryCategory, string> = {
   project: "プロジェクト",
   settings: "設定",
   personnel: "雇用・配置",
+  data: "データ管理",
 };
 
 export interface HistoryFilter {

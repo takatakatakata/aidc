@@ -17,6 +17,7 @@ import { ChangeBus } from "./bus.ts";
 import { createProject } from "./commands.ts";
 import { parseLook } from "./drafts.ts";
 import { searchHistory } from "./history.ts";
+import { renderer } from "./names.ts";
 import { addHistory, type Ctx, ceoId } from "./ops.ts";
 import { capabilityLabel } from "./permissions.ts";
 import { assign, createDepartment, createRole, hire, MANAGEMENT_ROLE } from "./personnel.ts";
@@ -965,6 +966,35 @@ export function advisorSystem(db: DatabaseSync, advisorId: string) {
 }
 
 /** 1回の回答で渡す指示文。届いた相談と、会社の概況、このスレッドの案の状態 */
+/**
+ * 復元で会話を始め直したときの引き継ぎ。スレッドのこれまでのやり取り（今回の相談を除く、新しい20件）を渡す。
+ * 前のやり取りがなければ空
+ */
+export function advisorHandover(db: DatabaseSync, threadId: string, exclude: string[]): string {
+  const cut = (t: string, n = 300) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  const rows = all<{ id: string; name: string; kind: string; body: string }>(
+    db,
+    `SELECT m.id, e.name, m.kind, m.body FROM advisor_messages m JOIN employees e ON e.id = m.sender_id
+      WHERE m.thread_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 40`,
+    threadId,
+  )
+    .filter((m) => !exclude.includes(m.id))
+    .slice(0, 20)
+    .reverse();
+  if (!rows.length) return "";
+  const show = renderer(db);
+  return [
+    "【引き継ぎ】",
+    "AIDCをバックアップから復元したため、新しい会話で続けます。このスレッドのこれまでのやり取りは次のとおりです。",
+    "",
+    ...rows.map(
+      (m) => `- ${m.name}${m.kind === "system" ? "（お知らせ）" : ""}：${cut(show(m.body).replace(/\s+/g, " "))}`,
+    ),
+    "",
+    "",
+  ].join("\n");
+}
+
 export function advisorPrompt(db: DatabaseSync, threadId: string, asks: { body: string }[]): string {
   const o = org(db);
   const live = o.departments.filter((d) => !d.dissolved);

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { AgentConnector, AgentRunRequest, Effort, FinishReason } from "@aidc/agent";
 import type { AuthorityDraft, AuthorityDraftInput, Capability, HireDraft, HireDraftInput } from "@aidc/shared";
 import type { Store } from "@aidc/store";
-import { ADVISOR_TOOLS, advisorOf, advisorPrompt, advisorSystem, ensureThread } from "./advisor.ts";
+import { ADVISOR_TOOLS, advisorHandover, advisorOf, advisorPrompt, advisorSystem, ensureThread } from "./advisor.ts";
 import { ChangeBus } from "./bus.ts";
 import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
 import { handleRpc } from "./mcp.ts";
@@ -21,6 +21,7 @@ import {
 import { capabilityList, managerCapabilities, toolsFor } from "./permissions.ts";
 import { managerHandover, managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
 import { ACTIVE_PHASES, company, employeeById, limitedUntil } from "./queries.ts";
+import { restoredAt } from "./restore.ts";
 import { tickSchedules } from "./schedule.ts";
 import { backfillAppearance, seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
 import { settingsVersion, settingValue } from "./settings.ts";
@@ -46,6 +47,8 @@ export interface EngineOptions {
   managerTurns?: number;
   /** 初めて起動したときの初期データ。empty は CEO と相談役だけ、sample は試験・開発用の企画部も作る。既定は empty */
   seed?: "empty" | "sample";
+  /** 画面への知らせの通り道。復元で実行管理を作り直しても、画面とのつながりを保つために引き継ぐ */
+  bus?: ChangeBus;
 }
 
 /**
@@ -92,7 +95,7 @@ type Job =
  * 利用枠の上限に達したら新しい作業を始めず、リセット予定を過ぎたら回復を確かめて再開する。
  */
 export class Engine {
-  readonly bus = new ChangeBus();
+  readonly bus: ChangeBus;
   readonly ctx: Ctx;
   private mcpUrl?: string;
   private readonly callers = new Map<string, Caller>();
@@ -107,6 +110,7 @@ export class Engine {
   private lastPurge = 0;
 
   constructor(private readonly opts: EngineOptions) {
+    this.bus = opts.bus ?? new ChangeBus();
     this.ctx = {
       db: opts.store.db,
       bus: this.bus,
@@ -140,6 +144,18 @@ export class Engine {
     } catch (e) {
       console.error("[engine] 時刻の確認で問題が起きました", e);
     }
+  }
+
+  /** データ管理（バックアップ・復元・履歴の整理）の出来事を業務履歴に残す。device があればCEOの操作として残す */
+  recordData(kind: string, summary: string, data?: unknown, device?: string) {
+    addHistory(this.ctx, {
+      kind,
+      summary,
+      actorId: device ? company(this.opts.store.db).ceoId : null,
+      device: device ?? null,
+      data,
+    });
+    this.bus.emit({ topic: "data" });
   }
 
   /** 実行サービスの MCP の受け口（http://127.0.0.1:<port>/mcp） */
@@ -429,6 +445,17 @@ export class Engine {
       });
     }
     if (!session) {
+      // 復元で会話を始め直したとき（この回の部長の実行が前にある）も、記録から引き継ぎを渡す
+      if (
+        !handover &&
+        one<{ id: string }>(
+          db,
+          "SELECT id FROM agent_runs WHERE run_id = ? AND event_id IS NOT NULL AND status = 'completed' LIMIT 1",
+          job.runId,
+        )
+      ) {
+        handover = managerHandover(db, job.runId);
+      }
       session = randomUUID();
       run(db, "UPDATE project_runs SET manager_session = ? WHERE id = ?", session, job.runId);
     }
@@ -609,12 +636,15 @@ export class Engine {
     );
     this.bus.emit({ topic: "org" }, { topic: "runs" });
     // 差し戻しのやり直しは、同じステップの前回の会話を続ける
+    // 復元したときは、それより前の会話を続けない（バックアップより後の会話が混ざるため）
     const prev = one<{ session_id: string }>(
       db,
       `SELECT a.session_id FROM agent_runs a JOIN tasks x ON x.id = a.task_id
-        WHERE x.step_id = ? AND a.employee_id = ? AND a.session_id IS NOT NULL ORDER BY a.started_at DESC LIMIT 1`,
+        WHERE x.step_id = ? AND a.employee_id = ? AND a.session_id IS NOT NULL AND a.started_at > ?
+        ORDER BY a.started_at DESC LIMIT 1`,
       t.step_id,
       t.assignee_id,
+      restoredAt(db) ?? "",
     );
     const system = memberSystem(db, t.assignee_id, r.department_id);
     const result = await this.invoke({
@@ -748,7 +778,14 @@ export class Engine {
       return;
     }
     let session = thread.session_id;
+    let handover = "";
     if (!session) {
+      // 復元で会話を始め直したとき（スレッドに前のやり取りがある）は、記録から引き継ぎを渡す
+      handover = advisorHandover(
+        db,
+        job.threadId,
+        asks.map((a) => a.id),
+      );
       session = randomUUID();
       run(db, "UPDATE advisor_threads SET session_id = ? WHERE id = ?", session, job.threadId);
     }
@@ -759,7 +796,8 @@ export class Engine {
       employeeId: adv.id,
       threadId: job.threadId,
       role: "advisor",
-      prompt: (asks.some((a) => a.interrupted) ? INTERRUPTED_ADVISOR : "") + advisorPrompt(db, job.threadId, asks),
+      prompt:
+        (asks.some((a) => a.interrupted) ? INTERRUPTED_ADVISOR : "") + handover + advisorPrompt(db, job.threadId, asks),
       system: system.text,
       skillVersion: system.skillVersion,
       personalSkillVersion: system.personalSkillVersion,

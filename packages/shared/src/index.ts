@@ -896,7 +896,15 @@ export interface SettingsInput {
 }
 
 /** 業務履歴の種類 */
-export type HistoryCategory = "instruction" | "report" | "run" | "approval" | "project" | "settings" | "personnel";
+export type HistoryCategory =
+  | "instruction"
+  | "report"
+  | "run"
+  | "approval"
+  | "project"
+  | "settings"
+  | "personnel"
+  | "data";
 
 export interface HistoryItem {
   id: number;
@@ -922,7 +930,7 @@ export interface HistoryResponse {
 
 /** 状態の変化の知らせ。画面は受け取ったら必要なものを読み直す */
 export interface ChangeEvent {
-  topic: "org" | "projects" | "messages" | "inbox" | "runs" | "usage" | "settings" | "advisor" | "library";
+  topic: "org" | "projects" | "messages" | "inbox" | "runs" | "usage" | "settings" | "advisor" | "library" | "data";
   departmentId?: string;
   projectId?: string;
 }
@@ -933,3 +941,45 @@ export interface StaleResponse {
   stale: true;
 }
 export * from "./schedule.ts";
+
+// データ管理（バックアップと復元。要件定義書 Q021・Q034）
+
+export type BackupReason = "update" | "daily" | "manual" | "restore";
+
+export interface BackupInfo {
+  id: string;
+  createdAt: string;
+  reason: BackupReason;
+  appVersion: string;
+  /** 保存データの版 */
+  schemaVersion: number;
+  claudeCodeVersion: string | null;
+  settingsVersion: number;
+  counts: { projects: number; documents: number; files: number; bytes: number };
+  /** バックアップに含めない専用フォルダ（復元の後に確かめる） */
+  folders: { projectId: string; title: string; path: string }[];
+}
+
+export interface BackupsResponse {
+  /** データの保存場所 */
+  dataDir: string;
+  backups: BackupInfo[];
+  /** 自動で作ったものを残す数 */
+  keepAutomatic: number;
+  /** このアプリが開ける保存データの版 */
+  schemaVersion: number;
+}
+
+/** 復元の結果（復元した版・結果・つなぎ直しが要るもの） */
+export interface RestoreReport {
+  backup: BackupInfo;
+  /** 復元の直前に作ったバックアップ */
+  before: BackupInfo;
+  /** 復元して移行したあとの保存データの版 */
+  schemaVersion: number;
+  folders: { projectId: string; title: string; path: string; exists: boolean }[];
+  /** Claude Code のログイン（確かめられた場合） */
+  login?: { ok: boolean; detail: string };
+  /** 結果を残した相談役のスレッド */
+  threadId?: string;
+}

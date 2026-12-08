@@ -55,7 +55,14 @@ import {
   versionFile,
   withdrawProposal,
 } from "@aidc/engine";
-import type { AgentStatus, ChangeEvent, HealthResponse } from "@aidc/shared";
+import type {
+  AgentStatus,
+  BackupInfo,
+  BackupsResponse,
+  ChangeEvent,
+  HealthResponse,
+  RestoreReport,
+} from "@aidc/shared";
 import type { Store } from "@aidc/store";
 import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -71,6 +78,18 @@ const deviceName = (c: Client) => (c.kind === "desktop" ? "PC" : "スマホ");
 /** AI接続の状態を確かめ直すまでの時間（確かめるたびに claude を起動するため） */
 const AGENT_STATUS_TTL_MS = 60_000;
 
+/** データ管理（バックアップと復元）。実行サービスが持ち、復元では保存データと実行管理を開き直す */
+export interface DataHost {
+  dataDir: string;
+  list(): BackupsResponse;
+  backup(reason: "manual", device?: string): Promise<BackupInfo>;
+  remove(id: string, device?: string): boolean;
+  find(id: string): BackupInfo | undefined;
+  restore(id: string, note?: { threadId?: string; request?: string; device?: string }): Promise<RestoreReport>;
+  /** 復元の途中か（その間は操作を受け付けない） */
+  busy(): boolean;
+}
+
 export interface AppDeps {
   store: Store;
   agent: AgentConnector;
@@ -81,6 +100,8 @@ export interface AppDeps {
   /** 受け付ける Host（DNSリバインディング対策）。省略時は確認しない */
   allowedHosts?: () => string[];
   startedAt?: Date;
+  /** データ管理。省略するとバックアップの API は使えない */
+  data?: DataHost;
 }
 
 type Env = { Variables: { client: Client } };
@@ -145,6 +166,9 @@ export function createApp(deps: AppDeps) {
       return c.json({ error: "認証が必要です" }, 401);
     }
     c.set("client", { kind: "desktop" });
+    if (deps.data?.busy() && c.req.path !== "/api/health") {
+      return c.json({ error: "バックアップから復元しています。少し待ってからやり直してください" }, 503);
+    }
     await next();
   });
 
@@ -315,6 +339,19 @@ export function createApp(deps: AppDeps) {
         },
       ),
     );
+  });
+
+  // 設定 › データ管理：バックアップの一覧と手動のバックアップ（PCでだけ行う）
+  const data = () => {
+    if (!deps.data) throw new OperationError("データ管理が使えません", 409);
+    return deps.data;
+  };
+  app.get("/api/data/backups", (c) => c.json(data().list()));
+  app.post("/api/data/backups", async (c) => c.json(await data().backup("manual", deviceName(c.get("client"))), 201));
+  app.delete("/api/data/backups/:id", (c) => {
+    if (!data().remove(c.req.param("id"), deviceName(c.get("client"))))
+      throw new OperationError("バックアップが見つかりません", 404);
+    return c.json({ ok: true });
   });
 
   // 記録 › 業務履歴

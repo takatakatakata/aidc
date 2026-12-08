@@ -52,6 +52,14 @@ export {
   updateRole,
 } from "./personnel.ts";
 export * as queries from "./queries.ts";
+export {
+  type AfterRestoreInput,
+  afterRestore,
+  REASON_LABEL,
+  RESTORED_AT_KEY,
+  restoredAt,
+  restoreMessage,
+} from "./restore.ts";
 export { SLOT_GRACE_MS, startWaiting, tickSchedules } from "./schedule.ts";
 export { seedIfEmpty } from "./seed.ts";
 export { SETTINGS, settingsOf, settingValue, updateSettings } from "./settings.ts";
