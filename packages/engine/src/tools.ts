@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { ApplicationData, Capability, StaffingData } from "@aidc/shared";
 import { callAdvisorTool } from "./advisor.ts";
+import { findReadable, listForAgent, readForAgent } from "./library.ts";
 import { tokenize } from "./names.ts";
 import {
   addHistory,
@@ -130,6 +131,11 @@ export const MANAGER_TOOLS: ToolDef[] = [
           items: str,
           description:
             "この作業でメンバーに使わせる権限（web=Web検索・閲覧、command=コマンド実行（砂場の中）、service:<名前>=利用申請で承認された外部サービス）。部署の許可範囲とあなたの決裁範囲の中のものだけ。ファイルの読み書きは常に使える",
+        },
+        documents: {
+          type: "array",
+          items: str,
+          description: "メンバーに読ませる資料室の資料名（list_documents で確かめる）。メンバーは read_document で読む",
         },
       },
       required: ["step", "instruction"],
@@ -299,6 +305,31 @@ export const MANAGER_TOOLS: ToolDef[] = [
   },
 ];
 
+const LIBRARY_TOOLS: ToolDef[] = [
+  {
+    name: "list_documents",
+    description:
+      "読める資料の一覧を見る。読めるのは、自部署の資料室、会社の資料室、プロジェクトの参考資料（他部署の資料は指定された版）だけ。",
+    inputSchema: {
+      type: "object",
+      properties: { keyword: { ...str, description: "資料名に含まれる言葉（省くとすべて）" } },
+    },
+  },
+  {
+    name: "read_document",
+    description:
+      "資料を読む。文字の資料は本文を返す。PDF・画像・動画などは作業フォルダの「参考資料」にコピーして置き場所を返す。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { ...str, description: "資料名（list_documents の「」の中）" },
+        version: { type: "integer", description: "版（省くと読める最新の版）" },
+      },
+      required: ["title"],
+    },
+  },
+];
+
 export const MEMBER_TOOLS: ToolDef[] = [
   {
     name: "submit_report",
@@ -351,6 +382,10 @@ export const MEMBER_TOOLS: ToolDef[] = [
   },
 ];
 
+// 資料室を読む道具は部長とメンバーの両方に渡す
+MANAGER_TOOLS.push(...LIBRARY_TOOLS);
+MEMBER_TOOLS.push(...LIBRARY_TOOLS);
+
 const text = (v: unknown, label: string) => {
   if (typeof v !== "string" || !v.trim()) throw new MissingFields([label]);
   return v.trim();
@@ -362,14 +397,15 @@ function requireAll(fields: [unknown, string][]) {
   if (missing.length) throw new MissingFields(missing);
 }
 
-/** 作業フォルダの中のファイルだけを読む（外を指す名前は断る） */
-function readWorkspaceFile(ctx: Ctx, runId: string, file: string) {
+/** 作業フォルダの中のファイルの場所（外を指す名前は断る） */
+function workspaceFile(ctx: Ctx, runId: string, file: string) {
   const root = realpathSync(workspaceDir(ctx, runId));
   const target = resolve(root, file);
   if (!existsSync(target)) throw new ToolError(`作業フォルダに ${file} がありません`);
   const rel = relative(root, realpathSync(target));
   if (rel.startsWith("..") || isAbsolute(rel)) throw new ToolError("作業フォルダの外のファイルは扱えません");
-  return readFileSync(join(root, rel), "utf8");
+  if (!statSync(join(root, rel)).isFile()) throw new ToolError(`${file} はファイルではありません`);
+  return join(root, rel);
 }
 
 export function callTool(ctx: Ctx, caller: Caller, name: string, input: Record<string, unknown>): ToolResult {
@@ -719,6 +755,17 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       const assignee = employeeById(ctx.db, step.assigneeId);
       if (!assignee) throw new ToolError(`ステップ${step.seq}の担当が見つかりません`);
       const grants = grantsOf(input.grant);
+      const titles = Array.isArray(input.documents)
+        ? input.documents.filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => t.trim())
+        : [];
+      const { found, missing } = findReadable(ctx.db, r.id, titles);
+      if (missing.length)
+        throw new ToolError(
+          `次の資料は読める資料にありません：${missing.join("、")}。list_documents で資料名を確かめてください`,
+        );
+      const instructionWithDocs = found.length
+        ? `${instruction}\n参照する資料（read_document で読む）：${found.map((d) => `「${d.title}」`).join("")}`
+        : instruction;
       const taskId = newId("task");
       const attempt = (last?.attempt ?? 0) + 1;
       run(
@@ -730,16 +777,20 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         assignee.id,
         caller.employeeId,
         attempt,
-        instruction,
+        instructionWithDocs,
         JSON.stringify(grants),
         now(),
         now(),
       );
       run(ctx.db, "UPDATE plan_steps SET status = 'in_progress' WHERE id = ?", step.id);
-      say("request", `@${assignee.handle} ステップ${step.seq}「${step.title}」をお願いします。\n${instruction}`, {
-        taskId,
-        mentions: [assignee.id],
-      });
+      say(
+        "request",
+        `@${assignee.handle} ステップ${step.seq}「${step.title}」をお願いします。\n${instructionWithDocs}`,
+        {
+          taskId,
+          mentions: [assignee.id],
+        },
+      );
       ctx.bus.emit({ topic: "projects", projectId: r.project_id }, { topic: "org" });
       ctx.kick();
       return `ステップ${step.seq}を @${assignee.handle} に依頼しました（${attempt}回目${grants.length ? `、使わせる権限：${grants.map(capabilityLabel).join("、")}` : ""}）。報告が届いたらお知らせします。今回の作業はここで終えてください。`;
@@ -833,20 +884,31 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       return `ステップ${step.seq}の承認をCEOに依頼しました。承認されるまで次のステップは始められません。今回の作業はここで終えてください。`;
     }
 
+    case "list_documents":
+      return listForAgent(ctx.db, r.id, typeof input.keyword === "string" ? input.keyword.trim() : "");
+
+    case "read_document": {
+      const res = readForAgent(
+        ctx,
+        { runId: r.id, employeeId: caller.employeeId },
+        typeof input.title === "string" ? input.title.trim() : "",
+        typeof input.version === "number" ? input.version : undefined,
+      );
+      if (!res.ok) throw new ToolError(res.text);
+      return res.text;
+    }
+
     case "save_document": {
       const title = text(input.title, "title（資料の名前）");
       const kind = input.kind === "working" ? "working" : "deliverable";
-      const body =
-        typeof input.file === "string" && input.file.trim()
-          ? readWorkspaceFile(ctx, r.id, input.file.trim())
-          : text(input.body, "file か body");
+      const file = typeof input.file === "string" && input.file.trim() ? input.file.trim() : "";
       const doc = saveDocument(ctx, {
         departmentId: r.department_id,
         runId: r.id,
         title,
         kind,
         authorId: caller.employeeId,
-        body,
+        ...(file ? { file: workspaceFile(ctx, r.id, file) } : { body: text(input.body, "file か body") }),
       });
       if (doc.unchanged)
         return `資料室の「${title}」（第${doc.version}版）と同じ内容のため、新しい版は作りませんでした。`;
@@ -930,6 +992,8 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         return "完了の承認をCEOに依頼しました。実績書を資料室に保存しました。今回の作業はここで終えてください。";
       }
       say("report", `@${ceoHandle} プロジェクトが完了しました。\n${body}`, { documentId: doc.id, mentions: [ceo] });
+      // 回を終えると未対応の依頼を取り下げるため、完了の報告は終えたあとに置く（CEOが確認するまで受信箱に残す）
+      finishRun(ctx, r.id, "completed");
       createCeoRequest(ctx, {
         runId: r.id,
         departmentId: r.department_id,
@@ -938,13 +1002,12 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         title: `完了の報告：${project?.title ?? ""}`,
         body,
       });
-      finishRun(ctx, r.id, "completed");
       return "完了を報告しました。プロジェクトは完了です。";
     }
 
     case "count_text": {
       const file = text(input.file, "file（ファイル名）");
-      const body = readWorkspaceFile(ctx, r.id, file);
+      const body = readFileSync(workspaceFile(ctx, r.id, file), "utf8");
       const lines = body.split(/\r?\n/);
       if (lines.at(-1) === "") lines.pop();
       const chars = [...body.replace(/\r?\n/g, "")].length;
@@ -1310,13 +1373,34 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       if (task?.status !== "running") throw new ToolError("この作業はすでに報告済みか、取り消されています");
       const summary = text(input.summary, "summary（報告の内容）");
       const files = Array.isArray(input.files) ? input.files.filter((f): f is string => typeof f === "string") : [];
-      for (const f of files) readWorkspaceFile(ctx, r.id, f);
+      for (const f of files) workspaceFile(ctx, r.id, f);
       const step = one<{ seq: number; title: string }>(
         ctx.db,
         "SELECT seq, title FROM plan_steps WHERE id = ?",
         task.step_id,
       );
-      const report = `${summary}${files.length ? `\n成果物：${files.join("、")}` : ""}`;
+      // 提出したファイルを資料室に版としてコピーする。作業フォルダを書き換えても提出済みの版は変わらない（Q020）
+      const submitted = files.map((f) => {
+        const doc = saveDocument(ctx, {
+          departmentId: r.department_id,
+          runId: r.id,
+          title: `${step?.title ?? "成果物"}（${f}）`,
+          kind: "deliverable",
+          authorId: caller.employeeId,
+          file: workspaceFile(ctx, r.id, f),
+        });
+        run(
+          ctx.db,
+          "INSERT OR REPLACE INTO task_submissions (task_id, document_id, version, file, created_at) VALUES (?, ?, ?, ?, ?)",
+          task.id,
+          doc.id,
+          doc.version,
+          f,
+          now(),
+        );
+        return `${f}（資料室の第${doc.version}版）`;
+      });
+      const report = `${summary}${submitted.length ? `\n成果物：${submitted.join("、")}` : ""}`;
       run(
         ctx.db,
         "UPDATE tasks SET status = 'reported', report = ?, updated_at = ? WHERE id = ?",

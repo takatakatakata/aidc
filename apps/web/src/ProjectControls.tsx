@@ -3,11 +3,17 @@ import { useState } from "react";
 import { ApiError, call, errorText } from "./api.ts";
 import { Notice } from "./ui.tsx";
 
-type Target = Pick<ProjectSummary, "id" | "title" | "status" | "phase" | "paused" | "cancelling" | "version">;
+type Target = Pick<
+  ProjectSummary,
+  "id" | "title" | "status" | "phase" | "paused" | "cancelling" | "version" | "recurring"
+>;
 
-/** 進行中のプロジェクトを中断・再開・中止できるか */
+/** 回が進行中か */
+const inRound = (p: Target) => p.phase !== null && p.phase !== "completed" && p.phase !== "cancelled";
+
+/** 進行中のプロジェクトを中断・再開・中止できるか。定期プロジェクトは回の合間（待機中を含む）でもできる */
 export const controllable = (p: Target | undefined): p is Target =>
-  Boolean(p && p.status === "requested" && !p.cancelling && p.phase !== "completed" && p.phase !== "cancelled");
+  Boolean(p && p.status === "requested" && !p.cancelling && (Boolean(p.recurring) || inRound(p)));
 
 /**
  * プロジェクトの中断・再開・中止のボタン。部署の部屋の見出しとプロジェクトの詳細に置く。
@@ -43,11 +49,14 @@ export function ProjectControls({ project, onDone }: { project: Target; onDone?:
     return (
       <div className="controls confirm">
         <p className="confirm-text">
-          「{project.title}」を中止します。依頼中の作業を取り消し、CEOへの未対応の依頼を取り下げます。
-          部長が中止時点の実績書を作って資料室に保管し、部屋のメッセージは整理されます。中止したプロジェクトは再開できません。
+          「{project.title}」を中止します。
+          {inRound(project) &&
+            "依頼中の作業を取り消し、CEOへの未対応の依頼を取り下げます。部長が中止時点の実績書を作って資料室に保管し、部屋のメッセージは整理されます。"}
+          {project.recurring && "定期実行も止まり、以後の回は始めません。"}
+          中止したプロジェクトは再開できません。
         </p>
         <label className="ctl-reason">
-          <span>中止の理由（任意。部長に伝わり、実績書に残ります）</span>
+          <span>中止の理由（任意。{inRound(project) ? "部長に伝わり、実績書に残ります" : "業務履歴に残ります"}）</span>
           <input type="text" value={reason} onChange={(e) => setReason(e.target.value)} />
         </label>
         <div className="btns">

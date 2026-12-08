@@ -3,7 +3,18 @@ import { ClaudeCodeConnector, ReplayConnector } from "@aidc/agent";
 import { settingValue } from "@aidc/engine";
 import { type RunningService, startService } from "@aidc/service";
 import type { ApiResult } from "@aidc/shared";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, shell, Tray } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeImage,
+  powerSaveBlocker,
+  protocol,
+  shell,
+  Tray,
+} from "electron";
 import { isAllowedApiPath, resolveAgentMode, resolveDataDir } from "./paths.ts";
 import { shouldBlockSleep, statusLine, trayBitmap } from "./resident.ts";
 
@@ -12,6 +23,14 @@ let service: RunningService | undefined;
 let quitting = false;
 let tray: Tray | undefined;
 let sleepBlocker: number | undefined;
+
+// 資料のファイル（PDF・動画・画像）を画面に表示する入口。合言葉は画面に渡さず、メインが実行サービスに中継する
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "aidc-file",
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true },
+  },
+]);
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -47,6 +66,42 @@ async function boot() {
     fail(e);
     return;
   }
+
+  // aidc-file://doc/<資料のid>/<版> を、実行サービスの資料のファイルに中継する（動画の範囲指定も渡す）
+  protocol.handle("aidc-file", async (req) => {
+    const u = new URL(req.url);
+    const [, id, version] = u.pathname.split("/");
+    if (!service || u.host !== "doc" || !/^[\w-]+$/.test(id ?? "") || !/^\d+$/.test(version ?? ""))
+      return new Response(null, { status: 404 });
+    const range = req.headers.get("range");
+    const res = await fetch(`${service.connection.baseUrl}/api/documents/${id}/versions/${version}/file`, {
+      headers: { authorization: `Bearer ${service.connection.token}`, ...(range ? { range } : {}) },
+    });
+    // PDFの表示（pdf.js）は fetch で読むため、画面のページから読めるようにする
+    const headers = new Headers(res.headers);
+    headers.set("access-control-allow-origin", "*");
+    headers.set("access-control-expose-headers", "content-range, content-length, accept-ranges");
+    return new Response(res.body, { status: res.status, headers });
+  });
+
+  // 資料室に追加するファイルを選ぶ（PCだけ）
+  ipcMain.handle("aidc:pickFile", async (event) => {
+    if (!isTrustedSender(event.senderFrame?.url)) return undefined;
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const r = win
+      ? await dialog.showOpenDialog(win, { properties: ["openFile"] })
+      : await dialog.showOpenDialog({ properties: ["openFile"] });
+    return r.canceled ? undefined : r.filePaths[0];
+  });
+
+  // 専用フォルダを選ぶ（既存のコードのコピーなどを入れたフォルダ）
+  ipcMain.handle("aidc:pickFolder", async (event) => {
+    if (!isTrustedSender(event.senderFrame?.url)) return undefined;
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const opts: Electron.OpenDialogOptions = { properties: ["openDirectory", "createDirectory"] };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    return r.canceled ? undefined : r.filePaths[0];
+  });
 
   // 画面からの操作を実行サービスへ中継する。合言葉（トークン）は画面に渡さない
   ipcMain.handle(

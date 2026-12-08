@@ -1,11 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { CeoRequestKind, MessageKind } from "@aidc/shared";
 import type { ChangeBus } from "./bus.ts";
 import { tokenize } from "./names.ts";
 import { capabilityLabel } from "./permissions.ts";
 import { company, currentPlan, employeeRows, latestRun } from "./queries.ts";
+import { afterRunEnded } from "./schedule.ts";
 import { all, newId, now, one, run } from "./util.ts";
 
 /** 書き込みに使う共通の文脈 */
@@ -169,24 +170,74 @@ export function setPhase(ctx: Ctx, runId: string, phase: string) {
   ctx.bus.emit({ topic: "projects", projectId: r?.project_id }, { topic: "org" });
 }
 
-/** プロジェクトの回の作業フォルダ（メンバーが成果物を作り、部長が読む） */
+/**
+ * プロジェクトの回の作業フォルダ（メンバーが成果物を作り、部長が読む）。
+ * プロジェクトに専用フォルダを指定していれば、各回はそのフォルダで作業する（要件「作業場所」）
+ */
 export function workspaceDir(ctx: Ctx, runId: string) {
+  const folder = projectFolder(ctx.db, runId);
+  if (folder) {
+    if (!existsSync(folder)) throw new Error(`専用フォルダが見つかりません：${folder}`);
+    return folder;
+  }
   const dir = join(ctx.dataDir, "workspaces", runId);
   mkdirSync(dir, { recursive: true });
   return dir;
 }
 
-/** 資料室に保存する。同じ回・同じ名前の資料は新しい版にする */
+/** 回のプロジェクトの専用フォルダ（指定していなければ空） */
+export function projectFolder(db: DatabaseSync, runId: string) {
+  return (
+    one<{ folder: string }>(
+      db,
+      "SELECT p.folder FROM project_runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
+      runId,
+    )?.folder ?? ""
+  );
+}
+
+/** 資料室の版の置き場所。会社の資料室は libraries/company/ に置く */
+export function libraryDir(ctx: Ctx, departmentId: string | null, documentId: string, version: number) {
+  return join(ctx.dataDir, "libraries", departmentId ?? "company", documentId, String(version));
+}
+
+/** 版のファイル名に使えない文字を除く（外を指す名前にしない） */
+export function safeFileName(name: string) {
+  const base = [...basename(name)]
+    .map((ch) => (ch.charCodeAt(0) < 0x20 || '\\/:*?"<>|'.includes(ch) ? "_" : ch))
+    .join("")
+    .trim();
+  return base && base !== "." && base !== ".." ? base : "content.md";
+}
+
+/**
+ * 資料室に保存する。同じ回（回のない資料は同じ置き場所）・同じ名前・同じ種類の資料は新しい版にする。
+ * 本文（Markdown）か、ファイル（作業フォルダの成果物・CEOが選んだファイル）を版ごとにコピーして持つ
+ */
 export function saveDocument(
   ctx: Ctx,
-  d: { departmentId: string; runId: string; title: string; kind: string; authorId: string; body: string },
+  d: {
+    departmentId: string | null;
+    runId: string | null;
+    title: string;
+    kind: string;
+    authorId: string | null;
+    body?: string;
+    /** コピーするファイル（絶対パス）。body の代わり */
+    file?: string;
+  },
 ) {
-  const existing = one<{ id: string; version: number }>(
+  const content = d.file !== undefined ? readFileSync(d.file) : Buffer.from(d.body ?? "");
+  const fileName = d.file !== undefined ? safeFileName(d.file) : "content.md";
+  const existing = one<{ id: string; version: number; department_id: string | null }>(
     ctx.db,
-    "SELECT id, version FROM documents WHERE run_id = ? AND title = ? AND kind = ?",
+    `SELECT id, version, department_id FROM documents
+      WHERE run_id IS ? AND title = ? AND kind = ? AND trashed_at IS NULL
+        AND (run_id IS NOT NULL OR department_id IS ?) AND folder = ''`,
     d.runId,
     d.title,
     d.kind,
+    d.departmentId,
   );
   if (existing) {
     // 同じ内容をもう一度保存しても版を増やさない（止まったあとのやり直しで二重に残さない。T3）
@@ -196,24 +247,29 @@ export function saveDocument(
       existing.id,
       existing.version,
     );
-    if (latest && existsSync(latest.path) && readFileSync(latest.path, "utf8") === d.body)
+    if (latest && existsSync(latest.path) && readFileSync(latest.path).equals(content))
       return { id: existing.id, version: existing.version, unchanged: true };
   }
   const id = existing?.id ?? newId("doc");
   const version = (existing?.version ?? 0) + 1;
-  const dir = join(ctx.dataDir, "libraries", d.departmentId, id, String(version));
+  const dir = libraryDir(ctx, existing ? existing.department_id : d.departmentId, id, version);
   mkdirSync(dir, { recursive: true });
-  const path = join(dir, "content.md");
-  writeFileSync(path, d.body);
+  const path = join(dir, fileName);
+  writeFileSync(path, content);
   if (existing) {
     run(ctx.db, "UPDATE documents SET version = ?, updated_at = ? WHERE id = ?", version, now(), id);
   } else {
+    const projectId = d.runId
+      ? one<{ project_id: string }>(ctx.db, "SELECT project_id FROM project_runs WHERE id = ?", d.runId)?.project_id
+      : undefined;
     run(
       ctx.db,
-      "INSERT INTO documents (id, department_id, run_id, title, kind, author_id, version) VALUES (?, ?, ?, ?, ?, ?, 1)",
+      `INSERT INTO documents (id, department_id, run_id, project_id, title, kind, author_id, version)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
       id,
       d.departmentId,
       d.runId,
+      projectId ?? null,
       d.title,
       d.kind,
       d.authorId,
@@ -221,13 +277,15 @@ export function saveDocument(
   }
   run(
     ctx.db,
-    "INSERT INTO document_versions (document_id, version, path, author_id, created_at) VALUES (?, ?, ?, ?, ?)",
+    "INSERT INTO document_versions (document_id, version, path, author_id, created_at, size) VALUES (?, ?, ?, ?, ?, ?)",
     id,
     version,
     path,
     d.authorId,
     now(),
+    content.length,
   );
+  ctx.bus.emit({ topic: "library" });
   return { id, version, unchanged: false };
 }
 
@@ -258,13 +316,27 @@ export function finishRun(ctx: Ctx, runId: string, status: "completed" | "cancel
     runId,
   );
   run(ctx.db, "UPDATE manager_events SET handled_at = ? WHERE run_id = ? AND handled_at IS NULL", t, runId);
+  const recurring = one<{ seq: number }>(
+    ctx.db,
+    "SELECT r.seq FROM project_runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ? AND p.schedule != ''",
+    runId,
+  );
   addHistory(ctx, {
     kind: status === "completed" ? "project_completed" : "project_cancelled",
-    summary: status === "completed" ? "プロジェクトが完了しました" : "プロジェクトを中止しました",
+    summary:
+      status === "completed"
+        ? recurring
+          ? `定期プロジェクトの第${recurring.seq}回が完了しました`
+          : "プロジェクトが完了しました"
+        : recurring
+          ? `定期プロジェクトを中止しました（第${recurring.seq}回の途中。以後の回も始めません）`
+          : "プロジェクトを中止しました",
     departmentId: r.department_id,
     projectId: r.project_id,
     runId,
   });
+  // 定期プロジェクトの次の回、部署で待機中の回を始める
+  afterRunEnded(ctx, runId, status);
   ctx.bus.emit(
     { topic: "projects", projectId: r.project_id },
     { topic: "messages", departmentId: r.department_id },

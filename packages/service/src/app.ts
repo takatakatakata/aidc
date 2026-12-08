@@ -1,7 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { createReadStream, statSync } from "node:fs";
+import { Readable } from "node:stream";
 import type { AgentConnector } from "@aidc/agent";
 import {
+  addDocument,
+  applicationsIn,
   assign,
   cancelProject,
   checkHandle,
@@ -10,27 +13,38 @@ import {
   createRole,
   createThread,
   decide,
+  deleteForever,
   deleteProject,
   deleteRole,
   deleteThread,
   dismiss,
   dissolveDepartment,
+  documentDetail,
+  documentsIn,
   type Engine,
   editEmployee,
+  emptyTrash,
   executeProposal,
   hire,
+  libraryPlaces,
+  moveToTrash,
   OperationError,
   pauseProject,
   postCeoMessage,
   postToAdvisor,
+  projectDocuments,
   queries,
   requestProject,
+  restoreFromTrash,
   resumeProject,
   retryThread,
   searchHistory,
+  setRecurringApprovals,
   settingsOf,
   threadDetail,
   threads,
+  trashCheck,
+  trashItems,
   unassign,
   updateCompany,
   updateDepartment,
@@ -38,6 +52,7 @@ import {
   updateRole,
   updateSettings,
   usageOf,
+  versionFile,
   withdrawProposal,
 } from "@aidc/engine";
 import type { AgentStatus, ChangeEvent, HealthResponse } from "@aidc/shared";
@@ -208,7 +223,7 @@ export function createApp(deps: AppDeps) {
   });
   app.post("/api/departments/:id/dissolve", async (c) => {
     const b = await json(c);
-    dissolveDepartment(ctx(c), c.req.param("id"), b.name, b.version);
+    dissolveDepartment(ctx(c), c.req.param("id"), b.name, b.version, { docs: b.docs });
     return c.json(queries.org(db()).departments.find((d) => d.id === c.req.param("id")));
   });
 
@@ -252,9 +267,12 @@ export function createApp(deps: AppDeps) {
     return c.json(queries.project(db(), c.req.param("id")));
   });
   app.delete("/api/projects/:id", async (c) => {
-    deleteProject(ctx(c), c.req.param("id"), (await json(c)).version);
+    const b = await json(c);
+    deleteProject(ctx(c), c.req.param("id"), b.version, { trashDocs: b.trashDocs });
     return c.json({ ok: true });
   });
+  // 削除の確認画面：このプロジェクトの資料と、ゴミ箱に移せない資料
+  app.get("/api/projects/:id/documents", (c) => c.json(projectDocuments(db(), c.req.param("id"))));
   app.post("/api/projects/:id/request", async (c) => {
     const b = await json(c);
     requestProject(ctx(c), c.req.param("id"), b.departmentId, b.version);
@@ -268,6 +286,11 @@ export function createApp(deps: AppDeps) {
   });
   app.post("/api/projects/:id/resume", async (c) => {
     resumeProject(ctx(c), c.req.param("id"), (await json(c)).version);
+    return c.json(queries.project(db(), c.req.param("id")));
+  });
+  // 定期プロジェクトの承認段階と完了承認の変更
+  app.post("/api/projects/:id/approvals", async (c) => {
+    setRecurringApprovals(ctx(c), c.req.param("id"), (await json(c)) as never);
     return c.json(queries.project(db(), c.req.param("id")));
   });
   app.post("/api/projects/:id/cancel", async (c) => {
@@ -348,14 +371,57 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
-  // 資料（本文を含む）
+  // 資料室（要件「資料室」「資料の閲覧」）
+  app.get("/api/library", (c) => c.json(libraryPlaces(db())));
+  app.get("/api/library/:place", (c) => c.json(documentsIn(db(), c.req.param("place"))));
+  app.get("/api/library/:place/applications", (c) => c.json(applicationsIn(db(), c.req.param("place"))));
+  app.post("/api/documents", async (c) => c.json(addDocument(ctx(c), await json(c)), 201));
+  // ゴミ箱（要件「資料の削除とゴミ箱」）
+  const idsOf = (b: Record<string, unknown>) =>
+    Array.isArray(b.ids) ? b.ids.filter((x): x is string => typeof x === "string") : [];
+  app.post("/api/documents/trash-check", async (c) => c.json(trashCheck(db(), idsOf(await json(c)))));
+  app.post("/api/documents/trash", async (c) => c.json(moveToTrash(ctx(c), idsOf(await json(c)))));
+  app.get("/api/trash", (c) => c.json(trashItems(db())));
+  app.post("/api/trash/:id/restore", (c) => {
+    restoreFromTrash(ctx(c), c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  app.delete("/api/trash/:id", (c) => {
+    deleteForever(ctx(c), c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  app.delete("/api/trash", (c) => c.json({ deleted: emptyTrash(ctx(c)) }));
   app.get("/api/documents/:id", (c) => {
-    const info = queries.documentsOf(db(), { id: c.req.param("id") })[0];
-    if (!info) return c.json({ error: "資料が見つかりません" }, 404);
-    const v = db()
-      .prepare("SELECT path FROM document_versions WHERE document_id = ? AND version = ?")
-      .get(info.id, info.version) as { path: string } | undefined;
-    return c.json({ ...info, body: v ? readFileSync(v.path, "utf8") : "" });
+    const v = Number(c.req.query("version")) || undefined;
+    const d = documentDetail(db(), c.req.param("id"), v);
+    return d ? c.json(d) : c.json({ error: "資料が見つかりません" }, 404);
+  });
+  // 版のファイル。動画の早送りに使う範囲の指定（Range）に応える
+  app.get("/api/documents/:id/versions/:version/file", (c) => {
+    const f = versionFile(db(), c.req.param("id"), Number(c.req.param("version")) || undefined);
+    if (!f) return c.json({ error: "資料のファイルが見つかりません" }, 404);
+    const size = statSync(f.path).size;
+    const headers: Record<string, string> = {
+      "content-type": f.mime,
+      "accept-ranges": "bytes",
+      "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+    };
+    const range = /^bytes=(\d*)-(\d*)$/.exec(c.req.header("range") ?? "");
+    if (range && size > 0) {
+      const start = range[1] ? Number(range[1]) : Math.max(size - Number(range[2]), 0);
+      const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+      if (start > end || start >= size) return c.body(null, 416, { "content-range": `bytes */${size}` });
+      const stream = Readable.toWeb(createReadStream(f.path, { start, end })) as ReadableStream;
+      return c.body(stream, 206, {
+        ...headers,
+        "content-range": `bytes ${start}-${end}/${size}`,
+        "content-length": String(end - start + 1),
+      });
+    }
+    const stream = Readable.toWeb(createReadStream(f.path)) as ReadableStream;
+    return c.body(stream, 200, { ...headers, "content-length": String(size) });
   });
 
   // 状態の変化を知らせる（Server-Sent Events）。画面は受け取ったら読み直す

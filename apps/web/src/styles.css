@@ -1027,6 +1027,9 @@ table.people td:nth-child(3) {
 .pd-sec {
   margin-top: 32px;
 }
+.pd > .pd-sec:first-child {
+  margin-top: 0;
+}
 .pd-sec h3 {
   display: flex;
   align-items: baseline;
@@ -1997,4 +2000,466 @@ td.end {
 }
 .ask.proposal .op-more .skillbox {
   margin-top: 8px;
+}
+
+/* ── 資料室（M5） ─────────────────────────────── */
+.lib-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 8px 0 16px;
+}
+.lib-note {
+  margin: 0;
+}
+.doc-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 8px;
+}
+.muted.small,
+span.small {
+  font-size: 12px;
+}
+.addbox {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 24px;
+  background: var(--surface-2);
+}
+.addbox textarea {
+  min-height: 120px;
+}
+.addbox .btns,
+.pickbox .btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.grow {
+  flex: 1;
+}
+.picked {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.field.inline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.field.inline label {
+  margin: 0;
+}
+table.t tr.rowlink.on td {
+  background: var(--accent-weak);
+}
+.kind.warn {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+ul.plain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+ul.plain li {
+  padding: 4px 0;
+}
+
+/* Markdown の整形 */
+.doc-body.md {
+  white-space: normal;
+  line-height: 1.7;
+  margin-bottom: 24px;
+}
+.doc-body.md :is(h1, h2, h3, h4) {
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 24px 0 8px;
+}
+.doc-body.md h1 {
+  font-size: 20px;
+}
+.doc-body.md h2 {
+  font-size: 17px;
+}
+.doc-body.md :is(h3, h4) {
+  font-size: 15px;
+}
+.doc-body.md > :first-child {
+  margin-top: 0;
+}
+.doc-body.md :is(p, ul, ol, table, pre, blockquote) {
+  margin: 0 0 12px;
+}
+.doc-body.md :is(ul, ol) {
+  padding-left: 24px;
+}
+.doc-body.md table {
+  border-collapse: collapse;
+}
+.doc-body.md :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  text-align: left;
+}
+.doc-body.md th {
+  font-weight: 600;
+  background: var(--surface-2);
+}
+.doc-body.md code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 13px;
+  background: var(--surface-2);
+  padding: 0 4px;
+  border-radius: 4px;
+}
+.doc-body.md pre {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px;
+  overflow: auto;
+}
+.doc-body.md pre code {
+  padding: 0;
+}
+.doc-body.md blockquote {
+  border-left: 3px solid var(--line-strong);
+  padding-left: 12px;
+  color: var(--text-2);
+}
+.doc-body.md a {
+  color: var(--accent);
+}
+
+/* PDF・画像・動画 */
+.pdf {
+  display: grid;
+  gap: 16px;
+  background: var(--bg);
+  padding: 16px;
+  border-radius: 6px;
+  justify-items: center;
+}
+.pdf .page {
+  position: relative;
+  border: 1px solid var(--line-strong);
+  background: #fff;
+}
+.pdf .page {
+  max-width: 100%;
+}
+.pdf .page canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.pdf .pno {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.doc-image img {
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.videobox {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 24px;
+  align-items: start;
+}
+.videobox video {
+  width: 100%;
+  max-height: 480px;
+  background: #2b2a27;
+  border-radius: 6px;
+}
+.videobox {
+  margin-bottom: 24px;
+}
+.vinfo {
+  margin: 0;
+}
+.kv-row {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 8px;
+  padding: 4px 0;
+}
+.kv-row dt {
+  color: var(--text-3);
+}
+.kv-row dd {
+  margin: 0;
+}
+
+/* 参考資料の選択 */
+.refpick {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.refpick-open {
+  justify-self: start;
+}
+ul.refs li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pickbox {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 0;
+}
+.pickbox legend {
+  padding: 0 4px;
+  color: var(--text-2);
+}
+.pickbox .checks {
+  max-height: 240px;
+  overflow: auto;
+  margin-bottom: 8px;
+}
+
+/* M5 ゴミ箱 */
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.del-confirm .inline-check {
+  white-space: normal;
+}
+
+/* M5 定期実行の設定 */
+.sc {
+  margin-top: 12px;
+  display: grid;
+  gap: 12px;
+  max-width: 560px;
+}
+.sc-modes,
+.sc-days {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.sc-modes {
+  display: inline-flex;
+  justify-self: start;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.sc-mode-btn {
+  border: 0;
+  border-left: 1px solid var(--line);
+  padding: 4px 16px;
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.sc-mode-btn:first-child {
+  border-left: 0;
+}
+.sc-mode-btn.on {
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-weight: 600;
+}
+.sc-mode,
+.sc-common {
+  display: grid;
+  gap: 8px;
+}
+.sc-common {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.sc-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.sc-lab {
+  width: 112px;
+  flex: none;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.sc-row .sc-lab-in {
+  width: auto;
+  margin-left: 8px;
+}
+.sc .in {
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--text);
+}
+.field .sc input.sc-cron {
+  flex: 1;
+  min-width: 200px;
+  width: auto;
+  padding: 4px 8px;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+.sc-cnt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sc-cnt .in {
+  width: 72px;
+}
+.sc-days {
+  display: inline-flex;
+  gap: 4px;
+  border: 0;
+  padding: 0;
+}
+.sc-day {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.sc-day.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.sc-help {
+  margin: 0;
+  padding-left: 120px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
+.sc-prev {
+  border-left: 2px solid var(--accent);
+  padding: 4px 0 4px 12px;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.sc-sum {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sc-code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.sc-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-size: 12px;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.sc-next {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.sc-next .sc-lab {
+  width: auto;
+}
+.sc-next ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-variant-numeric: tabular-nums;
+}
+.sc-warn {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.sc-warn .sc-link {
+  margin-left: 8px;
+}
+.sc-err {
+  font-size: 13px;
+  color: var(--danger);
+}
+.skips {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.skips-sum {
+  cursor: pointer;
+  color: var(--text-2);
+}
+.skips ul {
+  margin-top: 8px;
+}
+.stack {
+  display: grid;
+  gap: 8px;
+}
+.approvals {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+.approvals legend {
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.approvals .btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* M5 専用フォルダ */
+.folder-pick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 13px;
+}
+.path {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 12px;
+  word-break: break-all;
 }

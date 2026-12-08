@@ -1,6 +1,7 @@
 // 画面と実行サービスで共有する型。画面は実行サービスのAPIだけを通して操作する（要件定義書 Q096）。
 
 import type { Appearance, LookSpec } from "./look.ts";
+import type { Schedule } from "./schedule.ts";
 
 export * from "./look.ts";
 
@@ -64,6 +65,10 @@ export interface AidcBridge {
   ): Promise<ApiResult<T>>;
   /** 状態の変化の知らせを受け取る。戻り値の関数で受け取りをやめる */
   onChange(listener: (events: ChangeEvent[]) => void): () => void;
+  /** PCのファイルを選ぶ（資料室への追加）。やめたときは undefined */
+  pickFile?(): Promise<string | undefined>;
+  /** フォルダを選ぶ（専用フォルダ。PCだけ） */
+  pickFolder?(): Promise<string | undefined>;
 }
 
 // ── 組織とプロジェクト（M2） ─────────────────────────────
@@ -261,6 +266,8 @@ export interface Department {
   memberIds: string[];
   /** 進行中のプロジェクト */
   activeProjectId: string | null;
+  /** 待機中の定期プロジェクト（依頼した順） */
+  waitingProjectIds: string[];
   dissolved: boolean;
   dissolvedAt: string | null;
   /** 部長からの人員の追加依頼が対応中か（進行中でもメンバーを追加・雇用できる） */
@@ -324,7 +331,13 @@ export interface ProjectInput {
   goal: string;
   completionApproval: boolean;
   refs?: string;
+  /** 資料室から選んだ参考資料（資料の id） */
+  refDocs?: string[];
   notes?: string;
+  /** 定期実行の設定（なければ通常のプロジェクト） */
+  schedule?: Schedule | null;
+  /** 専用フォルダ（PCで選ぶ。空なら回ごとの作業フォルダ。送らなければ変えない） */
+  folder?: string;
 }
 
 export interface ProjectSummary {
@@ -340,6 +353,12 @@ export interface ProjectSummary {
   paused: boolean;
   /** 中止を受け付け、部長が中止時点の実績書を作っている */
   cancelling: boolean;
+  /** 定期実行の説明（例：「毎週月曜 9:00」）。通常のプロジェクトは空 */
+  recurring: string;
+  /** 次の予定回（定期プロジェクト） */
+  nextRunAt: string | null;
+  /** 待機中の回がある（部署で別のプロジェクトが進行中、または前の回が終わっていない） */
+  waiting: boolean;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -400,15 +419,121 @@ export interface Task {
   updatedAt: string;
 }
 
+export type DocumentFileType = "markdown" | "text" | "pdf" | "video" | "image" | "subtitle" | "other";
+
 export interface DocumentInfo {
   id: string;
   title: string;
   kind: "deliverable" | "working" | "record" | "application" | "reference";
+  /** 部署の資料室。会社の資料室は null */
   departmentId: string | null;
   runId: string | null;
+  projectId: string | null;
+  projectTitle: string | null;
+  runSeq: number | null;
+  /** 会社の資料室の中の区切り（解体した部署の「旧〇〇部」など） */
+  folder: string;
   authorId: string | null;
   version: number;
+  createdAt: string;
   updatedAt: string;
+  fileName: string;
+  fileType: DocumentFileType;
+  size: number;
+  trashedAt: string | null;
+}
+
+export interface DocumentVersionInfo {
+  version: number;
+  authorId: string | null;
+  createdAt: string;
+  fileName: string;
+  fileType: DocumentFileType;
+  size: number;
+}
+
+export interface DocumentDetail extends DocumentInfo {
+  /** 表示している版 */
+  shownVersion: number;
+  versions: DocumentVersionInfo[];
+  /** 文字の資料（Markdown・テキスト・字幕）の本文 */
+  body?: string;
+  /** 参考資料に指定しているプロジェクト */
+  referencedBy: { projectId: string; title: string; version: number; status: string }[];
+  /** 報告で提出された版と、その版の確認の結果（新しい順） */
+  submissions: {
+    version: number;
+    submittedAt: string;
+    submitterId: string;
+    reviewerId: string;
+    attempt: number;
+    result: "accepted" | "returned" | "pending";
+    comment: string;
+  }[];
+  /** 作業で読まれた記録（新しい順） */
+  uses: {
+    employeeId: string | null;
+    version: number;
+    at: string;
+    projectTitle: string | null;
+    runSeq: number | null;
+  }[];
+}
+
+/** 資料室の置き場所（部署か会社） */
+export interface DocumentPlace {
+  /** 部署の id か "company" */
+  id: string;
+  name: string;
+  count: number;
+}
+
+/** ゴミ箱に移す前の確認 */
+export interface TrashCheck {
+  movable: { id: string; title: string }[];
+  /** 移せない資料と理由 */
+  blocked: { id: string; title: string; reason: string }[];
+  /** 移せるが、記録として使われている資料 */
+  records: { id: string; title: string; note: string }[];
+}
+
+/** ゴミ箱の資料 */
+export interface TrashItem {
+  id: string;
+  title: string;
+  kind: DocumentInfo["kind"];
+  trashedAt: string;
+  /** 元の場所 */
+  from: string;
+  /** 自動で削除されるまでの日数 */
+  daysLeft: number;
+}
+
+/** 資料室 › 利用申請書。承認はプロジェクトの回の間だけ有効 */
+export interface ApplicationSummary {
+  requestId: string;
+  service: string;
+  purpose: string;
+  scope: string;
+  period: string;
+  approvedAt: string | null;
+  projectId: string;
+  projectTitle: string;
+  runSeq: number;
+  /** 回が終わり、承認が切れている */
+  expired: boolean;
+  /** その回でサービスを使わせた作業の数 */
+  uses: number;
+  documentId: string | null;
+}
+
+/** プロジェクトの参考資料（指定した時点の版） */
+export interface ProjectRefDoc {
+  id: string;
+  title: string;
+  version: number;
+  departmentId: string | null;
+  place: string;
 }
 
 export interface ProjectRun {
@@ -433,9 +558,42 @@ export interface ProjectDetail extends ProjectSummary {
   goal: string;
   completionApproval: boolean;
   refs: string;
+  refDocs: ProjectRefDoc[];
   notes: string;
   run: ProjectRun | null;
   requests: CeoRequest[];
+  schedule: Schedule | null;
+  /** 定期プロジェクトの各回（新しい順） */
+  rounds: RoundSummary[];
+  /** 予定回の記録（新しい順。スキップ・待機した回と理由） */
+  slots: ScheduleSlot[];
+  /** 待機中の回（あれば） */
+  waitingRound: { slotAt: string | null; since: string } | null;
+  /** 次の回から使う承認段階（計画書のステップ番号）。null なら前回の計画書のまま */
+  approvalSteps: number[] | null;
+  /** 専用フォルダ（空なら回ごとの作業フォルダ） */
+  folder: string;
+}
+
+/** 定期プロジェクトの回 */
+export interface RoundSummary {
+  id: string;
+  seq: number;
+  phase: RunPhase;
+  startedAt: string;
+  endedAt: string | null;
+  /** 予定回（初回は依頼した時点のため空） */
+  slotAt: string | null;
+  /** 回のプロジェクト実績書 */
+  recordId: string | null;
+  documents: number;
+}
+
+export interface ScheduleSlot {
+  slotAt: string;
+  outcome: "started" | "waiting" | "skipped";
+  reason: string;
+  runSeq: number | null;
 }
 
 export type CeoRequestKind =
@@ -558,6 +716,8 @@ export interface Message {
   taskId: string | null;
   requestId: string | null;
   documentId: string | null;
+  /** 報告で提出した成果物（提出したときの版） */
+  attachments: { documentId: string; version: number; title: string }[];
   createdAt: string;
 }
 
@@ -758,7 +918,7 @@ export interface HistoryResponse {
 
 /** 状態の変化の知らせ。画面は受け取ったら必要なものを読み直す */
 export interface ChangeEvent {
-  topic: "org" | "projects" | "messages" | "inbox" | "runs" | "usage" | "settings" | "advisor";
+  topic: "org" | "projects" | "messages" | "inbox" | "runs" | "usage" | "settings" | "advisor" | "library";
   departmentId?: string;
   projectId?: string;
 }
@@ -768,3 +928,4 @@ export interface StaleResponse {
   error: string;
   stale: true;
 }
+export * from "./schedule.ts";

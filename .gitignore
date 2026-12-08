@@ -8,6 +8,9 @@ out/
 release/
 *.tsbuildinfo
 
+# 画面に配る pdf.js の文字の対応表（ビルドのときに node_modules からコピーする）
+apps/web/public/pdfjs/
+
 # 試験の結果
 coverage/
 test-results/

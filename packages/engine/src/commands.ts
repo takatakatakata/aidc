@@ -1,4 +1,9 @@
-import type { ApplicationData, DecisionInput, ProjectInput } from "@aidc/shared";
+import { existsSync, realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, parse, relative } from "node:path";
+import type { ApplicationData, DecisionInput, ProjectInput, Schedule } from "@aidc/shared";
+import { checkSchedule, normalizeSchedule } from "@aidc/shared";
+import { setProjectRefs } from "./library.ts";
 import {
   addHistory,
   addManagerEvent,
@@ -14,6 +19,8 @@ import {
 } from "./ops.ts";
 import { pcOnly } from "./personnel.ts";
 import { ACTIVE_PHASES, activeRun, employeeById, projectRow, requests } from "./queries.ts";
+import { nextSlot, startRound, startWaiting, stopSchedule } from "./schedule.ts";
+import { moveToTrash, projectDocuments } from "./trash.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
 
 // CEOの操作。画面（PC・スマホ）は API からここを呼ぶ。
@@ -30,8 +37,41 @@ const checkVersion = (current: number | undefined, given: unknown) => {
   if (given !== current) throw new OperationError(STALE_MESSAGE, 409, true);
 };
 
+/** 定期実行の設定を確かめて JSON にする（なければ空） */
+function readSchedule(v: unknown) {
+  if (v === undefined || v === null) return "";
+  const err = checkSchedule(v as Schedule);
+  if (err) throw new OperationError(`定期実行：${err}`);
+  return JSON.stringify(normalizeSchedule(v as Schedule));
+}
+
+/**
+ * 専用フォルダを確かめる（PCで選んだ、既存のフォルダ）。AIDCのデータ領域やホームフォルダそのものは指定できない
+ */
+function readFolder(ctx: Ctx, v: unknown, current = "") {
+  const folder = typeof v === "string" ? v.trim() : "";
+  if (folder === current) return folder;
+  pcOnly(ctx, "専用フォルダの指定");
+  if (!folder) return "";
+  if (!isAbsolute(folder)) throw new OperationError("専用フォルダはPCのフォルダを選んで指定してください");
+  if (!existsSync(folder) || !statSync(folder).isDirectory())
+    throw new OperationError(`専用フォルダが見つかりません：${folder}`);
+  const real = realpathSync(folder);
+  const data = realpathSync(ctx.dataDir);
+  const inside = (a: string, b: string) => {
+    const r = relative(b, a);
+    return r === "" || (!r.startsWith("..") && !isAbsolute(r));
+  };
+  if (real === parse(real).root || real === realpathSync(homedir()))
+    throw new OperationError("ドライブやホームフォルダそのものは指定できません。作業用のフォルダを選んでください");
+  if (inside(real, data) || inside(data, real))
+    throw new OperationError("AIDCのデータ領域は専用フォルダに指定できません");
+  return real;
+}
+
 function readInput(input: ProjectInput) {
   return {
+    schedule: readSchedule(input?.schedule),
     title: required(input?.title, "プロジェクト名"),
     body: required(input?.body, "内容"),
     goal: required(input?.goal, "目標・合格条件"),
@@ -43,11 +83,12 @@ function readInput(input: ProjectInput) {
 
 export function createProject(ctx: Ctx, input: ProjectInput) {
   const p = readInput(input);
+  const folder = readFolder(ctx, input?.folder);
   const id = newId("prj");
   run(
     ctx.db,
-    `INSERT INTO projects (id, title, body, goal, completion_approval, refs, notes, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO projects (id, title, body, goal, completion_approval, refs, notes, schedule, folder, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     p.title,
     p.body,
@@ -55,6 +96,8 @@ export function createProject(ctx: Ctx, input: ProjectInput) {
     p.completionApproval ? 1 : 0,
     p.refs,
     p.notes,
+    p.schedule,
+    folder,
     now(),
     now(),
   );
@@ -64,6 +107,7 @@ export function createProject(ctx: Ctx, input: ProjectInput) {
     actorId: ceoId(ctx),
     projectId: id,
   });
+  if (input?.refDocs !== undefined) setProjectRefs(ctx, id, input.refDocs);
   ctx.bus.emit({ topic: "projects", projectId: id });
   return id;
 }
@@ -73,19 +117,24 @@ export function updateProject(ctx: Ctx, id: string, input: ProjectInput & { vers
   checkVersion(cur?.version, input?.version);
   if (cur?.status !== "draft") throw new OperationError("依頼済みのプロジェクトは編集できません", 409);
   const p = readInput(input);
+  // 専用フォルダは送られたときだけ変える（スマホの編集では変えない）
+  const folder = input?.folder === undefined ? cur.folder : readFolder(ctx, input.folder, cur.folder);
   run(
     ctx.db,
-    `UPDATE projects SET title = ?, body = ?, goal = ?, completion_approval = ?, refs = ?, notes = ?,
-       updated_at = ?, version = version + 1 WHERE id = ?`,
+    `UPDATE projects SET title = ?, body = ?, goal = ?, completion_approval = ?, refs = ?, notes = ?, schedule = ?,
+       folder = ?, updated_at = ?, version = version + 1 WHERE id = ?`,
     p.title,
     p.body,
     p.goal,
     p.completionApproval ? 1 : 0,
     p.refs,
     p.notes,
+    p.schedule,
+    folder,
     now(),
     id,
   );
+  if (input?.refDocs !== undefined) setProjectRefs(ctx, id, input.refDocs);
   ctx.bus.emit({ topic: "projects", projectId: id });
 }
 
@@ -94,28 +143,42 @@ export function updateProject(ctx: Ctx, id: string, input: ProjectInput & { vers
  * プロジェクトの削除。未依頼のものは消す。完了・中止したもの（PCだけ）は一覧と詳細から除き、
  * 実行記録・承認・実績書の記録は業務履歴として残す（記録からはプロジェクト名を表示する）。進行中は先に中止する
  */
-export function deleteProject(ctx: Ctx, id: string, version: unknown) {
+export function deleteProject(ctx: Ctx, id: string, version: unknown, opts: { trashDocs?: unknown } = {}) {
   const cur = projectRow(ctx.db, id);
   if (cur?.deleted_at) throw new OperationError("プロジェクトが見つかりません", 404);
   checkVersion(cur?.version, version);
+  let trashed = 0;
   if (cur?.status === "draft") {
+    run(ctx.db, "DELETE FROM project_refs WHERE project_id = ?", id);
     run(ctx.db, "DELETE FROM projects WHERE id = ?", id);
   } else if (cur?.status === "completed" || cur?.status === "cancelled") {
     pcOnly(ctx, "完了・中止したプロジェクトの削除");
     run(ctx.db, "UPDATE projects SET deleted_at = ?, version = version + 1 WHERE id = ?", now(), id);
+    // 資料もゴミ箱に移す（初期値は移さない）。移せない資料（ほかの進行中のプロジェクトの参考資料など）は残す
+    if (opts.trashDocs === true) {
+      const docs = projectDocuments(ctx.db, id);
+      trashed = moveToTrash(
+        ctx,
+        docs.movable.map((d) => d.id),
+        { quiet: true },
+      ).movable.length;
+    }
   } else {
     throw new OperationError("進行中のプロジェクトは削除できません。先に中止してください", 409);
   }
   addHistory(ctx, {
     kind: "project_deleted",
-    summary: `プロジェクト「${cur.title}」を削除`,
+    summary: `プロジェクト「${cur.title}」を削除${trashed ? `（資料${trashed}件をゴミ箱に移しました）` : ""}`,
     actorId: ceoId(ctx),
     projectId: cur.status === "draft" ? null : id,
   });
   ctx.bus.emit({ topic: "projects", projectId: id });
 }
 
-/** プロジェクトを部署に依頼する。部屋にCEOから部長へのメンションとして投稿され、部長が計画書を作る */
+/**
+ * プロジェクトを部署に依頼する。部屋にCEOから部長へのメンションとして投稿され、部長が計画書を作る。
+ * 定期プロジェクトは、部署で別のプロジェクトが進行中なら待機させ、終わったあとに初回を始める
+ */
 export function requestProject(ctx: Ctx, id: string, departmentId: unknown, version: unknown) {
   return tx(ctx.db, () => {
     const cur = projectRow(ctx.db, id);
@@ -128,48 +191,94 @@ export function requestProject(ctx: Ctx, id: string, departmentId: unknown, vers
     );
     if (dept?.status !== "active") throw new OperationError("依頼先の部署が見つかりません", 404);
     if (!dept.manager_id) throw new OperationError("部長がいない部署には依頼できません", 409);
-    if (activeRun(ctx.db, dept.id)) {
-      throw new OperationError(`${dept.name}では別のプロジェクトが進行中のため依頼できません`, 409);
+    const recurring = Boolean(cur.schedule);
+    const busy =
+      Boolean(activeRun(ctx.db, dept.id)) ||
+      Boolean(one(ctx.db, "SELECT 1 AS x FROM waiting_rounds WHERE department_id = ?", dept.id));
+    if (busy && !recurring) {
+      throw new OperationError(
+        `${dept.name}では別のプロジェクトが進行中のため依頼できません（定期プロジェクトを除く）`,
+        409,
+      );
     }
-    const manager = employeeById(ctx.db, dept.manager_id);
-    const runId = newId("run");
-    run(
-      ctx.db,
-      "INSERT INTO project_runs (id, project_id, seq, department_id, phase) VALUES (?, ?, 1, ?, 'planning')",
-      runId,
-      id,
-      dept.id,
-    );
-    run(
-      ctx.db,
-      "UPDATE projects SET status = 'requested', department_id = ?, updated_at = ?, version = version + 1 WHERE id = ?",
-      dept.id,
-      now(),
-      id,
-    );
-    postMessage(ctx, {
-      departmentId: dept.id,
-      runId,
-      senderId: ceoId(ctx),
-      kind: "request",
-      body: `@${manager?.handle} プロジェクト「${cur.title}」をお願いします。計画書を作って確認を依頼してください。`,
-    });
+    let runId: string | undefined;
+    if (busy) {
+      run(
+        ctx.db,
+        "INSERT INTO waiting_rounds (id, project_id, department_id, slot_at, created_at) VALUES (?, ?, ?, NULL, ?)",
+        newId("wait"),
+        id,
+        dept.id,
+        now(),
+      );
+      run(
+        ctx.db,
+        "UPDATE projects SET status = 'requested', department_id = ?, updated_at = ?, version = version + 1 WHERE id = ?",
+        dept.id,
+        now(),
+        id,
+      );
+    } else {
+      runId = startRound(ctx, id, dept.id, null, { fromRequest: true });
+    }
+    if (recurring) {
+      const fresh = projectRow(ctx.db, id);
+      if (fresh)
+        run(ctx.db, "UPDATE projects SET next_slot_at = ? WHERE id = ?", nextSlot(ctx.db, fresh, Date.now()), id);
+    }
     addHistory(ctx, {
       kind: "project_requested",
-      summary: `プロジェクト「${cur.title}」を${dept.name}に依頼`,
+      summary: `プロジェクト「${cur.title}」を${dept.name}に依頼${busy ? "（進行中のプロジェクトが終わるまで待機）" : ""}`,
       actorId: ceoId(ctx),
       departmentId: dept.id,
       projectId: id,
       runId,
     });
-    addManagerEvent(
-      ctx,
-      runId,
-      "project_requested",
-      "CEOからプロジェクトが依頼されました。プロジェクトの記載を読み、計画書を作って submit_plan で提出してください。",
-    );
     ctx.bus.emit({ topic: "projects", projectId: id }, { topic: "org" });
     return runId;
+  });
+}
+
+/**
+ * 定期プロジェクトの承認段階と完了承認を変える（依頼後もCEOが変更でき、安定してきたら承認なしで続けられる）。
+ * 完了承認はいまの回から、承認段階（計画書のステップ番号）は次の回から使う
+ */
+export function setRecurringApprovals(
+  ctx: Ctx,
+  id: string,
+  input: { version?: unknown; completionApproval?: unknown; approvalSteps?: unknown },
+) {
+  tx(ctx.db, () => {
+    const cur = projectRow(ctx.db, id);
+    checkVersion(cur?.version, input?.version);
+    if (!cur?.schedule || cur.status !== "requested")
+      throw new OperationError("依頼済みの定期プロジェクトだけ変更できます", 409);
+    const steps = Array.isArray(input.approvalSteps)
+      ? [...new Set(input.approvalSteps.map(Number).filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b)
+      : undefined;
+    const approval =
+      input.completionApproval === undefined ? cur.completion_approval === 1 : input.completionApproval === true;
+    run(
+      ctx.db,
+      "UPDATE projects SET completion_approval = ?, approval_steps = ?, updated_at = ?, version = version + 1 WHERE id = ?",
+      approval ? 1 : 0,
+      steps ? JSON.stringify(steps) : cur.approval_steps,
+      now(),
+      id,
+    );
+    const parts = [
+      `完了の承認：${approval ? "CEOが承認して完了にする" : "部長の報告で完了にする"}`,
+      steps &&
+        `次の回からCEOが承認するステップ：${steps.length ? steps.map((n) => `ステップ${n}`).join("、") : "なし"}`,
+    ].filter(Boolean);
+    addHistory(ctx, {
+      kind: "project_approvals_changed",
+      summary: `定期プロジェクト「${cur.title}」の承認を変更（${parts.join("・")}）`,
+      actorId: ceoId(ctx),
+      departmentId: cur.department_id,
+      projectId: id,
+    });
+    ctx.bus.emit({ topic: "projects", projectId: id });
   });
 }
 
@@ -620,7 +729,25 @@ function bumpProject(ctx: Ctx, projectId: string, runId: string) {
  */
 export function pauseProject(ctx: Ctx, projectId: string, version: unknown) {
   tx(ctx.db, () => {
-    checkVersion(projectRow(ctx.db, projectId)?.version, version);
+    const cur = projectRow(ctx.db, projectId);
+    checkVersion(cur?.version, version);
+    // 定期プロジェクトは予定も止める（中断中に来た予定回はスキップ）。回の合間なら予定だけを止める
+    if (cur?.schedule && cur.status === "requested") {
+      if (cur.paused_at) throw new OperationError("すでに中断しています", 409, true);
+      run(ctx.db, "UPDATE projects SET paused_at = ? WHERE id = ?", now(), projectId);
+      if (!isRunning(ctx, projectId)) {
+        run(ctx.db, "UPDATE projects SET version = version + 1, updated_at = ? WHERE id = ?", now(), projectId);
+        addHistory(ctx, {
+          kind: "project_paused",
+          summary: `定期プロジェクト「${cur.title}」を中断（予定を止めました）`,
+          actorId: ceoId(ctx),
+          departmentId: cur.department_id,
+          projectId,
+        });
+        ctx.bus.emit({ topic: "projects", projectId }, { topic: "org" });
+        return;
+      }
+    }
     const { p, r, managerId } = runningRun(ctx, projectId);
     if (r.paused_at) throw new OperationError("すでに中断しています", 409, true);
     run(ctx.db, "UPDATE project_runs SET paused_at = ? WHERE id = ?", now(), r.id);
@@ -652,7 +779,25 @@ export function pauseProject(ctx: Ctx, projectId: string, version: unknown) {
 /** 中断したプロジェクトを再開する。中断前の状態から続ける */
 export function resumeProject(ctx: Ctx, projectId: string, version: unknown) {
   tx(ctx.db, () => {
-    checkVersion(projectRow(ctx.db, projectId)?.version, version);
+    const cur = projectRow(ctx.db, projectId);
+    checkVersion(cur?.version, version);
+    if (cur?.schedule && cur.paused_at) {
+      run(ctx.db, "UPDATE projects SET paused_at = NULL WHERE id = ?", projectId);
+      if (!isRunning(ctx, projectId)) {
+        run(ctx.db, "UPDATE projects SET version = version + 1, updated_at = ? WHERE id = ?", now(), projectId);
+        addHistory(ctx, {
+          kind: "project_resumed",
+          summary: `定期プロジェクト「${cur.title}」を再開（予定を再開しました）`,
+          actorId: ceoId(ctx),
+          departmentId: cur.department_id,
+          projectId,
+        });
+        // 待機中の回があり、部署が空いていれば始める
+        if (cur.department_id) startWaiting(ctx, cur.department_id);
+        ctx.bus.emit({ topic: "projects", projectId }, { topic: "org" });
+        return;
+      }
+    }
     const { p, r } = runningRun(ctx, projectId);
     if (!r.paused_at) throw new OperationError("中断していません", 409, true);
     run(ctx.db, "UPDATE project_runs SET paused_at = NULL WHERE id = ?", r.id);
@@ -691,11 +836,42 @@ export function cancelProject(ctx: Ctx, projectId: string, version: unknown, rea
     checkVersion(projectRow(ctx.db, projectId)?.version, version);
     return cancelInTx(ctx, projectId, optional(reason));
   });
-  ctx.abortRun?.(runId);
+  if (runId) ctx.abortRun?.(runId);
   return runId;
 }
 
-function cancelInTx(ctx: Ctx, projectId: string, reason: string) {
+/** 回が進行中か（中止を受け付けたものを含む） */
+function isRunning(ctx: Ctx, projectId: string) {
+  const r = latestRun(ctx.db, projectId);
+  return Boolean(r && ACTIVE_PHASES.includes(r.phase));
+}
+
+/**
+ * 中止する。定期プロジェクトの中止はプロジェクト全体の中止とし、進行中の回を止めて、以後の回も始めない。
+ * 回の合間（待機中を含む）なら、その場で中止にする。進行中の回がなければ undefined を返す
+ */
+function cancelInTx(ctx: Ctx, projectId: string, reason: string): string | undefined {
+  const cur = projectRow(ctx.db, projectId);
+  if (cur?.schedule && cur.status === "requested") {
+    stopSchedule(ctx, projectId);
+    if (!isRunning(ctx, projectId)) {
+      run(
+        ctx.db,
+        "UPDATE projects SET status = 'cancelled', paused_at = NULL, updated_at = ?, version = version + 1 WHERE id = ?",
+        now(),
+        projectId,
+      );
+      addHistory(ctx, {
+        kind: "project_cancelled",
+        summary: `定期プロジェクト「${cur.title}」を中止しました（以後の回は始めません）${reason ? `。理由：${reason}` : ""}`,
+        actorId: ceoId(ctx),
+        departmentId: cur.department_id,
+        projectId,
+      });
+      ctx.bus.emit({ topic: "projects", projectId }, { topic: "org" });
+      return undefined;
+    }
+  }
   const { p, r, managerId } = runningRun(ctx, projectId);
   const t = now();
   run(

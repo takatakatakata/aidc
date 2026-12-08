@@ -1,5 +1,13 @@
+import { cpSync } from "node:fs";
+import { join } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+
+// PDF の表示（pdf.js）に要る文字の対応表（日本語など）と標準フォントを、画面と一緒に配る（public/pdfjs は Git に含めない）
+const pdfjs = join(import.meta.dirname, "node_modules", "pdfjs-dist");
+for (const dir of ["cmaps", "standard_fonts"]) {
+  cpSync(join(pdfjs, dir), join(import.meta.dirname, "public", "pdfjs", dir), { recursive: true });
+}
 
 // 配布する画面にだけ CSP を付ける（開発中は Vite の差し込むスクリプトを許すため付けない）
 const csp: Plugin = {
@@ -10,7 +18,8 @@ const csp: Plugin = {
       tag: "meta",
       attrs: {
         "http-equiv": "Content-Security-Policy",
-        content: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
+        content:
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: aidc-file:; media-src aidc-file:; connect-src 'self' aidc-file:; worker-src 'self' blob:; font-src 'self' data: blob:",
       },
       injectTo: "head-prepend",
     },

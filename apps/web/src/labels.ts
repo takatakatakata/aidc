@@ -33,13 +33,16 @@ export const PHASE: Record<RunPhase, string> = {
 
 /** プロジェクトの状態を一言で */
 export function projectState(
-  p: Pick<ProjectSummary, "status" | "phase"> & Partial<Pick<ProjectSummary, "paused" | "cancelling">>,
+  p: Pick<ProjectSummary, "status" | "phase"> &
+    Partial<Pick<ProjectSummary, "paused" | "cancelling" | "recurring" | "waiting">>,
 ) {
   if (p.status === "draft") return "下書き";
   if (p.status === "cancelled") return "中止";
   if (p.status === "completed") return "完了";
   if (p.cancelling) return "中止の手続き中";
-  const phase = p.phase ? PHASE[p.phase] : "依頼済み";
+  // 定期プロジェクトの回の合間（前の回が終わり、次の予定を待っている）
+  const between = p.recurring && (!p.phase || p.phase === "completed" || p.phase === "cancelled");
+  const phase = between ? (p.waiting ? "待機中" : "次の回を待っています") : p.phase ? PHASE[p.phase] : "依頼済み";
   return p.paused ? `中断中（${phase}）` : phase;
 }
 
