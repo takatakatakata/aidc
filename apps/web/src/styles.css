@@ -921,6 +921,17 @@ table.people td:nth-child(3) {
   font-size: 14px;
   font-weight: 600;
 }
+/* 設定などの区切りの中の操作の並び */
+.section > .btns {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 16px;
+}
+.section > .confirm-bar {
+  margin-top: 16px;
+}
 .section-head {
   display: flex;
   align-items: center;
@@ -964,6 +975,7 @@ table.people td:nth-child(3) {
   margin-top: -4px;
 }
 .field input[type="text"],
+.field input[type="password"],
 .field textarea {
   width: 100%;
   border: 1px solid var(--line-strong);
@@ -971,6 +983,19 @@ table.people td:nth-child(3) {
   padding: 8px;
   font-size: 13px;
   background: var(--surface);
+}
+.field input[type="date"] {
+  justify-self: start;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  background: var(--surface);
+}
+.field select {
+  justify-self: start;
+  min-width: 240px;
 }
 .field textarea {
   resize: vertical;
@@ -1035,6 +1060,12 @@ table.people td:nth-child(3) {
 .seg button.active {
   background: var(--accent-weak);
   font-weight: 600;
+}
+/* 設定の項目の中の選択は、選ぶものの幅だけにする */
+.field .seg {
+  justify-self: start;
+  align-self: start;
+  margin-bottom: 0;
 }
 .chk {
   width: 16px;

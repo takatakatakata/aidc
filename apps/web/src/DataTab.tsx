@@ -124,7 +124,7 @@ function Backups() {
         </div>
         <p className="muted">
           更新で保存データを移行する前、1日1回、復元の直前に自動で作ります。自動の分は直近{d?.keepAutomatic ?? 7}
-          回まで残し、手動の分は消すまで残します。専用フォルダと Claude Code のログインは含みません。 復元は、Message
+          回まで残し、手動の分は消すまで残します。専用フォルダと Claude Code のログインは含みません。復元は、Message
           の相談役に「更新前のバックアップから復元して」のように頼みます。アプリが起動しないときの手順は README
           の「バックアップからの復元」にあります。
         </p>
@@ -235,8 +235,9 @@ function Secrets({ value, set }: TabProps) {
     <section className="section">
       <h3>機密情報</h3>
       <p className="muted">
-        登録した機密値は、仕事の記録・資料室の資料・バックアップに保存する時点で「［機密：登録名］」に置き換え、元の値を残しません。
-        登録すると、すでに保存したものからも伏せます。伏せた値は元に戻せません。登録した値そのものも保存しません（照合に使う要約値と前後2文字だけを残します）。
+        {
+          "登録した機密値は、仕事の記録・資料室の資料・バックアップに保存する時点で「［機密：登録名］」に置き換え、元の値を残しません。登録すると、すでに保存したものからも伏せます。伏せた値は元に戻せません。登録した値そのものも保存しません（照合に使う要約値と前後2文字だけを残します）。"
+        }
       </p>
       <Field
         label="APIキーなどの決まった形も伏せる"
@@ -288,32 +289,31 @@ function Secrets({ value, set }: TabProps) {
           </tbody>
         </table>
       )}
-      <div className="pair">
-        <Field label="登録名" id={nameId}>
-          <input
-            id={nameId}
-            value={name}
-            maxLength={30}
-            placeholder="例：社内システムのAPIキー"
-            onChange={(e) => {
-              setDone(undefined);
-              setName(e.target.value);
-            }}
-          />
-        </Field>
-        <Field label="機密値" id={valueId} help="8文字以上。空白は含められません">
-          <input
-            id={valueId}
-            type="password"
-            autoComplete="off"
-            value={secret}
-            onChange={(e) => {
-              setDone(undefined);
-              setSecret(e.target.value);
-            }}
-          />
-        </Field>
-      </div>
+      <Field label="登録名" id={nameId} help="30文字まで。伏せた場所に「［機密：登録名］」と出ます">
+        <input
+          id={nameId}
+          type="text"
+          value={name}
+          maxLength={30}
+          placeholder="例：社内システムのAPIキー"
+          onChange={(e) => {
+            setDone(undefined);
+            setName(e.target.value);
+          }}
+        />
+      </Field>
+      <Field label="機密値" id={valueId} help="8文字以上。空白は含められません">
+        <input
+          id={valueId}
+          type="password"
+          autoComplete="off"
+          value={secret}
+          onChange={(e) => {
+            setDone(undefined);
+            setSecret(e.target.value);
+          }}
+        />
+      </Field>
       {confirm ? (
         <div className="confirm-bar" role="alert">
           <span className="confirm-text">
@@ -377,42 +377,45 @@ function HistoryExport() {
     <section className="section">
       <h3>業務履歴の出力</h3>
       <p className="muted">範囲を選んで、CSV（表計算ソフト向け）か JSON で保存します。機密値は伏せたまま出力します。</p>
-      <div className="pair">
-        <Field label="開始日" id={`${id}-from`}>
-          <input id={`${id}-from`} type="date" value={f.from} onChange={(e) => set("from", e.target.value)} />
-        </Field>
-        <Field label="終了日" id={`${id}-to`}>
-          <input id={`${id}-to`} type="date" value={f.to} onChange={(e) => set("to", e.target.value)} />
-        </Field>
-      </div>
-      <div className="pair">
-        <Field label="種類" id={`${id}-cat`}>
-          <select id={`${id}-cat`} value={f.category} onChange={(e) => set("category", e.target.value)}>
-            <option value="">すべて</option>
-            {Object.entries(HISTORY_CATEGORY).map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="部署" id={`${id}-dept`}>
-          <select id={`${id}-dept`} value={f.departmentId} onChange={(e) => set("departmentId", e.target.value)}>
-            <option value="">すべて</option>
-            {(org?.departments ?? []).map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.dissolved ? `解体した${d.name}` : d.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="形式" id={`${id}-fmt`}>
-          <select id={`${id}-fmt`} value={f.format} onChange={(e) => set("format", e.target.value)}>
-            <option value="csv">CSV</option>
-            <option value="json">JSON</option>
-          </select>
-        </Field>
-      </div>
+      <Field label="期間" id={`${id}-from`} help="空にすると、最初から、または今日までを出力します">
+        <span className="with-unit">
+          <input
+            id={`${id}-from`}
+            type="date"
+            aria-label="開始日"
+            value={f.from}
+            onChange={(e) => set("from", e.target.value)}
+          />
+          〜
+          <input type="date" aria-label="終了日" value={f.to} onChange={(e) => set("to", e.target.value)} />
+        </span>
+      </Field>
+      <Field label="種類" id={`${id}-cat`}>
+        <select id={`${id}-cat`} value={f.category} onChange={(e) => set("category", e.target.value)}>
+          <option value="">すべて</option>
+          {Object.entries(HISTORY_CATEGORY).map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="部署" id={`${id}-dept`}>
+        <select id={`${id}-dept`} value={f.departmentId} onChange={(e) => set("departmentId", e.target.value)}>
+          <option value="">すべて</option>
+          {(org?.departments ?? []).map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.dissolved ? `解体した${d.name}` : d.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="形式" id={`${id}-fmt`}>
+        <select id={`${id}-fmt`} value={f.format} onChange={(e) => set("format", e.target.value)}>
+          <option value="csv">CSV（表計算ソフト向け）</option>
+          <option value="json">JSON</option>
+        </select>
+      </Field>
       <Notice text={error} />
       <div className="btns">
         <button type="button" className="btn" disabled={busy} onClick={() => void run()}>

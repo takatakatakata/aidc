@@ -86,7 +86,7 @@ function Folders({ value, set }: TabProps) {
           ))}
         </ul>
       ) : (
-        <p className="empty">登録していません（制限しない）</p>
+        <p className="muted">登録していません（制限しない）</p>
       )}
       <div className="btns">
         <button type="button" className="btn" disabled={!pick} onClick={() => void add()}>
