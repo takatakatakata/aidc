@@ -10,7 +10,7 @@ import {
   type Position,
 } from "@aidc/shared";
 import { BY, buildLayout, findPath, isoOf, K, type Layout, type Pt, RW, type Slot, TH, TW, WH0 } from "./layout.ts";
-import { behaviorOf, messageMotion } from "./motion.ts";
+import { behaviorOf, messageMotion, showsWorking } from "./motion.ts";
 import { Painter, type PaintLayer, toRgb } from "./paint.ts";
 
 // オフィスの再生：社員の動き（状態ごとの行動、Messageのやり取り）を決めて Canvas に描き、
@@ -1386,11 +1386,15 @@ export class OfficeEngine {
         a.nm.style.borderColor = off ? "" : stateShown ? "var(--text-2)" : ROLE_LINE[p.position];
         a.nm.classList.toggle("off", off);
         a.nm.classList.toggle("attn", stateShown);
+        // 札の左端の点：作業中は緑、作業していないときはグレー（縮めて見ても誰が作業中か分かるように。CEOには付けない）
+        a.nm.classList.toggle("dot", p.position !== "ceo");
+        a.nm.classList.toggle("work", !off && showsWorking(p.state, p.position));
         a.nm.classList.toggle("sel", sel);
         a.nm.style.left = `${ax * s}px`;
         a.nm.style.top = `${ay * s}px`;
-        // 重なったときに残す順：選択中、指している人、状態を添えた札、手前の人
-        const keep = sel ? 3 : this.hovered === p.id ? 2 : stateShown ? 1 : 0;
+        // 重なったときに残す順：選択中、指している人、状態を添えた札、作業中の人、手前の人
+        const working = !off && showsWorking(p.state, p.position);
+        const keep = sel ? 4 : this.hovered === p.id ? 3 : stateShown ? 2 : working ? 1 : 0;
         tags.push({ id: p.id, x: ax * s, y: ay * s, w: a.nm.offsetWidth, h: a.nm.offsetHeight, el: a.nm, keep });
       }
       // 吹き出し（Messageの文面。対応待ち・停止中は状態名）
@@ -1417,13 +1421,13 @@ export class OfficeEngine {
         });
       } else a.bub.dataset.k = "";
     }
-    // 名前の札どうしが重なったら、残す順の低い札を隠す（指すと出る。状態を添えた札は隠さない）
+    // 名前の札どうしが重なったら、残す順の低い札を隠す（指すと出る。状態を添えた札は隠さない。作業中の札は何もしていない人の札より先に残す）
     tags.sort((a, c) => c.keep - a.keep || c.y - a.y);
     const shown: typeof tags = [];
     const over = (a: (typeof tags)[number], c: (typeof tags)[number]) =>
       Math.abs(a.x - c.x) < (a.w + c.w) / 2 + 2 && Math.abs(a.y - c.y) < (a.h + c.h) / 2;
     for (const t of tags) {
-      if (t.keep === 0 && shown.some((c) => over(t, c))) t.el.style.display = "none";
+      if (t.keep <= 1 && shown.some((c) => over(t, c))) t.el.style.display = "none";
       else shown.push(t);
     }
     tags.length = 0;

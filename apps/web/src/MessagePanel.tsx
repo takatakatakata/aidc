@@ -115,6 +115,9 @@ export function MessagePanel({
   const geom = usePanelGeom();
   const { org, inbox } = useApp();
   const openCount = (inbox ?? []).filter(isOpen).length;
+  // 部署の部屋ごとの、CEOへの対応待ちの件数（受信箱と同じ依頼を、出した部署の部屋にも数える）
+  const openIn = (departmentId: string) =>
+    (inbox ?? []).filter((r) => isOpen(r) && r.departmentId === departmentId).length;
   const departments = (org?.departments ?? []).filter((d) => !d.dissolved);
   const dissolved = (org?.departments ?? []).filter((d) => d.dissolved);
   const inInbox = "inbox" in target;
@@ -183,6 +186,7 @@ export function MessagePanel({
           <div className="nav-label">部署の部屋</div>
           {departments.map((d) => {
             const on = roomId === d.id;
+            const n = openIn(d.id);
             return (
               <button
                 key={d.id}
@@ -192,6 +196,11 @@ export function MessagePanel({
                 onClick={() => onTarget({ departmentId: d.id })}
               >
                 <span>{d.name}</span>
+                {n > 0 && (
+                  <span className="count" title="CEOへの対応待ち">
+                    {n}
+                  </span>
+                )}
               </button>
             );
           })}
