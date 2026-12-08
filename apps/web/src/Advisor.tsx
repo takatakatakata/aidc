@@ -386,7 +386,7 @@ function OpView({ op }: { op: ProposalOp }) {
     case "project_draft":
       return (
         <>
-          <b className="op-t">プロジェクト「{op.title}」を下書き</b>
+          <b className="op-t">プロジェクト「{op.title}」を作成（未依頼）</b>
           <dl className="ask-fields">
             <dt>内容</dt>
             <dd>{op.body}</dd>
@@ -395,7 +395,7 @@ function OpView({ op }: { op: ProposalOp }) {
             <dt>完了承認</dt>
             <dd>{op.completionApproval ? "必要" : "不要"}</dd>
           </dl>
-          <p className="from">部署への依頼は、下書きを確かめてからあなたが行います。</p>
+          <p className="from">部署への依頼は、作成したプロジェクトを確かめてからあなたが行います。</p>
         </>
       );
     case "restore_backup":
