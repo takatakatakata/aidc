@@ -18,7 +18,7 @@ import {
   settlePermission,
   workspaceDir,
 } from "./ops.ts";
-import { capabilityLabel, judge, judgeText, parseCapability } from "./permissions.ts";
+import { capabilityLabel, externalAllowed, judge, judgeText, parseCapability } from "./permissions.ts";
 import { currentPlan, employeeByHandle, employeeById, employeeRows, projectRow } from "./queries.ts";
 import { settingValue } from "./settings.ts";
 import { newId, now, one, run, tx } from "./util.ts";
@@ -1080,7 +1080,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         `@${me?.handle} からステップ${step?.seq}「${step?.title}」の作業で「${label}」（${c}）を使う申請が届きました。\n理由：${reason}\n${
           j.ok
             ? "あなたの決裁範囲の中です。decide_permission で承認か却下を決めてください。"
-            : `${judgeText(j.reason)}。${j.reason === "application" ? "要るなら submit_application でCEOに利用申請を出し、要らなければ decide_permission で却下してください。" : `承認が要るなら request_decision（step: ${step?.seq}）でCEOに決裁を依頼し、要らなければ decide_permission で却下してください。`}`
+            : `${judgeText(j.reason)}。${j.reason === "application" ? "要るなら submit_application でCEOに利用申請を出し、要らなければ decide_permission で却下してください。" : j.reason === "app" || j.reason === "external" ? "decide_permission で却下し、使わずに進める方法を指示してください。どうしても要るなら message_ceo でCEOに相談してください。" : `承認が要るなら request_decision（step: ${step?.seq}）でCEOに決裁を依頼し、要らなければ decide_permission で却下してください。`}`
         }`,
       );
       ctx.bus.emit({ topic: "projects", projectId: r.project_id }, { topic: "org" });
@@ -1107,7 +1107,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         const j = judge(ctx.db, r.id, r.department_id, c);
         if (!j.ok) {
           throw new ToolError(
-            `「${capabilityLabel(c)}」は承認できません：${judgeText(j.reason)}。${j.reason === "application" ? "" : `request_decision（step: ${step.seq}）でCEOに決裁を依頼してください。`}`,
+            `「${capabilityLabel(c)}」は承認できません：${judgeText(j.reason)}。${j.reason === "application" || j.reason === "app" || j.reason === "external" ? "" : `request_decision（step: ${step.seq}）でCEOに決裁を依頼してください。`}`,
           );
         }
       }
@@ -1266,6 +1266,10 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         service,
       );
       if (same) throw new ToolError(`「${service}」の利用申請はすでに出しています`);
+      if (!externalAllowed(ctx.db))
+        throw new ToolError(
+          "設定 › アクセス権限で、外部サービスへの送信を止めているため申請できません。使わずに進める計画にしてください",
+        );
       const domains = Array.isArray(input.domains)
         ? input.domains
             .filter((d): d is string => typeof d === "string")

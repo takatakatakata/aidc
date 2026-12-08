@@ -1,50 +1,15 @@
-// 設定（設定 › AI接続・実行管理）。値は settings 表に文字列で保存し、保存のたびに版を1つ上げて変更を記録する。
+// 設定（設定 › AI接続・実行管理ほか）。値は settings 表に文字列で保存し、保存のたびに版を1つ上げて変更を記録する。
 // 実行記録には、その実行に使った設定の版を残す（要件「接続先・モデルの変更と記録」）。
 
 import type { DatabaseSync } from "node:sqlite";
 import type { SettingsChange, SettingsResponse, SettingsValues } from "@aidc/shared";
 import { addHistory, type Ctx, ceoId } from "./ops.ts";
-import { all, now, OperationError, one, run } from "./util.ts";
+import { KEYS, SETTINGS, settingsVersion, settingValue } from "./setting-values.ts";
+import { all, now, OperationError, run } from "./util.ts";
+
+export { SETTINGS, settingsVersion, settingValue } from "./setting-values.ts";
 
 type Key = keyof SettingsValues;
-
-const MODELS = ["", "opus", "sonnet", "haiku"];
-const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"];
-
-const int = (min: number, max: number) => (v: string) =>
-  /^\d+$/.test(v) && Number(v) >= min && Number(v) <= max ? undefined : `${min}〜${max}の整数で指定してください`;
-const oneOf = (list: string[]) => (v: string) =>
-  list.includes(v) ? undefined : `${list.filter(Boolean).join("・")}から選んでください`;
-
-/** 項目ごとの既定値・確かめ方・画面と履歴に出す名前 */
-export const SETTINGS: Record<Key, { default: string; check(v: string): string | undefined; label: string }> = {
-  "run.concurrency": { default: "1", check: int(1, 4), label: "同時に動かす作業の数" },
-  "run.retries": { default: "2", check: int(0, 5), label: "一時的な失敗をやり直す回数" },
-  "run.corrections": { default: "2", check: int(0, 5), label: "必須項目の不足を差し戻す回数" },
-  "ai.manager.model": { default: "", check: oneOf(MODELS), label: "管理役の初期モデル" },
-  "ai.manager.effort": { default: "", check: oneOf(EFFORTS), label: "管理役の初期の推論強度" },
-  "ai.member.model": { default: "", check: oneOf(MODELS), label: "実務役の初期モデル" },
-  "ai.member.effort": { default: "", check: oneOf(EFFORTS), label: "実務役の初期の推論強度" },
-  "power.preventSleep": { default: "1", check: oneOf(["0", "1"]), label: "作業中はスリープを防ぐ" },
-  "app.resident": { default: "1", check: oneOf(["0", "1"]), label: "メニューバーに常駐する" },
-  "office.names": { default: "always", check: oneOf(["always", "hover"]), label: "オフィスの名前の札" },
-  "data.historyDays": {
-    default: "0",
-    check: oneOf(["0", "30", "90", "180", "365"]),
-    label: "業務履歴の保存期間（日。0は無期限）",
-  },
-  "data.maskPatterns": { default: "1", check: oneOf(["0", "1"]), label: "APIキーなどの決まった形も伏せる" },
-};
-
-const KEYS = Object.keys(SETTINGS) as Key[];
-
-export function settingValue(db: DatabaseSync, key: Key): string {
-  return one<{ value: string }>(db, "SELECT value FROM settings WHERE key = ?", key)?.value ?? SETTINGS[key].default;
-}
-
-export function settingsVersion(db: DatabaseSync): number {
-  return one<{ v: number | null }>(db, "SELECT max(version) AS v FROM settings_history")?.v ?? 0;
-}
 
 export function settingsOf(db: DatabaseSync): SettingsResponse {
   const values = Object.fromEntries(KEYS.map((k) => [k, settingValue(db, k)])) as unknown as SettingsValues;
@@ -98,6 +63,10 @@ export function updateSettings(
     const previous = settingValue(db, key);
     if (previous !== value) changes.push({ key, value, previous });
   }
+  // アクセス権限は、乗っ取られたときの被害が大きいためPCでだけ変える（要件「スマホからの操作」）
+  const device = who.device ?? ctx.device;
+  if (changes.some((c) => c.key.startsWith("access.")) && device && device !== "PC")
+    throw new OperationError("アクセス権限の変更はPCで行います", 403);
   db.exec("BEGIN IMMEDIATE");
   try {
     const current = settingsVersion(db);

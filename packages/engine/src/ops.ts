@@ -4,7 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { CeoRequestKind, MessageKind } from "@aidc/shared";
 import type { ChangeBus } from "./bus.ts";
 import { tokenize } from "./names.ts";
-import { capabilityLabel } from "./permissions.ts";
+import { capabilityLabel, folderAllowed } from "./permissions.ts";
 import { company, currentPlan, employeeRows, latestRun } from "./queries.ts";
 import { afterRunEnded } from "./schedule.ts";
 import { maskText, textOf } from "./secrets.ts";
@@ -179,6 +179,8 @@ export function workspaceDir(ctx: Ctx, runId: string) {
   const folder = projectFolder(ctx.db, runId);
   if (folder) {
     if (!existsSync(folder)) throw new Error(`専用フォルダが見つかりません：${folder}`);
+    if (!folderAllowed(ctx.db, folder))
+      throw new Error(`専用フォルダが設定 › アクセス権限で登録した場所の外にあります：${folder}`);
     return folder;
   }
   const dir = join(ctx.dataDir, "workspaces", runId);

@@ -1350,6 +1350,15 @@ table.people td:nth-child(3) {
   font-size: 13px;
   background: var(--surface);
 }
+.with-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.with-unit .unit {
+  color: var(--text-2);
+  font-size: 13px;
+}
 .num-input {
   width: 96px;
   height: 36px;
@@ -1771,6 +1780,25 @@ td.end {
 .field-text {
   padding-top: 8px;
   font-size: 13px;
+}
+.plain-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.plain-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sub-h {
+  margin: 24px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
 }
 .help-in {
   margin-top: 4px;

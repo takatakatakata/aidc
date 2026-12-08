@@ -6,6 +6,7 @@ import type { AuthorityDraft, AuthorityDraftInput, Capability, HireDraft, HireDr
 import type { Store } from "@aidc/store";
 import { ADVISOR_TOOLS, advisorHandover, advisorOf, advisorPrompt, advisorSystem, ensureThread } from "./advisor.ts";
 import { ChangeBus } from "./bus.ts";
+import { holdRun, pauseForBudget, usedMinutes } from "./commands.ts";
 import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
 import { purgeHistory } from "./history.ts";
 import { handleRpc } from "./mcp.ts";
@@ -51,7 +52,17 @@ export interface EngineOptions {
   seed?: "empty" | "sample";
   /** 画面への知らせの通り道。復元で実行管理を作り直しても、画面とのつながりを保つために引き継ぐ */
   bus?: ChangeBus;
+  /** 1回の作業の時間の上限（試験用。指定がなければ設定 › 実行管理の分数） */
+  taskLimitMs?: number;
 }
+
+/** 終わり方。時間の上限で止めたものは timeout にする */
+type RunEnd = FinishReason | "timeout";
+/** 時間の上限で止めたときの合図（AbortController の reason） */
+const TIMEOUT = "aidc-timeout";
+/** 失敗の言い方（時間の上限はやり直さないため回数を言わない） */
+const failed = (tries: number, reason: RunEnd) =>
+  reason === "timeout" ? "時間の上限を超えた" : `${tries}回続けて失敗した`;
 
 /**
  * 部長の会話を新しくするまでの回数（仮置き）。出来事ごとに同じ会話を再開すると、読み込む会話が伸びて
@@ -256,6 +267,29 @@ export class Engine {
     }
     // 実行の記録がないまま作業中になっているもの（記録の前に止まった場合）
     run(db, "UPDATE tasks SET status = 'queued', interrupted = 1, updated_at = ? WHERE status = 'running'", now());
+    // 設定 › 実行管理の「起動したときの再開」が「中断して待つ」なら、進めていたプロジェクトを中断する
+    if (settingValue(db, "run.resumeOnStart") === "hold") this.holdOnStart(left.map((a) => a.run_id));
+  }
+
+  /** 起動したときに、続きの仕事がある進行中のプロジェクトを中断する（CEOが再開するまで待つ） */
+  private holdOnStart(interrupted: (string | null)[]) {
+    const db = this.opts.store.db;
+    const pending = all<{ id: string; title: string }>(
+      db,
+      `SELECT r.id, p.title FROM project_runs r JOIN projects p ON p.id = r.project_id
+        WHERE r.phase IN ${activeIn} AND r.paused_at IS NULL AND r.cancel_requested_at IS NULL
+          AND (r.id IN (SELECT value FROM json_each(?))
+            OR EXISTS (SELECT 1 FROM tasks t WHERE t.run_id = r.id AND t.status = 'queued')
+            OR EXISTS (SELECT 1 FROM manager_events e WHERE e.run_id = r.id AND e.handled_at IS NULL AND e.failed_at IS NULL))`,
+      JSON.stringify(interrupted.filter(Boolean)),
+    );
+    for (const r of pending) {
+      holdRun(this.ctx, r.id, {
+        message:
+          "AIDCを起動したため、設定（起動したときの再開：中断して待つ）に従ってプロジェクトを中断しました。「再開」を押すと、続きから進めます。",
+        summary: `プロジェクト「${r.title}」を中断（起動したときの再開：中断して待つ）`,
+      });
+    }
   }
 
   private retries() {
@@ -363,12 +397,35 @@ export class Engine {
   private async runJob(job: Job) {
     const ac = new AbortController();
     this.running.set(job.runId, ac);
+    // 1回の作業の時間の上限（設定 › 実行管理）。超えたら止めて失敗として扱う
+    const limit = this.taskLimitMs();
+    const timer = setTimeout(() => ac.abort(TIMEOUT), limit);
+    timer.unref?.();
     try {
       if (job.kind === "manager") await this.runManager(job, ac);
       else if (job.kind === "advisor") await this.runAdvisor(job, ac);
       else await this.runMember(job, ac);
     } finally {
+      clearTimeout(timer);
       this.running.delete(job.runId);
+    }
+    if (job.kind !== "advisor") this.checkBudget(job.runId);
+  }
+
+  private taskLimitMs() {
+    return this.opts.taskLimitMs ?? Number(settingValue(this.opts.store.db, "run.taskMinutes")) * 60_000;
+  }
+
+  /** 1回のプロジェクトの総実行時間の上限（設定 › 実行管理）に達したら、中断してCEOに知らせる */
+  private checkBudget(runId: string) {
+    const db = this.opts.store.db;
+    const limit = Number(settingValue(db, "run.totalMinutes"));
+    const used = usedMinutes(db, runId);
+    if (used < limit) return;
+    try {
+      pauseForBudget(this.ctx, runId, limit, used);
+    } catch (e) {
+      console.error("[engine] 総実行時間の上限で中断できませんでした", e);
     }
   }
 
@@ -557,7 +614,7 @@ export class Engine {
       return;
     }
     say(
-      `部長の実行が${next.tries}回続けて失敗したため止めました：${result.error}\n部屋で指示を送ると、止まった対応からやり直します。`,
+      `部長の実行が${failed(next.tries, result.reason)}ため止めました：${result.error}\n部屋で指示を送ると、止まった対応からやり直します。`,
     );
     const title = one<{ title: string }>(db, "SELECT title FROM projects WHERE id = ?", r.project_id)?.title ?? "";
     createCeoRequest(this.ctx, {
@@ -566,7 +623,7 @@ export class Engine {
       fromId: dept.manager_id,
       kind: "report",
       title: `部長の実行が止まっています：${title}`,
-      body: `部長の実行が${next.tries}回続けて失敗しました。\n理由：${result.error}\n部署の部屋で指示を送ると、止まった対応からやり直します。`,
+      body: `部長の実行が${failed(next.tries, result.reason)}ため止めました。\n理由：${result.error}\n部署の部屋で指示を送ると、止まった対応からやり直します。`,
     });
   }
 
@@ -586,7 +643,7 @@ export class Engine {
    * それ以外は一時的な障害として、設定の回数までやり直す
    */
   private afterFailure(
-    result: { reason: FinishReason; error: string },
+    result: { reason: RunEnd; error: string },
     tries: number,
   ):
     | { kind: "wait"; reason: "login" | "limit"; until: string; message: string }
@@ -611,6 +668,8 @@ export class Engine {
       };
     }
     const n = tries + 1;
+    // 時間の上限で止めたものは、同じ指示でやり直しても超える見込みが高いため、やり直さない
+    if (result.reason === "timeout") return { kind: "fail", tries: n };
     const max = this.retries();
     if (n > max) return { kind: "fail", tries: n };
     const ms = (this.opts.retryDelayMs ?? 30_000) * 2 ** (n - 1);
@@ -741,7 +800,7 @@ export class Engine {
       this.ctx,
       job.runId,
       "task_failed",
-      `@${me?.handle} のステップ${step?.seq}「${step?.title}」の作業が${next.tries}回続けて失敗しました：${result.error}\n状況を判断し、request_work で依頼し直すか、message_ceo でCEOに相談してください。`,
+      `@${me?.handle} のステップ${step?.seq}「${step?.title}」の作業が${failed(next.tries, result.reason)}ため止めました：${result.error}\n状況を判断し、${result.reason === "timeout" ? "作業を分けて request_work で依頼し直すか" : "request_work で依頼し直すか"}、message_ceo でCEOに相談してください。`,
     );
     this.bus.emit({ topic: "org" });
   }
@@ -847,7 +906,7 @@ export class Engine {
       mark("tries = ?, failed_at = ?", next.tries, now());
       note(
         "system",
-        `相談役の回答が${next.tries}回続けて失敗したため止めました：${result.error}\n「もう一度試す」でやり直せます。`,
+        `相談役の回答が${failed(next.tries, result.reason)}ため止めました：${result.error}\n「もう一度試す」でやり直せます。`,
         adv.id,
       );
     } finally {
@@ -991,7 +1050,7 @@ export class Engine {
     permissionMode?: AgentRunRequest["permissionMode"];
     /** 止めるための合図（中止・AIDCの終了） */
     ac: AbortController;
-  }): Promise<{ ok: boolean; reason: FinishReason; text: string; error: string; agentRunId: string }> {
+  }): Promise<{ ok: boolean; reason: RunEnd; text: string; error: string; agentRunId: string }> {
     const db = this.opts.store.db;
     const me = employeeById(db, a.employeeId);
     if (!me) throw new Error("社員が見つかりません");
@@ -1065,15 +1124,16 @@ export class Engine {
       { mode: 0o600 },
     );
     const ac = a.ac;
-    let cwd = join(this.opts.dataDir, "advisor");
-    if (a.runId) cwd = workspaceDir(this.ctx, a.runId);
-    else mkdirSync(cwd, { recursive: true, mode: 0o700 });
     let text = "";
     let error = "";
     let ok = false;
-    let reason: FinishReason = "error";
+    let reason: RunEnd = "error";
     let cost: number | undefined;
     try {
+      // 作業フォルダ（専用フォルダが見つからない・登録した場所の外にあるときは、失敗として記録する）
+      let cwd = join(this.opts.dataDir, "advisor");
+      if (a.runId) cwd = workspaceDir(this.ctx, a.runId);
+      else mkdirSync(cwd, { recursive: true, mode: 0o700 });
       for await (const e of this.opts.agent.run({
         prompt: a.prompt,
         cwd,
@@ -1116,13 +1176,18 @@ export class Engine {
       this.callers.delete(token);
       rmSync(mcpFile, { force: true });
     }
+    const timedOut = !ok && ac.signal.aborted && ac.signal.reason === TIMEOUT;
+    if (timedOut) {
+      reason = "timeout";
+      error = `1回の作業の時間の上限（${Math.round(this.taskLimitMs() / 60_000)}分）を超えたため止めました`;
+    }
     // 上限で止まらずに終わったら、利用枠は回復している
     if (ok) clearLimited(db);
     run(
       db,
       "UPDATE agent_runs SET status = ?, reason = ?, result = ?, error = ?, cost_usd = ?, ended_at = ? WHERE id = ?",
-      ok ? "completed" : reason === "aborted" || ac.signal.aborted ? "aborted" : "failed",
-      ac.signal.aborted && !ok ? "aborted" : reason,
+      ok ? "completed" : timedOut ? "failed" : reason === "aborted" || ac.signal.aborted ? "aborted" : "failed",
+      ac.signal.aborted && !ok && !timedOut ? "aborted" : reason,
       text,
       error,
       cost ?? null,
@@ -1138,7 +1203,7 @@ export class Engine {
       data: { agentRunId, cost, ...(a.threadId && { threadId: a.threadId }) },
     });
     this.bus.emit({ topic: "org" }, { topic: "runs" }, { topic: "usage" });
-    if (!ok && ac.signal.aborted) reason = "aborted";
+    if (!ok && ac.signal.aborted && !timedOut) reason = "aborted";
     return { ok, reason, text, error, agentRunId };
   }
 }

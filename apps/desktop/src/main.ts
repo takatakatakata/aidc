@@ -114,9 +114,10 @@ async function boot() {
     return r.canceled ? undefined : r.filePaths[0];
   });
 
-  // 専用フォルダを選ぶ（既存のコードのコピーなどを入れたフォルダ）
+  // 専用フォルダ・アクセス権限の場所を選ぶ。試験では AIDC_PICK_DIR を、選ばずに返す
   ipcMain.handle("aidc:pickFolder", async (event) => {
     if (!isTrustedSender(event.senderFrame?.url)) return undefined;
+    if (process.env.AIDC_PICK_DIR) return process.env.AIDC_PICK_DIR;
     const win = BrowserWindow.fromWebContents(event.sender);
     const opts: Electron.OpenDialogOptions = { properties: ["openDirectory", "createDirectory"] };
     const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);

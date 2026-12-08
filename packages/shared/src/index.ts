@@ -653,6 +653,16 @@ export interface DecisionOption {
 }
 
 /** 利用申請の内容（部長の目線で書く） */
+/** 外部サービスへの送信先（設定 › アクセス権限）。進行中のプロジェクトで承認された利用申請 */
+export interface AccessDestination {
+  service: string;
+  /** 使う場所（ドメイン） */
+  domains: string[];
+  department: string;
+  project: string;
+  approvedAt: string;
+}
+
 export interface ApplicationData {
   /** 使うツール・サービス */
   service: string;
@@ -882,8 +892,34 @@ export interface SettingsValues {
   "power.preventSleep": string;
   /** メニューバー（Windowsはタスクトレイ）に常駐し、ウィンドウを閉じても作業を続ける */
   "app.resident": string;
+  /** 1回の作業（AIを1回動かす）の時間の上限（分） */
+  "run.taskMinutes": string;
+  /** 1回のプロジェクトでAIを動かした時間の合計の上限（分）。再開するとそこから数え直す */
+  "run.totalMinutes": string;
+  /** 中断したときの実行中の作業：finish 結果を受け取ってから止める／now すぐに止める */
+  "run.onPause": string;
+  /** 起動したときの再開：auto 自動で続ける／hold 中断して待つ */
+  "run.resumeOnStart": string;
+  /** 利用枠の画面に参考の料金を出す */
+  "run.showCost": string;
   /** オフィスの名前の札：always 常に表示／hover マウスを当てたとき */
   "office.names": string;
+  /** 名前の札を出していないとき、対応待ち・停止中を吹き出しで示す */
+  "office.bubbles": string;
+  /** 社員を動かす（OSで動きを減らす設定をしていれば、これによらず止める） */
+  "office.motion": string;
+  /** 部署の札：status 進み具合を添える／name 部署名だけ */
+  "office.plate": string;
+  /** 最初に開くエリア：all オフィス全体／部署の id */
+  "office.start": string;
+  /** プロジェクト一覧の既定の絞り込み：all／draft／active／done */
+  "office.listFilter": string;
+  /** 専用フォルダに選べる場所（JSON の配列。空なら制限しない） */
+  "access.folders": string;
+  /** アプリ全体で実行できる操作（web・command をカンマ区切り）。部署の許可範囲の上限 */
+  "access.capabilities": string;
+  /** 外部サービスへの送信：approved 利用申請で承認したものだけ／none すべて止める */
+  "access.external": string;
   /** 業務履歴の保存期間（日）。0 なら消さない */
   "data.historyDays": string;
   /** APIキーなどの決まった形の値も伏せる */

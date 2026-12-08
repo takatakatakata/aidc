@@ -343,6 +343,8 @@ export function createApp(deps: AppDeps) {
 
   // 設定（AI接続・実行管理）。版が古い保存は断る
   app.get("/api/settings", (c) => c.json(settingsOf(db())));
+  // 設定 › アクセス権限の送信先（承認済みの外部サービス）
+  app.get("/api/access/destinations", (c) => c.json(queries.accessDestinations(db())));
   app.post("/api/settings", async (c) => {
     const b = await json(c);
     const before = settingsOf(db()).values["data.maskPatterns"];

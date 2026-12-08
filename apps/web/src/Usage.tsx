@@ -1,4 +1,4 @@
-import type { UsageResponse, UsageWindow } from "@aidc/shared";
+import type { SettingsResponse, UsageResponse, UsageWindow } from "@aidc/shared";
 import { useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { when } from "./labels.ts";
@@ -108,6 +108,9 @@ export function UsageWindows({ usage }: { usage: UsageResponse }) {
 export function UsageSheet({ onBack }: { onBack?: () => void }) {
   const { nav } = useApp();
   const usage = useUsage();
+  const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
+  // 参考の料金を出すか（設定 › 実行管理）
+  const cost = settings.data?.values["run.showCost"] !== "0";
   const u = usage.data;
   return (
     <Sheet title="利用枠" sub="Claude Code が実行ごとに出す利用上限の状態" onClose={nav.close} onBack={onBack}>
@@ -159,9 +162,11 @@ export function UsageSheet({ onBack }: { onBack?: () => void }) {
           </section>
           <section className="section">
             <h3>今日の利用量</h3>
-            <p>
-              料金はAPIで実行した場合の参考値で、サブスクリプションで請求される額ではありません。仕事ごとの利用量を比べる目安です。
-            </p>
+            {cost && (
+              <p>
+                料金はAPIで実行した場合の参考値で、サブスクリプションで請求される額ではありません。仕事ごとの利用量を比べる目安です。
+              </p>
+            )}
             {u.today.length === 0 ? (
               <p className="empty">今日はまだAIを動かしていません</p>
             ) : (
@@ -170,7 +175,7 @@ export function UsageSheet({ onBack }: { onBack?: () => void }) {
                   <tr>
                     <th>部署・相談役</th>
                     <th>実行の回数</th>
-                    <th>参考の料金</th>
+                    {cost && <th>参考の料金</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -178,7 +183,7 @@ export function UsageSheet({ onBack }: { onBack?: () => void }) {
                     <tr key={t.departmentId ?? "other"}>
                       <td>{t.name}</td>
                       <td className="num">{t.runs}回</td>
-                      <td className="num">{t.costUsd > 0 ? `$${t.costUsd.toFixed(2)}` : UNKNOWN}</td>
+                      {cost && <td className="num">{t.costUsd > 0 ? `$${t.costUsd.toFixed(2)}` : UNKNOWN}</td>}
                     </tr>
                   ))}
                 </tbody>

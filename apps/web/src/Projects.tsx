@@ -8,6 +8,7 @@ import {
   type ProjectSummary,
   type RunPhase,
   type Schedule,
+  type SettingsResponse,
   type TrashCheck,
 } from "@aidc/shared";
 import { useEffect, useState } from "react";
@@ -50,7 +51,11 @@ const FILTERS = [
 export function ProjectList({ onBack }: Back) {
   const { org, nav } = useApp();
   const list = useLive<ProjectSummary[]>("/api/projects", ["projects"]);
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("all");
+  const settings = useLive<SettingsResponse>("/api/settings", []);
+  const [chosen, setFilter] = useState<(typeof FILTERS)[number]["key"]>();
+  // 選ぶまでは、設定 › オフィス表示の既定の絞り込み
+  const initial = FILTERS.find((f) => f.key === settings.data?.values["office.listFilter"])?.key ?? "all";
+  const filter = chosen ?? initial;
   const rows = (list.data ?? []).filter(FILTERS.find((f) => f.key === filter)?.test ?? (() => true));
 
   return (

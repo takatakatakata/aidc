@@ -9,7 +9,7 @@ import {
   officeSpritePixels,
   type Position,
 } from "@aidc/shared";
-import { buildLayout, findPath, isoOf, K, type Layout, type Pt, RW, type Slot, TH, TW } from "./layout.ts";
+import { BY, buildLayout, findPath, isoOf, K, type Layout, type Pt, RW, type Slot, TH, TW, WH0 } from "./layout.ts";
 import { behaviorOf, messageMotion } from "./motion.ts";
 import { Painter, type PaintLayer, toRgb } from "./paint.ts";
 
@@ -163,6 +163,14 @@ export class OfficeEngine {
   private popEl: HTMLElement | null = null;
   private names: "always" | "hover" = "always";
   private motion = true;
+  /** OSで動きを減らす設定をしているか（していれば、設定によらず止める） */
+  private readonly reduced: boolean;
+  /** 対応待ち・停止中を吹き出しで示すか（設定 › オフィス表示） */
+  private bubbles = true;
+  /** 部署の札に進み具合を添えるか */
+  private plate: "status" | "name" = "status";
+  /** 最初に開くエリア（部署の id。なければ全体） */
+  private startArea: string | null = null;
   // 表示位置と拡大率
   private scale = 1;
   private panX = 0;
@@ -212,7 +220,8 @@ export class OfficeEngine {
     this.bg = this.painter.background();
     this.light = this.painter.light();
     this.rebuild([]);
-    this.motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.motion = !this.reduced;
     vp.addEventListener("wheel", this.onWheel, { passive: false });
     vp.addEventListener("pointerdown", this.onDown);
     vp.addEventListener("pointermove", this.onMove);
@@ -258,10 +267,26 @@ export class OfficeEngine {
 
   // ---------- 外からの入力 ----------
 
-  setOptions(o: { names?: "always" | "hover"; motion?: boolean }) {
+  setOptions(o: {
+    names?: "always" | "hover";
+    motion?: boolean;
+    bubbles?: boolean;
+    plate?: "status" | "name";
+    start?: string | null;
+  }) {
     if (o.names) this.names = o.names;
-    if (o.motion !== undefined && o.motion !== this.motion) {
-      this.motion = o.motion;
+    if (o.bubbles !== undefined) this.bubbles = o.bubbles;
+    if (o.plate && o.plate !== this.plate) {
+      this.plate = o.plate;
+      this.updatePlaques();
+    }
+    if (o.start !== undefined && o.start !== this.startArea) {
+      this.startArea = o.start;
+      if (!this.viewTouched && !this.selected) this.fit();
+    }
+    const motion = o.motion === undefined ? undefined : o.motion && !this.reduced;
+    if (motion !== undefined && motion !== this.motion) {
+      this.motion = motion;
       this.planes.length = 0;
       for (const a of this.actors.values()) {
         a.lock = false;
@@ -407,7 +432,7 @@ export class OfficeEngine {
       if (!el) continue;
       const d = pq.deptId ? this.depts.find((x) => x.id === pq.deptId) : undefined;
       const html = d
-        ? `<b>${esc(d.name)}</b>${d.status ? `<span>${esc(d.status)}</span>` : ""}`
+        ? `<b>${esc(d.name)}</b>${d.status && this.plate === "status" ? `<span>${esc(d.status)}</span>` : ""}`
         : `<b>${esc(pq.label)}</b>`;
       if (el.innerHTML !== html) el.innerHTML = html;
     }
@@ -1368,7 +1393,8 @@ export class OfficeEngine {
       }
       // 吹き出し（Messageの文面。対応待ち・停止中は状態名）
       let b = a.bubble && this.T < a.bubble.until && !a.hidden ? a.bubble : null;
-      if (!b && !showName && stateShown && a.sitting && !a.lock) b = { kind: "st", text: p.state, start: 0, until: 0 };
+      if (!b && this.bubbles && !showName && stateShown && a.sitting && !a.lock)
+        b = { kind: "st", text: p.state, start: 0, until: 0 };
       a.bub.style.display = b ? "block" : "none";
       if (b) {
         const k = b.kind + b.text + b.start;
@@ -1463,6 +1489,24 @@ export class OfficeEngine {
 
   private fitView() {
     const a = this.hooks.visible();
+    const room = this.startArea ? this.L.deptRooms.find((r) => r.deptId === this.startArea) : undefined;
+    if (room) {
+      // 部署の部屋に寄せる（部屋の床と奥の壁が入るように）
+      const pts = [
+        this.iso(room.x0, 0, WH0),
+        this.iso(room.x0 + RW, 0, WH0),
+        this.iso(room.x0, BY),
+        this.iso(room.x0 + RW, BY),
+      ];
+      const xs = pts.map((p) => p[0]);
+      const ys = pts.map((p) => p[1]);
+      const w = Math.max(...xs) - Math.min(...xs);
+      const h = Math.max(...ys) - Math.min(...ys);
+      const s = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.min((a.w - 48) / w, (a.h - 48) / h)));
+      const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
+      const cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+      return { s, x: a.w / 2 - cx * s, y: a.h / 2 - cy * s };
+    }
     let s = Math.min((a.w - 48) / this.L.W, (a.h - 48) / this.L.H);
     if (s >= 1) s = Math.floor(s * 4) / 4;
     s = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, s));

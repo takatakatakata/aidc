@@ -27,6 +27,7 @@ export {
   resumeProject,
   setRecurringApprovals,
   updateProject,
+  usedMinutes,
 } from "./commands.ts";
 export {
   type DiagnosticsInput,
@@ -55,6 +56,15 @@ export {
   versionFile,
 } from "./library.ts";
 export { handleProblem, render, tokenize } from "./names.ts";
+export {
+  allowedFolders,
+  appCapabilities,
+  capabilityLabel,
+  externalAllowed,
+  folderAllowed,
+  judge,
+  toolsFor,
+} from "./permissions.ts";
 export {
   addBlock,
   assign,
