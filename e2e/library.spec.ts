@@ -25,7 +25,7 @@ async function launch(name: string) {
     env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_SEED: "sample" },
   });
   const win = await app.firstWindow();
-  await expect(win.getByText("高橋 美咲")).toBeVisible();
+  await expect(win.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
   return {
     win,
     close: async () => {

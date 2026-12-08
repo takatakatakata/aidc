@@ -146,6 +146,8 @@ export class OfficeEngine {
   private light: PaintLayer | null;
   private propLayers: { k: number; L: PaintLayer | null; slot?: Slot }[] = [];
   private layoutKey = "";
+  /** 配置を組み直した直後（社員を新しい席にそのまま置く） */
+  private relaid = false;
   private readonly cv: HTMLCanvasElement;
   private readonly gx: CanvasRenderingContext2D;
   private readonly office: HTMLDivElement;
@@ -387,14 +389,17 @@ export class OfficeEngine {
       this.office.append(el);
       this.areaEls.push({ el, r });
     }
-    // 席が変わるので、社員を席から置き直す
+    // 席が変わるので、社員を新しい席にそのまま置き直す（入口から歩かせると全員が重なる）
     for (const a of this.actors.values()) {
       a.desk = null;
       a.sitAt = null;
       a.sitting = false;
-      a.pos = [...this.L.door];
+      a.lock = false;
       this.resetPlan(a);
     }
+    this.queue.length = 0;
+    this.planes.length = 0;
+    this.relaid = true;
     this.busySpots.clear();
     if (!this.viewTouched) this.fit();
     else this.applyView();
@@ -437,13 +442,18 @@ export class OfficeEngine {
       const lookChanged = a.p.look !== p.look;
       a.p = p;
       if (lookChanged) a.hit.dataset.l = "";
-      if (a.desk !== desk || a.state !== p.state) {
+      if (this.relaid) {
+        a.desk = desk;
+        a.state = p.state;
+        this.settle(a);
+      } else if (a.desk !== desk || a.state !== p.state) {
         a.desk = desk;
         a.state = p.state;
         if (!a.lock) this.resetPlan(a);
         if (!this.motion) this.settle(a);
       }
     }
+    this.relaid = false;
     for (const [id, a] of this.actors) {
       if (ids.has(id)) continue;
       a.nm.remove();
@@ -879,6 +889,21 @@ export class OfficeEngine {
             start: this.head(from),
             cb: () => {
               to.alertUntil = this.T + 1.6;
+              // 完了の報告を受けた部長は、席で報告を確かめる
+              if (cheer && !to.lock && !to.hidden && to.desk) {
+                this.resetPlan(to);
+                to.plan = [
+                  ...this.toSeat(to),
+                  { act: "read", side: -1, dur: 2.4, doing: `${from.p.name}さんの報告を確かめている` },
+                  {
+                    act: "look",
+                    side: this.iso(...from.pos)[0] >= this.iso(...to.pos)[0] ? 1 : -1,
+                    dur: 1.4,
+                    doing: `${from.p.name}さんをねぎらっている`,
+                  },
+                ];
+                return;
+              }
               // 席を離れている社員は、受け取ると席に戻ってから対応する
               if (!to.lock && !to.hidden && to.desk && !this.atHome(to)) {
                 this.resetPlan(to);
@@ -1292,7 +1317,9 @@ export class OfficeEngine {
       el.style.width = `${r.w * s}px`;
       el.style.height = `${r.h * s}px`;
     }
-    const vis: { el: HTMLDivElement; x: number; y: number; w: number; h: number }[] = [];
+    const vis: { el: HTMLDivElement; x: number; y: number; w: number; h: number; id: string }[] = [];
+    // 名前の札の範囲（吹き出しはこれも避ける。x は中央、y は下端）
+    const tags: { id: string; x: number; y: number; w: number; h: number }[] = [];
     for (const a of this.actors.values()) {
       const p = a.p;
       const sel = this.selected === p.id;
@@ -1337,20 +1364,24 @@ export class OfficeEngine {
         continue;
       }
       const showName = this.names === "always" || this.hovered === p.id || sel;
+      // 対応待ち・停止中は、名前の札を出しているときは札に添える（吹き出しにすると隣の人と紛れる）
+      const stateShown = !a.hidden && SHOW_STATE.includes(p.state) && p.position !== "ceo";
+      if (showName && stateShown) label = `${p.name}・${p.state}`;
       a.nm.style.display = showName ? "block" : "none";
       if (showName) {
         if (a.nm.textContent !== label) a.nm.textContent = label;
         a.nm.style.background = off ? "" : ROLE_BG[p.position];
-        a.nm.style.borderColor = off ? "" : ROLE_LINE[p.position];
+        a.nm.style.borderColor = off ? "" : stateShown ? "var(--text-2)" : ROLE_LINE[p.position];
         a.nm.classList.toggle("off", off);
+        a.nm.classList.toggle("attn", stateShown);
         a.nm.classList.toggle("sel", sel);
         a.nm.style.left = `${ax * s}px`;
         a.nm.style.top = `${ay * s}px`;
+        tags.push({ id: p.id, x: ax * s, y: ay * s, w: a.nm.offsetWidth, h: a.nm.offsetHeight });
       }
       // 吹き出し（Messageの文面。対応待ち・停止中は状態名）
       let b = a.bubble && this.T < a.bubble.until && !a.hidden ? a.bubble : null;
-      if (!b && !a.hidden && a.sitting && !a.lock && SHOW_STATE.includes(p.state) && p.position !== "ceo")
-        b = { kind: "st", text: p.state, start: 0, until: 0 };
+      if (!b && !showName && stateShown && a.sitting && !a.lock) b = { kind: "st", text: p.state, start: 0, until: 0 };
       a.bub.style.display = b ? "block" : "none";
       if (b) {
         const k = b.kind + b.text + b.start;
@@ -1362,6 +1393,7 @@ export class OfficeEngine {
             esc(b.text).replace(/@[A-Za-z0-9._-]+/g, (m) => `<span class="mention">${m}</span>`);
         }
         vis.push({
+          id: p.id,
           el: a.bub,
           x: ax * s,
           y: ay * s - (showName ? 22 : 6),
@@ -1372,13 +1404,22 @@ export class OfficeEngine {
     }
     // 吹き出しは部屋の端からはみ出さないようにし、重なったら上にずらす
     for (const q of vis) q.x = Math.max(q.w / 2 + 4, Math.min(ow - q.w / 2 - 4, q.x));
+    const hits = (
+      a: { x: number; y: number; w: number; h: number },
+      c: { x: number; y: number; w: number; h: number },
+    ) => Math.abs(a.x - c.x) < (a.w + c.w) / 2 + 4 && a.y > c.y - c.h - 6 && a.y - a.h < c.y + 6;
+    for (const q of vis)
+      for (let n = 0; n < 4; n++) {
+        const t = tags.find((t) => t.id !== q.id && hits(q, t));
+        if (!t) break;
+        q.y = t.y - t.h - 8;
+      }
     vis.sort((a, c) => c.y - a.y);
     for (let i = 0; i < vis.length; i++)
       for (let j = 0; j < i; j++) {
         const a = vis[i] as (typeof vis)[number];
         const c = vis[j] as (typeof vis)[number];
-        if (Math.abs(a.x - c.x) < (a.w + c.w) / 2 + 4 && a.y > c.y - c.h - 6 && a.y - a.h < c.y + 6)
-          a.y = c.y - c.h - 8;
+        if (hits(a, c)) a.y = c.y - c.h - 8;
       }
     for (const q of vis) {
       q.el.style.left = `${q.x}px`;

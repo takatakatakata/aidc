@@ -73,7 +73,7 @@ test("ウィンドウを閉じても実行サービスが作業を続け、メ�
   });
   try {
     const win = await app.firstWindow();
-    await expect(win.getByText("高橋 美咲")).toBeVisible();
+    await expect(win.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
     // 画面からAPIでプロジェクトを作って依頼し、すぐにウィンドウを閉じる
     await win.evaluate(async () => {
       type Res = { status: number; body: { id: string; version: number; departments: { id: string }[] } };

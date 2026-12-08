@@ -119,6 +119,16 @@ export function Office({ visible }: { visible: () => { w: number; h: number } })
   }, [selected]);
   useEffect(() => {
     engineRef.current?.setPopElement(selected ? popRef.current : null);
+    if (!selected) return;
+    // Esc で全体に戻る（シートや Message の入力中は除く）
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector(".scrim")) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, select, .msg")) return;
+      engineRef.current?.select(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [selected]);
 
   const person = selected ? org?.employees.find((e) => e.id === selected) : undefined;

@@ -32,7 +32,7 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
   });
   try {
     const win = await app.firstWindow();
-    await expect(win.getByText("高橋 美咲")).toBeVisible();
+    await expect(win.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
 
     // 作成と依頼
     await win.getByRole("button", { name: "プロジェクトを作成" }).first().click();
@@ -135,7 +135,7 @@ test("進行中のプロジェクトを、詳細から中断・再開し、確�
   });
   try {
     const win = await app.firstWindow();
-    await expect(win.getByText("高橋 美咲")).toBeVisible();
+    await expect(win.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
     await win.getByRole("button", { name: "プロジェクトを作成" }).first().click();
     await win.getByLabel("プロジェクト名").fill(TITLE);
     await win.getByRole("textbox", { name: "内容" }).fill("新人向けの議事録の手引きを作る。");

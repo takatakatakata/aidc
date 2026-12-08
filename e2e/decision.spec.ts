@@ -34,7 +34,7 @@ test("決裁依頼で選択肢を選び、無料の利用申請は承認範囲�
   });
   try {
     const win = await app.firstWindow();
-    await expect(win.getByText("高橋 美咲")).toBeVisible();
+    await expect(win.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
     const org = await api<{ departments: { id: string }[] }>(win, "GET", "/api/org");
     const p = await api<{ id: string; version: number }>(win, "POST", "/api/projects", {
       title: "競合の料金比較",

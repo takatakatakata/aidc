@@ -2490,6 +2490,9 @@ ul.refs li {
   font-weight: 600;
   box-shadow: 0 0 0 2px var(--accent);
 }
+.of-name.attn {
+  border-style: dashed;
+}
 .of-name.off {
   background: #f4f1ea;
   border-color: var(--line-strong);
