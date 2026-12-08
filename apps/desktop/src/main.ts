@@ -17,6 +17,7 @@ import {
 } from "electron";
 import { isAllowedApiPath, resolveAgentMode, resolveDataDir } from "./paths.ts";
 import { shouldBlockSleep, statusLine, trayBitmap } from "./resident.ts";
+import { runInTerminal } from "./restore-cli.ts";
 
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 let service: RunningService | undefined;
@@ -32,7 +33,30 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-if (!app.requestSingleInstanceLock()) {
+const pathInputs = () => ({
+  isPackaged: app.isPackaged,
+  appPath: app.getAppPath(),
+  userData: app.getPath("userData"),
+  env: process.env,
+});
+
+const restoreAt = process.argv.indexOf("--restore");
+if (restoreAt >= 0) {
+  // 画面に頼らない復元処理（AIDC --restore）。画面も実行サービスも起動せず、ターミナルで答えて復元する
+  app.dock?.hide();
+  if (!app.requestSingleInstanceLock()) {
+    console.log("AIDC が動いています。メニューバーの「AIDCを終了」で終了してから、もう一度実行してください。");
+    app.exit(1);
+  } else {
+    runInTerminal(process.argv.slice(restoreAt + 1), resolveDataDir(pathInputs()), app.getVersion()).then(
+      (code) => app.exit(code),
+      (e) => {
+        console.error(e);
+        app.exit(1);
+      },
+    );
+  }
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", () => showWindow());
@@ -40,12 +64,7 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 async function boot() {
-  const inputs = {
-    isPackaged: app.isPackaged,
-    appPath: app.getAppPath(),
-    userData: app.getPath("userData"),
-    env: process.env,
-  };
+  const inputs = pathInputs();
   const mode = resolveAgentMode(inputs);
   const agent =
     mode === "replay"

@@ -41,6 +41,9 @@ importers:
       '@aidc/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@aidc/store':
+        specifier: workspace:*
+        version: link:../../packages/store
       electron:
         specifier: 45.6.1
         version: 45.6.1

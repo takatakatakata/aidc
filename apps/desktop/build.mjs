@@ -9,7 +9,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const dist = join(here, "dist");
 const withRenderer = !process.argv.includes("--no-renderer");
 
-rmSync(dist, { recursive: true, force: true });
 const common = {
   bundle: true,
   platform: "node",
@@ -19,7 +18,16 @@ const common = {
   sourcemap: true,
   logLevel: "warning",
 };
+// 画面に頼らない復元処理（pnpm restore）。Electron を使わず Node.js で動かす
+const restore = () =>
+  build({ ...common, entryPoints: [join(here, "src/restore-main.ts")], outfile: join(dist, "restore.cjs") });
+if (process.argv.includes("--restore-only")) {
+  await restore();
+  process.exit(0);
+}
+rmSync(dist, { recursive: true, force: true });
 await build({ ...common, entryPoints: [join(here, "src/main.ts")], outfile: join(dist, "main.cjs") });
+await restore();
 await build({ ...common, entryPoints: [join(here, "src/preload.ts")], outfile: join(dist, "preload.cjs") });
 
 if (withRenderer) {
