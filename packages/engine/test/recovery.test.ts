@@ -178,7 +178,7 @@ describe("停止と復旧（T3）", () => {
     await engine.step();
     expect(queries.project(db, pid)?.run?.tasks[0]).toMatchObject({ status: "failed", state: "失敗" });
     await engine.step();
-    expect(agent.requests.at(-1)?.prompt).toMatch(/2回続けて失敗しました/);
+    expect(agent.requests.at(-1)?.prompt).toMatch(/2回続けて失敗したため止めました/);
   });
 
   it("ログインしていないときは、回数に数えずに待ってから試す", async () => {

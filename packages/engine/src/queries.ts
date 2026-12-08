@@ -1,6 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 import type {
+  AccessDestination,
   Appearance,
+  ApplicationData,
   Assignment,
   CeoRequest,
   Department,
@@ -824,4 +826,25 @@ export function messages(db: DatabaseSync, departmentId: string): Message[] {
     documentId: m.document_id,
     createdAt: m.created_at,
   }));
+}
+
+/** 外部サービスへの送信先（設定 › アクセス権限）。進行中のプロジェクトで承認された利用申請と、使う場所 */
+export function accessDestinations(db: DatabaseSync): AccessDestination[] {
+  return all<{ data: string; department: string; title: string; decided_at: string | null }>(
+    db,
+    `SELECT q.data, d.name AS department, p.title, q.decided_at
+       FROM ceo_requests q JOIN project_runs r ON r.id = q.run_id JOIN projects p ON p.id = r.project_id
+       JOIN departments d ON d.id = r.department_id
+      WHERE q.kind = 'application' AND q.status = 'approved' AND r.phase IN ${activeIn}
+      ORDER BY q.decided_at DESC`,
+  ).map((q) => {
+    const a = JSON.parse(q.data) as ApplicationData;
+    return {
+      service: a.service,
+      domains: a.domains ?? [],
+      department: q.department,
+      project: q.title,
+      approvedAt: q.decided_at ?? "",
+    };
+  });
 }

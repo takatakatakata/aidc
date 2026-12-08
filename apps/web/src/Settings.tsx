@@ -1,7 +1,9 @@
 import type { AgentStatus, SettingsResponse, SettingsValues } from "@aidc/shared";
 import { useEffect, useId, useState } from "react";
+import { AccessTab, capabilitiesText, foldersText } from "./AccessTab.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
+import { DataTab, historyDaysText } from "./DataTab.tsx";
 import { when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import { useHealth } from "./Status.tsx";
@@ -11,7 +13,7 @@ import { Notice, Sheet } from "./ui.tsx";
 // 設定 › AI接続・実行管理。保存のたびに設定の版が上がり、実行記録に残る（要件「接続先・モデルの変更と記録」）
 
 type Key = keyof SettingsValues;
-type Tab = "ai" | "run" | "office" | "company";
+type Tab = "ai" | "run" | "office" | "access" | "data" | "company";
 
 const MODELS = [
   ["", "指定しない（Claude Code の既定）"],
@@ -38,11 +40,27 @@ export const SETTING_LABELS: Record<Key, string> = {
   "ai.member.effort": "実務役の初期の推論強度",
   "power.preventSleep": "作業中はスリープを防ぐ",
   "app.resident": "メニューバーに常駐する",
+  "run.taskMinutes": "1回の作業の時間の上限",
+  "run.totalMinutes": "1回のプロジェクトの総実行時間の上限",
+  "run.onPause": "中断したときの実行中の作業",
+  "run.resumeOnStart": "起動したときの再開",
+  "run.showCost": "参考の料金の表示",
   "office.names": "オフィスの名前の札",
+  "office.bubbles": "社員の状態の吹き出し",
+  "office.motion": "社員の動き",
+  "office.plate": "部署の札",
+  "office.start": "最初に開くエリア",
+  "office.listFilter": "プロジェクト一覧の既定の絞り込み",
+  "access.folders": "専用フォルダに選べる場所",
+  "access.capabilities": "実行できる操作",
+  "access.external": "外部サービスへの送信",
+  "data.historyDays": "業務履歴の保存期間",
+  "data.maskPatterns": "APIキーなどの決まった形も伏せる",
 };
 
 export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => void; tab?: Tab }) {
-  const { nav } = useApp();
+  const { nav, org } = useApp();
+  departmentName = (id) => org?.departments.find((d) => d.id === id)?.name;
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
   const [tab, setTab] = useState<Tab>(initial);
   const [draft, setDraft] = useState<Partial<SettingsValues>>({});
@@ -89,12 +107,14 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
           <>
             <span className="note-left" aria-live="polite">
               {saved !== undefined
-                ? `保存しました（設定の版 ${saved}）。${tab === "office" ? "オフィスの表示に反映しました" : "次の実行から使います"}`
+                ? `保存しました（設定の版 ${saved}）。${tab === "office" ? "オフィスの表示に反映しました" : tab === "data" ? "保存期間と伏せ方に反映しました" : tab === "access" ? "次の実行から、この範囲で動かします" : "次の実行から使います"}`
                 : changed.length > 0
                   ? `${changed.length}件の変更があります`
                   : tab === "office"
                     ? "保存するとオフィスの表示に反映します"
-                    : "変更は次の実行から使います"}
+                    : tab === "data"
+                      ? "保存期間と伏せ方は、保存すると反映します"
+                      : "変更は次の実行から使います"}
             </span>
             <button
               type="button"
@@ -122,6 +142,8 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
             ["ai", "AI接続"],
             ["run", "実行管理"],
             ["office", "オフィス表示"],
+            ["access", "アクセス権限"],
+            ["data", "データ管理"],
             ["company", "会社情報"],
           ] as const
         ).map(([k, label]) => (
@@ -152,6 +174,8 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       {s && tab === "ai" && <AiTab value={value} set={set} />}
       {s && tab === "run" && <RunTab value={value} set={set} />}
       {s && tab === "office" && <OfficeTab value={value} set={set} />}
+      {s && tab === "access" && <AccessTab value={value} set={set} />}
+      {s && tab === "data" && <DataTab value={value} set={set} />}
       {tab === "company" && <CompanyTab />}
       {s && tab !== "company" && s.history.length > 0 && (
         <section className="section">
@@ -192,10 +216,75 @@ function show(k: Key, v: string) {
   if (k.endsWith(".effort")) return EFFORTS.find(([m]) => m === v)?.[1] ?? v;
   if (k === "power.preventSleep") return v === "1" ? "防ぐ" : "防がない";
   if (k === "app.resident") return v === "1" ? "常駐する" : "常駐しない";
+  if (k === "data.maskPatterns") return v === "1" ? "伏せる" : "伏せない";
+  if (k === "data.historyDays") return historyDaysText(v);
+  if (k === "run.taskMinutes" || k === "run.totalMinutes") return `${v}分`;
+  if (k === "run.onPause") return ON_PAUSE.find(([x]) => x === v)?.[1] ?? v;
+  if (k === "run.resumeOnStart") return RESUME.find(([x]) => x === v)?.[1] ?? v;
+  if (k === "run.showCost") return v === "1" ? "表示する" : "表示しない";
+  if (k === "office.names") return v === "hover" ? "マウスを当てたとき" : "常に表示";
+  if (k === "office.bubbles") return v === "1" ? "表示する" : "表示しない";
+  if (k === "office.motion") return v === "1" ? "動かす" : "止める";
+  if (k === "office.plate") return PLATE.find(([x]) => x === v)?.[1] ?? v;
+  if (k === "office.start") return v === "all" ? "オフィス全体" : (departmentName?.(v) ?? "部署の部屋");
+  if (k === "office.listFilter") return LIST_FILTER.find(([x]) => x === v)?.[1] ?? v;
+  if (k === "access.folders") return foldersText(v);
+  if (k === "access.capabilities") return capabilitiesText(v);
+  if (k === "access.external") return v === "none" ? "すべて止める" : "利用申請で承認したものだけ";
   return v;
 }
 
-type TabProps = { value(k: Key): string; set(k: Key, v: string): void };
+/** 部署の id から名前を引く（変更の記録の表示に使う。画面を開いたときに組織から決める） */
+let departmentName: ((id: string) => string | undefined) | undefined;
+
+const ON_PAUSE = [
+  ["finish", "結果を受け取ってから止める"],
+  ["now", "すぐに止める"],
+] as const;
+const RESUME = [
+  ["auto", "自動で続ける"],
+  ["hold", "中断して待つ"],
+] as const;
+const PLATE = [
+  ["status", "部署名と進み具合"],
+  ["name", "部署名だけ"],
+] as const;
+export const LIST_FILTER = [
+  ["all", "すべて"],
+  ["draft", "未依頼"],
+  ["active", "依頼済み"],
+  ["done", "完了・中止"],
+] as const;
+
+/** いくつかから1つを選ぶ（押したものが選ばれる） */
+function Choice({
+  k,
+  options,
+  help,
+  value,
+  set,
+}: TabProps & { k: Key; options: readonly (readonly [string, string])[]; help?: string }) {
+  const id = useId();
+  return (
+    <Field label={SETTING_LABELS[k]} id={id} help={help}>
+      <div className="seg">
+        {options.map(([v, label]) => (
+          <button
+            key={v}
+            type="button"
+            className={value(k) === v ? "active" : ""}
+            aria-pressed={value(k) === v}
+            onClick={() => set(k, v)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </Field>
+  );
+}
+
+export type TabProps = { value(k: Key): string; set(k: Key, v: string): void };
 
 function AiTab({ value, set }: TabProps) {
   const health = useHealth();
@@ -237,6 +326,14 @@ function AiTab({ value, set }: TabProps) {
           )}
           {health.state.kind === "error" && (
             <Row label="実行サービス" value="接続できません" note={health.state.message} bad />
+          )}
+          {health.state.kind === "ok" && health.state.health.agentCheck && (
+            <Row
+              label="Claude Code の更新"
+              value={`${health.state.health.agentCheck.previous} → ${health.state.health.agentCheck.version}`}
+              note={`${when(health.state.health.agentCheck.checkedAt)}の起動で確かめました：${health.state.health.agentCheck.available ? "使えます" : health.state.health.agentCheck.detail}`}
+              bad={!health.state.health.agentCheck.available}
+            />
           )}
         </div>
         <div className="test-row">
@@ -301,25 +398,36 @@ function ModelFields({ who, label, value, set }: TabProps & { who: "manager" | "
   );
 }
 
-function NumberField({ k, min, max, help, value, set }: TabProps & { k: Key; min: number; max: number; help: string }) {
+function NumberField({
+  k,
+  min,
+  max,
+  help,
+  unit,
+  value,
+  set,
+}: TabProps & { k: Key; min: number; max: number; help: string; unit?: string }) {
   const id = useId();
   const [text, setText] = useState(value(k));
   const current = value(k);
   useEffect(() => setText(current), [current]);
   return (
     <Field label={SETTING_LABELS[k]} id={id} help={help}>
-      <input
-        id={id}
-        type="number"
-        className="num-input"
-        min={min}
-        max={max}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          if (/^\d+$/.test(e.target.value)) set(k, e.target.value);
-        }}
-      />
+      <span className="with-unit">
+        <input
+          id={id}
+          type="number"
+          className="num-input"
+          min={min}
+          max={max}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (/^\d+$/.test(e.target.value)) set(k, e.target.value);
+          }}
+        />
+        {unit && <span className="unit">{unit}</span>}
+      </span>
     </Field>
   );
 }
@@ -342,83 +450,175 @@ function Toggle({ k, on, off, help, value, set }: TabProps & { k: Key; on: strin
 }
 
 function OfficeTab({ value, set }: TabProps) {
-  const id = useId();
+  const { org } = useApp();
+  const startId = useId();
+  const depts = (org?.departments ?? []).filter((d) => !d.dissolved);
+  const start = value("office.start");
   return (
-    <section className="section">
-      <h3>オフィス表示</h3>
-      <Field
-        label={SETTING_LABELS["office.names"]}
-        id={id}
-        help="「マウスを当てたとき」でも、選んでいる社員の名前は表示します"
-      >
-        <div className="seg">
-          {(
-            [
-              ["always", "常に表示"],
-              ["hover", "マウスを当てたとき"],
-            ] as const
-          ).map(([v, label]) => (
-            <button
-              key={v}
-              type="button"
-              className={value("office.names") === v ? "active" : ""}
-              aria-pressed={value("office.names") === v}
-              onClick={() => set("office.names", v)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </Field>
-    </section>
+    <>
+      <section className="section">
+        <h3>社員の表示</h3>
+        <Choice
+          k="office.names"
+          options={[
+            ["always", "常に表示"],
+            ["hover", "マウスを当てたとき"],
+          ]}
+          help="「マウスを当てたとき」でも、選んでいる社員の名前は表示します"
+          value={value}
+          set={set}
+        />
+        <Toggle
+          k="office.bubbles"
+          on="表示する"
+          off="表示しない"
+          help="名前の札を出していないとき、対応待ち・停止中の社員の頭の上に状態を吹き出しで示します。Messageのやり取りの吹き出しは、これによらず出します"
+          value={value}
+          set={set}
+        />
+        <Toggle
+          k="office.motion"
+          on="動かす"
+          off="止める"
+          help="止めると、社員は席や窓口にとどまります。OSで動きを減らす設定をしている場合は、これによらず止めた状態で開きます"
+          value={value}
+          set={set}
+        />
+      </section>
+      <section className="section">
+        <h3>部屋と一覧</h3>
+        <Choice
+          k="office.plate"
+          options={PLATE}
+          help="部署の部屋の札に、進行中のプロジェクトのステップと状態を添えるかを選びます"
+          value={value}
+          set={set}
+        />
+        <Field
+          label={SETTING_LABELS["office.start"]}
+          id={startId}
+          help="アプリを開いたときに見せる場所。部署の部屋を選ぶと、その部屋に寄せて開きます"
+        >
+          <select id={startId} value={start} onChange={(e) => set("office.start", e.target.value)}>
+            <option value="all">オフィス全体</option>
+            {depts.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}の部屋
+              </option>
+            ))}
+            {start !== "all" && !depts.some((d) => d.id === start) && (
+              <option value={start}>（解体した部署。オフィス全体で開きます）</option>
+            )}
+          </select>
+        </Field>
+        <Choice
+          k="office.listFilter"
+          options={LIST_FILTER}
+          help="ツールバーからプロジェクト一覧を開いたときの絞り込み"
+          value={value}
+          set={set}
+        />
+      </section>
+    </>
   );
 }
 
 function RunTab({ value, set }: TabProps) {
   return (
-    <section className="section">
-      <h3>実行管理</h3>
-      <NumberField
-        k="run.concurrency"
-        min={1}
-        max={4}
-        help="既定は1。増やすと、別のプロジェクトの作業を並行して動かします（同じプロジェクトの中では1つずつ）。利用枠を早く使います"
-        value={value}
-        set={set}
-      />
-      <NumberField
-        k="run.retries"
-        min={0}
-        max={5}
-        help="AIの実行が一時的な問題で止まったとき、待ち時間を倍にしながらやり直す回数。超えたら部長またはCEOに知らせます"
-        value={value}
-        set={set}
-      />
-      <NumberField
-        k="run.corrections"
-        min={0}
-        max={5}
-        help="計画書や報告の必須項目が足りないとき、AIに直しを求める回数。超えたら部長またはCEOに知らせます"
-        value={value}
-        set={set}
-      />
-      <Toggle
-        k="app.resident"
-        on="常駐する"
-        off="常駐しない"
-        help="ウィンドウを閉じても、メニューバーのアイコンから作業を続けます。常駐しない場合は、ウィンドウを閉じるとAIDCを終了し、作業は次の起動で続きから進めます"
-        value={value}
-        set={set}
-      />
-      <Toggle
-        k="power.preventSleep"
-        on="防ぐ"
-        off="防がない"
-        help="AIが作業している間だけ、PCがスリープしないようにします。ノートPCを閉じたときや電源を切ったときは止まります"
-        value={value}
-        set={set}
-      />
-    </section>
+    <>
+      <section className="section">
+        <h3>同時実行とやり直し</h3>
+        <NumberField
+          k="run.concurrency"
+          min={1}
+          max={4}
+          help="既定は1。増やすと、別のプロジェクトの作業を並行して動かします（同じプロジェクトの中では1つずつ）。利用枠を早く使います"
+          value={value}
+          set={set}
+        />
+        <NumberField
+          k="run.retries"
+          min={0}
+          max={5}
+          help="AIの実行が一時的な問題で止まったとき、待ち時間を倍にしながらやり直す回数。超えたら部長またはCEOに知らせます"
+          value={value}
+          set={set}
+        />
+        <NumberField
+          k="run.corrections"
+          min={0}
+          max={5}
+          help="計画書や報告の必須項目が足りないとき、AIに直しを求める回数。超えたら部長またはCEOに知らせます"
+          value={value}
+          set={set}
+        />
+      </section>
+      <section className="section">
+        <h3>時間の上限</h3>
+        <NumberField
+          k="run.taskMinutes"
+          min={5}
+          max={240}
+          unit="分"
+          help="AIを1回動かす時間の上限（5〜240分）。超えたら止めて失敗にし、やり直さずに部長（部長の実行ではCEO）に判断を任せます"
+          value={value}
+          set={set}
+        />
+        <NumberField
+          k="run.totalMinutes"
+          min={30}
+          max={1440}
+          unit="分"
+          help="1回のプロジェクト（定期プロジェクトでは回）でAIを動かした時間の合計の上限（30〜1440分）。達したらプロジェクトを中断して受信箱で知らせます。再開すると、そこから数え直します"
+          value={value}
+          set={set}
+        />
+      </section>
+      <section className="section">
+        <h3>中断と起動</h3>
+        <Choice
+          k="run.onPause"
+          options={ON_PAUSE}
+          help="「すぐに止める」では、AIの作業を途中で止めます。再開すると、止めたところから状況を確かめて続けます"
+          value={value}
+          set={set}
+        />
+        <Choice
+          k="run.resumeOnStart"
+          options={RESUME}
+          help="AIDCが止まる前に進めていたプロジェクトを、起動したときにどうするか。「中断して待つ」では、部屋の「再開」を押すまで進めません"
+          value={value}
+          set={set}
+        />
+        <Toggle
+          k="app.resident"
+          on="常駐する"
+          off="常駐しない"
+          help="ウィンドウを閉じても、メニューバーのアイコンから作業を続けます。常駐しない場合は、ウィンドウを閉じるとAIDCを終了し、作業は次の起動で続きから進めます"
+          value={value}
+          set={set}
+        />
+        <Toggle
+          k="power.preventSleep"
+          on="防ぐ"
+          off="防がない"
+          help="AIが作業している間だけ、PCがスリープしないようにします。ノートPCを閉じたときや電源を切ったときは止まります"
+          value={value}
+          set={set}
+        />
+      </section>
+      <section className="section">
+        <h3>費用</h3>
+        <Toggle
+          k="run.showCost"
+          on="表示する"
+          off="表示しない"
+          help="Claude Code が返す、APIで実行した場合の参考の料金を利用枠の画面に出します。サブスクリプションで請求される額ではありません"
+          value={value}
+          set={set}
+        />
+      </section>
+    </>
   );
 }
 

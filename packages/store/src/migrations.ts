@@ -632,6 +632,97 @@ export const migrations: readonly Migration[] = [
       CREATE INDEX waiting_rounds_dept ON waiting_rounds(department_id, created_at);
     `,
   },
+  {
+    version: 12,
+    description: "機密値：登録した機密値の照合用の値と、文章を保存する時点で伏せるトリガー",
+    sql: `
+      -- 登録した機密値。値そのものは残さず、照合用の要約値（HMAC-SHA256）・長さ・前後2文字だけを残す
+      CREATE TABLE secrets (
+        id         TEXT PRIMARY KEY,
+        name       TEXT NOT NULL,
+        hash       TEXT NOT NULL,
+        length     INTEGER NOT NULL,
+        head       TEXT NOT NULL,
+        tail       TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ) STRICT;
+
+      -- 文章が保存・変更されたら、機密値を伏せる。aidc_mask は保存データを開くときに登録する関数
+      -- （packages/store の openStore。実行管理が伏せ方を決める。決まるまでは何も変えない）
+      CREATE TRIGGER mask_role_skills_insert AFTER INSERT ON role_skills WHEN aidc_mask(NEW.body) IS NOT NEW.body
+      BEGIN UPDATE role_skills SET body = aidc_mask(body) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_role_skills_update AFTER UPDATE OF body ON role_skills WHEN aidc_mask(NEW.body) IS NOT NEW.body
+      BEGIN UPDATE role_skills SET body = aidc_mask(body) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_employees_insert AFTER INSERT ON employees WHEN aidc_mask(NEW.skill) IS NOT NEW.skill OR aidc_mask(NEW.profile) IS NOT NEW.profile
+      BEGIN UPDATE employees SET skill = aidc_mask(skill), profile = aidc_mask(profile) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_employees_update AFTER UPDATE OF skill, profile ON employees WHEN aidc_mask(NEW.skill) IS NOT NEW.skill OR aidc_mask(NEW.profile) IS NOT NEW.profile
+      BEGIN UPDATE employees SET skill = aidc_mask(skill), profile = aidc_mask(profile) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_employee_skills_insert AFTER INSERT ON employee_skills WHEN aidc_mask(NEW.body) IS NOT NEW.body
+      BEGIN UPDATE employee_skills SET body = aidc_mask(body) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_employee_skills_update AFTER UPDATE OF body ON employee_skills WHEN aidc_mask(NEW.body) IS NOT NEW.body
+      BEGIN UPDATE employee_skills SET body = aidc_mask(body) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_departments_insert AFTER INSERT ON departments WHEN aidc_mask(NEW.domain) IS NOT NEW.domain OR aidc_mask(NEW.policy) IS NOT NEW.policy
+      BEGIN UPDATE departments SET domain = aidc_mask(domain), policy = aidc_mask(policy) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_departments_update AFTER UPDATE OF domain, policy ON departments WHEN aidc_mask(NEW.domain) IS NOT NEW.domain OR aidc_mask(NEW.policy) IS NOT NEW.policy
+      BEGIN UPDATE departments SET domain = aidc_mask(domain), policy = aidc_mask(policy) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_projects_insert AFTER INSERT ON projects WHEN aidc_mask(NEW.title) IS NOT NEW.title OR aidc_mask(NEW.body) IS NOT NEW.body OR aidc_mask(NEW.goal) IS NOT NEW.goal OR aidc_mask(NEW.refs) IS NOT NEW.refs OR aidc_mask(NEW.notes) IS NOT NEW.notes
+      BEGIN UPDATE projects SET title = aidc_mask(title), body = aidc_mask(body), goal = aidc_mask(goal), refs = aidc_mask(refs), notes = aidc_mask(notes) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_projects_update AFTER UPDATE OF title, body, goal, refs, notes ON projects WHEN aidc_mask(NEW.title) IS NOT NEW.title OR aidc_mask(NEW.body) IS NOT NEW.body OR aidc_mask(NEW.goal) IS NOT NEW.goal OR aidc_mask(NEW.refs) IS NOT NEW.refs OR aidc_mask(NEW.notes) IS NOT NEW.notes
+      BEGIN UPDATE projects SET title = aidc_mask(title), body = aidc_mask(body), goal = aidc_mask(goal), refs = aidc_mask(refs), notes = aidc_mask(notes) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_plans_insert AFTER INSERT ON plans WHEN aidc_mask(NEW.summary) IS NOT NEW.summary OR aidc_mask(NEW.comment) IS NOT NEW.comment
+      BEGIN UPDATE plans SET summary = aidc_mask(summary), comment = aidc_mask(comment) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_plans_update AFTER UPDATE OF summary, comment ON plans WHEN aidc_mask(NEW.summary) IS NOT NEW.summary OR aidc_mask(NEW.comment) IS NOT NEW.comment
+      BEGIN UPDATE plans SET summary = aidc_mask(summary), comment = aidc_mask(comment) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_plan_steps_insert AFTER INSERT ON plan_steps WHEN aidc_mask(NEW.title) IS NOT NEW.title OR aidc_mask(NEW.detail) IS NOT NEW.detail OR aidc_mask(NEW.deliverable) IS NOT NEW.deliverable OR aidc_mask(NEW.check_method) IS NOT NEW.check_method OR aidc_mask(NEW.refs) IS NOT NEW.refs
+      BEGIN UPDATE plan_steps SET title = aidc_mask(title), detail = aidc_mask(detail), deliverable = aidc_mask(deliverable), check_method = aidc_mask(check_method), refs = aidc_mask(refs) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_plan_steps_update AFTER UPDATE OF title, detail, deliverable, check_method, refs ON plan_steps WHEN aidc_mask(NEW.title) IS NOT NEW.title OR aidc_mask(NEW.detail) IS NOT NEW.detail OR aidc_mask(NEW.deliverable) IS NOT NEW.deliverable OR aidc_mask(NEW.check_method) IS NOT NEW.check_method OR aidc_mask(NEW.refs) IS NOT NEW.refs
+      BEGIN UPDATE plan_steps SET title = aidc_mask(title), detail = aidc_mask(detail), deliverable = aidc_mask(deliverable), check_method = aidc_mask(check_method), refs = aidc_mask(refs) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_tasks_insert AFTER INSERT ON tasks WHEN aidc_mask(NEW.instruction) IS NOT NEW.instruction OR aidc_mask(NEW.report) IS NOT NEW.report OR aidc_mask(NEW.review) IS NOT NEW.review OR aidc_mask(NEW.blocker) IS NOT NEW.blocker OR aidc_mask(NEW.resume_note) IS NOT NEW.resume_note
+      BEGIN UPDATE tasks SET instruction = aidc_mask(instruction), report = aidc_mask(report), review = aidc_mask(review), blocker = aidc_mask(blocker), resume_note = aidc_mask(resume_note) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_tasks_update AFTER UPDATE OF instruction, report, review, blocker, resume_note ON tasks WHEN aidc_mask(NEW.instruction) IS NOT NEW.instruction OR aidc_mask(NEW.report) IS NOT NEW.report OR aidc_mask(NEW.review) IS NOT NEW.review OR aidc_mask(NEW.blocker) IS NOT NEW.blocker OR aidc_mask(NEW.resume_note) IS NOT NEW.resume_note
+      BEGIN UPDATE tasks SET instruction = aidc_mask(instruction), report = aidc_mask(report), review = aidc_mask(review), blocker = aidc_mask(blocker), resume_note = aidc_mask(resume_note) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_manager_events_insert AFTER INSERT ON manager_events WHEN aidc_mask(NEW.body) IS NOT NEW.body OR aidc_mask(NEW.error) IS NOT NEW.error
+      BEGIN UPDATE manager_events SET body = aidc_mask(body), error = aidc_mask(error) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_manager_events_update AFTER UPDATE OF body, error ON manager_events WHEN aidc_mask(NEW.body) IS NOT NEW.body OR aidc_mask(NEW.error) IS NOT NEW.error
+      BEGIN UPDATE manager_events SET body = aidc_mask(body), error = aidc_mask(error) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_agent_runs_insert AFTER INSERT ON agent_runs WHEN aidc_mask(NEW.result) IS NOT NEW.result OR aidc_mask(NEW.error) IS NOT NEW.error
+      BEGIN UPDATE agent_runs SET result = aidc_mask(result), error = aidc_mask(error) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_agent_runs_update AFTER UPDATE OF result, error ON agent_runs WHEN aidc_mask(NEW.result) IS NOT NEW.result OR aidc_mask(NEW.error) IS NOT NEW.error
+      BEGIN UPDATE agent_runs SET result = aidc_mask(result), error = aidc_mask(error) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_messages_insert AFTER INSERT ON messages WHEN aidc_mask(NEW.body) IS NOT NEW.body
+      BEGIN UPDATE messages SET body = aidc_mask(body) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_messages_update AFTER UPDATE OF body ON messages WHEN aidc_mask(NEW.body) IS NOT NEW.body
+      BEGIN UPDATE messages SET body = aidc_mask(body) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_history_insert AFTER INSERT ON history WHEN aidc_mask(NEW.summary) IS NOT NEW.summary OR aidc_mask(NEW.data) IS NOT NEW.data
+      BEGIN UPDATE history SET summary = aidc_mask(summary), data = aidc_mask(data) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_history_update AFTER UPDATE OF summary, data ON history WHEN aidc_mask(NEW.summary) IS NOT NEW.summary OR aidc_mask(NEW.data) IS NOT NEW.data
+      BEGIN UPDATE history SET summary = aidc_mask(summary), data = aidc_mask(data) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_permission_requests_insert AFTER INSERT ON permission_requests WHEN aidc_mask(NEW.reason) IS NOT NEW.reason OR aidc_mask(NEW.comment) IS NOT NEW.comment
+      BEGIN UPDATE permission_requests SET reason = aidc_mask(reason), comment = aidc_mask(comment) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_permission_requests_update AFTER UPDATE OF reason, comment ON permission_requests WHEN aidc_mask(NEW.reason) IS NOT NEW.reason OR aidc_mask(NEW.comment) IS NOT NEW.comment
+      BEGIN UPDATE permission_requests SET reason = aidc_mask(reason), comment = aidc_mask(comment) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_ceo_requests_insert AFTER INSERT ON ceo_requests WHEN aidc_mask(NEW.title) IS NOT NEW.title OR aidc_mask(NEW.body) IS NOT NEW.body OR aidc_mask(NEW.comment) IS NOT NEW.comment OR aidc_mask(NEW.options) IS NOT NEW.options OR aidc_mask(NEW.data) IS NOT NEW.data
+      BEGIN UPDATE ceo_requests SET title = aidc_mask(title), body = aidc_mask(body), comment = aidc_mask(comment), options = aidc_mask(options), data = aidc_mask(data) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_ceo_requests_update AFTER UPDATE OF title, body, comment, options, data ON ceo_requests WHEN aidc_mask(NEW.title) IS NOT NEW.title OR aidc_mask(NEW.body) IS NOT NEW.body OR aidc_mask(NEW.comment) IS NOT NEW.comment OR aidc_mask(NEW.options) IS NOT NEW.options OR aidc_mask(NEW.data) IS NOT NEW.data
+      BEGIN UPDATE ceo_requests SET title = aidc_mask(title), body = aidc_mask(body), comment = aidc_mask(comment), options = aidc_mask(options), data = aidc_mask(data) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_advisor_threads_insert AFTER INSERT ON advisor_threads WHEN aidc_mask(NEW.title) IS NOT NEW.title
+      BEGIN UPDATE advisor_threads SET title = aidc_mask(title) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_advisor_threads_update AFTER UPDATE OF title ON advisor_threads WHEN aidc_mask(NEW.title) IS NOT NEW.title
+      BEGIN UPDATE advisor_threads SET title = aidc_mask(title) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_advisor_messages_insert AFTER INSERT ON advisor_messages WHEN aidc_mask(NEW.body) IS NOT NEW.body
+      BEGIN UPDATE advisor_messages SET body = aidc_mask(body) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_advisor_messages_update AFTER UPDATE OF body ON advisor_messages WHEN aidc_mask(NEW.body) IS NOT NEW.body
+      BEGIN UPDATE advisor_messages SET body = aidc_mask(body) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_proposals_insert AFTER INSERT ON proposals WHEN aidc_mask(NEW.ops) IS NOT NEW.ops OR aidc_mask(NEW.result) IS NOT NEW.result
+      BEGIN UPDATE proposals SET ops = aidc_mask(ops), result = aidc_mask(result) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_proposals_update AFTER UPDATE OF ops, result ON proposals WHEN aidc_mask(NEW.ops) IS NOT NEW.ops OR aidc_mask(NEW.result) IS NOT NEW.result
+      BEGIN UPDATE proposals SET ops = aidc_mask(ops), result = aidc_mask(result) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_schedule_slots_insert AFTER INSERT ON schedule_slots WHEN aidc_mask(NEW.reason) IS NOT NEW.reason
+      BEGIN UPDATE schedule_slots SET reason = aidc_mask(reason) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_schedule_slots_update AFTER UPDATE OF reason ON schedule_slots WHEN aidc_mask(NEW.reason) IS NOT NEW.reason
+      BEGIN UPDATE schedule_slots SET reason = aidc_mask(reason) WHERE rowid = NEW.rowid; END;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

@@ -8,6 +8,7 @@ import {
   type ProjectSummary,
   type RunPhase,
   type Schedule,
+  type SettingsResponse,
   type TrashCheck,
 } from "@aidc/shared";
 import { useEffect, useState } from "react";
@@ -38,8 +39,8 @@ type Back = { onBack?: () => void };
 
 const FILTERS = [
   { key: "all", label: "すべて", test: () => true },
-  { key: "draft", label: "下書き", test: (p: ProjectSummary) => p.status === "draft" },
-  { key: "active", label: "進行中", test: (p: ProjectSummary) => p.status === "requested" },
+  { key: "draft", label: "未依頼", test: (p: ProjectSummary) => p.status === "draft" },
+  { key: "active", label: "依頼済み", test: (p: ProjectSummary) => p.status === "requested" },
   {
     key: "done",
     label: "完了・中止",
@@ -50,7 +51,11 @@ const FILTERS = [
 export function ProjectList({ onBack }: Back) {
   const { org, nav } = useApp();
   const list = useLive<ProjectSummary[]>("/api/projects", ["projects"]);
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("all");
+  const settings = useLive<SettingsResponse>("/api/settings", []);
+  const [chosen, setFilter] = useState<(typeof FILTERS)[number]["key"]>();
+  // 選ぶまでは、設定 › オフィス表示の既定の絞り込み
+  const initial = FILTERS.find((f) => f.key === settings.data?.values["office.listFilter"])?.key ?? "all";
+  const filter = chosen ?? initial;
   const rows = (list.data ?? []).filter(FILTERS.find((f) => f.key === filter)?.test ?? (() => true));
 
   return (
@@ -892,6 +897,93 @@ function DocumentList({ docs }: { docs: DocumentInfo[] }) {
 }
 
 // ── 部署に依頼 ─────────────────────────────
+
+/** 部署の側から依頼する：部署を決めて、未依頼のプロジェクトを選ぶ */
+export function RequestProjectTo({ departmentId, onBack }: { departmentId: string } & Back) {
+  const { org, nav } = useApp();
+  const list = useLive<ProjectSummary[]>("/api/projects", ["projects"]);
+  const [pick, setPick] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const d = org?.departments.find((x) => x.id === departmentId);
+  const busyDept = Boolean(d?.activeProjectId) || (d?.waitingProjectIds.length ?? 0) > 0;
+  const drafts = (list.data ?? []).filter((p) => p.status === "draft");
+  const chosen = drafts.find((p) => p.id === pick);
+
+  const submit = async () => {
+    if (!chosen) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await call("POST", `/api/projects/${chosen.id}/request`, { departmentId, version: chosen.version });
+      nav.replace({ kind: "project", id: chosen.id });
+    } catch (e) {
+      setError(errorText(e));
+      void list.reload();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet
+      title="プロジェクトを依頼"
+      sub={d?.name}
+      onClose={nav.close}
+      onBack={onBack}
+      footer={
+        <button type="button" className="btn primary" disabled={!chosen || busy} onClick={() => void submit()}>
+          依頼する
+        </button>
+      }
+    >
+      <p className="lead">
+        {d?.name ?? "部署"}の部長
+        {d?.managerId ? `（${personName(org, d.managerId)}）` : ""}
+        に、未依頼のプロジェクトを依頼します。部長が計画書を作り、CEOの確認を求めます。
+        {busyDept &&
+          "この部署には進行中のプロジェクトがあるため、依頼できるのは定期プロジェクトだけです（終わってから初回が始まります）。"}
+      </p>
+      {!d?.managerId ? (
+        <p className="muted">この部署には部長がいません。部長を配属してから依頼してください。</p>
+      ) : list.data && drafts.length === 0 ? (
+        <div className="btns">
+          <p className="muted">未依頼のプロジェクトはありません。</p>
+          <button type="button" className="btn sm" onClick={() => nav.open({ kind: "form" })}>
+            プロジェクトを作成
+          </button>
+        </div>
+      ) : (
+        <fieldset className="choices">
+          <legend>依頼するプロジェクト</legend>
+          {drafts.map((p) => {
+            const blocked = busyDept && !p.recurring;
+            return (
+              <label key={p.id} className={blocked ? "choice off" : "choice"}>
+                <input
+                  type="radio"
+                  name="project"
+                  value={p.id}
+                  checked={pick === p.id}
+                  disabled={blocked}
+                  onChange={() => setPick(p.id)}
+                />
+                <span>
+                  <b className="strong">{p.title}</b>
+                  <span className="sub">
+                    {p.recurring ? `定期（${p.recurring}）` : "1回"}
+                    {blocked && "・進行中のプロジェクトが終わるまで依頼できません"}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </fieldset>
+      )}
+      <Notice text={list.error ?? error} />
+    </Sheet>
+  );
+}
 
 export function RequestToDepartment({ id, onBack }: { id: string } & Back) {
   const { org, nav } = useApp();

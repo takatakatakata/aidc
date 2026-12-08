@@ -401,6 +401,12 @@ export function PersonSheet({ id, onBack }: { id: string; onBack?: () => void })
       />
     );
 
+  // 部長・メンバーは、特徴をコピーした別の社員として雇用できる（別の部署でも使いたいとき）
+  const copy = (e.position === "manager" || e.position === "member") && (
+    <button type="button" className="btn" onClick={() => nav.open({ kind: "hire", from: e.id })}>
+      同じ設定で雇用
+    </button>
+  );
   const footer = e.dismissed ? (
     <>
       <span className="note-left">業務履歴と資料の作成者には「{e.name}（解雇済み）」として残ります。</span>
@@ -415,6 +421,7 @@ export function PersonSheet({ id, onBack }: { id: string; onBack?: () => void })
           解雇
         </button>
       )}
+      {copy}
       {e.position === "ceo" && (
         <button type="button" className="btn" onClick={() => nav.open({ kind: "settings", tab: "company" })}>
           会社情報を開く
@@ -427,6 +434,7 @@ export function PersonSheet({ id, onBack }: { id: string; onBack?: () => void })
   ) : (
     <>
       <span className="note-left">{e.editBlock}</span>
+      {copy}
       {dept && (
         <button type="button" className="btn" onClick={() => nav.open({ kind: "dept", id: dept.id })}>
           部署の管理

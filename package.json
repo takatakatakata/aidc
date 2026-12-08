@@ -18,7 +18,8 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "check": "pnpm lint && pnpm typecheck && pnpm test",
-    "package:mac": "pnpm build && pnpm --filter @aidc/desktop package:mac"
+    "package:mac": "pnpm build && pnpm --filter @aidc/desktop package:mac",
+    "restore": "node apps/desktop/build.mjs --restore-only && node apps/desktop/dist/restore.cjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

@@ -7,11 +7,13 @@ export type SheetState =
   | { kind: "project"; id: string }
   | { kind: "form"; id?: string }
   | { kind: "request"; id: string }
+  /** 部署の側から、未依頼のプロジェクトを選んで依頼する（部署の管理・部屋の見出し） */
+  | { kind: "request-to"; departmentId: string }
   | { kind: "plan"; requestId: string }
   | { kind: "document"; id: string; version?: number }
   | { kind: "library"; place?: string }
   | { kind: "usage" }
-  | { kind: "settings"; tab?: "ai" | "run" | "office" | "company" }
+  | { kind: "settings"; tab?: "ai" | "run" | "office" | "data" | "company" }
   | { kind: "history" }
   | { kind: "hr" }
   | { kind: "person"; id: string }

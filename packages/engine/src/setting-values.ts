@@ -1,0 +1,93 @@
+// 設定の項目と値の読み出し（設定 › AI接続・実行管理・オフィス表示・アクセス権限・データ管理）。
+// 権限や作業フォルダの確認からも読むため、ほかのモジュールに頼らない
+
+import { existsSync, statSync } from "node:fs";
+import { isAbsolute } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import type { SettingsValues } from "@aidc/shared";
+import { one } from "./util.ts";
+
+type Key = keyof SettingsValues;
+
+const MODELS = ["", "opus", "sonnet", "haiku"];
+const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"];
+
+const int = (min: number, max: number) => (v: string) =>
+  /^\d+$/.test(v) && Number(v) >= min && Number(v) <= max ? undefined : `${min}〜${max}の整数で指定してください`;
+const oneOf = (list: string[]) => (v: string) =>
+  list.includes(v) ? undefined : `${list.filter(Boolean).join("・")}から選んでください`;
+
+const flag = oneOf(["0", "1"]);
+
+/** 専用フォルダに選べる場所：PCの既存のフォルダの絶対パスの JSON 配列 */
+function folderList(v: string) {
+  let list: unknown;
+  try {
+    list = JSON.parse(v);
+  } catch {
+    return "フォルダの一覧を読めません";
+  }
+  if (!Array.isArray(list) || list.some((x) => typeof x !== "string")) return "フォルダの一覧を読めません";
+  if (list.length > 20) return "登録できるのは20か所までです";
+  for (const f of list as string[]) {
+    if (!isAbsolute(f)) return `PCのフォルダを選んでください：${f}`;
+    if (!existsSync(f) || !statSync(f).isDirectory()) return `フォルダが見つかりません：${f}`;
+  }
+  return undefined;
+}
+
+/** アプリ全体で実行できる操作：web・command のカンマ区切り（空ならどちらも使わない） */
+const capabilitySet = (v: string) =>
+  v === "" || v.split(",").every((c) => c === "web" || c === "command")
+    ? undefined
+    : "Web検索・閲覧（web）とコマンド実行（command）から選んでください";
+
+/** 最初に開くエリア：オフィス全体か部署の id */
+const area = (v: string) => (/^(all|[A-Za-z0-9_-]{1,64})$/.test(v) ? undefined : "エリアを選んでください");
+
+/** 項目ごとの既定値・確かめ方・画面と履歴に出す名前 */
+export const SETTINGS: Record<Key, { default: string; check(v: string): string | undefined; label: string }> = {
+  "run.concurrency": { default: "1", check: int(1, 4), label: "同時に動かす作業の数" },
+  "run.retries": { default: "2", check: int(0, 5), label: "一時的な失敗をやり直す回数" },
+  "run.corrections": { default: "2", check: int(0, 5), label: "必須項目の不足を差し戻す回数" },
+  "ai.manager.model": { default: "", check: oneOf(MODELS), label: "管理役の初期モデル" },
+  "ai.manager.effort": { default: "", check: oneOf(EFFORTS), label: "管理役の初期の推論強度" },
+  "ai.member.model": { default: "", check: oneOf(MODELS), label: "実務役の初期モデル" },
+  "ai.member.effort": { default: "", check: oneOf(EFFORTS), label: "実務役の初期の推論強度" },
+  "power.preventSleep": { default: "1", check: flag, label: "作業中はスリープを防ぐ" },
+  "app.resident": { default: "1", check: flag, label: "メニューバーに常駐する" },
+  "run.taskMinutes": { default: "30", check: int(5, 240), label: "1回の作業の時間の上限（分）" },
+  "run.totalMinutes": { default: "180", check: int(30, 1440), label: "1回のプロジェクトの総実行時間の上限（分）" },
+  "run.onPause": { default: "finish", check: oneOf(["finish", "now"]), label: "中断したときの実行中の作業" },
+  "run.resumeOnStart": { default: "auto", check: oneOf(["auto", "hold"]), label: "起動したときの再開" },
+  "run.showCost": { default: "1", check: flag, label: "参考の料金を表示する" },
+  "office.names": { default: "always", check: oneOf(["always", "hover"]), label: "オフィスの名前の札" },
+  "office.bubbles": { default: "1", check: flag, label: "社員の状態の吹き出し" },
+  "office.motion": { default: "1", check: flag, label: "社員を動かす" },
+  "office.plate": { default: "status", check: oneOf(["status", "name"]), label: "部署の札" },
+  "office.start": { default: "all", check: area, label: "最初に開くエリア" },
+  "office.listFilter": {
+    default: "all",
+    check: oneOf(["all", "draft", "active", "done"]),
+    label: "プロジェクト一覧の既定の絞り込み",
+  },
+  "access.folders": { default: "[]", check: folderList, label: "専用フォルダに選べる場所" },
+  "access.capabilities": { default: "web,command", check: capabilitySet, label: "実行できる操作" },
+  "access.external": { default: "approved", check: oneOf(["approved", "none"]), label: "外部サービスへの送信" },
+  "data.historyDays": {
+    default: "0",
+    check: oneOf(["0", "30", "90", "180", "365"]),
+    label: "業務履歴の保存期間（日。0は無期限）",
+  },
+  "data.maskPatterns": { default: "1", check: flag, label: "APIキーなどの決まった形も伏せる" },
+};
+
+export const KEYS = Object.keys(SETTINGS) as Key[];
+
+export function settingValue(db: DatabaseSync, key: Key): string {
+  return one<{ value: string }>(db, "SELECT value FROM settings WHERE key = ?", key)?.value ?? SETTINGS[key].default;
+}
+
+export function settingsVersion(db: DatabaseSync): number {
+  return one<{ v: number | null }>(db, "SELECT max(version) AS v FROM settings_history")?.v ?? 0;
+}

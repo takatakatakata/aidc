@@ -16,6 +16,7 @@
     "@aidc/engine": "workspace:*",
     "@aidc/service": "workspace:*",
     "@aidc/shared": "workspace:*",
+    "@aidc/store": "workspace:*",
     "electron": "45.6.1",
     "electron-builder": "26.18.0"
   }

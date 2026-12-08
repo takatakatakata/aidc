@@ -9,6 +9,7 @@ import {
   addManagerEvent,
   type Ctx,
   ceoId,
+  createCeoRequest,
   finishCancelled,
   finishRun,
   latestRun,
@@ -17,9 +18,11 @@ import {
   setPhase,
   settlePermission,
 } from "./ops.ts";
+import { externalAllowed, folderAllowed } from "./permissions.ts";
 import { pcOnly } from "./personnel.ts";
 import { ACTIVE_PHASES, activeRun, employeeById, projectRow, requests } from "./queries.ts";
 import { nextSlot, startRound, startWaiting, stopSchedule } from "./schedule.ts";
+import { settingValue } from "./setting-values.ts";
 import { moveToTrash, projectDocuments } from "./trash.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
 
@@ -66,6 +69,10 @@ function readFolder(ctx: Ctx, v: unknown, current = "") {
     throw new OperationError("ドライブやホームフォルダそのものは指定できません。作業用のフォルダを選んでください");
   if (inside(real, data) || inside(data, real))
     throw new OperationError("AIDCのデータ領域は専用フォルダに指定できません");
+  if (!folderAllowed(ctx.db, real))
+    throw new OperationError(
+      "設定 › アクセス権限で登録した場所の外のフォルダです。登録した場所の中から選ぶか、設定で場所を加えてください",
+    );
   return real;
 }
 
@@ -518,6 +525,11 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
       case "application": {
         const app = req.application;
         if (!app) throw new OperationError("申請の内容が見つかりません", 404);
+        if (input.decision !== "return" && !externalAllowed(ctx.db))
+          throw new OperationError(
+            "設定 › アクセス権限で外部サービスへの送信を止めているため承認できません。差し戻すか、設定を変えてください",
+            409,
+          );
         if (input.decision === "return") {
           needComment();
           close("returned");
@@ -728,6 +740,7 @@ function bumpProject(ctx: Ctx, projectId: string, runId: string) {
  * 部署と社員は「中断中」になる
  */
 export function pauseProject(ctx: Ctx, projectId: string, version: unknown) {
+  let abortNow: string | undefined;
   tx(ctx.db, () => {
     const cur = projectRow(ctx.db, projectId);
     checkVersion(cur?.version, version);
@@ -752,12 +765,16 @@ export function pauseProject(ctx: Ctx, projectId: string, version: unknown) {
     if (r.paused_at) throw new OperationError("すでに中断しています", 409, true);
     run(ctx.db, "UPDATE project_runs SET paused_at = ? WHERE id = ?", now(), r.id);
     bumpProject(ctx, projectId, r.id);
+    // 設定 › 実行管理の「中断したときの実行中の作業」
+    abortNow = settingValue(ctx.db, "run.onPause") === "now" ? r.id : undefined;
     postMessage(ctx, {
       departmentId: r.department_id,
       runId: r.id,
       senderId: ceoId(ctx),
       kind: "system",
-      body: "CEOがプロジェクトを中断しました。新しい作業は始めません。実行中の作業は結果を受け取ってから止めます。",
+      body: abortNow
+        ? "CEOがプロジェクトを中断しました。新しい作業は始めず、実行中の作業もすぐに止めます。再開すると、止めたところから状況を確かめて続けます。"
+        : "CEOがプロジェクトを中断しました。新しい作業は始めません。実行中の作業は結果を受け取ってから止めます。",
       mentions: managerId ? [managerId] : [],
     });
     addHistory(ctx, {
@@ -773,6 +790,106 @@ export function pauseProject(ctx: Ctx, projectId: string, version: unknown) {
       { topic: "org" },
       { topic: "messages", departmentId: r.department_id },
     );
+  });
+  if (abortNow) ctx.abortRun?.(abortNow);
+}
+
+/** 回でAIを動かした時間の合計（分）。最後に再開してからの分だけを数える（設定 › 実行管理の総実行時間） */
+export function usedMinutes(db: Ctx["db"], runId: string): number {
+  const since =
+    one<{ at: string | null }>(
+      db,
+      "SELECT max(at) AS at FROM history WHERE run_id = ? AND kind = 'project_resumed'",
+      runId,
+    )?.at ?? "";
+  return (
+    one<{ m: number | null }>(
+      db,
+      `SELECT sum((julianday(coalesce(ended_at, ?)) - julianday(started_at)) * 1440) AS m
+         FROM agent_runs WHERE run_id = ? AND started_at > ?`,
+      now(),
+      runId,
+      since,
+    )?.m ?? 0
+  );
+}
+
+/**
+ * AIDC がプロジェクトを中断する（総実行時間の上限・起動したときの再開の設定）。進行中で中断していない回だけ。
+ * 中断したら true
+ */
+export function holdRun(
+  ctx: Ctx,
+  runId: string,
+  why: { message: string; summary: string; report?: { title: string; body: string } },
+): boolean {
+  return tx(ctx.db, () => {
+    const r = one<{
+      project_id: string;
+      department_id: string;
+      phase: string;
+      paused_at: string | null;
+      cancel_requested_at: string | null;
+    }>(
+      ctx.db,
+      "SELECT project_id, department_id, phase, paused_at, cancel_requested_at FROM project_runs WHERE id = ?",
+      runId,
+    );
+    if (!r || !ACTIVE_PHASES.includes(r.phase as never) || r.paused_at || r.cancel_requested_at) return false;
+    run(ctx.db, "UPDATE project_runs SET paused_at = ? WHERE id = ?", now(), runId);
+    bumpProject(ctx, r.project_id, runId);
+    const managerId = one<{ manager_id: string | null }>(
+      ctx.db,
+      "SELECT manager_id FROM departments WHERE id = ?",
+      r.department_id,
+    )?.manager_id;
+    postMessage(ctx, {
+      departmentId: r.department_id,
+      runId,
+      senderId: managerId ?? ceoId(ctx),
+      kind: "system",
+      body: why.message,
+    });
+    if (why.report && managerId)
+      createCeoRequest(ctx, {
+        runId,
+        departmentId: r.department_id,
+        fromId: managerId,
+        kind: "report",
+        ...why.report,
+      });
+    addHistory(ctx, {
+      kind: "project_paused",
+      summary: why.summary,
+      departmentId: r.department_id,
+      projectId: r.project_id,
+      runId,
+    });
+    ctx.bus.emit(
+      { topic: "projects", projectId: r.project_id },
+      { topic: "org" },
+      { topic: "messages", departmentId: r.department_id },
+    );
+    return true;
+  });
+}
+
+/** 総実行時間の上限に達した回を中断して、CEOに知らせる */
+export function pauseForBudget(ctx: Ctx, runId: string, limit: number, used: number) {
+  const title =
+    one<{ title: string }>(
+      ctx.db,
+      "SELECT p.title FROM project_runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?",
+      runId,
+    )?.title ?? "";
+  const minutes = Math.round(used);
+  return holdRun(ctx, runId, {
+    message: `総実行時間の上限（${limit}分）に達したため、AIDCがプロジェクトを中断しました（この回でAIを動かした時間：約${minutes}分）。続けるときは「再開」を押してください。再開すると、そこから数え直します。`,
+    summary: `プロジェクト「${title}」を中断（総実行時間の上限 ${limit}分に達しました）`,
+    report: {
+      title: `総実行時間の上限で中断しました：${title}`,
+      body: `この回でAIを動かした時間が約${minutes}分になり、設定 › 実行管理の総実行時間の上限（${limit}分）に達したため中断しました。\n続けるときは部署の部屋かプロジェクトの詳細で「再開」を押してください。上限は設定 › 実行管理で変えられます。`,
+    },
   });
 }
 

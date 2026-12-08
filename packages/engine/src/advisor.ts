@@ -5,6 +5,7 @@ import {
   type AdvisorThread,
   type AdvisorThreadDetail,
   type AdvisorThreadState,
+  type BackupInfo,
   type Capability,
   generateLook,
   type LookSpec,
@@ -13,10 +14,12 @@ import {
   type ProposalOp,
   type ProposalResult,
 } from "@aidc/shared";
+import { findBackup, LATEST_SCHEMA_VERSION, listBackups } from "@aidc/store";
 import { ChangeBus } from "./bus.ts";
 import { createProject } from "./commands.ts";
 import { parseLook } from "./drafts.ts";
 import { searchHistory } from "./history.ts";
+import { renderer } from "./names.ts";
 import { addHistory, type Ctx, ceoId } from "./ops.ts";
 import { capabilityLabel } from "./permissions.ts";
 import { assign, createDepartment, createRole, hire, MANAGEMENT_ROLE } from "./personnel.ts";
@@ -32,6 +35,7 @@ import {
   projects,
   roles,
 } from "./queries.ts";
+import { REASON_LABEL } from "./restore.ts";
 import type { Caller, ToolDef, ToolResult } from "./tools.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
 
@@ -389,8 +393,14 @@ export function opTitle(op: ProposalOp): string {
       return `${op.name}（@${op.handle}）を${op.department}に配属`;
     case "project_draft":
       return `プロジェクト「${op.title}」を下書き`;
+    case "restore_backup":
+      return `バックアップ（${backupLabel(op.backup)}）から復元`;
   }
 }
+
+/** バックアップの日時と理由（例：2026/12/08 10:15・更新の前） */
+export const backupLabel = (b: Pick<BackupInfo, "createdAt" | "reason">) =>
+  `${new Date(b.createdAt).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}・${REASON_LABEL[b.reason]}`;
 
 const activeDept = (db: DatabaseSync, name: string) => {
   const d = one<{ id: string; version: number }>(
@@ -477,11 +487,71 @@ function applyOp(ctx: Ctx, op: ProposalOp): ProposalResult {
       });
       return { kind: op.kind, label: `プロジェクト「${op.title}」の下書き`, id };
     }
+    case "restore_backup":
+      // 復元は保存データを置き換えるため、まとめて書き込む中では行わない（実行サービスの restore で行う）
+      throw new OperationError("復元は、ほかの操作と一緒に実行できません");
   }
+}
+
+export function proposalOf(db: DatabaseSync, id: string): Proposal | undefined {
+  const p = one<ProposalRow>(db, "SELECT * FROM proposals WHERE id = ?", id);
+  return p && toProposal(p);
+}
+
+/** 案が復元か（復元の案は、それだけを1件持つ） */
+export const restoreOpOf = (p: Proposal) =>
+  p.ops.length === 1 && p.ops[0]?.kind === "restore_backup" ? p.ops[0] : undefined;
+
+/** 復元の案を、実行したことにする（置き換える前の状態に記録を残す）。復元そのものは実行サービスが行う */
+export function startRestoreProposal(ctx: Ctx, id: string, version: unknown): { proposal: Proposal; request: string } {
+  const done = tx(ctx.db, () => {
+    const p = proposalRow(ctx, id, version);
+    const op = restoreOpOf(toProposal(p));
+    if (!op) throw new OperationError("復元の案ではありません");
+    run(
+      ctx.db,
+      "UPDATE proposals SET status = 'executed', result = ?, decided_at = ?, version = version + 1 WHERE id = ?",
+      JSON.stringify([{ kind: op.kind, label: `バックアップ（${backupLabel(op.backup)}）から復元`, id: op.backup.id }]),
+      now(),
+      id,
+    );
+    addHistory(ctx, {
+      kind: "proposal_executed",
+      summary: `相談役の操作の案「${p.title}」を実行（${opTitle(op)}）`,
+      actorId: ceoId(ctx),
+      data: { proposalId: id },
+    });
+    threadNote(ctx, p.thread_id, `CEOが操作の案「${p.title}」を実行しました。復元しています。`);
+    return one<ProposalRow>(ctx.db, "SELECT * FROM proposals WHERE id = ?", id) as ProposalRow;
+  });
+  // 頼んだ文（スレッドの最後のCEOの相談）。復元したデータにスレッドがなければ、新しいスレッドに残す
+  const ask = done.thread_id
+    ? one<{ body: string }>(
+        ctx.db,
+        `SELECT body FROM advisor_messages WHERE thread_id = ? AND kind = 'text' AND sender_id = ?
+          ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+        done.thread_id,
+        ceoId(ctx),
+      )
+    : undefined;
+  return { proposal: toProposal(done), request: ask?.body ?? "" };
+}
+
+/** 復元に失敗したとき、スレッドに理由を残す */
+export function restoreFailed(ctx: Ctx, proposalId: string, reason: string) {
+  const p = one<ProposalRow>(ctx.db, "SELECT * FROM proposals WHERE id = ?", proposalId);
+  threadNote(ctx, p?.thread_id ?? null, `復元に失敗しました：${reason}\n今のデータはそのままです。`);
+  addHistory(ctx, {
+    kind: "data_restore_failed",
+    summary: `バックアップからの復元に失敗：${reason}`,
+    actorId: ceoId(ctx),
+  });
+  ctx.bus.emit({ topic: "advisor" });
 }
 
 /** 実際には書き込まずに、操作が行えるかを確かめる（案を出すとき） */
 function simulate(ctx: Ctx, ops: ProposalOp[]) {
+  if (ops.some((o) => o.kind === "restore_backup")) return;
   const quiet: Ctx = { ...ctx, bus: new ChangeBus(), kick() {}, abortRun: undefined };
   ctx.db.exec("SAVEPOINT advisor_dry_run");
   try {
@@ -567,6 +637,12 @@ export const ADVISOR_TOOLS: ToolDef[] = [
     },
   },
   {
+    name: "list_backups",
+    description:
+      "バックアップの一覧を新しい順に読む（ID、作った日時と理由、保存データの版、中身の数、含まれない専用フォルダ）。復元を頼まれたときに、候補を確かめるために使う。",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
     name: "propose_operations",
     description: `CEOに頼まれた操作を「操作の案」として相談役の部屋に出す。CEOが内容を確認して実行する（あなたは実行しない）。
 operations は上から順に実行する。使える kind：
@@ -575,6 +651,7 @@ operations は上から順に実行する。使える kind：
 - hire：新規雇用。name（日本人の氏名、姓と名の間に半角スペース）、kana（ひらがなの読み）、handle（英小文字・数字と「.」「-」）、position（member か manager）、role（メンバーの役割の名前。役割管理の一覧か、同じ案で作る役割）、department（所属部署の名前。同じ案で作る部署も指せる。未配属なら省略）、model（opus・sonnet・haiku。省略すると役割の推奨値）、effort（low・medium・high・max）、profile（担当業務と人材像）、skill（個別スキル。共通スキルとの差分だけ）、look（見た目の条件。gender は 女性 か 男性。style・hairColor・eye・skin・outfit・glasses は省略可）、decision_range（部長のときの決裁範囲。web・command から）
 - assign：未配属の社員を部署に配属。handle、department
 - project_draft：プロジェクトの下書き（部署への依頼はCEOが行う）。title、body（内容）、goal（目標・合格条件）、completion_approval（完了にCEOの承認が要るか。既定 true）、refs（参考資料）、notes（補足）
+- restore_backup：バックアップからの復元。backup_id（list_backups で確かめたID）。今の記録・設定・資料を置き換えるため、ほかの操作と一緒に出せない
 出す前に、AIDC が実行できるかを確かめる。できないときはエラーで理由を返すので、直して出し直す。`,
     inputSchema: {
       type: "object",
@@ -590,7 +667,7 @@ operations は上から順に実行する。使える kind：
             properties: {
               kind: {
                 type: "string",
-                enum: ["create_department", "create_role", "hire", "assign", "project_draft"],
+                enum: ["create_department", "create_role", "hire", "assign", "project_draft", "restore_backup"],
               },
             },
             required: ["kind"],
@@ -610,7 +687,9 @@ export function callAdvisorTool(ctx: Ctx, caller: Caller, name: string, input: R
     const text =
       name === "propose_operations"
         ? tx(ctx.db, () => propose(ctx, caller, input ?? {}))
-        : readTool(ctx.db, name, input ?? {});
+        : name === "list_backups"
+          ? backupsText(ctx.dataDir)
+          : readTool(ctx.db, name, input ?? {});
     if (name === "propose_operations") {
       addHistory(ctx, {
         kind: "advisor_proposal",
@@ -762,6 +841,19 @@ function readTool(db: DatabaseSync, name: string, input: Record<string, unknown>
   throw new AdvisorToolError(`この道具は使えません：${name}`);
 }
 
+function backupsText(dataDir: string): string {
+  const list = listBackups(dataDir);
+  if (!list.length) return "バックアップはありません。";
+  const size = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.ceil(n / 1024)}KB`);
+  return [
+    `バックアップ（新しい順、${list.length}件）。このアプリが開ける保存データの版は${LATEST_SCHEMA_VERSION}まで。`,
+    ...list.map(
+      (b) =>
+        `- ID ${b.id}：${backupLabel(b)}。保存データの版${b.schemaVersion}、アプリ ${b.appVersion}${b.claudeCodeVersion ? `、Claude Code ${b.claudeCodeVersion}` : ""}。プロジェクト${b.counts.projects}件・資料${b.counts.documents}件・ファイル${b.counts.files}個（${size(b.counts.bytes)}）、設定の版${b.settingsVersion}${b.folders.length ? `。含まれない専用フォルダ：${b.folders.map((f) => `${f.path}（${f.title}）`).join("、")}` : ""}`,
+    ),
+  ].join("\n");
+}
+
 function organizationText(db: DatabaseSync): string {
   const o = org(db);
   const people = o.employees.filter((e) => !e.dismissed);
@@ -811,7 +903,7 @@ const caps = (v: unknown): Capability[] =>
   Array.isArray(v) ? [...new Set(v.filter((c): c is Capability => c === "web" || c === "command"))] : [];
 
 /** AIが書いた操作を、AIDC の操作の形に直す。足りない項目は理由を返す */
-function normalize(db: DatabaseSync, raw: unknown[]): ProposalOp[] {
+function normalize(db: DatabaseSync, dataDir: string, raw: unknown[]): ProposalOp[] {
   const ops: ProposalOp[] = [];
   const createdRoles = new Map<string, { model: string | null; effort: string | null }>();
   raw.forEach((x, i) => {
@@ -891,9 +983,21 @@ function normalize(db: DatabaseSync, raw: unknown[]): ProposalOp[] {
           notes: s(o.notes),
         });
         return;
+      case "restore_backup": {
+        if (raw.length > 1)
+          throw new AdvisorToolError("restore_backup は、ほかの操作と一緒に出せません。復元だけの案にしてください");
+        const id = need("backup_id", "バックアップのID").trim();
+        const backup = findBackup(dataDir, id);
+        if (!backup)
+          throw new AdvisorToolError(`バックアップ「${id}」はありません。list_backups で一覧を確かめてください`);
+        if (backup.schemaVersion > LATEST_SCHEMA_VERSION)
+          throw new AdvisorToolError("このバックアップは、このアプリより新しい版のため復元できません");
+        ops.push({ kind: "restore_backup", backup });
+        return;
+      }
       default:
         throw new AdvisorToolError(
-          `${i + 1}番目の操作の kind が使えません：${String(o.kind)}（create_department・create_role・hire・assign・project_draft のどれか）`,
+          `${i + 1}番目の操作の kind が使えません：${String(o.kind)}（create_department・create_role・hire・assign・project_draft・restore_backup のどれか）`,
         );
     }
   });
@@ -910,7 +1014,7 @@ function propose(ctx: Ctx, caller: Caller, input: Record<string, unknown>): stri
   if (!raw.length) throw new AdvisorToolError("operations（操作）がありません");
   if (raw.length > MAX_OPS)
     throw new AdvisorToolError(`1つの案に入れられる操作は${MAX_OPS}件までです。案を分けてください`);
-  const ops = normalize(ctx.db, raw);
+  const ops = normalize(ctx.db, ctx.dataDir, raw);
   simulate(ctx, ops);
   const id = newId("prop");
   run(
@@ -958,6 +1062,7 @@ export function advisorSystem(db: DatabaseSync, advisorId: string) {
       "- 組織・社員台帳・プロジェクト・資料室・業務履歴は、AIDCの道具（mcp__aidc__ で始まる道具）で読みます。読むだけで、変えることはできません。",
       "- 雇用・配置、部署の作成、プロジェクトの下書き、役割の作成を頼まれたら、propose_operations で操作の案にします。案はCEOが相談役の部屋で確認して実行します。",
       "- 頼まれていない操作の案は作りません。相談だけのときは、答えるだけにします。",
+      "- バックアップからの復元を頼まれたら、list_backups で候補を確かめ、どれを戻すか（日時と理由、中身、含まれない専用フォルダ）をCEOに示してから、propose_operations の restore_backup で案にします。どれか分からないときは、案を出す前に聞きます。",
       "- 承認・決裁、部長やメンバーへの指示、プロジェクトの依頼、設定・権限の変更はできません。頼まれたら、CEOが行う場所を伝えます。",
       "- 最後の返答が、そのまま相談役の部屋に表示されます。文字のまま表示されるため、Markdown の記号（#、**、表の |）は使いません。CEOへの答えを書いて終えます。",
     ].join("\n"),
@@ -965,6 +1070,35 @@ export function advisorSystem(db: DatabaseSync, advisorId: string) {
 }
 
 /** 1回の回答で渡す指示文。届いた相談と、会社の概況、このスレッドの案の状態 */
+/**
+ * 復元で会話を始め直したときの引き継ぎ。スレッドのこれまでのやり取り（今回の相談を除く、新しい20件）を渡す。
+ * 前のやり取りがなければ空
+ */
+export function advisorHandover(db: DatabaseSync, threadId: string, exclude: string[]): string {
+  const cut = (t: string, n = 300) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  const rows = all<{ id: string; name: string; kind: string; body: string }>(
+    db,
+    `SELECT m.id, e.name, m.kind, m.body FROM advisor_messages m JOIN employees e ON e.id = m.sender_id
+      WHERE m.thread_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 40`,
+    threadId,
+  )
+    .filter((m) => !exclude.includes(m.id))
+    .slice(0, 20)
+    .reverse();
+  if (!rows.length) return "";
+  const show = renderer(db);
+  return [
+    "【引き継ぎ】",
+    "AIDCをバックアップから復元したため、新しい会話で続けます。このスレッドのこれまでのやり取りは次のとおりです。",
+    "",
+    ...rows.map(
+      (m) => `- ${m.name}${m.kind === "system" ? "（お知らせ）" : ""}：${cut(show(m.body).replace(/\s+/g, " "))}`,
+    ),
+    "",
+    "",
+  ].join("\n");
+}
+
 export function advisorPrompt(db: DatabaseSync, threadId: string, asks: { body: string }[]): string {
   const o = org(db);
   const live = o.departments.filter((d) => !d.dissolved);

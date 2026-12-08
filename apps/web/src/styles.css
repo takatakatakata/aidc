@@ -550,6 +550,9 @@ table.people td:nth-child(3) {
   font-size: 12px;
   color: var(--text-2);
 }
+.room-stats .btn {
+  margin-left: auto;
+}
 .room-stats strong {
   font-weight: 600;
   color: var(--text);
@@ -921,6 +924,24 @@ table.people td:nth-child(3) {
   font-size: 14px;
   font-weight: 600;
 }
+/* 設定などの区切りの中の操作の並び */
+.section > .btns {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 16px;
+}
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.section-head h3 {
+  margin: 0;
+}
 .content .section > p {
   margin: 0 0 8px;
   font-size: 13px;
@@ -954,6 +975,7 @@ table.people td:nth-child(3) {
   margin-top: -4px;
 }
 .field input[type="text"],
+.field input[type="password"],
 .field textarea {
   width: 100%;
   border: 1px solid var(--line-strong);
@@ -961,6 +983,19 @@ table.people td:nth-child(3) {
   padding: 8px;
   font-size: 13px;
   background: var(--surface);
+}
+.field input[type="date"] {
+  justify-self: start;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  background: var(--surface);
+}
+.field select {
+  justify-self: start;
+  min-width: 240px;
 }
 .field textarea {
   resize: vertical;
@@ -1025,6 +1060,12 @@ table.people td:nth-child(3) {
 .seg button.active {
   background: var(--accent-weak);
   font-weight: 600;
+}
+/* 設定の項目の中の選択は、選ぶものの幅だけにする */
+.field .seg {
+  justify-self: start;
+  align-self: start;
+  margin-bottom: 0;
 }
 .chk {
   width: 16px;
@@ -1245,6 +1286,9 @@ table.people td:nth-child(3) {
 .usage-tool {
   padding-left: 8px;
 }
+.usage-fail {
+  color: var(--danger);
+}
 .ring {
   position: relative;
   display: inline-flex;
@@ -1339,6 +1383,15 @@ table.people td:nth-child(3) {
   padding: 0 8px;
   font-size: 13px;
   background: var(--surface);
+}
+.with-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.with-unit .unit {
+  color: var(--text-2);
+  font-size: 13px;
 }
 .num-input {
   width: 96px;
@@ -1761,6 +1814,25 @@ td.end {
 .field-text {
   padding-top: 8px;
   font-size: 13px;
+}
+.plain-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.plain-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sub-h {
+  margin: 24px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
 }
 .help-in {
   margin-top: 4px;
@@ -2971,4 +3043,42 @@ td.ov-ceo {
   margin-top: 24px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
+}
+
+/* 業務履歴：要約から開く詳細 */
+table.history .row-open {
+  font: inherit;
+  white-space: pre-wrap;
+  color: var(--text);
+  text-decoration: none;
+}
+table.history .row-open:hover,
+table.history .row-open[aria-expanded="true"] {
+  color: var(--accent);
+  text-decoration: underline;
+}
+table.history .history-detail-cell {
+  width: auto;
+  padding: 8px 16px 16px;
+  background: var(--surface-2);
+}
+.history-detail .kv {
+  margin-bottom: 8px;
+}
+.history-text {
+  margin-top: 8px;
+}
+.history-text .sub-h {
+  margin: 0;
+}
+.history-text .pre {
+  margin: 4px 0 0;
+  max-height: 320px;
+  overflow: auto;
+}
+.history-detail .btns {
+  margin-top: 8px;
+}
+.section > .confirm-bar {
+  margin-top: 16px;
 }

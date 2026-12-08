@@ -321,6 +321,15 @@ function Room({ departmentId }: { departmentId: string }) {
             ) : (
               <span>進行中のプロジェクトはありません</span>
             )}
+            {dept?.managerId && (
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => nav.open({ kind: "request-to", departmentId: dept.id })}
+              >
+                プロジェクトを依頼
+              </button>
+            )}
           </div>
         )}
         {project && !dept?.dissolved && <ProjectControls project={project} onDone={() => void projects.reload()} />}

@@ -85,11 +85,23 @@ export function Office({ visible }: { visible: () => { w: number; h: number } })
     engineRef.current?.setData(depts, people);
   }, [depts, people]);
 
-  // 名前の札の表示
-  const names = settings.data?.values["office.names"] === "hover" ? "hover" : "always";
+  // 設定 › オフィス表示（名前の札、状態の吹き出し、動き、部署の札、最初に開くエリア）
+  const v = settings.data?.values;
+  const names = v?.["office.names"] === "hover" ? "hover" : "always";
+  const bubbles = v?.["office.bubbles"] !== "0";
+  const motion = v ? v["office.motion"] !== "0" : undefined;
+  const plate = v?.["office.plate"] === "name" ? "name" : "status";
+  const start = v ? (v["office.start"] === "all" ? null : (v["office.start"] ?? null)) : undefined;
   useEffect(() => {
-    engineRef.current?.setOptions({ names });
-  }, [names]);
+    engineRef.current?.setOptions({ names, bubbles, motion, plate });
+  }, [names, bubbles, motion, plate]);
+  // 最初に開くエリアは、開いたときに1回だけ寄せる（あとから設定を変えたときは、次に開くときに使う）
+  const startedRef = useRef(false);
+  useEffect(() => {
+    if (start === undefined || startedRef.current) return;
+    startedRef.current = true;
+    engineRef.current?.setOptions({ start });
+  }, [start]);
 
   // Message のやり取り（最初はこれまでの投稿を覚えるだけ。新しい投稿をオフィスの動きにする）
   const deptKey = depts.map((d) => d.id).join(",");

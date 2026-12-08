@@ -1,11 +1,16 @@
 export {
   ADVISOR_TOOLS,
   applyOps,
+  backupLabel,
   createThread,
   deleteThread,
   executeProposal,
   postToAdvisor,
+  proposalOf,
+  restoreFailed,
+  restoreOpOf,
   retryThread,
+  startRestoreProposal,
   threadDetail,
   threads,
   withdrawProposal,
@@ -22,9 +27,26 @@ export {
   resumeProject,
   setRecurringApprovals,
   updateProject,
+  usedMinutes,
 } from "./commands.ts";
+export {
+  type DiagnosticsInput,
+  deleteHistoryBefore,
+  diagnostics,
+  type ExportFile,
+  type ExportRange,
+  exportHistory,
+  historyCountBefore,
+} from "./data.ts";
 export { Engine, type EngineOptions } from "./engine.ts";
-export { HISTORY_CATEGORY_LABELS, type HistoryFilter, historyCategory, searchHistory } from "./history.ts";
+export {
+  HISTORY_CATEGORY_LABELS,
+  type HistoryFilter,
+  historyCategory,
+  historyDetail,
+  purgeHistory,
+  searchHistory,
+} from "./history.ts";
 export {
   addDocument,
   applicationsIn,
@@ -35,6 +57,15 @@ export {
   versionFile,
 } from "./library.ts";
 export { handleProblem, render, tokenize } from "./names.ts";
+export {
+  allowedFolders,
+  appCapabilities,
+  capabilityLabel,
+  externalAllowed,
+  folderAllowed,
+  judge,
+  toolsFor,
+} from "./permissions.ts";
 export {
   addBlock,
   assign,
@@ -52,7 +83,31 @@ export {
   updateRole,
 } from "./personnel.ts";
 export * as queries from "./queries.ts";
+export {
+  type AfterRestoreInput,
+  afterRestore,
+  REASON_LABEL,
+  RESTORED_AT_KEY,
+  restoredAt,
+  restoreMessage,
+} from "./restore.ts";
 export { SLOT_GRACE_MS, startWaiting, tickSchedules } from "./schedule.ts";
+export {
+  buildMasker,
+  deleteSecret,
+  installMasker,
+  MASK_PATTERN,
+  MASK_PATTERNS_KEY,
+  type MaskResult,
+  maskEverywhere,
+  maskLabel,
+  maskText,
+  maskTree,
+  registerSecret,
+  SECRET_MIN_LENGTH,
+  SECRET_PATTERNS,
+  secretsOf,
+} from "./secrets.ts";
 export { seedIfEmpty } from "./seed.ts";
 export { SETTINGS, settingsOf, settingValue, updateSettings } from "./settings.ts";
 export { type Caller, callTool, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";

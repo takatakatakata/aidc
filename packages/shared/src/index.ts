@@ -38,6 +38,17 @@ export interface HealthResponse {
   startedAt: string;
   store: StoreStatus;
   agent: AgentStatus;
+  /** 起動時に Claude Code の版が変わっていたときの確認の結果（要件定義書 Q034） */
+  agentCheck?: AgentVersionCheck | null;
+}
+
+/** Claude Code の版が変わったことを起動時に見つけ、接続を確かめた結果 */
+export interface AgentVersionCheck {
+  version: string;
+  previous: string;
+  checkedAt: string;
+  available: boolean;
+  detail: string;
 }
 
 /** 実行サービスへの接続情報。PCの画面にはpreload経由で渡す */
@@ -70,6 +81,8 @@ export interface AidcBridge {
   pickFile?(): Promise<string | undefined>;
   /** フォルダを選ぶ（専用フォルダ。PCだけ） */
   pickFolder?(): Promise<string | undefined>;
+  /** 文字のファイルを、保存先を選んで保存する（業務履歴の出力・診断ログ。PCだけ）。保存した場所を返す */
+  saveText?(fileName: string, text: string): Promise<string | undefined>;
 }
 
 // ── 組織とプロジェクト（M2） ─────────────────────────────
@@ -640,6 +653,16 @@ export interface DecisionOption {
 }
 
 /** 利用申請の内容（部長の目線で書く） */
+/** 外部サービスへの送信先（設定 › アクセス権限）。進行中のプロジェクトで承認された利用申請 */
+export interface AccessDestination {
+  service: string;
+  /** 使う場所（ドメイン） */
+  domains: string[];
+  department: string;
+  project: string;
+  approvedAt: string;
+}
+
 export interface ApplicationData {
   /** 使うツール・サービス */
   service: string;
@@ -755,7 +778,9 @@ export type ProposalOp =
       completionApproval: boolean;
       refs: string;
       notes: string;
-    };
+    }
+  /** バックアップからの復元（1つの案に1件だけ。実行すると今のデータを置き換える） */
+  | { kind: "restore_backup"; backup: BackupInfo };
 
 export type ProposalStatus = "open" | "executed" | "withdrawn";
 
@@ -867,8 +892,38 @@ export interface SettingsValues {
   "power.preventSleep": string;
   /** メニューバー（Windowsはタスクトレイ）に常駐し、ウィンドウを閉じても作業を続ける */
   "app.resident": string;
+  /** 1回の作業（AIを1回動かす）の時間の上限（分） */
+  "run.taskMinutes": string;
+  /** 1回のプロジェクトでAIを動かした時間の合計の上限（分）。再開するとそこから数え直す */
+  "run.totalMinutes": string;
+  /** 中断したときの実行中の作業：finish 結果を受け取ってから止める／now すぐに止める */
+  "run.onPause": string;
+  /** 起動したときの再開：auto 自動で続ける／hold 中断して待つ */
+  "run.resumeOnStart": string;
+  /** 利用枠の画面に参考の料金を出す */
+  "run.showCost": string;
   /** オフィスの名前の札：always 常に表示／hover マウスを当てたとき */
   "office.names": string;
+  /** 名前の札を出していないとき、対応待ち・停止中を吹き出しで示す */
+  "office.bubbles": string;
+  /** 社員を動かす（OSで動きを減らす設定をしていれば、これによらず止める） */
+  "office.motion": string;
+  /** 部署の札：status 進み具合を添える／name 部署名だけ */
+  "office.plate": string;
+  /** 最初に開くエリア：all オフィス全体／部署の id */
+  "office.start": string;
+  /** プロジェクト一覧の既定の絞り込み：all／draft／active／done */
+  "office.listFilter": string;
+  /** 専用フォルダに選べる場所（JSON の配列。空なら制限しない） */
+  "access.folders": string;
+  /** アプリ全体で実行できる操作（web・command をカンマ区切り）。部署の許可範囲の上限 */
+  "access.capabilities": string;
+  /** 外部サービスへの送信：approved 利用申請で承認したものだけ／none すべて止める */
+  "access.external": string;
+  /** 業務履歴の保存期間（日）。0 なら消さない */
+  "data.historyDays": string;
+  /** APIキーなどの決まった形の値も伏せる */
+  "data.maskPatterns": string;
 }
 
 export interface SettingsChange {
@@ -896,7 +951,15 @@ export interface SettingsInput {
 }
 
 /** 業務履歴の種類 */
-export type HistoryCategory = "instruction" | "report" | "run" | "approval" | "project" | "settings" | "personnel";
+export type HistoryCategory =
+  | "instruction"
+  | "report"
+  | "run"
+  | "approval"
+  | "project"
+  | "settings"
+  | "personnel"
+  | "data";
 
 export interface HistoryItem {
   id: number;
@@ -913,6 +976,31 @@ export interface HistoryItem {
   device: string | null;
 }
 
+/** GET /api/history/:id の応答。要約から開く詳細 */
+export interface HistoryDetail {
+  id: number;
+  /** 全文（指示文・報告・AIの出力・失敗の理由・道具に渡した内容など）。要約そのものは含めない */
+  texts: { label: string; text: string }[];
+  /** AIの実行の記録のとき：使った接続先・モデル・設定の版など */
+  run?: {
+    connector: string;
+    model: string | null;
+    effort: string | null;
+    settingsVersion: number;
+    roleSkillVersion: number | null;
+    personalSkillVersion: number | null;
+    capabilities: string[];
+    status: "running" | "completed" | "failed" | "aborted";
+    costUsd: number | null;
+    startedAt: string;
+    endedAt: string | null;
+  };
+  /** 作業（メンバーへの依頼）にひも付く記録のとき */
+  task?: { step: string; assignee: string | null; status: string };
+  /** 関係する資料室の資料 */
+  documents: { id: string; title: string; version: number }[];
+}
+
 /** GET /api/history の応答 */
 export interface HistoryResponse {
   items: HistoryItem[];
@@ -922,7 +1010,7 @@ export interface HistoryResponse {
 
 /** 状態の変化の知らせ。画面は受け取ったら必要なものを読み直す */
 export interface ChangeEvent {
-  topic: "org" | "projects" | "messages" | "inbox" | "runs" | "usage" | "settings" | "advisor" | "library";
+  topic: "org" | "projects" | "messages" | "inbox" | "runs" | "usage" | "settings" | "advisor" | "library" | "data";
   departmentId?: string;
   projectId?: string;
 }
@@ -933,3 +1021,54 @@ export interface StaleResponse {
   stale: true;
 }
 export * from "./schedule.ts";
+
+// データ管理（バックアップと復元。要件定義書 Q021・Q034）
+
+export type BackupReason = "update" | "daily" | "manual" | "restore";
+
+export interface BackupInfo {
+  id: string;
+  createdAt: string;
+  reason: BackupReason;
+  appVersion: string;
+  /** 保存データの版 */
+  schemaVersion: number;
+  claudeCodeVersion: string | null;
+  settingsVersion: number;
+  counts: { projects: number; documents: number; files: number; bytes: number };
+  /** バックアップに含めない専用フォルダ（復元の後に確かめる） */
+  folders: { projectId: string; title: string; path: string }[];
+}
+
+export interface BackupsResponse {
+  /** データの保存場所 */
+  dataDir: string;
+  backups: BackupInfo[];
+  /** 自動で作ったものを残す数 */
+  keepAutomatic: number;
+  /** このアプリが開ける保存データの版 */
+  schemaVersion: number;
+}
+
+/** 復元の結果（復元した版・結果・つなぎ直しが要るもの） */
+export interface RestoreReport {
+  backup: BackupInfo;
+  /** 復元の直前に作ったバックアップ */
+  before: BackupInfo;
+  /** 復元して移行したあとの保存データの版 */
+  schemaVersion: number;
+  folders: { projectId: string; title: string; path: string; exists: boolean }[];
+  /** Claude Code のログイン（確かめられた場合） */
+  login?: { ok: boolean; detail: string };
+  /** 結果を残した相談役のスレッド */
+  threadId?: string;
+}
+
+/** 登録した機密値（値そのものは保存しない。前後2文字と長さだけを示す） */
+export interface SecretItem {
+  id: string;
+  name: string;
+  /** 例：sk…9f（40文字） */
+  hint: string;
+  createdAt: string;
+}

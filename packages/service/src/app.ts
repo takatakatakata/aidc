@@ -14,9 +14,12 @@ import {
   createThread,
   decide,
   deleteForever,
+  deleteHistoryBefore,
   deleteProject,
   deleteRole,
+  deleteSecret,
   deleteThread,
+  diagnostics,
   dismiss,
   dissolveDepartment,
   documentDetail,
@@ -25,22 +28,33 @@ import {
   editEmployee,
   emptyTrash,
   executeProposal,
+  exportHistory,
   hire,
+  historyCountBefore,
+  historyDetail,
+  installMasker,
   libraryPlaces,
+  maskEverywhere,
   moveToTrash,
   OperationError,
   pauseProject,
   postCeoMessage,
   postToAdvisor,
   projectDocuments,
+  proposalOf,
   queries,
+  registerSecret,
   requestProject,
+  restoreFailed,
   restoreFromTrash,
+  restoreOpOf,
   resumeProject,
   retryThread,
   searchHistory,
+  secretsOf,
   setRecurringApprovals,
   settingsOf,
+  startRestoreProposal,
   threadDetail,
   threads,
   trashCheck,
@@ -55,10 +69,18 @@ import {
   versionFile,
   withdrawProposal,
 } from "@aidc/engine";
-import type { AgentStatus, ChangeEvent, HealthResponse } from "@aidc/shared";
+import type {
+  AgentStatus,
+  BackupInfo,
+  BackupsResponse,
+  ChangeEvent,
+  HealthResponse,
+  RestoreReport,
+} from "@aidc/shared";
 import type { Store } from "@aidc/store";
 import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
+import { agentCheckOf } from "./agent-check.ts";
 
 /** 操作元。M3で端末と本人の確認を、M8でスマホの登録済み端末をここにつなぐ（開発計画） */
 export interface Client {
@@ -71,6 +93,18 @@ const deviceName = (c: Client) => (c.kind === "desktop" ? "PC" : "スマホ");
 /** AI接続の状態を確かめ直すまでの時間（確かめるたびに claude を起動するため） */
 const AGENT_STATUS_TTL_MS = 60_000;
 
+/** データ管理（バックアップと復元）。実行サービスが持ち、復元では保存データと実行管理を開き直す */
+export interface DataHost {
+  dataDir: string;
+  list(): BackupsResponse;
+  backup(reason: "manual", device?: string): Promise<BackupInfo>;
+  remove(id: string, device?: string): boolean;
+  find(id: string): BackupInfo | undefined;
+  restore(id: string, note?: { threadId?: string; request?: string; device?: string }): Promise<RestoreReport>;
+  /** 復元の途中か（その間は操作を受け付けない） */
+  busy(): boolean;
+}
+
 export interface AppDeps {
   store: Store;
   agent: AgentConnector;
@@ -81,6 +115,8 @@ export interface AppDeps {
   /** 受け付ける Host（DNSリバインディング対策）。省略時は確認しない */
   allowedHosts?: () => string[];
   startedAt?: Date;
+  /** データ管理。省略するとバックアップの API は使えない */
+  data?: DataHost;
 }
 
 type Env = { Variables: { client: Client } };
@@ -145,6 +181,9 @@ export function createApp(deps: AppDeps) {
       return c.json({ error: "認証が必要です" }, 401);
     }
     c.set("client", { kind: "desktop" });
+    if (deps.data?.busy() && c.req.path !== "/api/health") {
+      return c.json({ error: "バックアップから復元しています。少し待ってからやり直してください" }, 503);
+    }
     await next();
   });
 
@@ -155,6 +194,7 @@ export function createApp(deps: AppDeps) {
       startedAt,
       store: { ok: true, schemaVersion: deps.store.schemaVersion() },
       agent: await agentStatusOf(true),
+      agentCheck: agentCheckOf(deps.store),
     };
     return c.json(body);
   });
@@ -304,20 +344,84 @@ export function createApp(deps: AppDeps) {
 
   // 設定（AI接続・実行管理）。版が古い保存は断る
   app.get("/api/settings", (c) => c.json(settingsOf(db())));
+  // 設定 › アクセス権限の送信先（承認済みの外部サービス）
+  app.get("/api/access/destinations", (c) => c.json(queries.accessDestinations(db())));
   app.post("/api/settings", async (c) => {
     const b = await json(c);
-    return c.json(
-      updateSettings(
-        ctx(c),
-        { values: b.values as Record<string, unknown>, version: b.version },
-        {
-          device: deviceName(c.get("client")),
-        },
-      ),
+    const before = settingsOf(db()).values["data.maskPatterns"];
+    const res = updateSettings(
+      ctx(c),
+      { values: b.values as Record<string, unknown>, version: b.version },
+      { device: deviceName(c.get("client")) },
     );
+    // 決まった形を伏せる設定を変えたら伏せ方を付け直す。伏せるようにしたときは、保存済みのものからも伏せる
+    const after = res.values["data.maskPatterns"];
+    if (after !== before) {
+      installMasker(deps.store);
+      if (after === "1") maskEverywhere(deps.store, engine().ctx.dataDir);
+    }
+    return c.json(res);
   });
 
+  // 設定 › データ管理：バックアップの一覧と手動のバックアップ（PCでだけ行う）
+  const data = () => {
+    if (!deps.data) throw new OperationError("データ管理が使えません", 409);
+    return deps.data;
+  };
+  app.get("/api/data/backups", (c) => c.json(data().list()));
+  app.post("/api/data/backups", async (c) => c.json(await data().backup("manual", deviceName(c.get("client"))), 201));
+  app.delete("/api/data/backups/:id", (c) => {
+    if (!data().remove(c.req.param("id"), deviceName(c.get("client"))))
+      throw new OperationError("バックアップが見つかりません", 404);
+    return c.json({ ok: true });
+  });
+
+  // 設定 › データ管理：機密値の登録（値そのものは保存しない）、業務履歴の出力と削除、診断ログ
+  app.get("/api/data/secrets", (c) => c.json(secretsOf(db())));
+  app.post("/api/data/secrets", async (c) => c.json(registerSecret(ctx(c), deps.store, await json(c)), 201));
+  app.delete("/api/data/secrets/:id", (c) => {
+    deleteSecret(ctx(c), deps.store, c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  app.get("/api/data/history/export", (c) => {
+    const q = c.req.query();
+    return c.json(
+      exportHistory(db(), {
+        from: q.from || undefined,
+        to: q.to || undefined,
+        category: q.category || undefined,
+        departmentId: q.departmentId || undefined,
+        format: q.format,
+      }),
+    );
+  });
+  app.get("/api/data/history/count", (c) => c.json({ count: historyCountBefore(db(), c.req.query("before") ?? "") }));
+  app.post("/api/data/history/delete", async (c) => {
+    const before = (await json(c)).before;
+    return c.json({ deleted: deleteHistoryBefore(ctx(c), typeof before === "string" ? before : "") });
+  });
+  app.get("/api/data/diagnostics", async (c) =>
+    c.json(
+      diagnostics(db(), {
+        appVersion: deps.appVersion,
+        agent: await agentStatusOf(),
+        dataDir: deps.data?.dataDir ?? "",
+        backups: (deps.data?.list().backups ?? []).map((b) => ({
+          id: b.id,
+          reason: b.reason,
+          schemaVersion: b.schemaVersion,
+          bytes: b.counts.bytes,
+        })),
+      }),
+    ),
+  );
+
   // 記録 › 業務履歴
+  app.get("/api/history/:id", (c) => {
+    const id = Number(c.req.param("id"));
+    const d = Number.isInteger(id) ? historyDetail(db(), id) : undefined;
+    return d ? c.json(d) : c.json({ error: "記録が見つかりません（保存期間を過ぎて消えた可能性があります）" }, 404);
+  });
   app.get("/api/history", (c) => {
     const q = c.req.query();
     const num = (v?: string) => (v && /^\d+$/.test(v) ? Number(v) : undefined);
@@ -363,9 +467,32 @@ export function createApp(deps: AppDeps) {
     retryThread(ctx(c), c.req.param("id"));
     return c.json({ ok: true });
   });
-  app.post("/api/proposals/:id/execute", async (c) =>
-    c.json(executeProposal(ctx(c), c.req.param("id"), (await json(c)).version)),
-  );
+  app.post("/api/proposals/:id/execute", async (c) => {
+    const id = c.req.param("id");
+    const version = (await json(c)).version;
+    const detail = proposalOf(db(), id);
+    const op = detail && restoreOpOf(detail);
+    if (!op) return c.json(executeProposal(ctx(c), id, version));
+    // バックアップからの復元（PCでだけ行う）。案を実行したことにしてから、保存データを置き換える
+    if (c.get("client").kind !== "desktop") throw new OperationError("復元はPCで行います", 403);
+    const host = data();
+    if (!host.find(op.backup.id))
+      throw new OperationError("バックアップが見つかりません。相談役にもう一度頼んでください", 404);
+    const device = deviceName(c.get("client"));
+    const started = startRestoreProposal(ctx(c), id, version);
+    try {
+      const restore = await host.restore(op.backup.id, {
+        threadId: started.proposal.threadId ?? undefined,
+        request: started.request,
+        device,
+      });
+      return c.json({ ...started.proposal, restore });
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      restoreFailed(ctx(c), id, reason);
+      throw new OperationError(`復元に失敗しました：${reason}`, 409);
+    }
+  });
   app.post("/api/proposals/:id/withdraw", async (c) => {
     withdrawProposal(ctx(c), c.req.param("id"), (await json(c)).version);
     return c.json({ ok: true });

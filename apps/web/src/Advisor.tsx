@@ -1,4 +1,4 @@
-import type { AdvisorThread, AdvisorThreadDetail, Proposal, ProposalOp } from "@aidc/shared";
+import type { AdvisorThread, AdvisorThreadDetail, BackupInfo, Proposal, ProposalOp, RestoreReport } from "@aidc/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
@@ -142,7 +142,16 @@ export function AdvisorRoom({ threadId, onThread }: { threadId?: string; onThrea
                 {m.proposalId &&
                   (() => {
                     const p = d.proposals.find((x) => x.id === m.proposalId);
-                    return p ? <ProposalCard proposal={p} onStale={() => void detail.reload()} /> : null;
+                    return p ? (
+                      <ProposalCard
+                        proposal={p}
+                        onStale={() => void detail.reload()}
+                        onRestored={(r) => {
+                          void list.reload();
+                          if (r.threadId) onThread(r.threadId);
+                        }}
+                      />
+                    ) : null;
                   })()}
               </div>
             </article>
@@ -180,21 +189,40 @@ export function AdvisorRoom({ threadId, onThread }: { threadId?: string; onThrea
 const STATUS: Record<Proposal["status"], string> = { open: "確認待ち", executed: "実行済み", withdrawn: "取り下げ" };
 
 /** 相談役が用意した操作の案。内容を確かめて「確認して実行」を押すと、上から順に実行する */
-function ProposalCard({ proposal: p, onStale }: { proposal: Proposal; onStale(): void }) {
+function ProposalCard({
+  proposal: p,
+  onStale,
+  onRestored,
+}: {
+  proposal: Proposal;
+  onStale(): void;
+  onRestored(r: RestoreReport): void;
+}) {
   const { nav } = useApp();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [confirming, setConfirming] = useState(false);
   const open = p.status === "open";
+  const restore = p.ops.length === 1 && p.ops[0]?.kind === "restore_backup";
   const act = async (what: "execute" | "withdraw") => {
+    // 復元は今のデータを置き換えるため、もう一度確かめる
+    if (what === "execute" && restore && !confirming) {
+      setConfirming(true);
+      return;
+    }
     setBusy(true);
     setError(undefined);
     try {
-      await call("POST", `/api/proposals/${p.id}/${what}`, { version: p.version });
+      const r = await call<Proposal & { restore?: RestoreReport }>("POST", `/api/proposals/${p.id}/${what}`, {
+        version: p.version,
+      });
+      if (r?.restore) onRestored(r.restore);
     } catch (e) {
       setError(errorText(e));
       if (e instanceof ApiError && e.stale) onStale();
     } finally {
       setBusy(false);
+      setConfirming(false);
     }
   };
   const openResult = (r: Proposal["results"][number]) => {
@@ -220,15 +248,35 @@ function ProposalCard({ proposal: p, onStale }: { proposal: Proposal; onStale():
       {open && (
         <>
           <Notice text={error} />
-          <div className="btns">
-            <button type="button" className="btn primary" disabled={busy} onClick={() => void act("execute")}>
-              確認して実行
-            </button>
-            <button type="button" className="btn" disabled={busy} onClick={() => void act("withdraw")}>
-              やめる
-            </button>
-          </div>
-          <p className="from">上から順に実行します。どれかができないときは、何も実行しません。</p>
+          {confirming ? (
+            <div className="confirm-bar" role="alert">
+              <span className="confirm-text">
+                {busy
+                  ? "復元しています。終わるまで、ほかの操作は受け付けません。"
+                  : "今の仕事の記録・設定・資料をバックアップの時点のものに置き換えます。よろしいですか？"}
+              </span>
+              <button type="button" className="btn sm" disabled={busy} onClick={() => setConfirming(false)}>
+                やめる
+              </button>
+              <button type="button" className="btn sm danger-fill" disabled={busy} onClick={() => void act("execute")}>
+                復元する
+              </button>
+            </div>
+          ) : (
+            <div className="btns">
+              <button type="button" className="btn primary" disabled={busy} onClick={() => void act("execute")}>
+                確認して実行
+              </button>
+              <button type="button" className="btn" disabled={busy} onClick={() => void act("withdraw")}>
+                やめる
+              </button>
+            </div>
+          )}
+          <p className="from">
+            {restore
+              ? "置き換える前の状態は「復元の直前」のバックアップに残します。"
+              : "上から順に実行します。どれかができないときは、何も実行しません。"}
+          </p>
         </>
       )}
       {p.status === "executed" && (
@@ -237,9 +285,13 @@ function ProposalCard({ proposal: p, onStale }: { proposal: Proposal; onStale():
           {p.results.map((r, i) => (
             <span key={r.id}>
               {i > 0 && "、"}
-              <button type="button" className="link" onClick={() => openResult(r)}>
-                {r.label}
-              </button>
+              {r.kind === "restore_backup" ? (
+                r.label
+              ) : (
+                <button type="button" className="link" onClick={() => openResult(r)}>
+                  {r.label}
+                </button>
+              )}
             </span>
           ))}
         </div>
@@ -346,5 +398,51 @@ function OpView({ op }: { op: ProposalOp }) {
           <p className="from">部署への依頼は、下書きを確かめてからあなたが行います。</p>
         </>
       );
+    case "restore_backup":
+      return <RestoreView b={op.backup} />;
   }
+}
+
+const REASON: Record<BackupInfo["reason"], string> = {
+  update: "更新の前",
+  daily: "毎日の自動",
+  manual: "手動",
+  restore: "復元の直前",
+};
+
+export const backupSize = (n: number) =>
+  n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.ceil(n / 1024))}KB`;
+
+export const backupReason = (r: BackupInfo["reason"]) => REASON[r];
+
+function RestoreView({ b }: { b: BackupInfo }) {
+  return (
+    <>
+      <b className="op-t">
+        バックアップ（{when(b.createdAt)}・{REASON[b.reason]}）から復元
+      </b>
+      <dl className="ask-fields">
+        <dt>戻す内容</dt>
+        <dd>
+          仕事の記録と設定（設定の版{b.settingsVersion}）、プロジェクト{b.counts.projects}件、資料{b.counts.documents}
+          件、ファイル
+          {b.counts.files}個（{backupSize(b.counts.bytes)}）
+        </dd>
+        <dt>版</dt>
+        <dd>
+          保存データの版{b.schemaVersion}・アプリ {b.appVersion}
+          {b.claudeCodeVersion && `・Claude Code ${b.claudeCodeVersion}`}
+        </dd>
+        <dt>含まれないもの</dt>
+        <dd>
+          {b.folders.length
+            ? `専用フォルダ ${b.folders.map((f) => `${f.path}（${f.title}）`).join("、")}、Claude Code のログイン`
+            : "Claude Code のログイン"}
+        </dd>
+      </dl>
+      <p className="from">
+        今の仕事の記録・設定・資料室の資料・作業フォルダを、この時点のものに置き換えます。バックアップより後の仕事は残りません。
+      </p>
+    </>
+  );
 }
