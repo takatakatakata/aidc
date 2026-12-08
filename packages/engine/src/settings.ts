@@ -27,6 +27,7 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   "ai.member.effort": { default: "", check: oneOf(EFFORTS), label: "実務役の初期の推論強度" },
   "power.preventSleep": { default: "1", check: oneOf(["0", "1"]), label: "作業中はスリープを防ぐ" },
   "app.resident": { default: "1", check: oneOf(["0", "1"]), label: "メニューバーに常駐する" },
+  "office.names": { default: "always", check: oneOf(["always", "hover"]), label: "オフィスの名前の札" },
 };
 
 const KEYS = Object.keys(SETTINGS) as Key[];

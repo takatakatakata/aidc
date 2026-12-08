@@ -36,8 +36,9 @@ test("起動すると、設定のAI接続で接続先と保存を確かめ、実
     await expect(win.getByRole("cell", { name: "1 → 2" })).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();
 
-    // 記録 › 業務履歴：種類で絞り込める
-    await win.getByRole("button", { name: "業務履歴" }).click();
+    // 記録 › 業務履歴（全体進捗から開く）：種類で絞り込める
+    await win.getByRole("button", { name: "全体進捗" }).click();
+    await win.getByRole("button", { name: "業務履歴を見る" }).click();
     await win.getByLabel("種類").selectOption("settings");
     await expect(win.getByText("設定を変更（版1）：同時に動かす作業の数 1 → 2")).toBeVisible();
     await expect(win.getByRole("cell", { name: "CEO（PC）" })).toBeVisible();
@@ -73,7 +74,7 @@ test("ウィンドウを閉じても実行サービスが作業を続け、メ�
   });
   try {
     const win = await app.firstWindow();
-    await expect(win.getByText("高橋 美咲")).toBeVisible();
+    await expect(win.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
     // 画面からAPIでプロジェクトを作って依頼し、すぐにウィンドウを閉じる
     await win.evaluate(async () => {
       type Res = { status: number; body: { id: string; version: number; departments: { id: string }[] } };
@@ -98,11 +99,12 @@ test("ウィンドウを閉じても実行サービスが作業を続け、メ�
     const reopened = app.waitForEvent("window");
     await app.evaluate(({ app: a }) => a.emit("activate"));
     const win2 = await reopened;
-    const dock = win2.getByRole("navigation", { name: "操作" });
-    await expect(dock.getByRole("button", { name: /受信箱\s*1/ })).toBeVisible({ timeout: 20_000 });
+    const dock = win2.getByRole("navigation", { name: "ツールバー" });
+    await expect(dock.getByRole("button", { name: /Message\s*1/ })).toBeVisible({ timeout: 20_000 });
 
     // 業務履歴には、CEOの操作と端末（PC）が残る
-    await dock.getByRole("button", { name: "業務履歴" }).click();
+    await dock.getByRole("button", { name: "全体進捗" }).click();
+    await win2.getByRole("button", { name: "業務履歴を見る" }).click();
     await win2.getByLabel("種類").selectOption("project");
     await expect(win2.getByRole("cell", { name: "CEO（PC）" }).first()).toBeVisible();
   } finally {

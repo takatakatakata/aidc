@@ -28,7 +28,7 @@ async function launch(name: string): Promise<{ app: ElectronApplication; win: Pa
     env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_SEED: "sample" },
   });
   const win = await app.firstWindow();
-  await expect(win.getByText("高橋 美咲")).toBeVisible();
+  await expect(win.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
   return {
     app,
     win,
@@ -39,7 +39,7 @@ async function launch(name: string): Promise<{ app: ElectronApplication; win: Pa
   };
 }
 
-const dock = (win: Page) => win.getByRole("navigation", { name: "操作" });
+const dock = (win: Page) => win.getByRole("navigation", { name: "ツールバー" });
 
 /** 人事 › 新規雇用で、見た目を生成して雇用する（未配属） */
 async function hireFromForm(win: Page, name: string, handle: string) {
@@ -60,16 +60,19 @@ test("新規雇用した社員は人事の窓口で待ち、部署の管理か�
     // 雇用すると社員の詳細を開く
     await expect(win.getByRole("dialog").getByText("@sena").first()).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();
-    // オフィスの人事の窓口に出る
-    const desk = win.getByRole("region", { name: "人事の窓口" });
-    await expect(desk.getByText("北村 セナ")).toBeVisible();
+    // オフィスの人事の窓口で配属を待ち、選ぶと「部署にアサイン」を出す
+    await win.getByRole("button", { name: /^北村 セナ（/ }).click();
+    const pop = win.getByRole("region", { name: "北村 セナの様子" });
+    await expect(pop.getByText("人事の窓口", { exact: false })).toBeVisible();
+    await expect(pop.getByRole("button", { name: "部署にアサイン" })).toBeVisible();
+    await win.getByRole("button", { name: "全体に戻る" }).click();
 
     await dock(win).getByRole("button", { name: "人事", exact: true }).click();
     await win.getByRole("button", { name: "部署の管理" }).click();
     await win.getByRole("button", { name: "メンバーを追加" }).first().click();
-    const pop = win.getByRole("dialog", { name: "企画部に追加する社員" });
-    await pop.getByRole("checkbox", { name: /北村 セナ/ }).check();
-    await pop.getByRole("button", { name: "追加する" }).click();
+    const add = win.getByRole("dialog", { name: "企画部に追加する社員" });
+    await add.getByRole("checkbox", { name: /北村 セナ/ }).check();
+    await add.getByRole("button", { name: "追加する" }).click();
     await expect
       .poll(
         async () => (await api<Org>(win, "GET", "/api/org")).employees.find((e) => e.handle === "sena")?.departmentId,

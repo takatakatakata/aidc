@@ -1,147 +1,264 @@
-import type { Employee, ProjectSummary } from "@aidc/shared";
-import { useLive } from "./api.ts";
+import {
+  type CeoRequest,
+  type Employee,
+  generateLook,
+  hashSeed,
+  type Message,
+  type ProjectSummary,
+  type SettingsResponse,
+} from "@aidc/shared";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Avatar } from "./Avatar.tsx";
+import { call, useChanges, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
-import { capabilityLabel, POSITION, projectState, waitsForCeo } from "./labels.ts";
-import { NameWithAvatar } from "./Personnel.tsx";
-import { Notice } from "./ui.tsx";
+import { modelText, POSITION, projectState } from "./labels.ts";
+import { type OfficeDept, OfficeEngine, type OfficePerson } from "./office/engine.ts";
 
-const BUSY = new Set(["作業中", "レビュー待ち"]);
-const WAIT = new Set(["承認待ち", "対応待ち"]);
+// オフィス：部署ごとの部屋と社員の配置。社員の動きは状態と Message のやり取りから決める（要件「オフィスとMessage」）
 
-/** 仮のオフィス：部署ごとに社員の状態を並べる。ピクセルアートのオフィスに置き換えるまでの表示 */
-export function Office() {
-  const { org, nav } = useApp();
+const isOpen = (r: CeoRequest) => r.status === "open";
+
+/** オフィスに出す役割（メンバーは役割、それ以外は役職） */
+const roleOf = (e: Employee) => (e.position === "member" ? e.roleName : POSITION[e.position]);
+
+export function Office({ visible }: { visible: () => { w: number; h: number } }) {
+  const { org, inbox, nav } = useApp();
   const projects = useLive<ProjectSummary[]>("/api/projects", ["projects"]);
-  if (!org) return null;
-  const top = org.employees.filter((e) => (e.position === "ceo" || e.position === "advisor") && !e.dismissed);
-  const departments = org.departments.filter((d) => !d.dissolved);
-  // 人事の窓口：未配属の部長とメンバーが配属を待つ
-  const waiting = org.employees.filter(
-    (e) =>
-      !e.dismissed &&
-      (e.position === "manager" || e.position === "member") &&
-      !departments.some((d) => d.id === e.departmentId),
-  );
+  const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
+  const vpRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const engineRef = useRef<OfficeEngine | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [doing, setDoing] = useState("");
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const navRef = useRef(nav);
+  navRef.current = nav;
+
+  // オフィスの再生を始める
+  useEffect(() => {
+    const vp = vpRef.current;
+    if (!vp) return;
+    const engine = new OfficeEngine(vp, {
+      onSelect: setSelected,
+      onRoom: (departmentId) => navRef.current.message({ departmentId }),
+      onArea: (kind) => navRef.current.open(kind === "hr" ? { kind: "hr" } : { kind: "library" }),
+      visible: () => visibleRef.current(),
+    });
+    engineRef.current = engine;
+    engine.start();
+    (window as unknown as { __aidcOffice?: OfficeEngine }).__aidcOffice = engine;
+    return () => {
+      engine.destroy();
+      engineRef.current = null;
+    };
+  }, []);
+
+  // 部署と社員
+  const depts = useMemo<OfficeDept[]>(() => {
+    if (!org) return [];
+    return org.departments
+      .filter((d) => !d.dissolved)
+      .map((d) => {
+        const p = projects.data?.find((x) => x.id === d.activeProjectId);
+        const step = p && p.stepsTotal > 0 ? `ステップ${p.stepsDone}/${p.stepsTotal}・` : "";
+        return { id: d.id, name: d.name, status: p ? `${step}${projectState(p)}` : "待機中" };
+      });
+  }, [org, projects.data]);
+  const people = useMemo<OfficePerson[]>(() => {
+    if (!org) return [];
+    const active = new Set(org.departments.filter((d) => !d.dissolved).map((d) => d.id));
+    return org.employees
+      .filter((e) => !e.dismissed)
+      .map((e) => ({
+        id: e.id,
+        name: e.name,
+        handle: e.handle,
+        position: e.position,
+        role: roleOf(e),
+        departmentId: e.departmentId && active.has(e.departmentId) ? e.departmentId : null,
+        state: e.state,
+        look: e.appearance ?? generateLook({ gender: "女性" }, hashSeed(e.id)),
+      }));
+  }, [org]);
+  useEffect(() => {
+    engineRef.current?.setData(depts, people);
+  }, [depts, people]);
+
+  // 名前の札の表示
+  const names = settings.data?.values["office.names"] === "hover" ? "hover" : "always";
+  useEffect(() => {
+    engineRef.current?.setOptions({ names });
+  }, [names]);
+
+  // Message のやり取り（最初はこれまでの投稿を覚えるだけ。新しい投稿をオフィスの動きにする）
+  const deptKey = depts.map((d) => d.id).join(",");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 部署が増えたら読み直す
+  useEffect(() => {
+    for (const d of depts) void loadRoom(d.id);
+  }, [deptKey]);
+  useChanges((events) => {
+    for (const e of events) if (e.topic === "messages" && e.departmentId) void loadRoom(e.departmentId);
+  });
+  const loadRoom = async (departmentId: string) => {
+    try {
+      const list = await call<Message[]>("GET", `/api/rooms/${departmentId}/messages`);
+      engineRef.current?.setMessages(departmentId, list);
+    } catch {
+      // 部屋を読めないときはオフィスの動きにしないだけ
+    }
+  };
+
+  // 選んだ社員のいまの行動を更新する
+  useEffect(() => {
+    if (!selected) return;
+    const tick = () => setDoing(engineRef.current?.doingOf(selected) ?? "");
+    tick();
+    const t = setInterval(tick, 400);
+    return () => clearInterval(t);
+  }, [selected]);
+  useEffect(() => {
+    engineRef.current?.setPopElement(selected ? popRef.current : null);
+    if (!selected) return;
+    // Esc で全体に戻る（シートや Message の入力中は除く）
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector(".scrim")) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, select, .msg")) return;
+      engineRef.current?.select(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected]);
+
+  const person = selected ? org?.employees.find((e) => e.id === selected) : undefined;
+  const close = () => engineRef.current?.select(null);
+  const go = (fn: () => void) => {
+    close();
+    fn();
+  };
 
   return (
-    <div className="office-list">
-      <Notice text={projects.error} />
-      <section className="dept" aria-label="経営">
-        <div className="dept-head">
-          <h2>経営</h2>
-        </div>
-        <People people={top} />
-      </section>
-      <section className="dept" aria-label="人事の窓口">
-        <div className="dept-head">
-          <h2>人事の窓口</h2>
-          <span className="muted">未配属の社員が配属を待っています</span>
-          <button type="button" className="btn sm" onClick={() => nav.open({ kind: "hr" })}>
-            社員台帳を開く
+    <div className="of-viewport" ref={vpRef}>
+      {person && (
+        <>
+          <button type="button" className="btn of-back" onClick={close}>
+            全体に戻る
           </button>
-        </div>
-        {waiting.length > 0 ? (
-          <People people={waiting} />
-        ) : (
-          <p className="dept-project muted">未配属の社員はいません</p>
-        )}
-      </section>
-      {departments.map((d) => {
-        const people = org.employees.filter((e) => e.departmentId === d.id && !e.dismissed);
-        people.sort((a, b) => (a.position === "manager" ? -1 : b.position === "manager" ? 1 : 0));
-        const project = projects.data?.find((p) => p.id === d.activeProjectId);
-        return (
-          <section key={d.id} className="dept" aria-label={d.name}>
-            <div className="dept-head">
-              <h2>{d.name}</h2>
-              <span className="muted">{d.domain}</span>
-              <button type="button" className="btn sm" onClick={() => nav.message({ departmentId: d.id })}>
-                部屋を開く
-              </button>
-            </div>
-            <p className="dept-project">
-              {project ? (
-                <>
-                  <span className="muted">進行中のプロジェクト</span>
-                  <button type="button" className="link" onClick={() => nav.open({ kind: "project", id: project.id })}>
-                    {project.title}
-                  </button>
-                  <span className={waitsForCeo(project.phase) ? "state wait" : "state"}>{projectState(project)}</span>
-                  {project.stepsTotal > 0 && (
-                    <span className="muted num">
-                      ステップ {project.stepsDone} / {project.stepsTotal}
-                    </span>
-                  )}
-                </>
-              ) : (
-                <span className="muted">進行中のプロジェクトはありません</span>
-              )}
-            </p>
-            <p className="dept-scope">
-              <span>
-                <span className="scope-name">許可範囲</span>
-                {d.allowed.length ? d.allowed.map(capabilityLabel).join("、") : "なし"}
-              </span>
-              <span>
-                <span className="scope-name">部長の決裁範囲</span>
-                {d.decisionRange.length ? d.decisionRange.map(capabilityLabel).join("、") : "なし"}
-              </span>
-            </p>
-            <People people={people} />
-          </section>
-        );
-      })}
+          <PersonPop
+            ref={popRef}
+            e={person}
+            doing={doing}
+            dept={org?.departments.find((d) => d.id === person.departmentId)?.name}
+            asks={(inbox ?? []).filter(isOpen)}
+            running={(projects.data ?? []).filter((p) => p.status === "requested").length}
+            onPerson={() => go(() => nav.open({ kind: "person", id: person.id }))}
+            onInbox={() => go(() => nav.message({ inbox: true }))}
+            onOverview={() => go(() => nav.open({ kind: "overview" }))}
+            onAssign={() => go(() => nav.open({ kind: "hr" }))}
+          />
+        </>
+      )}
     </div>
   );
 }
 
-function People({ people }: { people: Employee[] }) {
-  const { nav } = useApp();
+function PersonPop({
+  ref,
+  e,
+  doing,
+  dept,
+  asks,
+  running,
+  onPerson,
+  onInbox,
+  onOverview,
+  onAssign,
+}: {
+  ref: React.Ref<HTMLDivElement>;
+  e: Employee;
+  doing: string;
+  dept?: string;
+  asks: CeoRequest[];
+  running: number;
+  onPerson(): void;
+  onInbox(): void;
+  onOverview(): void;
+  onAssign(): void;
+}) {
+  const ceo = e.position === "ceo";
+  const unassigned = (e.position === "manager" || e.position === "member") && !e.departmentId;
+  const place = ceo || e.position === "advisor" ? "" : `・${dept ?? "未配属"}`;
   return (
-    <table className="t people mid">
-      <thead>
-        <tr>
-          <th>名前</th>
-          <th>役職・役割</th>
-          <th>状態</th>
-          <th>いまのこと</th>
-        </tr>
-      </thead>
-      <tbody>
-        {people.map((e) => (
-          <tr
-            key={e.id}
-            className="rowlink"
-            tabIndex={0}
-            onClick={() => nav.open({ kind: "person", id: e.id })}
-            onKeyDown={(ev) => ev.key === "Enter" && nav.open({ kind: "person", id: e.id })}
-          >
-            <td className="nowrap">
-              <NameWithAvatar e={e} /> <span className="handle">@{e.handle}</span>
-            </td>
-            <td className="nowrap">
-              {POSITION[e.position]}
-              {e.position !== "ceo" && e.position !== "advisor" && <span className="muted">・{e.roleName}</span>}
-            </td>
-            <td className="nowrap">
-              <span
-                className={
-                  BUSY.has(e.state)
-                    ? "state busy"
-                    : WAIT.has(e.state)
-                      ? "state wait"
-                      : e.state === "確認待ち"
-                        ? "state check"
-                        : "state"
-                }
-              >
-                {e.state}
-              </span>
-            </td>
-            <td className="muted">{e.stateDetail ?? ""}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <section ref={ref} className="of-pop" aria-label={`${e.name}の様子`}>
+      <button type="button" className="who" onClick={onPerson} title="社員の詳細を開く">
+        <Avatar look={e.appearance} position={e.position} size={48} />
+        <div>
+          <b>
+            {e.name} <span className="handle">@{e.handle}</span>
+          </b>
+          <span>
+            {POSITION[e.position]}
+            {e.position === "member" ? `・${e.roleName}` : ""}
+            {place}
+          </span>
+        </div>
+      </button>
+      <dl>
+        <dt>状態</dt>
+        <dd>{ceo ? (asks.length ? `対応待ち ${asks.length}件` : "対応待ちなし") : e.state}</dd>
+        <dt>今の行動</dt>
+        <dd>{doing || "—"}</dd>
+        {ceo ? (
+          <>
+            <dt>対応待ち</dt>
+            <dd>
+              {asks.length ? (
+                <ul className="pop-asks">
+                  {asks.slice(0, 5).map((a) => (
+                    <li key={a.id}>{a.title}</li>
+                  ))}
+                  {asks.length > 5 && <li className="muted">ほか{asks.length - 5}件</li>}
+                </ul>
+              ) : (
+                "なし"
+              )}
+            </dd>
+            <dt>進行中</dt>
+            <dd>プロジェクト {running}件</dd>
+          </>
+        ) : (
+          <>
+            {e.stateDetail && (
+              <>
+                <dt>{e.state === "作業中" || e.state === "レビュー中" ? "担当中の作業" : "待っていること"}</dt>
+                <dd>{e.stateDetail}</dd>
+              </>
+            )}
+            <dt>モデル</dt>
+            <dd>{modelText(e)}</dd>
+          </>
+        )}
+      </dl>
+      {ceo && (
+        <div className="btns">
+          {asks.length > 0 && (
+            <button type="button" className="btn primary" onClick={onInbox}>
+              受信箱を開く
+            </button>
+          )}
+          <button type="button" className="btn" onClick={onOverview}>
+            全体進捗を見る
+          </button>
+        </div>
+      )}
+      {unassigned && (
+        <div className="btns">
+          <button type="button" className="btn" onClick={onAssign}>
+            部署にアサイン
+          </button>
+        </div>
+      )}
+    </section>
   );
 }

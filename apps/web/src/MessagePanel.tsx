@@ -12,15 +12,107 @@ import { Icon, Mentions, Notice } from "./ui.tsx";
 export type { MessageTarget };
 
 /** Message：受信箱、相談役の部屋、部署の部屋。CEOへの依頼には、ここから承認・差し戻しで応える */
+// オフィスの上に浮かぶ Message の位置と大きさ（しまっても覚えておく）
+type Geom = { x: number; y: number; w: number; h: number };
+const MIN_W = 320;
+const MIN_H = 320;
+const DOCK_SPACE = 88;
+const DIRS = ["l", "r", "t", "b", "tl", "tr", "bl", "br"] as const;
+type Dir = (typeof DIRS)[number] | "move";
+
+function area() {
+  return { w: window.innerWidth, h: window.innerHeight };
+}
+function initialGeom(): Geom {
+  const a = area();
+  const w = Math.min(480, a.w - 32);
+  return { x: a.w - w - 16, y: 16, w, h: a.h - 16 - DOCK_SPACE };
+}
+/** 画面の中に収める。下端まで伸ばせる（重なったときはツールバーが上に出る） */
+function clampGeom(g: Geom): Geom {
+  const a = area();
+  const w = Math.min(Math.max(g.w, MIN_W), a.w - 16);
+  const h = Math.min(Math.max(g.h, MIN_H), a.h - 16);
+  return {
+    w,
+    h,
+    x: Math.min(Math.max(g.x, 8), a.w - w - 8),
+    y: Math.min(Math.max(g.y, 8), a.h - 8 - h),
+  };
+}
+
+function usePanelGeom() {
+  const [g, setG] = useState<Geom>(() => clampGeom(initialGeom()));
+  const [prev, setPrev] = useState<Geom | null>(null);
+  const [moving, setMoving] = useState(false);
+  useEffect(() => {
+    const onResize = () => setG((x) => clampGeom(x));
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const start = (e: React.PointerEvent, dir: Dir) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const st = { x: e.clientX, y: e.clientY, g };
+    setMoving(true);
+    setPrev(null);
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - st.x;
+      const dy = ev.clientY - st.y;
+      const n = { ...st.g };
+      if (dir === "move") {
+        n.x += dx;
+        n.y += dy;
+      } else {
+        if (dir.includes("r")) n.w = st.g.w + dx;
+        if (dir.includes("b")) n.h = st.g.h + dy;
+        if (dir.includes("l")) {
+          n.w = Math.max(MIN_W, st.g.w - dx);
+          n.x = st.g.x + st.g.w - n.w;
+        }
+        if (dir.includes("t")) {
+          n.h = Math.max(MIN_H, st.g.h - dy);
+          n.y = st.g.y + st.g.h - n.h;
+        }
+      }
+      setG(clampGeom(n));
+    };
+    const up = () => {
+      setMoving(false);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  /** 大きくする／元に戻す */
+  const toggleMax = () => {
+    if (prev) {
+      setG(clampGeom(prev));
+      setPrev(null);
+      return;
+    }
+    setPrev(g);
+    const a = area();
+    const w = Math.min(800, a.w - 32);
+    setG(clampGeom({ x: a.w - w - 16, y: 16, w, h: a.h - 32 }));
+  };
+  return { g, start, moving, maxed: prev !== null, toggleMax };
+}
+
 export function MessagePanel({
   target,
+  hidden,
   onTarget,
   onClose,
 }: {
   target: MessageTarget;
+  hidden?: boolean;
   onTarget(t: MessageTarget): void;
   onClose(): void;
 }) {
+  const geom = usePanelGeom();
   const { org, inbox } = useApp();
   const openCount = (inbox ?? []).filter(isOpen).length;
   const departments = (org?.departments ?? []).filter((d) => !d.dissolved);
@@ -32,11 +124,36 @@ export function MessagePanel({
   const proposals = (advThreads.data ?? []).reduce((n, t) => n + t.openProposals, 0);
 
   return (
-    <section className="msg" aria-label="Message">
-      <div className="msg-top">
+    <section
+      className={geom.moving ? "msg moving" : "msg"}
+      aria-label="Message"
+      hidden={hidden}
+      style={{ left: geom.g.x, top: geom.g.y, width: geom.g.w, height: geom.g.h }}
+    >
+      {/* 見出しの帯をつかんで動かす（キーボードでは「大きくする」で代える） */}
+      <div
+        className="msg-top"
+        onPointerDown={(e) => !(e.target as HTMLElement).closest("button") && geom.start(e, "move")}
+      >
+        <Icon name="message" />
         <b>Message</b>
-        <button type="button" className="tool" onClick={onClose} aria-label="Message を閉じる">
-          <Icon name="close" />
+        <button
+          type="button"
+          className="tool push"
+          onClick={geom.toggleMax}
+          aria-label={geom.maxed ? "Message を元の大きさに戻す" : "Message を大きくする"}
+          title={geom.maxed ? "元の大きさに戻す" : "大きくする"}
+        >
+          <Icon name={geom.maxed ? "shrink" : "expand"} />
+        </button>
+        <button
+          type="button"
+          className="tool"
+          onClick={onClose}
+          aria-label="Message をしまう"
+          title="しまう（下のツールバーから再表示）"
+        >
+          <Icon name="minus" />
         </button>
       </div>
       <div className="msg-inner">
@@ -102,6 +219,9 @@ export function MessagePanel({
           {"departmentId" in target && <Room departmentId={target.departmentId} />}
         </div>
       </div>
+      {DIRS.map((d) => (
+        <div key={d} className="rz" data-dir={d} aria-hidden="true" onPointerDown={(e) => geom.start(e, d)} />
+      ))}
     </section>
   );
 }

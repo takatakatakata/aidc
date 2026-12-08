@@ -25,7 +25,7 @@ async function launch(name: string) {
     env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_SEED: "sample" },
   });
   const win = await app.firstWindow();
-  await expect(win.getByText("高橋 美咲")).toBeVisible();
+  await expect(win.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
   return {
     win,
     close: async () => {
@@ -38,7 +38,7 @@ async function launch(name: string) {
 test("会社の資料室に資料を追加して読み、ゴミ箱に移して元に戻す", async () => {
   const { win, close } = await launch("library");
   try {
-    await win.getByRole("navigation", { name: "操作" }).getByRole("button", { name: "資料室" }).click();
+    await win.getByRole("navigation", { name: "ツールバー" }).getByRole("button", { name: "資料室" }).click();
     await win.getByRole("tab", { name: /会社の資料室/ }).click();
     await win.getByRole("button", { name: "資料を追加" }).click();
     await win.getByLabel("資料の名前").fill("表現ルール");

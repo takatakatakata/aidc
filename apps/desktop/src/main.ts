@@ -166,22 +166,28 @@ function updateResidency() {
   // 終了の途中で Electron がトレイを先に破棄することがある。破棄済みのトレイは使わない
   if (tray?.isDestroyed()) tray = undefined;
   const a = service.engine.activity();
-  if (isOn("app.resident")) {
-    tray ??= new Tray(trayIcon(false));
-    const line = statusLine(a);
-    tray.setImage(trayIcon(a.running > 0));
-    tray.setToolTip(`AIDC：${line}`);
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: "AIDCを開く", click: () => showWindow() },
-        { type: "separator" },
-        { label: line, enabled: false },
-        { type: "separator" },
-        { label: "AIDCを終了（作業を止めます）", click: () => app.quit() },
-      ]),
-    );
-  } else if (tray) {
-    tray.destroy();
+  try {
+    if (isOn("app.resident")) {
+      tray ??= new Tray(trayIcon(false));
+      const line = statusLine(a);
+      tray.setImage(trayIcon(a.running > 0));
+      tray.setToolTip(`AIDC：${line}`);
+      tray.setContextMenu(
+        Menu.buildFromTemplate([
+          { label: "AIDCを開く", click: () => showWindow() },
+          { type: "separator" },
+          { label: line, enabled: false },
+          { type: "separator" },
+          { label: "AIDCを終了（作業を止めます）", click: () => app.quit() },
+        ]),
+      );
+    } else if (tray) {
+      tray.destroy();
+      tray = undefined;
+    }
+  } catch {
+    // 終了の途中では、作ったばかりのトレイも Electron が先に破棄し、isDestroyed() をすり抜けて
+    // 「Tray is destroyed」になることがある（e2e の終了で起きた）。トレイは手放し、次の更新で作り直す
     tray = undefined;
   }
   const block = shouldBlockSleep(a, isOn("power.preventSleep"));

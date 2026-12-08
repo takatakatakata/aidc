@@ -11,7 +11,7 @@ import { Notice, Sheet } from "./ui.tsx";
 // 設定 › AI接続・実行管理。保存のたびに設定の版が上がり、実行記録に残る（要件「接続先・モデルの変更と記録」）
 
 type Key = keyof SettingsValues;
-type Tab = "ai" | "run" | "company";
+type Tab = "ai" | "run" | "office" | "company";
 
 const MODELS = [
   ["", "指定しない（Claude Code の既定）"],
@@ -38,6 +38,7 @@ export const SETTING_LABELS: Record<Key, string> = {
   "ai.member.effort": "実務役の初期の推論強度",
   "power.preventSleep": "作業中はスリープを防ぐ",
   "app.resident": "メニューバーに常駐する",
+  "office.names": "オフィスの名前の札",
 };
 
 export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => void; tab?: Tab }) {
@@ -88,10 +89,12 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
           <>
             <span className="note-left" aria-live="polite">
               {saved !== undefined
-                ? `保存しました（設定の版 ${saved}）。次の実行から使います`
+                ? `保存しました（設定の版 ${saved}）。${tab === "office" ? "オフィスの表示に反映しました" : "次の実行から使います"}`
                 : changed.length > 0
                   ? `${changed.length}件の変更があります`
-                  : "変更は次の実行から使います"}
+                  : tab === "office"
+                    ? "保存するとオフィスの表示に反映します"
+                    : "変更は次の実行から使います"}
             </span>
             <button
               type="button"
@@ -118,6 +121,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
           [
             ["ai", "AI接続"],
             ["run", "実行管理"],
+            ["office", "オフィス表示"],
             ["company", "会社情報"],
           ] as const
         ).map(([k, label]) => (
@@ -147,6 +151,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       />
       {s && tab === "ai" && <AiTab value={value} set={set} />}
       {s && tab === "run" && <RunTab value={value} set={set} />}
+      {s && tab === "office" && <OfficeTab value={value} set={set} />}
       {tab === "company" && <CompanyTab />}
       {s && tab !== "company" && s.history.length > 0 && (
         <section className="section">
@@ -333,6 +338,39 @@ function Toggle({ k, on, off, help, value, set }: TabProps & { k: Key; on: strin
         {value(k) === "1" ? on : off}
       </label>
     </Field>
+  );
+}
+
+function OfficeTab({ value, set }: TabProps) {
+  const id = useId();
+  return (
+    <section className="section">
+      <h3>オフィス表示</h3>
+      <Field
+        label={SETTING_LABELS["office.names"]}
+        id={id}
+        help="「マウスを当てたとき」でも、選んでいる社員の名前は表示します"
+      >
+        <div className="seg">
+          {(
+            [
+              ["always", "常に表示"],
+              ["hover", "マウスを当てたとき"],
+            ] as const
+          ).map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              className={value("office.names") === v ? "active" : ""}
+              aria-pressed={value("office.names") === v}
+              onClick={() => set("office.names", v)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </Field>
+    </section>
   );
 }
 
