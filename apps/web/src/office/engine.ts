@@ -1331,7 +1331,7 @@ export class OfficeEngine {
     }
     const vis: { el: HTMLDivElement; x: number; y: number; w: number; h: number; id: string }[] = [];
     // 名前の札の範囲（吹き出しはこれも避ける。x は中央、y は下端）
-    const tags: { id: string; x: number; y: number; w: number; h: number }[] = [];
+    const tags: { id: string; x: number; y: number; w: number; h: number; el: HTMLDivElement; keep: number }[] = [];
     for (const a of this.actors.values()) {
       const p = a.p;
       const sel = this.selected === p.id;
@@ -1389,7 +1389,9 @@ export class OfficeEngine {
         a.nm.classList.toggle("sel", sel);
         a.nm.style.left = `${ax * s}px`;
         a.nm.style.top = `${ay * s}px`;
-        tags.push({ id: p.id, x: ax * s, y: ay * s, w: a.nm.offsetWidth, h: a.nm.offsetHeight });
+        // 重なったときに残す順：選択中、指している人、状態を添えた札、手前の人
+        const keep = sel ? 3 : this.hovered === p.id ? 2 : stateShown ? 1 : 0;
+        tags.push({ id: p.id, x: ax * s, y: ay * s, w: a.nm.offsetWidth, h: a.nm.offsetHeight, el: a.nm, keep });
       }
       // 吹き出し（Messageの文面。対応待ち・停止中は状態名）
       let b = a.bubble && this.T < a.bubble.until && !a.hidden ? a.bubble : null;
@@ -1415,6 +1417,17 @@ export class OfficeEngine {
         });
       } else a.bub.dataset.k = "";
     }
+    // 名前の札どうしが重なったら、残す順の低い札を隠す（指すと出る。状態を添えた札は隠さない）
+    tags.sort((a, c) => c.keep - a.keep || c.y - a.y);
+    const shown: typeof tags = [];
+    const over = (a: (typeof tags)[number], c: (typeof tags)[number]) =>
+      Math.abs(a.x - c.x) < (a.w + c.w) / 2 + 2 && Math.abs(a.y - c.y) < (a.h + c.h) / 2;
+    for (const t of tags) {
+      if (t.keep === 0 && shown.some((c) => over(t, c))) t.el.style.display = "none";
+      else shown.push(t);
+    }
+    tags.length = 0;
+    tags.push(...shown);
     // 吹き出しは部屋の端からはみ出さないようにし、重なったら上にずらす
     for (const q of vis) q.x = Math.max(q.w / 2 + 4, Math.min(ow - q.w / 2 - 4, q.x));
     const hits = (
