@@ -1386,9 +1386,9 @@ export class OfficeEngine {
         a.nm.style.borderColor = off ? "" : stateShown ? "var(--text-2)" : ROLE_LINE[p.position];
         a.nm.classList.toggle("off", off);
         a.nm.classList.toggle("attn", stateShown);
-        // 作業中は札の左端に緑の点（縮めて見ても誰が作業中か分かるように）。アニメーションを止めているときは点滅させない
+        // 札の左端の点：作業中は緑、作業していないときはグレー（縮めて見ても誰が作業中か分かるように。CEOには付けない）
+        a.nm.classList.toggle("dot", p.position !== "ceo");
         a.nm.classList.toggle("work", !off && showsWorking(p.state, p.position));
-        a.nm.classList.toggle("still", !this.motion);
         a.nm.classList.toggle("sel", sel);
         a.nm.style.left = `${ax * s}px`;
         a.nm.style.top = `${ay * s}px`;

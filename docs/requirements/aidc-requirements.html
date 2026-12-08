@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="AIDCの要件定義案。判断が必要な方針、追加機能、懸念と技術選択をQ番号付きの一覧に集約。">
-<title>AIDC 要件定義書｜検討版 v0.68</title>
+<title>AIDC 要件定義書｜検討版 v0.69</title>
 <style>
   :root {
     color-scheme: light;
@@ -166,7 +166,7 @@
 <body>
 <a class="skip" href="#main">本文へ移動</a>
 <header class="hero"><div class="wrap">
-  <div class="line"><span class="brand">AI駆動カンパニー（AIDC）</span><span class="version">要件検討版 v0.68</span></div>
+  <div class="line"><span class="brand">AI駆動カンパニー（AIDC）</span><span class="version">要件検討版 v0.69</span></div>
   <h1>AIDC 要件定義書</h1>
   <p>人間のCEOがプロジェクトを部署に渡し、AIの部長とメンバーが組織として仕事を進める。ドット絵のオフィスから、進捗、判断が必要なこと、実際の成果物を確認できる。</p>
 </div></header>
@@ -351,7 +351,7 @@
   <p id="Q090"><strong>部署の人数と席の配置</strong> 部署は部長1人とメンバー最大9人の、最大10人とする。メンバーの席は3列×3行に並べ、9人のときに3×3が埋まる。部長の席はメンバーの席と分けて置く。メンバーが9人の部署には、アサイン、新規雇用、部長の人員の追加依頼でメンバーを増やせない。部長が計画で必要とする人数も9人の範囲で考え、足りない場合は作業の分け方や順番で調整する。社員がいない席には椅子と机だけを表示する。</p>
   <p id="Q091"><strong>状態ごとの行動</strong> オフィスの社員の動きは<a href="#Q032">社員の状態</a>から決め、眺めているだけで誰が何をしているか分かるようにする。待っている間の動きは、休んでいるようにではなく、次の仕事を待っているように見せる。</p>
   <div class="table-wrap"><table class="checks" aria-label="状態ごとの行動"><thead><tr><th scope="col">状態</th><th scope="col">オフィスでの行動</th></tr></thead><tbody>
-    <tr><th scope="row">作業中</th><td>席でタイピングする。ときどき伸びをしたり、考え込んだりする。モニターのランプが点く。名前の札を出しているときは、札の左端に緑の点を付けてゆっくり点滅させ、縮めて見ても作業中の社員が分かるようにする（アニメーションを止めているときは点滅させない）。</td></tr>
+    <tr><th scope="row">作業中</th><td>席でタイピングする。ときどき伸びをしたり、考え込んだりする。モニターのランプが点く。名前の札の左端には常に点を付け、作業中は緑で点灯し、作業していないときはグレーにして、縮めて見ても作業中の社員が分かるようにする（CEOの札には付けない）。</td></tr>
     <tr><th scope="row">レビュー中</th><td>席で提出物を読む（本や書類を読むポーズ）。</td></tr>
     <tr><th scope="row">レビュー待ち・承認待ち</th><td>手を止めて席で待つ。頭の横に「…」を出し、ときどき部長の方を見る。モニターのランプの色を変える。</td></tr>
     <tr><th scope="row">担当なし・作業待ち</th><td>コーヒーを淹れて飲む、本棚で本を選んで読む、窓の外を眺める、席で休む、を順番に行う。同じ場所を同時に使う人がいれば別の行動を選ぶ。</td></tr>
