@@ -25,7 +25,8 @@ export type SheetState =
       roleId?: string;
       profile?: string;
     }
-  | { kind: "dept"; id?: string }
+  | { kind: "dept"; id?: string; chart?: boolean }
+  | { kind: "overview" }
   | { kind: "dissolve"; id: string }
   | { kind: "roles"; id?: string }
   | { kind: "role-edit"; id?: string };

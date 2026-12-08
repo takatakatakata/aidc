@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { _electron as electron, expect, type Page, test } from "@playwright/test";
+import { openInbox } from "./ui.ts";
 
 // 実際のAIの記録（packages/agent/fixtures/m2-flow）を再生し、CEOの操作を画面から行って、
 // 依頼から完了までの流れを確かめる。CEOの判断は記録したとき（spikes/m2/t4-drive.mjs）と同じにする。
@@ -54,10 +55,10 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
 
     // 受信箱から、届いた依頼に順に応える。計画書（計画の変更を含む）はステップごとに承認の要否を選んで承認する。
     // 承認段階は1回差し戻し、次は承認する。最後に完了を承認する
-    const dock = win.getByRole("navigation", { name: "操作" });
-    await expect(dock.getByRole("button", { name: /受信箱\s*1/ })).toBeVisible({ timeout: 20_000 });
+    const dock = win.getByRole("navigation", { name: "ツールバー" });
+    await expect(dock.getByRole("button", { name: /Message\s*1/ })).toBeVisible({ timeout: 20_000 });
     await win.getByRole("button", { name: "閉じる" }).click();
-    await dock.getByRole("button", { name: /受信箱/ }).click();
+    await openInbox(win);
     const panel = win.getByRole("region", { name: "Message" });
     const decided: string[] = [];
     let stageReturned = false;
@@ -107,7 +108,7 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
     expect(decided.at(-1)).toBe("completion_approval");
 
     // 完了：一覧で完了になり、実績書が資料として開ける
-    await dock.getByRole("button", { name: "プロジェクト", exact: true }).click();
+    await dock.getByRole("button", { name: "プロジェクト一覧", exact: true }).click();
     const list = win.getByRole("dialog", { name: "プロジェクト" });
     await expect(list.getByRole("row", { name: new RegExp(`${TITLE}.*完了`) })).toBeVisible({ timeout: 20_000 });
     await list.getByRole("button", { name: TITLE }).click();
@@ -145,10 +146,10 @@ test("進行中のプロジェクトを、詳細から中断・再開し、確�
     await win.getByRole("radio", { name: /企画部/ }).check();
     await win.getByRole("button", { name: "依頼する" }).click();
 
-    const dock = win.getByRole("navigation", { name: "操作" });
-    await expect(dock.getByRole("button", { name: /受信箱\s*1/ })).toBeVisible({ timeout: 20_000 });
+    const dock = win.getByRole("navigation", { name: "ツールバー" });
+    await expect(dock.getByRole("button", { name: /Message\s*1/ })).toBeVisible({ timeout: 20_000 });
     await win.getByRole("button", { name: "閉じる" }).click();
-    await dock.getByRole("button", { name: "プロジェクト", exact: true }).click();
+    await dock.getByRole("button", { name: "プロジェクト一覧", exact: true }).click();
     const list = win.getByRole("dialog", { name: "プロジェクト" });
     await list.getByRole("button", { name: TITLE }).click();
     const detail = win.getByRole("dialog", { name: TITLE });
@@ -166,7 +167,7 @@ test("進行中のプロジェクトを、詳細から中断・再開し、確�
     await detail.getByLabel(/中止の理由/).fill("方針が変わったため");
     await detail.getByRole("button", { name: "中止する" }).click();
     await expect(detail.getByRole("listitem").filter({ hasText: "（中止）" })).toBeVisible({ timeout: 20_000 });
-    await expect(dock.getByRole("button", { name: /受信箱\s*1/ })).toBeHidden();
+    await expect(dock.getByRole("button", { name: /Message\s*1/ })).toBeHidden();
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });

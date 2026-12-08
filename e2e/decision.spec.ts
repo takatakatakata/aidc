@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { _electron as electron, expect, type Page, test } from "@playwright/test";
+import { openInbox } from "./ui.ts";
 
 // 決裁依頼と利用申請のカードを、受信箱から操作する（手で作った試験用の応答 fixtures/m3-decision を再生する）
 
@@ -51,8 +52,7 @@ test("決裁依頼で選択肢を選び、無料の利用申請は承認範囲�
       .poll(async () => (await inbox()).filter((r) => r.status === "open").length, { timeout: 20_000 })
       .toBe(4);
 
-    const dock = win.getByRole("navigation", { name: "操作" });
-    await dock.getByRole("button", { name: /受信箱/ }).click();
+    await openInbox(win);
     const card = (title: RegExp) => win.getByRole("article", { name: title }).first();
 
     // 決裁依頼：選択肢と影響を見て選ぶ

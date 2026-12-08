@@ -1,5 +1,5 @@
 import type { CeoRequest, Org } from "@aidc/shared";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLive } from "./api.ts";
 import { AppContext, type AppData, type Nav, type SheetState } from "./context.tsx";
 import { DeptSheet, DissolveSheet } from "./Departments.tsx";
@@ -8,6 +8,7 @@ import { DocumentSheet, LibrarySheet } from "./Library.tsx";
 import { isOpen } from "./labels.ts";
 import { MessagePanel, type MessageTarget } from "./MessagePanel.tsx";
 import { Office } from "./Office.tsx";
+import { OverviewSheet } from "./Overview.tsx";
 import { HrSheet, PersonForm, PersonSheet } from "./Personnel.tsx";
 import { PlanReview } from "./PlanReview.tsx";
 import { ProjectDetailSheet, ProjectForm, ProjectList, RequestToDepartment } from "./Projects.tsx";
@@ -23,7 +24,13 @@ export function App() {
   const health = useHealth();
   const usage = useUsage();
   const [stack, setStack] = useState<SheetState[]>([]);
-  const [message, setMessage] = useState<MessageTarget | null>(null);
+  // Message は一度開いたら、しまっても部屋と位置を覚えておく
+  const [message, setMessageTarget] = useState<MessageTarget | null>(null);
+  const [msgOpen, setMsgOpen] = useState(false);
+  const setMessage = useCallback((t: MessageTarget | null) => {
+    if (t) setMessageTarget(t);
+    setMsgOpen(t !== null);
+  }, []);
   const mainRef = useRef<HTMLElement>(null);
   // オフィスの見えている範囲（下のツールバーと右の Message に隠れる部分を除く）
   const visibleArea = useCallback(() => {
@@ -49,15 +56,14 @@ export function App() {
         setMessage(t);
       },
     }),
-    [],
+    [setMessage],
   );
   const data: AppData = { org: org.data, inbox: inbox.data, reloadInbox: () => void inbox.reload(), nav };
   const openCount = (inbox.data ?? []).filter(isOpen).length;
   const ceo = org.data?.employees.find((e) => e.id === org.data?.company.ceoId);
   const top = stack.at(-1);
   const onBack = stack.length > 1 ? nav.back : undefined;
-  const firstDept = org.data?.departments.find((d) => !d.dissolved);
-  const msgOn = (t: "room" | "inbox") => message !== null && ("inbox" in message ? t === "inbox" : t === "room");
+  const dock = useDock();
 
   return (
     <AppContext.Provider value={data}>
@@ -79,32 +85,52 @@ export function App() {
           <Office visible={visibleArea} />
         </main>
 
-        {message && <MessagePanel target={message} onTarget={setMessage} onClose={() => setMessage(null)} />}
+        {message && (
+          <MessagePanel target={message} hidden={!msgOpen} onTarget={setMessage} onClose={() => setMsgOpen(false)} />
+        )}
 
-        <nav className="dock" aria-label="操作">
+        <nav
+          className={dock.moving ? "dock moving" : "dock"}
+          aria-label="ツールバー"
+          ref={dock.ref}
+          style={dock.style}
+          onPointerDown={dock.onPointerDown}
+        >
+          <span
+            className="grip"
+            title="ドラッグして左右に移動（ダブルクリックで中央に戻す）"
+            aria-hidden="true"
+            onDoubleClick={dock.reset}
+          >
+            <Icon name="grip" />
+          </span>
+          <button type="button" className="btn primary" onClick={() => setStack([{ kind: "form" }])}>
+            <Icon name="plus" />
+            プロジェクトを作成
+          </button>
+          <span className="sep" />
           <button
             type="button"
-            className={msgOn("room") ? "tool on" : "tool"}
-            aria-pressed={msgOn("room")}
-            onClick={() => (msgOn("room") ? setMessage(null) : firstDept && setMessage({ departmentId: firstDept.id }))}
+            className={msgOpen ? "tool on" : "tool"}
+            aria-pressed={msgOpen}
+            title={openCount > 0 ? `CEOの対応待ち ${openCount}件` : undefined}
+            onClick={() => (msgOpen ? setMsgOpen(false) : setMessage(message ?? { inbox: true }))}
           >
             <Icon name="message" />
             <span>Message</span>
-          </button>
-          <button
-            type="button"
-            className={msgOn("inbox") ? "tool on" : "tool"}
-            aria-pressed={msgOn("inbox")}
-            onClick={() => (msgOn("inbox") ? setMessage(null) : setMessage({ inbox: true }))}
-          >
-            <Icon name="inbox" />
-            <span>受信箱</span>
             {openCount > 0 && <span className="badge">{openCount}</span>}
           </button>
-          <span className="sep" />
           <button type="button" className="tool" onClick={() => setStack([{ kind: "projects" }])}>
-            <Icon name="folder" />
-            <span>プロジェクト</span>
+            <Icon name="list" />
+            <span>プロジェクト一覧</span>
+          </button>
+          <button type="button" className="tool" onClick={() => setStack([{ kind: "dept", chart: true }])}>
+            <Icon name="building" />
+            <span>部署</span>
+          </button>
+          <button type="button" className="tool" onClick={() => setStack([{ kind: "overview" }])}>
+            <Icon name="chart" />
+            <span>全体進捗</span>
           </button>
           <button type="button" className="tool" onClick={() => setStack([{ kind: "hr" }])}>
             <Icon name="people" />
@@ -114,20 +140,12 @@ export function App() {
             <Icon name="library" />
             <span>資料室</span>
           </button>
-          <button type="button" className="tool" onClick={() => setStack([{ kind: "history" }])}>
-            <Icon name="history" />
-            <span>業務履歴</span>
-          </button>
           <button type="button" className="tool" onClick={() => setStack([{ kind: "settings" }])}>
             <Icon name="settings" />
             <span>設定</span>
           </button>
-          <UsageButton usage={usage.data} />
           <span className="sep" />
-          <button type="button" className="btn primary" onClick={() => setStack([{ kind: "form" }])}>
-            <Icon name="plus" />
-            プロジェクトを作成
-          </button>
+          <UsageButton usage={usage.data} />
         </nav>
 
         {top?.kind === "projects" && <ProjectList key={stack.length} onBack={onBack} />}
@@ -156,11 +174,60 @@ export function App() {
             onBack={onBack}
           />
         )}
-        {top?.kind === "dept" && <DeptSheet key={top.id ?? "dept"} id={top.id} onBack={onBack} />}
+        {top?.kind === "overview" && <OverviewSheet onBack={onBack} />}
+        {top?.kind === "dept" && <DeptSheet key={top.id ?? "dept"} id={top.id} chart={top.chart} onBack={onBack} />}
         {top?.kind === "dissolve" && <DissolveSheet key={top.id} id={top.id} onBack={onBack} />}
         {top?.kind === "roles" && <RolesSheet key={top.id ?? "roles"} id={top.id} onBack={onBack} />}
         {top?.kind === "role-edit" && <RoleForm key={top.id ?? "new"} id={top.id} onBack={onBack} />}
       </div>
     </AppContext.Provider>
   );
+}
+
+const DOCK_KEY = "aidc.dock.x";
+
+/** 下のツールバー。左右にだけ動かせ、画面の幅に対する位置（中央の割合）を保つ */
+function useDock() {
+  const ref = useRef<HTMLElement>(null);
+  const [frac, setFrac] = useState<number | null>(() => {
+    const v = Number(localStorage.getItem(DOCK_KEY));
+    return Number.isFinite(v) && v > 0 && v < 1 ? v : null;
+  });
+  const [moving, setMoving] = useState(false);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const onResize = () => setTick((n) => n + 1);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  useEffect(() => {
+    if (frac === null) localStorage.removeItem(DOCK_KEY);
+    else localStorage.setItem(DOCK_KEY, String(frac));
+  }, [frac]);
+  const vw = window.innerWidth;
+  const w = ref.current?.offsetWidth ?? 0;
+  const cx = (frac ?? 0.5) * vw;
+  const left = w ? Math.min(Math.max(cx - w / 2, 8), Math.max(8, vw - w - 8)) : undefined;
+  const style: React.CSSProperties = left === undefined || frac === null ? {} : { left, transform: "none" };
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    e.preventDefault();
+    const el = ref.current;
+    if (!el) return;
+    const st = { x: e.clientX, cx: el.getBoundingClientRect().left + el.offsetWidth / 2 };
+    setMoving(true);
+    const move = (ev: PointerEvent) => {
+      const half = el.offsetWidth / 2;
+      const x = Math.min(Math.max(st.cx + ev.clientX - st.x, half + 8), window.innerWidth - half - 8);
+      setFrac(x / window.innerWidth);
+    };
+    const up = () => {
+      setMoving(false);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  return { ref, style, moving, onPointerDown, reset: () => setFrac(null) };
 }

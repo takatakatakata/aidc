@@ -154,6 +154,7 @@ export function Office({ visible }: { visible: () => { w: number; h: number } })
             running={(projects.data ?? []).filter((p) => p.status === "requested").length}
             onPerson={() => go(() => nav.open({ kind: "person", id: person.id }))}
             onInbox={() => go(() => nav.message({ inbox: true }))}
+            onOverview={() => go(() => nav.open({ kind: "overview" }))}
             onAssign={() => go(() => nav.open({ kind: "hr" }))}
           />
         </>
@@ -171,6 +172,7 @@ function PersonPop({
   running,
   onPerson,
   onInbox,
+  onOverview,
   onAssign,
 }: {
   ref: React.Ref<HTMLDivElement>;
@@ -181,6 +183,7 @@ function PersonPop({
   running: number;
   onPerson(): void;
   onInbox(): void;
+  onOverview(): void;
   onAssign(): void;
 }) {
   const ceo = e.position === "ceo";
@@ -237,10 +240,15 @@ function PersonPop({
           </>
         )}
       </dl>
-      {ceo && asks.length > 0 && (
+      {ceo && (
         <div className="btns">
-          <button type="button" className="btn primary" onClick={onInbox}>
-            受信箱を開く
+          {asks.length > 0 && (
+            <button type="button" className="btn primary" onClick={onInbox}>
+              受信箱を開く
+            </button>
+          )}
+          <button type="button" className="btn" onClick={onOverview}>
+            全体進捗を見る
           </button>
         </div>
       )}

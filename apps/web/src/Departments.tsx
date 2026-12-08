@@ -11,17 +11,27 @@ import { Icon, Notice, Sheet } from "./ui.tsx";
 
 const CAPS: Capability[] = ["web", "command"];
 
-export function DeptSheet({ id, onBack }: { id?: string; onBack?: () => void }) {
+export function DeptSheet({ id, chart, onBack }: { id?: string; chart?: boolean; onBack?: () => void }) {
   const { org, nav } = useApp();
   const depts = (org?.departments ?? []).filter((d) => !d.dissolved);
-  const [sel, setSel] = useState<string>(id ?? depts[0]?.id ?? "new");
+  // ツールバーの「部署」から開いたときは組織図から
+  const [sel, setSel] = useState<string>(id ?? (chart ? "chart" : (depts[0]?.id ?? "new")));
   const current = depts.find((d) => d.id === sel);
-  const showNew = sel === "new" || !current;
+  const showChart = sel === "chart";
+  const showNew = !showChart && (sel === "new" || !current);
   const count = (d: Department) => org?.employees.filter((e) => e.departmentId === d.id && !e.dismissed).length ?? 0;
   return (
     <Sheet title="部署の管理" sub="部署の作成と管理を行います。" onClose={nav.close} onBack={onBack} wide>
       <div className="split">
         <nav className="list" aria-label="部署">
+          <button
+            type="button"
+            className={showChart ? "nav-item active" : "nav-item"}
+            aria-current={showChart}
+            onClick={() => setSel("chart")}
+          >
+            <span>組織図</span>
+          </button>
           {depts.map((d) => (
             <button
               key={d.id}
@@ -44,10 +54,67 @@ export function DeptSheet({ id, onBack }: { id?: string; onBack?: () => void }) 
           </button>
         </nav>
         <div>
-          {current && !showNew ? <DeptDetail key={current.id} d={current} /> : <DeptCreate onCreated={setSel} />}
+          {showChart ? (
+            <OrgChart onDept={setSel} />
+          ) : current && !showNew ? (
+            <DeptDetail key={current.id} d={current} />
+          ) : (
+            <DeptCreate onCreated={setSel} />
+          )}
         </div>
       </div>
     </Sheet>
+  );
+}
+
+/** 組織図：CEO（と相談役）→ 部署 → 部長・メンバー。部署を押すとその部署の詳細を開く */
+function OrgChart({ onDept }: { onDept(id: string): void }) {
+  const { org, nav } = useApp();
+  const live = (org?.employees ?? []).filter((e) => !e.dismissed);
+  const depts = (org?.departments ?? []).filter((d) => !d.dissolved);
+  const ceo = live.find((e) => e.position === "ceo");
+  const advisor = live.find((e) => e.position === "advisor");
+  const unassigned = live.filter(
+    (e) => (e.position === "manager" || e.position === "member") && !depts.some((d) => d.id === e.departmentId),
+  );
+  const person = (e: Employee, sub?: string) => (
+    <button key={e.id} type="button" className="oc-person" onClick={() => nav.open({ kind: "person", id: e.id })}>
+      <NameWithAvatar e={e} />
+      {sub && <span className="oc-sub muted">{sub}</span>}
+    </button>
+  );
+  return (
+    <section className="section orgchart" aria-label="組織図">
+      <div className="oc-top">
+        {ceo && person(ceo, "CEO")}
+        {advisor && person(advisor, "相談役")}
+      </div>
+      <div className="oc-depts">
+        {depts.map((d) => {
+          const boss = live.find((e) => e.id === d.managerId);
+          const members = live.filter((e) => e.departmentId === d.id && e.position === "member");
+          return (
+            <div key={d.id} className="oc-dept">
+              <button type="button" className="oc-name" onClick={() => onDept(d.id)}>
+                {d.name}
+              </button>
+              <div className="oc-boss">{boss ? person(boss, "部長") : <span className="muted">部長なし</span>}</div>
+              <div className="oc-members">
+                {members.map((e) => person(e, e.roleName))}
+                {members.length === 0 && <span className="muted">メンバーなし</span>}
+              </div>
+            </div>
+          );
+        })}
+        {depts.length === 0 && <p className="muted">部署がありません。左の「部署を作成」から作れます。</p>}
+      </div>
+      {unassigned.length > 0 && (
+        <div className="oc-unassigned">
+          <h3>未配属（人事の窓口で待っている社員）</h3>
+          <div className="oc-members">{unassigned.map((e) => person(e, POSITION[e.position]))}</div>
+        </div>
+      )}
+    </section>
   );
 }
 

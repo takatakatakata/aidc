@@ -39,7 +39,7 @@ async function launch(name: string): Promise<{ app: ElectronApplication; win: Pa
   };
 }
 
-const dock = (win: Page) => win.getByRole("navigation", { name: "操作" });
+const dock = (win: Page) => win.getByRole("navigation", { name: "ツールバー" });
 
 /** 人事 › 新規雇用で、見た目を生成して雇用する（未配属） */
 async function hireFromForm(win: Page, name: string, handle: string) {
