@@ -1384,11 +1384,20 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         task.step_id,
       );
       // 提出したファイルを資料室に版としてコピーする。作業フォルダを書き換えても提出済みの版は変わらない（Q020）
+      // 同じ回でほかのステップが提出済みのファイルを直して出したときは、その資料の新しい版にする（レビューでの修正など）
       const submitted = files.map((f) => {
+        const prior = one<{ title: string }>(
+          ctx.db,
+          `SELECT d.title FROM task_submissions s JOIN tasks t ON t.id = s.task_id JOIN documents d ON d.id = s.document_id
+            WHERE t.run_id = ? AND s.file = ? AND d.trashed_at IS NULL
+            ORDER BY s.created_at DESC LIMIT 1`,
+          r.id,
+          f,
+        );
         const doc = saveDocument(ctx, {
           departmentId: r.department_id,
           runId: r.id,
-          title: `${step?.title ?? "成果物"}（${f}）`,
+          title: prior?.title ?? `${step?.title ?? "成果物"}（${f}）`,
           kind: "deliverable",
           authorId: caller.employeeId,
           file: workspaceFile(ctx, r.id, f),
