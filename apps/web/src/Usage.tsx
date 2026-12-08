@@ -47,21 +47,23 @@ export function useUsage() {
 }
 
 /** ツールバーの利用枠のボタン */
-export function UsageButton({ usage }: { usage?: UsageResponse }) {
+export function UsageButton({ usage, error }: { usage?: UsageResponse; error?: string }) {
   const { nav } = useApp();
   const top = usage && busiest(usage.windows);
   const percent = top?.percent ?? null;
   const limited = Boolean(usage?.limitedUntil);
+  // 取得不可（まだ値がない）と、更新の失敗（読み直せない。前回の値のまま）を分けて見せる
+  const failed = Boolean(error);
   return (
     <button
       type="button"
       className="tool usage-tool"
-      aria-label={`利用枠 ${percent === null ? UNKNOWN : `${percent}%`}${limited ? "（上限に達しています）" : ""}`}
-      title={top ? `${top.label} ${percent}%` : "利用枠"}
+      aria-label={`利用枠 ${percent === null ? UNKNOWN : `${percent}%`}${limited ? "（上限に達しています）" : ""}${failed ? "（更新できません）" : ""}`}
+      title={failed ? `利用枠を更新できません：${error}` : top ? `${top.label} ${percent}%` : "利用枠"}
       onClick={() => nav.open({ kind: "usage" })}
     >
       <Ring percent={limited ? 100 : percent} />
-      <span>利用枠</span>
+      <span className={failed ? "usage-fail" : undefined}>{failed ? "利用枠（更新できません）" : "利用枠"}</span>
     </button>
   );
 }
@@ -114,7 +116,12 @@ export function UsageSheet({ onBack }: { onBack?: () => void }) {
   const u = usage.data;
   return (
     <Sheet title="利用枠" sub="Claude Code が実行ごとに出す利用上限の状態" onClose={nav.close} onBack={onBack}>
-      <Notice text={usage.error} />
+      {usage.error && (
+        <Notice
+          text={`利用枠を更新できません（${usage.error}）。${u?.fetchedAt ? `表示は${when(u.fetchedAt)}に取得した値です。` : ""}`}
+          onRetry={() => void usage.reload()}
+        />
+      )}
       {u && (
         <>
           {u.limitedUntil && (

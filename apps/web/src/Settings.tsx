@@ -251,8 +251,8 @@ const PLATE = [
 ] as const;
 export const LIST_FILTER = [
   ["all", "すべて"],
-  ["draft", "下書き"],
-  ["active", "進行中"],
+  ["draft", "未依頼"],
+  ["active", "依頼済み"],
   ["done", "完了・中止"],
 ] as const;
 

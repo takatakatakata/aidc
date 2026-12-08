@@ -11,7 +11,7 @@ import { Office } from "./Office.tsx";
 import { OverviewSheet } from "./Overview.tsx";
 import { HrSheet, PersonForm, PersonSheet } from "./Personnel.tsx";
 import { PlanReview } from "./PlanReview.tsx";
-import { ProjectDetailSheet, ProjectForm, ProjectList, RequestToDepartment } from "./Projects.tsx";
+import { ProjectDetailSheet, ProjectForm, ProjectList, RequestProjectTo, RequestToDepartment } from "./Projects.tsx";
 import { RoleForm, RolesSheet } from "./Roles.tsx";
 import { SettingsSheet } from "./Settings.tsx";
 import { useHealth } from "./Status.tsx";
@@ -145,13 +145,16 @@ export function App() {
             <span>設定</span>
           </button>
           <span className="sep" />
-          <UsageButton usage={usage.data} />
+          <UsageButton usage={usage.data} error={usage.error} />
         </nav>
 
         {top?.kind === "projects" && <ProjectList key={stack.length} onBack={onBack} />}
         {top?.kind === "project" && <ProjectDetailSheet key={top.id} id={top.id} onBack={onBack} />}
         {top?.kind === "form" && <ProjectForm key={top.id ?? "new"} id={top.id} onBack={onBack} />}
         {top?.kind === "request" && <RequestToDepartment key={top.id} id={top.id} onBack={onBack} />}
+        {top?.kind === "request-to" && (
+          <RequestProjectTo key={top.departmentId} departmentId={top.departmentId} onBack={onBack} />
+        )}
         {top?.kind === "plan" && <PlanReview key={top.requestId} requestId={top.requestId} onBack={onBack} />}
         {top?.kind === "document" && (
           <DocumentSheet key={`${top.id}-${top.version ?? ""}`} id={top.id} version={top.version} onBack={onBack} />

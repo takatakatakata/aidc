@@ -36,7 +36,7 @@ export function projectState(
   p: Pick<ProjectSummary, "status" | "phase"> &
     Partial<Pick<ProjectSummary, "paused" | "cancelling" | "recurring" | "waiting">>,
 ) {
-  if (p.status === "draft") return "下書き";
+  if (p.status === "draft") return "未依頼";
   if (p.status === "cancelled") return "中止";
   if (p.status === "completed") return "完了";
   if (p.cancelling) return "中止の手続き中";

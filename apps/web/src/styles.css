@@ -550,6 +550,9 @@ table.people td:nth-child(3) {
   font-size: 12px;
   color: var(--text-2);
 }
+.room-stats .btn {
+  margin-left: auto;
+}
 .room-stats strong {
   font-weight: 600;
   color: var(--text);
@@ -929,9 +932,6 @@ table.people td:nth-child(3) {
   gap: 8px 16px;
   margin-top: 16px;
 }
-.section > .confirm-bar {
-  margin-top: 16px;
-}
 .section-head {
   display: flex;
   align-items: center;
@@ -1285,6 +1285,9 @@ table.people td:nth-child(3) {
 /* 利用枠 */
 .usage-tool {
   padding-left: 8px;
+}
+.usage-fail {
+  color: var(--danger);
 }
 .ring {
   position: relative;
@@ -3040,4 +3043,42 @@ td.ov-ceo {
   margin-top: 24px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
+}
+
+/* 業務履歴：要約から開く詳細 */
+table.history .row-open {
+  font: inherit;
+  white-space: pre-wrap;
+  color: var(--text);
+  text-decoration: none;
+}
+table.history .row-open:hover,
+table.history .row-open[aria-expanded="true"] {
+  color: var(--accent);
+  text-decoration: underline;
+}
+table.history .history-detail-cell {
+  width: auto;
+  padding: 8px 16px 16px;
+  background: var(--surface-2);
+}
+.history-detail .kv {
+  margin-bottom: 8px;
+}
+.history-text {
+  margin-top: 8px;
+}
+.history-text .sub-h {
+  margin: 0;
+}
+.history-text .pre {
+  margin: 4px 0 0;
+  max-height: 320px;
+  overflow: auto;
+}
+.history-detail .btns {
+  margin-top: 8px;
+}
+.section > .confirm-bar {
+  margin-top: 16px;
 }

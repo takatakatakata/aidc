@@ -241,6 +241,15 @@ function DeptDetail({ d }: { d: Department }) {
             <button type="button" className="btn sm" onClick={() => nav.message({ departmentId: d.id })}>
               Messageの部屋を開く
             </button>
+            {!editing && d.managerId && (
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => nav.open({ kind: "request-to", departmentId: d.id })}
+              >
+                プロジェクトを依頼
+              </button>
+            )}
             {!editing && (
               <button type="button" className="btn sm" onClick={() => setEditing(true)}>
                 編集

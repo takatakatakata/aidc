@@ -976,6 +976,31 @@ export interface HistoryItem {
   device: string | null;
 }
 
+/** GET /api/history/:id の応答。要約から開く詳細 */
+export interface HistoryDetail {
+  id: number;
+  /** 全文（指示文・報告・AIの出力・失敗の理由・道具に渡した内容など）。要約そのものは含めない */
+  texts: { label: string; text: string }[];
+  /** AIの実行の記録のとき：使った接続先・モデル・設定の版など */
+  run?: {
+    connector: string;
+    model: string | null;
+    effort: string | null;
+    settingsVersion: number;
+    roleSkillVersion: number | null;
+    personalSkillVersion: number | null;
+    capabilities: string[];
+    status: "running" | "completed" | "failed" | "aborted";
+    costUsd: number | null;
+    startedAt: string;
+    endedAt: string | null;
+  };
+  /** 作業（メンバーへの依頼）にひも付く記録のとき */
+  task?: { step: string; assignee: string | null; status: string };
+  /** 関係する資料室の資料 */
+  documents: { id: string; title: string; version: number }[];
+}
+
 /** GET /api/history の応答 */
 export interface HistoryResponse {
   items: HistoryItem[];

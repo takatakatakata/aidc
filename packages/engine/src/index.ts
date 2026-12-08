@@ -43,6 +43,7 @@ export {
   HISTORY_CATEGORY_LABELS,
   type HistoryFilter,
   historyCategory,
+  historyDetail,
   purgeHistory,
   searchHistory,
 } from "./history.ts";

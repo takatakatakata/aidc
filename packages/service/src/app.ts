@@ -31,6 +31,7 @@ import {
   exportHistory,
   hire,
   historyCountBefore,
+  historyDetail,
   installMasker,
   libraryPlaces,
   maskEverywhere,
@@ -416,6 +417,11 @@ export function createApp(deps: AppDeps) {
   );
 
   // 記録 › 業務履歴
+  app.get("/api/history/:id", (c) => {
+    const id = Number(c.req.param("id"));
+    const d = Number.isInteger(id) ? historyDetail(db(), id) : undefined;
+    return d ? c.json(d) : c.json({ error: "記録が見つかりません（保存期間を過ぎて消えた可能性があります）" }, 404);
+  });
   app.get("/api/history", (c) => {
     const q = c.req.query();
     const num = (v?: string) => (v && /^\d+$/.test(v) ? Number(v) : undefined);

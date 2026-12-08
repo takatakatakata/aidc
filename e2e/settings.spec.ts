@@ -43,7 +43,7 @@ test("実行管理・オフィス表示・アクセス権限を変えると、�
     await win.getByLabel("社員の動き").uncheck();
     await win.getByRole("button", { name: "部署名だけ" }).click();
     await win.getByLabel("最初に開くエリア").selectOption({ label: "企画部の部屋" });
-    await win.getByRole("button", { name: "進行中", exact: true }).click();
+    await win.getByRole("button", { name: "依頼済み", exact: true }).click();
     await win.getByRole("button", { name: "保存する" }).click();
     await expect(win.getByText(/オフィスの表示に反映しました/)).toBeVisible();
     await expect(win.getByRole("cell", { name: "オフィス全体 → 企画部" })).toBeVisible();
@@ -64,14 +64,14 @@ test("実行管理・オフィス表示・アクセス権限を変えると、�
     await expect(win.getByRole("cell", { name: `制限しない → ${pickDir}` })).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();
 
-    // 画面への反映：部署の札は部署名だけ、利用枠に料金を出さない、プロジェクト一覧は進行中で開く
+    // 画面への反映：部署の札は部署名だけ、利用枠に料金を出さない、プロジェクト一覧は依頼済みで開く
     await expect(win.locator(".of-plaque", { hasText: "企画部" })).not.toContainText("待機中");
     await win.getByRole("button", { name: /^利用枠/ }).click();
     await expect(win.getByRole("dialog", { name: "利用枠" })).toBeVisible();
     await expect(win.getByRole("columnheader", { name: "参考の料金" })).toHaveCount(0);
     await win.getByRole("button", { name: "閉じる" }).click();
     await toolbar(win).getByRole("button", { name: "プロジェクト一覧" }).click();
-    await expect(win.getByRole("button", { name: "進行中", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(win.getByRole("button", { name: "依頼済み", exact: true })).toHaveAttribute("aria-pressed", "true");
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });

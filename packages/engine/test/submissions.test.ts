@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "@aidc/store";
 import { describe, expect, it } from "vitest";
-import { createProject, decide, Engine, queries, requestProject } from "../src/index.ts";
+import { createProject, decide, Engine, historyDetail, queries, requestProject, searchHistory } from "../src/index.ts";
 import { TurnConnector } from "./turns.ts";
 
 // 提出した成果物の版（M5の残した課題、M7⑧）：別のステップが同じファイルを直して出したら、元の資料の新しい版にする
@@ -76,5 +76,19 @@ describe("成果物の版", () => {
     expect(agent.results["aoi-01"]?.[0]).toMatch(/OK submit_report/);
     const report = queries.project(db, pid)?.run?.tasks.at(-1)?.report;
     expect(report).toMatch(/intro\.md（資料室の第2版）/);
+
+    // 業務履歴の要約から詳細を開ける（M7⑧）：依頼文・報告・提出した資料、実行の接続先・モデル・設定の版
+    const items = searchHistory(db, { limit: 200 }).items;
+    const submit = items.find((h) => h.kind === "tool:submit_report" && h.actorName === "中村 葵");
+    const sd = submit && historyDetail(db, submit.id);
+    expect(sd?.task?.step).toBe("レビュー");
+    expect(sd?.texts.map((t) => t.label)).toEqual(expect.arrayContaining(["概要", "依頼文", "報告"]));
+    expect(sd?.texts.find((t) => t.label === "依頼文")?.text).toBe("intro.md を見直して直す");
+    expect(sd?.documents).toEqual([expect.objectContaining({ title: "執筆（intro.md）", version: 2 })]);
+    const runItem = items.find((h) => h.kind === "agent_run" && h.actorName === "中村 葵");
+    const rd = runItem && historyDetail(db, runItem.id);
+    expect(rd?.run).toMatchObject({ connector: "replay", status: "completed", settingsVersion: expect.any(Number) });
+    expect(rd?.run?.roleSkillVersion).toEqual(expect.any(Number));
+    expect(historyDetail(db, 999_999)).toBeUndefined();
   });
 });
