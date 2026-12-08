@@ -462,6 +462,18 @@ describe("役割管理", () => {
     syncBuiltinSkills(db);
     expect(queries.role(db, "role_research")?.skill).toBe("# 調査\n独自の進め方");
   });
+
+  it("編集していない組み込みの共通スキルは、AIDCの更新で新しい版になる", () => {
+    const { db } = setup();
+    // 前の版のAIDCが入れた部長の共通スキル（両立しない条件の相談がない）
+    db.prepare("UPDATE role_skills SET body = '# マネジメント（旧版）' WHERE role_id = 'role_management'").run();
+    const before = queries.role(db, "role_management")?.skillVersion ?? 0;
+    syncBuiltinSkills(db);
+    const after = queries.role(db, "role_management");
+    expect(after?.skillVersion).toBe(before + 1);
+    expect(after?.skill).toContain("両立しないもの");
+    expect(after?.skill).toContain("そのまま完了を報告しません");
+  });
 });
 
 describe("実行記録", () => {
