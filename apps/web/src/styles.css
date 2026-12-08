@@ -2662,6 +2662,30 @@ ul.refs li {
 .of-name.attn {
   border-style: dashed;
 }
+.of-name.work::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 4px 1px 0;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+  animation: of-work 2.4s ease-in-out infinite;
+}
+.of-name.still::before {
+  animation: none;
+}
+@keyframes of-work {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .of-name.work::before {
+    animation: none;
+  }
+}
 .of-name.off {
   background: #f4f1ea;
   border-color: var(--line-strong);

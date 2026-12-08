@@ -10,7 +10,7 @@ import {
   type Position,
 } from "@aidc/shared";
 import { BY, buildLayout, findPath, isoOf, K, type Layout, type Pt, RW, type Slot, TH, TW, WH0 } from "./layout.ts";
-import { behaviorOf, messageMotion } from "./motion.ts";
+import { behaviorOf, messageMotion, showsWorking } from "./motion.ts";
 import { Painter, type PaintLayer, toRgb } from "./paint.ts";
 
 // オフィスの再生：社員の動き（状態ごとの行動、Messageのやり取り）を決めて Canvas に描き、
@@ -1386,6 +1386,9 @@ export class OfficeEngine {
         a.nm.style.borderColor = off ? "" : stateShown ? "var(--text-2)" : ROLE_LINE[p.position];
         a.nm.classList.toggle("off", off);
         a.nm.classList.toggle("attn", stateShown);
+        // 作業中は札の左端に緑の点（縮めて見ても誰が作業中か分かるように）。アニメーションを止めているときは点滅させない
+        a.nm.classList.toggle("work", !off && showsWorking(p.state, p.position));
+        a.nm.classList.toggle("still", !this.motion);
         a.nm.classList.toggle("sel", sel);
         a.nm.style.left = `${ax * s}px`;
         a.nm.style.top = `${ay * s}px`;

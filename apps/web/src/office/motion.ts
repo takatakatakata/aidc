@@ -76,6 +76,10 @@ const READ = new Set(["レビュー中"]);
 const WAITING = new Set(["レビュー待ち", "承認待ち", "確認待ち"]);
 const IDLE = new Set(["担当なし", "作業待ち"]);
 
+/** 名前の札に作業中の緑の点を付けるか（CEOは人間なので付けない） */
+export const showsWorking = (state: string, position: MotionPerson["position"]) =>
+  WORK.has(state) && position !== "ceo";
+
 /** 状態と役職から行動の種類を決める。hasDesk は席があるか（部署に配属されている、または CEO・相談役） */
 export function behaviorOf(state: string, position: MotionPerson["position"], hasDesk: boolean): Behavior {
   if (state === "中断中") return "leave";

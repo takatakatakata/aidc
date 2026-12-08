@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildLayout, findPath, freeAt, type Layout, MIN_ROOMS, type Pt } from "../src/office/layout.ts";
-import { behaviorOf, type MotionPerson, messageMotion } from "../src/office/motion.ts";
+import { behaviorOf, type MotionPerson, messageMotion, showsWorking } from "../src/office/motion.ts";
 
 const depts = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `d${i}`, name: `部署${i}` }));
 
@@ -86,6 +86,11 @@ describe("オフィスの配置", () => {
 describe("状態ごとの行動", () => {
   it("要件の状態ごとの行動の表のとおりに選ぶ", () => {
     expect(behaviorOf("作業中", "member", true)).toBe("work");
+    // 作業中は名前の札に緑の点を付ける（CEOと、ほかの状態には付けない）
+    expect(showsWorking("作業中", "member")).toBe(true);
+    expect(showsWorking("作業中", "manager")).toBe(true);
+    expect(showsWorking("作業中", "ceo")).toBe(false);
+    expect(showsWorking("レビュー待ち", "member")).toBe(false);
     expect(behaviorOf("レビュー中", "manager", true)).toBe("read");
     expect(behaviorOf("レビュー待ち", "manager", true)).toBe("wait");
     expect(behaviorOf("承認待ち", "manager", true)).toBe("wait");
