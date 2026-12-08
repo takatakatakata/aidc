@@ -5,7 +5,7 @@ AIDC（AI駆動カンパニー）は、人間のCEOがプロジェクトを部�
 ## まず読む資料
 
 - 要件定義書：`docs/requirements/aidc-requirements.html` — **これを正とする**。Q番号（例：Q096）で参照する。
-- 開発計画：`docs/plan/aidc-dev-plan.html` — 段階（M0〜M9）、各段階の完了の条件、判断記録。
+- 開発計画：`docs/plan/aidc-dev-plan.html` — 段階（M0〜M10）、各段階の完了の条件、判断記録。
 - 画面のモック：`docs/requirements/aidc-ui-mock.html`（PC）、`docs/requirements/aidc-mobile-mock.html`（スマホ）— 見た目と操作の参考。要件定義書と食い違うときは要件定義書に従う。
 - 作る途中で要件を変える必要が出たら、コードより先に要件定義書を直し、版を上げる。CEOの判断が要るものは選択肢と推奨を添えて聞く。
 

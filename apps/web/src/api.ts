@@ -7,7 +7,7 @@ declare global {
   }
 }
 
-type Method = "GET" | "POST" | "PATCH" | "DELETE";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 /** 実行サービスのAPIを呼ぶ。PCでは Electron の橋渡しを使う */
 export async function api<T>(method: Method, path: string, body?: unknown): Promise<ApiResult<T>> {

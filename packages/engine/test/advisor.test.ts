@@ -43,7 +43,7 @@ const detail = (db: Parameters<typeof threads>[0], id: string) => {
   return d;
 };
 
-/** 海外SNS部を作り、部長とメンバーを雇い、プロジェクトを下書きする案 */
+/** 海外SNS部を作り、部長とメンバーを雇い、未依頼のプロジェクトを作る案 */
 const SNS_PLAN = {
   title: "海外SNS部の立ち上げ",
   summary: "部署を作り、部長と翻訳担当を雇います。翻訳の役割は新しく作ります。",
@@ -168,7 +168,7 @@ describe("相談役の部屋", () => {
       "役割「翻訳」",
       "森 健太を雇用",
       "白石 エマを雇用",
-      "プロジェクト「英語版アカウントの開設準備」の下書き",
+      "プロジェクト「英語版アカウントの開設準備」を作成（未依頼）",
     ]);
     const sns = queries.org(db).departments.find((x) => x.name === "海外SNS部");
     expect(sns?.allowed).toEqual(["web"]);

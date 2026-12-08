@@ -42,13 +42,13 @@ import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./
 // 相談役の部屋（要件「相談役」「相談役が行える操作」「相談役のスレッドの削除」）。
 // CEOの相談はスレッドごとに続け、相談役の会話（セッション）もスレッドごとに再開する。
 // 相談役は組織・社員台帳・プロジェクト・資料室・業務履歴を読み取りで参照し、雇用・配置、部署の作成、
-// プロジェクトの下書き、役割の作成を「操作の案」として用意する。案はCEOが確認して実行する。
+// プロジェクトの作成（未依頼）、役割の作成を「操作の案」として用意する。案はCEOが確認して実行する。
 
 const MODEL: Record<string, string> = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
 const EFFORT: Record<string, string> = { low: "低", medium: "中", high: "高", xhigh: "より高", max: "最大" };
 const POSITION: Record<string, string> = { ceo: "CEO", advisor: "相談役", manager: "部長", member: "メンバー" };
 const PROJECT_STATUS: Record<string, string> = {
-  draft: "下書き（未依頼）",
+  draft: "未依頼",
   requested: "進行中",
   completed: "完了",
   cancelled: "中止",
@@ -392,7 +392,7 @@ export function opTitle(op: ProposalOp): string {
     case "assign":
       return `${op.name}（@${op.handle}）を${op.department}に配属`;
     case "project_draft":
-      return `プロジェクト「${op.title}」を下書き`;
+      return `プロジェクト「${op.title}」を作成（未依頼）`;
     case "restore_backup":
       return `バックアップ（${backupLabel(op.backup)}）から復元`;
   }
@@ -485,7 +485,7 @@ function applyOp(ctx: Ctx, op: ProposalOp): ProposalResult {
         refs: op.refs,
         notes: op.notes,
       });
-      return { kind: op.kind, label: `プロジェクト「${op.title}」の下書き`, id };
+      return { kind: op.kind, label: `プロジェクト「${op.title}」を作成（未依頼）`, id };
     }
     case "restore_backup":
       // 復元は保存データを置き換えるため、まとめて書き込む中では行わない（実行サービスの restore で行う）
@@ -650,7 +650,7 @@ operations は上から順に実行する。使える kind：
 - create_role：メンバーの役割の作成。name、skill（共通スキルの Markdown。目的・進め方・報告を書く）、model・effort（推奨値）
 - hire：新規雇用。name（日本人の氏名、姓と名の間に半角スペース）、kana（ひらがなの読み）、handle（英小文字・数字と「.」「-」）、position（member か manager）、role（メンバーの役割の名前。役割管理の一覧か、同じ案で作る役割）、department（所属部署の名前。同じ案で作る部署も指せる。未配属なら省略）、model（opus・sonnet・haiku。省略すると役割の推奨値）、effort（low・medium・high・max）、profile（担当業務と人材像）、skill（個別スキル。共通スキルとの差分だけ）、look（見た目の条件。gender は 女性 か 男性。style・hairColor・eye・skin・outfit・glasses は省略可）、decision_range（部長のときの決裁範囲。web・command から）
 - assign：未配属の社員を部署に配属。handle、department
-- project_draft：プロジェクトの下書き（部署への依頼はCEOが行う）。title、body（内容）、goal（目標・合格条件）、completion_approval（完了にCEOの承認が要るか。既定 true）、refs（参考資料）、notes（補足）
+- project_draft：プロジェクトの作成（未依頼のまま作る。部署への依頼はCEOが行う）。title、body（内容）、goal（目標・合格条件）、completion_approval（完了にCEOの承認が要るか。既定 true）、refs（参考資料）、notes（補足）
 - restore_backup：バックアップからの復元。backup_id（list_backups で確かめたID）。今の記録・設定・資料を置き換えるため、ほかの操作と一緒に出せない
 出す前に、AIDC が実行できるかを確かめる。できないときはエラーで理由を返すので、直して出し直す。`,
     inputSchema: {
@@ -1060,7 +1060,7 @@ export function advisorSystem(db: DatabaseSync, advisorId: string) {
       `あなたは「${c.name}」の相談役、${me.name}（@${me.handle}）です。CEOは ${ceo?.name ?? ""}（@${ceo?.handle ?? ""}）。CEO直下にいて、指揮系統には入りません。`,
       "# AIDCでの動き方",
       "- 組織・社員台帳・プロジェクト・資料室・業務履歴は、AIDCの道具（mcp__aidc__ で始まる道具）で読みます。読むだけで、変えることはできません。",
-      "- 雇用・配置、部署の作成、プロジェクトの下書き、役割の作成を頼まれたら、propose_operations で操作の案にします。案はCEOが相談役の部屋で確認して実行します。",
+      "- 雇用・配置、部署の作成、プロジェクトの作成（未依頼）、役割の作成を頼まれたら、propose_operations で操作の案にします。案はCEOが相談役の部屋で確認して実行します。",
       "- 頼まれていない操作の案は作りません。相談だけのときは、答えるだけにします。",
       "- バックアップからの復元を頼まれたら、list_backups で候補を確かめ、どれを戻すか（日時と理由、中身、含まれない専用フォルダ）をCEOに示してから、propose_operations の restore_backup で案にします。どれか分からないときは、案を出す前に聞きます。",
       "- 承認・決裁、部長やメンバーへの指示、プロジェクトの依頼、設定・権限の変更はできません。頼まれたら、CEOが行う場所を伝えます。",
@@ -1119,7 +1119,7 @@ export function advisorPrompt(db: DatabaseSync, threadId: string, asks: { body: 
         )
       : ["- 部署はまだありません"]),
     `- 未配属の社員：${unassigned.length}人`,
-    `- プロジェクト：進行中${ps.filter((p) => p.status === "requested").length}件、下書き${ps.filter((p) => p.status === "draft").length}件、完了${ps.filter((p) => p.status === "completed").length}件`,
+    `- プロジェクト：進行中${ps.filter((p) => p.status === "requested").length}件、未依頼${ps.filter((p) => p.status === "draft").length}件、完了${ps.filter((p) => p.status === "completed").length}件`,
   ];
   const props = all<ProposalRow>(db, "SELECT * FROM proposals WHERE thread_id = ? ORDER BY created_at", threadId);
   if (props.length) {

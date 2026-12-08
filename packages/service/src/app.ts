@@ -9,11 +9,13 @@ import {
   cancelProject,
   checkHandle,
   createDepartment,
+  createFromDraft,
   createProject,
   createRole,
   createThread,
   decide,
   deleteForever,
+  deleteFormDraft,
   deleteHistoryBefore,
   deleteProject,
   deleteRole,
@@ -34,6 +36,7 @@ import {
   historyDetail,
   installMasker,
   libraryPlaces,
+  listFormDrafts,
   maskEverywhere,
   moveToTrash,
   OperationError,
@@ -50,6 +53,7 @@ import {
   restoreOpOf,
   resumeProject,
   retryThread,
+  saveFormDraft,
   searchHistory,
   secretsOf,
   setRecurringApprovals,
@@ -82,7 +86,7 @@ import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { agentCheckOf } from "./agent-check.ts";
 
-/** 操作元。M3で端末と本人の確認を、M8でスマホの登録済み端末をここにつなぐ（開発計画） */
+/** 操作元。M3で端末と本人の確認を、M9でスマホの登録済み端末をここにつなぐ（開発計画） */
 export interface Client {
   kind: "desktop";
 }
@@ -223,7 +227,9 @@ export function createApp(deps: AppDeps) {
   };
   app.get("/api/employees/:id", (c) => employee(c, c.req.param("id")));
   app.post("/api/employees", async (c) => {
-    const id = hire(ctx(c), (await json(c)) as never);
+    const b = await json(c);
+    const x = ctx(c);
+    const id = createFromDraft(x, b?.draftId, "hire", () => hire(x, b as never));
     return c.json(queries.employeeDetail(db(), id), 201);
   });
   app.patch("/api/employees/:id", async (c) => {
@@ -236,13 +242,26 @@ export function createApp(deps: AppDeps) {
   });
   app.get("/api/handles/check", (c) => c.json(checkHandle(ctx(c), c.req.query("handle"), c.req.query("self"))));
 
+  // 作成の下書き（Q106）。作成のAPIに draftId を付けると、作成と一緒にその下書きを消す
+  app.get("/api/form-drafts", (c) => c.json(listFormDrafts(db(), c.req.query("kind"))));
+  app.post("/api/form-drafts", async (c) => c.json(saveFormDraft(ctx(c), (await json(c)) as never), 201));
+  app.put("/api/form-drafts/:id", async (c) =>
+    c.json(saveFormDraft(ctx(c), (await json(c)) as never, c.req.param("id"))),
+  );
+  app.delete("/api/form-drafts/:id", async (c) => {
+    deleteFormDraft(ctx(c), c.req.param("id"), (await json(c))?.version);
+    return c.json({ ok: true });
+  });
+
   // AIの案（相談役が作る。CEOが確認・編集してから登録する）
   app.post("/api/drafts/hire", async (c) => c.json(await engine().draftHire((await json(c)) as never)));
   app.post("/api/drafts/authority", async (c) => c.json(await engine().draftAuthority((await json(c)) as never)));
 
   // 部署の管理
   app.post("/api/departments", async (c) => {
-    const id = createDepartment(ctx(c), (await json(c)) as never);
+    const b = await json(c);
+    const x = ctx(c);
+    const id = createFromDraft(x, b?.draftId, "department", () => createDepartment(x, b as never));
     return c.json(
       queries.org(db()).departments.find((d) => d.id === id),
       201,
@@ -295,7 +314,9 @@ export function createApp(deps: AppDeps) {
   // プロジェクト
   app.get("/api/projects", (c) => c.json(queries.projects(db())));
   app.post("/api/projects", async (c) => {
-    const id = createProject(ctx(c), (await json(c)) as never);
+    const b = await json(c);
+    const x = ctx(c);
+    const id = createFromDraft(x, b?.draftId, "project", () => createProject(x, b as never));
     return c.json(queries.project(db(), id), 201);
   });
   app.get("/api/projects/:id", (c) => {

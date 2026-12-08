@@ -137,7 +137,7 @@ export function maskTree(dir: string, mask: (t: string) => string): number {
   return n;
 }
 
-/** 伏せる対象の列（移行 版12 のトリガーと同じ） */
+/** 伏せる対象の列（移行 版12・版13 のトリガーと同じ） */
 export const MASKED_COLUMNS: Record<string, string[]> = {
   role_skills: ["body"],
   employees: ["skill", "profile"],
@@ -157,6 +157,7 @@ export const MASKED_COLUMNS: Record<string, string[]> = {
   advisor_messages: ["body"],
   proposals: ["ops", "result"],
   schedule_slots: ["reason"],
+  form_drafts: ["title", "data"],
 };
 
 /** すでに保存した記録を伏せる。伏せた行の数を返す */

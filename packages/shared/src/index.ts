@@ -1010,7 +1010,18 @@ export interface HistoryResponse {
 
 /** 状態の変化の知らせ。画面は受け取ったら必要なものを読み直す */
 export interface ChangeEvent {
-  topic: "org" | "projects" | "messages" | "inbox" | "runs" | "usage" | "settings" | "advisor" | "library" | "data";
+  topic:
+    | "org"
+    | "projects"
+    | "messages"
+    | "inbox"
+    | "runs"
+    | "usage"
+    | "settings"
+    | "advisor"
+    | "library"
+    | "data"
+    | "drafts";
   departmentId?: string;
   projectId?: string;
 }
@@ -1071,4 +1082,27 @@ export interface SecretItem {
   /** 例：sk…9f（40文字） */
   hint: string;
   createdAt: string;
+}
+
+/** 作成の下書き（Q106）の種類 */
+export type FormDraftKind = "project" | "department" | "hire";
+
+/** 作成の下書き。data は作成画面の入力欄の値（画面ごとの形） */
+export interface FormDraft<T = Record<string, unknown>> {
+  id: string;
+  kind: FormDraftKind;
+  /** 一覧に出す名前（プロジェクト名・部署名・社員の名前。未入力なら空） */
+  title: string;
+  data: T;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 下書きの保存。新しく作るときは version を付けず、上書きするときは読み込んだ版を付ける */
+export interface FormDraftInput {
+  kind: FormDraftKind;
+  title: string;
+  data: Record<string, unknown>;
+  version?: number;
 }

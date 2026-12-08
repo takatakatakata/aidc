@@ -2,6 +2,7 @@ import type { Capability, Department, Employee, ProjectSummary } from "@aidc/sha
 import { useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
+import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
 import { capabilityLabel, POSITION, projectState } from "./labels.ts";
 import { AddMembers, AuthorityFields, NameWithAvatar } from "./Personnel.tsx";
 import { Field } from "./Projects.tsx";
@@ -12,10 +13,12 @@ import { Icon, Notice, Sheet } from "./ui.tsx";
 const CAPS: Capability[] = ["web", "command"];
 
 export function DeptSheet({ id, chart, onBack }: { id?: string; chart?: boolean; onBack?: () => void }) {
-  const { org, nav } = useApp();
+  const { org, nav, leave } = useApp();
   const depts = (org?.departments ?? []).filter((d) => !d.dissolved);
   // ツールバーの「部署」から開いたときは組織図から
-  const [sel, setSel] = useState<string>(id ?? (chart ? "chart" : (depts[0]?.id ?? "new")));
+  const [sel, setSelNow] = useState<string>(id ?? (chart ? "chart" : (depts[0]?.id ?? "new")));
+  // 部署の作成の入力が残っていたら、別の項目を開く前に下書きに保存するかを尋ねる
+  const setSel = (v: string) => leave(() => setSelNow(v));
   const current = depts.find((d) => d.id === sel);
   const showChart = sel === "chart";
   const showNew = !showChart && (sel === "new" || !current);
@@ -59,7 +62,7 @@ export function DeptSheet({ id, chart, onBack }: { id?: string; chart?: boolean;
           ) : current && !showNew ? (
             <DeptDetail key={current.id} d={current} />
           ) : (
-            <DeptCreate onCreated={setSel} />
+            <DeptCreate onCreated={setSelNow} />
           )}
         </div>
       </div>
@@ -118,6 +121,14 @@ function OrgChart({ onDept }: { onDept(id: string): void }) {
   );
 }
 
+/** 部署の作成の下書きに残す値 */
+interface DeptDraftData {
+  name: string;
+  domain: string;
+  policy: string;
+  boss: string;
+}
+
 function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
   const { org, nav } = useApp();
   const [name, setName] = useState("");
@@ -132,6 +143,28 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
       e.position === "manager" &&
       !org?.departments.some((d) => !d.dissolved && d.id === e.departmentId),
   );
+  // 作成の下書き（Q106）
+  const draft = useFormDraft<DeptDraftData>("department", {
+    title: name,
+    empty: !(name.trim() || domain.trim() || policy.trim() || boss !== "later"),
+    data: () => ({ name, domain, policy, boss }),
+    load: (d) => {
+      const notes: string[] = [];
+      setName(d.name ?? "");
+      setDomain(d.domain ?? "");
+      setPolicy(d.policy ?? "");
+      let b = d.boss ?? "later";
+      if (b.startsWith("emp:") && !freeManagers.some((e) => `emp:${e.id}` === b)) {
+        const e = org?.employees.find((x) => `emp:${x.id}` === b);
+        notes.push(
+          `任命する予定だった部長${e ? `「${e.name}」` : ""}は、ほかの部署に配属されたか解雇されたため、部長を「後で設定する」に戻しました。`,
+        );
+        b = "later";
+      }
+      setBoss(b);
+      return notes;
+    },
+  });
   const create = async () => {
     setBusy(true);
     setError(undefined);
@@ -141,7 +174,9 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
         domain,
         policy,
         managerId: boss.startsWith("emp:") ? boss.slice(4) : null,
+        draftId: draft.id,
       });
+      draft.finish();
       if (boss === "hire") nav.open({ kind: "hire", departmentId: d.id, position: "manager" });
       onCreated(d.id);
     } catch (e) {
@@ -151,8 +186,9 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
     }
   };
   return (
-    <section className="section">
+    <section className="section" onChangeCapture={draft.touch}>
       <h3>部署を作成</h3>
+      <DraftList draft={draft} />
       <Notice text={error} />
       <Field label="部署名" id="d-name" required>
         <input id="d-name" type="text" value={name} placeholder="海外SNS部" onChange={(e) => setName(e.target.value)} />
@@ -185,6 +221,10 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
       </Field>
       <p className="muted small">作成すると、Messageに部署の部屋ができます。</p>
       <div className="row-end">
+        <span className="draft-saved" aria-live="polite">
+          {savedText(draft)}
+        </span>
+        <DraftSaveButton draft={draft} />
         <button
           type="button"
           className="btn primary"

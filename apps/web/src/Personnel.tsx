@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, Figure } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
+import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
 import { LookEditor } from "./LookEditor.tsx";
 import { capabilityLabel, EFFORT_LABEL, MODEL_LABEL, modelText, POSITION, when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
@@ -670,6 +671,13 @@ const emptyForm = (departmentId: string | null, position: "member" | "manager"):
   authorityNote: "",
 });
 
+/** 新規雇用の下書きに残す値（AIの案と見た目を含む） */
+interface HireDraftData {
+  form: Form;
+  hints?: Partial<LookSpec>;
+  drafted?: boolean;
+}
+
 /** 雇用（新規・同じ設定で雇用）と編集の画面。左に見た目、右にそれ以外の項目 */
 export function PersonForm({
   id,
@@ -753,6 +761,43 @@ export function PersonForm({
     seeded.current = true;
   }, [edit, from, ready, form.roleId, form.position, roles.data]);
 
+  // 作成の下書き（Q106）。新規雇用（同じ設定で雇用を含む）だけで使い、編集では使わない
+  const formDraft = useFormDraft<HireDraftData>("hire", {
+    enabled: !edit,
+    title: form.name,
+    empty: !(
+      form.name.trim() ||
+      form.kana.trim() ||
+      form.handle.trim() ||
+      form.skill.trim() ||
+      form.profile.trim() ||
+      form.appearance ||
+      form.authorityNote.trim() ||
+      form.decisionRange.length
+    ),
+    data: () => ({ form, hints, drafted }),
+    load: (d) => {
+      const notes: string[] = [];
+      const next: Form = { ...emptyForm(null, d.form?.position ?? "member"), ...d.form };
+      if (next.departmentId && !depts.some((x) => x.id === next.departmentId)) {
+        notes.push(
+          `所属部署「${org?.departments.find((x) => x.id === next.departmentId)?.name ?? "（不明）"}」は解体されたため、未配属にしました。`,
+        );
+        next.departmentId = null;
+      }
+      if (next.roleId && roles.data && !roles.data.some((r) => r.id === next.roleId)) {
+        notes.push("選んでいた役割は削除されたため、役割を選び直してください。");
+        next.roleId = "";
+      }
+      seeded.current = true;
+      setForm(next);
+      setHints(d.hints);
+      setDrafted(Boolean(d.drafted));
+      setReady(true);
+      return notes;
+    },
+  });
+
   const handle = useHandleCheck(form.handle, edit ? id : undefined);
   const isCeo = pos === "ceo";
   const isAdvisor = pos === "advisor";
@@ -783,6 +828,7 @@ export function PersonForm({
       setForm((f) => ({ ...f, name: d.name, kana: d.kana, handle: d.handle, skill: d.skill }));
       setHints(d.look);
       setDrafted(true);
+      formDraft.touch();
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -829,7 +875,8 @@ export function PersonForm({
             ? { decisionRange: form.decisionRange, authorityNote: form.authorityNote }
             : {}),
         };
-        const created = await call<EmployeeDetail>("POST", "/api/employees", body);
+        const created = await call<EmployeeDetail>("POST", "/api/employees", { ...body, draftId: formDraft.id });
+        formDraft.finish();
         nav.replace({ kind: "person", id: created.id });
       }
     } catch (e) {
@@ -855,13 +902,14 @@ export function PersonForm({
       footer={
         <>
           <span className="note-left" aria-live="polite">
-            {missing[0] ?? ""}
+            {savedText(formDraft) || missing[0] || ""}
           </span>
           {!edit && (
             <button type="button" className="btn quiet" onClick={() => nav.open({ kind: "roles" })}>
               役割管理を開く
             </button>
           )}
+          {!edit && <DraftSaveButton draft={formDraft} />}
           <button type="button" className="btn" onClick={onBack ?? nav.close}>
             やめる
           </button>
@@ -889,9 +937,18 @@ export function PersonForm({
             : undefined
         }
       />
+      {!edit && <DraftList draft={formDraft} />}
       {ready && (
-        <div className="pf-split">
-          <LookEditor value={form.appearance} onChange={(a) => set("appearance", a)} position={pos} hints={hints} />
+        <div className="pf-split" onChangeCapture={formDraft.touch}>
+          <LookEditor
+            value={form.appearance}
+            onChange={(a) => {
+              set("appearance", a);
+              formDraft.touch();
+            }}
+            position={pos}
+            hints={hints}
+          />
           <div className="pf-main">
             {!edit && (
               <Field
