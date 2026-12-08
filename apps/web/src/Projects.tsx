@@ -14,6 +14,7 @@ import {
 import { useEffect, useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
+import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
 import { type PickedRef, RefPicker } from "./Library.tsx";
 import {
   capabilityLabel,
@@ -135,6 +136,15 @@ export function ProjectList({ onBack }: Back) {
 
 const EMPTY: ProjectInput = { title: "", body: "", goal: "", completionApproval: true, refs: "", notes: "" };
 
+/** プロジェクトの作成の下書きに残す値 */
+interface ProjectDraftData {
+  form: ProjectInput;
+  refDocs: PickedRef[];
+  recurring: boolean;
+  folder: string;
+  schedule: Schedule;
+}
+
 export function ProjectForm({ id, onBack }: { id?: string } & Back) {
   const { nav } = useApp();
   const [form, setForm] = useState<ProjectInput>(EMPTY);
@@ -168,6 +178,39 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
     );
   }, [id]);
 
+  // 作成の下書き（Q106）。新しく作るときだけ使う
+  const draft = useFormDraft<ProjectDraftData>("project", {
+    enabled: !id,
+    title: form.title,
+    empty: !(
+      form.title.trim() ||
+      form.body.trim() ||
+      form.goal.trim() ||
+      form.refs?.trim() ||
+      form.notes?.trim() ||
+      refDocs.length ||
+      folder ||
+      recurring
+    ),
+    data: () => ({ form, refDocs, recurring, folder, schedule }),
+    load: async (d) => {
+      const notes: string[] = [];
+      setForm({ ...EMPTY, ...d.form });
+      // ゴミ箱に移された・削除された参考資料は外す
+      const kept: PickedRef[] = [];
+      for (const r of d.refDocs ?? []) {
+        const doc = await call<DocumentInfo>("GET", `/api/documents/${r.id}`).catch(() => undefined);
+        if (doc && !doc.trashedAt) kept.push(r);
+        else notes.push(`参考資料「${r.title}」はゴミ箱に移されたか削除されたため、外しました。`);
+      }
+      setRefDocs(kept);
+      setRecurring(Boolean(d.recurring));
+      setFolder(window.aidc?.pickFolder ? (d.folder ?? "") : "");
+      setSchedule(d.schedule ?? defaultSchedule());
+      return notes;
+    },
+  });
+
   const set = (k: keyof ProjectInput) => (e: { target: { value: string } }) =>
     setForm({ ...form, [k]: e.target.value });
   const ready = form.title.trim() && form.body.trim() && form.goal.trim() && !(recurring && checkSchedule(schedule));
@@ -185,7 +228,8 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
       };
       const p = id
         ? await call<ProjectDetail>("PATCH", `/api/projects/${id}`, { ...body, version })
-        : await call<ProjectDetail>("POST", "/api/projects", body);
+        : await call<ProjectDetail>("POST", "/api/projects", { ...body, draftId: draft.id });
+      draft.finish();
       nav.replace({ kind: "project", id: p.id });
     } catch (e) {
       setError(errorText(e));
@@ -202,14 +246,19 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
       onBack={onBack}
       footer={
         <>
-          <span className="note-left">入力欄の灰色の文字は例です。</span>
+          <span className="note-left" aria-live="polite">
+            {savedText(draft) || "入力欄の灰色の文字は例です。"}
+          </span>
+          {!id && <DraftSaveButton draft={draft} />}
           <button type="button" className="btn primary" disabled={!ready || busy} onClick={() => void save()}>
             {id ? "保存する" : "作成する"}
           </button>
         </>
       }
     >
+      {!id && <DraftList draft={draft} />}
       <form
+        onChangeCapture={draft.touch}
         onSubmit={(e) => {
           e.preventDefault();
           if (ready) void save();
@@ -258,7 +307,13 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
           help="資料室の資料を選ぶと、部署はその資料を読めます。他部署の資料は、選んだ時点の版を読み取りだけで参照します。会社の資料室の資料は選ばなくても参照できます"
         >
           <div className="stack">
-            <RefPicker value={refDocs} onChange={setRefDocs} />
+            <RefPicker
+              value={refDocs}
+              onChange={(r) => {
+                setRefDocs(r);
+                draft.touch();
+              }}
+            />
             <textarea
               id="pf-refs"
               value={form.refs}
@@ -274,7 +329,13 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
           optional
           help="既存のコードなどを使うときに、コピーを入れたフォルダを選びます。各回はこのフォルダで作業し、AIDCによる書き込みはこのフォルダの中に限ります。選ばなければ回ごとの作業フォルダで作業します"
         >
-          <FolderPicker value={folder} onChange={setFolder} />
+          <FolderPicker
+            value={folder}
+            onChange={(f) => {
+              setFolder(f);
+              draft.touch();
+            }}
+          />
         </Field>
         <Field
           label="定期実行"
@@ -292,7 +353,15 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
               />
               同じ内容で定期的に実行する
             </label>
-            {recurring && <ScheduleEditor value={schedule} onChange={setSchedule} />}
+            {recurring && (
+              <ScheduleEditor
+                value={schedule}
+                onChange={(v) => {
+                  setSchedule(v);
+                  draft.touch();
+                }}
+              />
+            )}
           </div>
         </Field>
         <Field label="補足" id="pf-notes" optional>

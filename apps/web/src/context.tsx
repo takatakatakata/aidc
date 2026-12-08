@@ -50,11 +50,25 @@ export interface Nav {
   message(target: MessageTarget): void;
 }
 
+/**
+ * 作成画面の入力を守る（Q106）。入力を変えたまま画面を離れようとしたら、下書きに保存するかを尋ねる
+ */
+export interface LeaveGuard {
+  /** 保存していない入力があるか */
+  dirty(): boolean;
+  /** 下書きに保存する。保存できたら true */
+  save(): Promise<boolean>;
+}
+
 export interface AppData {
   org?: Org;
   inbox?: CeoRequest[];
   reloadInbox(): void;
   nav: Nav;
+  /** いま開いている作成画面の守り。画面を閉じるときに外す */
+  setGuard(g: LeaveGuard | null): void;
+  /** 画面の中で入力を捨てる操作（ほかの下書きを開く・部署の一覧で別の項目を選ぶ）の前に、守りを通す */
+  leave(go: () => void): void;
 }
 
 export const AppContext = createContext<AppData | null>(null);

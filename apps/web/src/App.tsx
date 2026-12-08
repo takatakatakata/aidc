@@ -1,8 +1,9 @@
 import type { CeoRequest, Org } from "@aidc/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLive } from "./api.ts";
-import { AppContext, type AppData, type Nav, type SheetState } from "./context.tsx";
+import { AppContext, type AppData, type LeaveGuard, type Nav, type SheetState } from "./context.tsx";
 import { DeptSheet, DissolveSheet } from "./Departments.tsx";
+import { LeaveDialog } from "./FormDraft.tsx";
 import { HistorySheet } from "./History.tsx";
 import { DocumentSheet, LibrarySheet } from "./Library.tsx";
 import { isOpen } from "./labels.ts";
@@ -45,20 +46,38 @@ export function App() {
     };
   }, []);
 
+  // 作成画面の入力を守る（Q106）。入力を変えたまま画面を離れるときは、下書きに保存するかを尋ねる
+  const guard = useRef<LeaveGuard | null>(null);
+  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
+  const setGuard = useCallback((g: LeaveGuard | null) => {
+    guard.current = g;
+  }, []);
+  const leave = useCallback((go: () => void) => {
+    if (guard.current?.dirty()) setLeaving({ go });
+    else go();
+  }, []);
   const nav = useMemo<Nav>(
     () => ({
-      open: (s) => setStack((st) => [...st, s]),
-      replace: (s) => setStack((st) => [...st.slice(0, -1), s]),
-      back: () => setStack((st) => st.slice(0, -1)),
-      close: () => setStack([]),
-      message: (t) => {
-        setStack([]);
-        setMessage(t);
-      },
+      open: (s) => leave(() => setStack((st) => [...st, s])),
+      replace: (s) => leave(() => setStack((st) => [...st.slice(0, -1), s])),
+      back: () => leave(() => setStack((st) => st.slice(0, -1))),
+      close: () => leave(() => setStack([])),
+      message: (t) =>
+        leave(() => {
+          setStack([]);
+          setMessage(t);
+        }),
     }),
-    [setMessage],
+    [setMessage, leave],
   );
-  const data: AppData = { org: org.data, inbox: inbox.data, reloadInbox: () => void inbox.reload(), nav };
+  const data: AppData = {
+    org: org.data,
+    inbox: inbox.data,
+    reloadInbox: () => void inbox.reload(),
+    nav,
+    setGuard,
+    leave,
+  };
   const openCount = (inbox.data ?? []).filter(isOpen).length;
   const ceo = org.data?.employees.find((e) => e.id === org.data?.company.ceoId);
   const top = stack.at(-1);
@@ -182,6 +201,24 @@ export function App() {
         {top?.kind === "dissolve" && <DissolveSheet key={top.id} id={top.id} onBack={onBack} />}
         {top?.kind === "roles" && <RolesSheet key={top.id ?? "roles"} id={top.id} onBack={onBack} />}
         {top?.kind === "role-edit" && <RoleForm key={top.id ?? "new"} id={top.id} onBack={onBack} />}
+        {leaving && (
+          <LeaveDialog
+            onCancel={() => setLeaving(null)}
+            onDiscard={() => {
+              setLeaving(null);
+              guard.current = null;
+              leaving.go();
+            }}
+            onSave={async () => {
+              const ok = (await guard.current?.save()) ?? true;
+              if (!ok) return false;
+              setLeaving(null);
+              guard.current = null;
+              leaving.go();
+              return true;
+            }}
+          />
+        )}
       </div>
     </AppContext.Provider>
   );
