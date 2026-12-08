@@ -104,8 +104,10 @@ export function mix(a: string, b: string, t: number): string {
       .padStart(2, "0"),
   ).join("")}`;
 }
-const shade = (c: string, t = 0.3) => mix(c, "#1c1420", t);
-const tint = (c: string, t = 0.3) => mix(c, "#ffffff", t);
+/** 暗くした色 */
+export const shade = (c: string, t = 0.3) => mix(c, "#1c1420", t);
+/** 明るくした色 */
+export const tint = (c: string, t = 0.3) => mix(c, "#ffffff", t);
 
 /** 種から決まる乱数（0以上1未満） */
 export function rng(seed: number): () => number {
@@ -236,7 +238,7 @@ export const POSITION_BG = {
 
 // ── ドット絵（24×40ドット） ─────────────────────────────
 
-const BANGS: Record<string, string[]> = {
+export const BANGS: Record<string, string[]> = {
   soft: ["hhhhhhhhhhhhhh", "hhhhhhhhhhhhhh", "hh.hhh..hhh.hh", "h...h....h...h"],
   blunt: ["hhhhhhhhhhhhhh", "hhhhhhhhhhhhhh", "hhhhhhhhhhhhhh", "h.h........h.h"],
   side: ["hhhhhhhhhhhhhh", "hhhhhhhhhh...h", "hhhhhh.......h", "hhh..........."],
@@ -247,7 +249,7 @@ const BANGS: Record<string, string[]> = {
   mash: ["hhhhhhhhhhhhhh", "hhhhhhhhhhhhhh", "hhhhhhhhhhhhhh", "hh.hhh..hhh.hh"],
   wolf: ["hhhhhhhhhhhhhh", "hhhhhhhhhhhhhh", "hh.hh.hhh.hh.h", ".h...h...h..h."],
 };
-const BANG_SET: Record<string, string[]> = {
+export const BANG_SET: Record<string, string[]> = {
   ロング: ["soft", "blunt", "side", "center"],
   ボブ: ["soft", "blunt"],
   ショート: ["soft", "side"],
@@ -260,14 +262,14 @@ const BANG_SET: Record<string, string[]> = {
   マッシュ: ["mash"],
   ウルフ: ["wolf"],
 };
-const OUTFIT_COL: Record<string, string[]> = {
+export const OUTFIT_COL: Record<string, string[]> = {
   スーツ: ["#2f3a4f", "#3b3f49", "#4a3f3a", "#2f4a4a", "#4a4256"],
   シャツ: ["#e3e9f0", "#ece4d6", "#cfe0e8", "#8fa6c2", "#b3c49b", "#d9c3c8"],
   ブラウス: ["#f1ece4", "#e6d9ea", "#dbe7ef", "#f0dcd6"],
   カーディガン: ["#8a6a54", "#6c7f6a", "#7a6c8f", "#b58f6a", "#5f7088"],
   パーカー: ["#59677a", "#8a5a5a", "#5f7f6a", "#b3a58a", "#4b4b55"],
 };
-const ACCENT = ["#c4505e", "#3f6fae", "#d9a441", "#6b4fa0", "#3f8a6a"];
+export const ACCENT = ["#c4505e", "#3f6fae", "#d9a441", "#6b4fa0", "#3f8a6a"];
 
 export const SPRITE_W = 24;
 export const SPRITE_H = 40;

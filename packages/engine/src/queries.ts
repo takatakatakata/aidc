@@ -131,13 +131,23 @@ export function activeRun(db: DatabaseSync, departmentId: string) {
   );
 }
 
+/** 担当者として提出された成果を確認している（部長は報告を受けた成果、レビューの役割のメンバーはレビューのステップ） */
+function reviewing(db: DatabaseSync, e: EmployeeRow): boolean {
+  if (!e.department_id) return false;
+  const run = activeRun(db, e.department_id);
+  if (!run) return false;
+  if (e.position === "manager")
+    return Boolean(one<{ id: string }>(db, "SELECT id FROM tasks WHERE run_id = ? AND status = 'reported'", run.id));
+  return e.position === "member" && e.role_id === "role_review";
+}
+
 function employeeState(db: DatabaseSync, e: EmployeeRow): { state: EmployeeState; detail?: string } {
   const working = one<{ id: string }>(
     db,
     "SELECT id FROM agent_runs WHERE employee_id = ? AND status = 'running'",
     e.id,
   );
-  if (working) return { state: "作業中" };
+  if (working) return { state: reviewing(db, e) ? "レビュー中" : "作業中" };
   if (e.position === "ceo") {
     // 部署からの依頼と、相談役の部屋の確認待ちの操作の案
     const n =

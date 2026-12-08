@@ -11,7 +11,7 @@ export type SheetState =
   | { kind: "document"; id: string; version?: number }
   | { kind: "library"; place?: string }
   | { kind: "usage" }
-  | { kind: "settings"; tab?: "ai" | "run" | "company" }
+  | { kind: "settings"; tab?: "ai" | "run" | "office" | "company" }
   | { kind: "history" }
   | { kind: "hr" }
   | { kind: "person"; id: string }

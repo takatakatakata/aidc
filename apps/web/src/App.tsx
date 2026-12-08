@@ -1,5 +1,5 @@
 import type { CeoRequest, Org } from "@aidc/shared";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useLive } from "./api.ts";
 import { AppContext, type AppData, type Nav, type SheetState } from "./context.tsx";
 import { DeptSheet, DissolveSheet } from "./Departments.tsx";
@@ -24,6 +24,19 @@ export function App() {
   const usage = useUsage();
   const [stack, setStack] = useState<SheetState[]>([]);
   const [message, setMessage] = useState<MessageTarget | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  // オフィスの見えている範囲（下のツールバーと右の Message に隠れる部分を除く）
+  const visibleArea = useCallback(() => {
+    const main = mainRef.current;
+    const w = main?.clientWidth ?? window.innerWidth;
+    const h = main?.clientHeight ?? window.innerHeight;
+    const dock = document.querySelector(".dock")?.getBoundingClientRect();
+    const msg = document.querySelector(".msg")?.getBoundingClientRect();
+    return {
+      w: msg && msg.left > w / 3 ? Math.max(240, msg.left - 8) : w,
+      h: dock ? Math.max(200, dock.top - 8) : h,
+    };
+  }, []);
 
   const nav = useMemo<Nav>(
     () => ({
@@ -62,8 +75,8 @@ export function App() {
           <Notice text={org.error} />
         </header>
 
-        <main className="main">
-          <Office />
+        <main className="main" ref={mainRef}>
+          <Office visible={visibleArea} />
         </main>
 
         {message && <MessagePanel target={message} onTarget={setMessage} onClose={() => setMessage(null)} />}

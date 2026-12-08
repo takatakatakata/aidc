@@ -183,16 +183,24 @@ svg.i {
 
 /* ---------- 全体の配置 ---------- */
 .app {
+  position: relative;
   height: 100%;
-  display: flex;
-  flex-direction: column;
+  overflow: hidden;
 }
+/* 左上の会社名（オフィスの上に重ねる） */
 .topbar {
-  flex: none;
+  position: absolute;
+  z-index: 5;
+  left: 24px;
+  top: 16px;
+  right: 24px;
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 16px 24px 0;
+  pointer-events: none;
+}
+.topbar > * {
+  pointer-events: auto;
 }
 .brand-chip {
   display: flex;
@@ -214,53 +222,11 @@ svg.i {
   color: var(--text-3);
 }
 .main {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 16px 24px 112px;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
 }
 
-/* 仮のオフィス：部署ごとの社員の状態 */
-.office-list {
-  max-width: 960px;
-}
-.dept + .dept {
-  margin-top: 32px;
-}
-.dept-head {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-bottom: 4px;
-}
-.dept-head h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-}
-.dept-head span {
-  font-size: 12px;
-}
-.dept-head .btn {
-  margin-left: auto;
-  align-self: center;
-}
-.dept-project {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin: 0 0 8px;
-  font-size: 13px;
-}
-.dept-scope {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 0 0 8px;
-  font-size: 12px;
-  color: var(--text-2);
-}
 .scope-name {
   color: var(--text-3);
   margin-right: 8px;
@@ -2462,4 +2428,303 @@ ul.refs li {
   font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
   font-size: 12px;
   word-break: break-all;
+}
+
+/* ---------- オフィス ---------- */
+.of-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #e9e7e2;
+  cursor: grab;
+  touch-action: none;
+}
+.of-viewport.panning {
+  cursor: grabbing;
+}
+.of-office {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.of-canvas {
+  display: block;
+  image-rendering: pixelated;
+  border-radius: 4px;
+}
+.of-canvas.smooth {
+  image-rendering: auto;
+}
+.of-ly {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.of-ly-name {
+  z-index: 2;
+}
+.of-ly-bub {
+  z-index: 4;
+}
+.of-back {
+  position: absolute;
+  left: 24px;
+  top: 64px;
+  z-index: 6;
+}
+/* 名前の札（役職ごとの背景色は描画側で付ける） */
+.of-name {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid;
+  color: var(--text);
+  white-space: nowrap;
+  display: none;
+}
+.of-name.sel {
+  font-weight: 600;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.of-name.off {
+  background: #f4f1ea;
+  border-color: var(--line-strong);
+  border-style: dashed;
+  color: var(--text-3);
+}
+/* 吹き出し：直接話す（白地に濃い茶色の線）、Message（薄い青地に青い線と封筒の印）、状態 */
+.of-bub {
+  --bd: #4a3f3a;
+  --bgc: #fffdf8;
+  position: absolute;
+  transform: translate(-50%, -100%);
+  transform-origin: 50% 100%;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: var(--bgc);
+  border: 2px solid var(--bd);
+  border-radius: 10px;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #2e2925;
+  white-space: nowrap;
+  display: none;
+  box-shadow: 2px 3px 0 #ddd7cc;
+  animation: of-pop 0.22s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.of-bub::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 8px;
+  height: 8px;
+  background: var(--bgc);
+  border-right: 2px solid var(--bd);
+  border-bottom: 2px solid var(--bd);
+  transform: translateX(-50%) rotate(45deg);
+  border-bottom-right-radius: 2px;
+}
+.of-bub .mention {
+  color: var(--accent);
+  font-weight: 600;
+}
+.of-bub.mail {
+  --bd: #5f86b3;
+  --bgc: #f3f8fd;
+}
+.of-bub.mail svg {
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  vertical-align: -2px;
+  fill: none;
+  stroke: #5f86b3;
+  stroke-width: 1.6;
+}
+.of-bub.st {
+  --bd: #b9b3a7;
+  --bgc: #fbfaf7;
+  border-width: 1px;
+  padding: 0 8px;
+  font-size: 11px;
+  color: var(--text-2);
+  box-shadow: none;
+  animation: none;
+  overflow: visible;
+}
+.of-bub.st::after {
+  border-width: 0 1px 1px 0;
+  width: 6px;
+  height: 6px;
+  bottom: -4px;
+}
+@keyframes of-pop {
+  from {
+    transform: translate(-50%, -100%) scale(0.6);
+    opacity: 0;
+  }
+  to {
+    transform: translate(-50%, -100%) scale(1);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .of-bub {
+    animation: none;
+  }
+}
+/* 部屋の札 */
+.of-plaque {
+  position: absolute;
+  transform: translateY(-100%);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 8px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  z-index: 3;
+}
+.of-plaque b {
+  font-weight: 600;
+}
+.of-plaque span {
+  color: var(--text-3);
+}
+.of-plaque.static {
+  cursor: default;
+}
+.of-plaque:hover:not(.static) {
+  border-color: var(--accent);
+}
+/* 社員とオフィス上の物の押せる範囲 */
+.of-hit {
+  position: absolute;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  z-index: 1;
+  border-radius: 2px;
+}
+.of-hit.of-area {
+  z-index: 0;
+}
+.of-hit.of-area:hover {
+  outline: 2px dashed var(--accent);
+  outline-offset: 1px;
+}
+.of-hit .of-tag {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translate(-50%, 4px);
+  padding: 0 6px;
+  background: var(--text);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  border-radius: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.of-hit:hover .of-tag,
+.of-hit:focus-visible .of-tag {
+  display: block;
+}
+/* 選んだ社員の詳細 */
+.of-pop {
+  position: absolute;
+  width: 280px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  z-index: 6;
+  padding: 16px;
+  font-size: 13px;
+  cursor: default;
+}
+.of-pop .who {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: calc(100% + 8px);
+  padding: 4px;
+  margin: -4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.of-pop .who b {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+.of-pop .who .handle {
+  font-weight: 400;
+}
+.of-pop .who span {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.of-pop dl {
+  margin: 12px 0 0;
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 4px 8px;
+}
+.of-pop dt {
+  color: var(--text-3);
+}
+.of-pop dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.of-pop .pop-asks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.of-pop .btns {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.of-pop .who:hover {
+  background: #f1efea;
+}
+.of-pop .who:hover b {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.of-office.compact .of-plaque span,
+.of-office.compact .of-bub.st {
+  display: none;
+}
+.of-hit:focus-visible,
+.of-plaque:not(.static):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

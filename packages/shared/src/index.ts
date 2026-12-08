@@ -4,6 +4,7 @@ import type { Appearance, LookSpec } from "./look.ts";
 import type { Schedule } from "./schedule.ts";
 
 export * from "./look.ts";
+export * from "./office-sprite.ts";
 
 /** AIの接続方式。試験では記録済みの応答を再生し、実際の利用ではインストール済みのClaude Codeを起動する（Q010） */
 export type AgentMode = "replay" | "claude-code";
@@ -81,6 +82,7 @@ export type EmployeeState =
   | "担当なし"
   | "作業待ち"
   | "作業中"
+  | "レビュー中"
   | "レビュー待ち"
   | "承認待ち"
   | "対応待ち"
@@ -865,6 +867,8 @@ export interface SettingsValues {
   "power.preventSleep": string;
   /** メニューバー（Windowsはタスクトレイ）に常駐し、ウィンドウを閉じても作業を続ける */
   "app.resident": string;
+  /** オフィスの名前の札：always 常に表示／hover マウスを当てたとき */
+  "office.names": string;
 }
 
 export interface SettingsChange {
