@@ -70,6 +70,7 @@ import type {
 import type { Store } from "@aidc/store";
 import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
+import { agentCheckOf } from "./agent-check.ts";
 
 /** 操作元。M3で端末と本人の確認を、M8でスマホの登録済み端末をここにつなぐ（開発計画） */
 export interface Client {
@@ -183,6 +184,7 @@ export function createApp(deps: AppDeps) {
       startedAt,
       store: { ok: true, schemaVersion: deps.store.schemaVersion() },
       agent: await agentStatusOf(true),
+      agentCheck: agentCheckOf(deps.store),
     };
     return c.json(body);
   });

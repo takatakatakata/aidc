@@ -19,8 +19,10 @@ import {
   type Store,
 } from "@aidc/store";
 import { serve } from "@hono/node-server";
+import { CLAUDE_VERSION_KEY, checkAgentVersion } from "./agent-check.ts";
 import { createApp, type DataHost } from "./app.ts";
 
+export { AGENT_CHECK_KEY, agentCheckOf, CLAUDE_VERSION_KEY } from "./agent-check.ts";
 export { type AppDeps, type Client, createApp, type DataHost } from "./app.ts";
 
 export interface StartOptions {
@@ -52,8 +54,6 @@ export interface RunningService {
 
 /** 起動中の実行サービスの印（独立した復元処理が、動いている間に置き換えないため） */
 export const PID_FILE = "service.pid";
-/** Claude Code の版を覚えておく設定の鍵（版が変わったら起動時に接続を確かめる） */
-export const CLAUDE_VERSION_KEY = "agent.claudeVersion";
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -252,6 +252,13 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
   engine.setMcpUrl(`http://127.0.0.1:${port}/mcp`);
   const pidFile = join(opts.dataDir, PID_FILE);
   writeFileSync(pidFile, String(process.pid));
+
+  // Claude Code の版が変わっていたら、接続を確かめて、設定 › AI接続と業務履歴に残す（要件定義書 Q034）
+  void checkAgentVersion(
+    opts.agent,
+    () => store,
+    () => engine,
+  ).catch((e) => console.error("[service] Claude Code の版を確かめられませんでした", e));
 
   // 毎日の自動バックアップ。最後のバックアップから1日たったら作る（作業中でも、その時点の一貫した写しを作る）
   const checkMs = opts.backupCheckMs ?? 10 * 60_000;

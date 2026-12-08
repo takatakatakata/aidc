@@ -238,6 +238,14 @@ function AiTab({ value, set }: TabProps) {
           {health.state.kind === "error" && (
             <Row label="実行サービス" value="接続できません" note={health.state.message} bad />
           )}
+          {health.state.kind === "ok" && health.state.health.agentCheck && (
+            <Row
+              label="Claude Code の更新"
+              value={`${health.state.health.agentCheck.previous} → ${health.state.health.agentCheck.version}`}
+              note={`${when(health.state.health.agentCheck.checkedAt)}の起動で確かめました：${health.state.health.agentCheck.available ? "使えます" : health.state.health.agentCheck.detail}`}
+              bad={!health.state.health.agentCheck.available}
+            />
+          )}
         </div>
         <div className="test-row">
           <button type="button" className="btn" disabled={test.busy} onClick={() => void runTest()}>

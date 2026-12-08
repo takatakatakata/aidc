@@ -38,6 +38,17 @@ export interface HealthResponse {
   startedAt: string;
   store: StoreStatus;
   agent: AgentStatus;
+  /** 起動時に Claude Code の版が変わっていたときの確認の結果（要件定義書 Q034） */
+  agentCheck?: AgentVersionCheck | null;
+}
+
+/** Claude Code の版が変わったことを起動時に見つけ、接続を確かめた結果 */
+export interface AgentVersionCheck {
+  version: string;
+  previous: string;
+  checkedAt: string;
+  available: boolean;
+  detail: string;
 }
 
 /** 実行サービスへの接続情報。PCの画面にはpreload経由で渡す */

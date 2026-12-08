@@ -7,7 +7,7 @@ import type { BackupInfo, BackupsResponse, ProjectSummary } from "@aidc/shared";
 import { DB_FILE, LATEST_SCHEMA_VERSION, listBackups, migrations, openStore } from "@aidc/store";
 import { afterEach, describe, expect, it } from "vitest";
 import { type Turn, TurnConnector } from "../../engine/test/turns.ts";
-import { MigrationError, startService } from "../src/index.ts";
+import { agentCheckOf, MigrationError, startService } from "../src/index.ts";
 
 const fixtures = fileURLToPath(new URL("../../agent/fixtures", import.meta.url));
 const agent = new ReplayConnector(fixtures);
@@ -213,6 +213,35 @@ describe("バックアップと復元（実行サービス）", () => {
       } finally {
         old.close();
       }
+    } finally {
+      await svc.close();
+    }
+  });
+});
+
+describe("Claude Code の版の変化", () => {
+  it("起動時に版が変わっていたら接続を確かめ、設定 › AI接続と業務履歴に残す", async () => {
+    const dir = dataDir();
+    let version = "2.1.0";
+    const fake = {
+      mode: "claude-code" as const,
+      status: async () => ({ mode: "claude-code" as const, available: true, detail: "ログイン済み", version }),
+      run: () => (async function* () {})(),
+    };
+    const first = await startService({ dataDir: dir, agent: fake, appVersion: "1", seed: "sample", backupCheckMs: 0 });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(agentCheckOf(first.store)).toBeNull(); // 初めてのときは覚えるだけ
+    await first.close();
+
+    version = "2.2.0";
+    const svc = await startService({ dataDir: dir, agent: fake, appVersion: "1", seed: "sample", backupCheckMs: 0 });
+    const call = api(svc);
+    try {
+      await new Promise((r) => setTimeout(r, 50));
+      const health = (await call("GET", "/api/health")).body as { agentCheck: unknown };
+      expect(health.agentCheck).toMatchObject({ previous: "2.1.0", version: "2.2.0", available: true });
+      const h = (await call("GET", "/api/history?category=settings")).body as { items: { summary: string }[] };
+      expect(h.items[0]?.summary).toMatch(/2\.1\.0 から 2\.2\.0 に変わりました。接続を確かめました：使えます/);
     } finally {
       await svc.close();
     }

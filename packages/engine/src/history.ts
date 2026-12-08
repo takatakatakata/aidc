@@ -35,6 +35,7 @@ const RULES: [HistoryCategory, (k: string) => boolean][] = [
   ],
   ["settings", (k) => k.startsWith("settings_")],
   ["data", (k) => k.startsWith("data_")],
+  ["settings", (k) => k === "agent_version_changed"],
   ["personnel", (k) => k.startsWith("employee_") || k.startsWith("department_") || k.startsWith("role_")],
   ["report", (k) => k.startsWith("tool:")],
 ];
