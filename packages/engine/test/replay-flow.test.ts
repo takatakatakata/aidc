@@ -101,7 +101,8 @@ describe.runIf(existsSync(scenario))("記録した応答での一連の流れ（
       .prepare("SELECT path FROM document_versions WHERE document_id = ? ORDER BY version DESC")
       .get(record?.id ?? "") as { path: string };
     expect(readFileSync(path.path, "utf8").length).toBeGreaterThan(100);
-    expect(queries.messages(db, dept.id)).toHaveLength(0);
+    // 部屋は整理され、部長の労いの投稿だけが残る
+    expect(queries.messages(db, dept.id).map((m) => m.tag)).toEqual(["celebrate"]);
     expect(queries.requests(db).filter((r) => r.status === "open")).toHaveLength(0);
   });
 });

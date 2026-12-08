@@ -12,20 +12,30 @@ export interface MotionMessage {
   kind: string;
   body: string;
   mentions: string[];
+  /** celebrate：プロジェクトの完了の労い */
+  tag?: string;
 }
 
-export type MotionHow = "msg" | "face" | "board";
+export type MotionHow = "msg" | "face" | "board" | "celebrate";
 
 export interface Motion {
   from: string;
   to: string;
-  /** msg：紙飛行機、face：相手の席まで歩いて話す、board：二人でホワイトボードの前に行く */
+  /**
+   * msg：紙飛行機、face：相手の席まで歩いて話す、board：二人でホワイトボードの前に行く、
+   * celebrate：部長が席で労いの言葉を入力して吹き出しを長く出し、宛先のメンバー全員が席で万歳する
+   */
   how: MotionHow;
   /** 吹き出しの文面（Message の投稿と同じ。先頭の宛先は除き、長いときは詰める） */
   text: string;
   /** 完了の報告（席で喜んでから送る） */
   cheer: boolean;
+  /** celebrate で万歳するメンバー（送り手を除く宛先の全員） */
+  crowd: string[];
 }
+
+/** 完了の労いの吹き出しを出しておく秒数 */
+export const CELEBRATE_SECONDS = 10;
 
 /** 吹き出しに出す長さに詰める */
 export const shortText = (t: string) => {
@@ -43,13 +53,18 @@ export function messageMotion(m: MotionMessage, people: MotionPerson[], given: S
   let to = m.mentions.map((id) => people.find((p) => p.id === id)).find((p) => p && p.id !== m.senderId);
   if (!to && m.kind === "ceo_request") to = people.find((p) => p.position === "ceo");
   if (!from || !to) return null;
+  if (m.tag === "celebrate") {
+    const crowd = m.mentions.filter((id) => id !== from.id && people.some((p) => p.id === id));
+    const text = m.body.replace(/^(@\S+\s*)+/, "").trim();
+    return { from: from.id, to: to.id, how: "celebrate", text, cheer: false, crowd };
+  }
   const returned = m.kind === "review" && /差し戻/.test(m.body);
   let how: MotionHow = "msg";
   if (returned && from.departmentId && from.departmentId === to.departmentId) how = "board";
   else if (m.kind === "request" && to.position === "member" && !given.has(to.id)) how = "face";
   if (m.kind === "request" || returned) given.add(to.id);
   const text = shortText(m.body.replace(/^@\S+\s*/, ""));
-  return { from: from.id, to: to.id, how, text, cheer: m.kind === "report" };
+  return { from: from.id, to: to.id, how, text, cheer: m.kind === "report", crowd: [] };
 }
 
 /** 状態ごとの行動の種類（要件「状態ごとの行動」） */

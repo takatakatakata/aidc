@@ -745,6 +745,14 @@ export const migrations: readonly Migration[] = [
       BEGIN UPDATE form_drafts SET title = aidc_mask(title), data = aidc_mask(data) WHERE rowid = NEW.rowid; END;
     `,
   },
+  {
+    version: 14,
+    description: "Message の目印：プロジェクトの完了の労いなど、オフィスで特別な動きにする投稿",
+    sql: `
+      -- 'celebrate'：プロジェクトの完了の直後に部長がメンバー全員へ送る労いの言葉（オフィスでメンバーが万歳する）
+      ALTER TABLE messages ADD COLUMN tag TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

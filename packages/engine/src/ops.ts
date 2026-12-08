@@ -46,14 +46,15 @@ export function postMessage(
     taskId?: string | null;
     requestId?: string | null;
     documentId?: string | null;
+    tag?: "celebrate";
   },
 ) {
   const id = newId("msg");
   const mentions = [...new Set([...(m.mentions ?? []), ...parseMentions(ctx.db, m.body)])];
   run(
     ctx.db,
-    `INSERT INTO messages (id, department_id, run_id, sender_id, kind, body, mentions, task_id, request_id, document_id, created_at, tokens)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+    `INSERT INTO messages (id, department_id, run_id, sender_id, kind, body, mentions, task_id, request_id, document_id, created_at, tokens, tag)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
     id,
     m.departmentId,
     m.runId ?? null,
@@ -65,6 +66,7 @@ export function postMessage(
     m.requestId ?? null,
     m.documentId ?? null,
     now(),
+    m.tag ?? "",
   );
   ctx.bus.emit({ topic: "messages", departmentId: m.departmentId });
   return id;
@@ -341,6 +343,7 @@ export function finishRun(ctx: Ctx, runId: string, status: "completed" | "cancel
     projectId: r.project_id,
     runId,
   });
+  if (status === "completed" && !recurring) celebrate(ctx, r.department_id, r.project_id);
   // 定期プロジェクトの次の回、部署で待機中の回を始める
   afterRunEnded(ctx, runId, status);
   ctx.bus.emit(
@@ -349,6 +352,45 @@ export function finishRun(ctx: Ctx, runId: string, status: "completed" | "cancel
     { topic: "inbox" },
     { topic: "org" },
   );
+}
+
+/** 完了の労いの文面（AIを使わず、プロジェクトごとに決まった1つを選ぶ） */
+const CELEBRATE = [
+  (t: string) =>
+    `おつかれさまでした！プロジェクト「${t}」が完了しました。みなさんのおかげです。ありがとうございました。`,
+  (t: string) => `プロジェクト「${t}」、無事に完了です。一つひとつ丁寧に進めてくれて助かりました。おつかれさまでした！`,
+  (t: string) => `「${t}」が完了しました！最後までやり切ってくれてありがとうございます。ゆっくり休んでください。`,
+];
+
+/**
+ * プロジェクトの完了の直後に、部長が部署の部屋でメンバー全員にメンションして労う（Q032「状態ごとの行動」）。
+ * オフィスではこの投稿を目印に、メンバーが万歳し、部長の吹き出しを長く出す。メンバーや部長がいなければ行わない
+ */
+function celebrate(ctx: Ctx, departmentId: string, projectId: string) {
+  const dept = one<{ manager_id: string | null }>(
+    ctx.db,
+    "SELECT manager_id FROM departments WHERE id = ?",
+    departmentId,
+  );
+  if (!dept?.manager_id) return;
+  const members = all<{ id: string; handle: string }>(
+    ctx.db,
+    `SELECT id, handle FROM employees WHERE department_id = ? AND position = 'member' AND status = 'active' ORDER BY created_at, rowid`,
+    departmentId,
+  );
+  if (!members.length) return;
+  const title = one<{ title: string }>(ctx.db, "SELECT title FROM projects WHERE id = ?", projectId)?.title ?? "";
+  let h = 0;
+  for (const c of projectId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const say = CELEBRATE[h % CELEBRATE.length] ?? CELEBRATE[0];
+  postMessage(ctx, {
+    departmentId,
+    senderId: dept.manager_id,
+    kind: "text",
+    body: `${members.map((m) => `@${m.handle}`).join(" ")} ${say?.(title)}`,
+    mentions: members.map((m) => m.id),
+    tag: "celebrate",
+  });
 }
 
 /**

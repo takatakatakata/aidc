@@ -800,6 +800,7 @@ export function messages(db: DatabaseSync, departmentId: string): Message[] {
     task_id: string | null;
     request_id: string | null;
     document_id: string | null;
+    tag: string;
     created_at: string;
   }>(
     db,
@@ -824,6 +825,7 @@ export function messages(db: DatabaseSync, departmentId: string): Message[] {
     taskId: m.task_id,
     requestId: m.request_id,
     documentId: m.document_id,
+    ...(m.tag === "celebrate" ? { tag: "celebrate" as const } : {}),
     createdAt: m.created_at,
   }));
 }
