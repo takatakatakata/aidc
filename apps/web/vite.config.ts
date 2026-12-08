@@ -31,5 +31,21 @@ export default defineConfig({
   base: "./",
   plugins: [react(), csp],
   server: { port: 5173, strictPort: true, host: "127.0.0.1" },
-  build: { outDir: "dist", emptyOutDir: true, target: "chrome140" },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    target: "chrome140",
+    // 外部の部品は画面のコードと分けて出す（画面を直しても変わらず、大きさの警告の対象を分けて見られる）
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            // PDF の表示（pdfjs-dist）は開いたときに読むので、ここに含めない
+            { name: "vendor", test: /node_modules[\\/](?!\.pnpm[\\/]pdfjs-dist|pdfjs-dist)/ },
+          ],
+        },
+      },
+    },
+  },
 });
