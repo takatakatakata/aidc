@@ -13,6 +13,7 @@ type Key = keyof SettingsValues;
 
 /** PCでだけ変える設定（項目の名前の始まりと、断るときの呼び名） */
 const PC_ONLY: [string, string][] = [
+  ["ai.", "AI接続"],
   ["access.", "アクセス権限"],
   ["data.", "データ管理"],
   ["mobile.", "スマホからの操作"],
@@ -70,7 +71,7 @@ export function updateSettings(
     const previous = settingValue(db, key);
     if (previous !== value) changes.push({ key, value, previous });
   }
-  // アクセス権限・データ管理・スマホからの操作は、乗っ取られたときの被害が大きいためPCでだけ変える（要件「スマホからの操作」）
+  // AI接続・アクセス権限・データ管理・スマホからの操作は、乗っ取られたときの被害が大きいためPCでだけ変える（要件「スマホからの操作」）
   const device = who.device ?? ctx.device;
   if (device && device !== "PC") {
     const what = changes.map((c) => PC_ONLY.find(([p]) => c.key.startsWith(p))?.[1]).find(Boolean);

@@ -27,7 +27,7 @@ const TABS = [
   ["company", "会社情報"],
 ] as const;
 /** スマホでは出さないタブ（PCでだけ変更する項目と、スマホに関係のないオフィス表示） */
-const PC_TABS: Tab[] = ["office", "access", "mobile", "data"];
+const PC_TABS: Tab[] = ["ai", "office", "access", "mobile", "data"];
 
 const MODELS = [
   ["", "指定しない（Claude Code の既定）"],

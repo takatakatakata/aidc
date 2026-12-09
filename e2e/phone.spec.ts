@@ -105,6 +105,32 @@ test("スマホ幅：登録して受信箱から始まり、影響の大きい�
     await expect(phone.getByRole("article", { name: /^計画書の確認/ })).toContainText("承認済み（PCで・", {
       timeout: 20_000,
     });
+
+    // 作成の下書き（M8 から持ち越し）：PCで保存した下書きをスマホで開いて直すと、PCの古い版からの保存は断られ、
+    // 「最新の内容を読み込む」でスマホの内容に読み込み直せる
+    await win.getByRole("button", { name: "閉じる", exact: true }).click();
+    await win
+      .getByRole("navigation", { name: "ツールバー" })
+      .getByRole("button", { name: "プロジェクトを作成" })
+      .click();
+    const form = win.getByRole("dialog", { name: "プロジェクトを作成" });
+    await form.getByLabel("プロジェクト名").fill("PCで始めた下書き");
+    await form.getByRole("button", { name: "下書きに保存" }).click();
+    await expect(form.getByText(/に保存/).first()).toBeVisible();
+
+    await tabs.getByRole("button", { name: "プロジェクト" }).click();
+    await phone.getByRole("button", { name: "プロジェクトを作成" }).first().click();
+    await phone.getByRole("button", { name: "PCで始めた下書き", exact: true }).click();
+    await expect(phone.getByLabel("プロジェクト名")).toHaveValue("PCで始めた下書き");
+    await phone.getByLabel("プロジェクト名").fill("スマホで直した下書き");
+    await phone.getByRole("button", { name: "下書きに保存" }).click();
+    await expect(phone.getByRole("button", { name: "スマホで直した下書き", exact: true })).toBeVisible();
+
+    await form.getByRole("textbox", { name: "内容" }).fill("PCの続き");
+    await form.getByRole("button", { name: "下書きに保存" }).click();
+    await expect(form.getByText("ほかの端末でこの下書きが保存されています")).toBeVisible();
+    await form.getByRole("button", { name: "最新の内容を読み込む" }).click();
+    await expect(form.getByLabel("プロジェクト名")).toHaveValue("スマホで直した下書き");
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });
