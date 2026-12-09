@@ -21,6 +21,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          # package.json の packageManager を見て pnpm のキャッシュを自動で使おうとするが、
+          # この時点では pnpm がまだないため止まる。キャッシュは使わない
+          package-manager-cache: false
 
       - name: pnpm を用意する（package.json の packageManager の版）
         run: corepack enable
