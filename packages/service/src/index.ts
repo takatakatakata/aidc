@@ -3,7 +3,7 @@ import { existsSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import type { AgentConnector } from "@aidc/agent";
-import { afterRestore, ChangeBus, Engine } from "@aidc/engine";
+import { afterRestore, ChangeBus, Engine, settingValue } from "@aidc/engine";
 import type { BackupInfo, BackupReason, BackupsResponse, RestoreReport, ServiceConnection } from "@aidc/shared";
 import {
   createBackup,
@@ -24,10 +24,12 @@ import { createApp, type DataHost } from "./app.ts";
 import { startNotifier } from "./notifier.ts";
 import { vapidKeys } from "./push.ts";
 import { type Tailscale, tailscale } from "./tailscale.ts";
+import { type LatestRelease, startUpdateCheck } from "./update.ts";
 
 export { AGENT_CHECK_KEY, agentCheckOf, CLAUDE_VERSION_KEY } from "./agent-check.ts";
 export { type AppDeps, type Client, createApp, type DataHost, DEVICE_COOKIE } from "./app.ts";
 export { fakeTailscale, findTailscale, proxyOf, type Tailscale, tailscale } from "./tailscale.ts";
+export { fixedLatest, githubLatest, type LatestRelease, RELEASES_PAGE, startUpdateCheck } from "./update.ts";
 
 export interface StartOptions {
   /** 利用者のデータ領域（SQLite・成果物を置く）。アプリ本体とは分ける */
@@ -48,6 +50,8 @@ export interface StartOptions {
   webDir?: string;
   /** スマホからの接続に使う Tailscale。false なら使わない（試験） */
   tailscale?: Tailscale | false;
+  /** 新しい版を確かめる先。省略すると確かめない（開発と試験） */
+  latestRelease?: LatestRelease;
 }
 
 export interface RunningService {
@@ -280,7 +284,20 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
     keys: pushKeys,
     paused: () => restoring,
   });
+  // 新しい版のお知らせ（起動したときと1日に1回。設定で止めたら確かめない・示さない）
+  const updateEnabled = () => settingValue(store.db, "app.updateCheck") === "1";
+  const update =
+    opts.latestRelease &&
+    startUpdateCheck({
+      appVersion: opts.appVersion,
+      latest: opts.latestRelease,
+      enabled: updateEnabled,
+      onChange: () => bus.emit({ topic: "settings" }),
+    });
+  // 確かめるのを入れ直したときは、すぐに確かめる
+  if (update) bus.subscribe((e) => e.topic === "settings" && void update.check());
   const deps = {
+    update,
     push: { publicKey: pushKeys.publicKey },
     store,
     engine,
@@ -339,6 +356,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       return engine;
     },
     close: async () => {
+      update?.stop();
       if (timer) clearInterval(timer);
       notifier.stop();
       await engine.stop();

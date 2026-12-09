@@ -3789,3 +3789,15 @@ html.phone .row .note {
 .setup-overview-text {
   display: block;
 }
+
+/* 新しい版のお知らせ（Setup.tsx） */
+.update-chip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 4px 4px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  font-size: 13px;
+}

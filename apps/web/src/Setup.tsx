@@ -4,6 +4,7 @@ import {
   agentSetupState,
   type SettingsResponse,
   type SetupResponse,
+  type UpdateInfo,
 } from "@aidc/shared";
 import { useState } from "react";
 import { foldersOf } from "./AccessTab.tsx";
@@ -288,6 +289,7 @@ export function SetupTab() {
   const state = agent ? agentSetupState(agent) : undefined;
   const folders = foldersOf(settings.data?.values["access.folders"] ?? "[]");
   const version = health.state.kind === "ok" ? health.state.health.appVersion : undefined;
+  const update = useUpdate();
   return (
     <section className="section">
       <ol className="setup-overview">
@@ -297,6 +299,7 @@ export function SetupTab() {
             README の「Mac版をダウンロード（.dmg）」から入れ、初回だけシステム設定 ›
             プライバシーとセキュリティの「このまま開く」で許可します。新しい版は同じ手順で置き換えます（データは残ります）。
             {version && `いまの版は ${version} です。`}
+            {update && `新しい版 ${update.latest} があります。`}
           </span>
           <a className="setup-link" href={RELEASES} target="_blank" rel="noreferrer">
             リリースページ（版ごとの変更点）
@@ -324,5 +327,34 @@ export function SetupTab() {
         </button>
       </div>
     </section>
+  );
+}
+
+/** 新しい版のお知らせ（GitHub の最新リリースの版番号だけを確かめた結果。設定で止めると出ない） */
+export function useUpdate() {
+  return useLive<{ update: UpdateInfo | null }>("/api/update", ["settings"]).data?.update ?? null;
+}
+
+/** 画面の左上のお知らせ。閉じた版は、次の新しい版が出るまで出さない */
+export function UpdateNotice() {
+  const update = useUpdate();
+  if (!update) return null;
+  return (
+    <div className="update-chip" role="status">
+      <span>
+        新しい版 {update.latest} があります（いまは {update.current}）
+      </span>
+      <a className="setup-link" href={update.url} target="_blank" rel="noreferrer">
+        リリースページを開く
+      </a>
+      <button
+        type="button"
+        className="btn quiet icon"
+        aria-label="お知らせを閉じる"
+        onClick={() => void call("POST", "/api/update/dismiss", { version: update.latest }).catch(() => undefined)}
+      >
+        <Icon name="close" />
+      </button>
+    </div>
   );
 }

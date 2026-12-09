@@ -71,6 +71,7 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   "ai.member.effort": { default: "", check: oneOf(EFFORTS), label: "実務役の初期の推論強度" },
   "power.preventSleep": { default: "1", check: flag, label: "作業中はスリープを防ぐ" },
   "app.resident": { default: "1", check: flag, label: "メニューバーに常駐する" },
+  "app.updateCheck": { default: "1", check: flag, label: "新しい版を確かめる" },
   "run.taskMinutes": { default: "30", check: int(5, 240), label: "1回の作業の時間の上限（分）" },
   "run.totalMinutes": { default: "180", check: int(30, 1440), label: "1回のプロジェクトの総実行時間の上限（分）" },
   "run.onPause": { default: "finish", check: oneOf(["finish", "now"]), label: "中断したときの実行中の作業" },

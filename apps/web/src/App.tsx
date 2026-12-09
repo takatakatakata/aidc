@@ -5,6 +5,7 @@ import { AppContext, type AppData } from "./context.tsx";
 import { isOpen } from "./labels.ts";
 import { MessagePanel, type MessageTarget } from "./MessagePanel.tsx";
 import { Office } from "./Office.tsx";
+import { UpdateNotice } from "./Setup.tsx";
 import { TopSheet, useSheetStack } from "./Sheets.tsx";
 import { useHealth } from "./Status.tsx";
 import { UsageButton, useUsage } from "./Usage.tsx";
@@ -71,6 +72,7 @@ export function App() {
           </div>
           {health.state.kind === "error" && <Notice text={health.state.message} onRetry={() => void health.check()} />}
           <Notice text={org.error} />
+          <UpdateNotice />
         </header>
 
         <main className="main" ref={mainRef}>

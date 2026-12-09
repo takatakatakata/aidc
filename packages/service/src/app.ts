@@ -98,6 +98,7 @@ import type {
   MobileStatus,
   RestoreReport,
   SetupResponse,
+  UpdateInfo,
 } from "@aidc/shared";
 import type { Store } from "@aidc/store";
 import { type Context, Hono } from "hono";
@@ -106,6 +107,8 @@ import { agentCheckOf } from "./agent-check.ts";
 
 /** 初回の案内を終えた印（設定の鍵） */
 export const SETUP_DONE_KEY = "app.setupDone";
+/** 新しい版のお知らせを閉じた版（設定の鍵） */
+export const UPDATE_DISMISSED_KEY = "app.updateDismissed";
 
 import {
   type Assertion,
@@ -165,6 +168,8 @@ export interface DataHost {
 
 export interface AppDeps {
   store: Store;
+  /** 新しい版のお知らせ。省略すると示さない */
+  update?: { current(): UpdateInfo | null };
   agent: AgentConnector;
   appVersion: string;
   token: string;
@@ -530,6 +535,18 @@ export function createApp(deps: AppDeps) {
       dataDir: engine().ctx.dataDir,
     };
     return c.json(body);
+  });
+  // 新しい版のお知らせ（GitHub の最新リリースの版番号だけを確かめた結果）。閉じた版は、次の新しい版が出るまで示さない
+  app.get("/api/update", (c) => {
+    const u = deps.update?.current() ?? null;
+    return c.json({ update: u && deps.store.getSetting(UPDATE_DISMISSED_KEY) !== u.latest ? u : null });
+  });
+  app.post("/api/update/dismiss", async (c) => {
+    const { version } = await json(c);
+    if (typeof version !== "string" || !version) throw new OperationError("閉じるお知らせの版がありません", 400);
+    deps.store.setSetting(UPDATE_DISMISSED_KEY, version);
+    deps.engine?.bus.emit({ topic: "settings" });
+    return c.json({ update: null });
   });
   app.post("/api/setup/done", (c) => {
     pcOnlyRoute(c, "初回の案内");

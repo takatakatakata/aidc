@@ -58,6 +58,7 @@ export const SETTING_LABELS: Record<Key, string> = {
   "ai.member.effort": "実務役の初期の推論強度",
   "power.preventSleep": "作業中はスリープを防ぐ",
   "app.resident": "メニューバーに常駐する",
+  "app.updateCheck": "新しい版を確かめる",
   "run.taskMinutes": "1回の作業の時間の上限",
   "run.totalMinutes": "1回のプロジェクトの総実行時間の上限",
   "run.onPause": "中断したときの実行中の作業",
@@ -235,6 +236,7 @@ function show(k: Key, v: string) {
   if (k.endsWith(".effort")) return EFFORTS.find(([m]) => m === v)?.[1] ?? v;
   if (k === "power.preventSleep") return v === "1" ? "防ぐ" : "防がない";
   if (k === "app.resident") return v === "1" ? "常駐する" : "常駐しない";
+  if (k === "app.updateCheck") return v === "1" ? "確かめる" : "確かめない";
   if (k === "data.maskPatterns") return v === "1" ? "伏せる" : "伏せない";
   if (k === "mobile.enabled") return v === "1" ? "有効" : "無効";
   if (k === "data.historyDays") return historyDaysText(v);
@@ -694,6 +696,14 @@ function RunTab({ value, set }: TabProps) {
           on="防ぐ"
           off="防がない"
           help="AIが作業している間だけ、PCがスリープしないようにします。ノートPCを閉じたときや電源を切ったときは止まります"
+          value={value}
+          set={set}
+        />
+        <Toggle
+          k="app.updateCheck"
+          on="確かめる"
+          off="確かめない"
+          help="起動したときと1日に1回、GitHub で公開している最新の版の番号だけを確かめ、新しい版があれば画面の左上に示します。利用者の情報は送りません。新しい版は、自分でダウンロードして置き換えます"
           value={value}
           set={set}
         />
