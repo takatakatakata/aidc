@@ -10,6 +10,7 @@ import { PlanReview } from "./PlanReview.tsx";
 import { ProjectDetailSheet, ProjectForm, ProjectList, RequestProjectTo, RequestToDepartment } from "./Projects.tsx";
 import { RoleForm, RolesSheet } from "./Roles.tsx";
 import { SettingsSheet } from "./Settings.tsx";
+import { SetupSheet } from "./Setup.tsx";
 import { UsageSheet } from "./Usage.tsx";
 
 // 重ねて開くシートの積み重ねと、作成画面の入力の守り（Q106）。PCとスマホの画面で共有する。
@@ -97,6 +98,8 @@ export function TopSheet({ stack, onBack }: { stack: SheetState[]; onBack?: () =
       return <UsageSheet onBack={onBack} />;
     case "settings":
       return <SettingsSheet key={top.tab ?? "ai"} tab={top.tab} onBack={onBack} />;
+    case "setup":
+      return <SetupSheet />;
     case "history":
       return <HistorySheet onBack={onBack} />;
     case "hr":

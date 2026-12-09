@@ -97,11 +97,16 @@ import type {
   HealthResponse,
   MobileStatus,
   RestoreReport,
+  SetupResponse,
 } from "@aidc/shared";
 import type { Store } from "@aidc/store";
 import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { agentCheckOf } from "./agent-check.ts";
+
+/** 初回の案内を終えた印（設定の鍵） */
+export const SETUP_DONE_KEY = "app.setupDone";
+
 import {
   type Assertion,
   CHALLENGE_MS,
@@ -513,6 +518,24 @@ export function createApp(deps: AppDeps) {
   const pcOnlyRoute = (c: Context<Env>, what: string) => {
     if (c.get("client").kind !== "desktop") throw new OperationError(`${what}はPCで行います`, 403);
   };
+
+  // 初回の案内（PCでだけ。要件定義書 Q011）。Claude Code の導入とログイン、作業フォルダの選択を案内する。
+  // 閉じたら終えたことにし、設定 › 初回設定手順から開き直せる。部署がすでにある会社（更新した利用者）には出さない
+  app.get("/api/setup", async (c) => {
+    pcOnlyRoute(c, "初回の案内");
+    const departments = (db().prepare("SELECT count(*) AS n FROM departments").get() as { n: number }).n;
+    const body: SetupResponse = {
+      done: deps.store.getSetting(SETUP_DONE_KEY) === "1" || departments > 0,
+      agent: await agentStatusOf(true),
+      dataDir: engine().ctx.dataDir,
+    };
+    return c.json(body);
+  });
+  app.post("/api/setup/done", (c) => {
+    pcOnlyRoute(c, "初回の案内");
+    deps.store.setSetting(SETUP_DONE_KEY, "1");
+    return c.json({ done: true });
+  });
 
   // 設定 › スマホからの操作（PCでだけ）：端末の一覧、登録用のQRコード、登録の許可・取りやめ、解除
   app.get("/api/devices", (c) => {

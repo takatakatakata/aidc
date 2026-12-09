@@ -23,6 +23,29 @@ export interface AgentStatus {
   authMethod?: string;
   /** サブスクリプションのプラン（max、pro など） */
   plan?: string;
+  /** APIキーの環境変数が設定され、サブスクリプションではなく従量課金で動くか */
+  apiKey?: boolean;
+}
+
+/** 初回の案内で示す Claude Code の状態（要件定義書 Q011） */
+export type AgentSetupState = "replay" | "missing" | "notLoggedIn" | "apiKey" | "unknown" | "ready";
+
+export function agentSetupState(a: AgentStatus): AgentSetupState {
+  if (a.mode === "replay") return "replay";
+  if (!a.version) return "missing";
+  if (a.apiKey) return "apiKey";
+  if (a.loggedIn === false) return "notLoggedIn";
+  if (a.loggedIn === undefined) return "unknown";
+  return "ready";
+}
+
+/** GET /api/setup の応答（PCでだけ） */
+export interface SetupResponse {
+  /** 初回の案内を終えたか（閉じた、または部署がすでにある） */
+  done: boolean;
+  agent: AgentStatus;
+  /** 利用者のデータ領域。専用フォルダを選ばないプロジェクトは、この中の回ごとの作業フォルダで作業する */
+  dataDir: string;
 }
 
 export interface StoreStatus {

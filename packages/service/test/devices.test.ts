@@ -153,6 +153,8 @@ describe("スマホからの操作の入口", () => {
       "業務履歴の削除はPCで行います",
     );
     expect(await refused("POST", "/api/data/secrets", { label: "x", value: "y" })).toBe("機密値の登録はPCで行います");
+    expect(await refused("GET", "/api/setup")).toBe("初回の案内はPCで行います");
+    expect(await refused("POST", "/api/setup/done")).toBe("初回の案内はPCで行います");
     const org = (await (await t.pc("GET", "/api/org")).json()) as Org;
     const member = org.employees.find((e) => e.position === "member");
     expect(await refused("POST", `/api/employees/${member?.id}/dismiss`, { version: 1 })).toBe(

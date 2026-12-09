@@ -8,6 +8,7 @@ import { when } from "./labels.ts";
 import { MobileTab } from "./MobileTab.tsx";
 import { Field } from "./Projects.tsx";
 import { isPhone } from "./phone.ts";
+import { SetupTab } from "./Setup.tsx";
 import { useHealth } from "./Status.tsx";
 import { authText, UsageWindows, useUsage } from "./Usage.tsx";
 import { Notice, Sheet } from "./ui.tsx";
@@ -15,7 +16,7 @@ import { Notice, Sheet } from "./ui.tsx";
 // 設定 › AI接続・実行管理。保存のたびに設定の版が上がり、実行記録に残る（要件「接続先・モデルの変更と記録」）
 
 type Key = keyof SettingsValues;
-type Tab = "ai" | "run" | "notify" | "office" | "access" | "mobile" | "data" | "company";
+type Tab = "ai" | "run" | "notify" | "office" | "access" | "mobile" | "data" | "company" | "setup";
 const TABS = [
   ["ai", "AI接続"],
   ["run", "実行管理"],
@@ -25,9 +26,12 @@ const TABS = [
   ["mobile", "スマホからの操作"],
   ["data", "データ管理"],
   ["company", "会社情報"],
+  ["setup", "初回設定手順"],
 ] as const;
 /** スマホでは出さないタブ（PCでだけ変更する項目と、スマホに関係のないオフィス表示） */
-const PC_TABS: Tab[] = ["ai", "office", "access", "mobile", "data"];
+const PC_TABS: Tab[] = ["ai", "office", "access", "mobile", "data", "setup"];
+/** 保存のボタンと変更の記録を出さないタブ */
+const OWN_SAVE: Tab[] = ["company", "setup"];
 
 const MODELS = [
   ["", "指定しない（Claude Code の既定）"],
@@ -122,7 +126,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       onBack={onBack}
       wide
       footer={
-        tab === "company" ? undefined : (
+        OWN_SAVE.includes(tab) ? undefined : (
           <>
             <span className="note-left" aria-live="polite">
               {saved !== undefined
@@ -191,7 +195,8 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       {s && tab === "mobile" && <MobileTab value={value} set={set} />}
       {s && tab === "data" && <DataTab value={value} set={set} />}
       {tab === "company" && <CompanyTab />}
-      {s && tab !== "company" && s.history.length > 0 && (
+      {tab === "setup" && <SetupTab />}
+      {s && !OWN_SAVE.includes(tab) && s.history.length > 0 && (
         <section className="section">
           <h3>変更の記録</h3>
           <table className="t">
