@@ -13,7 +13,9 @@ export type SheetState =
   | { kind: "document"; id: string; version?: number }
   | { kind: "library"; place?: string }
   | { kind: "usage" }
-  | { kind: "settings"; tab?: "ai" | "run" | "notify" | "office" | "data" | "company" }
+  | { kind: "settings"; tab?: "ai" | "run" | "notify" | "office" | "data" | "company" | "setup" }
+  /** 初回の案内（PCでだけ） */
+  | { kind: "setup" }
   | { kind: "history" }
   | { kind: "hr" }
   | { kind: "person"; id: string }

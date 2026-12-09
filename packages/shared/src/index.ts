@@ -23,6 +23,56 @@ export interface AgentStatus {
   authMethod?: string;
   /** サブスクリプションのプラン（max、pro など） */
   plan?: string;
+  /** APIキーの環境変数が設定され、サブスクリプションではなく従量課金で動くか */
+  apiKey?: boolean;
+}
+
+/** 初回の案内で示す Claude Code の状態（要件定義書 Q011） */
+export type AgentSetupState = "replay" | "missing" | "notLoggedIn" | "apiKey" | "unknown" | "ready";
+
+export function agentSetupState(a: AgentStatus): AgentSetupState {
+  if (a.mode === "replay") return "replay";
+  if (!a.version) return "missing";
+  if (a.apiKey) return "apiKey";
+  if (a.loggedIn === false) return "notLoggedIn";
+  if (a.loggedIn === undefined) return "unknown";
+  return "ready";
+}
+
+/** 新しい版のお知らせ（要件定義書 Q011）。GitHub の最新リリースの版番号だけを確かめる */
+export interface UpdateInfo {
+  current: string;
+  latest: string;
+  /** リリースページ */
+  url: string;
+  checkedAt: string;
+}
+
+/** 版番号（1.2.3。先頭の v と -以降は無視）を比べる。a が新しければ正、同じなら0 */
+export function compareVersions(a: string, b: string): number {
+  const parts = (v: string) =>
+    v
+      .trim()
+      .replace(/^v/i, "")
+      .split(/[-+]/)[0]
+      ?.split(".")
+      .map((n) => Number.parseInt(n, 10) || 0) ?? [];
+  const x = parts(a);
+  const y = parts(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+/** GET /api/setup の応答（PCでだけ） */
+export interface SetupResponse {
+  /** 初回の案内を終えたか（閉じた、または部署がすでにある） */
+  done: boolean;
+  agent: AgentStatus;
+  /** 利用者のデータ領域。専用フォルダを選ばないプロジェクトは、この中の回ごとの作業フォルダで作業する */
+  dataDir: string;
 }
 
 export interface StoreStatus {
@@ -922,6 +972,7 @@ export interface SettingsValues {
   "power.preventSleep": string;
   /** メニューバー（Windowsはタスクトレイ）に常駐し、ウィンドウを閉じても作業を続ける */
   "app.resident": string;
+  "app.updateCheck": string;
   /** 1回の作業（AIを1回動かす）の時間の上限（分） */
   "run.taskMinutes": string;
   /** 1回のプロジェクトでAIを動かした時間の合計の上限（分）。再開するとそこから数え直す */

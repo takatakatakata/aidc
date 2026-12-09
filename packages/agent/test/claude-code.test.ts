@@ -3,6 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { agentSetupState } from "@aidc/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   type AgentEvent,
@@ -94,6 +95,20 @@ describe("ログインの状態", () => {
 
   it("APIキーの環境変数があれば従量課金になることを示す", () => {
     expect(describeStatus("2.1.337", { loggedIn: true }, true).detail).toMatch(/従量課金/);
+  });
+
+  it("初回の案内で、導入・ログイン・APIキー・確かめられない・使えるを見分ける", () => {
+    expect(agentSetupState({ mode: "claude-code", available: false, detail: "見つかりません" })).toBe("missing");
+    expect(agentSetupState(describeStatus("2.1.337", { loggedIn: false }, false))).toBe("notLoggedIn");
+    // APIキーはログインしていても優先される
+    expect(agentSetupState(describeStatus("2.1.337", { loggedIn: true, authMethod: "claude.ai" }, true))).toBe(
+      "apiKey",
+    );
+    expect(agentSetupState(describeStatus("2.1.337", undefined, false))).toBe("unknown");
+    expect(agentSetupState(describeStatus("2.1.337", { loggedIn: true, authMethod: "claude.ai" }, false))).toBe(
+      "ready",
+    );
+    expect(agentSetupState({ mode: "replay", available: true, detail: "" })).toBe("replay");
   });
 });
 

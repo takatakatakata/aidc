@@ -31,7 +31,7 @@ pnpm install          # 依存を入れる
 pnpm dev              # 開発用に起動（画面は Vite から読み、変更をすぐ反映）
 pnpm check            # 整形・静的検査・型・単体試験をまとめて実行（コミット前に必ず通す）
 pnpm test:e2e         # ビルドしてアプリを起動する画面の試験
-pnpm package:mac      # Mac版のインストール版（.dmg）を apps/desktop/release に作る
+pnpm package:mac      # Mac版のインストール版（apps/desktop/release/AIDC-mac-arm64.dmg）を作る（アドホック署名）
 pnpm format           # 整形を直す
 ```
 
@@ -71,3 +71,4 @@ pnpm format           # 整形を直す
 - 方式の選択などは、開発計画の判断記録に「決定・検証済み・仮置き・延期」と理由を残す。
 - 段階の終わりに、できたこと、満たした受入条件、CEOの確認手順、残った課題、新しい判断を報告する。
 - `.env` やログイン情報など秘密の値をコミットしない。
+- リリースは版の印（`v<版>`）を送ると GitHub Actions が作る（`.github/workflows/release.yml`）。版の印は公開の操作なので、CEOに頼まれたときだけ送る。

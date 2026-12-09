@@ -1,6 +1,7 @@
 {
   "name": "@aidc/desktop",
   "private": true,
+  "license": "MIT",
   "version": "0.1.0",
   "description": "AI駆動カンパニー（AIDC）",
   "author": "takatakatakata",
@@ -8,7 +9,7 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "electron .",
-    "package:mac": "electron-builder --mac --config electron-builder.yml",
+    "package:mac": "electron-builder --mac --config electron-builder.yml --publish never",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {

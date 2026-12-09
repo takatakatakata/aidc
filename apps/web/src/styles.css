@@ -3715,3 +3715,89 @@ html.phone .row .note {
   margin: 8px 0 0;
   padding-left: 24px;
 }
+
+/* 初回の案内（Setup.tsx） */
+.setup-state {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.setup-state-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.setup-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--danger);
+  border: 1px solid currentColor;
+}
+.setup-mark.ok {
+  color: var(--accent);
+}
+.setup-steps {
+  margin: 0 0 16px;
+  padding-left: 24px;
+  line-height: 1.7;
+}
+.setup-steps > li + li {
+  margin-top: 8px;
+}
+.setup-command {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.setup-command-text {
+  flex: 1;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.setup-warn {
+  padding: 12px 16px;
+  border-left: 4px solid var(--danger);
+  background: var(--surface-2);
+}
+.setup-link {
+  color: var(--accent);
+}
+.setup-overview {
+  margin: 0 0 16px;
+  padding-left: 24px;
+  line-height: 1.7;
+}
+.setup-overview > li + li {
+  margin-top: 16px;
+}
+.setup-overview-title,
+.setup-overview-text {
+  display: block;
+}
+
+/* 新しい版のお知らせ（Setup.tsx） */
+.update-chip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 4px 4px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  font-size: 13px;
+}

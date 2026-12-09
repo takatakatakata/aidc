@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { ClaudeCodeConnector, ReplayConnector } from "@aidc/agent";
 import { settingValue } from "@aidc/engine";
-import { fakeTailscale, type RunningService, startService } from "@aidc/service";
+import { fakeTailscale, fixedLatest, githubLatest, type RunningService, startService } from "@aidc/service";
 import type { ApiResult } from "@aidc/shared";
 import {
   app,
@@ -86,6 +86,12 @@ async function boot() {
       ...(process.env.AIDC_TAILSCALE === "off" ? { tailscale: false as const } : {}),
       // e2e のスマホ幅の試験では、このPCの aidc-phone.localhost をスマホからの接続先に見立てる
       ...(process.env.AIDC_TAILSCALE === "fake" ? { tailscale: fakeTailscale() } : {}),
+      // 新しい版のお知らせ：インストール版だけが GitHub に確かめる。e2e では AIDC_UPDATE_LATEST の版を最新に見立てる
+      latestRelease: process.env.AIDC_UPDATE_LATEST
+        ? fixedLatest(process.env.AIDC_UPDATE_LATEST)
+        : app.isPackaged
+          ? githubLatest
+          : undefined,
     });
   } catch (e) {
     fail(e);

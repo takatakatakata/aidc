@@ -1,10 +1,11 @@
-import type { CeoRequest, Org } from "@aidc/shared";
+import type { CeoRequest, Org, SetupResponse } from "@aidc/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLive } from "./api.ts";
 import { AppContext, type AppData } from "./context.tsx";
 import { isOpen } from "./labels.ts";
 import { MessagePanel, type MessageTarget } from "./MessagePanel.tsx";
 import { Office } from "./Office.tsx";
+import { UpdateNotice } from "./Setup.tsx";
 import { TopSheet, useSheetStack } from "./Sheets.tsx";
 import { useHealth } from "./Status.tsx";
 import { UsageButton, useUsage } from "./Usage.tsx";
@@ -50,6 +51,12 @@ export function App() {
   const ceo = org.data?.employees.find((e) => e.id === org.data?.company.ceoId);
   const onBack = stack.length > 1 ? nav.back : undefined;
   const dock = useDock();
+  // 初めて起動したときは初回の案内を開く（要件定義書 Q011）
+  const setup = useLive<SetupResponse>("/api/setup", []);
+  const setupDone = setup.data?.done;
+  useEffect(() => {
+    if (setupDone === false) setStack((st) => (st.length ? st : [{ kind: "setup" }]));
+  }, [setupDone, setStack]);
 
   return (
     <AppContext.Provider value={data}>
@@ -65,6 +72,7 @@ export function App() {
           </div>
           {health.state.kind === "error" && <Notice text={health.state.message} onRetry={() => void health.check()} />}
           <Notice text={org.error} />
+          <UpdateNotice />
         </header>
 
         <main className="main" ref={mainRef}>

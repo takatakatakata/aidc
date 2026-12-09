@@ -8,6 +8,7 @@ import { when } from "./labels.ts";
 import { MobileTab } from "./MobileTab.tsx";
 import { Field } from "./Projects.tsx";
 import { isPhone } from "./phone.ts";
+import { SetupTab } from "./Setup.tsx";
 import { useHealth } from "./Status.tsx";
 import { authText, UsageWindows, useUsage } from "./Usage.tsx";
 import { Notice, Sheet } from "./ui.tsx";
@@ -15,7 +16,7 @@ import { Notice, Sheet } from "./ui.tsx";
 // 設定 › AI接続・実行管理。保存のたびに設定の版が上がり、実行記録に残る（要件「接続先・モデルの変更と記録」）
 
 type Key = keyof SettingsValues;
-type Tab = "ai" | "run" | "notify" | "office" | "access" | "mobile" | "data" | "company";
+type Tab = "ai" | "run" | "notify" | "office" | "access" | "mobile" | "data" | "company" | "setup";
 const TABS = [
   ["ai", "AI接続"],
   ["run", "実行管理"],
@@ -25,9 +26,12 @@ const TABS = [
   ["mobile", "スマホからの操作"],
   ["data", "データ管理"],
   ["company", "会社情報"],
+  ["setup", "初回設定手順"],
 ] as const;
 /** スマホでは出さないタブ（PCでだけ変更する項目と、スマホに関係のないオフィス表示） */
-const PC_TABS: Tab[] = ["ai", "office", "access", "mobile", "data"];
+const PC_TABS: Tab[] = ["ai", "office", "access", "mobile", "data", "setup"];
+/** 保存のボタンと変更の記録を出さないタブ */
+const OWN_SAVE: Tab[] = ["company", "setup"];
 
 const MODELS = [
   ["", "指定しない（Claude Code の既定）"],
@@ -54,6 +58,7 @@ export const SETTING_LABELS: Record<Key, string> = {
   "ai.member.effort": "実務役の初期の推論強度",
   "power.preventSleep": "作業中はスリープを防ぐ",
   "app.resident": "メニューバーに常駐する",
+  "app.updateCheck": "新しい版を確かめる",
   "run.taskMinutes": "1回の作業の時間の上限",
   "run.totalMinutes": "1回のプロジェクトの総実行時間の上限",
   "run.onPause": "中断したときの実行中の作業",
@@ -122,7 +127,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       onBack={onBack}
       wide
       footer={
-        tab === "company" ? undefined : (
+        OWN_SAVE.includes(tab) ? undefined : (
           <>
             <span className="note-left" aria-live="polite">
               {saved !== undefined
@@ -191,7 +196,8 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       {s && tab === "mobile" && <MobileTab value={value} set={set} />}
       {s && tab === "data" && <DataTab value={value} set={set} />}
       {tab === "company" && <CompanyTab />}
-      {s && tab !== "company" && s.history.length > 0 && (
+      {tab === "setup" && <SetupTab />}
+      {s && !OWN_SAVE.includes(tab) && s.history.length > 0 && (
         <section className="section">
           <h3>変更の記録</h3>
           <table className="t">
@@ -230,6 +236,7 @@ function show(k: Key, v: string) {
   if (k.endsWith(".effort")) return EFFORTS.find(([m]) => m === v)?.[1] ?? v;
   if (k === "power.preventSleep") return v === "1" ? "防ぐ" : "防がない";
   if (k === "app.resident") return v === "1" ? "常駐する" : "常駐しない";
+  if (k === "app.updateCheck") return v === "1" ? "確かめる" : "確かめない";
   if (k === "data.maskPatterns") return v === "1" ? "伏せる" : "伏せない";
   if (k === "mobile.enabled") return v === "1" ? "有効" : "無効";
   if (k === "data.historyDays") return historyDaysText(v);
@@ -689,6 +696,14 @@ function RunTab({ value, set }: TabProps) {
           on="防ぐ"
           off="防がない"
           help="AIが作業している間だけ、PCがスリープしないようにします。ノートPCを閉じたときや電源を切ったときは止まります"
+          value={value}
+          set={set}
+        />
+        <Toggle
+          k="app.updateCheck"
+          on="確かめる"
+          off="確かめない"
+          help="起動したときと1日に1回、GitHub で公開している最新の版の番号だけを確かめ、新しい版があれば画面の左上に示します。利用者の情報は送りません。新しい版は、自分でダウンロードして置き換えます"
           value={value}
           set={set}
         />

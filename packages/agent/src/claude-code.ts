@@ -75,6 +75,7 @@ export function describeStatus(version: string, auth: AuthInfo | undefined, apiK
       ...base,
       available: true,
       loggedIn: auth?.loggedIn,
+      apiKey: true,
       detail: "APIキーの環境変数が設定されているため、従量課金で実行されます",
     };
   }
