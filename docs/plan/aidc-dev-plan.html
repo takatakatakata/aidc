@@ -589,6 +589,7 @@
     <tr><td>接続</td><td>tailscale serve で 127.0.0.1 の待ち受けを <code>https://&lt;PC名&gt;.&lt;tailnet&gt;.ts.net/</code> に中継し、iPhoneのSafariから開けた。証明書はLet's Encryptから自動で発行された（初回だけ数十秒かかる）。中継は Host をts.netの名前のまま渡し、X-Forwarded-For にスマホのtailnetのIP、Tailscale-User-Login にアカウントを付ける。送り元は 127.0.0.1 に見えるため、送り元の住所ではPCとスマホを区別できない。</td></tr>
     <tr><td>通知</td><td>ホーム画面に追加したWebアプリで通知を許可し、購読できた（web.push.apple.com）。PCから送った通知が、画面を消した状態でも届いた。</td></tr>
     <tr><td>本人確認</td><td>Face IDでパスキーを登録し、本人確認（UVあり）を実行サービス側で検証できた。signCount は常に0（iCloudで同期するパスキーのため）で、複製の検知には使えない。パスキーはts.netの名前にひも付くため、PC名やtailnetの名前を変えると登録し直しになる。</td></tr>
+    <tr><td>登録の引き継ぎ</td><td>Safari でQRコードを読み取って登録し、その後に「ホーム画面に追加」したWebアプリでも、登録したまま受信箱が開けた（クッキーが引き継がれる。iOS 18.7）。登録はSafariで行い、その後にホーム画面に追加する手順にする。</td></tr>
     <tr><td>変更の通知（SSE）</td><td>中継を通って届いた。アプリを裏に回すと切れ、戻すと自動でつなぎ直した。つなぎ直したときに画面を読み直す必要がある。</td></tr>
   </tbody></table>
   </div>
