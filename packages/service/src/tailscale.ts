@@ -24,10 +24,16 @@ export function findTailscale(env = process.env): string | undefined {
   return CANDIDATES.find((p) => existsSync(p));
 }
 
+// Tailscale のアプリ本体（/Applications/Tailscale.app/Contents/MacOS/Tailscale）は、端末（TERM）なしで呼ぶと
+// コマンドではなくアプリとして起動しようとして失敗する。Finder から開いたインストール版には TERM がないため、
+// TAILSCALE_BE_CLI=1 でコマンドとして動かす
 const exec = (cmd: string, args: string[], timeout = 15_000) =>
   new Promise<string>((ok, ng) =>
-    execFile(cmd, args, { timeout, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) =>
-      err ? ng(new Error(String(stderr || err.message).trim())) : ok(stdout),
+    execFile(
+      cmd,
+      args,
+      { timeout, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, TAILSCALE_BE_CLI: "1" } },
+      (err, stdout, stderr) => (err ? ng(new Error(String(stderr || err.message).trim())) : ok(stdout)),
     ),
   );
 

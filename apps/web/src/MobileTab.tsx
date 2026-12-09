@@ -90,10 +90,12 @@ function nextSteps(s: MobileStatus): { title: string; steps: React.ReactNode[] }
     return {
       title: "ほかの用途の中継を確かめる",
       steps: [
-        `Tailscale の中継（HTTPS）が、ほかの用途（${s.otherProxy}）で使われています。AIDC はほかの用途の中継を上書きしません。`,
+        `Tailscale の中継（HTTPS）が、ほかの用途（${s.otherProxy}）で使われています。AIDC はほかの用途の中継を上書きしません。以前に開発版の AIDC で設定した中継が残っている場合もこの表示になります。`,
         <>
-          その中継が要らなければ、ターミナルで <code>tailscale serve --https=443 off</code>{" "}
-          を実行して外し、「端末を追加」を押してください。
+          その中継が要らなければ、ターミナルで{" "}
+          <code>/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --https=443 off</code>{" "}
+          を実行して外し、「端末を追加」を押してください（Homebrew で入れた場合は{" "}
+          <code>tailscale serve --https=443 off</code>）。
         </>,
       ],
     };
