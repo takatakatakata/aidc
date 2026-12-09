@@ -396,7 +396,7 @@ body.big .m-text, body.big .row .t1 { font-size: 17px; }
 // データ（PC版の画面モックと同じもの）
 // =====================================================================
 const people = [
-  { id: 'ceo', handle: 'mtakata', name: 'mtakata', role: 'CEO', duty: '経営', dept: 'ceo', desk: null, state: null, task: '—', model: '—' },
+  { id: 'ceo', handle: 'yamada', name: '山田 太郎', role: 'CEO', duty: '経営', dept: 'ceo', desk: null, state: null, task: '—', model: '—' },
   { id: 'adv', handle: 'kuon', name: '久遠', role: '相談役', duty: 'CEO補佐', dept: 'ceo', desk: null, state: '担当なし',
     task: 'なし', model: 'Opus', effort: '高', note: 'CEOからの相談に応じる。部長・メンバーには指示しない。' },
 
@@ -526,7 +526,7 @@ const msgs = {
     { t: '09:26', from: 'pr-m', to: 'pr-2', kind: '依頼', text: '調査結果をもとに、企画案を3つ出してください。' },
     { t: '09:51', from: 'pr-2', to: 'pr-m', kind: '報告', text: '企画案を3つ作りました。A：朝の通勤、B：在宅ワーク、C：週末の外出。', file: '企画案_第3回.md' },
     { t: '09:58', from: 'pr-m', kind: '部長の判断', text: '企画案Bを採用します。Aは第2回と題材が重なるため採用しません。Cは尺に収まらないため見送ります。' },
-    { t: '10:00', from: 'pr-m', kind: 'CEOへの確認', ceo: true, text: '@mtakata ステップ2「発案」の承認をお願いします。企画案Bを採用し、Aは題材の重複で外しました。', file: '企画案_第3回.md',
+    { t: '10:00', from: 'pr-m', kind: 'CEOへの確認', ceo: true, text: '@yamada ステップ2「発案」の承認をお願いします。企画案Bを採用し、Aは題材の重複で外しました。', file: '企画案_第3回.md',
       ask: { id: 'pr-idea', title: 'ステップ2「発案」の承認', done: '10:12 あなたが承認しました' } },
     { t: '10:13', from: 'pr-m', to: 'pr-3', kind: '依頼', text: '企画案Bの絵コンテと字幕の文面を作ってください。縦型、30秒以内です。' },
     { t: '10:40', from: 'pr-3', to: 'pr-m', kind: '報告', text: '絵コンテ8カットと字幕の文面を作りました。', file: '絵コンテ_第3回.md' },
@@ -538,9 +538,9 @@ const msgs = {
   ],
   dev: [
     { sys: 'プロジェクト「社内向け画像検索ツール」を受け取りました。完了承認：必要。' },
-    { t: '13:20', from: 'dev-m', kind: 'CEOへの確認', ceo: true, text: '@mtakata 計画書を作りました。全6ステップです。CEOの承認が必要なステップを選んで、承認してください。外部のツールやサービスの利用申請はありません。',
+    { t: '13:20', from: 'dev-m', kind: 'CEOへの確認', ceo: true, text: '@yamada 計画書を作りました。全6ステップです。CEOの承認が必要なステップを選んで、承認してください。外部のツールやサービスの利用申請はありません。',
       file: '計画書_社内向け画像検索ツール.md', ask: { id: 'dev-plan', title: '計画書の確認', kindBtn: 'plan' } },
-    { t: '13:21', from: 'dev-m', kind: 'CEOへの確認', ceo: true, text: '@mtakata ステップ5「動作テスト」を担当できるメンバーが部署にいません。テスト担当を雇用するか、既存のメンバーで進めるかを指示してください。',
+    { t: '13:21', from: 'dev-m', kind: 'CEOへの確認', ceo: true, text: '@yamada ステップ5「動作テスト」を担当できるメンバーが部署にいません。テスト担当を雇用するか、既存のメンバーで進めるかを指示してください。',
       ask: { id: 'dev-staff', title: '人員の追加', kindBtn: 'staff' } },
   ],
   res: [
@@ -850,7 +850,7 @@ function lookPreview(look) {
 // =====================================================================
 // スマホ版の画面
 // =====================================================================
-const DEVICE = 'iPhone（mtakata）', PC = 'MacBook Pro';
+const DEVICE = 'iPhone（yamada）', PC = 'MacBook Pro';
 const PLAN_STEPS = [
   ['要件の整理', 'タクミ（開発）', '要件メモ', '部長が確認', false],
   ['画面の設計', 'ハル（開発）', '画面案', '部長が確認', true],
@@ -945,7 +945,7 @@ function msgHtml(m) {
     ${m.file ? fileChip(m.file) : ''}${m.ask ? askHtml(m.ask) : ''}</div></div>`;
 }
 function lastOf(list) { for (let i = list.length - 1; i >= 0; i--) if (!list[i].sys) return list[i]; return list[list.length - 1]; }
-function snippet(m) { if (!m) return ''; if (m.sys) return m.sys; return `${P[m.from].name}：${m.text.replace(/^@mtakata\s*/, '')}`; }
+function snippet(m) { if (!m) return ''; if (m.sys) return m.sys; return `${P[m.from].name}：${m.text.replace(/^@yamada\s*/, '')}`; }
 
 // =====================================================================
 // 画面
@@ -1001,7 +1001,7 @@ const PAGES = {
       return `<button class="row" ${go(pid, arg)}><img class="av" src="${avatar(p)}" alt="">
         <div class="main"><div class="t1"><b>${esc(x.m.ask.title)}</b><span class="meta">${esc(x.m.t)}</span></div>
         <div class="t2">${esc(deptName(x.room))}・${esc(p.name)}（${esc(roleLabel(p))}）</div>
-        <div class="t2 clamp">${esc(x.m.text.replace(/^@mtakata\s*/, ''))}</div></div></button>`;
+        <div class="t2 clamp">${esc(x.m.text.replace(/^@yamada\s*/, ''))}</div></div></button>`;
     };
     const deptRows = Object.entries(depts).map(([id, d]) => {
       const pct = d.steps ? Math.round(d.step / d.steps * 100) : 0;

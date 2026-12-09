@@ -340,10 +340,10 @@ describe("編集と解雇、IDの再利用", () => {
     const { db, ctx } = setup();
     const d = createDepartment(ctx, { name: "宣伝部", domain: "宣伝" });
     postCeoMessage(ctx, d, "@ceo への連絡の例");
-    updateCompany(ctx, { name: "高田商会", ceoName: "高田 誠", ceoHandle: "mtakata", version: 1 });
-    expect(org(db).company).toMatchObject({ name: "高田商会", version: 2 });
-    expect(emp(db, org(db).company.ceoId)).toMatchObject({ name: "高田 誠", handle: "mtakata" });
-    expect(queries.messages(db, d).at(-1)?.body).toBe("@mtakata への連絡の例");
+    updateCompany(ctx, { name: "山田商事", ceoName: "山田 太郎", ceoHandle: "yamada", version: 1 });
+    expect(org(db).company).toMatchObject({ name: "山田商事", version: 2 });
+    expect(emp(db, org(db).company.ceoId)).toMatchObject({ name: "山田 太郎", handle: "yamada" });
+    expect(queries.messages(db, d).at(-1)?.body).toBe("@yamada への連絡の例");
     expect(() => updateCompany(ctx, { name: "x", ceoName: "y", ceoHandle: "z", version: 1 })).toThrow(
       "すでに対応済みか",
     );
