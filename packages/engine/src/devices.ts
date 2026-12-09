@@ -183,6 +183,13 @@ export function cancelPairing(ctx: Ctx, id: string) {
   ctx.bus.emit({ topic: "devices" });
 }
 
+/** 出しているQRコードと、許可を待つ申し込みをすべて取りやめる（スマホからの受け付けをやめたとき） */
+export function cancelAllPairings(ctx: Ctx) {
+  pcOnly(ctx, "スマホの登録");
+  run(ctx.db, "DELETE FROM devices WHERE status IN ('waiting', 'pending')");
+  ctx.bus.emit({ topic: "devices" });
+}
+
 /** 登録を解除する。合言葉と本人確認の鍵を消し、以後その端末からは操作できない */
 export function revokeDevice(ctx: Ctx, id: string, version: unknown): Device {
   pcOnly(ctx, "スマホの登録の解除");

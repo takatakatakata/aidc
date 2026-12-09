@@ -3684,3 +3684,34 @@ html.phone .row .note {
   margin: 0;
   line-height: 1.7;
 }
+.mobile-next {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.mobile-next-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.mobile-next-steps {
+  margin: 0;
+  padding-left: 24px;
+  line-height: 1.7;
+}
+.mobile-next-link {
+  color: var(--accent);
+}
+.mobile-revoked {
+  margin-top: 16px;
+  color: var(--text-2);
+}
+.mobile-revoked-summary {
+  cursor: pointer;
+}
+.mobile-revoked-list {
+  margin: 8px 0 0;
+  padding-left: 24px;
+}

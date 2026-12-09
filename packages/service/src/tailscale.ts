@@ -42,6 +42,8 @@ export interface Tailscale {
   status(port: number): Promise<MobileStatus>;
   /** この実行サービスへの中継を設定する（ほかの用途で 443 を使っていれば断る） */
   serve(port: number, ownedBefore: boolean): Promise<MobileStatus>;
+  /** この実行サービスへの中継をやめる（ほかの用途の中継には触れない） */
+  unserve(port: number): Promise<MobileStatus>;
 }
 
 export function tailscale(cli = findTailscale()): Tailscale {
@@ -87,6 +89,16 @@ export function tailscale(cli = findTailscale()): Tailscale {
         await exec(cli, ["serve", "--bg", "--https=443", `http://127.0.0.1:${port}`], 60_000);
       } catch (e) {
         return { ...s, problem: `Tailscale の中継を設定できませんでした：${(e as Error).message}` };
+      }
+      return status(port);
+    },
+    async unserve(port) {
+      const s = await status(port);
+      if (!s.served || !cli) return s;
+      try {
+        await exec(cli, ["serve", "--https=443", "off"], 30_000);
+      } catch (e) {
+        return { ...s, problem: `Tailscale の中継をやめられませんでした：${(e as Error).message}` };
       }
       return status(port);
     },

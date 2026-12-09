@@ -1,6 +1,6 @@
 import type { Device, DevicePairing, MobileStatus, SettingsValues } from "@aidc/shared";
 import qrcode from "qrcode-generator";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
 import { when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
@@ -46,9 +46,85 @@ const TAILSCALE: Record<MobileStatus["tailscale"], string> = {
   running: "動いています",
 };
 
+/** いまの状態から、次にやること */
+function nextSteps(s: MobileStatus): { title: string; steps: React.ReactNode[] } | null {
+  if (s.tailscale === "missing")
+    return {
+      title: "Tailscale を入れる",
+      steps: [
+        <>
+          このPCに Tailscale を入れます（
+          <a className="mobile-next-link" href="https://tailscale.com/download/mac" target="_blank" rel="noreferrer">
+            Mac 版のダウンロード
+          </a>
+          ）。入れたら起動して、自分のアカウントでログインします。
+        </>,
+        "iPhone に App Store から Tailscale を入れ、PCと同じアカウントでログインします。",
+        "入れ終わったら、右上の「確かめ直す」を押してください。",
+      ],
+    };
+  if (s.tailscale === "stopped")
+    return {
+      title: "Tailscale を起動する",
+      steps: [
+        "このPCで Tailscale を起動し、ログインして「接続」にします（メニューバーのアイコンから）。",
+        "起動したら、右上の「確かめ直す」を押してください。",
+      ],
+    };
+  if (!s.https)
+    return {
+      title: "HTTPS 証明書を有効にする",
+      steps: [
+        <>
+          Tailscale の管理画面の
+          <a className="mobile-next-link" href="https://login.tailscale.com/admin/dns" target="_blank" rel="noreferrer">
+            DNS の設定
+          </a>
+          を開きます。
+        </>,
+        "「MagicDNS」と「HTTPS Certificates」を有効にします。",
+        "有効にしたら、右上の「確かめ直す」を押してください。",
+      ],
+    };
+  if (s.otherProxy)
+    return {
+      title: "ほかの用途の中継を確かめる",
+      steps: [
+        `Tailscale の中継（HTTPS）が、ほかの用途（${s.otherProxy}）で使われています。AIDC はほかの用途の中継を上書きしません。`,
+        <>
+          その中継が要らなければ、ターミナルで <code>tailscale serve --https=443 off</code>{" "}
+          を実行して外し、「端末を追加」を押してください。
+        </>,
+      ],
+    };
+  if (!s.served)
+    return {
+      title: "スマホからの受け付けを始める",
+      steps: ["下の「端末を追加」を押すと、スマホからの受け付けを始めて、登録用のQRコードを出します。"],
+    };
+  return null;
+}
+
 function Connection() {
   const status = useLive<MobileStatus | null>("/api/mobile", ["devices"]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [asking, setAsking] = useState(false);
   const s = status.data;
+  const next = s ? nextSteps(s) : null;
+  const stop = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await call("POST", "/api/mobile/stop");
+      setAsking(false);
+      await status.reload();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <section className="section">
       <div className="section-head">
@@ -58,10 +134,10 @@ function Connection() {
         </button>
       </div>
       <p className="muted">
-        スマホからは、自分の端末だけをつなぐ非公開のネットワーク（Tailscale）を通してこのPCにつなぎます。インターネットには公開しません。PCとスマホに
-        Tailscale を入れて同じアカウントでログインし、Tailscale の管理画面で HTTPS 証明書を有効にしてください。
+        スマホからは、自分の端末だけをつなぐ非公開のネットワーク（Tailscale）を通してこのPCにつなぎます。インターネットには公開しません。PCが起動していて
+        Tailscale につながっている間だけ使えます。
       </p>
-      <Notice text={status.error} />
+      <Notice text={status.error ?? error} />
       {s === null && <p className="empty">この起動のしかたでは、スマホからの操作を使えません。</p>}
       {s && (
         <div className="status">
@@ -89,11 +165,50 @@ function Connection() {
                   ? `${s.url} で受け付けています`
                   : s.otherProxy
                     ? `中継がほかの用途で使われています（${s.otherProxy}）`
-                    : "端末を追加すると受け付けます"}
+                    : "受け付けていません"}
               </span>
             </div>
           )}
         </div>
+      )}
+      {next && (
+        <div className="mobile-next">
+          <h4 className="mobile-next-title">次にやること：{next.title}</h4>
+          <ol className="mobile-next-steps">
+            {next.steps.map((st, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: 手順の順番は変わらない
+              <li key={i}>{st}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {s?.served && (
+        <>
+          <p className="muted small">
+            Face ID の鍵は「このPCの名前」にひも付きます。PCの名前や Tailscale
+            のネットワークの名前を変えたら、スマホを登録し直してください。
+          </p>
+          {asking ? (
+            <div className="confirm-bar" role="alert">
+              <span className="confirm-text">
+                スマホからの受け付けをやめます（Tailscale
+                の中継を外します）。登録した端末は残り、「端末を追加」で再開できます。
+              </span>
+              <button type="button" className="btn sm" onClick={() => setAsking(false)}>
+                やめない
+              </button>
+              <button type="button" className="btn sm primary" disabled={busy} onClick={() => void stop()}>
+                受け付けをやめる
+              </button>
+            </div>
+          ) : (
+            <div className="btns">
+              <button type="button" className="btn sm" onClick={() => setAsking(true)}>
+                受け付けをやめる
+              </button>
+            </div>
+          )}
+        </>
       )}
     </section>
   );
@@ -108,6 +223,15 @@ function Devices() {
   const devices = list.data ?? [];
   const pending = devices.filter((d) => d.status === "pending");
   const active = devices.filter((d) => d.status === "active");
+  const revoked = devices.filter((d) => d.status === "revoked");
+  // 受け付けをやめたら、出しているQRコードは使えないので閉じる
+  const mobile = useLive<MobileStatus | null>("/api/mobile", ["devices"]);
+  const served = mobile.data?.served;
+  const wasServed = useRef(served);
+  useEffect(() => {
+    if (wasServed.current && served === false) setPairing(undefined);
+    wasServed.current = served;
+  }, [served]);
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -227,6 +351,18 @@ function Devices() {
         </table>
       )}
       {list.data && active.length === 0 && !pairing && <p className="empty">まだ登録した端末はありません。</p>}
+      {revoked.length > 0 && (
+        <details className="mobile-revoked">
+          <summary className="mobile-revoked-summary">解除した端末（{revoked.length}台）</summary>
+          <ul className="mobile-revoked-list">
+            {revoked.map((d) => (
+              <li key={d.id}>
+                {d.name}（登録 {when(d.approvedAt)}・解除 {when(d.revokedAt)}）
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </section>
   );
 }

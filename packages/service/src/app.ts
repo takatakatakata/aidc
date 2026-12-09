@@ -9,6 +9,7 @@ import {
   approveDevice,
   assign,
   authenticateDevice,
+  cancelAllPairings,
   cancelPairing,
   cancelProject,
   checkHandle,
@@ -174,7 +175,7 @@ export interface AppDeps {
   /** スマホへの通知の送り手の公開鍵（画面がブラウザに渡す） */
   push?: { publicKey: string };
   /** スマホからの接続の準備（Tailscale の状態と中継）。省略すると QRコードに URL を入れない（試験） */
-  mobile?: { status(): Promise<MobileStatus>; prepare(): Promise<MobileStatus> };
+  mobile?: { status(): Promise<MobileStatus>; prepare(): Promise<MobileStatus>; stop(): Promise<MobileStatus> };
   /** スマホに配る画面（ビルドした apps/web の dist）。スマホの Host への /api 以外の GET で返す */
   webDir?: string;
   startedAt?: Date;
@@ -517,6 +518,15 @@ export function createApp(deps: AppDeps) {
   app.get("/api/mobile", async (c) => {
     pcOnlyRoute(c, "スマホからの操作の設定");
     return c.json(deps.mobile ? await deps.mobile.status() : null);
+  });
+  // スマホからの受け付けをやめる（Tailscale の中継を外す。登録した端末は残し、「端末を追加」で再開する）
+  app.post("/api/mobile/stop", async (c) => {
+    pcOnlyRoute(c, "スマホからの操作の設定");
+    if (!deps.mobile) throw new OperationError("この起動のしかたでは、スマホからの操作を使えません", 409);
+    const s = await deps.mobile.stop();
+    if (s.problem) throw new OperationError(s.problem, 409);
+    cancelAllPairings(ctx(c));
+    return c.json(s);
   });
   app.post("/api/devices/pairings", async (c) => {
     pcOnlyRoute(c, "スマホの登録");

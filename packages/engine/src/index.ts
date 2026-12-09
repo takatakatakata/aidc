@@ -41,6 +41,7 @@ export {
 export {
   approveDevice,
   authenticateDevice,
+  cancelAllPairings,
   cancelPairing,
   claimPairing,
   deviceActive,

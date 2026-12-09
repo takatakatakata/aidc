@@ -260,6 +260,11 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       mobileHost = s.host;
       return s;
     },
+    stop: async () => {
+      const s = await ts.unserve(port);
+      if (!s.served) rmSync(servedMark, { force: true });
+      return s;
+    },
     prepare: async () => {
       const s = await ts.serve(port, existsSync(servedMark));
       mobileHost = s.host;

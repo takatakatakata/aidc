@@ -31,6 +31,11 @@ try {
   await win.getByRole("button", { name: "通知設定" }).click();
   await win.screenshot({ path: join(out, "pc-notify.png") });
   await win.getByRole("button", { name: "スマホからの操作" }).click();
+  await win
+    .getByText("次にやること")
+    .waitFor({ timeout: 30_000 })
+    .catch(() => {});
+  await win.screenshot({ path: join(out, "pc-mobile.png") });
   await win.getByRole("button", { name: "端末を追加" }).click();
   await win.locator(".pair-qr").waitFor({ timeout: 90_000 });
   await win.screenshot({ path: join(out, "pc-qr.png") });
@@ -53,6 +58,16 @@ try {
     }
     await win.waitForTimeout(1000);
   }
+  // 終わりに：登録を解除し、受け付けをやめる
+  for (const d of (await req("GET", "/api/devices")).filter((x) => x.status === "active"))
+    await req("POST", `/api/devices/${d.id}/revoke`, { version: d.version });
+  await win.getByRole("button", { name: "受け付けをやめる" }).click();
+  await win.getByRole("alert").getByRole("button", { name: "受け付けをやめる" }).click();
+  await win.getByText("受け付けていません").waitFor({ timeout: 30_000 });
+  await win.getByText(/解除した端末/).click();
+  await win.getByText(/解除した端末/).scrollIntoViewIfNeeded();
+  await win.screenshot({ path: join(out, "pc-stopped.png") });
+  console.log("stopped", JSON.stringify(await req("GET", "/api/mobile")));
 } catch (e) {
   console.error(e);
   await win.screenshot({ path: join(out, "error.png") }).catch(() => {});

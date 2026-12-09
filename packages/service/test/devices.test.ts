@@ -244,7 +244,14 @@ describe("スマホへの画面の配信と接続の準備", () => {
     allowedHosts: () => ["127.0.0.1:1"],
     phoneHosts: () => [PHONE],
     webDir: web,
-    mobile: { status: async () => status, prepare: async () => status },
+    mobile: {
+      status: async () => status,
+      prepare: async () => status,
+      stop: async () => {
+        status = { ...status, served: false };
+        return status;
+      },
+    },
   });
   const get = (host: string, path: string) => app.request(`http://${host}${path}`, { headers: { host } });
 
@@ -275,6 +282,24 @@ describe("スマホへの画面の配信と接続の準備", () => {
     status = { ...status, https: true, served: true, url: `https://${PHONE}/` };
     const ok = (await (await pc("/api/devices/pairings")).json()) as DevicePairing;
     expect(ok.url).toBe(`https://${PHONE}/#pair=${ok.code}`);
+  });
+
+  it("受け付けをやめると中継を外し、出していたQRコードを取りやめる", async () => {
+    const waiting = () =>
+      engine.ctx.db.prepare("SELECT count(*) AS n FROM devices WHERE status IN ('waiting', 'pending')").get()?.n;
+    const started = await app.request("http://127.0.0.1:1/api/devices/pairings", {
+      method: "POST",
+      headers: { host: "127.0.0.1:1", authorization: "Bearer secret" },
+    });
+    expect(started.status).toBe(201);
+    expect(waiting()).toBeGreaterThan(0);
+    const pc = await app.request("http://127.0.0.1:1/api/mobile/stop", {
+      method: "POST",
+      headers: { host: "127.0.0.1:1", authorization: "Bearer secret" },
+    });
+    expect(pc.status).toBe(200);
+    expect(await pc.json()).toMatchObject({ served: false });
+    expect(waiting()).toBe(0);
   });
 
   it("tailscale serve の設定から中継先を読む", () => {
