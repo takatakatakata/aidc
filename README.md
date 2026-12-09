@@ -103,10 +103,10 @@ pnpm start
 ```bash
 pnpm check        # 整形・静的検査・型・単体試験
 pnpm test:e2e     # アプリを起動して画面を確かめる
-pnpm package:mac  # Mac版のインストール版（.dmg）を作る（M0 は署名なし）
+pnpm package:mac  # Mac版のインストール版（apps/desktop/release/AIDC-mac-arm64.dmg）を作る（アドホック署名）
 ```
 
-署名なしの `.dmg` から入れたアプリは、初回だけ macOS の警告が出ます。Finder でアプリを右クリックして「開く」を選ぶと起動できます。
+Apple の署名と公証をしていないため、ダウンロードした `.dmg` から入れたアプリは、初回だけ macOS が止めます。システム設定 › プライバシーとセキュリティの「このまま開く」で許可すると起動できます（macOS 15 以降は右クリックの「開く」では開けません）。
 
 ### ウィンドウを閉じたとき
 

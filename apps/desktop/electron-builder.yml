@@ -1,7 +1,10 @@
-# Mac版のインストール版（.dmg）を作る。M0 は署名なし。署名・公証・自動更新は M9（開発計画）
+# Mac版のインストール版（.dmg）を作る（要件定義書「配布と初回起動」、開発計画 M10）。
+# 初版は Apple の開発者登録をせず、Developer ID の署名と公証をしない。アプリには無償のアドホック署名だけを行う
+# （Appleシリコンでは署名のないアプリが「壊れている」と表示されて開けないため）。初回は利用者が
+# システム設定 › プライバシーとセキュリティの「このまま開く」で許可する。自動更新は署名が前提のため行わない。
 appId: io.github.takatakatakata.aidc
 productName: AIDC
-copyright: Copyright © takatakatakata
+copyright: Copyright © 2026 takatakatakata
 directories:
   output: release
 files:
@@ -15,6 +18,14 @@ mac:
     - target: dmg
       arch: [arm64]
   category: public.app-category.productivity
-  identity: null
+  icon: ../web/public/icon-512.png
+  # アドホック署名。hardened runtime は公証のためのもので、アドホック署名では同梱の Electron の
+  # フレームワーク（別の署名）を読めなくするため使わない
+  identity: "-"
+  hardenedRuntime: false
+  # README のボタンから常に最新をダウンロードできるよう、版によらない同じファイル名にする
+  artifactName: AIDC-mac-arm64.${ext}
 dmg:
   title: AIDC ${version}
+  # 自動更新を行わないため、更新用の情報（blockmap）は作らない
+  writeUpdateInfo: false
