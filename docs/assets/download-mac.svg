@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="344" height="56" viewBox="0 0 344 56" role="img" aria-label="Mac版をダウンロード（.dmg）">
+  <rect width="344" height="56" rx="8" fill="#1f6f5c"/>
+  <g fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(24 16)">
+    <path d="M12 3v13"/>
+    <path d="M6 11l6 6 6-6"/>
+    <path d="M4 21h16"/>
+  </g>
+  <text x="60" y="35" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', Meiryo, sans-serif" font-size="18" font-weight="600">Mac版をダウンロード（.dmg）</text>
+</svg>
