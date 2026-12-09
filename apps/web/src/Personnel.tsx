@@ -23,6 +23,7 @@ import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft
 import { LookEditor } from "./LookEditor.tsx";
 import { capabilityLabel, EFFORT_LABEL, MODEL_LABEL, modelText, POSITION, when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
+import { isPhone } from "./phone.ts";
 import { Icon, Notice, Sheet } from "./ui.tsx";
 
 // 人事：社員台帳・社員の詳細・新規雇用・社員の編集・解雇（要件「雇用と社員の管理」「人事 › 社員台帳」）
@@ -417,11 +418,14 @@ export function PersonSheet({ id, onBack }: { id: string; onBack?: () => void })
     </>
   ) : e.editable ? (
     <>
-      {e.dismissable && (
-        <button type="button" className="btn danger note-left-btn" onClick={() => setConfirm(true)}>
-          解雇
-        </button>
-      )}
+      {e.dismissable &&
+        (isPhone() ? (
+          <span className="note-left">解雇はPCで行います</span>
+        ) : (
+          <button type="button" className="btn danger note-left-btn" onClick={() => setConfirm(true)}>
+            解雇
+          </button>
+        ))}
       {copy}
       {e.position === "ceo" && (
         <button type="button" className="btn" onClick={() => nav.open({ kind: "settings", tab: "company" })}>

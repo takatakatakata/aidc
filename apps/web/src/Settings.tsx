@@ -7,6 +7,7 @@ import { DataTab, historyDaysText } from "./DataTab.tsx";
 import { when } from "./labels.ts";
 import { MobileTab } from "./MobileTab.tsx";
 import { Field } from "./Projects.tsx";
+import { isPhone } from "./phone.ts";
 import { useHealth } from "./Status.tsx";
 import { authText, UsageWindows, useUsage } from "./Usage.tsx";
 import { Notice, Sheet } from "./ui.tsx";
@@ -15,6 +16,17 @@ import { Notice, Sheet } from "./ui.tsx";
 
 type Key = keyof SettingsValues;
 type Tab = "ai" | "run" | "office" | "access" | "mobile" | "data" | "company";
+const TABS = [
+  ["ai", "AI接続"],
+  ["run", "実行管理"],
+  ["office", "オフィス表示"],
+  ["access", "アクセス権限"],
+  ["mobile", "スマホからの操作"],
+  ["data", "データ管理"],
+  ["company", "会社情報"],
+] as const;
+/** スマホでは出さないタブ（PCでだけ変更する項目と、スマホに関係のないオフィス表示） */
+const PC_TABS: Tab[] = ["office", "access", "mobile", "data"];
 
 const MODELS = [
   ["", "指定しない（Claude Code の既定）"],
@@ -64,7 +76,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
   const { nav, org } = useApp();
   departmentName = (id) => org?.departments.find((d) => d.id === id)?.name;
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
-  const [tab, setTab] = useState<Tab>(initial);
+  const [tab, setTab] = useState<Tab>(isPhone() && PC_TABS.includes(initial) ? "run" : initial);
   const [draft, setDraft] = useState<Partial<SettingsValues>>({});
   const [error, setError] = useState<string>();
   const [stale, setStale] = useState(false);
@@ -139,17 +151,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       }
     >
       <div className="seg">
-        {(
-          [
-            ["ai", "AI接続"],
-            ["run", "実行管理"],
-            ["office", "オフィス表示"],
-            ["access", "アクセス権限"],
-            ["mobile", "スマホからの操作"],
-            ["data", "データ管理"],
-            ["company", "会社情報"],
-          ] as const
-        ).map(([k, label]) => (
+        {TABS.filter(([k]) => !isPhone() || !PC_TABS.includes(k)).map(([k, label]) => (
           <button
             key={k}
             type="button"

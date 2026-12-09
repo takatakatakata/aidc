@@ -26,8 +26,37 @@ try {
   await shot("2-waiting");
   await page.getByText("件の対応待ち").waitFor({ timeout: 60_000 });
   await shot("3-inbox");
-  await page.getByRole("button", { name: "設定" }).click();
-  await shot("4-settings");
+  const tabs = page.getByRole("navigation", { name: "画面の切り替え" });
+  await tabs.getByRole("button", { name: "Message" }).click();
+  await shot("4-rooms");
+  await page.locator(".ph-row").nth(1).click();
+  await page.locator(".ph-room .composer").waitFor();
+  await shot("5-room");
+  await tabs.getByRole("button", { name: "プロジェクト" }).click();
+  await page.waitForTimeout(500);
+  await shot("6-projects");
+  await page
+    .locator(".ph-sheet-root .rowlink, .ph-sheet-root tbody tr")
+    .first()
+    .click()
+    .catch(() => {});
+  await page.waitForTimeout(500);
+  await shot("7-project");
+  await tabs.getByRole("button", { name: "人事" }).click();
+  await page.waitForTimeout(500);
+  await shot("8-people");
+  await page.locator(".ph-seg").getByRole("button", { name: "部署", exact: true }).click();
+  await page.waitForTimeout(500);
+  await shot("9-depts");
+  await tabs.getByRole("button", { name: "設定" }).click();
+  await shot("10-settings");
+  await page.getByRole("button", { name: /^利用枠/ }).click();
+  await page.waitForTimeout(500);
+  await shot("11-usage");
+  await page.getByRole("button", { name: "戻る" }).click();
+  await page.getByRole("button", { name: /^設定/ }).first().click();
+  await page.waitForTimeout(500);
+  await shot("12-settings-sheet");
   // 開き直しても登録のまま（クッキー）
   await page.goto(url.split("#")[0]);
   await page.getByText("件の対応待ち").waitFor();

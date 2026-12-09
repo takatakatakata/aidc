@@ -275,7 +275,7 @@ function Inbox({ focusId }: { focusId?: string }) {
   );
 }
 
-function Room({ departmentId }: { departmentId: string }) {
+export function Room({ departmentId }: { departmentId: string }) {
   const { org, inbox, nav } = useApp();
   const messages = useLive<Message[]>(`/api/rooms/${departmentId}/messages`, ["messages", "inbox"]);
   const projects = useLive<ProjectSummary[]>("/api/projects", ["projects"]);

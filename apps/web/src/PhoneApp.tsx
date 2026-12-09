@@ -1,7 +1,12 @@
-import type { CeoRequest, Device, Org } from "@aidc/shared";
+import type { AdvisorThread, CeoRequest, Device, Org } from "@aidc/shared";
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
+import { AdvisorRoom } from "./Advisor.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
-import { REQUEST_KIND, when } from "./labels.ts";
+import { AppContext, type AppData, type MessageTarget, type SheetState, useApp } from "./context.tsx";
+import { isOpen, when } from "./labels.ts";
+import { Room as MsgRoom } from "./MessagePanel.tsx";
+import { RequestCard } from "./RequestCard.tsx";
+import { TopSheet, useSheetStack } from "./Sheets.tsx";
 import { OfflineError } from "./web-bridge.ts";
 
 // スマホの画面（要件「スマホからの操作」、スマホ版の画面モック）。
@@ -201,94 +206,269 @@ const TABS: [PhoneTab, string, ReactNode][] = [
   ["settings", "設定", <path key="s" d="M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4" />],
 ];
 
+const ROOTS: Record<PhoneTab, SheetState[]> = {
+  inbox: [],
+  message: [],
+  projects: [{ kind: "projects" }],
+  people: [{ kind: "hr" }],
+  settings: [],
+};
+
+/** 人事のタブの中の切り替え（社員・部署・役割） */
+const PEOPLE: [string, string, SheetState][] = [
+  ["hr", "社員", { kind: "hr" }],
+  ["dept", "部署", { kind: "dept", chart: true }],
+  ["roles", "役割", { kind: "roles" }],
+];
+
+type Room = { departmentId: string } | { advisor: true; threadId?: string };
+
 function Main({ device }: { device: Device }) {
   const [tab, setTab] = useState<PhoneTab>("inbox");
+  const [room, setRoom] = useState<Room | null>(null);
   const [hint, setHint] = useState(!standalone());
+  const org = useLive<Org>("/api/org", ["org"]);
   const inbox = useLive<CeoRequest[]>("/api/inbox", ["inbox"]);
-  const open = (inbox.data ?? []).filter((r) => r.status === "open");
-  const title = TABS.find(([k]) => k === tab)?.[1] ?? "";
+  const [root, setRoot] = useState<SheetState[]>([]);
+  const message = useCallback((t: MessageTarget) => {
+    if ("inbox" in t) {
+      setTab("inbox");
+      setRoot([]);
+      return;
+    }
+    setTab("message");
+    setRoot([]);
+    setRoom(t);
+  }, []);
+  const { stack, setStack, nav, setGuard, leave, dialog } = useSheetStack({ message, root });
+  const go = (k: PhoneTab, r: SheetState[] = ROOTS[k]) =>
+    leave(() => {
+      setTab(k);
+      setRoot(r);
+      setStack(r);
+      if (k === "message" && tab === "message") setRoom(null);
+    });
+  const open = (inbox.data ?? []).filter(isOpen);
+  const data: AppData = {
+    org: org.data,
+    inbox: inbox.data,
+    reloadInbox: () => void inbox.reload(),
+    nav,
+    setGuard,
+    leave,
+  };
+  const overlay = stack.length > root.length;
+  const peopleKey = PEOPLE.find(([, , st]) => st.kind === root[0]?.kind)?.[0] ?? "hr";
+  const title = tab === "message" && room ? undefined : TABS.find(([k]) => k === tab)?.[1];
+
   return (
-    <div className="ph-app">
-      <header className="ph-header">
-        <h1 className="ph-title">{title}</h1>
-      </header>
-      <main className="ph-main">
-        {hint && (
-          <div className="ph-hint" role="status">
-            <p className="ph-hint-text">
-              通知を受けるには、Safari の共有ボタンから「ホーム画面に追加」し、ホーム画面のアイコンから開いてください。
-            </p>
-            <button type="button" className="btn sm" onClick={() => setHint(false)}>
-              閉じる
-            </button>
+    <AppContext.Provider value={data}>
+      <div className="ph-app">
+        {!overlay && title && (
+          <header className="ph-header">
+            <h1 className="ph-title">{title}</h1>
+            {tab === "people" && (
+              <div className="seg ph-seg">
+                {PEOPLE.map(([k, label, st]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={peopleKey === k ? "active" : ""}
+                    aria-pressed={peopleKey === k}
+                    onClick={() => go("people", [st])}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </header>
+        )}
+        <main className={tab === "message" && room ? "ph-main ph-room-main" : "ph-main"} hidden={overlay}>
+          {hint && tab === "inbox" && (
+            <div className="ph-hint" role="status">
+              <p className="ph-hint-text">
+                通知を受けるには、Safari
+                の共有ボタンから「ホーム画面に追加」し、ホーム画面のアイコンから開いてください。
+              </p>
+              <button type="button" className="btn sm" onClick={() => setHint(false)}>
+                閉じる
+              </button>
+            </div>
+          )}
+          {tab === "inbox" && <Inbox open={open.length} error={inbox.error} loaded={Boolean(inbox.data)} />}
+          {tab === "message" && !room && <Rooms onRoom={setRoom} />}
+          {tab === "message" && room && <RoomView room={room} onRoom={setRoom} />}
+          {root.length > 0 && (
+            <div className="ph-sheet-root">
+              <TopSheet stack={stack.slice(0, root.length)} />
+            </div>
+          )}
+          {tab === "settings" && <PhoneSettings device={device} />}
+        </main>
+        {overlay && (
+          <div className="ph-sheet">
+            <TopSheet stack={stack} onBack={nav.back} />
           </div>
         )}
-        {tab === "inbox" && <Inbox requests={open} error={inbox.error} loaded={Boolean(inbox.data)} />}
-        {tab === "message" && <Later />}
-        {tab === "projects" && <Later />}
-        {tab === "people" && <Later />}
-        {tab === "settings" && <PhoneSettings device={device} />}
-      </main>
-      <nav className="ph-tabs" aria-label="画面の切り替え">
-        {TABS.map(([k, label, icon]) => (
-          <button
-            key={k}
-            type="button"
-            className={tab === k ? "ph-tab active" : "ph-tab"}
-            aria-current={tab === k ? "page" : undefined}
-            onClick={() => setTab(k)}
-          >
-            <span className="ph-tab-icon">
-              <svg className="ph-tab-svg" viewBox="0 0 24 24" aria-hidden="true">
-                {icon}
-              </svg>
-              {k === "inbox" && open.length > 0 && <span className="ph-badge">{open.length}</span>}
-            </span>
-            <span className="ph-tab-label">{label}</span>
-          </button>
-        ))}
-      </nav>
-    </div>
+        <nav className="ph-tabs" aria-label="画面の切り替え">
+          {TABS.map(([k, label, icon]) => (
+            <button
+              key={k}
+              type="button"
+              className={tab === k ? "ph-tab active" : "ph-tab"}
+              aria-current={tab === k ? "page" : undefined}
+              onClick={() => go(k)}
+            >
+              <span className="ph-tab-icon">
+                <svg className="ph-tab-svg" viewBox="0 0 24 24" aria-hidden="true">
+                  {icon}
+                </svg>
+                {k === "inbox" && open.length > 0 && <span className="ph-badge">{open.length}</span>}
+              </span>
+              <span className="ph-tab-label">{label}</span>
+            </button>
+          ))}
+        </nav>
+        {dialog}
+      </div>
+    </AppContext.Provider>
   );
 }
 
-function Inbox({ requests, error, loaded }: { requests: CeoRequest[]; error?: string; loaded: boolean }) {
-  const org = useLive<Org>("/api/org", ["org"]);
-  const dept = (id: string | null) => org.data?.departments.find((d) => d.id === id)?.name ?? "相談役";
+/** 受信箱：対応待ちの件数を大きく示し、依頼のカードから承認・差し戻し・回答する */
+function Inbox({ open, error, loaded }: { open: number; error?: string; loaded: boolean }) {
+  const { inbox } = useApp();
+  const [all, setAll] = useState(false);
+  const list = (inbox ?? []).filter((r) => all || isOpen(r));
   return (
     <>
       <section className="ph-count" aria-label="対応待ちの件数">
-        <span className="ph-count-num">{loaded ? requests.length : "–"}</span>
+        <span className="ph-count-num">{loaded ? open : "–"}</span>
         <span className="ph-count-label">件の対応待ち</span>
       </section>
+      <div className="seg ph-seg">
+        <button type="button" className={all ? "" : "active"} aria-pressed={!all} onClick={() => setAll(false)}>
+          対応待ち
+        </button>
+        <button type="button" className={all ? "active" : ""} aria-pressed={all} onClick={() => setAll(true)}>
+          すべて
+        </button>
+      </div>
       {error && (
         <p className="ph-error" role="alert">
           {error}
         </p>
       )}
-      {loaded && requests.length === 0 && <p className="ph-empty">対応待ちの依頼はありません。</p>}
-      <ul className="ph-list">
-        {requests.map((r) => (
-          <li key={r.id} className="ph-item">
-            <span className="ph-item-meta">
-              {dept(r.departmentId)}・{REQUEST_KIND[r.kind]}
-            </span>
-            <span className="ph-item-title">{r.title}</span>
-            <span className="ph-item-when">{when(r.createdAt)}</span>
-          </li>
+      {loaded && list.length === 0 && <p className="ph-empty">対応待ちの依頼はありません。</p>}
+      <div className="ph-cards">
+        {list.map((r) => (
+          <RequestCard key={r.id} request={r} />
         ))}
-      </ul>
+      </div>
     </>
   );
 }
 
-function Later() {
-  return <p className="ph-empty">この画面は準備中です。いまはPCで操作してください。</p>;
-}
-
-function PhoneSettings({ device }: { device: Device }) {
+/** Message の部屋の一覧：相談役、部署の部屋、解体した部署 */
+function Rooms({ onRoom }: { onRoom(r: Room): void }) {
+  const { org, inbox } = useApp();
+  const threads = useLive<AdvisorThread[]>("/api/advisor/threads", ["advisor"]);
+  const proposals = (threads.data ?? []).reduce((n, t) => n + t.openProposals, 0);
+  const openIn = (id: string) => (inbox ?? []).filter((r) => isOpen(r) && r.departmentId === id).length;
+  const departments = (org?.departments ?? []).filter((d) => !d.dissolved);
+  const dissolved = (org?.departments ?? []).filter((d) => d.dissolved);
+  const row = (key: string, name: string, sub: string, n: number, onClick: () => void, gone = false) => (
+    <li key={key}>
+      <button type="button" className={gone ? "ph-row gone" : "ph-row"} onClick={onClick}>
+        <span className="ph-row-text">
+          <span className="ph-row-title">{name}</span>
+          {sub && <span className="ph-row-sub">{sub}</span>}
+        </span>
+        {n > 0 && <span className="ph-row-count">{n}</span>}
+        <svg className="ph-row-go" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 5l7 7-7 7" />
+        </svg>
+      </button>
+    </li>
+  );
   return (
     <>
+      <ul className="ph-rows">
+        {row("advisor", "相談役", "組織の作り方や操作の案を相談します", proposals, () => onRoom({ advisor: true }))}
+      </ul>
+      <h2 className="ph-h2">部署の部屋</h2>
+      <ul className="ph-rows">
+        {departments.map((d) => row(d.id, d.name, d.domain, openIn(d.id), () => onRoom({ departmentId: d.id })))}
+      </ul>
+      {dissolved.length > 0 && (
+        <>
+          <h2 className="ph-h2">解体した部署</h2>
+          <ul className="ph-rows">
+            {dissolved.map((d) => row(d.id, d.name, "読み取り専用", 0, () => onRoom({ departmentId: d.id }), true))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+function RoomView({ room, onRoom }: { room: Room; onRoom(r: Room | null): void }) {
+  const { org } = useApp();
+  const name =
+    "advisor" in room ? "相談役" : (org?.departments.find((d) => d.id === room.departmentId)?.name ?? "部署");
+  return (
+    <div className="ph-room">
+      <header className="ph-room-top">
+        <button
+          type="button"
+          className="btn quiet icon ph-back"
+          onClick={() => onRoom(null)}
+          aria-label="部屋の一覧に戻る"
+        >
+          <svg className="ph-tab-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 5l-7 7 7 7" />
+          </svg>
+        </button>
+        <h1 className="ph-title">{name}</h1>
+      </header>
+      {"advisor" in room ? (
+        <AdvisorRoom threadId={room.threadId} onThread={(threadId) => onRoom({ advisor: true, threadId })} />
+      ) : (
+        <MsgRoom departmentId={room.departmentId} />
+      )}
+    </div>
+  );
+}
+
+/** スマホで開ける設定と確認の画面。PCでだけ変更できる項目はPCで行う */
+const SETTINGS_LINKS: [string, string, SheetState][] = [
+  ["利用枠", "5時間ごとの枠・週の枠の使用率とリセット予定", { kind: "usage" }],
+  ["全体進捗", "部署ごとのプロジェクトの進み具合", { kind: "overview" }],
+  ["資料室", "成果物と参考資料", { kind: "library" }],
+  ["業務履歴", "組織と設定の変更の記録", { kind: "history" }],
+  ["設定", "AI接続の初期値・実行管理・会社情報", { kind: "settings", tab: "run" }],
+];
+
+function PhoneSettings({ device }: { device: Device }) {
+  const { nav } = useApp();
+  return (
+    <>
+      <ul className="ph-rows">
+        {SETTINGS_LINKS.map(([name, sub, st]) => (
+          <li key={name}>
+            <button type="button" className="ph-row" onClick={() => nav.open(st)}>
+              <span className="ph-row-text">
+                <span className="ph-row-title">{name}</span>
+                <span className="ph-row-sub">{sub}</span>
+              </span>
+              <svg className="ph-row-go" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          </li>
+        ))}
+      </ul>
       <section className="ph-section">
         <h2 className="ph-h2">この端末</h2>
         <dl className="ph-dl">

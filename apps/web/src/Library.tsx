@@ -12,6 +12,7 @@ import remarkGfm from "remark-gfm";
 import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { DOCUMENT_KIND, personName, when } from "./labels.ts";
+import { isPhone } from "./phone.ts";
 import { Icon, Notice, Sheet } from "./ui.tsx";
 
 // 資料室（要件「資料室」「資料の閲覧」）。部署ごと・会社の資料室を、プロジェクトと回ごとに分けて並べる。
@@ -168,7 +169,7 @@ function TrashView({ items, error }: { items?: TrashItem[]; error?: string }) {
         <p className="muted lib-note">
           ゴミ箱の資料は、移してから30日たつと自動で削除します。元に戻す・完全に削除するはPCで行います。
         </p>
-        {(items?.length ?? 0) > 0 && !confirm && (
+        {(items?.length ?? 0) > 0 && !confirm && !isPhone() && (
           <button type="button" className="btn danger" onClick={() => setConfirm({ kind: "all" })}>
             ゴミ箱を空にする
           </button>
@@ -217,7 +218,7 @@ function TrashView({ items, error }: { items?: TrashItem[]; error?: string }) {
                 <td className="nowrap">{when(t.trashedAt)}</td>
                 <td className="num nowrap">{t.daysLeft}日</td>
                 <td className="nowrap">
-                  <div className="row-actions">
+                  <div className="row-actions" hidden={isPhone()}>
                     <button
                       type="button"
                       className="btn quiet"
