@@ -623,6 +623,18 @@ export type CeoRequestKind =
   | "application"
   | "staffing";
 
+/** CEOへの依頼の状態の名前 */
+export const REQUEST_STATUS_LABEL: Record<CeoRequestStatus, string> = {
+  open: "対応待ち",
+  approved: "承認済み",
+  returned: "差し戻し済み",
+  answered: "回答済み",
+  acknowledged: "確認済み",
+  withdrawn: "取り下げ",
+  decided: "決定済み",
+  expired: "失効",
+};
+
 /** CEOへの依頼の種類の名前（画面と、内容を載せないスマホの通知で使う） */
 export const REQUEST_KIND_LABEL: Record<CeoRequestKind, string> = {
   plan_review: "計画書の確認",
@@ -715,6 +727,8 @@ export interface CeoRequest {
   version: number;
   createdAt: string;
   decidedAt: string | null;
+  /** CEOが対応した端末（PC・スマホ（端末名））。AIの道具や中止で閉じたときは null */
+  decidedDevice: string | null;
 }
 
 /** CEOの判断。計画の確認では、承認するステップ（承認段階）も選ぶ */

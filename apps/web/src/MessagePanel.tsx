@@ -8,6 +8,7 @@ import { isOpen, MESSAGE_KIND, personName, projectState, when } from "./labels.t
 import { ProjectControls } from "./ProjectControls.tsx";
 import { RequestCard } from "./RequestCard.tsx";
 import { Icon, Mentions, Notice } from "./ui.tsx";
+import { useShownOpen } from "./useShown.ts";
 
 export type { MessageTarget };
 
@@ -238,7 +239,8 @@ export function MessagePanel({
 function Inbox({ focusId }: { focusId?: string }) {
   const { inbox } = useApp();
   const [all, setAll] = useState(false);
-  const list = (inbox ?? []).filter((r) => all || isOpen(r) || r.id === focusId);
+  const visible = useShownOpen(inbox);
+  const list = (inbox ?? []).filter((r) => all || visible(r) || r.id === focusId);
   return (
     <>
       <div className="room-head">

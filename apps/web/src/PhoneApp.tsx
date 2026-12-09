@@ -2,12 +2,14 @@ import type { AdvisorThread, CeoRequest, Device, Org, SettingsResponse } from "@
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { AdvisorRoom } from "./Advisor.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
+import { useConnection } from "./connection.ts";
 import { AppContext, type AppData, type MessageTarget, type SheetState, useApp } from "./context.tsx";
 import { isOpen, when } from "./labels.ts";
 import { Room as MsgRoom } from "./MessagePanel.tsx";
 import { PushControl, standalone } from "./Push.tsx";
 import { RequestCard } from "./RequestCard.tsx";
 import { TopSheet, useSheetStack } from "./Sheets.tsx";
+import { useShownOpen } from "./useShown.ts";
 import { registerPasskey, VerifyDialog } from "./Verify.tsx";
 import { OfflineError } from "./web-bridge.ts";
 
@@ -52,6 +54,11 @@ export function PhoneApp() {
   useEffect(() => {
     void check();
   }, [check]);
+  // PCが止まっていて開けなかったとき：つながったら自動で開き直す
+  const conn = useConnection();
+  useEffect(() => {
+    if (conn.online && boot.kind === "offline") void check();
+  }, [conn.online, boot.kind, check]);
 
   switch (boot.kind) {
     case "loading":
@@ -78,13 +85,19 @@ export function PhoneApp() {
     case "offline":
       return (
         <Center title="PCに接続できません">
-          <p>{boot.message}</p>
+          <p>PCが起動していて、Tailscale につながっているか確かめてください。つながると自動で開きます。</p>
+          <LastConnected />
           <button type="button" className="btn ph-btn" onClick={() => void check()}>
             もう一度つなぐ
           </button>
         </Center>
       );
   }
+}
+
+function LastConnected() {
+  const c = useConnection();
+  return c.lastConnected ? <p className="ph-note">最後に接続：{when(c.lastConnected)}</p> : null;
 }
 
 function Center({ title, children }: { title: string; children: ReactNode }) {
@@ -183,6 +196,22 @@ function Waiting({ device, onApproved, onLost }: { device: Device; onApproved():
         」の申し込みが出ています。PCで「許可する」を押してください。5分たつと申し込みは無効になります。
       </p>
     </Center>
+  );
+}
+
+/** PCに届かない間、画面の上に出す（要件「PCに接続できません」と最後に接続した時刻） */
+function OfflineBar() {
+  const c = useConnection();
+  if (c.online) return null;
+  return (
+    <div className="ph-offline" role="alert">
+      <b className="ph-offline-title">PCに接続できません</b>
+      <span>
+        {c.lastConnected ? `最後に接続：${when(c.lastConnected)}。` : ""}
+        PCが起動していて、Tailscale
+        につながっているか確かめてください。つながるまで操作は受け付けません。つながると自動で戻ります。
+      </span>
+    </div>
   );
 }
 
@@ -290,6 +319,7 @@ function Main({ device }: { device: Device }) {
   return (
     <AppContext.Provider value={data}>
       <div className="ph-app">
+        <OfflineBar />
         {!overlay && title && (
           <header className="ph-header">
             <h1 className="ph-title">{title}</h1>
@@ -369,7 +399,8 @@ function Main({ device }: { device: Device }) {
 function Inbox({ open, error, loaded, focus }: { open: number; error?: string; loaded: boolean; focus?: string }) {
   const { inbox } = useApp();
   const [all, setAll] = useState(false);
-  const list = (inbox ?? []).filter((r) => all || isOpen(r) || r.id === focus);
+  const visible = useShownOpen(inbox);
+  const list = (inbox ?? []).filter((r) => all || visible(r) || r.id === focus);
   const has = list.some((r) => r.id === focus);
   useEffect(() => {
     if (focus && has) document.getElementById(`req-${focus}`)?.scrollIntoView({ block: "start" });

@@ -84,6 +84,25 @@ try {
   );
   await page.getByRole("button", { name: "やめる" }).click();
   console.log("cancelled op", JSON.stringify(await cancelled));
+  // PCに接続できないとき：帯を出して操作を断り、開き直しても覚えている入れ物で開き、つながったら戻る
+  await tabs.getByRole("button", { name: "受信箱" }).click();
+  await page.waitForTimeout(1500);
+  await ctx.setOffline(true);
+  const refused = await page.evaluate(() =>
+    window.aidc.request("POST", "/api/projects/x/pause", {}).then(
+      (r) => r.status,
+      (e) => e.message,
+    ),
+  );
+  console.log("offline op", refused);
+  await page.getByText("PCに接続できません").first().waitFor({ timeout: 20_000 });
+  await shot("16-offline");
+  await page.reload().catch((e) => console.log("reload", e.message));
+  await page.getByText("PCに接続できません").first().waitFor({ timeout: 20_000 });
+  await shot("17-offline-reopen");
+  await ctx.setOffline(false);
+  await page.getByText("件の対応待ち").waitFor({ timeout: 30_000 });
+  console.log("back online");
   // 開き直しても登録のまま（クッキー）
   await page.goto(url.split("#")[0]);
   await page.getByText("件の対応待ち").waitFor();

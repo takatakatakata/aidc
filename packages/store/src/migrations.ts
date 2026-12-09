@@ -789,6 +789,15 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE devices ADD COLUMN push_auth TEXT;
     `,
   },
+  {
+    version: 17,
+    description: "CEOへの依頼：対応した端末",
+    sql: `
+      -- PCとスマホで同じ依頼を操作したとき、後から操作した側に「すでに対応済み（どこで）」と示すために残す。
+      -- AIの道具や中止で閉じた依頼は空
+      ALTER TABLE ceo_requests ADD COLUMN decided_device TEXT;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

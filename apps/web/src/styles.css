@@ -3653,3 +3653,34 @@ html.phone .row .note {
 .field input[type="time"] {
   width: 160px;
 }
+/* PCに接続できない間の帯（黄はこの警告にだけ使う） */
+.ph-offline {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  gap: 4px;
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+  background: #f6eddb;
+  color: #6b4e10;
+  border-bottom: 1px solid #e6d6b4;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ph-offline-title {
+  font-weight: 600;
+}
+.light {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.light-h {
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.light-text {
+  margin: 0;
+  line-height: 1.7;
+}

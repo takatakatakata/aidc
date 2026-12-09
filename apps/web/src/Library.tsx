@@ -580,8 +580,14 @@ export function DocumentSheet({ id, version: initial, onBack }: { id: string; ve
   );
 }
 
+/** スマホでは、これより大きいPDF・画像・動画は軽い表示を先に出し、元のファイルは選んだときだけ送る */
+export const LIGHT_BYTES = 2 * 1024 * 1024;
+
 function Viewer({ doc, fileType }: { doc: DocumentDetail; fileType: DocumentInfo["fileType"] }) {
   const url = fileUrl(doc.id, doc.shownVersion);
+  const [full, setFull] = useState(false);
+  const heavy = (fileType === "pdf" || fileType === "image" || fileType === "video") && doc.size > LIGHT_BYTES;
+  if (isPhone() && heavy && !full) return <LightView doc={doc} fileType={fileType} onOpen={() => setFull(true)} />;
   switch (fileType) {
     case "markdown":
       return <MarkdownView text={doc.body ?? ""} />;
@@ -605,6 +611,68 @@ function Viewer({ doc, fileType }: { doc: DocumentDetail; fileType: DocumentInfo
         </p>
       );
   }
+}
+
+/**
+ * スマホの軽い表示（要件「成果物の確認」）：大きなファイルは送らずに、内容の手がかり（動画なら字幕の抜粋）と
+ * 種類・大きさを先に出す。「元のファイルを開く」を押したときだけ元のファイルを送る
+ */
+function LightView({
+  doc,
+  fileType,
+  onOpen,
+}: {
+  doc: DocumentDetail;
+  fileType: DocumentInfo["fileType"];
+  onOpen(): void;
+}) {
+  const { org } = useApp();
+  const subs = useLive<DocumentInfo[]>(fileType === "video" ? `/api/library/${doc.departmentId ?? "company"}` : null, [
+    "library",
+  ]);
+  const base = doc.fileName.replace(/\.[^.]+$/, "");
+  const track = subs.data?.find(
+    (x) =>
+      x.fileType === "subtitle" && (x.fileName.replace(/\.[^.]+$/, "") === base || x.title === `${doc.title}の字幕`),
+  );
+  const sub = useLive<DocumentDetail>(track ? `/api/documents/${track.id}` : null, ["library"]);
+  // 字幕から時刻と番号を除いた最初の数行
+  const lines = (sub.data?.body ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && l !== "WEBVTT" && !/^\d+$/.test(l) && !/-->/.test(l))
+    .slice(0, 8);
+  return (
+    <section className="light" aria-label="軽い表示">
+      <dl className="vinfo">
+        {(
+          [
+            ["種類", FILE_TYPE[fileType] ?? fileType],
+            ["大きさ", sizeText(doc.size)],
+            ["作成者", personName(org, doc.authorId)],
+            ["版", `第${doc.shownVersion}版`],
+          ] as const
+        ).map(([k, v]) => (
+          <div key={k} className="kv-row">
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {lines.length > 0 && (
+        <>
+          <h3 className="light-h">字幕の抜粋</h3>
+          <p className="light-text">{lines.join(" ")}</p>
+        </>
+      )}
+      <p className="muted small">
+        大きなファイルのため、元のファイルは開いたときだけPCから送ります（通信量が多くなります）。
+      </p>
+      <button type="button" className="btn" onClick={onOpen}>
+        元のファイルを開く（{sizeText(doc.size)}）
+      </button>
+    </section>
+  );
 }
 
 /** Markdown を整形して表示する。HTML は書かれていても表示しない。外の画像は読み込まない */

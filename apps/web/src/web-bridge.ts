@@ -1,4 +1,5 @@
 import type { AidcBridge, ApiResult, ChangeEvent } from "@aidc/shared";
+import { connection, markOffline, markOnline, onConnection } from "./connection.ts";
 
 // スマホの画面の橋渡し（要件「スマホからの操作」）。PCでは Electron のメインが合言葉を付けて中継するが、
 // スマホでは同じ実行サービスに、登録した端末の合言葉（クッキー。画面のスクリプトからは読めない）を付けて直接つなぐ。
@@ -38,9 +39,30 @@ export const setVerifier = (v: Verifier | undefined) => {
   verifier = v;
 };
 export const VERIFY_HEADER = "x-aidc-verify";
+let probe = () => {};
 
 export function webBridge(): AidcBridge {
   const listeners = new Set<(events: ChangeEvent[]) => void>();
+  // 届かなくなったら、5秒ごとに確かめ直す。つながったら画面をすべて読み直させる
+  let probing: ReturnType<typeof setInterval> | undefined;
+  probe = () => {
+    if (probing) return;
+    probing = setInterval(async () => {
+      try {
+        const res = await fetch("/api/health", { credentials: "same-origin" });
+        if (res.status === 502 || res.status === 504) return;
+        markOnline();
+      } catch {
+        // まだ届かない
+      }
+    }, 5000);
+  };
+  onConnection(() => {
+    if (!connection().online || !probing) return;
+    clearInterval(probing);
+    probing = undefined;
+    for (const l of listeners) l(ALL);
+  });
   let source: EventSource | undefined;
   let lost = false;
   const open = () => {
@@ -51,12 +73,23 @@ export function webBridge(): AidcBridge {
       for (const l of listeners) l(events);
     });
     source.addEventListener("ready", () => {
+      markOnline();
       // 切れていた間の変化は分からないので、すべて読み直させる
       if (lost) for (const l of listeners) l(ALL);
       lost = false;
     });
     source.addEventListener("error", () => {
       lost = true;
+      // 届くかを確かめる（EventSource は自分でつなぎ直すが、つながらない間を画面に示す）
+      void fetch("/api/health", { credentials: "same-origin" })
+        .then((res) => {
+          if (res.status === 502 || res.status === 504) throw new Error("PCに接続できません");
+          markOnline();
+        })
+        .catch(() => {
+          markOffline();
+          probe();
+        });
     });
   };
   // アプリを裏に回すと切れることがある。戻ったら確かめ直す
@@ -72,6 +105,11 @@ export function webBridge(): AidcBridge {
   return {
     kind: "phone",
     async request<T>(method: string, path: string, body?: unknown): Promise<ApiResult<T>> {
+      // PCに届かない間は、操作（読み出し以外）を送らずに断る（届いたときに古い操作が反映されないように）
+      if (method !== "GET" && !connection().online) {
+        probe();
+        throw new OfflineError();
+      }
       const send = async (verified?: string): Promise<ApiResult<T>> => {
         const headers: Record<string, string> = body === undefined ? {} : { "content-type": "application/json" };
         if (verified) headers[VERIFY_HEADER] = verified;
@@ -84,9 +122,18 @@ export function webBridge(): AidcBridge {
             body: body === undefined ? undefined : JSON.stringify(body),
           });
         } catch {
+          markOffline();
+          probe();
           throw new OfflineError();
         }
         const text = await res.text();
+        // Tailscale の中継は届いたが、AIDC が動いていない（PCは起きている）
+        if ((res.status === 502 || res.status === 504) && !text.startsWith("{")) {
+          markOffline();
+          probe();
+          throw new OfflineError();
+        }
+        markOnline();
         let parsed: unknown;
         try {
           parsed = text ? JSON.parse(text) : undefined;
