@@ -123,7 +123,7 @@ Message の相談役の部屋で「更新前のバックアップから復元し
 - Git
 - Claude Code と、それを使える Claude の有料プラン（Pro・Max など。無料プランでは使えません）
   - AIDC は、このPCに入れた Claude Code を起動して AI の社員を動かします。ログインも Claude Code で行います。
-  - 開発中の既定は試験用の応答のため、Claude Code がなくても画面は起動します。実際の AI を動かすとき（開発計画の M1 以降）に必要です。
+  - 開発中の既定は試験用の応答のため、Claude Code がなくても画面は起動します。実際の AI を動かすとき（`AIDC_AGENT=claude-code`。インストール版では既定）に必要です。
 
 ### 手順
 
