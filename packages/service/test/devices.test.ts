@@ -99,6 +99,14 @@ describe("端末の登録", () => {
     expect((await t.phone("GET", "/api/pair/status")).status).toBe(200);
   });
 
+  it("スマホの接続元は https だけを受け付ける（http は試験用の *.localhost だけ）", async () => {
+    for (const origin of [`http://${PHONE}`, "https://evil.example"]) {
+      const res = await t.phone("POST", "/api/pair", { code: "x" }, { origin });
+      expect(res.status).toBe(403);
+    }
+    expect((await t.phone("POST", "/api/pair", { code: "x" }, { origin: `https://${PHONE}` })).status).toBe(404);
+  });
+
   it("違うQRコード・期限の切れたQRコードでは申し込めない", async () => {
     expect((await t.phone("POST", "/api/pair", { code: "wrong", name: "x" })).status).toBe(404);
     const p = (await (await t.pc("POST", "/api/devices/pairings")).json()) as DevicePairing;
@@ -480,5 +488,124 @@ describe("スマホの通知の受け先", () => {
     await t.pc("POST", `/api/devices/${d?.id}/revoke`, { version: d?.version });
     const row = t.engine.ctx.db.prepare("SELECT push_endpoint FROM devices WHERE id = ?").get(d?.id ?? "");
     expect(row).toEqual({ push_endpoint: null });
+  });
+});
+
+describe("PCとスマホからの同時の操作", () => {
+  const t = setup();
+  afterAll(() => t.done());
+  const face = authenticator(PHONE);
+  let ready = false;
+  /** スマホを登録し、Face ID の鍵も登録しておく */
+  const phoneReady = async () => {
+    if (ready) return;
+    const { device } = await t.pair();
+    await t.approve(device);
+    const o = (await (await t.phone("GET", "/api/devices/me/passkey/options")).json()) as { challenge: string };
+    expect((await t.phone("POST", "/api/devices/me/passkey", face.create(o.challenge))).status).toBe(201);
+    ready = true;
+  };
+  const verified = async () => {
+    const o = (await (await t.phone("GET", "/api/devices/me/passkey/options")).json()) as { challenge: string };
+    return { "x-aidc-verify": face.get(o.challenge) };
+  };
+  /** 部署に依頼したプロジェクトの、CEOへの報告（確認するだけの依頼） */
+  let runOf: { run: string; dept: string; manager: string } | undefined;
+  const openRequest = async (id: string) => {
+    if (!runOf) {
+      const org = (await (await t.pc("GET", "/api/org")).json()) as Org;
+      const dept = org.departments.find((d) => d.managerId);
+      const p = (await (await t.pc("POST", "/api/projects", { title: "報告", body: "内容", goal: "目標" })).json()) as {
+        id: string;
+        version: number;
+      };
+      const res = await t.pc("POST", `/api/projects/${p.id}/request`, { departmentId: dept?.id, version: p.version });
+      expect(res.status).toBe(200);
+      const run = t.engine.ctx.db.prepare("SELECT id FROM project_runs WHERE project_id = ?").get(p.id) as {
+        id: string;
+      };
+      runOf = { run: run.id, dept: dept?.id ?? "", manager: dept?.managerId ?? "" };
+    }
+    t.engine.ctx.db
+      .prepare(
+        "INSERT INTO ceo_requests (id, run_id, department_id, from_id, kind, title, body, created_at) VALUES (?, ?, ?, ?, 'report', '報告', '本文', ?)",
+      )
+      .run(id, runOf.run, runOf.dept, runOf.manager, new Date().toISOString());
+    return id;
+  };
+
+  it("同じ依頼をPCとスマホで同時に確認すると、先に届いた方だけを反映し、後の方に対応した端末を示す", async () => {
+    await phoneReady();
+    const id = await openRequest("req_both");
+    const headers = await verified();
+    const [pc, phone] = await Promise.all([
+      t.pc("POST", `/api/requests/${id}/decide`, { decision: "acknowledge", version: 1 }),
+      t.phone("POST", `/api/requests/${id}/decide`, { decision: "acknowledge", version: 1 }, headers),
+    ]);
+    const statuses = [pc.status, phone.status].sort();
+    expect(statuses).toEqual([200, 409]);
+    const row = t.engine.ctx.db
+      .prepare("SELECT status, decided_device, version FROM ceo_requests WHERE id = ?")
+      .get(id) as { status: string; decided_device: string; version: number };
+    expect(row).toMatchObject({ status: "acknowledged", version: 2 });
+    const later = pc.status === 409 ? pc : phone;
+    const body = (await later.json()) as { error: string; stale: boolean };
+    expect(body).toMatchObject({ stale: true, error: `すでに対応済みです（${row.decided_device}で確認済み）` });
+  });
+
+  it("PCで先に承認した依頼を、スマホで後から操作すると「PCで確認済み」と示す", async () => {
+    await phoneReady();
+    const id = await openRequest("req_later");
+    expect((await t.pc("POST", `/api/requests/${id}/decide`, { decision: "acknowledge", version: 1 })).status).toBe(
+      200,
+    );
+    const res = await t.phone(
+      "POST",
+      `/api/requests/${id}/decide`,
+      { decision: "acknowledge", version: 1 },
+      await verified(),
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "すでに対応済みです（PCで確認済み）" });
+    // 受信箱にも、対応した端末が載る
+    const inbox = (await (await t.phone("GET", "/api/inbox")).json()) as { id: string; decidedDevice: string | null }[];
+    expect(inbox.find((r) => r.id === id)?.decidedDevice).toBe("PC");
+  });
+
+  it("作成の下書きをPCとスマホで同時に保存すると、古い版からの保存は断り、内容は戻らない（M8から持ち越し）", async () => {
+    await phoneReady();
+    const created = await t.pc("POST", "/api/form-drafts", { kind: "project", title: "早見表", data: { body: "PC" } });
+    expect(created.status).toBe(201);
+    const d = (await created.json()) as { id: string; version: number };
+    // スマホからも同じ下書きが見える
+    const seen = (await (await t.phone("GET", "/api/form-drafts?kind=project")).json()) as { id: string }[];
+    expect(seen.map((x) => x.id)).toContain(d.id);
+    const [a, b] = await Promise.all([
+      t.pc("PUT", `/api/form-drafts/${d.id}`, {
+        kind: "project",
+        title: "早見表",
+        data: { body: "PCの続き" },
+        version: 1,
+      }),
+      t.phone("PUT", `/api/form-drafts/${d.id}`, {
+        kind: "project",
+        title: "早見表",
+        data: { body: "スマホの続き" },
+        version: 1,
+      }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const won = a.status === 200 ? "PCの続き" : "スマホの続き";
+    const lost = a.status === 409 ? a : b;
+    expect(((await lost.json()) as { error: string }).error).toMatch(/ほかの端末/);
+    const now = (await (await t.phone("GET", "/api/form-drafts?kind=project")).json()) as {
+      id: string;
+      version: number;
+      data: { body: string };
+    }[];
+    expect(now.find((x) => x.id === d.id)).toMatchObject({ version: 2, data: { body: won } });
+    // 古い版での削除も断る。新しい版なら、スマホからも削除できる
+    expect((await t.phone("DELETE", `/api/form-drafts/${d.id}`, { version: 1 })).status).toBe(409);
+    expect((await t.phone("DELETE", `/api/form-drafts/${d.id}`, { version: 2 })).status).toBe(200);
   });
 });

@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { ClaudeCodeConnector, ReplayConnector } from "@aidc/agent";
 import { settingValue } from "@aidc/engine";
-import { type RunningService, startService } from "@aidc/service";
+import { fakeTailscale, type RunningService, startService } from "@aidc/service";
 import type { ApiResult } from "@aidc/shared";
 import {
   app,
@@ -84,6 +84,8 @@ async function boot() {
       // スマホに配る画面（ウィンドウと同じビルド）。e2e では Tailscale を使わない
       webDir: join(__dirname, "renderer"),
       ...(process.env.AIDC_TAILSCALE === "off" ? { tailscale: false as const } : {}),
+      // e2e のスマホ幅の試験では、このPCの aidc-phone.localhost をスマホからの接続先に見立てる
+      ...(process.env.AIDC_TAILSCALE === "fake" ? { tailscale: fakeTailscale() } : {}),
     });
   } catch (e) {
     fail(e);

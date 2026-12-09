@@ -257,9 +257,14 @@ export function createApp(deps: AppDeps) {
       throw new WebAuthnError("本人確認の期限が切れました。もう一度やり直してください");
     return ch.value;
   };
+  /** スマホの画面の接続元。Tailscale の中継は https。試験でこのPCの *.localhost を使うときだけ http */
+  const phoneOrigin = (c: Context) => {
+    const host = c.req.header("host") ?? "";
+    return `${/\.localhost:\d+$/.test(host) ? "http" : "https"}://${host}`;
+  };
   const expectOf = (c: Context, deviceId: string) => {
     const host = c.req.header("host") ?? "";
-    return { challenge: takeChallenge(deviceId), rpId: host.replace(/:\d+$/, ""), origin: `https://${host}` };
+    return { challenge: takeChallenge(deviceId), rpId: host.replace(/:\d+$/, ""), origin: phoneOrigin(c) };
   };
   const VERIFY_HEADER = "x-aidc-verify";
 
@@ -268,8 +273,7 @@ export function createApp(deps: AppDeps) {
     if (phoneHost(c)) {
       // スマホ：別のサイトからの書き込みを断り（Origin）、登録済みの端末の合言葉で操作元を決める
       const origin = c.req.header("origin");
-      if (origin && origin !== `https://${c.req.header("host")}`)
-        return c.json({ error: "許可されていない接続元です" }, 403);
+      if (origin && origin !== phoneOrigin(c)) return c.json({ error: "許可されていない接続元です" }, 403);
       if (!mobileEnabled()) return c.json({ error: MOBILE_OFF, mobileOff: true }, 403);
       if (deps.data?.busy() && c.req.path !== "/api/health")
         return c.json({ error: "バックアップから復元しています。少し待ってからやり直してください" }, 503);

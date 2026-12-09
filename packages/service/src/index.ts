@@ -27,7 +27,7 @@ import { type Tailscale, tailscale } from "./tailscale.ts";
 
 export { AGENT_CHECK_KEY, agentCheckOf, CLAUDE_VERSION_KEY } from "./agent-check.ts";
 export { type AppDeps, type Client, createApp, type DataHost, DEVICE_COOKIE } from "./app.ts";
-export { findTailscale, proxyOf, type Tailscale, tailscale } from "./tailscale.ts";
+export { fakeTailscale, findTailscale, proxyOf, type Tailscale, tailscale } from "./tailscale.ts";
 
 export interface StartOptions {
   /** 利用者のデータ領域（SQLite・成果物を置く）。アプリ本体とは分ける */

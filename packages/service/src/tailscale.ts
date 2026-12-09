@@ -104,3 +104,27 @@ export function tailscale(cli = findTailscale()): Tailscale {
     },
   };
 }
+
+/**
+ * 試験用（e2e）：Tailscale の代わりに、このPCの aidc-phone.localhost をスマホからの接続先にする。
+ * ブラウザーは *.localhost を 127.0.0.1 につなぐため、同じPCのブラウザーをスマホに見立てられる。
+ * http のため本人確認（パスキー）は通らない（単体試験と実機で確かめる）
+ */
+export function fakeTailscale(): Tailscale {
+  let served = false;
+  const status = async (port: number): Promise<MobileStatus> => {
+    const host = `aidc-phone.localhost:${port}`;
+    return { tailscale: "running", host, https: true, served, url: `http://${host}/` };
+  };
+  return {
+    status,
+    async serve(port) {
+      served = true;
+      return status(port);
+    },
+    async unserve(port) {
+      served = false;
+      return status(port);
+    },
+  };
+}
