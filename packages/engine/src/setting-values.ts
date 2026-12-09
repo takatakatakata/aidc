@@ -79,6 +79,7 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
     check: oneOf(["0", "30", "90", "180", "365"]),
     label: "業務履歴の保存期間（日。0は無期限）",
   },
+  "mobile.enabled": { default: "1", check: flag, label: "スマホからの操作" },
   "data.maskPatterns": { default: "1", check: flag, label: "APIキーなどの決まった形も伏せる" },
 };
 

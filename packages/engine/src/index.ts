@@ -38,6 +38,19 @@ export {
   exportHistory,
   historyCountBefore,
 } from "./data.ts";
+export {
+  approveDevice,
+  authenticateDevice,
+  cancelPairing,
+  claimPairing,
+  deviceActive,
+  deviceOf,
+  listDevices,
+  PAIRING_MS,
+  pairingStatus,
+  revokeDevice,
+  startPairing,
+} from "./devices.ts";
 export { Engine, type EngineOptions } from "./engine.ts";
 export { createFromDraft, deleteFormDraft, formDraft, listFormDrafts, saveFormDraft } from "./form-drafts.ts";
 export {

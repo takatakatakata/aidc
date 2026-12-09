@@ -926,6 +926,8 @@ export interface SettingsValues {
   "data.historyDays": string;
   /** APIキーなどの決まった形の値も伏せる */
   "data.maskPatterns": string;
+  /** スマホからの操作の有効・無効（"1"・"0"。PCでだけ変える） */
+  "mobile.enabled": string;
 }
 
 export interface SettingsChange {
@@ -1023,7 +1025,8 @@ export interface ChangeEvent {
     | "advisor"
     | "library"
     | "data"
-    | "drafts";
+    | "drafts"
+    | "devices";
   departmentId?: string;
   projectId?: string;
 }
@@ -1107,4 +1110,28 @@ export interface FormDraftInput {
   title: string;
   data: Record<string, unknown>;
   version?: number;
+}
+
+/** スマホの端末の状態（waiting：QRコードを表示中、pending：PCの許可待ち、active：登録済み、revoked：解除） */
+export type DeviceStatus = "waiting" | "pending" | "active" | "revoked";
+
+/** 設定 › スマホからの操作 の端末 */
+export interface Device {
+  id: string;
+  name: string;
+  status: DeviceStatus;
+  /** 本人確認（パスキー）を登録済み */
+  hasPasskey: boolean;
+  version: number;
+  createdAt: string;
+  approvedAt: string | null;
+  lastSeenAt: string | null;
+  revokedAt: string | null;
+}
+
+/** PCに出す登録用のQRコード。code は表示したときだけ返す（保存はハッシュだけ） */
+export interface DevicePairing {
+  device: Device;
+  code: string;
+  expiresAt: string;
 }

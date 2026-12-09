@@ -24,6 +24,32 @@ export interface AfterRestoreInput {
   /** 復元を頼んだ相談役のスレッドと、その依頼の文（復元した保存データにスレッドがなければ、新しいスレッドに残す） */
   threadId?: string;
   request?: string;
+  /**
+   * 復元の直前の端末の登録（devices の行）。復元しても、解除した端末が戻らず、登録した端末が消えないよう引き継ぐ。
+   * 渡されなければ（ターミナルからの復元）、登録済みの端末をすべて解除し、PCで登録し直してもらう
+   */
+  devices?: Record<string, unknown>[];
+}
+
+/** 端末の登録は、バックアップの時点ではなく復元の直前の状態にそろえる（解除した端末を戻さない） */
+function keepDevices(db: DatabaseSync, devices: Record<string, unknown>[] | undefined, at: string) {
+  if (!devices) {
+    run(
+      db,
+      `UPDATE devices SET status = 'revoked', revoked_at = ?, token_hash = NULL, credential_id = NULL, public_key = NULL,
+         version = version + 1 WHERE status = 'active'`,
+      at,
+    );
+    run(db, "DELETE FROM devices WHERE status IN ('waiting', 'pending')");
+    return;
+  }
+  run(db, "DELETE FROM devices");
+  for (const d of devices) {
+    const cols = Object.keys(d);
+    db.prepare(`INSERT INTO devices (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`).run(
+      ...(cols.map((c) => d[c]) as never[]),
+    );
+  }
 }
 
 /**
@@ -36,6 +62,7 @@ export function afterRestore(ctx: Ctx, input: AfterRestoreInput): RestoreReport 
   const report: RestoreReport = { ...input.report, folders };
   db.exec("BEGIN IMMEDIATE");
   try {
+    keepDevices(db, input.devices, at);
     run(db, "UPDATE project_runs SET manager_session = NULL");
     run(db, "UPDATE advisor_threads SET session_id = NULL");
     run(

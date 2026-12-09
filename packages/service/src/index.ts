@@ -23,7 +23,7 @@ import { CLAUDE_VERSION_KEY, checkAgentVersion } from "./agent-check.ts";
 import { createApp, type DataHost } from "./app.ts";
 
 export { AGENT_CHECK_KEY, agentCheckOf, CLAUDE_VERSION_KEY } from "./agent-check.ts";
-export { type AppDeps, type Client, createApp, type DataHost } from "./app.ts";
+export { type AppDeps, type Client, createApp, type DataHost, DEVICE_COOKIE } from "./app.ts";
 
 export interface StartOptions {
   /** 利用者のデータ領域（SQLite・成果物を置く）。アプリ本体とは分ける */
@@ -174,6 +174,8 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       restoring = true;
       try {
         const before = await backup("restore");
+        // 端末の登録は復元の直前の状態を引き継ぐ（解除した端末を戻さない）
+        const devices = store.db.prepare("SELECT * FROM devices").all() as Record<string, unknown>[];
         await engine.stop();
         store.close();
         try {
@@ -212,6 +214,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
             },
             threadId: note.threadId,
             request: note.request,
+            devices,
           },
         );
         engine = newEngine(store);

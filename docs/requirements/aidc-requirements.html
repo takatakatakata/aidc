@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="AIDCの要件定義案。判断が必要な方針、追加機能、懸念と技術選択をQ番号付きの一覧に集約。">
-<title>AIDC 要件定義書｜検討版 v0.71</title>
+<title>AIDC 要件定義書｜検討版 v0.72</title>
 <style>
   :root {
     color-scheme: light;
@@ -166,7 +166,7 @@
 <body>
 <a class="skip" href="#main">本文へ移動</a>
 <header class="hero"><div class="wrap">
-  <div class="line"><span class="brand">AI駆動カンパニー（AIDC）</span><span class="version">要件検討版 v0.71</span></div>
+  <div class="line"><span class="brand">AI駆動カンパニー（AIDC）</span><span class="version">要件検討版 v0.72</span></div>
   <h1>AIDC 要件定義書</h1>
   <p>人間のCEOがプロジェクトを部署に渡し、AIの部長とメンバーが組織として仕事を進める。ドット絵のオフィスから、進捗、判断が必要なこと、実際の成果物を確認できる。</p>
 </div></header>
@@ -468,7 +468,7 @@
   <div class="table-wrap stack" tabindex="0" role="region" aria-label="スマホから操作する場合の懸念と対応">
   <table><thead><tr><th scope="col">懸念</th><th scope="col">対応</th></tr></thead><tbody>
     <tr><th scope="row">PCが止まっていると届かない</th><td>スマホの画面に「PCに接続できません」と最後に接続した時刻を表示し、操作を受け付けない。常駐とスリープの抑止は<a href="#Q095">デスクトップアプリとしての常駐</a>に従う。</td></tr>
-    <tr><th scope="row">乗っ取り</th><td>スマホからの操作は、PC上でコマンドを実行できるAIへの指示になる。非公開のネットワークに登録した端末に限ったうえで、AIDC側でも端末の登録（PCに表示したQRコードを読み取る）を求める。登録した端末は設定の「スマホからの操作」で一覧・解除でき、操作の有効・無効も切り替えられる。承認・決裁・中止など影響の大きい操作の前に、スマホの生体認証などの本人確認を求める。スマホからの操作は、端末名とともに業務履歴に記録する。</td></tr>
+    <tr><th scope="row">乗っ取り</th><td>スマホからの操作は、PC上でコマンドを実行できるAIへの指示になる。非公開のネットワークに登録した端末に限ったうえで、AIDC側でも端末の登録（PCに表示したQRコードを読み取る）を求める。QRコードは使い捨てで、表示してから5分で使えなくなる。読み取った端末の名前をPCの画面で確かめて許可したときに登録する。登録した端末には、その端末だけの合言葉を渡す（PCとスマホは送り元ではなく、この合言葉で区別する）。登録した端末は設定の「スマホからの操作」で一覧・解除でき、スマホからの操作全体の有効・無効も切り替えられる（無効の間は、登録した端末からも操作できない）。承認・決裁・中止など影響の大きい操作の前に、スマホの生体認証などの本人確認を求める。スマホからの操作は、端末名とともに業務履歴に記録する。</td></tr>
     <tr><th scope="row">通知</th><td>CEOへのメンションをプッシュ通知で知らせる。iPhoneでWebの通知を受けるには、PWAをホーム画面に追加する必要がある。通知の文面は部署名と依頼の種類までとし、業務の内容は載せない。 <a href="#s-webpush-ios">iPhoneのWeb通知</a></td></tr>
     <tr><th scope="row">同時の操作</th><td>PCとスマホで同じ依頼を同時に承認するなどした場合、先に届いた操作だけを反映し、後の操作には「すでに対応済み」と表示する。依頼ごとに状態の版を持ち、古い状態に対する操作を受け付けない。</td></tr>
     <tr><th scope="row">成果物の確認</th><td>動画などの大きな成果物は、軽い試聴版や要約を先に表示し、元のファイルは選んだときだけ送る。</td></tr>

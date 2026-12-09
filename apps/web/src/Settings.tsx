@@ -56,6 +56,7 @@ export const SETTING_LABELS: Record<Key, string> = {
   "access.external": "外部サービスへの送信",
   "data.historyDays": "業務履歴の保存期間",
   "data.maskPatterns": "APIキーなどの決まった形も伏せる",
+  "mobile.enabled": "スマホからの操作",
 };
 
 export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => void; tab?: Tab }) {
@@ -217,6 +218,7 @@ function show(k: Key, v: string) {
   if (k === "power.preventSleep") return v === "1" ? "防ぐ" : "防がない";
   if (k === "app.resident") return v === "1" ? "常駐する" : "常駐しない";
   if (k === "data.maskPatterns") return v === "1" ? "伏せる" : "伏せない";
+  if (k === "mobile.enabled") return v === "1" ? "有効" : "無効";
   if (k === "data.historyDays") return historyDaysText(v);
   if (k === "run.taskMinutes" || k === "run.totalMinutes") return `${v}分`;
   if (k === "run.onPause") return ON_PAUSE.find(([x]) => x === v)?.[1] ?? v;
