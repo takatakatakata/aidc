@@ -8,7 +8,7 @@
 //   インストール版を作ってから（pnpm package:mac）
 //   OLD=<old> node spikes/m10/upgrade-drive.mjs
 // 出力：spikes/m10/out/upgrade/（log.json に経過、result.json に結果、shots/ に画面）
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -82,7 +82,11 @@ const org = await api(win, "GET", "/api/org");
 const setup = await api(win, "GET", "/api/setup");
 const history = await api(win, "GET", "/api/history?limit=50");
 const update = backups.backups.find((b) => b.reason === "update");
-check("インストール版で開いた", health.appVersion === "0.1.0", { app: health.appVersion, agent: health.agent });
+check(
+  "インストール版で開いた",
+  health.appVersion === JSON.parse(readFileSync(join(root, "apps", "desktop", "package.json"), "utf8")).version,
+  { app: health.appVersion, agent: health.agent },
+);
 check("Claude Code とログインを見つけた", health.agent.mode === "claude-code" && health.agent.available, health.agent);
 check("保存データを最新の版に移行した", health.store.schemaVersion === backups.schemaVersion, health.store);
 check("移行の前にバックアップを作った", update && update.schemaVersion < health.store.schemaVersion, update);

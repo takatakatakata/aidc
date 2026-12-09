@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { _electron as electron, expect, test } from "@playwright/test";
@@ -8,6 +8,7 @@ import { toolbar } from "./ui.ts";
 // 試験では GitHub に問い合わせず、AIDC_UPDATE_LATEST の版を最新に見立てる
 
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
+const version = (JSON.parse(readFileSync(join(appDir, "package.json"), "utf8")) as { version: string }).version;
 
 test("新しい版があれば左上に示し、閉じられる。設定で確かめるのを止めると示さない", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-update-"));
@@ -23,7 +24,7 @@ test("新しい版があれば左上に示し、閉じられる。設定で確�
   });
   try {
     const win = await app.firstWindow();
-    const notice = win.getByRole("status").filter({ hasText: "新しい版 9.9.9 があります（いまは 0.1.0）" });
+    const notice = win.getByRole("status").filter({ hasText: `新しい版 9.9.9 があります（いまは ${version}）` });
     await expect(notice).toBeVisible();
     await expect(notice.getByRole("link", { name: "リリースページを開く" })).toHaveAttribute(
       "href",
@@ -33,7 +34,7 @@ test("新しい版があれば左上に示し、閉じられる。設定で確�
     // 設定 › 初回設定手順にも示す
     await toolbar(win).getByRole("button", { name: "設定" }).click();
     await win.getByRole("button", { name: "初回設定手順", exact: true }).click();
-    await expect(win.getByText(/いまの版は 0\.1\.0 です。新しい版 9\.9\.9 があります。/)).toBeVisible();
+    await expect(win.getByText(`いまの版は ${version} です。新しい版 9.9.9 があります。`)).toBeVisible();
 
     // 設定 › 実行管理で止めると示さない
     await win.getByRole("button", { name: "実行管理", exact: true }).click();
