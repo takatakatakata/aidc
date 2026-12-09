@@ -748,6 +748,7 @@ interface RequestRow {
   version: number;
   created_at: string;
   decided_at: string | null;
+  decided_device: string | null;
 }
 
 const toRequest =
@@ -771,6 +772,7 @@ const toRequest =
     version: r.version,
     createdAt: r.created_at,
     decidedAt: r.decided_at,
+    decidedDevice: r.decided_device,
   });
 
 const requestSelect = `SELECT q.*, pr.project_id FROM ceo_requests q LEFT JOIN project_runs pr ON pr.id = q.run_id`;

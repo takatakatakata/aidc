@@ -21,9 +21,13 @@ import {
 import { serve } from "@hono/node-server";
 import { CLAUDE_VERSION_KEY, checkAgentVersion } from "./agent-check.ts";
 import { createApp, type DataHost } from "./app.ts";
+import { startNotifier } from "./notifier.ts";
+import { vapidKeys } from "./push.ts";
+import { type Tailscale, tailscale } from "./tailscale.ts";
 
 export { AGENT_CHECK_KEY, agentCheckOf, CLAUDE_VERSION_KEY } from "./agent-check.ts";
-export { type AppDeps, type Client, createApp, type DataHost } from "./app.ts";
+export { type AppDeps, type Client, createApp, type DataHost, DEVICE_COOKIE } from "./app.ts";
+export { fakeTailscale, findTailscale, proxyOf, type Tailscale, tailscale } from "./tailscale.ts";
 
 export interface StartOptions {
   /** 利用者のデータ領域（SQLite・成果物を置く）。アプリ本体とは分ける */
@@ -40,6 +44,10 @@ export interface StartOptions {
   seed?: "empty" | "sample";
   /** 毎日の自動バックアップを確かめる間隔。0 なら作らない。既定は10分 */
   backupCheckMs?: number;
+  /** スマホに配る画面（ビルドした apps/web の dist）。省略するとスマホには画面を配らない */
+  webDir?: string;
+  /** スマホからの接続に使う Tailscale。false なら使わない（試験） */
+  tailscale?: Tailscale | false;
 }
 
 export interface RunningService {
@@ -54,6 +62,8 @@ export interface RunningService {
 
 /** 起動中の実行サービスの印（独立した復元処理が、動いている間に置き換えないため） */
 export const PID_FILE = "service.pid";
+/** AIDC が Tailscale の中継を設定した印（起動ごとに待ち受けの番号へ合わせ直す） */
+const MOBILE_SERVE_FILE = "mobile-serve.json";
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -174,6 +184,8 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       restoring = true;
       try {
         const before = await backup("restore");
+        // 端末の登録は復元の直前の状態を引き継ぐ（解除した端末を戻さない）
+        const devices = store.db.prepare("SELECT * FROM devices").all() as Record<string, unknown>[];
         await engine.stop();
         store.close();
         try {
@@ -212,6 +224,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
             },
             threadId: note.threadId,
             request: note.request,
+            devices,
           },
         );
         engine = newEngine(store);
@@ -236,7 +249,39 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
     },
   };
 
+  // スマホからの接続：Tailscale の中継の名前で届いた要求を、スマホからの要求として受け付ける。
+  // 中継は利用者が「端末を追加」したときに設定し、以後は起動ごとに変わる待ち受けの番号に合わせ直す
+  const ts = opts.tailscale === false ? undefined : (opts.tailscale ?? tailscale());
+  const servedMark = join(opts.dataDir, MOBILE_SERVE_FILE);
+  let mobileHost: string | null = null;
+  const mobile = ts && {
+    status: async () => {
+      const s = await ts.status(port);
+      mobileHost = s.host;
+      return s;
+    },
+    stop: async () => {
+      const s = await ts.unserve(port);
+      if (!s.served) rmSync(servedMark, { force: true });
+      return s;
+    },
+    prepare: async () => {
+      const s = await ts.serve(port, existsSync(servedMark));
+      mobileHost = s.host;
+      if (s.served) writeFileSync(servedMark, JSON.stringify({ port, host: s.host, at: new Date().toISOString() }));
+      return s;
+    },
+  };
+  // スマホへの通知（CEOへの依頼とメンション）
+  const pushKeys = vapidKeys(opts.dataDir);
+  const notifier = startNotifier({
+    db: () => store.db,
+    subscribe: (fn) => bus.subscribe(fn),
+    keys: pushKeys,
+    paused: () => restoring,
+  });
   const deps = {
+    push: { publicKey: pushKeys.publicKey },
     store,
     engine,
     agent: opts.agent,
@@ -244,6 +289,9 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
     token,
     data,
     allowedHosts: () => [`127.0.0.1:${port}`, `localhost:${port}`],
+    phoneHosts: () => (mobileHost ? [mobileHost] : []),
+    mobile,
+    webDir: opts.webDir,
   };
   const app = createApp(deps);
   const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
@@ -251,6 +299,10 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
   });
   port = (server.address() as AddressInfo).port;
   engine.setMcpUrl(`http://127.0.0.1:${port}/mcp`);
+  // 以前にスマホを登録していれば、中継をいまの待ち受けの番号に合わせ直す
+  if (mobile && existsSync(servedMark))
+    void mobile.prepare().catch((e) => console.error("[service] Tailscale の中継を合わせ直せませんでした", e));
+  else if (mobile) void mobile.status().catch(() => {});
   const pidFile = join(opts.dataDir, PID_FILE);
   writeFileSync(pidFile, String(process.pid));
 
@@ -288,6 +340,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
     },
     close: async () => {
       if (timer) clearInterval(timer);
+      notifier.stop();
       await engine.stop();
       await new Promise<void>((resolve) => {
         server.close(() => {

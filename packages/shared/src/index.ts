@@ -70,6 +70,8 @@ export interface ApiResult<T = unknown> {
  * Electron のメインプロセスが実行サービスへ中継する。
  */
 export interface AidcBridge {
+  /** desktop：Electron のウィンドウ、phone：スマホのブラウザ（登録した端末として直接つなぐ） */
+  kind?: "desktop" | "phone";
   request<T = unknown>(
     method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
@@ -620,6 +622,30 @@ export type CeoRequestKind =
   | "decision"
   | "application"
   | "staffing";
+
+/** CEOへの依頼の状態の名前 */
+export const REQUEST_STATUS_LABEL: Record<CeoRequestStatus, string> = {
+  open: "対応待ち",
+  approved: "承認済み",
+  returned: "差し戻し済み",
+  answered: "回答済み",
+  acknowledged: "確認済み",
+  withdrawn: "取り下げ",
+  decided: "決定済み",
+  expired: "失効",
+};
+
+/** CEOへの依頼の種類の名前（画面と、内容を載せないスマホの通知で使う） */
+export const REQUEST_KIND_LABEL: Record<CeoRequestKind, string> = {
+  plan_review: "計画書の確認",
+  stage_approval: "承認段階",
+  completion_approval: "完了の承認",
+  question: "質問",
+  report: "報告",
+  decision: "決裁依頼",
+  application: "利用申請",
+  staffing: "人員の追加",
+};
 export type CeoRequestStatus =
   | "open"
   | "approved"
@@ -701,6 +727,8 @@ export interface CeoRequest {
   version: number;
   createdAt: string;
   decidedAt: string | null;
+  /** CEOが対応した端末（PC・スマホ（端末名））。AIの道具や中止で閉じたときは null */
+  decidedDevice: string | null;
 }
 
 /** CEOの判断。計画の確認では、承認するステップ（承認段階）も選ぶ */
@@ -926,6 +954,15 @@ export interface SettingsValues {
   "data.historyDays": string;
   /** APIキーなどの決まった形の値も伏せる */
   "data.maskPatterns": string;
+  /** スマホからの操作の有効・無効（"1"・"0"。PCでだけ変える） */
+  "mobile.enabled": string;
+  /** 承認・決裁の通知方法：push（スマホのプッシュ通知とアプリ内）・app（アプリ内だけ） */
+  "notify.method": string;
+  /** 通知を控える時間帯（HH:MM。両方空なら控えない） */
+  "notify.quietStart": string;
+  "notify.quietEnd": string;
+  /** 時間帯の判定に使うタイムゾーン（空ならPCのタイムゾーン） */
+  "notify.timeZone": string;
 }
 
 export interface SettingsChange {
@@ -1023,7 +1060,8 @@ export interface ChangeEvent {
     | "advisor"
     | "library"
     | "data"
-    | "drafts";
+    | "drafts"
+    | "devices";
   departmentId?: string;
   projectId?: string;
 }
@@ -1107,4 +1145,50 @@ export interface FormDraftInput {
   title: string;
   data: Record<string, unknown>;
   version?: number;
+}
+
+/** スマホの端末の状態（waiting：QRコードを表示中、pending：PCの許可待ち、active：登録済み、revoked：解除） */
+export type DeviceStatus = "waiting" | "pending" | "active" | "revoked";
+
+/** 設定 › スマホからの操作 の端末 */
+export interface Device {
+  id: string;
+  name: string;
+  status: DeviceStatus;
+  /** 本人確認（パスキー）を登録済み */
+  hasPasskey: boolean;
+  /** スマホの通知の受け先を登録しているか */
+  hasPush: boolean;
+  version: number;
+  createdAt: string;
+  approvedAt: string | null;
+  lastSeenAt: string | null;
+  revokedAt: string | null;
+}
+
+/** PCに出す登録用のQRコード。code は表示したときだけ返す（保存はハッシュだけ） */
+export interface DevicePairing {
+  device: Device;
+  code: string;
+  expiresAt: string;
+  /** QRコードにする URL（https://<PC名>.<tailnet>.ts.net/#pair=<code>） */
+  url: string;
+}
+
+/** スマホからの接続の準備の状態（Tailscale と、その中継） */
+export interface MobileStatus {
+  /** missing：入っていない、stopped：止まっている・ログインしていない、running：使える */
+  tailscale: "missing" | "stopped" | "running";
+  /** このPCの tailnet の名前（例 macbook-air.tail1234.ts.net） */
+  host: string | null;
+  /** HTTPS 証明書が使えるか（Tailscale の管理画面で有効にする） */
+  https: boolean;
+  /** tailscale serve の中継先がこの実行サービスになっているか */
+  served: boolean;
+  /** スマホで開く URL */
+  url: string | null;
+  /** 443 をほかの中継先が使っている */
+  otherProxy?: string;
+  /** 準備できなかった理由 */
+  problem?: string;
 }

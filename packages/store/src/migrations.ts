@@ -753,6 +753,51 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE messages ADD COLUMN tag TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    version: 15,
+    description: "スマホからの操作：登録した端末",
+    sql: `
+      -- スマホの端末（要件「スマホからの操作」）。PCに出した使い捨てのQRコードで始め、
+      -- waiting（QRコードを表示中）→ pending（スマホが読み取り、PCの許可待ち）→ active（登録済み）→ revoked（解除）。
+      -- 合言葉とQRコードの値はハッシュだけを残す。credential_id・public_key は本人確認（パスキー）の鍵
+      CREATE TABLE devices (
+        id              TEXT PRIMARY KEY,
+        name            TEXT NOT NULL DEFAULT '',
+        status          TEXT NOT NULL CHECK (status IN ('waiting', 'pending', 'active', 'revoked')),
+        pair_code_hash  TEXT,
+        pair_expires_at TEXT,
+        token_hash      TEXT UNIQUE,
+        user_agent      TEXT NOT NULL DEFAULT '',
+        credential_id   TEXT,
+        public_key      TEXT,
+        version         INTEGER NOT NULL DEFAULT 1,
+        created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        approved_at     TEXT,
+        last_seen_at    TEXT,
+        revoked_at      TEXT
+      ) STRICT;
+      CREATE INDEX devices_pair ON devices(pair_code_hash);
+    `,
+  },
+  {
+    version: 16,
+    description: "スマホの通知：端末ごとの通知の受け先",
+    sql: `
+      -- Web Push の受け先（ブラウザが作る送り先の URL と暗号化の鍵）。端末ごとに1つ。登録の解除で消す
+      ALTER TABLE devices ADD COLUMN push_endpoint TEXT;
+      ALTER TABLE devices ADD COLUMN push_p256dh TEXT;
+      ALTER TABLE devices ADD COLUMN push_auth TEXT;
+    `,
+  },
+  {
+    version: 17,
+    description: "CEOへの依頼：対応した端末",
+    sql: `
+      -- PCとスマホで同じ依頼を操作したとき、後から操作した側に「すでに対応済み（どこで）」と示すために残す。
+      -- AIの道具や中止で閉じた依頼は空
+      ALTER TABLE ceo_requests ADD COLUMN decided_device TEXT;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

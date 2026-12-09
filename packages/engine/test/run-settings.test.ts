@@ -224,13 +224,14 @@ describe("アクセス権限", () => {
     expect(queries.project(t.db, before)?.folder).toBe(outside.replace(/^\/var\//, "/private/var/"));
   });
 
-  it("設定の値を確かめ、アクセス権限はPCでだけ変えられる", () => {
+  it("設定の値を確かめ、AI接続とアクセス権限はPCでだけ変えられる", () => {
     const t = setup({});
     expect(() => t.set({ "access.folders": "[" })).toThrow(/読めません/);
     expect(() => t.set({ "access.folders": JSON.stringify(["/no/such/folder"]) })).toThrow(/見つかりません/);
     expect(() => t.set({ "access.capabilities": "web,rm" })).toThrow(/選んでください/);
     expect(() => t.set({ "run.taskMinutes": "1" })).toThrow(/5〜240/);
     expect(() => t.set({ "access.external": "none" }, "スマホ")).toThrow(/PCで行います/);
+    expect(() => t.set({ "ai.manager.model": "opus" }, "スマホ")).toThrow(/AI接続.*PCで行います/);
     expect(t.set({ "office.motion": "0" }, "スマホ").values["office.motion"]).toBe("0");
   });
 });

@@ -1,13 +1,19 @@
 import { timingSafeEqual } from "node:crypto";
-import { createReadStream, statSync } from "node:fs";
+import { createReadStream, readFileSync, statSync } from "node:fs";
+import { basename, extname, join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import type { AgentConnector } from "@aidc/agent";
 import {
   addDocument,
   applicationsIn,
+  approveDevice,
   assign,
+  authenticateDevice,
+  cancelAllPairings,
+  cancelPairing,
   cancelProject,
   checkHandle,
+  claimPairing,
   createDepartment,
   createFromDraft,
   createProject,
@@ -21,6 +27,8 @@ import {
   deleteRole,
   deleteSecret,
   deleteThread,
+  deviceActive,
+  deviceOf,
   diagnostics,
   dismiss,
   dissolveDepartment,
@@ -36,10 +44,13 @@ import {
   historyDetail,
   installMasker,
   libraryPlaces,
+  listDevices,
   listFormDrafts,
   maskEverywhere,
   moveToTrash,
   OperationError,
+  pairingStatus,
+  passkeyOf,
   pauseProject,
   postCeoMessage,
   postToAdvisor,
@@ -53,11 +64,16 @@ import {
   restoreOpOf,
   resumeProject,
   retryThread,
+  revokeDevice,
   saveFormDraft,
   searchHistory,
   secretsOf,
+  setPasskey,
+  setPush,
   setRecurringApprovals,
   settingsOf,
+  settingValue,
+  startPairing,
   startRestoreProposal,
   threadDetail,
   threads,
@@ -79,20 +95,53 @@ import type {
   BackupsResponse,
   ChangeEvent,
   HealthResponse,
+  MobileStatus,
   RestoreReport,
 } from "@aidc/shared";
 import type { Store } from "@aidc/store";
 import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { agentCheckOf } from "./agent-check.ts";
+import {
+  type Assertion,
+  CHALLENGE_MS,
+  newChallenge,
+  verifyAssertion,
+  verifyRegistration,
+  WebAuthnError,
+} from "./webauthn.ts";
 
-/** 操作元。M3で端末と本人の確認を、M9でスマホの登録済み端末をここにつなぐ（開発計画） */
-export interface Client {
-  kind: "desktop";
-}
+/** 操作元。PC（Electron のメインが合言葉を付けて中継）か、登録したスマホの端末（要件「スマホからの操作」） */
+export type Client = { kind: "desktop" } | { kind: "phone"; deviceId: string; name: string };
 
-/** 業務履歴に残す端末の名前 */
-const deviceName = (c: Client) => (c.kind === "desktop" ? "PC" : "スマホ");
+/** 業務履歴に残す端末の名前（スマホは登録した端末名を添える） */
+const deviceName = (c: Client) => (c.kind === "desktop" ? "PC" : `スマホ（${c.name}）`);
+
+/** スマホの端末の合言葉を入れるクッキー（HttpOnly・Secure・SameSite=Strict） */
+export const DEVICE_COOKIE = "aidc_device";
+const COOKIE_MAX_AGE = 400 * 24 * 60 * 60;
+
+const cookieOf = (c: Context, name: string) => {
+  for (const part of (c.req.header("cookie") ?? "").split(";")) {
+    const [k, ...v] = part.trim().split("=");
+    if (k === name) return decodeURIComponent(v.join("="));
+  }
+  return "";
+};
+
+/** スマホからつなげない理由（PCの画面に出す） */
+const mobileProblem = (s: MobileStatus) =>
+  s.tailscale === "missing"
+    ? "Tailscale が入っていません。PCとスマホに入れて、同じアカウントでログインしてください"
+    : s.tailscale === "stopped"
+      ? "Tailscale が動いていません。PCの Tailscale を起動してログインしてください"
+      : !s.https
+        ? "Tailscale の管理画面で HTTPS 証明書を有効にしてください"
+        : "Tailscale の中継を設定できませんでした";
+
+/** 端末名の初期値（スマホが送らなかったとき） */
+const defaultDeviceName = (ua: string) =>
+  /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : "スマホ";
 
 /** AI接続の状態を確かめ直すまでの時間（確かめるたびに claude を起動するため） */
 const AGENT_STATUS_TTL_MS = 60_000;
@@ -118,6 +167,17 @@ export interface AppDeps {
   engine?: Engine;
   /** 受け付ける Host（DNSリバインディング対策）。省略時は確認しない */
   allowedHosts?: () => string[];
+  /**
+   * スマホから届く Host（tailscale serve の中継の名前、例 pc.tailnet.ts.net）。この Host の要求は、
+   * PCの合言葉ではなく登録した端末の合言葉（クッキー）で受け付ける。中継を通ると送り元が 127.0.0.1 に見えるため Host で分ける
+   */
+  phoneHosts?: () => string[];
+  /** スマホへの通知の送り手の公開鍵（画面がブラウザに渡す） */
+  push?: { publicKey: string };
+  /** スマホからの接続の準備（Tailscale の状態と中継）。省略すると QRコードに URL を入れない（試験） */
+  mobile?: { status(): Promise<MobileStatus>; prepare(): Promise<MobileStatus>; stop(): Promise<MobileStatus> };
+  /** スマホに配る画面（ビルドした apps/web の dist）。スマホの Host への /api 以外の GET で返す */
+  webDir?: string;
   startedAt?: Date;
   /** データ管理。省略するとバックアップの API は使えない */
   data?: DataHost;
@@ -174,8 +234,73 @@ export function createApp(deps: AppDeps) {
   });
   app.get("/mcp", (c) => c.body(null, 405));
 
+  const phoneHost = (c: Context) => (deps.phoneHosts?.() ?? []).includes(c.req.header("host") ?? "");
+  const mobileEnabled = () => !deps.engine || settingValue(deps.engine.ctx.db, "mobile.enabled") === "1";
+  const MOBILE_OFF = "スマホからの操作は止めています。PCの「設定 › スマホからの操作」で有効にしてください";
+  /** 端末の登録の途中（QRコードの読み取りと、PCの許可待ち）だけは、登録済みの合言葉なしで受け付ける */
+  const PAIRING_PATHS = new Set(["/api/pair", "/api/pair/status"]);
+
+  // スマホの本人確認（Face ID など）。影響の大きい操作の前に求め、確認の結果はその操作1回にだけ使う
+  const VERIFY_ROUTES = [
+    /^\/api\/requests\/[^/]+\/decide$/,
+    /^\/api\/projects\/[^/]+\/approvals$/,
+    /^\/api\/projects\/[^/]+\/cancel$/,
+    /^\/api\/proposals\/[^/]+\/execute$/,
+  ];
+  const needsVerify = (c: Context) => c.req.method === "POST" && VERIFY_ROUTES.some((r) => r.test(c.req.path));
+  /** 端末ごとの、いま有効な確認の問い（使ったら消す） */
+  const challenges = new Map<string, { value: string; expires: number }>();
+  const takeChallenge = (deviceId: string) => {
+    const ch = challenges.get(deviceId);
+    challenges.delete(deviceId);
+    if (!ch || ch.expires < Date.now())
+      throw new WebAuthnError("本人確認の期限が切れました。もう一度やり直してください");
+    return ch.value;
+  };
+  /** スマホの画面の接続元。Tailscale の中継は https。試験でこのPCの *.localhost を使うときだけ http */
+  const phoneOrigin = (c: Context) => {
+    const host = c.req.header("host") ?? "";
+    return `${/\.localhost:\d+$/.test(host) ? "http" : "https"}://${host}`;
+  };
+  const expectOf = (c: Context, deviceId: string) => {
+    const host = c.req.header("host") ?? "";
+    return { challenge: takeChallenge(deviceId), rpId: host.replace(/:\d+$/, ""), origin: phoneOrigin(c) };
+  };
+  const VERIFY_HEADER = "x-aidc-verify";
+
   // 操作の入口：Host と合言葉（トークン）を確かめ、操作元を決める
   app.use("/api/*", async (c, next) => {
+    if (phoneHost(c)) {
+      // スマホ：別のサイトからの書き込みを断り（Origin）、登録済みの端末の合言葉で操作元を決める
+      const origin = c.req.header("origin");
+      if (origin && origin !== phoneOrigin(c)) return c.json({ error: "許可されていない接続元です" }, 403);
+      if (!mobileEnabled()) return c.json({ error: MOBILE_OFF, mobileOff: true }, 403);
+      if (deps.data?.busy() && c.req.path !== "/api/health")
+        return c.json({ error: "バックアップから復元しています。少し待ってからやり直してください" }, 503);
+      if (PAIRING_PATHS.has(c.req.path)) return next();
+      const device = deps.engine ? authenticateDevice(deps.engine.ctx.db, cookieOf(c, DEVICE_COOKIE)) : undefined;
+      if (!device)
+        return c.json(
+          { error: "この端末は登録されていません。PCでQRコードを表示して登録してください", unpaired: true },
+          401,
+        );
+      c.set("client", { kind: "phone", deviceId: device.id, name: device.name });
+      if (needsVerify(c) && deps.engine) {
+        const key = passkeyOf(deps.engine.ctx.db, device.id);
+        const mode = key ? "assert" : "register";
+        const header = c.req.header(VERIFY_HEADER);
+        if (!key || !header)
+          return c.json({ error: "この操作の前に、本人確認（Face ID など）を行います", verify: mode }, 401);
+        try {
+          const a = JSON.parse(Buffer.from(header, "base64url").toString("utf8")) as Assertion;
+          verifyAssertion(a, key, expectOf(c, device.id));
+        } catch (e) {
+          const text = e instanceof WebAuthnError ? e.message : "本人確認の値が読めません";
+          return c.json({ error: text, verify: mode }, 401);
+        }
+      }
+      return next();
+    }
     if (!hostOk(c)) {
       return c.json({ error: "許可されていない接続先です" }, 403);
     }
@@ -384,14 +509,141 @@ export function createApp(deps: AppDeps) {
     return c.json(res);
   });
 
+  /** PCでだけ行う操作（入口で決めた操作元を見て断る。要件「スマホからの操作」） */
+  const pcOnlyRoute = (c: Context<Env>, what: string) => {
+    if (c.get("client").kind !== "desktop") throw new OperationError(`${what}はPCで行います`, 403);
+  };
+
+  // 設定 › スマホからの操作（PCでだけ）：端末の一覧、登録用のQRコード、登録の許可・取りやめ、解除
+  app.get("/api/devices", (c) => {
+    pcOnlyRoute(c, "スマホからの操作の設定");
+    return c.json(listDevices(db()));
+  });
+  app.get("/api/mobile", async (c) => {
+    pcOnlyRoute(c, "スマホからの操作の設定");
+    return c.json(deps.mobile ? await deps.mobile.status() : null);
+  });
+  // スマホからの受け付けをやめる（Tailscale の中継を外す。登録した端末は残し、「端末を追加」で再開する）
+  app.post("/api/mobile/stop", async (c) => {
+    pcOnlyRoute(c, "スマホからの操作の設定");
+    if (!deps.mobile) throw new OperationError("この起動のしかたでは、スマホからの操作を使えません", 409);
+    const s = await deps.mobile.stop();
+    if (s.problem) throw new OperationError(s.problem, 409);
+    cancelAllPairings(ctx(c));
+    return c.json(s);
+  });
+  app.post("/api/devices/pairings", async (c) => {
+    pcOnlyRoute(c, "スマホの登録");
+    // QRコードを出す前に、スマホから届くよう Tailscale の中継を整える
+    let url = "";
+    if (deps.mobile) {
+      const s = await deps.mobile.prepare();
+      if (!s.served || !s.url) throw new OperationError(s.problem ?? mobileProblem(s), 409);
+      url = s.url;
+    }
+    const p = startPairing(ctx(c));
+    return c.json({ ...p, url: url && `${url}#pair=${p.code}` }, 201);
+  });
+  app.post("/api/devices/:id/approve", async (c) =>
+    c.json(approveDevice(ctx(c), c.req.param("id"), (await json(c)).version)),
+  );
+  app.delete("/api/devices/:id/pairing", (c) => {
+    cancelPairing(ctx(c), c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  app.post("/api/devices/:id/revoke", async (c) =>
+    c.json(revokeDevice(ctx(c), c.req.param("id"), (await json(c)).version)),
+  );
+
+  // スマホ：QRコードを読み取って登録を申し込み、PCの許可を待つ。合言葉はクッキーで渡す（画面のスクリプトからは読めない）
+  app.post("/api/pair", async (c) => {
+    if (!phoneHost(c)) throw new OperationError("スマホから登録してください", 404);
+    const b = await json(c);
+    const ua = c.req.header("user-agent") ?? "";
+    const name = typeof b.name === "string" && b.name.trim() ? b.name : defaultDeviceName(ua);
+    const { device, token } = claimPairing(engine().ctx, { code: b.code, name, userAgent: ua });
+    c.header(
+      "set-cookie",
+      `${DEVICE_COOKIE}=${token}; Path=/; Max-Age=${COOKIE_MAX_AGE}; HttpOnly; Secure; SameSite=Strict`,
+    );
+    return c.json(device, 201);
+  });
+  app.get("/api/pair/status", (c) => {
+    const d = phoneHost(c) ? pairingStatus(db(), cookieOf(c, DEVICE_COOKIE)) : undefined;
+    if (!d) throw new OperationError("登録の申し込みが見つかりません。PCでQRコードを表示し直してください", 404);
+    return c.json(d);
+  });
+  // スマホ：この端末（設定 › この端末）
+  app.get("/api/devices/me", (c) => {
+    const cl = c.get("client");
+    const d = cl.kind === "phone" ? deviceOf(db(), cl.deviceId) : undefined;
+    if (!d) throw new OperationError("スマホから開いてください", 404);
+    return c.json(d);
+  });
+
+  // スマホ：通知の受け先の登録と解除（設定 › この端末 の「通知を受け取る」）
+  app.get("/api/devices/me/push", (c) => {
+    if (c.get("client").kind !== "phone" || !deps.push) throw new OperationError("スマホから開いてください", 404);
+    return c.json({ publicKey: deps.push.publicKey });
+  });
+  app.put("/api/devices/me/push", async (c) => {
+    const cl = c.get("client");
+    if (cl.kind !== "phone") throw new OperationError("通知の受け先は、スマホから登録します", 403);
+    return c.json(setPush(ctx(c), cl.deviceId, (await json(c)) as never));
+  });
+  app.delete("/api/devices/me/push", (c) => {
+    const cl = c.get("client");
+    if (cl.kind !== "phone") throw new OperationError("通知の受け先は、スマホから外します", 403);
+    return c.json(setPush(ctx(c), cl.deviceId, null));
+  });
+  // スマホ：本人確認の問い。鍵がなければ登録の、あれば確認の問いを返す
+  app.get("/api/devices/me/passkey/options", (c) => {
+    const cl = c.get("client");
+    const d = cl.kind === "phone" ? deviceOf(db(), cl.deviceId) : undefined;
+    if (cl.kind !== "phone" || !d) throw new OperationError("スマホから開いてください", 404);
+    const key = passkeyOf(db(), cl.deviceId);
+    const value = newChallenge();
+    challenges.set(cl.deviceId, { value, expires: Date.now() + CHALLENGE_MS });
+    return c.json({
+      mode: key ? "assert" : "register",
+      challenge: value,
+      rpId: (c.req.header("host") ?? "").replace(/:\d+$/, ""),
+      userId: Buffer.from(cl.deviceId).toString("base64url"),
+      userName: d.name,
+      credentialId: key?.credentialId ?? null,
+    });
+  });
+  // スマホ：本人確認の鍵を登録する（まだ鍵がない端末だけ）
+  app.post("/api/devices/me/passkey", async (c) => {
+    const cl = c.get("client");
+    if (cl.kind !== "phone") throw new OperationError("本人確認の鍵は、スマホから登録します", 403);
+    if (passkeyOf(db(), cl.deviceId))
+      throw new OperationError(
+        "この端末には本人確認の鍵がすでにあります。作り直すには、PCで登録を解除して登録し直してください",
+        409,
+      );
+    let key: { credentialId: string; publicKey: string };
+    try {
+      key = verifyRegistration((await json(c)) as never, expectOf(c, cl.deviceId));
+    } catch (e) {
+      if (e instanceof WebAuthnError) throw new OperationError(e.message, 400);
+      throw e;
+    }
+    return c.json(setPasskey(ctx(c), cl.deviceId, key), 201);
+  });
+
   // 設定 › データ管理：バックアップの一覧と手動のバックアップ（PCでだけ行う）
   const data = () => {
     if (!deps.data) throw new OperationError("データ管理が使えません", 409);
     return deps.data;
   };
   app.get("/api/data/backups", (c) => c.json(data().list()));
-  app.post("/api/data/backups", async (c) => c.json(await data().backup("manual", deviceName(c.get("client"))), 201));
+  app.post("/api/data/backups", async (c) => {
+    pcOnlyRoute(c, "バックアップ");
+    return c.json(await data().backup("manual", deviceName(c.get("client"))), 201);
+  });
   app.delete("/api/data/backups/:id", (c) => {
+    pcOnlyRoute(c, "バックアップの削除");
     if (!data().remove(c.req.param("id"), deviceName(c.get("client"))))
       throw new OperationError("バックアップが見つかりません", 404);
     return c.json({ ok: true });
@@ -399,8 +651,12 @@ export function createApp(deps: AppDeps) {
 
   // 設定 › データ管理：機密値の登録（値そのものは保存しない）、業務履歴の出力と削除、診断ログ
   app.get("/api/data/secrets", (c) => c.json(secretsOf(db())));
-  app.post("/api/data/secrets", async (c) => c.json(registerSecret(ctx(c), deps.store, await json(c)), 201));
+  app.post("/api/data/secrets", async (c) => {
+    pcOnlyRoute(c, "機密値の登録");
+    return c.json(registerSecret(ctx(c), deps.store, await json(c)), 201);
+  });
   app.delete("/api/data/secrets/:id", (c) => {
+    pcOnlyRoute(c, "機密値の削除");
     deleteSecret(ctx(c), deps.store, c.req.param("id"));
     return c.json({ ok: true });
   });
@@ -418,6 +674,7 @@ export function createApp(deps: AppDeps) {
   });
   app.get("/api/data/history/count", (c) => c.json({ count: historyCountBefore(db(), c.req.query("before") ?? "") }));
   app.post("/api/data/history/delete", async (c) => {
+    pcOnlyRoute(c, "業務履歴の削除");
     const before = (await json(c)).before;
     return c.json({ deleted: deleteHistoryBefore(ctx(c), typeof before === "string" ? before : "") });
   });
@@ -585,8 +842,11 @@ export function createApp(deps: AppDeps) {
         off();
         wake?.();
       });
+      // スマホは、登録を解除された・スマホからの操作を止められたら知らせるのをやめる
+      const cl = c.get("client");
+      const alive = () => cl.kind !== "phone" || (deviceActive(db(), cl.deviceId) && mobileEnabled());
       await stream.writeSSE({ event: "ready", data: "{}" });
-      while (!stream.aborted) {
+      while (!stream.aborted && alive()) {
         if (queue.length === 0) {
           await Promise.race([new Promise<void>((r) => (wake = r)), stream.sleep(25_000)]);
           wake = undefined;
@@ -600,5 +860,58 @@ export function createApp(deps: AppDeps) {
     }),
   );
 
+  // スマホに画面（ビルドした apps/web）を配る。PCは Electron がファイルから読むので、スマホの Host にだけ配る。
+  // 画面の部品は名前に内容の印が付くので長く覚えさせ、入口の index.html と Service Worker は毎回確かめさせる
+  app.get("*", async (c) => {
+    if (!deps.webDir || !phoneHost(c) || /^\/(api|mcp)(\/|$)/.test(c.req.path))
+      return c.json({ error: "見つかりません" }, 404);
+    const root = resolve(deps.webDir);
+    const rel = decodeURIComponent(new URL(c.req.url).pathname).replace(/^\/+/, "");
+    let file = resolve(root, rel || "index.html");
+    if (file !== root && !file.startsWith(root + sep)) return c.json({ error: "見つかりません" }, 404);
+    if (!existsFile(file)) {
+      // 拡張子のない道のり（/pair など）は画面の入口を返す
+      if (extname(file)) return c.json({ error: "見つかりません" }, 404);
+      file = join(root, "index.html");
+    }
+    const name = basename(file);
+    const fresh = name === "index.html" || name === "sw.js" || name.endsWith(".webmanifest");
+    return c.body(readFileSync(file), 200, {
+      "content-type": CONTENT_TYPES[extname(file)] ?? "application/octet-stream",
+      "cache-control": fresh
+        ? "no-cache"
+        : rel.startsWith("assets/")
+          ? "public, max-age=31536000, immutable"
+          : "public, max-age=3600",
+      "x-content-type-options": "nosniff",
+      ...(name === "sw.js" ? { "service-worker-allowed": "/" } : {}),
+    });
+  });
+
   return app;
 }
+
+const CONTENT_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
+  ".webmanifest": "application/manifest+json",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".bcmap": "application/octet-stream",
+  ".pfb": "application/octet-stream",
+  ".ttf": "font/ttf",
+  ".wasm": "application/wasm",
+};
+
+const existsFile = (p: string) => {
+  try {
+    return statSync(p).isFile();
+  } catch {
+    return false;
+  }
+};

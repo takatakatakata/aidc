@@ -401,7 +401,8 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
           {request.choice !== null &&
             request.options[request.choice] &&
             `「${request.options[request.choice]?.label}」`}
-          {request.decidedAt && `（${when(request.decidedAt)}）`}
+          {request.decidedAt &&
+            `（${request.decidedDevice ? `${request.decidedDevice}で・` : ""}${when(request.decidedAt)}）`}
           {request.comment && `：${request.comment}`}
         </p>
       )}

@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Avatar } from "./Avatar.tsx";
 import { errorText } from "./api.ts";
 import { POSITION } from "./labels.ts";
+import { isPhone } from "./phone.ts";
 import { Notice } from "./ui.tsx";
 
 // 部署の部屋と相談役の部屋で使う、送信者の表示と送信欄
@@ -174,7 +175,10 @@ export function Composer({
           送信
         </button>
       </form>
-      <div className="hint">{hint}（Command + Enter でも送信できます）</div>
+      <div className="hint">
+        {hint}
+        {isPhone() ? "" : "（Command + Enter でも送信できます）"}
+      </div>
       <Notice text={error} />
     </div>
   );

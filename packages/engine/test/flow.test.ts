@@ -174,9 +174,16 @@ describe("一連の流れ（依頼から完了まで）", () => {
     // 古い版での操作は断られる
     expect(() => decide(ctx, planReq.id, { decision: "approve", version: 0 })).toThrow(/すでに対応済み/);
     const steps = queries.project(db, pid)?.run?.plan?.steps ?? [];
-    decide(ctx, planReq.id, { decision: "approve", version: planReq.version, approvalStepIds: [steps[1]?.id ?? ""] });
-    // 同じ依頼への2回目の操作（スマホから同時に押した場合など）は断られる
-    expect(() => decide(ctx, planReq.id, { decision: "approve", version: planReq.version })).toThrow(/すでに対応済み/);
+    decide({ ...ctx, device: "PC" }, planReq.id, {
+      decision: "approve",
+      version: planReq.version,
+      approvalStepIds: [steps[1]?.id ?? ""],
+    });
+    expect(queries.requests(db, { id: planReq.id })[0]?.decidedDevice).toBe("PC");
+    // 同じ依頼への2回目の操作（スマホから同時に押した場合など）は、どこで対応済みかを示して断られる
+    expect(() =>
+      decide({ ...ctx, device: "スマホ（iPhone）" }, planReq.id, { decision: "approve", version: planReq.version }),
+    ).toThrow("すでに対応済みです（PCで承認済み）");
     expect(queries.project(db, pid)?.phase).toBe("running");
 
     // 部長がステップ1を依頼（ステップ2を先に依頼しようとすると断られる）

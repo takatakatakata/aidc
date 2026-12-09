@@ -5,7 +5,9 @@ import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { DataTab, historyDaysText } from "./DataTab.tsx";
 import { when } from "./labels.ts";
+import { MobileTab } from "./MobileTab.tsx";
 import { Field } from "./Projects.tsx";
+import { isPhone } from "./phone.ts";
 import { useHealth } from "./Status.tsx";
 import { authText, UsageWindows, useUsage } from "./Usage.tsx";
 import { Notice, Sheet } from "./ui.tsx";
@@ -13,7 +15,19 @@ import { Notice, Sheet } from "./ui.tsx";
 // 設定 › AI接続・実行管理。保存のたびに設定の版が上がり、実行記録に残る（要件「接続先・モデルの変更と記録」）
 
 type Key = keyof SettingsValues;
-type Tab = "ai" | "run" | "office" | "access" | "data" | "company";
+type Tab = "ai" | "run" | "notify" | "office" | "access" | "mobile" | "data" | "company";
+const TABS = [
+  ["ai", "AI接続"],
+  ["run", "実行管理"],
+  ["notify", "通知設定"],
+  ["office", "オフィス表示"],
+  ["access", "アクセス権限"],
+  ["mobile", "スマホからの操作"],
+  ["data", "データ管理"],
+  ["company", "会社情報"],
+] as const;
+/** スマホでは出さないタブ（PCでだけ変更する項目と、スマホに関係のないオフィス表示） */
+const PC_TABS: Tab[] = ["ai", "office", "access", "mobile", "data"];
 
 const MODELS = [
   ["", "指定しない（Claude Code の既定）"],
@@ -56,13 +70,18 @@ export const SETTING_LABELS: Record<Key, string> = {
   "access.external": "外部サービスへの送信",
   "data.historyDays": "業務履歴の保存期間",
   "data.maskPatterns": "APIキーなどの決まった形も伏せる",
+  "mobile.enabled": "スマホからの操作",
+  "notify.method": "承認・決裁の通知方法",
+  "notify.quietStart": "通知を控える時間帯（開始）",
+  "notify.quietEnd": "通知を控える時間帯（終了）",
+  "notify.timeZone": "時間帯の判定に使うタイムゾーン",
 };
 
 export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => void; tab?: Tab }) {
   const { nav, org } = useApp();
   departmentName = (id) => org?.departments.find((d) => d.id === id)?.name;
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
-  const [tab, setTab] = useState<Tab>(initial);
+  const [tab, setTab] = useState<Tab>(isPhone() && PC_TABS.includes(initial) ? "run" : initial);
   const [draft, setDraft] = useState<Partial<SettingsValues>>({});
   const [error, setError] = useState<string>();
   const [stale, setStale] = useState(false);
@@ -107,14 +126,16 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
           <>
             <span className="note-left" aria-live="polite">
               {saved !== undefined
-                ? `保存しました（設定の版 ${saved}）。${tab === "office" ? "オフィスの表示に反映しました" : tab === "data" ? "保存期間と伏せ方に反映しました" : tab === "access" ? "次の実行から、この範囲で動かします" : "次の実行から使います"}`
+                ? `保存しました（設定の版 ${saved}）。${tab === "office" ? "オフィスの表示に反映しました" : tab === "data" ? "保存期間と伏せ方に反映しました" : tab === "access" ? "次の実行から、この範囲で動かします" : tab === "mobile" ? "スマホからの操作に反映しました" : tab === "notify" ? "次の通知から使います" : "次の実行から使います"}`
                 : changed.length > 0
                   ? `${changed.length}件の変更があります`
                   : tab === "office"
                     ? "保存するとオフィスの表示に反映します"
                     : tab === "data"
                       ? "保存期間と伏せ方は、保存すると反映します"
-                      : "変更は次の実行から使います"}
+                      : tab === "notify"
+                        ? "変更は次の通知から使います"
+                        : "変更は次の実行から使います"}
             </span>
             <button
               type="button"
@@ -137,16 +158,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       }
     >
       <div className="seg">
-        {(
-          [
-            ["ai", "AI接続"],
-            ["run", "実行管理"],
-            ["office", "オフィス表示"],
-            ["access", "アクセス権限"],
-            ["data", "データ管理"],
-            ["company", "会社情報"],
-          ] as const
-        ).map(([k, label]) => (
+        {TABS.filter(([k]) => !isPhone() || !PC_TABS.includes(k)).map(([k, label]) => (
           <button
             key={k}
             type="button"
@@ -173,8 +185,10 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       />
       {s && tab === "ai" && <AiTab value={value} set={set} />}
       {s && tab === "run" && <RunTab value={value} set={set} />}
+      {s && tab === "notify" && <NotifyTab value={value} set={set} />}
       {s && tab === "office" && <OfficeTab value={value} set={set} />}
       {s && tab === "access" && <AccessTab value={value} set={set} />}
+      {s && tab === "mobile" && <MobileTab value={value} set={set} />}
       {s && tab === "data" && <DataTab value={value} set={set} />}
       {tab === "company" && <CompanyTab />}
       {s && tab !== "company" && s.history.length > 0 && (
@@ -217,6 +231,7 @@ function show(k: Key, v: string) {
   if (k === "power.preventSleep") return v === "1" ? "防ぐ" : "防がない";
   if (k === "app.resident") return v === "1" ? "常駐する" : "常駐しない";
   if (k === "data.maskPatterns") return v === "1" ? "伏せる" : "伏せない";
+  if (k === "mobile.enabled") return v === "1" ? "有効" : "無効";
   if (k === "data.historyDays") return historyDaysText(v);
   if (k === "run.taskMinutes" || k === "run.totalMinutes") return `${v}分`;
   if (k === "run.onPause") return ON_PAUSE.find(([x]) => x === v)?.[1] ?? v;
@@ -446,6 +461,77 @@ function Toggle({ k, on, off, help, value, set }: TabProps & { k: Key; on: strin
         {value(k) === "1" ? on : off}
       </label>
     </Field>
+  );
+}
+
+/** 設定 › 通知設定：CEOへのメンションをスマホに知らせるか、知らせない時間帯 */
+function NotifyTab({ value, set }: TabProps) {
+  const startId = useId();
+  const endId = useId();
+  const tzId = useId();
+  const pcZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zones = (Intl as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];
+  const zone = value("notify.timeZone");
+  const start = value("notify.quietStart");
+  const end = value("notify.quietEnd");
+  return (
+    <>
+      <section className="section">
+        <h3>知らせ方</h3>
+        <Choice
+          k="notify.method"
+          options={[
+            ["push", "スマホのプッシュ通知とアプリ内"],
+            ["app", "アプリ内だけ"],
+          ]}
+          help="部長・相談役からのCEOへの依頼と、部署の部屋でCEOにメンションしたメッセージを知らせます。通知の文面は部署名と依頼の種類だけで、業務の内容は載せません。スマホでは、ホーム画面に追加したAIDCの「設定 › この端末」で通知を受け取るようにします"
+          value={value}
+          set={set}
+        />
+      </section>
+      <section className="section">
+        <h3>通知を控える時間帯</h3>
+        <Field
+          label={SETTING_LABELS["notify.quietStart"]}
+          id={startId}
+          help="この時間帯はスマホに通知を送らず、明けたら件数だけをまとめて1回知らせます。開始と終了の両方を入れると使います（日をまたいでもかまいません）"
+        >
+          <input id={startId} type="time" value={start} onChange={(e) => set("notify.quietStart", e.target.value)} />
+        </Field>
+        <Field label={SETTING_LABELS["notify.quietEnd"]} id={endId}>
+          <input id={endId} type="time" value={end} onChange={(e) => set("notify.quietEnd", e.target.value)} />
+        </Field>
+        {(start || end) && (
+          <div className="btns">
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => {
+                set("notify.quietStart", "");
+                set("notify.quietEnd", "");
+              }}
+            >
+              時間帯を使わない
+            </button>
+          </div>
+        )}
+        <Field
+          label={SETTING_LABELS["notify.timeZone"]}
+          id={tzId}
+          help="PCを持って移動しても、決めた地域の時刻で判定したいときに選びます"
+        >
+          <select id={tzId} value={zone} onChange={(e) => set("notify.timeZone", e.target.value)}>
+            <option value="">PCのタイムゾーン（{pcZone}）</option>
+            {zones.map((z) => (
+              <option key={z} value={z}>
+                {z}
+              </option>
+            ))}
+            {zone && !zones.includes(zone) && <option value={zone}>{zone}</option>}
+          </select>
+        </Field>
+      </section>
+    </>
   );
 }
 

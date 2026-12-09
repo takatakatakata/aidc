@@ -30,6 +30,7 @@ import {
   when,
 } from "./labels.ts";
 import { controllable, ProjectControls } from "./ProjectControls.tsx";
+import { isPhone } from "./phone.ts";
 import { RequestCard } from "./RequestCard.tsx";
 import { ScheduleEditor } from "./Schedule.tsx";
 import { Icon, Notice, Sheet } from "./ui.tsx";
@@ -521,11 +522,14 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
   } else if (run) {
     footer = (
       <>
-        {finished && (
-          <button type="button" className="btn danger quiet note-left-btn" onClick={() => setConfirmDelete(true)}>
-            削除
-          </button>
-        )}
+        {finished &&
+          (isPhone() ? (
+            <span className="note-left">完了・中止したプロジェクトの削除はPCで行います</span>
+          ) : (
+            <button type="button" className="btn danger quiet note-left-btn" onClick={() => setConfirmDelete(true)}>
+              削除
+            </button>
+          ))}
         <button type="button" className="btn" onClick={() => nav.message({ departmentId: run.departmentId })}>
           <Icon name="message" />
           部署の部屋を開く

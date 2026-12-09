@@ -1,8 +1,8 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, parse, relative } from "node:path";
-import type { ApplicationData, DecisionInput, ProjectInput, Schedule } from "@aidc/shared";
-import { checkSchedule, normalizeSchedule } from "@aidc/shared";
+import type { ApplicationData, CeoRequest, DecisionInput, ProjectInput, Schedule } from "@aidc/shared";
+import { checkSchedule, normalizeSchedule, REQUEST_STATUS_LABEL } from "@aidc/shared";
 import { setProjectRefs } from "./library.ts";
 import {
   addHistory,
@@ -289,11 +289,19 @@ export function setRecurringApprovals(
   });
 }
 
+/** 先に対応された依頼への操作に示す文。どの端末で、どう対応したか */
+function alreadyDone(req: CeoRequest) {
+  const how = REQUEST_STATUS_LABEL[req.status];
+  return `すでに対応済みです（${req.decidedDevice ? `${req.decidedDevice}で${how}` : how}）`;
+}
+
 /** CEOへの依頼（受信箱）に答える：承認・差し戻し・回答・確認済み */
 export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
   let cancelledRun: string | undefined;
   const result = tx(ctx.db, () => {
     const req = requests(ctx.db, { id: requestId })[0];
+    // PCとスマホで同じ依頼を操作したとき：先に届いた操作だけを反映し、後の操作には対応済みと示す
+    if (req && req.status !== "open") throw new OperationError(alreadyDone(req), 409, true);
     checkVersion(req?.version, input?.version);
     if (req?.status !== "open") throw new OperationError(STALE_MESSAGE, 409, true);
     const r = one<{ id: string; department_id: string; phase: string; project_id: string }>(
@@ -307,8 +315,9 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
     const close = (status: string) =>
       run(
         ctx.db,
-        "UPDATE ceo_requests SET status = ?, comment = ?, decided_at = ?, version = version + 1 WHERE id = ?",
+        "UPDATE ceo_requests SET status = ?, decided_device = ?, comment = ?, decided_at = ?, version = version + 1 WHERE id = ?",
         status,
+        ctx.device ?? null,
         comment,
         now(),
         requestId,
@@ -506,7 +515,8 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
         if (!option || input.choice === undefined) throw new OperationError("選択肢を選んでください");
         run(
           ctx.db,
-          "UPDATE ceo_requests SET status = 'decided', choice = ?, comment = ?, decided_at = ?, version = version + 1 WHERE id = ?",
+          "UPDATE ceo_requests SET status = 'decided', decided_device = ?, choice = ?, comment = ?, decided_at = ?, version = version + 1 WHERE id = ?",
+          ctx.device ?? null,
           input.choice,
           comment,
           now(),
@@ -548,7 +558,8 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
           const approved = { ...app, approvedScope: comment };
           run(
             ctx.db,
-            "UPDATE ceo_requests SET status = 'approved', comment = ?, data = ?, decided_at = ?, version = version + 1 WHERE id = ?",
+            "UPDATE ceo_requests SET status = 'approved', decided_device = ?, comment = ?, data = ?, decided_at = ?, version = version + 1 WHERE id = ?",
+            ctx.device ?? null,
             comment,
             JSON.stringify(approved),
             now(),
@@ -588,7 +599,8 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
         if (input.decision === "change_project" && !comment) throw new OperationError("どう変えるかを入力してください");
         run(
           ctx.db,
-          "UPDATE ceo_requests SET status = 'decided', choice = ?, comment = ?, decided_at = ?, version = version + 1 WHERE id = ?",
+          "UPDATE ceo_requests SET status = 'decided', decided_device = ?, choice = ?, comment = ?, decided_at = ?, version = version + 1 WHERE id = ?",
+          ctx.device ?? null,
           choice,
           comment,
           now(),
@@ -637,7 +649,8 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
             );
           run(
             ctx.db,
-            "UPDATE ceo_requests SET status = 'approved', comment = ?, data = ?, decided_at = ?, version = version + 1 WHERE id = ?",
+            "UPDATE ceo_requests SET status = 'approved', decided_device = ?, comment = ?, data = ?, decided_at = ?, version = version + 1 WHERE id = ?",
+            ctx.device ?? null,
             comment,
             JSON.stringify({ ...data, added: added.map((a) => a.id) }),
             now(),

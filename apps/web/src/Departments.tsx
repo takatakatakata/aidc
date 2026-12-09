@@ -6,6 +6,7 @@ import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft
 import { capabilityLabel, POSITION, projectState } from "./labels.ts";
 import { AddMembers, AuthorityFields, NameWithAvatar } from "./Personnel.tsx";
 import { Field } from "./Projects.tsx";
+import { isPhone } from "./phone.ts";
 import { Icon, Notice, Sheet } from "./ui.tsx";
 
 // 人事 › 部署の管理：作成・詳細・メンバーの追加と外す・許可範囲と部長の権限・解体（要件「部署の作成」「部署の解体」）
@@ -450,14 +451,18 @@ function DeptDetail({ d }: { d: Department }) {
                 "」としてまとめて移します。"}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn danger"
-          disabled={Boolean(d.dissolveBlock)}
-          onClick={() => nav.open({ kind: "dissolve", id: d.id })}
-        >
-          部署を解体
-        </button>
+        {isPhone() ? (
+          <span className="muted">部署の解体はPCで行います</span>
+        ) : (
+          <button
+            type="button"
+            className="btn danger"
+            disabled={Boolean(d.dissolveBlock)}
+            onClick={() => nav.open({ kind: "dissolve", id: d.id })}
+          >
+            部署を解体
+          </button>
+        )}
       </section>
     </>
   );

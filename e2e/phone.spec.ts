@@ -1,0 +1,138 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { _electron as electron, expect, type Page, test } from "@playwright/test";
+
+// スマホ幅の画面（M9）：PCで出したQRコードの URL をスマホに見立てたブラウザーで開き、登録・受信箱・下のタブ・
+// 本人確認の求め方と、PCで先に対応した依頼の示し方を確かめる。Tailscale の代わりに aidc-phone.localhost を使う
+// （AIDC_TAILSCALE=fake）。スマホの画面は、アプリの中に開くiPhoneの大きさの別のウィンドウ（別の保存領域）で見る。
+// http のため Face ID の確認そのものは通らない（単体試験と実機で確かめる）
+
+const appDir = join(import.meta.dirname, "..", "apps", "desktop");
+
+type Bridge = { aidc: { request(m: string, p: string, b?: unknown): Promise<{ status: number; body: never }> } };
+const api = <T>(win: Page, method: string, path: string, body?: unknown) =>
+  win.evaluate(
+    async ([m, p, b]) => (await (window as unknown as Bridge).aidc.request(m as string, p as string, b)).body,
+    [method, path, body] as const,
+  ) as Promise<T>;
+
+test("スマホ幅：登録して受信箱から始まり、影響の大きい操作の前に本人確認を求め、PCで先に対応した依頼を示す", async () => {
+  test.setTimeout(120_000);
+  const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-phone-"));
+  const app = await electron.launch({
+    args: [appDir],
+    env: {
+      ...process.env,
+      AIDC_DATA_DIR: dataDir,
+      AIDC_AGENT: "replay",
+      AIDC_SEED: "sample",
+      AIDC_REPLAY_SCENARIO: "m2-flow",
+      AIDC_TAILSCALE: "fake",
+    },
+  });
+  try {
+    const win = await app.firstWindow();
+    await expect(win.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
+
+    // PCで依頼し、部長の計画書の確認を受信箱に届かせる
+    const org = await api<{ departments: { id: string; name: string }[] }>(win, "GET", "/api/org");
+    const dept = org.departments.find((d) => d.name === "企画部");
+    const p = await api<{ id: string; version: number }>(win, "POST", "/api/projects", {
+      title: "新人向けに『良い議事録の書き方』を1ページにまとめる",
+      body: "要点・決定事項・宿題の書き分けが分かる手引きを作る",
+      goal: "A4で1ページ",
+    });
+    await api(win, "POST", `/api/projects/${p.id}/request`, { departmentId: dept?.id, version: p.version });
+
+    // PCで登録用のQRコードを出す（画面のQRコードは読めないので、同じ使い捨てのURLをAPIで作る）
+    await win.getByRole("navigation", { name: "ツールバー" }).getByRole("button", { name: "設定" }).click();
+    await win.getByRole("button", { name: "スマホからの操作" }).click();
+    await win.getByRole("button", { name: "端末を追加" }).click();
+    await expect(win.locator(".pair-qr")).toBeVisible();
+    const pairing = await api<{ url: string }>(win, "POST", "/api/devices/pairings");
+    expect(pairing.url).toMatch(/^http:\/\/aidc-phone\.localhost:\d+\/#pair=/);
+
+    const opened = app.waitForEvent("window");
+    await app.evaluate(({ BrowserWindow }, url) => {
+      const w = new BrowserWindow({ width: 393, height: 852, webPreferences: { partition: "phone" } });
+      w.webContents.setUserAgent(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Mobile/15E148 Safari/604.1",
+      );
+      void w.loadURL(url);
+    }, pairing.url);
+    const phone = await opened;
+    await phone.waitForLoadState();
+    await phone.getByRole("button", { name: "登録を申し込む" }).click();
+    await expect(phone.getByText("PCの許可を待っています")).toBeVisible();
+    await win.getByRole("button", { name: "許可する" }).click();
+
+    // 受信箱から始まり、下のタブで切り替える。押せる場所は44px以上
+    await expect(phone.getByText("件の対応待ち")).toBeVisible({ timeout: 30_000 });
+    const tabs = phone.getByRole("navigation", { name: "画面の切り替え" });
+    for (const name of ["受信箱", "Message", "プロジェクト", "人事", "設定"]) {
+      const box = await tabs.getByRole("button", { name }).boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+    await tabs.getByRole("button", { name: "プロジェクト" }).click();
+    await expect(phone.getByText("新人向けに『良い議事録の書き方』を1ページにまとめる").first()).toBeVisible();
+    await tabs.getByRole("button", { name: "設定" }).click();
+    await expect(phone.getByRole("heading", { name: "この端末" })).toBeVisible();
+    // PCでだけ行う設定は出さない
+    await phone.getByRole("button", { name: /^設定/ }).first().click();
+    await expect(phone.getByRole("button", { name: "通知設定" })).toBeVisible();
+    await expect(phone.getByRole("button", { name: "スマホからの操作" })).toHaveCount(0);
+    await tabs.getByRole("button", { name: "受信箱" }).click();
+
+    // 計画書の確認が届いたら、スマホで承認しようとすると本人確認を求める。やめると操作は行わない
+    await expect(phone.getByRole("article", { name: /^計画書の確認/ })).toBeVisible({ timeout: 60_000 });
+    await phone.getByRole("button", { name: "計画書を確認する" }).click();
+    await phone.getByRole("button", { name: /^承認する/ }).click();
+    const dialog = phone.getByRole("dialog", { name: "本人確認" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "やめる" }).click();
+    await expect(phone.getByText("本人確認をやめました。操作は行っていません")).toBeVisible();
+    await phone.getByRole("button", { name: "戻る" }).click();
+
+    // PCで先に承認すると、スマホの受信箱の依頼は対応した端末を示す
+    const inbox = await api<{ id: string; kind: string; status: string; version: number }[]>(win, "GET", "/api/inbox");
+    const req = inbox.find((r) => r.kind === "plan_review" && r.status === "open");
+    await api(win, "POST", `/api/requests/${req?.id}/decide`, {
+      decision: "approve",
+      version: req?.version,
+      approvalStepIds: [],
+    });
+    await expect(phone.getByRole("article", { name: /^計画書の確認/ })).toContainText("承認済み（PCで・", {
+      timeout: 20_000,
+    });
+
+    // 作成の下書き（M8 から持ち越し）：PCで保存した下書きをスマホで開いて直すと、PCの古い版からの保存は断られ、
+    // 「最新の内容を読み込む」でスマホの内容に読み込み直せる
+    await win.getByRole("button", { name: "閉じる", exact: true }).click();
+    await win
+      .getByRole("navigation", { name: "ツールバー" })
+      .getByRole("button", { name: "プロジェクトを作成" })
+      .click();
+    const form = win.getByRole("dialog", { name: "プロジェクトを作成" });
+    await form.getByLabel("プロジェクト名").fill("PCで始めた下書き");
+    await form.getByRole("button", { name: "下書きに保存" }).click();
+    await expect(form.getByText(/に保存/).first()).toBeVisible();
+
+    await tabs.getByRole("button", { name: "プロジェクト" }).click();
+    await phone.getByRole("button", { name: "プロジェクトを作成" }).first().click();
+    await phone.getByRole("button", { name: "PCで始めた下書き", exact: true }).click();
+    await expect(phone.getByLabel("プロジェクト名")).toHaveValue("PCで始めた下書き");
+    await phone.getByLabel("プロジェクト名").fill("スマホで直した下書き");
+    await phone.getByRole("button", { name: "下書きに保存" }).click();
+    await expect(phone.getByRole("button", { name: "スマホで直した下書き", exact: true })).toBeVisible();
+
+    await form.getByRole("textbox", { name: "内容" }).fill("PCの続き");
+    await form.getByRole("button", { name: "下書きに保存" }).click();
+    await expect(form.getByText("ほかの端末でこの下書きが保存されています")).toBeVisible();
+    await form.getByRole("button", { name: "最新の内容を読み込む" }).click();
+    await expect(form.getByLabel("プロジェクト名")).toHaveValue("スマホで直した下書き");
+  } finally {
+    await app.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});

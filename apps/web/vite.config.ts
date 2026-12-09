@@ -19,7 +19,7 @@ const csp: Plugin = {
       attrs: {
         "http-equiv": "Content-Security-Policy",
         content:
-          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: aidc-file:; media-src aidc-file:; connect-src 'self' aidc-file:; worker-src 'self' blob:; font-src 'self' data: blob:",
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: aidc-file:; media-src 'self' aidc-file:; connect-src 'self' aidc-file:; worker-src 'self' blob:; font-src 'self' data: blob:; manifest-src 'self'",
       },
       injectTo: "head-prepend",
     },
@@ -34,7 +34,8 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
-    target: "chrome140",
+    // PCは Electron、スマホは iPhone の Safari（ホーム画面に追加したWebアプリ）
+    target: ["chrome140", "safari18"],
     // 外部の部品は画面のコードと分けて出す（画面を直しても変わらず、大きさの警告の対象を分けて見られる）
     rolldownOptions: {
       output: {
