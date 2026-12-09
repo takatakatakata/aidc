@@ -1,0 +1,63 @@
+# リリースを作る（開発計画 M10「リリースの作り方」）。
+# 版の印（例：v0.1.0）を送ると、Appleシリコンの Mac で試験を通してから .dmg を作り、GitHub のリリースに載せる。
+# 版の印は apps/desktop/package.json の version と同じにする。.dmg の名前は版によらず AIDC-mac-arm64.dmg
+# （README のボタンが /releases/latest/download/AIDC-mac-arm64.dmg を指すため）。
+name: リリース
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: pnpm を用意する（package.json の packageManager の版）
+        run: corepack enable
+
+      - name: 依存を入れる
+        run: pnpm install --frozen-lockfile
+
+      - name: 版の印と package.json の版が同じか確かめる
+        run: |
+          version=$(node -p "require('./apps/desktop/package.json').version")
+          root=$(node -p "require('./package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ] || [ "$root" != "$version" ]; then
+            echo "::error::版の印 $GITHUB_REF_NAME と package.json の版（apps/desktop: $version、直下: $root）が違います"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: 整形・静的検査・型・単体試験
+        run: pnpm check
+
+      - name: .dmg を作る（アドホック署名）
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: pnpm package:mac
+
+      - name: 署名と中身を確かめる
+        run: |
+          app=apps/desktop/release/mac-arm64/AIDC.app
+          codesign --verify --deep --strict "$app"
+          codesign -dv "$app" 2>&1 | grep -q "Signature=adhoc"
+          test "$(defaults read "$PWD/$app/Contents/Info" CFBundleShortVersionString)" = "$VERSION"
+          ls -l apps/desktop/release/AIDC-mac-arm64.dmg
+
+      - name: リリースを作る
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sed "s/{{VERSION}}/$VERSION/g" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" apps/desktop/release/AIDC-mac-arm64.dmg \
+            --title "AIDC $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag --latest

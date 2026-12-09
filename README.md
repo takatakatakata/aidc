@@ -108,6 +108,12 @@ pnpm package:mac  # Mac版のインストール版（apps/desktop/release/AIDC-m
 
 Apple の署名と公証をしていないため、ダウンロードした `.dmg` から入れたアプリは、初回だけ macOS が止めます。システム設定 › プライバシーとセキュリティの「このまま開く」で許可すると起動できます（macOS 15 以降は右クリックの「開く」では開けません）。
 
+### リリースを作る
+
+1. 直下と `apps/desktop` の `package.json` の `version` を新しい版にして、main にコミットします。
+2. 版の印（タグ）を送ります（例：`git tag v0.2.0 && git push origin v0.2.0`）。
+3. GitHub Actions（`.github/workflows/release.yml`）が、Appleシリコンの Mac で試験を通してから `.dmg` を作り、リリースに載せます。リリースの説明は `.github/release-notes.md` から作ります。版の印と `package.json` の版が違うと止まります。
+
 ### ウィンドウを閉じたとき
 
 ウィンドウを閉じても AIDC はメニューバーに常駐し、実行サービスが作業を続けます（Dock からは隠れます）。メニューバーのアイコンから「AIDCを開く」で画面を開き直し、「AIDCを終了」で終了します。常駐と、作業中のスリープの抑止は「設定」の「実行管理」で切り替えられます。
