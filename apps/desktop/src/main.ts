@@ -81,6 +81,9 @@ async function boot() {
       recordDir: mode === "claude-code" ? process.env.AIDC_RECORD_DIR : undefined,
       // 試験と開発では AIDC_SEED=sample で初期データの企画部を作る（ふだんはCEOと相談役だけで始める）
       seed: process.env.AIDC_SEED === "sample" ? "sample" : "empty",
+      // スマホに配る画面（ウィンドウと同じビルド）。e2e では Tailscale を使わない
+      webDir: join(__dirname, "renderer"),
+      ...(process.env.AIDC_TAILSCALE === "off" ? { tailscale: false as const } : {}),
     });
   } catch (e) {
     fail(e);

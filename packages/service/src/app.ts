@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
-import { createReadStream, statSync } from "node:fs";
+import { createReadStream, readFileSync, statSync } from "node:fs";
+import { basename, extname, join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import type { AgentConnector } from "@aidc/agent";
 import {
@@ -90,6 +91,7 @@ import type {
   BackupsResponse,
   ChangeEvent,
   HealthResponse,
+  MobileStatus,
   RestoreReport,
 } from "@aidc/shared";
 import type { Store } from "@aidc/store";
@@ -114,6 +116,16 @@ const cookieOf = (c: Context, name: string) => {
   }
   return "";
 };
+
+/** スマホからつなげない理由（PCの画面に出す） */
+const mobileProblem = (s: MobileStatus) =>
+  s.tailscale === "missing"
+    ? "Tailscale が入っていません。PCとスマホに入れて、同じアカウントでログインしてください"
+    : s.tailscale === "stopped"
+      ? "Tailscale が動いていません。PCの Tailscale を起動してログインしてください"
+      : !s.https
+        ? "Tailscale の管理画面で HTTPS 証明書を有効にしてください"
+        : "Tailscale の中継を設定できませんでした";
 
 /** 端末名の初期値（スマホが送らなかったとき） */
 const defaultDeviceName = (ua: string) =>
@@ -148,6 +160,10 @@ export interface AppDeps {
    * PCの合言葉ではなく登録した端末の合言葉（クッキー）で受け付ける。中継を通ると送り元が 127.0.0.1 に見えるため Host で分ける
    */
   phoneHosts?: () => string[];
+  /** スマホからの接続の準備（Tailscale の状態と中継）。省略すると QRコードに URL を入れない（試験） */
+  mobile?: { status(): Promise<MobileStatus>; prepare(): Promise<MobileStatus> };
+  /** スマホに配る画面（ビルドした apps/web の dist）。スマホの Host への /api 以外の GET で返す */
+  webDir?: string;
   startedAt?: Date;
   /** データ管理。省略するとバックアップの API は使えない */
   data?: DataHost;
@@ -448,7 +464,22 @@ export function createApp(deps: AppDeps) {
     pcOnlyRoute(c, "スマホからの操作の設定");
     return c.json(listDevices(db()));
   });
-  app.post("/api/devices/pairings", (c) => c.json(startPairing(ctx(c)), 201));
+  app.get("/api/mobile", async (c) => {
+    pcOnlyRoute(c, "スマホからの操作の設定");
+    return c.json(deps.mobile ? await deps.mobile.status() : null);
+  });
+  app.post("/api/devices/pairings", async (c) => {
+    pcOnlyRoute(c, "スマホの登録");
+    // QRコードを出す前に、スマホから届くよう Tailscale の中継を整える
+    let url = "";
+    if (deps.mobile) {
+      const s = await deps.mobile.prepare();
+      if (!s.served || !s.url) throw new OperationError(s.problem ?? mobileProblem(s), 409);
+      url = s.url;
+    }
+    const p = startPairing(ctx(c));
+    return c.json({ ...p, url: url && `${url}#pair=${p.code}` }, 201);
+  });
   app.post("/api/devices/:id/approve", async (c) =>
     c.json(approveDevice(ctx(c), c.req.param("id"), (await json(c)).version)),
   );
@@ -714,5 +745,58 @@ export function createApp(deps: AppDeps) {
     }),
   );
 
+  // スマホに画面（ビルドした apps/web）を配る。PCは Electron がファイルから読むので、スマホの Host にだけ配る。
+  // 画面の部品は名前に内容の印が付くので長く覚えさせ、入口の index.html と Service Worker は毎回確かめさせる
+  app.get("*", async (c) => {
+    if (!deps.webDir || !phoneHost(c) || /^\/(api|mcp)(\/|$)/.test(c.req.path))
+      return c.json({ error: "見つかりません" }, 404);
+    const root = resolve(deps.webDir);
+    const rel = decodeURIComponent(new URL(c.req.url).pathname).replace(/^\/+/, "");
+    let file = resolve(root, rel || "index.html");
+    if (file !== root && !file.startsWith(root + sep)) return c.json({ error: "見つかりません" }, 404);
+    if (!existsFile(file)) {
+      // 拡張子のない道のり（/pair など）は画面の入口を返す
+      if (extname(file)) return c.json({ error: "見つかりません" }, 404);
+      file = join(root, "index.html");
+    }
+    const name = basename(file);
+    const fresh = name === "index.html" || name === "sw.js" || name.endsWith(".webmanifest");
+    return c.body(readFileSync(file), 200, {
+      "content-type": CONTENT_TYPES[extname(file)] ?? "application/octet-stream",
+      "cache-control": fresh
+        ? "no-cache"
+        : rel.startsWith("assets/")
+          ? "public, max-age=31536000, immutable"
+          : "public, max-age=3600",
+      "x-content-type-options": "nosniff",
+      ...(name === "sw.js" ? { "service-worker-allowed": "/" } : {}),
+    });
+  });
+
   return app;
 }
+
+const CONTENT_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
+  ".webmanifest": "application/manifest+json",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".bcmap": "application/octet-stream",
+  ".pfb": "application/octet-stream",
+  ".ttf": "font/ttf",
+  ".wasm": "application/wasm",
+};
+
+const existsFile = (p: string) => {
+  try {
+    return statSync(p).isFile();
+  } catch {
+    return false;
+  }
+};

@@ -70,6 +70,8 @@ export interface ApiResult<T = unknown> {
  * Electron のメインプロセスが実行サービスへ中継する。
  */
 export interface AidcBridge {
+  /** desktop：Electron のウィンドウ、phone：スマホのブラウザ（登録した端末として直接つなぐ） */
+  kind?: "desktop" | "phone";
   request<T = unknown>(
     method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
@@ -1134,4 +1136,24 @@ export interface DevicePairing {
   device: Device;
   code: string;
   expiresAt: string;
+  /** QRコードにする URL（https://<PC名>.<tailnet>.ts.net/#pair=<code>） */
+  url: string;
+}
+
+/** スマホからの接続の準備の状態（Tailscale と、その中継） */
+export interface MobileStatus {
+  /** missing：入っていない、stopped：止まっている・ログインしていない、running：使える */
+  tailscale: "missing" | "stopped" | "running";
+  /** このPCの tailnet の名前（例 macbook-air.tail1234.ts.net） */
+  host: string | null;
+  /** HTTPS 証明書が使えるか（Tailscale の管理画面で有効にする） */
+  https: boolean;
+  /** tailscale serve の中継先がこの実行サービスになっているか */
+  served: boolean;
+  /** スマホで開く URL */
+  url: string | null;
+  /** 443 をほかの中継先が使っている */
+  otherProxy?: string;
+  /** 準備できなかった理由 */
+  problem?: string;
 }

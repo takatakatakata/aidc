@@ -76,7 +76,7 @@ export function deviceOf(db: DatabaseSync, id: string): Device | undefined {
 }
 
 /** 登録用のQRコードを出す（PCでだけ） */
-export function startPairing(ctx: Ctx): DevicePairing {
+export function startPairing(ctx: Ctx): Omit<DevicePairing, "url"> {
   pcOnly(ctx, "スマホの登録");
   const code = secret();
   const id = newId("dev");

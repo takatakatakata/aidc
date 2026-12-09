@@ -1,13 +1,13 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ReplayConnector } from "@aidc/agent";
 import { afterRestore, Engine } from "@aidc/engine";
-import type { Device, DevicePairing, Org, SettingsResponse } from "@aidc/shared";
+import type { Device, DevicePairing, MobileStatus, Org, SettingsResponse } from "@aidc/shared";
 import { openStore } from "@aidc/store";
 import { afterAll, describe, expect, it } from "vitest";
-import { createApp, DEVICE_COOKIE } from "../src/index.ts";
+import { createApp, DEVICE_COOKIE, proxyOf } from "../src/index.ts";
 
 // スマホからの操作（M9②）：端末の登録と操作の入口。PCに出したQRコードで申し込み、PCで許可した端末だけが操作できる
 
@@ -220,5 +220,68 @@ describe("復元と端末の登録", () => {
     } finally {
       t.done();
     }
+  });
+});
+
+describe("スマホへの画面の配信と接続の準備", () => {
+  const web = mkdtempSync(join(tmpdir(), "aidc-web-"));
+  afterAll(() => rmSync(web, { recursive: true, force: true }));
+  writeFileSync(join(web, "index.html"), "<!doctype html><title>AIDC</title>");
+  writeFileSync(join(web, "sw.js"), "self;");
+  mkdirSync(join(web, "assets"));
+  writeFileSync(join(web, "assets", "a-123.js"), "export {};");
+  const store = openStore(":memory:");
+  const agent = new ReplayConnector(fixtures);
+  const engine = new Engine({ seed: "sample", store, agent, dataDir: web, manual: true });
+  let status: MobileStatus = { tailscale: "running", host: PHONE, https: false, served: false, url: null };
+  const app = createApp({
+    store,
+    agent,
+    engine,
+    appVersion: "x",
+    token: "secret",
+    allowedHosts: () => ["127.0.0.1:1"],
+    phoneHosts: () => [PHONE],
+    webDir: web,
+    mobile: { status: async () => status, prepare: async () => status },
+  });
+  const get = (host: string, path: string) => app.request(`http://${host}${path}`, { headers: { host } });
+
+  it("スマホの Host にだけ画面を配る。入口と Service Worker は毎回確かめさせる", async () => {
+    const top = await get(PHONE, "/");
+    expect(top.status).toBe(200);
+    expect(top.headers.get("content-type")).toContain("text/html");
+    expect(top.headers.get("cache-control")).toBe("no-cache");
+    expect(await (await get(PHONE, "/pair")).text()).toContain("<title>AIDC</title>");
+    expect((await get(PHONE, "/sw.js")).headers.get("cache-control")).toBe("no-cache");
+    expect((await get(PHONE, "/assets/a-123.js")).headers.get("cache-control")).toContain("immutable");
+    expect((await get(PHONE, "/assets/none.js")).status).toBe(404);
+    expect((await get(PHONE, "/..%2F..%2Fetc%2Fpasswd")).status).toBe(404);
+    expect((await get("127.0.0.1:1", "/")).status).toBe(404);
+    // API の道のりは画面を返さない
+    expect((await get(PHONE, "/api/unknown")).status).toBe(401);
+  });
+
+  it("中継を準備できなければQRコードを出さず、理由を返す。準備できたら URL に使い捨ての値を付ける", async () => {
+    const pc = (path: string) =>
+      app.request(`http://127.0.0.1:1${path}`, {
+        method: "POST",
+        headers: { host: "127.0.0.1:1", authorization: "Bearer secret" },
+      });
+    const ng = await pc("/api/devices/pairings");
+    expect(ng.status).toBe(409);
+    expect(await ng.json()).toMatchObject({ error: "Tailscale の管理画面で HTTPS 証明書を有効にしてください" });
+    status = { ...status, https: true, served: true, url: `https://${PHONE}/` };
+    const ok = (await (await pc("/api/devices/pairings")).json()) as DevicePairing;
+    expect(ok.url).toBe(`https://${PHONE}/#pair=${ok.code}`);
+  });
+
+  it("tailscale serve の設定から中継先を読む", () => {
+    const json = {
+      TCP: { "443": { HTTPS: true } },
+      Web: { [`${PHONE}:443`]: { Handlers: { "/": { Proxy: "http://127.0.0.1:5000" } } } },
+    };
+    expect(proxyOf(json, PHONE)).toBe("http://127.0.0.1:5000");
+    expect(proxyOf({}, PHONE)).toBeUndefined();
   });
 });

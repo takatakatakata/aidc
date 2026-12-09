@@ -5,6 +5,7 @@ import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { DataTab, historyDaysText } from "./DataTab.tsx";
 import { when } from "./labels.ts";
+import { MobileTab } from "./MobileTab.tsx";
 import { Field } from "./Projects.tsx";
 import { useHealth } from "./Status.tsx";
 import { authText, UsageWindows, useUsage } from "./Usage.tsx";
@@ -13,7 +14,7 @@ import { Notice, Sheet } from "./ui.tsx";
 // 設定 › AI接続・実行管理。保存のたびに設定の版が上がり、実行記録に残る（要件「接続先・モデルの変更と記録」）
 
 type Key = keyof SettingsValues;
-type Tab = "ai" | "run" | "office" | "access" | "data" | "company";
+type Tab = "ai" | "run" | "office" | "access" | "mobile" | "data" | "company";
 
 const MODELS = [
   ["", "指定しない（Claude Code の既定）"],
@@ -108,7 +109,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
           <>
             <span className="note-left" aria-live="polite">
               {saved !== undefined
-                ? `保存しました（設定の版 ${saved}）。${tab === "office" ? "オフィスの表示に反映しました" : tab === "data" ? "保存期間と伏せ方に反映しました" : tab === "access" ? "次の実行から、この範囲で動かします" : "次の実行から使います"}`
+                ? `保存しました（設定の版 ${saved}）。${tab === "office" ? "オフィスの表示に反映しました" : tab === "data" ? "保存期間と伏せ方に反映しました" : tab === "access" ? "次の実行から、この範囲で動かします" : tab === "mobile" ? "スマホからの操作に反映しました" : "次の実行から使います"}`
                 : changed.length > 0
                   ? `${changed.length}件の変更があります`
                   : tab === "office"
@@ -144,6 +145,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
             ["run", "実行管理"],
             ["office", "オフィス表示"],
             ["access", "アクセス権限"],
+            ["mobile", "スマホからの操作"],
             ["data", "データ管理"],
             ["company", "会社情報"],
           ] as const
@@ -176,6 +178,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       {s && tab === "run" && <RunTab value={value} set={set} />}
       {s && tab === "office" && <OfficeTab value={value} set={set} />}
       {s && tab === "access" && <AccessTab value={value} set={set} />}
+      {s && tab === "mobile" && <MobileTab value={value} set={set} />}
       {s && tab === "data" && <DataTab value={value} set={set} />}
       {tab === "company" && <CompanyTab />}
       {s && tab !== "company" && s.history.length > 0 && (

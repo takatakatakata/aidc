@@ -3162,3 +3162,244 @@ table.history .history-detail-cell {
   line-height: 1.6;
   color: var(--text-2);
 }
+
+/* 設定 › スマホからの操作：登録用のQRコード */
+.pair-panel {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  padding: 16px;
+  margin: 8px 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.pair-qr {
+  width: 208px;
+  height: 208px;
+  flex: none;
+}
+.pair-steps ol {
+  margin: 0 0 8px;
+  padding-left: 24px;
+  line-height: 1.7;
+}
+.pair-expired {
+  width: 208px;
+  margin: 0;
+}
+
+/* ---------- スマホの画面（要件「スマホからの操作」、スマホ版の画面モック）。押せる場所は44pt以上 ---------- */
+html.phone body {
+  font-size: 16px;
+  overflow: auto;
+  -webkit-text-size-adjust: 100%;
+}
+.ph-app {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.ph-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.ph-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 32px;
+}
+.ph-main {
+  flex: 1;
+  padding: 16px 16px calc(88px + env(safe-area-inset-bottom));
+}
+.ph-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.ph-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  min-height: 56px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.ph-tab.active {
+  color: var(--accent);
+}
+.ph-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+.ph-tab-icon {
+  position: relative;
+  width: 24px;
+  height: 24px;
+}
+.ph-tab-svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ph-tab-label {
+  font-size: 11px;
+  line-height: 16px;
+}
+.ph-badge {
+  position: absolute;
+  top: -4px;
+  right: -12px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+.ph-count {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.ph-count-num {
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 48px;
+  font-variant-numeric: tabular-nums;
+}
+.ph-count-label {
+  color: var(--text-2);
+}
+.ph-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.ph-item {
+  display: grid;
+  gap: 0;
+  min-height: 56px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ph-item-meta,
+.ph-item-when {
+  font-size: 13px;
+  color: var(--text-3);
+}
+.ph-item-title {
+  font-weight: 600;
+}
+.ph-empty,
+.ph-note {
+  color: var(--text-2);
+}
+.ph-error {
+  color: var(--danger);
+}
+.ph-hint {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.ph-hint-text {
+  margin: 0;
+  flex: 1;
+  font-size: 14px;
+}
+.ph-section {
+  margin-bottom: 24px;
+}
+.ph-h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.ph-dl {
+  display: grid;
+  grid-template-columns: 6em 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+.ph-dl dt {
+  color: var(--text-3);
+}
+.ph-dl dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ph-center {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: calc(32px + env(safe-area-inset-top)) 24px 32px;
+}
+.ph-h1 {
+  margin: 0 0 16px;
+  font-size: 22px;
+  font-weight: 600;
+}
+.ph-steps {
+  margin: 0 0 16px;
+  padding-left: 24px;
+  line-height: 1.7;
+}
+.ph-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--text-2);
+}
+.ph-input {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 16px;
+}
+.btn.ph-btn {
+  justify-content: center;
+  width: 100%;
+  height: 48px;
+  font-size: 16px;
+}
+html.phone .btn.sm {
+  min-height: 44px;
+  font-size: 14px;
+}

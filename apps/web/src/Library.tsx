@@ -20,7 +20,8 @@ import { Icon, Notice, Sheet } from "./ui.tsx";
 type Back = { onBack?: () => void };
 
 /** 版のファイルの場所（Electron のメインが実行サービスに中継する） */
-export const fileUrl = (id: string, version: number) => `aidc-file://doc/${id}/${version}`;
+export const fileUrl = (id: string, version: number) =>
+  window.aidc?.kind === "phone" ? `/api/documents/${id}/versions/${version}/file` : `aidc-file://doc/${id}/${version}`;
 
 export const FILE_TYPE: Record<DocumentInfo["fileType"], string> = {
   markdown: "Markdown",
