@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="AIDCの要件定義案。判断が必要な方針、追加機能、懸念と技術選択をQ番号付きの一覧に集約。">
-<title>AIDC 要件定義書｜検討版 v0.75</title>
+<title>AIDC 要件定義書｜検討版 v0.76</title>
 <style>
   :root {
     color-scheme: light;
@@ -166,7 +166,7 @@
 <body>
 <a class="skip" href="#main">本文へ移動</a>
 <header class="hero"><div class="wrap">
-  <div class="line"><span class="brand">AI駆動カンパニー（AIDC）</span><span class="version">要件検討版 v0.75</span></div>
+  <div class="line"><span class="brand">AI駆動カンパニー（AIDC）</span><span class="version">要件検討版 v0.76</span></div>
   <h1>AIDC 要件定義書</h1>
   <p>人間のCEOがプロジェクトを部署に渡し、AIの部長とメンバーが組織として仕事を進める。ドット絵のオフィスから、進捗、判断が必要なこと、実際の成果物を確認できる。</p>
 </div></header>
@@ -428,16 +428,17 @@
   </tbody></table></div>
 
   <h3 id="Q011">配布と初回起動</h3>
-  <p><strong>初版で、Electronで作ったMac版のインストール版をGitHub Releasesで配布する。</strong> 開発者は従来どおりcloneから起動できる。開発用のリポジトリを公開するか、配布用の公開リポジトリを分けるかは配布の前に決める。<a href="#Q067">認証</a>は配布しても変えず、各利用者が自分でClaude Codeを導入してログインする。Windows版は実機での確認とコード署名が必要なため拡張とし、確認できた時点で公開する。 <a href="#s-electron-dist">Electronの配布</a>・<a href="#s-github-releases">GitHub Releases</a></p>
+  <p><strong>初版で、Electronで作ったMac版のインストール版をGitHub Releasesで配布し、READMEのボタンから<code>.dmg</code>をダウンロードできるようにする。</strong> 開発者は従来どおりcloneから起動できる。開発用のリポジトリを公開するか、配布用の公開リポジトリを分けるかは配布の前に決める。<a href="#Q067">認証</a>は配布しても変えず、各利用者が自分でClaude Codeを導入してログインする。Windows版は実機での確認とコード署名が必要なため拡張とし、確認できた時点で公開する。 <a href="#s-electron-dist">Electronの配布</a>・<a href="#s-github-releases">GitHub Releases</a></p>
   <div class="table-wrap"><table class="checks" aria-label="ダウンロードと起動の設計">
     <thead><tr><th scope="col">利用者の操作</th><th scope="col">公開・起動の要件</th></tr></thead>
     <tbody>
-      <tr><th scope="row">ダウンロードページを開く</th><td>READMEの上部に、ボタン風の「AIDCをダウンロード」リンクを置く。リンク先は同じリポジトリの安定版リリースページ（<code>/releases/latest</code>）とし、開発者向けのclone手順は別の見出しで案内する。 <a href="#s-github-link-release">最新リリースへのリンク</a></td></tr>
-      <tr><th scope="row">OS別のファイルを選ぶ</th><td>リリースページの冒頭に対応OS・CPU構成・バージョンを示し、各ファイルへのリンクを掲載する。Macは<code>.dmg</code>を配布形式とする。Windowsを追加するときは<code>Setup.exe</code>とする。 <a href="#s-electron-dmg">Mac向け</a>・<a href="#s-electron-exe">Windows向け</a></td></tr>
+      <tr><th scope="row">ダウンロードする</th><td>READMEの上部に、ボタン風の「Mac版をダウンロード（.dmg）」リンクを置く。リンク先は最新の安定版の<code>.dmg</code>そのもの（<code>/releases/latest/download/</code>に版によらない同じファイル名）とし、押すとすぐにダウンロードが始まる。ボタンの近くに、対応OS・CPU構成、初回の開き方、リリースページ（<code>/releases/latest</code>。版ごとの変更点と過去の版）へのリンクを置く。開発者向けのclone手順は別の見出しで案内する。 <a href="#s-github-link-release">最新リリースへのリンク</a></td></tr>
+      <tr><th scope="row">リリースページで確かめる</th><td>リリースページの冒頭に対応OS・CPU構成・バージョン・初回の開き方を示し、各ファイルへのリンクを掲載する。Macは<code>.dmg</code>を配布形式とする。Windowsを追加するときは<code>Setup.exe</code>とする。 <a href="#s-electron-dmg">Mac向け</a>・<a href="#s-electron-exe">Windows向け</a></td></tr>
+      <tr><th scope="row">初回だけ開くことを許可する</th><td>初版はAppleの開発者登録を行わないため、<code>.dmg</code>からアプリケーションフォルダに入れたAIDCを初めて開くと、macOSが「開発元を確認できない」として止める。システム設定 › プライバシーとセキュリティの「このまま開く」を押して許可すると、以後はふつうに開ける。この手順を画面の画像つきでREADMEとリリースページに示す。アプリには無償のアドホック署名だけを行う（Appleシリコンでは署名のないアプリは「壊れている」と表示されて開けないため）。 <a href="#s-apple-open-anyway">開発元が未確認のアプリを開く</a></td></tr>
       <tr><th scope="row">インストールしてAIDCを起動する</th><td>GitやNode.jsを個別に用意せずにAIDCを起動できるよう、画面と実行に必要な環境をパッケージに含める。アプリ本体と、設定・SQLite・成果物を置く利用者のデータ領域は分ける。初回起動では、Claude Codeの導入とログイン（利用者自身のサブスクリプション）、作業フォルダの選択を案内する。AIDCはClaude Codeを同梱・改変せず、利用者が導入したものを起動する。</td></tr>
     </tbody>
   </table></div>
-  <p>一般配布向けのMac版はDeveloper IDでの署名とAppleの公証を行い、自動更新に対応する。署名にはAppleの開発者登録（有料）が必要。Windows版を追加するときは、コード署名とSmartScreenの表示を確認する。配布前に、開発環境を入れていない端末でインストール・初回認証・権限設定・データの保存・停止を確認する。 <a href="#s-apple-developer-id">Appleの署名・公証</a>・<a href="#s-windows-smartscreen">Windows SmartScreen</a></p>
+  <p>初版のMac版は、Developer IDでの署名とAppleの公証を行わない（Appleの開発者登録は有料で、作成者と身近な利用者に配る範囲では手間と費用に見合わないため）。自動更新は署名を前提とするため初版では行わず、新しい版はREADMEのボタンからダウンロードして入れ替える。入れ替えても利用者のデータ領域は残り、起動時に<a href="#Q034">更新時の互換性</a>に従って移行する。新しい版があることは、起動時にGitHubの最新リリースの版番号だけを確かめて画面に示す（利用者の情報は送らない。設定で止められる）。署名・公証と自動更新は、広く配るときの拡張とする。Windows版を追加するときは、コード署名とSmartScreenの表示を確認する。配布前に、開発環境を入れていない端末でインストール・初回認証・権限設定・データの保存・停止を確認する。 <a href="#s-apple-developer-id">Appleの署名・公証</a>・<a href="#s-windows-smartscreen">Windows SmartScreen</a></p>
 
   <h3 id="Q095">デスクトップアプリとしての常駐</h3>
   <p><strong>AIDCはElectronのデスクトップアプリとして動かせる。初版から、ウィンドウを閉じても実行サービスが動き続ける構成にする。</strong> MacやWindowsのアプリにすること自体は技術的に難しくない。ただし、懸念の多くは「端末が止まると会社も止まる」ことと、OSごとの違いにある。自分で使う場合と他の人に配る場合で必要なことが変わるため、配る場合の要件は<a href="#Q011">配布と初回起動</a>に従う。 <a href="#s-electron-tray">常駐表示</a>・<a href="#s-electron-power">スリープの抑止</a></p>
@@ -445,7 +446,7 @@
   <table><thead><tr><th scope="col">懸念</th><th scope="col">対応</th></tr></thead><tbody>
     <tr><th scope="row">端末の停止・スリープ</th><td>Macはメニューバー、Windowsはタスクトレイに常駐し、ウィンドウを閉じても実行サービスは動き続ける。作業中はOSのスリープを抑止するが、ノートPCを閉じたときや電源を切ったときは止まる。止まっている間に来た定期プロジェクトの予定は、<a href="#Q007">実行を継続できる範囲</a>のとおり、再開時の扱いを記録する。常駐とスリープの抑止は設定で切り替えられる。</td></tr>
     <tr><th scope="row">AIの認証と費用</th><td>自分で使う間はClaude Codeのログイン（サブスクリプション）で動かせる。他の人に配る場合も<a href="#Q067">認証と利用枠</a>のとおり、各利用者が自分でClaude Codeを導入してログインする。AIDCはログインを提供せず、初回起動で導入とログインを案内する。</td></tr>
-    <tr><th scope="row">署名と更新</th><td>自分で使う間は署名なしで動かせる（初回だけOSの警告を許可する）。配る場合はMacの署名と公証、Windowsのコード署名が必要で、自動更新も署名を前提とする。更新では<a href="#Q034">更新時の互換性</a>に従いデータを移行する。</td></tr>
+    <tr><th scope="row">署名と更新</th><td>初版は署名・公証なしで配り、初回だけOSの確認を許可する手順を案内する（<a href="#Q011">配布と初回起動</a>）。広く配るときはMacの署名と公証、Windowsのコード署名が必要で、自動更新も署名を前提とする。更新では<a href="#Q034">更新時の互換性</a>に従いデータを移行する。</td></tr>
     <tr><th scope="row">OSごとの違い</th><td>AIが実行するコマンド、パスの書き方、ファイルへのアクセス許可（Macのフォルダごとの許可、Windowsのウイルス対策による誤検知）がOSで異なる。OS差の出る処理は接続部分にまとめ、初版はMacで確認し、Windowsは実機で確認できてから対応する。</td></tr>
     <tr><th scope="row">アプリの大きさ</th><td>Claude Codeは同梱しないが、Electronの実行環境を含むため百MB以上になる。アプリ本体と利用者のデータ領域は分ける。</td></tr>
     <tr><th scope="row">安全性</th><td>AIが端末上でファイル操作とコマンド実行を行うため、作業フォルダの外には触れないよう<a href="#Q033">作業場所</a>と権限で絞る。</td></tr>
@@ -636,7 +637,7 @@
     <li>ウィンドウを閉じても、メニューバーに常駐した実行サービスが作業を続ける。画面の操作はすべて実行サービスのAPIを通り、画面だけで完結する処理がない。</li>
     <li>PCに表示したQRコードでスマホを登録し、非公開のネットワーク経由で、受信箱・Messageの部屋での返信と承認、プロジェクトの作成・依頼・中断・中止、人事、設定を操作できる。登録していない端末や解除した端末からは操作できず、PCでだけ行う操作はスマホから実行できない。</li>
     <li>CEOへのメンションがスマホにプッシュ通知で届き、通知の文面には部署名と依頼の種類だけが載る。PCに接続できないときは、その旨と最後に接続した時刻が表示され、操作を受け付けない。PCとスマホで同じ依頼を操作すると、後の操作には「すでに対応済み」と表示される。</li>
-    <li>GitHub ReleasesからMac版（署名・公証済み）をダウンロードしてインストールでき、開発環境を入れていないMacで、初回起動の案内に沿ってClaude Codeの導入とログイン、作業フォルダの選択を行い、使い始められる。更新してもデータが残る。</li>
+    <li>READMEのダウンロードのボタンからMac版（<code>.dmg</code>）をダウンロードしてインストールでき、初回だけmacOSの確認を「このまま開く」で許可して起動できる。開発環境を入れていないMacで、初回起動の案内に沿ってClaude Codeの導入とログイン、作業フォルダの選択を行い、使い始められる。更新してもデータが残る。</li>
   </ul>
   <p><strong>進める順序</strong> 段階、各段階の完了の条件と確認の方法は<a href="../plan/aidc-dev-plan.html">開発計画</a>に従う。開発の準備 → T1・T3・T6を中心に技術検証 → 1部署・1プロジェクトを最後まで通す → 止まらない仕組み → 組織と人事 → 資料室と定期実行 → オフィス → 仕上げと受入、の順に進める。</p>
 </section>
@@ -658,6 +659,7 @@
     <li id="s-github-link-release"><a href="https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases">GitHubの最新リリースへのリンク</a></li>
     <li id="s-electron-dmg"><a href="https://www.electronforge.io/config/makers/dmg">Mac向けDMGの作成</a></li>
     <li id="s-electron-exe"><a href="https://www.electronforge.io/config/makers/squirrel.windows">Windows向けインストーラーの作成</a></li>
+    <li id="s-apple-open-anyway"><a href="https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac">開発元が未確認のMacアプリを開く</a></li>
     <li id="s-apple-developer-id"><a href="https://developer.apple.com/developer-id/">Mac App Store外での署名と公証</a></li>
     <li id="s-windows-smartscreen"><a href="https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation">WindowsのSmartScreen評価</a></li>
     <li id="s-tauri-sidecar"><a href="https://v2.tauri.app/develop/sidecar/">Tauriで外部プロセスを同梱する</a></li>
