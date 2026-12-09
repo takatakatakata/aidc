@@ -218,3 +218,45 @@ export function authenticateDevice(db: DatabaseSync, token: string): { id: strin
 /** その端末がいまも登録済みか（変更の通知を流し続けてよいか） */
 export const deviceActive = (db: DatabaseSync, id: string) =>
   one<{ n: number }>(db, "SELECT count(*) AS n FROM devices WHERE id = ? AND status = 'active'", id)?.n === 1;
+
+/** 本人確認（Face ID など）の鍵。登録していなければ undefined */
+export function passkeyOf(db: DatabaseSync, id: string): { credentialId: string; publicKey: string } | undefined {
+  const r = one<{ credential_id: string | null; public_key: string | null }>(
+    db,
+    "SELECT credential_id, public_key FROM devices WHERE id = ? AND status = 'active'",
+    id,
+  );
+  return r?.credential_id && r.public_key ? { credentialId: r.credential_id, publicKey: r.public_key } : undefined;
+}
+
+/**
+ * 本人確認の鍵を登録する（その端末から、まだ鍵がないときだけ）。作り直すにはPCで登録を解除して登録し直す。
+ * 鍵の値の確かめは実行サービス（webauthn.ts）で済ませてから呼ぶ。
+ */
+export function setPasskey(ctx: Ctx, id: string, key: { credentialId: string; publicKey: string }): Device {
+  if (!ctx.device || ctx.device === "PC") throw new OperationError("本人確認の鍵は、スマホから登録します", 403);
+  tx(ctx.db, () => {
+    const r = row(ctx.db, id);
+    if (r?.status !== "active") throw new OperationError("登録済みの端末ではありません", 409);
+    if (r.credential_id)
+      throw new OperationError(
+        "この端末には本人確認の鍵がすでにあります。作り直すには、PCで登録を解除して登録し直してください",
+        409,
+      );
+    run(
+      ctx.db,
+      "UPDATE devices SET credential_id = ?, public_key = ?, version = version + 1 WHERE id = ?",
+      key.credentialId,
+      key.publicKey,
+      id,
+    );
+    addHistory(ctx, {
+      kind: "settings_device_passkey",
+      summary: `スマホ「${r.name}」で本人確認（Face ID など）の鍵を登録しました`,
+      device: ctx.device,
+      data: { deviceId: id },
+    });
+  });
+  ctx.bus.emit({ topic: "devices" });
+  return toDevice(row(ctx.db, id) as Row);
+}

@@ -49,6 +49,7 @@ import {
   moveToTrash,
   OperationError,
   pairingStatus,
+  passkeyOf,
   pauseProject,
   postCeoMessage,
   postToAdvisor,
@@ -66,6 +67,7 @@ import {
   saveFormDraft,
   searchHistory,
   secretsOf,
+  setPasskey,
   setRecurringApprovals,
   settingsOf,
   settingValue,
@@ -98,6 +100,14 @@ import type { Store } from "@aidc/store";
 import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { agentCheckOf } from "./agent-check.ts";
+import {
+  type Assertion,
+  CHALLENGE_MS,
+  newChallenge,
+  verifyAssertion,
+  verifyRegistration,
+  WebAuthnError,
+} from "./webauthn.ts";
 
 /** 操作元。PC（Electron のメインが合言葉を付けて中継）か、登録したスマホの端末（要件「スマホからの操作」） */
 export type Client = { kind: "desktop" } | { kind: "phone"; deviceId: string; name: string };
@@ -226,6 +236,29 @@ export function createApp(deps: AppDeps) {
   /** 端末の登録の途中（QRコードの読み取りと、PCの許可待ち）だけは、登録済みの合言葉なしで受け付ける */
   const PAIRING_PATHS = new Set(["/api/pair", "/api/pair/status"]);
 
+  // スマホの本人確認（Face ID など）。影響の大きい操作の前に求め、確認の結果はその操作1回にだけ使う
+  const VERIFY_ROUTES = [
+    /^\/api\/requests\/[^/]+\/decide$/,
+    /^\/api\/projects\/[^/]+\/approvals$/,
+    /^\/api\/projects\/[^/]+\/cancel$/,
+    /^\/api\/proposals\/[^/]+\/execute$/,
+  ];
+  const needsVerify = (c: Context) => c.req.method === "POST" && VERIFY_ROUTES.some((r) => r.test(c.req.path));
+  /** 端末ごとの、いま有効な確認の問い（使ったら消す） */
+  const challenges = new Map<string, { value: string; expires: number }>();
+  const takeChallenge = (deviceId: string) => {
+    const ch = challenges.get(deviceId);
+    challenges.delete(deviceId);
+    if (!ch || ch.expires < Date.now())
+      throw new WebAuthnError("本人確認の期限が切れました。もう一度やり直してください");
+    return ch.value;
+  };
+  const expectOf = (c: Context, deviceId: string) => {
+    const host = c.req.header("host") ?? "";
+    return { challenge: takeChallenge(deviceId), rpId: host.replace(/:\d+$/, ""), origin: `https://${host}` };
+  };
+  const VERIFY_HEADER = "x-aidc-verify";
+
   // 操作の入口：Host と合言葉（トークン）を確かめ、操作元を決める
   app.use("/api/*", async (c, next) => {
     if (phoneHost(c)) {
@@ -244,6 +277,20 @@ export function createApp(deps: AppDeps) {
           401,
         );
       c.set("client", { kind: "phone", deviceId: device.id, name: device.name });
+      if (needsVerify(c) && deps.engine) {
+        const key = passkeyOf(deps.engine.ctx.db, device.id);
+        const mode = key ? "assert" : "register";
+        const header = c.req.header(VERIFY_HEADER);
+        if (!key || !header)
+          return c.json({ error: "この操作の前に、本人確認（Face ID など）を行います", verify: mode }, 401);
+        try {
+          const a = JSON.parse(Buffer.from(header, "base64url").toString("utf8")) as Assertion;
+          verifyAssertion(a, key, expectOf(c, device.id));
+        } catch (e) {
+          const text = e instanceof WebAuthnError ? e.message : "本人確認の値が読めません";
+          return c.json({ error: text, verify: mode }, 401);
+        }
+      }
       return next();
     }
     if (!hostOk(c)) {
@@ -515,6 +562,42 @@ export function createApp(deps: AppDeps) {
     const d = cl.kind === "phone" ? deviceOf(db(), cl.deviceId) : undefined;
     if (!d) throw new OperationError("スマホから開いてください", 404);
     return c.json(d);
+  });
+
+  // スマホ：本人確認の問い。鍵がなければ登録の、あれば確認の問いを返す
+  app.get("/api/devices/me/passkey/options", (c) => {
+    const cl = c.get("client");
+    const d = cl.kind === "phone" ? deviceOf(db(), cl.deviceId) : undefined;
+    if (cl.kind !== "phone" || !d) throw new OperationError("スマホから開いてください", 404);
+    const key = passkeyOf(db(), cl.deviceId);
+    const value = newChallenge();
+    challenges.set(cl.deviceId, { value, expires: Date.now() + CHALLENGE_MS });
+    return c.json({
+      mode: key ? "assert" : "register",
+      challenge: value,
+      rpId: (c.req.header("host") ?? "").replace(/:\d+$/, ""),
+      userId: Buffer.from(cl.deviceId).toString("base64url"),
+      userName: d.name,
+      credentialId: key?.credentialId ?? null,
+    });
+  });
+  // スマホ：本人確認の鍵を登録する（まだ鍵がない端末だけ）
+  app.post("/api/devices/me/passkey", async (c) => {
+    const cl = c.get("client");
+    if (cl.kind !== "phone") throw new OperationError("本人確認の鍵は、スマホから登録します", 403);
+    if (passkeyOf(db(), cl.deviceId))
+      throw new OperationError(
+        "この端末には本人確認の鍵がすでにあります。作り直すには、PCで登録を解除して登録し直してください",
+        409,
+      );
+    let key: { credentialId: string; publicKey: string };
+    try {
+      key = verifyRegistration((await json(c)) as never, expectOf(c, cl.deviceId));
+    } catch (e) {
+      if (e instanceof WebAuthnError) throw new OperationError(e.message, 400);
+      throw e;
+    }
+    return c.json(setPasskey(ctx(c), cl.deviceId, key), 201);
   });
 
   // 設定 › データ管理：バックアップの一覧と手動のバックアップ（PCでだけ行う）

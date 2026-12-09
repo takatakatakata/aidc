@@ -1,3 +1,4 @@
+import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -283,5 +284,151 @@ describe("スマホへの画面の配信と接続の準備", () => {
     };
     expect(proxyOf(json, PHONE)).toBe("http://127.0.0.1:5000");
     expect(proxyOf({}, PHONE)).toBeUndefined();
+  });
+});
+
+// ---------- 本人確認（M9⑥）：スマホの WebAuthn を、生成した鍵で同じ形に作って確かめる ----------
+
+/** 試験用の最小限の CBOR の書き出し */
+function enc(v: unknown): Buffer {
+  const head = (mt: number, n: number) =>
+    n < 24
+      ? Buffer.from([(mt << 5) | n])
+      : n < 256
+        ? Buffer.from([(mt << 5) | 24, n])
+        : Buffer.from([(mt << 5) | 25, n >> 8, n & 255]);
+  if (typeof v === "number") return v >= 0 ? head(0, v) : head(1, -1 - v);
+  if (Buffer.isBuffer(v)) return Buffer.concat([head(2, v.length), v]);
+  if (typeof v === "string") return Buffer.concat([head(3, Buffer.byteLength(v)), Buffer.from(v)]);
+  if (v instanceof Map) return Buffer.concat([head(5, v.size), ...[...v].flatMap(([k, x]) => [enc(k), enc(x)])]);
+  throw new Error("扱わない型");
+}
+
+function authenticator(rpId: string) {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const jwk = publicKey.export({ format: "jwk" });
+  const credId = randomBytes(16);
+  const b64u = (b: Buffer) => b.toString("base64url");
+  const rpHash = createHash("sha256").update(rpId).digest();
+  const data = (type: string, challenge: string, origin = `https://${rpId}`) =>
+    Buffer.from(JSON.stringify({ type, challenge, origin }));
+  return {
+    id: b64u(credId),
+    create(challenge: string, { uv = true } = {}) {
+      const cose = new Map<number, unknown>([
+        [1, 2],
+        [3, -7],
+        [-1, 1],
+        [-2, Buffer.from(jwk.x as string, "base64url")],
+        [-3, Buffer.from(jwk.y as string, "base64url")],
+      ]);
+      const len = Buffer.from([0, credId.length]);
+      const ad = Buffer.concat([
+        rpHash,
+        Buffer.from([uv ? 0x45 : 0x41]),
+        Buffer.alloc(4),
+        Buffer.alloc(16),
+        len,
+        credId,
+        enc(cose),
+      ]);
+      const att = enc(
+        new Map<string, unknown>([
+          ["fmt", "none"],
+          ["attStmt", new Map()],
+          ["authData", ad],
+        ]),
+      );
+      return { clientDataJSON: b64u(data("webauthn.create", challenge)), attestationObject: b64u(att) };
+    },
+    get(challenge: string, { uv = true, origin = `https://${rpId}`, key = privateKey } = {}) {
+      const cd = data("webauthn.get", challenge, origin);
+      const ad = Buffer.concat([rpHash, Buffer.from([uv ? 0x05 : 0x01]), Buffer.alloc(4)]);
+      const sig = sign("sha256", Buffer.concat([ad, createHash("sha256").update(cd).digest()]), key);
+      const json = { id: b64u(credId), clientDataJSON: b64u(cd), authenticatorData: b64u(ad), signature: b64u(sig) };
+      return Buffer.from(JSON.stringify(json)).toString("base64url");
+    },
+  };
+}
+
+describe("スマホの本人確認（Face ID など）", () => {
+  const t = setup();
+  afterAll(() => t.done());
+  const face = authenticator(PHONE);
+  const options = async () =>
+    (await (await t.phone("GET", "/api/devices/me/passkey/options")).json()) as {
+      mode: string;
+      challenge: string;
+      rpId: string;
+      credentialId: string | null;
+    };
+  const cancel = (verify?: string) =>
+    t.phone("POST", "/api/projects/none/cancel", {}, verify ? { "x-aidc-verify": verify } : {});
+
+  it("影響の大きい操作は、鍵がなければ登録を、PCからは求めない", async () => {
+    const { device } = await t.pair();
+    const d = await t.approve(device);
+    expect(d.hasPasskey).toBe(false);
+    for (const path of [
+      "/api/requests/x/decide",
+      "/api/projects/x/approvals",
+      "/api/projects/x/cancel",
+      "/api/proposals/x/execute",
+    ]) {
+      const res = await t.phone("POST", path, {});
+      expect(res.status).toBe(401);
+      expect(await res.json()).toMatchObject({ verify: "register" });
+    }
+    // 本人確認の要らない操作と、PCからの操作はそのまま通る（ここでは対象がないので 404）
+    expect((await t.phone("POST", "/api/projects/x/pause", {})).status).not.toBe(401);
+    expect((await t.pc("POST", "/api/projects/x/cancel", {})).status).toBe(404);
+  });
+
+  it("鍵を登録する。Face ID を通していない鍵、問いの違う鍵、2つめの鍵は受け付けない", async () => {
+    let o = await options();
+    expect(o).toMatchObject({ mode: "register", rpId: PHONE, credentialId: null });
+    expect((await t.phone("POST", "/api/devices/me/passkey", face.create(o.challenge, { uv: false }))).status).toBe(
+      400,
+    );
+    o = await options();
+    expect((await t.phone("POST", "/api/devices/me/passkey", face.create("other"))).status).toBe(400);
+    o = await options();
+    const res = await t.phone("POST", "/api/devices/me/passkey", face.create(o.challenge));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ hasPasskey: true });
+    o = await options();
+    expect(o).toMatchObject({ mode: "assert", credentialId: face.id });
+    expect((await t.phone("POST", "/api/devices/me/passkey", face.create(o.challenge))).status).toBe(409);
+    // PCからは鍵を登録できない
+    expect((await t.pc("POST", "/api/devices/me/passkey", {})).status).toBe(403);
+    const history = t.engine.ctx.db
+      .prepare("SELECT summary, device FROM history WHERE kind = 'settings_device_passkey'")
+      .all() as { summary: string; device: string }[];
+    expect(history).toEqual([
+      { summary: "スマホ「iPhone」で本人確認（Face ID など）の鍵を登録しました", device: "スマホ（iPhone）" },
+    ]);
+  });
+
+  it("確認できた操作だけを通す。確認の結果は1回しか使えない", async () => {
+    expect(await (await cancel()).json()).toMatchObject({ verify: "assert" });
+    const ok = face.get((await options()).challenge);
+    const res = await cancel(ok);
+    expect(res.status).toBe(404); // 本人確認を通り、操作そのものに届いた
+    expect((await cancel(ok)).status).toBe(401);
+    // Face ID を通していない・ほかの接続元・ほかの鍵の署名は断る
+    expect((await cancel(face.get((await options()).challenge, { uv: false }))).status).toBe(401);
+    expect((await cancel(face.get((await options()).challenge, { origin: "https://evil.example" }))).status).toBe(401);
+    const other = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
+    const bad = await cancel(face.get((await options()).challenge, { key: other }));
+    expect(bad.status).toBe(401);
+    expect(await bad.json()).toMatchObject({ error: "本人確認の署名が正しくありません", verify: "assert" });
+    expect((await cancel("not-json")).status).toBe(401);
+  });
+
+  it("PCで登録を解除すると鍵も消える", async () => {
+    const [d] = (await (await t.pc("GET", "/api/devices")).json()) as Device[];
+    await t.pc("POST", `/api/devices/${d?.id}/revoke`, { version: d?.version });
+    const row = t.engine.ctx.db.prepare("SELECT credential_id, public_key FROM devices WHERE id = ?").get(d?.id ?? "");
+    expect(row).toEqual({ credential_id: null, public_key: null });
   });
 });

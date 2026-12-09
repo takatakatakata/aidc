@@ -57,6 +57,33 @@ try {
   await page.getByRole("button", { name: /^設定/ }).first().click();
   await page.waitForTimeout(500);
   await shot("12-settings-sheet");
+  // 本人確認：Chrome の仮想の認証器（Face ID の代わり）で、鍵の登録と操作の前の確認を通す
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+    },
+  });
+  await page.getByRole("button", { name: "戻る" }).click();
+  await shot("13-settings-passkey");
+  await page.getByRole("button", { name: "Face ID を登録する" }).click();
+  await page.getByText("Face ID などで確認します（鍵を登録済み）").waitFor();
+  await shot("14-registered");
+  const pending = page.evaluate(() => window.aidc.request("POST", "/api/requests/none/decide", { action: "approve" }));
+  await page.getByRole("button", { name: "Face ID で確認する" }).waitFor();
+  await shot("15-verify");
+  await page.getByRole("button", { name: "Face ID で確認する" }).click();
+  console.log("verified op", JSON.stringify(await pending));
+  const cancelled = page.evaluate(() =>
+    window.aidc.request("POST", "/api/requests/none/decide", { action: "approve" }),
+  );
+  await page.getByRole("button", { name: "やめる" }).click();
+  console.log("cancelled op", JSON.stringify(await cancelled));
   // 開き直しても登録のまま（クッキー）
   await page.goto(url.split("#")[0]);
   await page.getByText("件の対応待ち").waitFor();

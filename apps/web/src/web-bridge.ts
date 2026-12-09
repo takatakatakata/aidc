@@ -28,6 +28,17 @@ export class OfflineError extends Error {
   }
 }
 
+/**
+ * 本人確認（Face ID など）。影響の大きい操作を実行サービスが「本人確認が要る」と断ったら、画面に確認を出し、
+ * 確認の結果を付けて同じ操作を送り直す。null はやめた（または確認できなかった）とき
+ */
+export type Verifier = (mode: "register" | "assert", reason: string) => Promise<string | null>;
+let verifier: Verifier | undefined;
+export const setVerifier = (v: Verifier | undefined) => {
+  verifier = v;
+};
+export const VERIFY_HEADER = "x-aidc-verify";
+
 export function webBridge(): AidcBridge {
   const listeners = new Set<(events: ChangeEvent[]) => void>();
   let source: EventSource | undefined;
@@ -61,25 +72,35 @@ export function webBridge(): AidcBridge {
   return {
     kind: "phone",
     async request<T>(method: string, path: string, body?: unknown): Promise<ApiResult<T>> {
-      let res: Response;
-      try {
-        res = await fetch(path, {
-          method,
-          credentials: "same-origin",
-          headers: body === undefined ? {} : { "content-type": "application/json" },
-          body: body === undefined ? undefined : JSON.stringify(body),
-        });
-      } catch {
-        throw new OfflineError();
-      }
-      const text = await res.text();
-      let parsed: unknown;
-      try {
-        parsed = text ? JSON.parse(text) : undefined;
-      } catch {
-        parsed = { error: `PCに接続できません（${res.status}）` };
-      }
-      return { status: res.status, body: parsed as T };
+      const send = async (verified?: string): Promise<ApiResult<T>> => {
+        const headers: Record<string, string> = body === undefined ? {} : { "content-type": "application/json" };
+        if (verified) headers[VERIFY_HEADER] = verified;
+        let res: Response;
+        try {
+          res = await fetch(path, {
+            method,
+            credentials: "same-origin",
+            headers,
+            body: body === undefined ? undefined : JSON.stringify(body),
+          });
+        } catch {
+          throw new OfflineError();
+        }
+        const text = await res.text();
+        let parsed: unknown;
+        try {
+          parsed = text ? JSON.parse(text) : undefined;
+        } catch {
+          parsed = { error: `PCに接続できません（${res.status}）` };
+        }
+        return { status: res.status, body: parsed as T };
+      };
+      const first = await send();
+      const need = first.body as { verify?: "register" | "assert"; error?: string } | undefined;
+      if (first.status !== 401 || !need?.verify || !verifier) return first;
+      const verified = await verifier(need.verify, need.error ?? "");
+      if (!verified) return { status: 401, body: { error: "本人確認をやめました。操作は行っていません" } as T };
+      return send(verified);
     },
     onChange(listener) {
       listeners.add(listener);

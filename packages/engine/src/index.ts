@@ -48,7 +48,9 @@ export {
   listDevices,
   PAIRING_MS,
   pairingStatus,
+  passkeyOf,
   revokeDevice,
+  setPasskey,
   startPairing,
 } from "./devices.ts";
 export { Engine, type EngineOptions } from "./engine.ts";

@@ -7,6 +7,7 @@ import { isOpen, when } from "./labels.ts";
 import { Room as MsgRoom } from "./MessagePanel.tsx";
 import { RequestCard } from "./RequestCard.tsx";
 import { TopSheet, useSheetStack } from "./Sheets.tsx";
+import { registerPasskey, VerifyDialog } from "./Verify.tsx";
 import { OfflineError } from "./web-bridge.ts";
 
 // スマホの画面（要件「スマホからの操作」、スマホ版の画面モック）。
@@ -331,6 +332,7 @@ function Main({ device }: { device: Device }) {
           ))}
         </nav>
         {dialog}
+        <VerifyDialog />
       </div>
     </AppContext.Provider>
   );
@@ -450,8 +452,24 @@ const SETTINGS_LINKS: [string, string, SheetState][] = [
   ["設定", "AI接続の初期値・実行管理・会社情報", { kind: "settings", tab: "run" }],
 ];
 
-function PhoneSettings({ device }: { device: Device }) {
+function PhoneSettings({ device: initial }: { device: Device }) {
   const { nav } = useApp();
+  const me = useLive<Device>("/api/devices/me", ["devices"]);
+  const device = me.data ?? initial;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const register = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await registerPasskey();
+      void me.reload();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <>
       <ul className="ph-rows">
@@ -478,7 +496,24 @@ function PhoneSettings({ device }: { device: Device }) {
           <dd>{location.host}（非公開のネットワーク）</dd>
           <dt>登録日</dt>
           <dd>{when(device.approvedAt)}</dd>
+          <dt>本人確認</dt>
+          <dd>{device.hasPasskey ? "Face ID などで確認します（鍵を登録済み）" : "まだ鍵を登録していません"}</dd>
         </dl>
+        {!device.hasPasskey && (
+          <>
+            <p className="ph-note">
+              承認・決裁・中止などの前に、Face ID などで本人確認をします。初めて確認するときに登録することもできます。
+            </p>
+            {error && (
+              <p className="ph-error" role="alert">
+                {error}
+              </p>
+            )}
+            <button type="button" className="btn primary ph-btn" disabled={busy} onClick={() => void register()}>
+              {busy ? "登録しています…" : "Face ID を登録する"}
+            </button>
+          </>
+        )}
       </section>
       <section className="ph-section">
         <h2 className="ph-h2">PCでだけ変更できる項目</h2>

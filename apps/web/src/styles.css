@@ -3621,3 +3621,26 @@ html.phone .field .help,
 html.phone .row .note {
   grid-column: 1;
 }
+/* 本人確認の画面（下から出す） */
+.ph-verify-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(35, 33, 29, 0.32);
+}
+.ph-verify {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  padding: 24px 16px calc(16px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-radius: 16px 16px 0 0;
+}
+.ph-verify:focus {
+  outline: none;
+}
+.ph-verify-text {
+  margin: 0 0 8px;
+}
