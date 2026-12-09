@@ -13,7 +13,7 @@ export type SheetState =
   | { kind: "document"; id: string; version?: number }
   | { kind: "library"; place?: string }
   | { kind: "usage" }
-  | { kind: "settings"; tab?: "ai" | "run" | "office" | "data" | "company" }
+  | { kind: "settings"; tab?: "ai" | "run" | "notify" | "office" | "data" | "company" }
   | { kind: "history" }
   | { kind: "hr" }
   | { kind: "person"; id: string }

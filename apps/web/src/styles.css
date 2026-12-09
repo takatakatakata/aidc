@@ -3644,3 +3644,12 @@ html.phone .row .note {
 .ph-verify-text {
   margin: 0 0 8px;
 }
+.ph-card {
+  scroll-margin-top: 64px;
+}
+.ph-card.focus .ask {
+  border-color: var(--accent);
+}
+.field input[type="time"] {
+  width: 160px;
+}

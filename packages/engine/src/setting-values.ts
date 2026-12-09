@@ -45,6 +45,21 @@ const capabilitySet = (v: string) =>
 /** 最初に開くエリア：オフィス全体か部署の id */
 const area = (v: string) => (/^(all|[A-Za-z0-9_-]{1,64})$/.test(v) ? undefined : "エリアを選んでください");
 
+/** 時刻（HH:MM）。空なら使わない */
+const clock = (v: string) =>
+  v === "" || /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? undefined : "時刻は 22:00 の形で指定してください";
+
+/** タイムゾーン（IANA の名前）。空ならPCのタイムゾーン */
+function timeZone(v: string) {
+  if (v === "") return undefined;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: v });
+    return undefined;
+  } catch {
+    return `タイムゾーンが分かりません：${v}`;
+  }
+}
+
 /** 項目ごとの既定値・確かめ方・画面と履歴に出す名前 */
 export const SETTINGS: Record<Key, { default: string; check(v: string): string | undefined; label: string }> = {
   "run.concurrency": { default: "1", check: int(1, 4), label: "同時に動かす作業の数" },
@@ -81,6 +96,10 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   },
   "mobile.enabled": { default: "1", check: flag, label: "スマホからの操作" },
   "data.maskPatterns": { default: "1", check: flag, label: "APIキーなどの決まった形も伏せる" },
+  "notify.method": { default: "push", check: oneOf(["push", "app"]), label: "承認・決裁の通知方法" },
+  "notify.quietStart": { default: "", check: clock, label: "通知を控える時間帯（開始）" },
+  "notify.quietEnd": { default: "", check: clock, label: "通知を控える時間帯（終了）" },
+  "notify.timeZone": { default: "", check: timeZone, label: "通知を控える時間帯のタイムゾーン" },
 };
 
 export const KEYS = Object.keys(SETTINGS) as Key[];

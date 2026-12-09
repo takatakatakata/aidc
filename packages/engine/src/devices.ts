@@ -25,6 +25,7 @@ interface Row {
   status: DeviceStatus;
   pair_expires_at: string | null;
   credential_id: string | null;
+  push_endpoint: string | null;
   version: number;
   created_at: string;
   approved_at: string | null;
@@ -42,6 +43,7 @@ const toDevice = (r: Row): Device => ({
   name: r.name,
   status: r.status,
   hasPasskey: Boolean(r.credential_id),
+  hasPush: Boolean(r.push_endpoint),
   version: r.version,
   createdAt: r.created_at,
   approvedAt: r.approved_at,
@@ -190,7 +192,7 @@ export function revokeDevice(ctx: Ctx, id: string, version: unknown): Device {
     run(
       ctx.db,
       `UPDATE devices SET status = 'revoked', revoked_at = ?, token_hash = NULL, credential_id = NULL, public_key = NULL,
-         version = version + 1 WHERE id = ?`,
+         push_endpoint = NULL, push_p256dh = NULL, push_auth = NULL, version = version + 1 WHERE id = ?`,
       now(),
       id,
     );
@@ -259,4 +261,57 @@ export function setPasskey(ctx: Ctx, id: string, key: { credentialId: string; pu
   });
   ctx.bus.emit({ topic: "devices" });
   return toDevice(row(ctx.db, id) as Row);
+}
+
+export interface PushTarget {
+  deviceId: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+/** 通知の受け先を登録する・外す（その端末から）。受け先はブラウザが作る送り先の URL と暗号化の鍵 */
+export function setPush(
+  ctx: Ctx,
+  id: string,
+  sub: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } } | null,
+) {
+  if (!ctx.device || ctx.device === "PC") throw new OperationError("通知の受け先は、スマホから登録します", 403);
+  if (sub) {
+    const { endpoint, keys } = sub;
+    if (typeof endpoint !== "string" || !/^https:\/\/[^/]+\//.test(endpoint) || endpoint.length > 1000)
+      throw new OperationError("通知の受け先が読めません");
+    if (
+      typeof keys?.p256dh !== "string" ||
+      typeof keys.auth !== "string" ||
+      keys.p256dh.length > 200 ||
+      keys.auth.length > 100
+    )
+      throw new OperationError("通知の受け先の鍵が読めません");
+    run(
+      ctx.db,
+      "UPDATE devices SET push_endpoint = ?, push_p256dh = ?, push_auth = ? WHERE id = ? AND status = 'active'",
+      endpoint,
+      keys.p256dh,
+      keys.auth,
+      id,
+    );
+  } else {
+    dropPush(ctx.db, id);
+  }
+  ctx.bus.emit({ topic: "devices" });
+  return toDevice(row(ctx.db, id) as Row);
+}
+
+/** 受け先が無効になった（送り先が 404・410 を返した）ときに外す */
+export function dropPush(db: DatabaseSync, id: string) {
+  run(db, "UPDATE devices SET push_endpoint = NULL, push_p256dh = NULL, push_auth = NULL WHERE id = ?", id);
+}
+
+/** 通知を送る先：登録済みで受け先のある端末 */
+export function pushTargets(db: DatabaseSync): PushTarget[] {
+  return all<{ id: string; push_endpoint: string; push_p256dh: string; push_auth: string }>(
+    db,
+    "SELECT id, push_endpoint, push_p256dh, push_auth FROM devices WHERE status = 'active' AND push_endpoint IS NOT NULL",
+  ).map((r) => ({ deviceId: r.id, endpoint: r.push_endpoint, p256dh: r.push_p256dh, auth: r.push_auth }));
 }

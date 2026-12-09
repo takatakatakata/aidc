@@ -196,6 +196,8 @@ function Devices() {
               <th>端末名</th>
               <th>登録日</th>
               <th>最後の接続</th>
+              <th>本人確認</th>
+              <th>通知</th>
               <th>
                 <span className="sr-only">操作</span>
               </th>
@@ -207,6 +209,8 @@ function Devices() {
                 <td>{d.name}</td>
                 <td className="nowrap">{when(d.approvedAt)}</td>
                 <td className="nowrap">{d.lastSeenAt ? when(d.lastSeenAt) : "まだありません"}</td>
+                <td className="nowrap">{d.hasPasskey ? "Face ID など" : "未登録"}</td>
+                <td className="nowrap">{d.hasPush ? "受け取る" : "受け取らない"}</td>
                 <td>
                   <button
                     type="button"

@@ -622,6 +622,18 @@ export type CeoRequestKind =
   | "decision"
   | "application"
   | "staffing";
+
+/** CEOへの依頼の種類の名前（画面と、内容を載せないスマホの通知で使う） */
+export const REQUEST_KIND_LABEL: Record<CeoRequestKind, string> = {
+  plan_review: "計画書の確認",
+  stage_approval: "承認段階",
+  completion_approval: "完了の承認",
+  question: "質問",
+  report: "報告",
+  decision: "決裁依頼",
+  application: "利用申請",
+  staffing: "人員の追加",
+};
 export type CeoRequestStatus =
   | "open"
   | "approved"
@@ -930,6 +942,13 @@ export interface SettingsValues {
   "data.maskPatterns": string;
   /** スマホからの操作の有効・無効（"1"・"0"。PCでだけ変える） */
   "mobile.enabled": string;
+  /** 承認・決裁の通知方法：push（スマホのプッシュ通知とアプリ内）・app（アプリ内だけ） */
+  "notify.method": string;
+  /** 通知を控える時間帯（HH:MM。両方空なら控えない） */
+  "notify.quietStart": string;
+  "notify.quietEnd": string;
+  /** 時間帯の判定に使うタイムゾーン（空ならPCのタイムゾーン） */
+  "notify.timeZone": string;
 }
 
 export interface SettingsChange {
@@ -1124,6 +1143,8 @@ export interface Device {
   status: DeviceStatus;
   /** 本人確認（パスキー）を登録済み */
   hasPasskey: boolean;
+  /** スマホの通知の受け先を登録しているか */
+  hasPush: boolean;
   version: number;
   createdAt: string;
   approvedAt: string | null;

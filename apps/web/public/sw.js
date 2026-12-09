@@ -12,14 +12,20 @@ self.addEventListener("push", (e) => {
   } catch {
     // 読めない通知は決まった文面で出す
   }
-  e.waitUntil(self.registration.showNotification(m.title, { body: m.body, tag: m.tag || "aidc", data: { url: "/" } }));
+  const url = typeof m.url === "string" && m.url.startsWith("/") ? m.url : "/";
+  e.waitUntil(self.registration.showNotification(m.title, { body: m.body, tag: m.tag || "aidc", data: { url } }));
 });
 
+// 押したら、開いている画面に該当の依頼・部屋を開かせる（なければ開く）
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
+  const url = e.notification.data?.url || "/";
   e.waitUntil(
-    self.clients
-      .matchAll({ type: "window", includeUncontrolled: true })
-      .then((cs) => (cs[0] ? cs[0].focus() : self.clients.openWindow("/"))),
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
+      const c = cs[0];
+      if (!c) return self.clients.openWindow(url);
+      c.postMessage({ type: "aidc-open", url });
+      return c.focus();
+    }),
   );
 });

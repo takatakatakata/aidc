@@ -1,10 +1,11 @@
-import type { AdvisorThread, CeoRequest, Device, Org } from "@aidc/shared";
+import type { AdvisorThread, CeoRequest, Device, Org, SettingsResponse } from "@aidc/shared";
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { AdvisorRoom } from "./Advisor.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { AppContext, type AppData, type MessageTarget, type SheetState, useApp } from "./context.tsx";
 import { isOpen, when } from "./labels.ts";
 import { Room as MsgRoom } from "./MessagePanel.tsx";
+import { PushControl, standalone } from "./Push.tsx";
 import { RequestCard } from "./RequestCard.tsx";
 import { TopSheet, useSheetStack } from "./Sheets.tsx";
 import { registerPasskey, VerifyDialog } from "./Verify.tsx";
@@ -25,9 +26,6 @@ type Boot =
 
 const pairCode = () => /(?:^#|&)pair=([\w-]+)/.exec(location.hash)?.[1];
 const clearHash = () => history.replaceState(null, "", location.pathname);
-const standalone = () =>
-  (navigator as Navigator & { standalone?: boolean }).standalone === true ||
-  matchMedia("(display-mode: standalone)").matches;
 
 export function PhoneApp() {
   const [boot, setBoot] = useState<Boot>({ kind: "loading" });
@@ -242,6 +240,33 @@ function Main({ device }: { device: Device }) {
     setRoom(t);
   }, []);
   const { stack, setStack, nav, setGuard, leave, dialog } = useSheetStack({ message, root });
+  const [focus, setFocus] = useState<string>();
+  // 通知を押したとき：#inbox=依頼の id なら受信箱のその依頼、#room=部署の id ならその部屋を開く
+  const openUrl = useCallback(
+    (url: string) => {
+      const m = /#(inbox|room)=([\w-]+)/.exec(url);
+      if (!m) return;
+      history.replaceState(null, "", location.pathname);
+      setStack([]);
+      setRoot([]);
+      if (m[1] === "inbox") {
+        setTab("inbox");
+        setFocus(m[2]);
+      } else {
+        setTab("message");
+        setRoom({ departmentId: m[2] as string });
+      }
+    },
+    [setStack],
+  );
+  useEffect(() => {
+    openUrl(location.hash);
+    const onMessage = (e: MessageEvent<{ type?: string; url?: string }>) => {
+      if (e.data?.type === "aidc-open" && e.data.url) openUrl(e.data.url);
+    };
+    navigator.serviceWorker?.addEventListener("message", onMessage);
+    return () => navigator.serviceWorker?.removeEventListener("message", onMessage);
+  }, [openUrl]);
   const go = (k: PhoneTab, r: SheetState[] = ROOTS[k]) =>
     leave(() => {
       setTab(k);
@@ -297,7 +322,9 @@ function Main({ device }: { device: Device }) {
               </button>
             </div>
           )}
-          {tab === "inbox" && <Inbox open={open.length} error={inbox.error} loaded={Boolean(inbox.data)} />}
+          {tab === "inbox" && (
+            <Inbox open={open.length} error={inbox.error} loaded={Boolean(inbox.data)} focus={focus} />
+          )}
           {tab === "message" && !room && <Rooms onRoom={setRoom} />}
           {tab === "message" && room && <RoomView room={room} onRoom={setRoom} />}
           {root.length > 0 && (
@@ -339,10 +366,14 @@ function Main({ device }: { device: Device }) {
 }
 
 /** 受信箱：対応待ちの件数を大きく示し、依頼のカードから承認・差し戻し・回答する */
-function Inbox({ open, error, loaded }: { open: number; error?: string; loaded: boolean }) {
+function Inbox({ open, error, loaded, focus }: { open: number; error?: string; loaded: boolean; focus?: string }) {
   const { inbox } = useApp();
   const [all, setAll] = useState(false);
-  const list = (inbox ?? []).filter((r) => all || isOpen(r));
+  const list = (inbox ?? []).filter((r) => all || isOpen(r) || r.id === focus);
+  const has = list.some((r) => r.id === focus);
+  useEffect(() => {
+    if (focus && has) document.getElementById(`req-${focus}`)?.scrollIntoView({ block: "start" });
+  }, [focus, has]);
   return (
     <>
       <section className="ph-count" aria-label="対応待ちの件数">
@@ -365,7 +396,9 @@ function Inbox({ open, error, loaded }: { open: number; error?: string; loaded: 
       {loaded && list.length === 0 && <p className="ph-empty">対応待ちの依頼はありません。</p>}
       <div className="ph-cards">
         {list.map((r) => (
-          <RequestCard key={r.id} request={r} />
+          <div key={r.id} id={`req-${r.id}`} className={r.id === focus ? "ph-card focus" : "ph-card"}>
+            <RequestCard request={r} />
+          </div>
         ))}
       </div>
     </>
@@ -449,12 +482,13 @@ const SETTINGS_LINKS: [string, string, SheetState][] = [
   ["全体進捗", "部署ごとのプロジェクトの進み具合", { kind: "overview" }],
   ["資料室", "成果物と参考資料", { kind: "library" }],
   ["業務履歴", "組織と設定の変更の記録", { kind: "history" }],
-  ["設定", "AI接続の初期値・実行管理・会社情報", { kind: "settings", tab: "run" }],
+  ["設定", "AI接続の初期値・実行管理・通知設定・会社情報", { kind: "settings", tab: "run" }],
 ];
 
 function PhoneSettings({ device: initial }: { device: Device }) {
   const { nav } = useApp();
   const me = useLive<Device>("/api/devices/me", ["devices"]);
+  const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
   const device = me.data ?? initial;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -496,9 +530,16 @@ function PhoneSettings({ device: initial }: { device: Device }) {
           <dd>{location.host}（非公開のネットワーク）</dd>
           <dt>登録日</dt>
           <dd>{when(device.approvedAt)}</dd>
+          <dt>通知</dt>
+          <dd>{device.hasPush ? "CEOへの依頼とメンションを受け取ります" : "受け取りません"}</dd>
           <dt>本人確認</dt>
           <dd>{device.hasPasskey ? "Face ID などで確認します（鍵を登録済み）" : "まだ鍵を登録していません"}</dd>
         </dl>
+        <PushControl
+          device={device}
+          method={settings.data?.values["notify.method"]}
+          onChange={() => void me.reload()}
+        />
         {!device.hasPasskey && (
           <>
             <p className="ph-note">

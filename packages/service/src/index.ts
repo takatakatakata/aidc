@@ -21,6 +21,8 @@ import {
 import { serve } from "@hono/node-server";
 import { CLAUDE_VERSION_KEY, checkAgentVersion } from "./agent-check.ts";
 import { createApp, type DataHost } from "./app.ts";
+import { startNotifier } from "./notifier.ts";
+import { vapidKeys } from "./push.ts";
 import { type Tailscale, tailscale } from "./tailscale.ts";
 
 export { AGENT_CHECK_KEY, agentCheckOf, CLAUDE_VERSION_KEY } from "./agent-check.ts";
@@ -265,7 +267,16 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       return s;
     },
   };
+  // スマホへの通知（CEOへの依頼とメンション）
+  const pushKeys = vapidKeys(opts.dataDir);
+  const notifier = startNotifier({
+    db: () => store.db,
+    subscribe: (fn) => bus.subscribe(fn),
+    keys: pushKeys,
+    paused: () => restoring,
+  });
   const deps = {
+    push: { publicKey: pushKeys.publicKey },
     store,
     engine,
     agent: opts.agent,
@@ -324,6 +335,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
     },
     close: async () => {
       if (timer) clearInterval(timer);
+      notifier.stop();
       await engine.stop();
       await new Promise<void>((resolve) => {
         server.close(() => {

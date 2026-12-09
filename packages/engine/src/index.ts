@@ -45,12 +45,16 @@ export {
   claimPairing,
   deviceActive,
   deviceOf,
+  dropPush,
   listDevices,
   PAIRING_MS,
+  type PushTarget,
   pairingStatus,
   passkeyOf,
+  pushTargets,
   revokeDevice,
   setPasskey,
+  setPush,
   startPairing,
 } from "./devices.ts";
 export { Engine, type EngineOptions } from "./engine.ts";

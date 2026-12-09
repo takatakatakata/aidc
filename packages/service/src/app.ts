@@ -68,6 +68,7 @@ import {
   searchHistory,
   secretsOf,
   setPasskey,
+  setPush,
   setRecurringApprovals,
   settingsOf,
   settingValue,
@@ -170,6 +171,8 @@ export interface AppDeps {
    * PCの合言葉ではなく登録した端末の合言葉（クッキー）で受け付ける。中継を通ると送り元が 127.0.0.1 に見えるため Host で分ける
    */
   phoneHosts?: () => string[];
+  /** スマホへの通知の送り手の公開鍵（画面がブラウザに渡す） */
+  push?: { publicKey: string };
   /** スマホからの接続の準備（Tailscale の状態と中継）。省略すると QRコードに URL を入れない（試験） */
   mobile?: { status(): Promise<MobileStatus>; prepare(): Promise<MobileStatus> };
   /** スマホに配る画面（ビルドした apps/web の dist）。スマホの Host への /api 以外の GET で返す */
@@ -564,6 +567,21 @@ export function createApp(deps: AppDeps) {
     return c.json(d);
   });
 
+  // スマホ：通知の受け先の登録と解除（設定 › この端末 の「通知を受け取る」）
+  app.get("/api/devices/me/push", (c) => {
+    if (c.get("client").kind !== "phone" || !deps.push) throw new OperationError("スマホから開いてください", 404);
+    return c.json({ publicKey: deps.push.publicKey });
+  });
+  app.put("/api/devices/me/push", async (c) => {
+    const cl = c.get("client");
+    if (cl.kind !== "phone") throw new OperationError("通知の受け先は、スマホから登録します", 403);
+    return c.json(setPush(ctx(c), cl.deviceId, (await json(c)) as never));
+  });
+  app.delete("/api/devices/me/push", (c) => {
+    const cl = c.get("client");
+    if (cl.kind !== "phone") throw new OperationError("通知の受け先は、スマホから外します", 403);
+    return c.json(setPush(ctx(c), cl.deviceId, null));
+  });
   // スマホ：本人確認の問い。鍵がなければ登録の、あれば確認の問いを返す
   app.get("/api/devices/me/passkey/options", (c) => {
     const cl = c.get("client");

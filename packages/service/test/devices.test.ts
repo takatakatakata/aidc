@@ -432,3 +432,28 @@ describe("スマホの本人確認（Face ID など）", () => {
     expect(row).toEqual({ credential_id: null, public_key: null });
   });
 });
+
+describe("スマホの通知の受け先", () => {
+  const t = setup();
+  afterAll(() => t.done());
+  const sub = { endpoint: "https://web.push.apple.com/QQ", keys: { p256dh: "BPk", auth: "au" } };
+
+  it("登録した端末だけが、自分の受け先を登録・解除できる。解除すると受け先も消える", async () => {
+    const { device } = await t.pair();
+    expect((await t.phone("PUT", "/api/devices/me/push", sub)).status).toBe(401);
+    await t.approve(device);
+    expect((await t.phone("PUT", "/api/devices/me/push", { endpoint: "http://x/", keys: sub.keys })).status).toBe(400);
+    expect((await t.phone("PUT", "/api/devices/me/push", { endpoint: sub.endpoint, keys: {} })).status).toBe(400);
+    const res = await t.phone("PUT", "/api/devices/me/push", sub);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ hasPush: true });
+    expect((await t.pc("PUT", "/api/devices/me/push", sub)).status).toBe(403);
+    expect(await (await t.phone("DELETE", "/api/devices/me/push")).json()).toMatchObject({ hasPush: false });
+    await t.phone("PUT", "/api/devices/me/push", sub);
+    const [d] = (await (await t.pc("GET", "/api/devices")).json()) as Device[];
+    expect(d?.hasPush).toBe(true);
+    await t.pc("POST", `/api/devices/${d?.id}/revoke`, { version: d?.version });
+    const row = t.engine.ctx.db.prepare("SELECT push_endpoint FROM devices WHERE id = ?").get(d?.id ?? "");
+    expect(row).toEqual({ push_endpoint: null });
+  });
+});

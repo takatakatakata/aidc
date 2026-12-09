@@ -15,10 +15,11 @@ import { Notice, Sheet } from "./ui.tsx";
 // 設定 › AI接続・実行管理。保存のたびに設定の版が上がり、実行記録に残る（要件「接続先・モデルの変更と記録」）
 
 type Key = keyof SettingsValues;
-type Tab = "ai" | "run" | "office" | "access" | "mobile" | "data" | "company";
+type Tab = "ai" | "run" | "notify" | "office" | "access" | "mobile" | "data" | "company";
 const TABS = [
   ["ai", "AI接続"],
   ["run", "実行管理"],
+  ["notify", "通知設定"],
   ["office", "オフィス表示"],
   ["access", "アクセス権限"],
   ["mobile", "スマホからの操作"],
@@ -70,6 +71,10 @@ export const SETTING_LABELS: Record<Key, string> = {
   "data.historyDays": "業務履歴の保存期間",
   "data.maskPatterns": "APIキーなどの決まった形も伏せる",
   "mobile.enabled": "スマホからの操作",
+  "notify.method": "承認・決裁の通知方法",
+  "notify.quietStart": "通知を控える時間帯（開始）",
+  "notify.quietEnd": "通知を控える時間帯（終了）",
+  "notify.timeZone": "時間帯の判定に使うタイムゾーン",
 };
 
 export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => void; tab?: Tab }) {
@@ -121,14 +126,16 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
           <>
             <span className="note-left" aria-live="polite">
               {saved !== undefined
-                ? `保存しました（設定の版 ${saved}）。${tab === "office" ? "オフィスの表示に反映しました" : tab === "data" ? "保存期間と伏せ方に反映しました" : tab === "access" ? "次の実行から、この範囲で動かします" : tab === "mobile" ? "スマホからの操作に反映しました" : "次の実行から使います"}`
+                ? `保存しました（設定の版 ${saved}）。${tab === "office" ? "オフィスの表示に反映しました" : tab === "data" ? "保存期間と伏せ方に反映しました" : tab === "access" ? "次の実行から、この範囲で動かします" : tab === "mobile" ? "スマホからの操作に反映しました" : tab === "notify" ? "次の通知から使います" : "次の実行から使います"}`
                 : changed.length > 0
                   ? `${changed.length}件の変更があります`
                   : tab === "office"
                     ? "保存するとオフィスの表示に反映します"
                     : tab === "data"
                       ? "保存期間と伏せ方は、保存すると反映します"
-                      : "変更は次の実行から使います"}
+                      : tab === "notify"
+                        ? "変更は次の通知から使います"
+                        : "変更は次の実行から使います"}
             </span>
             <button
               type="button"
@@ -178,6 +185,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       />
       {s && tab === "ai" && <AiTab value={value} set={set} />}
       {s && tab === "run" && <RunTab value={value} set={set} />}
+      {s && tab === "notify" && <NotifyTab value={value} set={set} />}
       {s && tab === "office" && <OfficeTab value={value} set={set} />}
       {s && tab === "access" && <AccessTab value={value} set={set} />}
       {s && tab === "mobile" && <MobileTab value={value} set={set} />}
@@ -453,6 +461,77 @@ function Toggle({ k, on, off, help, value, set }: TabProps & { k: Key; on: strin
         {value(k) === "1" ? on : off}
       </label>
     </Field>
+  );
+}
+
+/** 設定 › 通知設定：CEOへのメンションをスマホに知らせるか、知らせない時間帯 */
+function NotifyTab({ value, set }: TabProps) {
+  const startId = useId();
+  const endId = useId();
+  const tzId = useId();
+  const pcZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zones = (Intl as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];
+  const zone = value("notify.timeZone");
+  const start = value("notify.quietStart");
+  const end = value("notify.quietEnd");
+  return (
+    <>
+      <section className="section">
+        <h3>知らせ方</h3>
+        <Choice
+          k="notify.method"
+          options={[
+            ["push", "スマホのプッシュ通知とアプリ内"],
+            ["app", "アプリ内だけ"],
+          ]}
+          help="部長・相談役からのCEOへの依頼と、部署の部屋でCEOにメンションしたメッセージを知らせます。通知の文面は部署名と依頼の種類だけで、業務の内容は載せません。スマホでは、ホーム画面に追加したAIDCの「設定 › この端末」で通知を受け取るようにします"
+          value={value}
+          set={set}
+        />
+      </section>
+      <section className="section">
+        <h3>通知を控える時間帯</h3>
+        <Field
+          label={SETTING_LABELS["notify.quietStart"]}
+          id={startId}
+          help="この時間帯はスマホに通知を送らず、明けたら件数だけをまとめて1回知らせます。開始と終了の両方を入れると使います（日をまたいでもかまいません）"
+        >
+          <input id={startId} type="time" value={start} onChange={(e) => set("notify.quietStart", e.target.value)} />
+        </Field>
+        <Field label={SETTING_LABELS["notify.quietEnd"]} id={endId}>
+          <input id={endId} type="time" value={end} onChange={(e) => set("notify.quietEnd", e.target.value)} />
+        </Field>
+        {(start || end) && (
+          <div className="btns">
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => {
+                set("notify.quietStart", "");
+                set("notify.quietEnd", "");
+              }}
+            >
+              時間帯を使わない
+            </button>
+          </div>
+        )}
+        <Field
+          label={SETTING_LABELS["notify.timeZone"]}
+          id={tzId}
+          help="PCを持って移動しても、決めた地域の時刻で判定したいときに選びます"
+        >
+          <select id={tzId} value={zone} onChange={(e) => set("notify.timeZone", e.target.value)}>
+            <option value="">PCのタイムゾーン（{pcZone}）</option>
+            {zones.map((z) => (
+              <option key={z} value={z}>
+                {z}
+              </option>
+            ))}
+            {zone && !zones.includes(zone) && <option value={zone}>{zone}</option>}
+          </select>
+        </Field>
+      </section>
+    </>
   );
 }
 

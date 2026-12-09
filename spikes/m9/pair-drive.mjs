@@ -28,6 +28,8 @@ try {
   console.log("mobile", JSON.stringify(await req("GET", "/api/mobile")));
   // 受信箱に1件あるよう、計画書の確認を待つ状態にはしない（初期データのまま）。画面のQRコードも出す
   await win.getByRole("navigation", { name: "ツールバー" }).getByRole("button", { name: "設定" }).click();
+  await win.getByRole("button", { name: "通知設定" }).click();
+  await win.screenshot({ path: join(out, "pc-notify.png") });
   await win.getByRole("button", { name: "スマホからの操作" }).click();
   await win.getByRole("button", { name: "端末を追加" }).click();
   await win.locator(".pair-qr").waitFor({ timeout: 90_000 });

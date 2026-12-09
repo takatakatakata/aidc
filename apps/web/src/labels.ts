@@ -11,6 +11,7 @@ import type {
   StepStatus,
   TaskStatus,
 } from "@aidc/shared";
+import { REQUEST_KIND_LABEL } from "@aidc/shared";
 
 // 画面の用語は要件定義書に合わせる
 
@@ -67,16 +68,7 @@ export const TASK: Record<TaskStatus, string> = {
   cancelled: "取消",
 };
 
-export const REQUEST_KIND: Record<CeoRequestKind, string> = {
-  plan_review: "計画書の確認",
-  stage_approval: "承認段階",
-  completion_approval: "完了の承認",
-  question: "質問",
-  report: "報告",
-  decision: "決裁依頼",
-  application: "利用申請",
-  staffing: "人員の追加",
-};
+export const REQUEST_KIND: Record<CeoRequestKind, string> = REQUEST_KIND_LABEL;
 
 export const REQUEST_STATUS: Record<CeoRequestStatus, string> = {
   open: "対応待ち",

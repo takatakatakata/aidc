@@ -37,7 +37,7 @@ function keepDevices(db: DatabaseSync, devices: Record<string, unknown>[] | unde
     run(
       db,
       `UPDATE devices SET status = 'revoked', revoked_at = ?, token_hash = NULL, credential_id = NULL, public_key = NULL,
-         version = version + 1 WHERE status = 'active'`,
+         push_endpoint = NULL, push_p256dh = NULL, push_auth = NULL, version = version + 1 WHERE status = 'active'`,
       at,
     );
     run(db, "DELETE FROM devices WHERE status IN ('waiting', 'pending')");

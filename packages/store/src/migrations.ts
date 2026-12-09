@@ -779,6 +779,16 @@ export const migrations: readonly Migration[] = [
       CREATE INDEX devices_pair ON devices(pair_code_hash);
     `,
   },
+  {
+    version: 16,
+    description: "スマホの通知：端末ごとの通知の受け先",
+    sql: `
+      -- Web Push の受け先（ブラウザが作る送り先の URL と暗号化の鍵）。端末ごとに1つ。登録の解除で消す
+      ALTER TABLE devices ADD COLUMN push_endpoint TEXT;
+      ALTER TABLE devices ADD COLUMN push_p256dh TEXT;
+      ALTER TABLE devices ADD COLUMN push_auth TEXT;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;
