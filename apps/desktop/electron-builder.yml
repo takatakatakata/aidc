@@ -18,7 +18,7 @@ mac:
     - target: dmg
       arch: [arm64]
   category: public.app-category.productivity
-  icon: ../web/public/icon-512.png
+  icon: ../../assets/icon/icon-mac.png
   # アドホック署名。hardened runtime は公証のためのもので、アドホック署名では同梱の Electron の
   # フレームワーク（別の署名）を読めなくするため使わない
   identity: "-"

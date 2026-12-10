@@ -21,8 +21,12 @@ describe("常駐の表示", () => {
     // 右上の点（18点の 15,2 → 2倍で 30,4）
     expect(alpha(idle.buffer, 30, 4)).toBe(0);
     expect(alpha(busy.buffer, 30, 4)).toBe(255);
-    // 建物の外枠（18点の 1,3 → 2,6）
-    expect(alpha(idle.buffer, 2, 6)).toBe(255);
+    // 左下の四角の中（18点の 4,14 → 8,28）と、丸の中（11,7 → 22,14）
+    expect(alpha(idle.buffer, 8, 28)).toBe(255);
+    expect(alpha(idle.buffer, 22, 14)).toBe(255);
+    // 左上の扇形の外（1,4 → 2,8）と、形のすき間（7.5,14 → 15,28）は透明
+    expect(alpha(idle.buffer, 2, 8)).toBe(0);
+    expect(alpha(idle.buffer, 15, 28)).toBe(0);
   });
 });
 
