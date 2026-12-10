@@ -1,4 +1,4 @@
-import { type Appearance, POSITION_BG, type Position, SPRITE_H, SPRITE_W, spritePixels } from "@aidc/shared";
+import { type Appearance, headroom, POSITION_BG, type Position, SPRITE_H, SPRITE_W, spritePixels } from "@aidc/shared";
 import { useEffect, useRef } from "react";
 
 // 社員の見た目（ドット絵）。オフィス・Message・社員台帳・詳細が同じパーツと色から描く（要件「見た目の描き方（決定）」）
@@ -7,7 +7,9 @@ import { useEffect, useRef } from "react";
 function draw(canvas: HTMLCanvasElement, look: Appearance | null, bg: string, full: boolean) {
   const x = canvas.getContext("2d");
   if (!x) return;
-  const h = full ? SPRITE_H : SPRITE_W;
+  // 長い耳のある見た目は、絵が頭の上に伸びる
+  const top = look ? headroom(look.parts) : 0;
+  const h = full ? SPRITE_H + top : SPRITE_W;
   canvas.width = SPRITE_W;
   canvas.height = h;
   x.clearRect(0, 0, SPRITE_W, h);
@@ -18,7 +20,7 @@ function draw(canvas: HTMLCanvasElement, look: Appearance | null, bg: string, fu
   if (!look) return;
   const g = spritePixels(look.parts, full);
   // アイコンは1ドット下げて頭の上に余白を作る（モックと同じ）
-  const dy = full ? 0 : 1;
+  const dy = full || top ? 0 : 1;
   for (let y = 0; y < h; y++) {
     const row = g[y - dy];
     if (!row) continue;

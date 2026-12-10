@@ -6,6 +6,7 @@ import {
   COLOR_KEYS,
   type Grid,
   generateLook,
+  HEADROOM,
   isAppearance,
   officeSpritePixels,
   PART_KEYS,
@@ -26,7 +27,7 @@ describe("前の版（v0.1.3 まで）の見た目", () => {
     unknown
   >[];
   // スカートの社員の靴の高さは正面の絵とオフィスで違っていたのをそろえたので、オフィスの絵では足元を比べない
-  const office = (g: Grid) => hash(g.slice(0, 40));
+  const office = (g: Grid) => hash(g.slice(HEADROOM, HEADROOM + 40));
 
   it("引き継いだ社員は、前の版と同じ絵になる", () => {
     expect(records.length).toBeGreaterThan(40);
@@ -85,6 +86,15 @@ describe("見た目を作る", () => {
     expect(withPart(withPart(p, "style", "アフロ"), "style", "ロング").bangs).toBe("ふんわり");
   });
 
+  it("動物の耳は髪の色にそろい、色を固定すると変わらない", () => {
+    const p = generateLook({ head: "なし", hair: "#2b2832", headColor: "#c4505e" }, 1).parts;
+    const cat = withPart(p, "head", "ねこ耳");
+    expect(cat.headColor).toBe("#2b2832");
+    expect(withPart(cat, "hair", "#d8b05e").headColor).toBe("#d8b05e");
+    expect(withPart(withPart(cat, "headColor", "#f4f1ea"), "hair", "#d8b05e").headColor).toBe("#f4f1ea");
+    expect(withPart(p, "head", "うさ耳", ["headColor"]).headColor).toBe("#c4505e");
+  });
+
   it("AIの案は、選択肢にある値だけを読む", () => {
     expect(
       parseLookSpec({ gender: "女性", style: "三つ編み", head: "かぶと", hair: "栗色", skin: "#ABCDEF", accent: 1 }),
@@ -125,6 +135,15 @@ describe("見た目を描く", () => {
       expect(hash(spritePixels({ ...parts, [k]: "#12ab34" }, true))).not.toBe(hash(spritePixels(parts, true)));
   });
 
+  it("動物の耳も、選んだ色で描く", () => {
+    for (const head of ["ねこ耳", "いぬ耳", "うさ耳"])
+      for (const back of [false, true]) {
+        const draw = (headColor: string) =>
+          hash(officeSpritePixels({ ...base, parts: { ...base.parts, head, headColor } }, { act: "stand", back }));
+        expect(draw("#f4f1ea")).not.toBe(draw("#2b2832"));
+      }
+  });
+
   it("座っているときは、どの服でも足元を描かない", () => {
     for (const outfit of PARTS.outfit)
       for (const bottom of PARTS.bottom)
@@ -133,7 +152,7 @@ describe("見た目を描く", () => {
             { ...base, parts: { ...base.parts, outfit, bottom } },
             { act: "type", seated: true, back },
           );
-          expect(g.slice(37).every((row) => row.every((c) => c === null))).toBe(true);
+          expect(g.slice(HEADROOM + 37).every((row) => row.every((c) => c === null))).toBe(true);
         }
   });
 });

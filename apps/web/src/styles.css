@@ -1486,7 +1486,7 @@ table.history td:nth-child(3) {
 }
 .figure {
   width: 112px;
-  height: 176px;
+  height: 184px;
   border: 1px solid var(--line);
   border-radius: 6px;
   display: grid;
@@ -1495,16 +1495,15 @@ table.history td:nth-child(3) {
 }
 .figure canvas {
   width: 96px;
-  height: 160px;
+  height: auto;
   image-rendering: pixelated;
 }
 .figure.big {
   width: 100%;
-  height: 216px;
+  height: 232px;
 }
 .figure.big canvas {
   width: 120px;
-  height: 200px;
 }
 .avatar.dimmed,
 .figure.dimmed canvas {
@@ -1949,11 +1948,10 @@ td.end {
   overflow: auto;
 }
 .lp-view .figure.big {
-  height: 296px;
+  height: 320px;
 }
 .lp-view .figure.big canvas {
   width: 168px;
-  height: 280px;
 }
 .lp-sizes {
   display: flex;
@@ -3830,7 +3828,6 @@ html.phone .lp-view .figure.big {
 }
 html.phone .lp-view .figure.big canvas {
   width: 72px;
-  height: 120px;
 }
 html.phone :is(.lp-sizes, .lp-view .lkhelp) {
   display: none;

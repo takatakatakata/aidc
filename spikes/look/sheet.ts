@@ -1,5 +1,6 @@
 // 社員の見た目の点検：本番の描き方（look-paint.ts）で、パーツの一覧・後ろ姿・動き・おまかせの社員を並べる
 import {
+  COLORS,
   generateLook,
   type LookParts,
   PART_KEYS,
@@ -34,9 +35,9 @@ function el(tag: string, cls: string, ...children: (Node | string)[]) {
 function draw(grid: Grid, scale: number) {
   const c = document.createElement("canvas");
   c.width = 28;
-  c.height = 44;
+  c.height = grid.length;
   c.style.width = `${28 * scale}px`;
-  c.style.height = `${44 * scale}px`;
+  c.style.height = `${grid.length * scale}px`;
   const g = c.getContext("2d") as CanvasRenderingContext2D;
   grid.forEach((row, y) => {
     row.forEach((v, x) => {
@@ -132,6 +133,25 @@ const VIEWS: Record<string, () => Node[]> = {
         card("blink", draw(paintLook(l, { blink: true }), 2)),
       );
     }),
+  // 動物の耳と肌の色
+  ears: () => [
+    ...(["ねこ耳", "いぬ耳", "うさ耳"] as const).map((head) =>
+      section(
+        head,
+        ...(["ショート", "ロング", "短髪", "スキンヘッド", "アフロ"] as const).flatMap((style) =>
+          ["", "#f4f1ea", "#c4505e", "#2b2832"].map((headColor) => {
+            let l = withPart(withPart(base, "style", style), "head", head);
+            if (headColor) l = { ...l, headColor };
+            return card(style, draw(paintLook(l), 4), draw(paintLook(l, { back: true }), 4));
+          }),
+        ),
+      ),
+    ),
+    section(
+      "肌",
+      ...COLORS.skin.map(([name, skin]) => card(name, draw(paintLook({ ...base, skin, mark: "ほお紅" }), 4))),
+    ),
+  ],
   random: () =>
     (["女性", "男性"] as const).map((gender) =>
       section(

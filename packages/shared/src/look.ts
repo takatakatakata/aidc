@@ -99,6 +99,8 @@ export const PARTS = {
     "花",
     "ヘアピン",
     "ねこ耳",
+    "いぬ耳",
+    "うさ耳",
     "王冠",
   ],
   neck: ["なし", "社員証", "名札", "マフラー", "ネックレス", "ピアス", "ヘッドセット"],
@@ -121,6 +123,8 @@ export const PART_LABEL: Record<PartKey, string> = {
 };
 export const PART_KEYS = Object.keys(PARTS) as PartKey[];
 
+/** 動物の耳。色を固定していなければ、髪の色に合わせる */
+export const EARS: ReadonlySet<string> = new Set(["ねこ耳", "いぬ耳", "うさ耳"]);
 /** 前髪を付けられない髪型 */
 export const NO_BANGS: ReadonlySet<string> = new Set([
   "オールバック",
@@ -166,6 +170,7 @@ const EYE: Swatch[] = [
   ["赤", "#b0443f"],
 ];
 const SKIN: Swatch[] = [
+  ["雪白", "#fcefe4"],
   ["色白", "#f8dfca"],
   ["桜色", "#f7d3c2"],
   ["標準", "#f2caa6"],
@@ -222,7 +227,7 @@ export const COLORS = {
   accent: ACCENTS,
   bottomColor: CLOTH,
   glassesColor: FRAME,
-  headColor: ACCENTS,
+  headColor: [...ACCENTS, ["茶", "#7d5334"], ["ベージュ", "#cbb08a"], ["灰色", "#80808a"]],
   neckColor: ACCENTS,
 } satisfies Record<string, Swatch[]>;
 export type ColorKey = keyof typeof COLORS;
@@ -355,6 +360,10 @@ export function withPart(parts: LookParts, key: LookKey, value: string, fixed: r
   const next: LookParts = { ...parts, [key]: value };
   // 顔を選び直したら、前の版の描き方をやめる
   if (key === "brow" || key === "mouth" || key === "mark") delete next.old;
+  // 動物の耳は、髪の色にそろえる（髪の色を変えたときも、そろっていればついてくる）
+  const earsFollow =
+    (key === "head" && EARS.has(value)) || (key === "hair" && EARS.has(parts.head) && parts.headColor === parts.hair);
+  if (earsFollow && !fixed.includes("headColor")) next.headColor = next.hair;
   if (!isPartKey(key)) return next;
   // 前の髪型に付きものの前髪だったときは、ふつうの前髪に戻す
   const own = key === "style" && parts.style ? STYLE_BANGS[parts.style] : undefined;
@@ -433,7 +442,7 @@ function randomPart(k: PartKey, gender: Gender, rnd: () => number): string {
     case "neck":
       if (rnd() < 0.7) return "なし";
       return pickOf(
-        list.filter((x) => !["眼帯", "片めがね", "王冠", "ねこ耳"].includes(x)),
+        list.filter((x) => !["眼帯", "片めがね", "王冠", ...EARS].includes(x)),
         rnd(),
       );
     default:

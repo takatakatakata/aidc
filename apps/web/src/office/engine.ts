@@ -1,6 +1,8 @@
 import {
   type Appearance,
   type EmployeeState,
+  headroom,
+  OFFICE_HEADROOM,
   OFFICE_PAD,
   OFFICE_SPRITE_H,
   OFFICE_SPRITE_W,
@@ -1179,11 +1181,16 @@ export class OfficeEngine {
         }
       }
     }
-    gx.drawImage(spr, left, top);
+    gx.drawImage(spr, left, top - OFFICE_HEADROOM);
     a.screen = {
       x: bx,
-      top: top + 3,
-      hit: { x: left + 3, y: top + 1, w: OFFICE_SPRITE_W - 6, h: a.sitting ? 34 : OFFICE_SPRITE_H - 2 },
+      top: top + 3 - headroom(p.look.parts),
+      hit: {
+        x: left + 3,
+        y: top + 1,
+        w: OFFICE_SPRITE_W - 6,
+        h: a.sitting ? 34 : OFFICE_SPRITE_H - OFFICE_HEADROOM - 2,
+      },
     };
     if (a.act === "drink" && !s.back) {
       const mx = a.face.side < 0 ? left + OFFICE_PAD + 2 : left + OFFICE_SPRITE_W - OFFICE_PAD - 3;

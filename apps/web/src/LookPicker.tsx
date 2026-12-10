@@ -15,6 +15,7 @@ import {
   NO_BOTTOM,
   newSeed,
   PAD,
+  PAD_TOP,
   PART_KEYS,
   PART_LABEL,
   PARTS,
@@ -151,7 +152,7 @@ const TABS: { name: string; sections: Section[] }[] = [
     name: "小物",
     sections: [
       { part: "glasses", crop: FACE, colors: ["glassesColor"] },
-      { part: "head", crop: [-1, -1, 26, 22, 3], colors: ["headColor"] },
+      { part: "head", crop: [-1, -4, 26, 25, 3], colors: ["headColor"] },
       { part: "neck", crop: [2, 4, 20, 27, 3], colors: ["neckColor"] },
     ],
   },
@@ -183,7 +184,7 @@ function PartThumb({ parts, part, crop }: { parts: LookParts; part: PartKey; cro
       row.forEach((c, x) => {
         if (!c) return;
         g.fillStyle = c;
-        g.fillRect(x - PAD - x0, y - PAD - y0, 1, 1);
+        g.fillRect(x - PAD - x0, y - PAD_TOP - y0, 1, 1);
       });
     });
   }, [key, part, x0, y0, w, h]);

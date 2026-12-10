@@ -72,6 +72,13 @@ test("パーツの絵と色を選んで見た目を作り、固定したとこ�
     await part("たれ目", "目").click();
     await shot(win, "pc-face");
     await pick.getByRole("button", { name: "小物", exact: true }).click();
+    // 動物の耳は髪の色にそろい、色を選ぶと変わる
+    await part("うさ耳", "頭").click();
+    await shot(win, "pc-ears");
+    await pick.getByRole("button", { name: "頭の小物の色 白" }).click();
+    await expect(pick.getByRole("button", { name: "頭の小物の色 白" })).toHaveAttribute("aria-pressed", "true");
+    await shot(win, "pc-ears-white");
+    await pick.getByRole("button", { name: "頭の小物の色を固定中" }).click();
     await part("ベレー帽", "頭").click();
     await pick.getByRole("button", { name: "頭を固定中" }).click();
     await expect(pick.getByRole("button", { name: "頭を固定する" })).toBeVisible();
@@ -152,6 +159,8 @@ test("スマホでも見た目を選べる（横にはみ出さず、押せる�
     // パーツを下まで流しても、できあがりが見えている
     await expect(pick.getByRole("img", { name: "できあがりの見た目" })).toBeInViewport();
     await shot(phone, "phone-items");
+    await pick.getByRole("button", { name: "うさ耳" }).click();
+    await shot(phone, "phone-ears");
     await pick.getByRole("button", { name: "この見た目にする" }).click();
     await expect(phone.getByRole("img", { name: "できあがりの見た目" })).toBeVisible();
     await shot(phone, "phone-done");

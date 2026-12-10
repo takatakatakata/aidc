@@ -6,8 +6,14 @@ import { type LookParts, mix, NO_BANGS, NO_BOTTOM, type PartKey, SMALL_PIN, shad
 
 export const SPRITE_W = 24;
 export const SPRITE_H = 40;
+/** 長い耳のための、頭の上の余白 */
+export const HEADROOM = 4;
+/** 頭の上の余白まで使う見た目か（使うときは、その高さ） */
+export const headroom = (look: LookParts) => (look.head === "うさ耳" ? HEADROOM : 0);
 /** 輪郭線や上げた手のための、まわりの余白 */
 export const PAD = 2;
+/** 上の余白（輪郭線と、長い耳のぶん） */
+export const PAD_TOP = PAD + HEADROOM;
 /** 色の並び（[y][x]、色がない点は null）。余白を含む */
 export type Grid = (string | null)[][];
 
@@ -106,10 +112,12 @@ const BUN = [".hhh.", "hHhhh", "hhhhh", "hhhhs", ".sss."];
 
 /** 描く道具と色 */
 function canvas(look: LookParts, o: PaintPose, part?: PartKey) {
-  const G: Grid = Array.from({ length: SPRITE_H + PAD * 2 }, () => Array<string | null>(SPRITE_W + PAD * 2).fill(null));
-  const at = (x: number, y: number) => G[y + PAD]?.[x + PAD] ?? null;
+  const G: Grid = Array.from({ length: SPRITE_H + PAD_TOP + PAD }, () =>
+    Array<string | null>(SPRITE_W + PAD * 2).fill(null),
+  );
+  const at = (x: number, y: number) => G[y + PAD_TOP]?.[x + PAD] ?? null;
   const px = (x: number, y: number, c: string | null) => {
-    const row = G[y + PAD];
+    const row = G[y + PAD_TOP];
     if (row && x + PAD >= 0 && x + PAD < row.length) row[x + PAD] = c;
   };
   const hl = (y: number, x0: number, x1: number, c: string | null) => {
@@ -1507,14 +1515,14 @@ function earWear(c0: Canvas) {
 
 /** 頭の小物 */
 function headWear(c0: Canvas) {
-  const { px, hl, sym, vl, vsym, box, art, look, o, on, Hc, Hs } = c0;
+  const { px, hl, sym, vl, vsym, box, art, look, o, on, Hc } = c0;
   if (on("head")) {
     const C = look.headColor;
     const Cs = shade(C, 0.28);
     const Cd = shade(C, 0.45);
     const Ch = tint(C, 0.3);
     const clear = (y1: number) => {
-      for (let y = -PAD; y <= y1; y++) hl(y, -PAD, 23 + PAD, null);
+      for (let y = -PAD_TOP; y <= y1; y++) hl(y, -PAD, 23 + PAD, null);
     };
     switch (look.head) {
       case "キャップ":
@@ -1682,7 +1690,38 @@ function headWear(c0: Canvas) {
         px(16, 8, Ch);
         break;
       case "ねこ耳":
-        art(3, 0, [".h....", ".hh...", "hphh..", "hpphh.", "hhhhhh"], { h: Hc, p: o.back ? Hs : "#e6a0a8" }, true);
+        art(3, 0, [".h....", ".hh...", "hphh..", "hpphh.", "hhhhhh"], { h: C, p: o.back ? Cs : "#e6a0a8" }, true);
+        break;
+      case "いぬ耳":
+        // 頭の上から横に垂れる
+        art(
+          0,
+          0,
+          [
+            "....hh...",
+            "...hhhh..",
+            "..hhhhhd.",
+            ".hhhhhd..",
+            ".hHhhd...",
+            "hhHhd....",
+            "hhHhd....",
+            "hhhhd....",
+            "hhhhd....",
+            "shhsd....",
+            ".ss......",
+          ],
+          { h: C, H: Ch, s: Cs, d: Cd },
+          true,
+        );
+        break;
+      case "うさ耳":
+        art(
+          5,
+          -3,
+          [".hh..", "hpph.", "hpph.", "hpph.", "hpphh", ".hpph", ".hpph", ".hhhs", "..ss."],
+          { h: C, p: o.back ? Cs : "#e6a0a8", s: Cs },
+          true,
+        );
         break;
       case "王冠":
         art(8, 0, ["c..cc..c", "cc.cc.cc", "cccccccc", "crcbbcrc"], {
@@ -2001,5 +2040,5 @@ export function paintPart(look: LookParts, part: PartKey): Grid {
 /** 見た目の正面の絵（[y][x]、24×40。色がない点は null）。full は全身、なければ胸まで */
 export const spritePixels = (look: LookParts, full = false): Grid =>
   paintLook(look, { act: "stand", bust: !full })
-    .slice(PAD, PAD + SPRITE_H)
+    .slice(PAD_TOP - headroom(look), PAD_TOP + SPRITE_H)
     .map((row) => row.slice(PAD, PAD + SPRITE_W));
