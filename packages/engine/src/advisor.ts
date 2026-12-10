@@ -8,16 +8,16 @@ import {
   type BackupInfo,
   type Capability,
   generateLook,
-  type LookSpec,
   newSeed,
+  PARTS,
   type Proposal,
   type ProposalOp,
   type ProposalResult,
+  parseLookSpec,
 } from "@aidc/shared";
 import { findBackup, LATEST_SCHEMA_VERSION, listBackups } from "@aidc/store";
 import { ChangeBus } from "./bus.ts";
 import { createProject } from "./commands.ts";
-import { parseLook } from "./drafts.ts";
 import { searchHistory } from "./history.ts";
 import { renderer } from "./names.ts";
 import { addHistory, type Ctx, ceoId } from "./ops.ts";
@@ -648,7 +648,7 @@ export const ADVISOR_TOOLS: ToolDef[] = [
 operations は上から順に実行する。使える kind：
 - create_department：部署の作成。name（部署名）、domain（担当領域）、policy（方針、省略可）、allowed（部署の許可範囲。web・command から。省略すると両方）
 - create_role：メンバーの役割の作成。name、skill（共通スキルの Markdown。目的・進め方・報告を書く）、model・effort（推奨値）
-- hire：新規雇用。name（日本人の氏名、姓と名の間に半角スペース）、kana（ひらがなの読み）、handle（英小文字・数字と「.」「-」）、position（member か manager）、role（メンバーの役割の名前。役割管理の一覧か、同じ案で作る役割）、department（所属部署の名前。同じ案で作る部署も指せる。未配属なら省略）、model（opus・sonnet・haiku。省略すると役割の推奨値）、effort（low・medium・high・max）、profile（担当業務と人材像）、skill（個別スキル。共通スキルとの差分だけ）、look（見た目の条件。gender は 女性 か 男性。style・hairColor・eye・skin・outfit・glasses は省略可）、decision_range（部長のときの決裁範囲。web・command から）
+- hire：新規雇用。name（日本人の氏名、姓と名の間に半角スペース）、kana（ひらがなの読み）、handle（英小文字・数字と「.」「-」）、position（member か manager）、role（メンバーの役割の名前。役割管理の一覧か、同じ案で作る役割）、department（所属部署の名前。同じ案で作る部署も指せる。未配属なら省略）、model（opus・sonnet・haiku。省略すると役割の推奨値）、effort（low・medium・high・max）、profile（担当業務と人材像）、skill（個別スキル。共通スキルとの差分だけ）、look（見た目。gender は 女性 か 男性。ほかは省略可で、省略すると自動で決まる。style（髪型。${PARTS.style.join("・")}）、outfit（服。${PARTS.outfit.join("・")}）、glasses（${PARTS.glasses.join("・")}）、hair（髪の色）・skin（肌の色）・eyeColor（目の色）・outfitColor（服の色）。色は「黒」「茶」「紺」のような名前で書く）、decision_range（部長のときの決裁範囲。web・command から）
 - assign：未配属の社員を部署に配属。handle、department
 - project_draft：プロジェクトの作成（未依頼のまま作る。部署への依頼はCEOが行う）。title、body（内容）、goal（目標・合格条件）、completion_approval（完了にCEOの承認が要るか。既定 true）、refs（参考資料）、notes（補足）
 - restore_backup：バックアップからの復元。backup_id（list_backups で確かめたID）。今の記録・設定・資料を置き換えるため、ほかの操作と一緒に出せない
@@ -941,9 +941,6 @@ function normalize(db: DatabaseSync, dataDir: string, raw: unknown[]): ProposalO
         const position = o.position === "manager" || o.position === "部長" ? "manager" : "member";
         const role = position === "manager" ? "マネジメント" : need("role", "役割");
         const rec = createdRoles.get(role) ?? activeRole(db, role) ?? { model: null, effort: null };
-        const spec = parseLook(o.look);
-        const gender = spec.gender ?? (Math.random() < 0.5 ? "女性" : "男性");
-        const look: LookSpec = { ...spec, gender };
         ops.push({
           kind: "hire",
           name: need("name", "名前", 40),
@@ -956,7 +953,7 @@ function normalize(db: DatabaseSync, dataDir: string, raw: unknown[]): ProposalO
           effort: ef(o.effort) ?? rec.effort,
           skill: s(o.skill),
           profile: s(o.profile),
-          appearance: generateLook(look, newSeed(), { gender }),
+          appearance: generateLook(parseLookSpec(o.look), newSeed()),
           decisionRange: position === "manager" ? caps(o.decision_range ?? o.decisionRange) : [],
         });
         return;

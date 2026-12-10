@@ -1852,7 +1852,7 @@ td.end {
   gap: 24px;
   align-items: start;
 }
-.look-editor {
+.look-panel {
   display: grid;
   gap: 12px;
   padding-right: 24px;
@@ -1860,9 +1860,14 @@ td.end {
   position: sticky;
   top: 0;
 }
-.look-editor .seg {
+.look-panel .seg {
   margin: 0;
   justify-self: start;
+}
+.lk-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .pf-main .field {
   grid-template-columns: 144px 1fr;
@@ -1891,23 +1896,6 @@ td.end {
   font-size: 12px;
   color: var(--text-2);
 }
-.lkrow {
-  display: grid;
-  grid-template-columns: 56px 1fr;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--text-3);
-}
-.look-editor .lkrow select {
-  width: 100%;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  padding: 4px 8px;
-  font-size: 13px;
-  background: var(--surface);
-  color: var(--text);
-}
 .sws {
   display: flex;
   flex-wrap: wrap;
@@ -1926,35 +1914,219 @@ td.end {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.sw-any {
-  height: 20px;
-  padding: 0 8px;
-  border-radius: 10px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  font-size: 11px;
-  color: var(--text-2);
-  cursor: pointer;
-}
-.sw-any.on {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--accent-weak);
-  font-weight: 600;
-}
-.sw-c:focus-visible,
-.sw-any:focus-visible {
+.sw-c:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-.lkgen {
-  justify-self: start;
 }
 .lkhelp {
   margin: 0;
   font-size: 12px;
   color: var(--text-3);
   line-height: 1.5;
+}
+/* 見た目を選ぶ：左にできあがり、右にパーツの絵 */
+.sheet.look-sheet {
+  width: min(1080px, 100%);
+  height: 100%;
+  min-height: 480px;
+  display: flex;
+  flex-direction: column;
+}
+.look-sheet > .content {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 288px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.lp-view {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  padding: 24px;
+  border-right: 1px solid var(--line);
+  overflow: auto;
+}
+.lp-view .figure.big {
+  height: 296px;
+}
+.lp-view .figure.big canvas {
+  width: 168px;
+  height: 280px;
+}
+.lp-sizes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.lp-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lp-acts .seg {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.lp-acts .seg button {
+  flex: 1;
+}
+.lp-acts .btn {
+  flex: 1;
+  justify-content: center;
+  padding: 0 8px;
+}
+.lp-parts {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.seg.lp-tabs {
+  flex: none;
+  align-self: flex-start;
+  margin: 16px 24px;
+}
+.lp-tabs button {
+  min-width: 80px;
+}
+.lp-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 24px 24px;
+  border-top: 1px solid var(--line);
+}
+.lp-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px 0 24px;
+  border-bottom: 1px solid var(--line);
+}
+.lp-section:last-child {
+  border-bottom: 0;
+}
+.lp-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lp-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.lp-now {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.lp-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 28px;
+  margin-left: auto;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lp-lock:hover {
+  background: var(--hover);
+}
+.lp-lock.on {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text);
+}
+.lp-lock svg.i {
+  width: 16px;
+  height: 16px;
+}
+.lp-color {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lp-label {
+  flex: none;
+  width: 64px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+.lp-free {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lp-free.on {
+  color: var(--accent);
+  font-weight: 600;
+}
+.lp-free input {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.lp-why {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.lp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+.lp-part {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 72px;
+  padding: 8px 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.lp-part canvas {
+  image-rendering: pixelated;
+}
+.lp-part:hover {
+  background: var(--hover);
+}
+.lp-part.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  background: var(--accent-weak);
+  color: var(--text);
+  font-weight: 600;
+}
+:is(.lp-part, .lp-lock):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .content .section > p.gap-top {
   margin-top: 12px;
@@ -3621,6 +3793,116 @@ html.phone .field .help,
 html.phone .row .note {
   grid-column: 1;
 }
+/* 見た目を選ぶ：できあがりを上に止め、パーツだけを流す */
+html.phone .look-panel {
+  position: static;
+  padding: 0 0 16px;
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+}
+html.phone .sheet.look-sheet {
+  height: auto;
+}
+html.phone .look-sheet > .content,
+html.phone .ph-sheet-root .look-sheet > .content {
+  display: block;
+  padding: 0;
+}
+html.phone .lp-view {
+  position: sticky;
+  top: calc(52px + env(safe-area-inset-top));
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+html.phone .ph-sheet-root .lp-view {
+  top: 0;
+  margin: 0 -16px;
+}
+html.phone .lp-view .figure.big {
+  width: 104px;
+  height: 144px;
+}
+html.phone .lp-view .figure.big canvas {
+  width: 72px;
+  height: 120px;
+}
+html.phone :is(.lp-sizes, .lp-view .lkhelp) {
+  display: none;
+}
+html.phone .lp-acts {
+  flex: 1;
+}
+html.phone .lp-acts .btn {
+  flex: 1 0 100%;
+}
+html.phone .seg.lp-tabs {
+  display: flex;
+  align-self: stretch;
+  margin: 8px 16px;
+}
+html.phone .lp-tabs button {
+  flex: 1;
+  min-width: 0;
+}
+html.phone .lp-scroll {
+  padding: 0 16px 16px;
+  overflow: visible;
+}
+html.phone .lp-section {
+  gap: 8px;
+  padding: 8px 0 16px;
+}
+html.phone .lp-head {
+  min-height: 44px;
+}
+html.phone .lp-lock {
+  height: 44px;
+}
+/* 色は横に流して、パーツの絵を早く見せる */
+html.phone .lp-color {
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+html.phone .lp-label {
+  width: auto;
+}
+html.phone .lp-color .sws {
+  order: 3;
+  flex: 1 0 100%;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 8px 4px;
+}
+html.phone .lp-color .sws > * {
+  flex: none;
+}
+html.phone .lp-color .sw-c {
+  position: relative;
+  width: 36px;
+  height: 36px;
+}
+/* 押せる範囲は44px */
+html.phone .lp-color .sw-c::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+html.phone .lp-free {
+  height: 44px;
+}
+html.phone .look-sheet > footer .btn {
+  flex: 1;
+  justify-content: center;
+}
+
 /* 本人確認の画面（下から出す） */
 .ph-verify-scrim {
   position: fixed;

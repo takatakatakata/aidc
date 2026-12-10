@@ -1066,19 +1066,19 @@ export class OfficeEngine {
     return isoOf(this.L, x, y, z);
   }
 
+  private lookKeys = new WeakMap<Appearance, string>();
+  /** 見た目ごとの、絵を覚えておくための名前 */
+  private lookKey(look: Appearance): string {
+    const hit = this.lookKeys.get(look);
+    if (hit) return hit;
+    const key = JSON.stringify([look.parts, look.seed]);
+    this.lookKeys.set(look, key);
+    return key;
+  }
+
   private sprite(look: Appearance, s: OfficePose & { side: 1 | -1 }): HTMLCanvasElement {
     const key = [
-      look.seed,
-      look.gender,
-      look.style,
-      look.outfit,
-      look.hairColor,
-      look.eye,
-      look.skin,
-      look.glasses,
-      look.tone?.hair ?? "",
-      look.tone?.skin ?? "",
-      look.tone?.eye ?? "",
+      this.lookKey(look),
       s.back ? 1 : 0,
       s.act,
       s.frame ?? 0,

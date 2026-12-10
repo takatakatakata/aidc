@@ -130,7 +130,7 @@ test("部署の作成と新規雇用：下書きに保存して続きから作�
     await toolbar(win).getByRole("button", { name: "人事", exact: true }).click();
     await win.getByRole("button", { name: "新規雇用" }).click();
     const hire = win.getByRole("dialog", { name: "新規雇用" });
-    await hire.getByRole("button", { name: "生成する" }).click();
+    await hire.getByRole("button", { name: "おまかせで作る" }).click();
     await win.locator("#h-name").fill("北村 セナ");
     await hire.getByRole("button", { name: "下書きに保存" }).click();
     await expect(hire.getByText(/下書きに保存しました/)).toBeVisible();
@@ -145,7 +145,7 @@ test("部署の作成と新規雇用：下書きに保存して続きから作�
       .getByRole("button", { name: "北村 セナ", exact: true })
       .click();
     await expect(win.locator("#h-name")).toHaveValue("北村 セナ");
-    await expect(hire.getByRole("button", { name: "再生成する" })).toBeVisible();
+    await expect(hire.getByRole("img", { name: "できあがりの見た目" })).toBeVisible();
     await win.locator("#h-id").fill("sena");
     await hire.getByRole("button", { name: "この内容で雇用する" }).click();
     await expect(win.getByRole("dialog", { name: /北村 セナ/ })).toBeVisible();

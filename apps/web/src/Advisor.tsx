@@ -1,4 +1,5 @@
 import type { AdvisorThread, AdvisorThreadDetail, BackupInfo, Proposal, ProposalOp, RestoreReport } from "@aidc/shared";
+import { readAppearance } from "@aidc/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
@@ -342,7 +343,7 @@ function OpView({ op }: { op: ProposalOp }) {
       return (
         <>
           <div className="op-person">
-            <Avatar look={op.appearance} position={op.position} size={32} />
+            <Avatar look={readAppearance(op.appearance)} position={op.position} size={32} />
             <b className="op-t">
               {op.name}
               <span className="handle"> @{op.handle}</span> を雇用

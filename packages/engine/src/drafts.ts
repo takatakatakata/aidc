@@ -3,13 +3,15 @@ import {
   type AuthorityDraft,
   type AuthorityDraftInput,
   type Capability,
-  type Gender,
+  COLOR_KEYS,
+  COLOR_LABEL,
+  COLORS,
   type HireDraft,
   type HireDraftInput,
-  LOOK,
-  LOOK_KEYS,
-  type LookSpec,
-  lookChoices,
+  PART_KEYS,
+  PART_LABEL,
+  PARTS,
+  parseLookSpec,
 } from "@aidc/shared";
 import { handleProblem } from "./names.ts";
 import { deptAllowed } from "./permissions.ts";
@@ -51,13 +53,10 @@ export function hirePrompt(db: DatabaseSync, input: HireDraftInput): string {
     (r) => r.handle,
   );
   const names = all<{ name: string }>(db, "SELECT name FROM employees WHERE status = 'active'").map((r) => r.name);
-  const look = LOOK_KEYS.map(([k, label]) => {
-    const values =
-      k === "style" || k === "outfit"
-        ? `女性：${lookChoices(k, "女性").join("・")}／男性：${lookChoices(k, "男性").join("・")}`
-        : lookChoices(k, "女性").join("・");
-    return `- ${k}（${label}）：${values}`;
-  }).join("\n");
+  const look = [
+    ...PART_KEYS.map((k) => `  - ${k}（${PART_LABEL[k]}）：${PARTS[k].join("・")}`),
+    ...COLOR_KEYS.map((k) => `  - ${k}（${COLOR_LABEL[k]}）：${COLORS[k].map(([name]) => name).join("・")}`),
+  ].join("\n");
   return `新しく雇用する社員の案を作ってください。
 
 ## 雇用する社員
@@ -75,11 +74,11 @@ ${skill.slice(0, 3000)}
 - kana：name の読み（ひらがな、姓と名の間に半角スペース）
 - handle：Messageでのメンションに使うID。英小文字・数字と「.」「-」、32文字まで。名前の名をローマ字にしたものを基本にする。在籍中の社員のIDは使えない（使用中：${taken.join("、") || "なし"}）
 - skill：個別スキル（Markdown、10行程度まで）。この社員の得意なこと、重視すること、注意点を、担当業務と人材像から具体的に書く。共通スキルに書いてあることは繰り返さない
-- look：見た目の条件。担当業務と人材像に合いそうなものを選ぶ。gender は「女性」か「男性」。ほかの項目は次の値から選ぶ
+- look：見た目。担当業務と人材像に合いそうな、その人らしい組み合わせを選ぶ。gender は「女性」か「男性」。ほかの項目は次の値から選ぶ（色は名前で書く）。迷う項目は書かなくてよい（自動で決まる）。職場の社員として自然な色を基本にし、メガネや頭・首もとの小物は似合うときだけ付ける
 ${look}
 
 ## 返す形（この JSON だけ）
-{"name":"","kana":"","handle":"","skill":"","look":{"gender":"","style":"","hairColor":"","eye":"","skin":"","outfit":"","glasses":""}}`;
+{"name":"","kana":"","handle":"","skill":"","look":{"gender":"","style":"","bangs":"","eyes":"","mouth":"","outfit":"","bottom":"","glasses":"","head":"","neck":"","hair":"","skin":"","eyeColor":"","outfitColor":"","accent":"","bottomColor":""}}`;
 }
 
 /** 権限の案を頼む指示文 */
@@ -134,24 +133,8 @@ export function parseHireDraft(db: DatabaseSync, text: string): HireDraft {
     kana: str(j.kana, 40),
     handle: freeHandle(db, str(j.handle, 64).toLowerCase().replace(/^@/, "")),
     skill: str(j.skill, 4000),
-    look: parseLook(j.look),
+    look: parseLookSpec(j.look),
   };
-}
-
-export function parseLook(v: unknown): Partial<LookSpec> {
-  if (!v || typeof v !== "object") return {};
-  const o = v as Record<string, unknown>;
-  const gender = LOOK.gender.includes(o.gender as Gender) ? (o.gender as Gender) : undefined;
-  const out: Partial<LookSpec> = gender ? { gender } : {};
-  for (const [k] of LOOK_KEYS) {
-    const x = o[k];
-    if (typeof x !== "string") continue;
-    const ok = gender
-      ? lookChoices(k, gender).includes(x)
-      : lookChoices(k, "女性").includes(x) || lookChoices(k, "男性").includes(x);
-    if (ok) out[k] = x;
-  }
-  return out;
 }
 
 /** 在籍中の社員が使っていないIDにする（形が使えなければ社員の番号から作る） */

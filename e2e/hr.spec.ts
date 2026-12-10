@@ -41,12 +41,12 @@ async function launch(name: string): Promise<{ app: ElectronApplication; win: Pa
 
 const dock = (win: Page) => win.getByRole("navigation", { name: "ツールバー" });
 
-/** 人事 › 新規雇用で、見た目を生成して雇用する（未配属） */
+/** 人事 › 新規雇用で、見た目を作って雇用する（未配属） */
 async function hireFromForm(win: Page, name: string, handle: string) {
   await dock(win).getByRole("button", { name: "人事", exact: true }).click();
   await win.getByRole("button", { name: "新規雇用" }).click();
   await expect(win.getByRole("button", { name: "この内容で雇用する" })).toBeDisabled();
-  await win.getByRole("button", { name: "生成する" }).click();
+  await win.getByRole("button", { name: "おまかせで作る" }).click();
   await win.locator("#h-name").fill(name);
   await win.locator("#h-id").fill(handle);
   await win.getByRole("button", { name: "この内容で雇用する" }).click();

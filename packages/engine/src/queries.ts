@@ -23,7 +23,7 @@ import type {
   ScheduleSlot,
   Task,
 } from "@aidc/shared";
-import { describeSchedule, isAppearance } from "@aidc/shared";
+import { describeSchedule, readAppearance } from "@aidc/shared";
 import { documentsOfRun, projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
 import { capabilityList, DEFAULT_MANAGER_RANGE, deptAllowed, managerRange } from "./permissions.ts";
@@ -234,8 +234,7 @@ function employeeState(db: DatabaseSync, e: EmployeeRow): { state: EmployeeState
 function parseAppearance(json: string | null): Appearance | null {
   if (!json) return null;
   try {
-    const v = JSON.parse(json) as unknown;
-    return isAppearance(v) ? v : null;
+    return readAppearance(JSON.parse(json));
   } catch {
     return null;
   }

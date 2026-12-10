@@ -1,7 +1,7 @@
 import { type Appearance, POSITION_BG, type Position, SPRITE_H, SPRITE_W, spritePixels } from "@aidc/shared";
 import { useEffect, useRef } from "react";
 
-// 社員の見た目（ドット絵）。オフィス・Message・社員台帳・詳細が同じ条件から描く（要件「見た目の描き方（決定）」）
+// 社員の見た目（ドット絵）。オフィス・Message・社員台帳・詳細が同じパーツと色から描く（要件「見た目の描き方（決定）」）
 
 /** 見た目を Canvas に描く。icon は頭の周り（24×24）、full は全身（24×40） */
 function draw(canvas: HTMLCanvasElement, look: Appearance | null, bg: string, full: boolean) {
@@ -16,7 +16,7 @@ function draw(canvas: HTMLCanvasElement, look: Appearance | null, bg: string, fu
     x.fillRect(0, 0, SPRITE_W, h);
   }
   if (!look) return;
-  const g = spritePixels(look, { full });
+  const g = spritePixels(look.parts, full);
   // アイコンは1ドット下げて頭の上に余白を作る（モックと同じ）
   const dy = full ? 0 : 1;
   for (let y = 0; y < h; y++) {
@@ -79,7 +79,7 @@ export function Figure({
       {look ? (
         <canvas ref={ref} role="img" aria-label={label ?? "社員の見た目"} />
       ) : (
-        <span>{label ?? "まだ生成していません"}</span>
+        <span>{label ?? "まだ作っていません"}</span>
       )}
     </div>
   );

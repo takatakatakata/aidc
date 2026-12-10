@@ -1,0 +1,882 @@
+[
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ロング",
+      "hairColor": "金",
+      "eye": "緑",
+      "skin": "標準",
+      "outfit": "ブラウス",
+      "glasses": "なし",
+      "seed": 7919,
+      "tone": { "hair": "#d6be6b", "eye": "#438e58", "skin": "#efc79c" },
+      "spec": { "gender": "女性", "style": "ロング", "outfit": "ブラウス", "glasses": "なし" }
+    },
+    "full": "2c9fac843f9cf940",
+    "icon": "473b57a761e40a8f",
+    "type": "1cbe1ce642d9c0c5",
+    "talk": "408f7db504412cae",
+    "cheer": "7ff400494d26b4e6",
+    "reach": "022fee59243e1a7f"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "七三分け",
+      "hairColor": "青",
+      "eye": "赤",
+      "skin": "標準",
+      "outfit": "シャツ",
+      "glasses": "なし",
+      "seed": 15838,
+      "tone": { "hair": "#3e5386", "eye": "#ab484c", "skin": "#f1c8a3" },
+      "spec": { "gender": "男性", "style": "七三分け", "outfit": "シャツ", "glasses": "なし" }
+    },
+    "full": "85be2ca9ac11fa31",
+    "icon": "ffbd2dd78fec7248",
+    "type": "21a2f1977e692e31",
+    "talk": "14891b15a26b3dd5",
+    "cheer": "bb19fb51096bd6af",
+    "reach": "7227e372c17cc855"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ボブ",
+      "hairColor": "ピンク",
+      "eye": "茶",
+      "skin": "標準",
+      "outfit": "スーツ",
+      "glasses": "あり",
+      "seed": 23757,
+      "tone": { "hair": "#e093ab", "eye": "#805f3a", "skin": "#f3cba3" },
+      "spec": { "gender": "女性", "style": "ボブ", "outfit": "スーツ", "glasses": "あり" }
+    },
+    "full": "14a4652d803717c1",
+    "icon": "22011303617e32c7",
+    "type": "942ee93bdc2755ab",
+    "talk": "6c51488eb18b4047",
+    "cheer": "7343242b5896c0e1",
+    "reach": "a3d2f933449c4b7c"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "センター分け",
+      "hairColor": "黒",
+      "eye": "緑",
+      "skin": "褐色",
+      "outfit": "カーディガン",
+      "glasses": "なし",
+      "seed": 31676,
+      "tone": { "hair": "#342b3e", "eye": "#469b78", "skin": "#b8805e" },
+      "spec": { "gender": "男性", "style": "センター分け", "outfit": "カーディガン", "glasses": "なし" }
+    },
+    "full": "2b3cc2a0c38c2b7e",
+    "icon": "e9d3307d56e8ab43",
+    "type": "70c6fdd63104eeb9",
+    "talk": "a82488849639f7e2",
+    "cheer": "122c200d2a75d169",
+    "reach": "544618d71f621a23"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ショート",
+      "hairColor": "焦げ茶",
+      "eye": "赤",
+      "skin": "標準",
+      "outfit": "シャツ",
+      "glasses": "なし",
+      "seed": 39595,
+      "tone": { "hair": "#3d2822", "eye": "#b34d4a", "skin": "#eec59d" },
+      "spec": { "gender": "女性", "style": "ショート", "outfit": "シャツ", "glasses": "なし" }
+    },
+    "full": "b81cea7fb436378d",
+    "icon": "6f3b80cc1fdf577a",
+    "type": "74ca1b2e155a7145",
+    "talk": "141a46d3eed8bf35",
+    "cheer": "702e7f2281b0ce2f",
+    "reach": "eebdad5a661a1b6e"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "マッシュ",
+      "hairColor": "焦げ茶",
+      "eye": "黒",
+      "skin": "褐色",
+      "outfit": "パーカー",
+      "glasses": "あり",
+      "seed": 47514,
+      "tone": { "hair": "#554232", "eye": "#2f2d3e", "skin": "#b07951" },
+      "spec": { "gender": "男性", "style": "マッシュ", "outfit": "パーカー", "glasses": "あり" }
+    },
+    "full": "7470b56161b84212",
+    "icon": "cdabaa71808e8398",
+    "type": "ae59093f3f2a1d1b",
+    "talk": "1a186499bbccc184",
+    "cheer": "366cde2b71815cc3",
+    "reach": "52dfff88d540943a"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ポニーテール",
+      "hairColor": "金",
+      "eye": "黒",
+      "skin": "褐色",
+      "outfit": "カーディガン",
+      "glasses": "なし",
+      "seed": 55433,
+      "tone": { "hair": "#d8a149", "eye": "#312b3a", "skin": "#ae7e54" },
+      "spec": { "gender": "女性", "style": "ポニーテール", "outfit": "カーディガン", "glasses": "なし" }
+    },
+    "full": "d9f743460ab2598f",
+    "icon": "9dca2aa83a9e16a3",
+    "type": "11a22d150faded40",
+    "talk": "b824ca748b9eb05e",
+    "cheer": "5ddae0391e593b66",
+    "reach": "bdde4b73d6f64461"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "ウルフ",
+      "hairColor": "栗色",
+      "eye": "黒",
+      "skin": "標準",
+      "outfit": "スーツ",
+      "glasses": "なし",
+      "seed": 63352,
+      "tone": { "hair": "#9f4433", "eye": "#312d40", "skin": "#f1c6a7" },
+      "spec": { "gender": "男性", "style": "ウルフ", "outfit": "スーツ", "glasses": "なし" }
+    },
+    "full": "bb7c00873eb95fad",
+    "icon": "20da5977966b92c0",
+    "type": "7904cd9bb4c4ac7a",
+    "talk": "702c7068f19e8a76",
+    "cheer": "dd369186fcbda164",
+    "reach": "e032abe8e31bf8ed"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ツインテール",
+      "hairColor": "銀",
+      "eye": "赤",
+      "skin": "小麦",
+      "outfit": "パーカー",
+      "glasses": "あり",
+      "seed": 71271,
+      "tone": { "hair": "#abb3c2", "eye": "#b25237", "skin": "#e0b186" },
+      "spec": { "gender": "女性", "style": "ツインテール", "outfit": "パーカー", "glasses": "あり" }
+    },
+    "full": "866f91ab703005f1",
+    "icon": "31382bcffcdfb9fe",
+    "type": "2e8457cc049466ea",
+    "talk": "75d18892cb447602",
+    "cheer": "258098a8da368af8",
+    "reach": "c6f1123ee8537ba7"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "短髪",
+      "hairColor": "茶",
+      "eye": "青",
+      "skin": "標準",
+      "outfit": "シャツ",
+      "glasses": "なし",
+      "seed": 79190,
+      "tone": { "hair": "#6c512d", "eye": "#5491b9", "skin": "#f4d0ae" },
+      "spec": { "gender": "男性", "style": "短髪", "outfit": "シャツ", "glasses": "なし" }
+    },
+    "full": "bb10dff698e3edc0",
+    "icon": "d0fa7574338713ae",
+    "type": "b7ac73201cb5e52a",
+    "talk": "2dc791ded8af035c",
+    "cheer": "06cc877fd5f1d12a",
+    "reach": "59eb86db2c4b84a8"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "おだんご",
+      "hairColor": "茶",
+      "eye": "茶",
+      "skin": "標準",
+      "outfit": "ブラウス",
+      "glasses": "なし",
+      "seed": 87109,
+      "tone": { "hair": "#86523c", "eye": "#694a2b", "skin": "#f2cba5" },
+      "spec": { "gender": "女性", "style": "おだんご", "outfit": "ブラウス", "glasses": "なし" }
+    },
+    "full": "80eb7d856fb1dab1",
+    "icon": "d2f258f9154c10bd",
+    "type": "7bc63b94cf905dd8",
+    "talk": "da7d65711aa9ae8f",
+    "cheer": "83994f15e9762135",
+    "reach": "b13b8cdfd9f83213"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "七三分け",
+      "hairColor": "青",
+      "eye": "黒",
+      "skin": "標準",
+      "outfit": "カーディガン",
+      "glasses": "あり",
+      "seed": 95028,
+      "tone": { "hair": "#366597", "eye": "#2d2b36", "skin": "#f1cbad" },
+      "spec": { "gender": "男性", "style": "七三分け", "outfit": "カーディガン", "glasses": "あり" }
+    },
+    "full": "26ce83da50ce57c5",
+    "icon": "3a4a6283721909a6",
+    "type": "62176e6282207a12",
+    "talk": "21f1e3b6b9c63b63",
+    "cheer": "c326d213796dc7f4",
+    "reach": "301ba2d9d36a735a"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ロング",
+      "hairColor": "金",
+      "eye": "紫",
+      "skin": "標準",
+      "outfit": "スーツ",
+      "glasses": "なし",
+      "seed": 102947,
+      "tone": { "hair": "#debe63", "eye": "#735299", "skin": "#f1d0b0" },
+      "spec": { "gender": "女性", "style": "ロング", "outfit": "スーツ", "glasses": "なし" }
+    },
+    "full": "725adcae05bcee21",
+    "icon": "b0319a4936e53b18",
+    "type": "c8a2fe8c22eaa47e",
+    "talk": "c4d6db39320b7d9c",
+    "cheer": "96f70969a8eade99",
+    "reach": "f1ec1ff727919940"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "センター分け",
+      "hairColor": "焦げ茶",
+      "eye": "茶",
+      "skin": "色白",
+      "outfit": "パーカー",
+      "glasses": "なし",
+      "seed": 110866,
+      "tone": { "hair": "#523e2c", "eye": "#7a442f", "skin": "#f9e2cb" },
+      "spec": { "gender": "男性", "style": "センター分け", "outfit": "パーカー", "glasses": "なし" }
+    },
+    "full": "eff6e2452385c4f7",
+    "icon": "e6d24b7f3168540e",
+    "type": "84a4b9a379612cc1",
+    "talk": "185172a94c24d936",
+    "cheer": "1335ecc3f408ba07",
+    "reach": "b16c1667d1ad3456"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ボブ",
+      "hairColor": "ピンク",
+      "eye": "青",
+      "skin": "標準",
+      "outfit": "シャツ",
+      "glasses": "あり",
+      "seed": 118785,
+      "tone": { "hair": "#cc8397", "eye": "#3f71ad", "skin": "#f2c8a9" },
+      "spec": { "gender": "女性", "style": "ボブ", "outfit": "シャツ", "glasses": "あり" }
+    },
+    "full": "2b52a2a78b029d7e",
+    "icon": "a584c84b09114208",
+    "type": "a08c54c3ae06453d",
+    "talk": "2d5f1c8b2972772d",
+    "cheer": "921c0813fcc758a7",
+    "reach": "fa0c6f7badb252c4"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "マッシュ",
+      "hairColor": "金",
+      "eye": "茶",
+      "skin": "標準",
+      "outfit": "スーツ",
+      "glasses": "なし",
+      "seed": 126704,
+      "tone": { "hair": "#d9a156", "eye": "#6f3425", "skin": "#f0c69f" },
+      "spec": { "gender": "男性", "style": "マッシュ", "outfit": "スーツ", "glasses": "なし" }
+    },
+    "full": "0d465d97603978f7",
+    "icon": "fb4a93f443bad0dd",
+    "type": "bac6b0eb54996f8a",
+    "talk": "e449d62a2e77b2ac",
+    "cheer": "035cee7d4fdb1229",
+    "reach": "9893d305e62b8aab"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ショート",
+      "hairColor": "黒",
+      "eye": "茶",
+      "skin": "小麦",
+      "outfit": "カーディガン",
+      "glasses": "なし",
+      "seed": 134623,
+      "tone": { "hair": "#2c293a", "eye": "#8a5632", "skin": "#e1aa75" },
+      "spec": { "gender": "女性", "style": "ショート", "outfit": "カーディガン", "glasses": "なし" }
+    },
+    "full": "9112976225d90658",
+    "icon": "50538a31944cfab0",
+    "type": "539579a1c98ebd86",
+    "talk": "ae253f30493f5244",
+    "cheer": "376c1a643b858f2f",
+    "reach": "a907155d59147d61"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "ウルフ",
+      "hairColor": "黒",
+      "eye": "紫",
+      "skin": "褐色",
+      "outfit": "シャツ",
+      "glasses": "あり",
+      "seed": 142542,
+      "tone": { "hair": "#28242e", "eye": "#8557b1", "skin": "#ab7a55" },
+      "spec": { "gender": "男性", "style": "ウルフ", "outfit": "シャツ", "glasses": "あり" }
+    },
+    "full": "b1a731a9a2a5c4ee",
+    "icon": "87a4359a772cca96",
+    "type": "dd6d37ca67fb73fa",
+    "talk": "b1c42c9f7286ddf8",
+    "cheer": "98e8c24a44a066ab",
+    "reach": "365627a380c1cef6"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ポニーテール",
+      "hairColor": "焦げ茶",
+      "eye": "黒",
+      "skin": "褐色",
+      "outfit": "パーカー",
+      "glasses": "なし",
+      "seed": 150461,
+      "tone": { "hair": "#39211c", "eye": "#332f3b", "skin": "#af744b" },
+      "spec": { "gender": "女性", "style": "ポニーテール", "outfit": "パーカー", "glasses": "なし" }
+    },
+    "full": "610aa9d63ce6fe8e",
+    "icon": "d49a714379680450",
+    "type": "c5f59dc878fb39c0",
+    "talk": "9dc0330fae83f3d5",
+    "cheer": "3377c1fc7ba10a01",
+    "reach": "714567db35ec45d6"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "短髪",
+      "hairColor": "ピンク",
+      "eye": "赤",
+      "skin": "褐色",
+      "outfit": "カーディガン",
+      "glasses": "なし",
+      "seed": 158380,
+      "tone": { "hair": "#cf8ca8", "eye": "#9b403c", "skin": "#b47753" },
+      "spec": { "gender": "男性", "style": "短髪", "outfit": "カーディガン", "glasses": "なし" }
+    },
+    "full": "0845e15039f090b3",
+    "icon": "cfed56f66264844e",
+    "type": "19a231dd536a780c",
+    "talk": "69aeb4bc6fb1df92",
+    "cheer": "bb2a9dd5bde9afc0",
+    "reach": "8bb13c392894e9c1"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ツインテール",
+      "hairColor": "焦げ茶",
+      "eye": "黒",
+      "skin": "標準",
+      "outfit": "ブラウス",
+      "glasses": "あり",
+      "seed": 166299,
+      "tone": { "hair": "#4d332c", "eye": "#312f3b", "skin": "#f3d1b4" },
+      "spec": { "gender": "女性", "style": "ツインテール", "outfit": "ブラウス", "glasses": "あり" }
+    },
+    "full": "0c34378b4afaf7a5",
+    "icon": "cd1b98f57bc5e163",
+    "type": "d4c7a480b3c776d1",
+    "talk": "3216745d52fcee9a",
+    "cheer": "3241fd286de950a3",
+    "reach": "5fbc1ec6ff4c70fb"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "七三分け",
+      "hairColor": "ピンク",
+      "eye": "茶",
+      "skin": "標準",
+      "outfit": "パーカー",
+      "glasses": "なし",
+      "seed": 174218,
+      "tone": { "hair": "#ca849e", "eye": "#8d4b33", "skin": "#f3d2ac" },
+      "spec": { "gender": "男性", "style": "七三分け", "outfit": "パーカー", "glasses": "なし" }
+    },
+    "full": "4f91c758f2e8d00b",
+    "icon": "cc1e0bc4f6e64a4c",
+    "type": "9736f0c91b62a84f",
+    "talk": "1e4b527b4f4425f1",
+    "cheer": "2d790fcad8261a83",
+    "reach": "ff82fde48884249e"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "おだんご",
+      "hairColor": "茶",
+      "eye": "紫",
+      "skin": "色白",
+      "outfit": "スーツ",
+      "glasses": "なし",
+      "seed": 182137,
+      "tone": { "hair": "#7d4f3d", "eye": "#6f53b7", "skin": "#f7dcc8" },
+      "spec": { "gender": "女性", "style": "おだんご", "outfit": "スーツ", "glasses": "なし" }
+    },
+    "full": "61a27511e82df2f0",
+    "icon": "f0328095f133cb05",
+    "type": "bc1cb08d7b085cf5",
+    "talk": "045175d18cbe99a4",
+    "cheer": "2ce983cc8a4b5557",
+    "reach": "d7c7bde66eef8bda"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "センター分け",
+      "hairColor": "栗色",
+      "eye": "黒",
+      "skin": "褐色",
+      "outfit": "スーツ",
+      "glasses": "あり",
+      "seed": 190056,
+      "tone": { "hair": "#9a533a", "eye": "#282433", "skin": "#b5794b" },
+      "spec": { "gender": "男性", "style": "センター分け", "outfit": "スーツ", "glasses": "あり" }
+    },
+    "full": "b19edc42fdaf328d",
+    "icon": "28ca829c77579a95",
+    "type": "f4b7d2691a0ba49b",
+    "talk": "2d302e329463869c",
+    "cheer": "326cc2053bfb1b3a",
+    "reach": "49e8577bff2b8568"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ロング",
+      "hairColor": "栗色",
+      "eye": "緑",
+      "skin": "標準",
+      "outfit": "シャツ",
+      "glasses": "なし",
+      "seed": 197975,
+      "tone": { "hair": "#925c3e", "eye": "#358d5c", "skin": "#f5d4b2" },
+      "spec": { "gender": "女性", "style": "ロング", "outfit": "シャツ", "glasses": "なし" }
+    },
+    "full": "cf0b5a177f40b44e",
+    "icon": "fd782cb130f52ca1",
+    "type": "5e947a309f22ae1b",
+    "talk": "11a2d121e08a82af",
+    "cheer": "2a32d987bab5b35a",
+    "reach": "c464865b745ad35a"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "マッシュ",
+      "hairColor": "金",
+      "eye": "緑",
+      "skin": "小麦",
+      "outfit": "シャツ",
+      "glasses": "なし",
+      "seed": 205894,
+      "tone": { "hair": "#d6ba78", "eye": "#429a67", "skin": "#dfb891" },
+      "spec": { "gender": "男性", "style": "マッシュ", "outfit": "シャツ", "glasses": "なし" }
+    },
+    "full": "26799fca6a1dd33a",
+    "icon": "7cc5cd2a676ab84a",
+    "type": "9523f8316c54d2ff",
+    "talk": "9bf60696e3b40862",
+    "cheer": "a528f2e4a5ef0c17",
+    "reach": "8987edac91371062"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ボブ",
+      "hairColor": "青",
+      "eye": "茶",
+      "skin": "標準",
+      "outfit": "カーディガン",
+      "glasses": "あり",
+      "seed": 213813,
+      "tone": { "hair": "#466a91", "eye": "#825034", "skin": "#f0c8a9" },
+      "spec": { "gender": "女性", "style": "ボブ", "outfit": "カーディガン", "glasses": "あり" }
+    },
+    "full": "a6beef3ce613c959",
+    "icon": "8716deb574f16131",
+    "type": "01e0d6cb20613d85",
+    "talk": "3e1e8945f135f9c2",
+    "cheer": "210b543b459e12fa",
+    "reach": "c6f4ce24dad99794"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "ウルフ",
+      "hairColor": "黒",
+      "eye": "青",
+      "skin": "標準",
+      "outfit": "カーディガン",
+      "glasses": "なし",
+      "seed": 221732,
+      "tone": { "hair": "#2a2434", "eye": "#428ebf", "skin": "#f2c7a9" },
+      "spec": { "gender": "男性", "style": "ウルフ", "outfit": "カーディガン", "glasses": "なし" }
+    },
+    "full": "c83c0c9c984cd3c2",
+    "icon": "0a1103f8196cff49",
+    "type": "4a2bcdaa882e7beb",
+    "talk": "597e89a024b97ffd",
+    "cheer": "fa8fdbc9befa9706",
+    "reach": "efe9e0fec685cd80"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ショート",
+      "hairColor": "青",
+      "eye": "茶",
+      "skin": "標準",
+      "outfit": "パーカー",
+      "glasses": "なし",
+      "seed": 229651,
+      "tone": { "hair": "#4d71ac", "eye": "#725129", "skin": "#f2c99c" },
+      "spec": { "gender": "女性", "style": "ショート", "outfit": "パーカー", "glasses": "なし" }
+    },
+    "full": "86e863d2e75f8ede",
+    "icon": "4034ad52884aee5b",
+    "type": "cec41064b46da850",
+    "talk": "a4ec83e1edd3b609",
+    "cheer": "6c19a820b9b10130",
+    "reach": "13d68a27ddc5293e"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "短髪",
+      "hairColor": "栗色",
+      "eye": "茶",
+      "skin": "標準",
+      "outfit": "パーカー",
+      "glasses": "あり",
+      "seed": 237570,
+      "tone": { "hair": "#7a4134", "eye": "#7f4e29", "skin": "#efc89e" },
+      "spec": { "gender": "男性", "style": "短髪", "outfit": "パーカー", "glasses": "あり" }
+    },
+    "full": "069051c0e4daa8f7",
+    "icon": "73e07fa0941c8dd7",
+    "type": "86daec9873554196",
+    "talk": "f99b6494d4377f99",
+    "cheer": "8aa6d0bea6cd95f2",
+    "reach": "ef548f7a3d02b2a7"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ポニーテール",
+      "hairColor": "焦げ茶",
+      "eye": "黒",
+      "skin": "標準",
+      "outfit": "ブラウス",
+      "glasses": "なし",
+      "seed": 245489,
+      "tone": { "hair": "#63412b", "eye": "#312e38", "skin": "#f2c79e" },
+      "spec": { "gender": "女性", "style": "ポニーテール", "outfit": "ブラウス", "glasses": "なし" }
+    },
+    "full": "ca3db1fb0749cf62",
+    "icon": "4186feb29df7cec8",
+    "type": "0a5beac63c169f0f",
+    "talk": "273e10060093ee6b",
+    "cheer": "f6a308bfa46b9a90",
+    "reach": "9855b990af2f0da2"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "七三分け",
+      "hairColor": "金",
+      "eye": "赤",
+      "skin": "褐色",
+      "outfit": "スーツ",
+      "glasses": "なし",
+      "seed": 253408,
+      "tone": { "hair": "#d99241", "eye": "#a73f42", "skin": "#b57d58" },
+      "spec": { "gender": "男性", "style": "七三分け", "outfit": "スーツ", "glasses": "なし" }
+    },
+    "full": "cfca3534774a28b3",
+    "icon": "4bf4a60124ff5033",
+    "type": "f6ce56136e196938",
+    "talk": "248ddf52df14ff4d",
+    "cheer": "3b076e10a80c5f9a",
+    "reach": "cbff528004d735fb"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ツインテール",
+      "hairColor": "青",
+      "eye": "緑",
+      "skin": "標準",
+      "outfit": "スーツ",
+      "glasses": "あり",
+      "seed": 261327,
+      "tone": { "hair": "#3e6fa8", "eye": "#3d9954", "skin": "#f3c89d" },
+      "spec": { "gender": "女性", "style": "ツインテール", "outfit": "スーツ", "glasses": "あり" }
+    },
+    "full": "324d3a0625d46c2d",
+    "icon": "7f382f509225eaaa",
+    "type": "1221d952de06456b",
+    "talk": "ffe7ae265500706f",
+    "cheer": "93c6535c569f544f",
+    "reach": "3e3de97938b0fcbf"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "センター分け",
+      "hairColor": "ピンク",
+      "eye": "緑",
+      "skin": "標準",
+      "outfit": "シャツ",
+      "glasses": "なし",
+      "seed": 269246,
+      "tone": { "hair": "#d887a7", "eye": "#3fa058", "skin": "#f1c39d" },
+      "spec": { "gender": "男性", "style": "センター分け", "outfit": "シャツ", "glasses": "なし" }
+    },
+    "full": "2ab91d9177703477",
+    "icon": "d995b8f47dfa56b5",
+    "type": "6ac7c9495420647b",
+    "talk": "6d90ffa93835af1e",
+    "cheer": "15234d2185d35f79",
+    "reach": "9a96f5711421bb65"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "おだんご",
+      "hairColor": "茶",
+      "eye": "茶",
+      "skin": "褐色",
+      "outfit": "シャツ",
+      "glasses": "なし",
+      "seed": 277165,
+      "tone": { "hair": "#8e6438", "eye": "#745532", "skin": "#ad7651" },
+      "spec": { "gender": "女性", "style": "おだんご", "outfit": "シャツ", "glasses": "なし" }
+    },
+    "full": "f545e30fce088d98",
+    "icon": "80a5abeab6510788",
+    "type": "50c732f201d75d06",
+    "talk": "c1177bcd312caef7",
+    "cheer": "6acedddb3ca0f470",
+    "reach": "01a3baca2cf9163e"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "マッシュ",
+      "hairColor": "茶",
+      "eye": "黒",
+      "skin": "標準",
+      "outfit": "カーディガン",
+      "glasses": "あり",
+      "seed": 285084,
+      "tone": { "hair": "#7b4b33", "eye": "#34313b", "skin": "#f3d0ac" },
+      "spec": { "gender": "男性", "style": "マッシュ", "outfit": "カーディガン", "glasses": "あり" }
+    },
+    "full": "29b76f51b8f26a3c",
+    "icon": "a8bf547543b4e198",
+    "type": "c8dd5fc617fe03e5",
+    "talk": "2eb0a78191f461c6",
+    "cheer": "8534ef1ce6c0239a",
+    "reach": "21eb17b0268ec129"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ロング",
+      "hairColor": "焦げ茶",
+      "eye": "黒",
+      "skin": "標準",
+      "outfit": "カーディガン",
+      "glasses": "なし",
+      "seed": 293003,
+      "tone": { "hair": "#5c3c2c", "eye": "#2b292d", "skin": "#f4d2b2" },
+      "spec": { "gender": "女性", "style": "ロング", "outfit": "カーディガン", "glasses": "なし" }
+    },
+    "full": "5ce0709d5b7b23a4",
+    "icon": "96d9d44e14d5770c",
+    "type": "54a24f862943c459",
+    "talk": "64db29d1c4fab950",
+    "cheer": "2e5c616cddc6fd66",
+    "reach": "6d5123233dade7b6"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "ウルフ",
+      "hairColor": "焦げ茶",
+      "eye": "茶",
+      "skin": "標準",
+      "outfit": "パーカー",
+      "glasses": "なし",
+      "seed": 300922,
+      "tone": { "hair": "#453526", "eye": "#855e2f", "skin": "#f2c8a8" },
+      "spec": { "gender": "男性", "style": "ウルフ", "outfit": "パーカー", "glasses": "なし" }
+    },
+    "full": "c8ed4fab03d7af2d",
+    "icon": "39596aabb1eca67f",
+    "type": "e8ebfbbe8eb5a229",
+    "talk": "ecfdbf74d4a4b1f2",
+    "cheer": "ebfc5b70106f50cd",
+    "reach": "cff7e0e04a155aff"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ボブ",
+      "hairColor": "栗色",
+      "eye": "茶",
+      "skin": "色白",
+      "outfit": "パーカー",
+      "glasses": "あり",
+      "seed": 308841,
+      "tone": { "hair": "#8b4838", "eye": "#734234", "skin": "#f8dcc5" },
+      "spec": { "gender": "女性", "style": "ボブ", "outfit": "パーカー", "glasses": "あり" }
+    },
+    "full": "bd66841912fbf8ce",
+    "icon": "d3330d7bec8bb300",
+    "type": "7e00b5fc62844e0a",
+    "talk": "1085e35e12b72798",
+    "cheer": "b6d5157aa5193da3",
+    "reach": "63d082a0bbdee4fc"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "短髪",
+      "hairColor": "青",
+      "eye": "茶",
+      "skin": "小麦",
+      "outfit": "スーツ",
+      "glasses": "なし",
+      "seed": 316760,
+      "tone": { "hair": "#4a5c9d", "eye": "#88582a", "skin": "#ddae8a" },
+      "spec": { "gender": "男性", "style": "短髪", "outfit": "スーツ", "glasses": "なし" }
+    },
+    "full": "3112ba34a82a47b5",
+    "icon": "d63d97f0bc3e9d1b",
+    "type": "b9cf04059f333fc0",
+    "talk": "8db238a826eda238",
+    "cheer": "95c8a535fba4d593",
+    "reach": "4d3e6792faf2ae7d"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ショート",
+      "hairColor": "ピンク",
+      "eye": "黒",
+      "skin": "小麦",
+      "outfit": "ブラウス",
+      "glasses": "なし",
+      "seed": 324679,
+      "tone": { "hair": "#dc9db7", "eye": "#3f3848", "skin": "#e0b28b" },
+      "spec": { "gender": "女性", "style": "ショート", "outfit": "ブラウス", "glasses": "なし" }
+    },
+    "full": "db78441071d93dc2",
+    "icon": "ef73a727bf80da62",
+    "type": "0fb58ce5a5654d73",
+    "talk": "681535a18a5329a8",
+    "cheer": "b7e34b3dd0d96f48",
+    "reach": "d4caea808b2df4bb"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "七三分け",
+      "hairColor": "青",
+      "eye": "茶",
+      "skin": "標準",
+      "outfit": "シャツ",
+      "glasses": "あり",
+      "seed": 332598,
+      "tone": { "hair": "#31448d", "eye": "#763a29", "skin": "#f3c79c" },
+      "spec": { "gender": "男性", "style": "七三分け", "outfit": "シャツ", "glasses": "あり" }
+    },
+    "full": "320f4174c792b4d4",
+    "icon": "e7cfc26f7242eef1",
+    "type": "3620d3de897f0c5e",
+    "talk": "d530d2a5622882c5",
+    "cheer": "706624a8a33cc737",
+    "reach": "51cac502d5a65f5a"
+  },
+  {
+    "look": {
+      "gender": "女性",
+      "style": "ポニーテール",
+      "hairColor": "銀",
+      "eye": "黒",
+      "skin": "小麦",
+      "outfit": "スーツ",
+      "glasses": "なし",
+      "seed": 340517,
+      "tone": { "hair": "#b6b8c8", "eye": "#302a3c", "skin": "#e0a076" },
+      "spec": { "gender": "女性", "style": "ポニーテール", "outfit": "スーツ", "glasses": "なし" }
+    },
+    "full": "a0cab9a74acf73bc",
+    "icon": "3c93a5011907a67d",
+    "type": "509e68cbe230dd89",
+    "talk": "39df481ddbcd3ca4",
+    "cheer": "af8fca3852742cfb",
+    "reach": "a796c08482ea78cb"
+  },
+  {
+    "look": {
+      "gender": "男性",
+      "style": "センター分け",
+      "hairColor": "茶",
+      "eye": "茶",
+      "skin": "小麦",
+      "outfit": "カーディガン",
+      "glasses": "なし",
+      "seed": 348436,
+      "tone": { "hair": "#88482f", "eye": "#7f5237", "skin": "#dfa87a" },
+      "spec": { "gender": "男性", "style": "センター分け", "outfit": "カーディガン", "glasses": "なし" }
+    },
+    "full": "f4f09c56147720f5",
+    "icon": "280e8f868c07e1f5",
+    "type": "aaa1eb7811d5fff3",
+    "talk": "24a959e3389fbe34",
+    "cheer": "101ed8fa19f37a97",
+    "reach": "3792ffc017bcaae5"
+  }
+]

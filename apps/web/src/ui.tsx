@@ -15,6 +15,9 @@ const PATHS = {
   history: "M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v4h4",
   settings: "M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4",
   people: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 7.5M21 21v-1a6 6 0 0 0-4-5.6",
+  lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+  unlock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 6.8-1",
+  undo: "M9 14l-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-3",
   refresh: "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5",
   minus: "M5 12h14",
   expand: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
@@ -44,6 +47,7 @@ export function Sheet({
   onBack,
   footer,
   wide,
+  className,
   children,
 }: {
   title: ReactNode;
@@ -52,6 +56,7 @@ export function Sheet({
   onBack?: () => void;
   footer?: ReactNode;
   wide?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   const id = useId();
@@ -63,7 +68,7 @@ export function Sheet({
     // biome-ignore lint/a11y/noStaticElementInteractions: 背景を押したら閉じる。キーボードでは Esc と「閉じる」で閉じられる
     <div className="scrim" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section
-        className={wide ? "sheet wide" : "sheet"}
+        className={["sheet", wide && "wide", className].filter(Boolean).join(" ")}
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}

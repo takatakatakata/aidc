@@ -1,0 +1,161 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type ElectronApplication, _electron as electron, expect, type Page, test } from "@playwright/test";
+
+// 見た目を選ぶ（要件 Q107）：パーツの絵と色を選び、固定したところを変えずにおまかせで作り直し、社員に使う（PC・スマホ）。
+// AIDC_SHOTS に置き場を指定すると、途中の画面を画像で残す
+
+const appDir = join(import.meta.dirname, "..", "apps", "desktop");
+type Look = { parts: Record<string, string>; fixed: string[] };
+type Org = { employees: { id: string; handle: string; appearance: Look }[] };
+type Bridge = { aidc: { request(m: string, p: string, b?: unknown): Promise<{ status: number; body: never }> } };
+const api = <T>(win: Page, method: string, path: string, body?: unknown) =>
+  win.evaluate(
+    async ([m, p, b]) => (await (window as unknown as Bridge).aidc.request(m as string, p as string, b)).body,
+    [method, path, body] as const,
+  ) as Promise<T>;
+const lookOf = async (win: Page, handle: string) =>
+  (await api<Org>(win, "GET", "/api/org")).employees.find((e) => e.handle === handle)?.appearance as Look;
+const shot = async (page: Page, name: string) => {
+  if (process.env.AIDC_SHOTS) await page.screenshot({ path: join(process.env.AIDC_SHOTS, `${name}.png`) });
+};
+
+async function launch(): Promise<{ app: ElectronApplication; win: Page; done(): Promise<void> }> {
+  const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-look-"));
+  const app = await electron.launch({
+    args: [appDir],
+    env: {
+      ...process.env,
+      AIDC_DATA_DIR: dataDir,
+      AIDC_AGENT: "replay",
+      AIDC_SEED: "sample",
+      AIDC_TAILSCALE: "fake",
+    },
+  });
+  const win = await app.firstWindow();
+  await expect(win.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
+  return {
+    app,
+    win,
+    done: async () => {
+      await app.close();
+      rmSync(dataDir, { recursive: true, force: true });
+    },
+  };
+}
+const dock = (win: Page) => win.getByRole("navigation", { name: "ツールバー" });
+
+test("パーツの絵と色を選んで見た目を作り、固定したところはおまかせで変わらず、1つ戻せる", async () => {
+  const { win, done } = await launch();
+  try {
+    await dock(win).getByRole("button", { name: "人事", exact: true }).click();
+    await win.getByRole("button", { name: "新規雇用" }).click();
+    await win.locator("#h-name").fill("北村 セナ");
+    await win.getByRole("button", { name: "見た目を選ぶ" }).click();
+    const pick = win.getByRole("dialog", { name: "見た目を選ぶ" });
+    const part = (name: string, group: string) =>
+      pick.getByRole("group", { name: group, exact: true }).getByRole("button", { name, exact: true });
+
+    await part("三つ編み", "髪型").click();
+    await expect(part("三つ編み", "髪型")).toHaveAttribute("aria-pressed", "true");
+    await pick.getByRole("button", { name: "髪の色 栗色" }).click();
+    await shot(win, "pc-hair");
+    await pick.getByRole("button", { name: "服", exact: true }).click();
+    await part("和服", "服").click();
+    await expect(pick.getByText("「和服」は足元まであるため選べません")).toBeVisible();
+    await shot(win, "pc-outfit");
+    await part("エプロン", "服").click();
+    await pick.getByRole("button", { name: "1つ戻す" }).click();
+    await expect(part("和服", "服")).toHaveAttribute("aria-pressed", "true");
+    await pick.getByRole("button", { name: "顔", exact: true }).click();
+    await part("たれ目", "目").click();
+    await shot(win, "pc-face");
+    await pick.getByRole("button", { name: "小物", exact: true }).click();
+    await part("ベレー帽", "頭").click();
+    await pick.getByRole("button", { name: "頭を固定中" }).click();
+    await expect(pick.getByRole("button", { name: "頭を固定する" })).toBeVisible();
+    await shot(win, "pc-items");
+
+    // 固定した髪型・髪の色・服・目は、何度作り直しても変わらない
+    for (let i = 0; i < 8; i++) await pick.getByRole("button", { name: "おまかせで作る" }).click();
+    await expect(pick.getByRole("button", { name: "メガネを固定する" })).toBeVisible();
+    await pick.getByRole("button", { name: "この見た目にする" }).click();
+
+    // 選ぶ前に書いた名前は残っている
+    await expect(win.locator("#h-name")).toHaveValue("北村 セナ");
+    await expect(win.getByRole("img", { name: "できあがりの見た目" })).toBeVisible();
+    await shot(win, "pc-form");
+    await win.locator("#h-id").fill("sena");
+    await win.getByRole("button", { name: "この内容で雇用する" }).click();
+    await expect(win.getByRole("dialog").getByText("@sena").first()).toBeVisible();
+    const look = await lookOf(win, "sena");
+    expect(look.parts).toMatchObject({ style: "三つ編み", hair: "#8f4a36", outfit: "和服", eyes: "たれ目" });
+    expect([...look.fixed].sort()).toEqual(["eyes", "hair", "outfit", "style"]);
+
+    // 編集で開き、キャンセルすると変わらない
+    await win.getByRole("button", { name: "編集", exact: true }).click();
+    await win.getByRole("button", { name: "見た目を選ぶ" }).click();
+    await part("アフロ", "髪型").click();
+    await win.keyboard.press("Escape");
+    await win.getByRole("button", { name: "保存する" }).click();
+    await expect(win.getByRole("dialog").getByText("@sena").first()).toBeVisible();
+    expect(await lookOf(win, "sena")).toEqual(look);
+    await shot(win, "pc-detail");
+  } finally {
+    await done();
+  }
+});
+
+test("スマホでも見た目を選べる（横にはみ出さず、押せる場所は44px以上）", async () => {
+  test.setTimeout(120_000);
+  const { app, win, done } = await launch();
+  try {
+    await dock(win).getByRole("button", { name: "設定" }).click();
+    await win.getByRole("button", { name: "スマホからの操作" }).click();
+    await win.getByRole("button", { name: "端末を追加" }).click();
+    await expect(win.locator(".pair-qr")).toBeVisible();
+    const pairing = await api<{ url: string }>(win, "POST", "/api/devices/pairings");
+    const opened = app.waitForEvent("window");
+    await app.evaluate(({ BrowserWindow }, url) => {
+      const w = new BrowserWindow({ width: 393, height: 852, webPreferences: { partition: "phone" } });
+      w.webContents.setUserAgent(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Mobile/15E148 Safari/604.1",
+      );
+      void w.loadURL(url);
+    }, pairing.url);
+    const phone = await opened;
+    await phone.waitForLoadState();
+    await phone.getByRole("button", { name: "登録を申し込む" }).click();
+    await win.getByRole("button", { name: "許可する" }).click();
+    const tabs = phone.getByRole("navigation", { name: "画面の切り替え" });
+    await tabs.getByRole("button", { name: "人事" }).click({ timeout: 30_000 });
+    await phone.getByRole("button", { name: "新規雇用" }).first().click();
+    await shot(phone, "phone-form");
+    await phone.getByRole("button", { name: "見た目を選ぶ" }).click();
+    const pick = phone.getByRole("dialog", { name: "見た目を選ぶ" });
+    await expect(pick.getByRole("img", { name: "できあがりの見た目" })).toBeVisible();
+    await shot(phone, "phone-hair");
+    for (const name of ["髪", "顔", "服", "小物"]) {
+      await pick.getByRole("button", { name, exact: true }).click();
+      expect(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+      const small = await pick.getByRole("button").evaluateAll((list) =>
+        list
+          .filter((b) => !b.classList.contains("sw-c") && b.getClientRects().length > 0)
+          .map((b) => ({ name: b.textContent, h: b.getBoundingClientRect().height }))
+          .filter((b) => b.h < 44),
+      );
+      expect(small).toEqual([]);
+    }
+    await pick.getByRole("button", { name: "ベレー帽" }).scrollIntoViewIfNeeded();
+    await pick.getByRole("button", { name: "ベレー帽" }).click();
+    // パーツを下まで流しても、できあがりが見えている
+    await expect(pick.getByRole("img", { name: "できあがりの見た目" })).toBeInViewport();
+    await shot(phone, "phone-items");
+    await pick.getByRole("button", { name: "この見た目にする" }).click();
+    await expect(phone.getByRole("img", { name: "できあがりの見た目" })).toBeVisible();
+    await shot(phone, "phone-done");
+  } finally {
+    await done();
+  }
+});

@@ -85,6 +85,36 @@ describe("初期データ", () => {
   });
 });
 
+describe("見た目", () => {
+  it("前の版で保存した見た目も読め、触らずに編集しても見た目の変更にならない", () => {
+    const { db, ctx } = setup();
+    const id = hire(ctx, member());
+    const old = {
+      gender: "男性",
+      style: "短髪",
+      hairColor: "黒",
+      eye: "青",
+      skin: "標準",
+      outfit: "シャツ",
+      glasses: "あり",
+      seed: 16,
+      tone: { hair: "#2b2832", eye: "#3f74b8", skin: "#f2caa6" },
+      spec: {},
+    };
+    const saved = JSON.stringify(old);
+    db.prepare("UPDATE employees SET appearance = ? WHERE id = ?").run(saved, id);
+    const before = emp(db, id);
+    expect(before.appearance?.parts).toMatchObject({ style: "短髪", glasses: "四角", hair: "#2b2832" });
+    editEmployee(ctx, id, { name: "佐藤 結", appearance: before.appearance ?? undefined, version: before.version });
+    const stored = () =>
+      (db.prepare("SELECT appearance FROM employees WHERE id = ?").get(id) as { appearance: string }).appearance;
+    expect(stored()).toBe(saved);
+    // 選び直すと、新しい形で保存する
+    editEmployee(ctx, id, { appearance: look, version: emp(db, id).version });
+    expect(JSON.parse(stored())).toEqual(look);
+  });
+});
+
 describe("雇用と配置", () => {
   it("部署を作り、部長とメンバーを雇用して配属する。配置履歴と業務履歴に残る", () => {
     const { db, ctx } = setup();
@@ -106,7 +136,7 @@ describe("雇用と配置", () => {
 
   it("見た目のない雇用・役割の自由入力・使えないIDは断る", () => {
     const { ctx } = setup();
-    expect(() => hire(ctx, member({ appearance: null }))).toThrow("見た目を生成してください");
+    expect(() => hire(ctx, member({ appearance: null }))).toThrow("見た目を作ってください");
     expect(() => hire(ctx, member({ roleId: "role_free" }))).toThrow("役割を役割管理の一覧から選んでください");
     expect(() => hire(ctx, member({ roleId: "role_management" }))).toThrow("この役職では選べない役割です");
     expect(() => hire(ctx, member({ handle: "yui_1" }))).toThrow("「_」は使えません");

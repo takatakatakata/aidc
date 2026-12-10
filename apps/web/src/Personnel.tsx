@@ -14,13 +14,13 @@ import type {
   Position,
   Role,
 } from "@aidc/shared";
-import { lookSummary, MAX_MEMBERS } from "@aidc/shared";
+import { lookSummary, MAX_MEMBERS, parseLookSpec, readAppearance } from "@aidc/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, Figure } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
-import { LookEditor } from "./LookEditor.tsx";
+import { LookPanel, LookPicker } from "./LookPicker.tsx";
 import { capabilityLabel, EFFORT_LABEL, MODEL_LABEL, modelText, POSITION, when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import { isPhone } from "./phone.ts";
@@ -521,7 +521,7 @@ export function PersonSheet({ id, onBack }: { id: string; onBack?: () => void })
             </>
           )}
           <dt>見た目</dt>
-          <dd>{e.appearance ? lookSummary(e.appearance) : <span className="muted">未生成</span>}</dd>
+          <dd>{e.appearance ? lookSummary(e.appearance) : <span className="muted">なし</span>}</dd>
           <dt>共通スキル</dt>
           <dd>
             {e.position === "ceo" ? (
@@ -678,7 +678,7 @@ const emptyForm = (departmentId: string | null, position: "member" | "manager"):
 /** 新規雇用の下書きに残す値（AIの案と見た目を含む） */
 interface HireDraftData {
   form: Form;
-  hints?: Partial<LookSpec>;
+  hints?: LookSpec;
   drafted?: boolean;
 }
 
@@ -711,7 +711,9 @@ export function PersonForm({
     profile: initialProfile ?? "",
   }));
   const [ready, setReady] = useState(!id && !from);
-  const [hints, setHints] = useState<Partial<LookSpec>>();
+  const [hints, setHints] = useState<LookSpec>();
+  // 見た目を選ぶ画面を開いているとき、その始まりの見た目
+  const [picking, setPicking] = useState<Appearance>();
   const [drafting, setDrafting] = useState(false);
   const [drafted, setDrafted] = useState(false);
   const [error, setError] = useState<string>();
@@ -793,9 +795,11 @@ export function PersonForm({
         notes.push("選んでいた役割は削除されたため、役割を選び直してください。");
         next.roleId = "";
       }
+      // 前の版で残した下書きの見た目も読めるようにする
+      next.appearance = readAppearance(next.appearance);
       seeded.current = true;
       setForm(next);
-      setHints(d.hints);
+      setHints(d.hints && parseLookSpec(d.hints));
       setDrafted(Boolean(d.drafted));
       setReady(true);
       return notes;
@@ -811,14 +815,14 @@ export function PersonForm({
     form.position === "manager" ? (d.managerId ? "部長がいます" : undefined) : d.addBlock;
 
   const missing = [
-    !form.appearance && "見た目を生成してください",
+    !form.appearance && "見た目を作ってください",
     !form.name.trim() && "名前を入力してください",
     !form.handle.trim() && "IDを入力してください",
     handle?.problem,
     !isCeo && !form.roleId && "役割を選んでください",
   ].filter(Boolean) as string[];
 
-  // 相談役に雇用の案を頼み、名前・読み・ID・個別スキルに入れる。見た目の条件は「おまかせ」の項目に使う
+  // 相談役に雇用の案を頼み、名前・読み・ID・個別スキルに入れる。見た目の案は「おまかせで作る」で使う
   const draft = async () => {
     setDrafting(true);
     setError(undefined);
@@ -891,6 +895,25 @@ export function PersonForm({
     }
   };
 
+  const setLook = (a: Appearance) => {
+    set("appearance", a);
+    formDraft.touch();
+  };
+
+  if (picking)
+    return (
+      <LookPicker
+        start={picking}
+        name={form.name}
+        position={pos}
+        onCancel={() => setPicking(undefined)}
+        onDone={(a) => {
+          setLook(a);
+          setPicking(undefined);
+        }}
+      />
+    );
+
   const title = edit ? `${t?.name ?? "社員"}を編集` : from ? "同じ設定で雇用" : "新規雇用";
   const sub = edit
     ? "名前とIDを変えると、Messageの表記や過去の記録の表示も新しいものに変わります。モデル・推論強度・スキルの変更は次の実行から使います。"
@@ -944,15 +967,7 @@ export function PersonForm({
       {!edit && <DraftList draft={formDraft} />}
       {ready && (
         <div className="pf-split" onChangeCapture={formDraft.touch}>
-          <LookEditor
-            value={form.appearance}
-            onChange={(a) => {
-              set("appearance", a);
-              formDraft.touch();
-            }}
-            position={pos}
-            hints={hints}
-          />
+          <LookPanel value={form.appearance} onChange={setLook} onPick={setPicking} position={pos} hints={hints} />
           <div className="pf-main">
             {!edit && (
               <Field
@@ -1029,8 +1044,8 @@ export function PersonForm({
                       {drafting
                         ? "相談役が案を作っています。数秒〜数十秒かかります"
                         : drafted
-                          ? "案を入れました。確認・変更してから登録してください。見た目は「生成する」で案の条件を使います"
-                          : "相談役が名前・読み・ID・個別スキル・見た目の条件の案を作ります"}
+                          ? "案を入れました。確認・変更してから登録してください。見た目は「おまかせで作る」で案の組み合わせになります"
+                          : "相談役が名前・読み・ID・個別スキル・見た目の案を作ります"}
                     </span>
                   </div>
                 </div>

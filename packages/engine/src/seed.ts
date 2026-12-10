@@ -3,74 +3,90 @@ import { type Appearance, generateLook, hashSeed, type LookSpec } from "@aidc/sh
 import { DEFAULT_ROLES } from "./skills.ts";
 import { all, newId, one, run, tx } from "./util.ts";
 
-/** 初期データの社員の見た目（生成の条件と乱数の種） */
-const SEED_SPECS: Record<string, [LookSpec, number]> = {
-  ceo: [
-    { gender: "男性", style: "七三分け", hairColor: "黒", eye: "茶", skin: "標準", outfit: "スーツ", glasses: "なし" },
-    11,
-  ],
-  advisor: [
-    {
-      gender: "男性",
-      style: "センター分け",
-      hairColor: "銀",
-      eye: "黒",
-      skin: "色白",
-      outfit: "カーディガン",
-      glasses: "あり",
-    },
-    7,
-  ],
-  misaki: [
-    {
-      gender: "女性",
-      style: "ポニーテール",
-      hairColor: "焦げ茶",
-      eye: "黒",
-      skin: "標準",
-      outfit: "スーツ",
-      glasses: "なし",
-    },
-    12,
-  ],
-  ren: [
-    {
-      gender: "男性",
-      style: "マッシュ",
-      hairColor: "茶",
-      eye: "緑",
-      skin: "小麦",
-      outfit: "パーカー",
-      glasses: "なし",
-    },
-    21,
-  ],
-  aoi: [
-    {
-      gender: "女性",
-      style: "ボブ",
-      hairColor: "茶",
-      eye: "茶",
-      skin: "標準",
-      outfit: "カーディガン",
-      glasses: "なし",
-    },
-    4,
-  ],
-  yamato: [
-    { gender: "男性", style: "短髪", hairColor: "黒", eye: "青", skin: "標準", outfit: "シャツ", glasses: "あり" },
-    16,
-  ],
+/** 初期データの社員の見た目（書かれていない項目は、乱数の種から決まる） */
+const PLAIN: LookSpec = { beard: "なし", glasses: "なし", head: "なし", neck: "なし", bottom: "ズボン" };
+const SEED_SPECS: Record<string, LookSpec> = {
+  ceo: {
+    ...PLAIN,
+    gender: "男性",
+    style: "七三分け",
+    eyes: "すっきり",
+    brow: "ふつう",
+    mouth: "小さく",
+    mark: "なし",
+    outfit: "スーツ",
+    hair: "#2b2832",
+    eyeColor: "#7a4b2e",
+    skin: "#f2caa6",
+    bottomColor: "#2f3a4f",
+    accent: "#c4505e",
+  },
+  advisor: {
+    ...PLAIN,
+    gender: "男性",
+    style: "センター分け",
+    eyes: "すっきり",
+    brow: "ふつう",
+    mouth: "小さく",
+    mark: "なし",
+    outfit: "カーディガン",
+    glasses: "四角",
+    hair: "#b9bcc6",
+    eyeColor: "#34303c",
+    skin: "#f8dfca",
+    outfitColor: "#6c7f6a",
+    bottomColor: "#33343c",
+    accent: "#3f6fae",
+    glassesColor: "#4a3a40",
+  },
+  misaki: {
+    ...PLAIN,
+    gender: "女性",
+    style: "ポニーテール",
+    bangs: "ななめ",
+    eyes: "ぱっちり",
+    mouth: "ほほえみ",
+    outfit: "スーツ（ネクタイなし）",
+    bottom: "スカート",
+    hair: "#4b3327",
+    skin: "#f2caa6",
+    bottomColor: "#2f3a4f",
+  },
+  ren: {
+    ...PLAIN,
+    gender: "男性",
+    style: "マッシュ",
+    eyes: "すっきり",
+    outfit: "パーカー",
+    hair: "#7d5334",
+    skin: "#dfac82",
+  },
+  aoi: {
+    ...PLAIN,
+    gender: "女性",
+    style: "ボブ",
+    eyes: "たれ目",
+    outfit: "カーディガン",
+    hair: "#7d5334",
+    skin: "#f2caa6",
+  },
+  yamato: {
+    ...PLAIN,
+    gender: "男性",
+    style: "短髪",
+    eyes: "すっきり",
+    outfit: "シャツ",
+    glasses: "四角",
+    hair: "#2b2832",
+    skin: "#f2caa6",
+  },
 };
 const SEED_LOOKS: Record<string, Appearance> = Object.fromEntries(
-  Object.entries(SEED_SPECS).map(([h, [spec, seed]]) => [h, generateLook(spec, seed)]),
+  Object.entries(SEED_SPECS).map(([h, spec]) => [h, generateLook(spec, hashSeed(h))]),
 );
 
-/** 見た目のない社員に付ける見た目（IDから決まる。おまかせで生成したものと同じ扱い） */
-function defaultLook(key: string): Appearance {
-  const seed = hashSeed(key);
-  return generateLook({ gender: seed % 2 === 0 ? "女性" : "男性" }, seed, { gender: seed % 2 === 0 ? "女性" : "男性" });
-}
+/** 見た目のない社員に付ける見た目（IDから決まる） */
+const defaultLook = (key: string): Appearance => generateLook({}, hashSeed(key));
 
 /** M3までの保存データの社員に見た目を付ける（見た目は必須のため） */
 export function backfillAppearance(db: DatabaseSync) {

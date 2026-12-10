@@ -4,6 +4,7 @@ import type { Appearance, LookSpec } from "./look.ts";
 import type { Schedule } from "./schedule.ts";
 
 export * from "./look.ts";
+export * from "./look-paint.ts";
 export * from "./office-sprite.ts";
 
 /** AIの接続方式。試験では記録済みの応答を再生し、実際の利用ではインストール済みのClaude Codeを起動する（Q010） */
@@ -303,7 +304,7 @@ export interface HireDraft {
   handle: string;
   skill: string;
   /** 見た目の条件（「おまかせ」の項目に使う） */
-  look: Partial<LookSpec>;
+  look: LookSpec;
 }
 /** AIに部長の権限の案を頼む（何をしてよいかを書いた文章から） */
 export interface AuthorityDraftInput {

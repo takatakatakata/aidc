@@ -12,7 +12,7 @@ import type {
   Position,
   RoleInput,
 } from "@aidc/shared";
-import { isAppearance, MAX_MEMBERS } from "@aidc/shared";
+import { MAX_MEMBERS, readAppearance } from "@aidc/shared";
 import { handleProblem, reassignedHandle, who } from "./names.ts";
 import { addHistory, addManagerEvent, type Ctx, ceoId, postMessage } from "./ops.ts";
 import { DEFAULT_DEPT_ALLOWED, parseCapability } from "./permissions.ts";
@@ -266,7 +266,8 @@ export function hire(ctx: Ctx, input: HireInput): string {
     const position = input.position;
     if (position !== "member" && position !== "manager") throw new OperationError("雇用できる役職はメンバーと部長です");
     const name = text(input.name, "名前", 40);
-    if (!isAppearance(input.appearance)) throw new OperationError("見た目を生成してください（見た目は必須です）");
+    const appearance = readAppearance(input.appearance);
+    if (!appearance) throw new OperationError("見た目を作ってください（見た目は必須です）");
     const roleId = position === "manager" ? MANAGEMENT_ROLE : String(input.roleId ?? "");
     const role = one<{ id: string; position: string; deleted_at: string | null }>(
       ctx.db,
@@ -300,7 +301,7 @@ export function hire(ctx: Ctx, input: HireInput): string {
       model(input.model),
       effort(input.effort),
       skill,
-      JSON.stringify(input.appearance),
+      JSON.stringify(appearance),
       opt(input.profile),
       position === "manager" ? JSON.stringify(capabilities(input.decisionRange)) : null,
       position === "manager" ? opt(input.authorityNote) : "",
@@ -372,9 +373,11 @@ export function editEmployee(ctx: Ctx, id: string, input: EmployeeEditInput) {
       }
     }
     if (input.appearance !== undefined) {
-      if (!isAppearance(input.appearance)) throw new OperationError("見た目を生成してください");
-      const v = JSON.stringify(input.appearance);
-      if (v !== e.appearance) {
+      const appearance = readAppearance(input.appearance);
+      if (!appearance) throw new OperationError("見た目を作ってください");
+      const v = JSON.stringify(appearance);
+      // 前の版の見た目は、同じ絵になるパーツに直してから比べる（触っていなければ変更にしない）
+      if (v !== JSON.stringify(e.appearance && readAppearance(JSON.parse(e.appearance)))) {
         set.appearance = v;
         changes.push("見た目");
       }

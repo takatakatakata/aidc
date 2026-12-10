@@ -152,7 +152,7 @@ describe("相談役の部屋", () => {
     expect(p.ops[3]).toMatchObject({ model: "sonnet", effort: "low", position: "member", role: "翻訳" });
     expect(p.ops[2]).toMatchObject({ position: "manager", role: "マネジメント", decisionRange: ["web", "command"] });
     const hireOp = p.ops[3];
-    expect(hireOp?.kind === "hire" && hireOp.appearance.hairColor).toBe("金");
+    expect(hireOp?.kind === "hire" && hireOp.appearance.parts.hair).toBe("#d8b05e");
     expect(d.openProposals).toBe(1);
     // 確かめただけで、まだ何も作っていない
     const o = queries.org(db);

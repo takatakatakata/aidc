@@ -35,7 +35,7 @@ describe("雇用の案", () => {
     const d = await engine.draftHire({ profile: PROFILE, roleId: "role_review", position: "member" });
     expect(d).toMatchObject({ name: "藤田 千尋", kana: "ふじた ちひろ", handle: "chihiro" });
     expect(d.skill).toContain("テスト項目");
-    expect(d.look).toMatchObject({ gender: "女性", style: "ボブ", glasses: "あり" });
+    expect(d.look).toMatchObject({ gender: "女性", style: "ボブ", glasses: "四角" });
     const runs = all<{ purpose: string; employee_id: string; status: string; run_id: string | null }>(
       db,
       "SELECT purpose, employee_id, status, run_id FROM agent_runs",
@@ -84,14 +84,20 @@ describe("雇用の案", () => {
     const turns: Record<string, Turn> = {
       "hire-draft": {
         result:
-          '```json\n{"name":"青木 悠","kana":"あおき ゆう","handle":"Yu_Aoki!","skill":"","look":{"gender":"男性","style":"ボブ","hairColor":"緑","eye":"青","outfit":"スーツ"}}\n```',
+          '```json\n{"name":"青木 悠","kana":"あおき ゆう","handle":"Yu_Aoki!","skill":"","look":{"gender":"男性","style":"ちょんまげ","hairColor":"緑","eyeColor":"青","outfit":"スーツ","accent":"虹色","outfitColor":"#2F3A4F"}}\n```',
       },
     };
     const { engine } = setup(new TurnConnector(turns));
     const d = await engine.draftHire({ profile: PROFILE, roleId: "role_review", position: "member" });
     expect(d.handle).toBe("yuaoki");
-    // 男性にボブはない、髪色に緑はない
-    expect(d.look).toEqual({ gender: "男性", eye: "青", outfit: "スーツ" });
+    // ちょんまげと虹色は選択肢にない。色は名前でも色の値でも受け付ける
+    expect(d.look).toEqual({
+      gender: "男性",
+      hair: "#4f8264",
+      eyeColor: "#3f74b8",
+      outfit: "スーツ",
+      outfitColor: "#2f3a4f",
+    });
   });
 });
 
