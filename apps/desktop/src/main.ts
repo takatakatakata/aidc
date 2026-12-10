@@ -2,8 +2,15 @@ import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { ClaudeCodeConnector, ReplayConnector } from "@aidc/agent";
 import { settingValue } from "@aidc/engine";
-import { fakeTailscale, fixedLatest, githubLatest, type RunningService, startService } from "@aidc/service";
-import type { ApiResult } from "@aidc/shared";
+import {
+  fakeTailscale,
+  fixedLatest,
+  githubLatest,
+  localLatest,
+  type RunningService,
+  startService,
+} from "@aidc/service";
+import type { ApiResult, AppCommand } from "@aidc/shared";
 import {
   app,
   BrowserWindow,
@@ -19,12 +26,15 @@ import {
 import { isAllowedApiPath, resolveAgentMode, resolveDataDir } from "./paths.ts";
 import { shouldBlockSleep, statusLine, trayBitmap } from "./resident.ts";
 import { runInTerminal } from "./restore-cli.ts";
+import { fakeInstaller, macInstaller } from "./updater.ts";
 
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 let service: RunningService | undefined;
 let quitting = false;
 let tray: Tray | undefined;
 let sleepBlocker: number | undefined;
+/** メニューで選ばれ、画面がまだ受け取っていない操作 */
+let pendingCommand: AppCommand | undefined;
 
 // 資料のファイル（PDF・動画・画像）を画面に表示する入口。合言葉は画面に渡さず、メインが実行サービスに中継する
 protocol.registerSchemesAsPrivileged([
@@ -40,6 +50,9 @@ const pathInputs = () => ({
   userData: app.getPath("userData"),
   env: process.env,
 });
+
+// 試験（AIDC_DATA_DIR を指定した開発用の起動）では Electron の保存先も分け、使っている AIDC の二重起動の防止とぶつからないようにする
+if (!app.isPackaged && process.env.AIDC_DATA_DIR) app.setPath("userData", join(process.env.AIDC_DATA_DIR, "electron"));
 
 const restoreAt = process.argv.indexOf("--restore");
 if (restoreAt >= 0) {
@@ -71,9 +84,11 @@ async function boot() {
     mode === "replay"
       ? new ReplayConnector(join(app.getAppPath(), "..", "..", "packages", "agent", "fixtures"))
       : new ClaudeCodeConnector();
+  const dataDir = resolveDataDir(inputs);
+  const fakeLatest = process.env.AIDC_UPDATE_LATEST;
   try {
     service = await startService({
-      dataDir: resolveDataDir(inputs),
+      dataDir,
       agent,
       appVersion: app.getVersion(),
       // 再生では一連の流れの記録（fixtures/<名前>/）を使う。実際のAIの出力を記録するときは AIDC_RECORD_DIR を指定する
@@ -86,11 +101,27 @@ async function boot() {
       ...(process.env.AIDC_TAILSCALE === "off" ? { tailscale: false as const } : {}),
       // e2e のスマホ幅の試験では、このPCの aidc-phone.localhost をスマホからの接続先に見立てる
       ...(process.env.AIDC_TAILSCALE === "fake" ? { tailscale: fakeTailscale() } : {}),
-      // 新しい版のお知らせ：インストール版だけが GitHub に確かめる。e2e では AIDC_UPDATE_LATEST の版を最新に見立てる
-      latestRelease: process.env.AIDC_UPDATE_LATEST
-        ? fixedLatest(process.env.AIDC_UPDATE_LATEST)
-        : app.isPackaged
-          ? githubLatest
+      // 新しい版の確かめと更新：インストール版だけが GitHub に確かめ、自分を入れ替えられる。
+      // e2e では AIDC_UPDATE_LATEST の版を最新に見立て、入れ替えずに流れだけをたどる。
+      // インストール版の更新の試験では、AIDC_UPDATE_FEED（127.0.0.1 だけ）を GitHub の代わりに読む
+      latestRelease: fakeLatest
+        ? fixedLatest(fakeLatest)
+        : process.env.AIDC_UPDATE_FEED
+          ? localLatest(process.env.AIDC_UPDATE_FEED)
+          : app.isPackaged
+            ? githubLatest
+            : undefined,
+      installer: fakeLatest
+        ? fakeInstaller(dataDir, app.getVersion())
+        : app.isPackaged && process.platform === "darwin"
+          ? macInstaller({
+              execPath: process.execPath,
+              dataDir,
+              appVersion: app.getVersion(),
+              osVersion: process.getSystemVersion(),
+              args: process.argv.slice(1),
+              quit: () => app.quit(),
+            })
           : undefined,
     });
   } catch (e) {
@@ -153,6 +184,14 @@ async function boot() {
     return path;
   });
 
+  // メニューで選ばれた操作を、画面が受け取る（1回だけ）
+  ipcMain.handle("aidc:takeCommand", (event) => {
+    if (!isTrustedSender(event.senderFrame?.url)) return undefined;
+    const c = pendingCommand;
+    pendingCommand = undefined;
+    return c;
+  });
+
   // 画面からの操作を実行サービスへ中継する。合言葉（トークン）は画面に渡さない
   ipcMain.handle(
     "aidc:request",
@@ -193,7 +232,9 @@ async function boot() {
   });
   setInterval(updateResidency, 30_000).unref();
   updateResidency();
-  showWindow();
+  buildMenu();
+  // 画面まで開けたら「動き出した」とみなす（更新の直後なら、元の版に戻さずに済む）
+  showWindow().webContents.once("did-finish-load", () => service?.updater?.started());
   app.on("activate", () => showWindow());
 }
 
@@ -228,6 +269,7 @@ function updateResidency() {
           { type: "separator" },
           { label: line, enabled: false },
           { type: "separator" },
+          { label: "アップデートを確認…", click: () => command("update") },
           { label: "AIDCを終了（作業を止めます）", click: () => app.quit() },
         ]),
       );
@@ -286,14 +328,83 @@ function isTrustedSender(url: string | undefined): boolean {
   return url.startsWith("file://") && url.includes(`${join("dist", "renderer")}`);
 }
 
-function showWindow() {
+/** メニューで選ばれた操作を、画面に頼む（ウィンドウを閉じていれば開く） */
+function command(c: AppCommand) {
+  pendingCommand = c;
+  showWindow().webContents.send("aidc:command");
+}
+
+/** 画面上部のメニュー。「アップデートを確認…」を足し、ほかは Electron の標準の項目を日本語で並べる */
+function buildMenu() {
+  const check: Electron.MenuItemConstructorOptions = { label: "アップデートを確認…", click: () => command("update") };
+  const mac = process.platform === "darwin";
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      {
+        label: "AIDC",
+        submenu: [
+          { role: "about", label: "AIDC について" },
+          check,
+          { type: "separator" },
+          ...(mac
+            ? ([
+                { role: "services", label: "サービス" },
+                { type: "separator" },
+                { role: "hide", label: "AIDC を隠す" },
+                { role: "hideOthers", label: "ほかを隠す" },
+                { role: "unhide", label: "すべてを表示" },
+                { type: "separator" },
+              ] satisfies Electron.MenuItemConstructorOptions[])
+            : []),
+          { role: "quit", label: "AIDC を終了" },
+        ],
+      },
+      {
+        label: "編集",
+        submenu: [
+          { role: "undo", label: "取り消す" },
+          { role: "redo", label: "やり直す" },
+          { type: "separator" },
+          { role: "cut", label: "カット" },
+          { role: "copy", label: "コピー" },
+          { role: "paste", label: "ペースト" },
+          { role: "selectAll", label: "すべてを選択" },
+        ],
+      },
+      {
+        label: "表示",
+        submenu: [
+          { role: "reload", label: "読み直す" },
+          { role: "toggleDevTools", label: "開発者ツール" },
+          { type: "separator" },
+          { role: "resetZoom", label: "実際のサイズ" },
+          { role: "zoomIn", label: "拡大" },
+          { role: "zoomOut", label: "縮小" },
+          { type: "separator" },
+          { role: "togglefullscreen", label: "フルスクリーン" },
+        ],
+      },
+      {
+        label: "ウィンドウ",
+        role: "windowMenu",
+        submenu: [
+          { role: "minimize", label: "しまう" },
+          { role: "zoom", label: "拡大／縮小" },
+          { role: "close", label: "閉じる" },
+        ],
+      },
+    ]),
+  );
+}
+
+function showWindow(): BrowserWindow {
   // 常駐中にウィンドウを閉じたときは Dock から隠しているので、開くときに戻す
   void app.dock?.show();
   const existing = BrowserWindow.getAllWindows()[0];
   if (existing) {
     if (existing.isMinimized()) existing.restore();
     existing.focus();
-    return;
+    return existing;
   }
   const win = new BrowserWindow({
     width: 1280,
@@ -320,6 +431,7 @@ function showWindow() {
   const dev = process.env.VITE_DEV_URL;
   if (dev) void win.loadURL(dev);
   else void win.loadFile(join(__dirname, "renderer", "index.html"));
+  return win;
 }
 
 function fail(e: unknown) {

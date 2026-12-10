@@ -3790,7 +3790,7 @@ html.phone .row .note {
   display: block;
 }
 
-/* 新しい版のお知らせ（Setup.tsx） */
+/* 新しい版のお知らせ（Update.tsx） */
 .update-chip {
   display: flex;
   align-items: center;
@@ -3800,4 +3800,20 @@ html.phone .row .note {
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   font-size: 13px;
+}
+
+/* アップデートの画面（Update.tsx） */
+.update-changes {
+  margin: 0 0 16px;
+  padding-left: 24px;
+  line-height: 1.7;
+}
+.update-progress {
+  display: flex;
+}
+.update-progress .bar {
+  flex: 1;
+}
+.update-progress .bar i {
+  background: var(--accent);
 }

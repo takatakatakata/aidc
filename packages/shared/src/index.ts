@@ -48,6 +48,34 @@ export interface UpdateInfo {
   checkedAt: string;
 }
 
+/** アプリの中からの更新の結果（要件定義書 Q011）。失敗したときは元の版のまま動いている */
+export interface UpdateResult {
+  ok: boolean;
+  from: string;
+  to: string;
+  reason?: string;
+}
+
+/** アプリの中からの更新の状態（PCでだけ） */
+export interface UpdateStatus {
+  current: string;
+  /** 新しい版。なければ null */
+  latest: { version: string; url: string; changes: string[] } | null;
+  releasesPage: string;
+  checkedAt: string | null;
+  checkError?: string;
+  /** idle：取り込んでいない、ready：取り込み終え、再起動を待っている */
+  phase: "idle" | "downloading" | "ready" | "installing";
+  /** 取り込みの進み（0〜1） */
+  progress: number;
+  /** 取り込みや入れ替えに失敗した理由 */
+  error?: string;
+  /** この場所では入れ替えられない理由（手で置き換えてもらう） */
+  blocked?: string;
+  /** 動いている AI の作業の数（再起動で止まる） */
+  running: number;
+}
+
 /** 版番号（1.2.3。先頭の v と -以降は無視）を比べる。a が新しければ正、同じなら0 */
 export function compareVersions(a: string, b: string): number {
   const parts = (v: string) =>
@@ -135,7 +163,12 @@ export interface AidcBridge {
   pickFolder?(): Promise<string | undefined>;
   /** 文字のファイルを、保存先を選んで保存する（業務履歴の出力・診断ログ。PCだけ）。保存した場所を返す */
   saveText?(fileName: string, text: string): Promise<string | undefined>;
+  /** メニューで選んだ操作を受け取る（PCだけ）。戻り値の関数で受け取りをやめる */
+  onCommand?(listener: (command: AppCommand) => void): () => void;
 }
+
+/** アプリのメニューから画面に頼む操作。update は「アップデートを確認…」 */
+export type AppCommand = "update";
 
 // ── 組織とプロジェクト（M2） ─────────────────────────────
 
@@ -1112,7 +1145,8 @@ export interface ChangeEvent {
     | "library"
     | "data"
     | "drafts"
-    | "devices";
+    | "devices"
+    | "update";
   departmentId?: string;
   projectId?: string;
 }

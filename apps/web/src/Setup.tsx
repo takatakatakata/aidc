@@ -4,13 +4,13 @@ import {
   agentSetupState,
   type SettingsResponse,
   type SetupResponse,
-  type UpdateInfo,
 } from "@aidc/shared";
 import { useState } from "react";
 import { foldersOf } from "./AccessTab.tsx";
 import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { useHealth } from "./Status.tsx";
+import { useUpdate } from "./Update.tsx";
 import { Icon, Notice, Sheet } from "./ui.tsx";
 
 // 初回の案内（要件定義書 Q011・開発計画 M10）：Claude Code の導入とログイン、作業フォルダの選択、使い始め方。
@@ -47,7 +47,7 @@ export function SetupSheet() {
       sub={`手順 ${step + 1} / ${STEPS.length}：${STEPS[step]}`}
       onClose={close}
       footer={
-        <div className="row-end">
+        <>
           {step > 0 && (
             <button type="button" className="btn" onClick={() => setStep(step - 1)}>
               前へ
@@ -62,7 +62,7 @@ export function SetupSheet() {
               閉じて始める
             </button>
           )}
-        </div>
+        </>
       }
     >
       <Notice text={setup.error} />
@@ -297,7 +297,7 @@ export function SetupTab() {
           <b className="setup-overview-title">ダウンロードとインストール</b>
           <span className="setup-overview-text">
             README の「Mac版をダウンロード（.dmg）」から入れ、初回だけシステム設定 ›
-            プライバシーとセキュリティの「このまま開く」で許可します。新しい版は同じ手順で置き換えます（データは残ります）。
+            プライバシーとセキュリティの「このまま開く」で許可します。新しい版には、「アップデートを確認」から更新できます（データは残ります）。
             {version && `いまの版は ${version} です。`}
             {update && `新しい版 ${update.latest} があります。`}
           </span>
@@ -325,36 +325,10 @@ export function SetupTab() {
         <button type="button" className="btn primary" onClick={() => nav.open({ kind: "setup" })}>
           初回の案内を開く
         </button>
+        <button type="button" className="btn" onClick={() => nav.open({ kind: "update" })}>
+          アップデートを確認
+        </button>
       </div>
     </section>
-  );
-}
-
-/** 新しい版のお知らせ（GitHub の最新リリースの版番号だけを確かめた結果。設定で止めると出ない） */
-export function useUpdate() {
-  return useLive<{ update: UpdateInfo | null }>("/api/update", ["settings"]).data?.update ?? null;
-}
-
-/** 画面の左上のお知らせ。閉じた版は、次の新しい版が出るまで出さない */
-export function UpdateNotice() {
-  const update = useUpdate();
-  if (!update) return null;
-  return (
-    <div className="update-chip" role="status">
-      <span>
-        新しい版 {update.latest} があります（いまは {update.current}）
-      </span>
-      <a className="setup-link" href={update.url} target="_blank" rel="noreferrer">
-        リリースページを開く
-      </a>
-      <button
-        type="button"
-        className="btn quiet icon"
-        aria-label="お知らせを閉じる"
-        onClick={() => void call("POST", "/api/update/dismiss", { version: update.latest }).catch(() => undefined)}
-      >
-        <Icon name="close" />
-      </button>
-    </div>
   );
 }

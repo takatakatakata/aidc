@@ -40,6 +40,8 @@ jobs:
             exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          # 変更点（CHANGELOG.md）の書き忘れもここで見つける
+          node .github/release-notes.mjs "$version" > "$RUNNER_TEMP/notes.md"
 
       - name: 整形・静的検査・型・単体試験
         run: pnpm check
@@ -61,6 +63,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sed "s/{{VERSION}}/$VERSION/g" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" apps/desktop/release/AIDC-mac-arm64.dmg \
             --title "AIDC $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag --latest

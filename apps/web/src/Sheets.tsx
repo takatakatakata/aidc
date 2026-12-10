@@ -11,6 +11,7 @@ import { ProjectDetailSheet, ProjectForm, ProjectList, RequestProjectTo, Request
 import { RoleForm, RolesSheet } from "./Roles.tsx";
 import { SettingsSheet } from "./Settings.tsx";
 import { SetupSheet } from "./Setup.tsx";
+import { UpdateSheet } from "./Update.tsx";
 import { UsageSheet } from "./Usage.tsx";
 
 // 重ねて開くシートの積み重ねと、作成画面の入力の守り（Q106）。PCとスマホの画面で共有する。
@@ -100,6 +101,8 @@ export function TopSheet({ stack, onBack }: { stack: SheetState[]; onBack?: () =
       return <SettingsSheet key={top.tab ?? "ai"} tab={top.tab} onBack={onBack} />;
     case "setup":
       return <SetupSheet />;
+    case "update":
+      return <UpdateSheet onBack={onBack} />;
     case "history":
       return <HistorySheet onBack={onBack} />;
     case "hr":

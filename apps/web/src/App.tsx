@@ -5,9 +5,9 @@ import { AppContext, type AppData } from "./context.tsx";
 import { isOpen } from "./labels.ts";
 import { MessagePanel, type MessageTarget } from "./MessagePanel.tsx";
 import { Office } from "./Office.tsx";
-import { UpdateNotice } from "./Setup.tsx";
 import { TopSheet, useSheetStack } from "./Sheets.tsx";
 import { useHealth } from "./Status.tsx";
+import { UpdateNotice } from "./Update.tsx";
 import { UsageButton, useUsage } from "./Usage.tsx";
 import { Icon, Notice } from "./ui.tsx";
 
@@ -57,6 +57,16 @@ export function App() {
   useEffect(() => {
     if (setupDone === false) setStack((st) => (st.length ? st : [{ kind: "setup" }]));
   }, [setupDone, setStack]);
+  // メニューの「アップデートを確認…」。作成の途中なら、下書きに保存するかを尋ねてから開く
+  const showing = useRef(false);
+  showing.current = stack.at(-1)?.kind === "update";
+  useEffect(
+    () =>
+      window.aidc?.onCommand?.((c) => {
+        if (c === "update" && !showing.current) nav.open({ kind: "update" });
+      }),
+    [nav],
+  );
 
   return (
     <AppContext.Provider value={data}>

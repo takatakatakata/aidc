@@ -36,7 +36,7 @@ for (const version of ["0.0.1", "0.0.2", "0.0.3"]) {
         target: [{ target: "dmg", arch: ["arm64"] }],
         identity: "-",
         hardenedRuntime: false,
-        artifactName: "test.${ext}",
+        artifactName: "test.dmg",
       },
       dmg: { writeUpdateInfo: false },
     }),

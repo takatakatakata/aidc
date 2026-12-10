@@ -16,6 +16,8 @@ export type SheetState =
   | { kind: "settings"; tab?: "ai" | "run" | "notify" | "office" | "data" | "company" | "setup" }
   /** 初回の案内（PCでだけ） */
   | { kind: "setup" }
+  /** アップデート（PCでだけ） */
+  | { kind: "update" }
   | { kind: "history" }
   | { kind: "hr" }
   | { kind: "person"; id: string }

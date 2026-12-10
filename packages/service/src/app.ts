@@ -104,6 +104,7 @@ import type { Store } from "@aidc/store";
 import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { agentCheckOf } from "./agent-check.ts";
+import type { Updater } from "./updater.ts";
 
 /** 初回の案内を終えた印（設定の鍵） */
 export const SETUP_DONE_KEY = "app.setupDone";
@@ -170,6 +171,8 @@ export interface AppDeps {
   store: Store;
   /** 新しい版のお知らせ。省略すると示さない */
   update?: { current(): UpdateInfo | null };
+  /** アプリの中からの更新（インストール版だけ）。省略すると更新できない */
+  updater?: Updater;
   agent: AgentConnector;
   appVersion: string;
   token: string;
@@ -539,7 +542,29 @@ export function createApp(deps: AppDeps) {
   // 新しい版のお知らせ（GitHub の最新リリースの版番号だけを確かめた結果）。閉じた版は、次の新しい版が出るまで示さない
   app.get("/api/update", (c) => {
     const u = deps.update?.current() ?? null;
-    return c.json({ update: u && deps.store.getSetting(UPDATE_DISMISSED_KEY) !== u.latest ? u : null });
+    return c.json({
+      update: u && deps.store.getSetting(UPDATE_DISMISSED_KEY) !== u.latest ? u : null,
+      result: deps.updater?.result() ?? null,
+    });
+  });
+  // アプリの中からの更新（PCでだけ。要件定義書 Q011）：確かめる、取り込む、再起動して入れ替える
+  const updater = (c: Context<Env>) => {
+    pcOnlyRoute(c, "アップデート");
+    if (!deps.updater) throw new OperationError("開発用に起動しているため、アップデートは使えません", 409);
+    return deps.updater;
+  };
+  const updateVersion = async (c: Context<Env>) => {
+    const { version } = await json(c);
+    if (typeof version !== "string" || !version) throw new OperationError("更新する版がありません", 400);
+    return version;
+  };
+  app.get("/api/update/status", (c) => c.json(updater(c).status()));
+  app.post("/api/update/check", async (c) => c.json(await updater(c).check()));
+  app.post("/api/update/download", async (c) => c.json(updater(c).download(await updateVersion(c))));
+  app.post("/api/update/install", async (c) => c.json(updater(c).install(await updateVersion(c))));
+  app.post("/api/update/result/dismiss", (c) => {
+    updater(c).dismissResult();
+    return c.json({ result: null });
   });
   app.post("/api/update/dismiss", async (c) => {
     const { version } = await json(c);

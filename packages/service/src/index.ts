@@ -25,11 +25,24 @@ import { startNotifier } from "./notifier.ts";
 import { vapidKeys } from "./push.ts";
 import { type Tailscale, tailscale } from "./tailscale.ts";
 import { type LatestRelease, startUpdateCheck } from "./update.ts";
+import { type AppInstaller, createUpdater, type Updater } from "./updater.ts";
 
 export { AGENT_CHECK_KEY, agentCheckOf, CLAUDE_VERSION_KEY } from "./agent-check.ts";
 export { type AppDeps, type Client, createApp, type DataHost, DEVICE_COOKIE } from "./app.ts";
 export { fakeTailscale, findTailscale, proxyOf, type Tailscale, tailscale } from "./tailscale.ts";
-export { fixedLatest, githubLatest, type LatestRelease, RELEASES_PAGE, startUpdateCheck } from "./update.ts";
+export {
+  changesOf,
+  fixedLatest,
+  githubLatest,
+  type LatestRelease,
+  localLatest,
+  RELEASES_PAGE,
+  type Release,
+  type ReleaseAsset,
+  releaseOf,
+  startUpdateCheck,
+} from "./update.ts";
+export { type AppInstaller, createUpdater, type Updater } from "./updater.ts";
 
 export interface StartOptions {
   /** 利用者のデータ領域（SQLite・成果物を置く）。アプリ本体とは分ける */
@@ -52,6 +65,8 @@ export interface StartOptions {
   tailscale?: Tailscale | false;
   /** 新しい版を確かめる先。省略すると確かめない（開発と試験） */
   latestRelease?: LatestRelease;
+  /** アプリの取り込みと入れ替え（インストール版だけ）。省略するとアプリの中から更新できない */
+  installer?: AppInstaller;
 }
 
 export interface RunningService {
@@ -61,6 +76,8 @@ export interface RunningService {
   readonly engine: Engine;
   /** データ管理（バックアップと復元） */
   data: DataHost;
+  /** アプリの中からの更新 */
+  updater?: Updater;
   close(): Promise<void>;
 }
 
@@ -296,8 +313,19 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
     });
   // 確かめるのを入れ直したときは、すぐに確かめる
   if (update) bus.subscribe((e) => e.topic === "settings" && void update.check());
+  const updater =
+    update && opts.installer
+      ? createUpdater({
+          appVersion: opts.appVersion,
+          check: update,
+          installer: opts.installer,
+          running: () => engine.activity().running,
+          onChange: () => bus.emit({ topic: "update" }),
+        })
+      : undefined;
   const deps = {
     update,
+    updater,
     push: { publicKey: pushKeys.publicKey },
     store,
     engine,
@@ -355,6 +383,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
     get engine() {
       return engine;
     },
+    updater,
     close: async () => {
       update?.stop();
       if (timer) clearInterval(timer);
