@@ -719,6 +719,8 @@ export function PersonForm({
   const [error, setError] = useState<string>();
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
+  // 「この見た目にする」で、見た目だけを先に保存した
+  const [lookSaved, setLookSaved] = useState(false);
   const edit = Boolean(id);
   const t = target.data;
 
@@ -897,7 +899,39 @@ export function PersonForm({
 
   const setLook = (a: Appearance) => {
     set("appearance", a);
+    setLookSaved(false);
     formDraft.touch();
+  };
+  // ほかの端末で先に変わっていたら、最新の値で編集し直す（読み終えてから入れ直す）
+  const reread = async () => {
+    await target.reload();
+    setError(undefined);
+    setStale(false);
+    setReady(false);
+  };
+  // 見た目を選び終えた。編集では、その場で社員に保存する（まだ保存していない名前などは入力欄に残す）。
+  // 新規雇用では社員がまだいないので、入力欄に入れて下書きに残す
+  const pickLook = async (a: Appearance) => {
+    if (edit && t) {
+      setBusy(true);
+      setError(undefined);
+      setStale(false);
+      try {
+        const body: EmployeeEditInput = { appearance: a, version: t.version };
+        await call("PATCH", `/api/employees/${t.id}`, body);
+        // 続けて「保存する」を押せるように、新しい版を読む
+        await target.reload();
+      } catch (e) {
+        setError(errorText(e));
+        setStale(e instanceof ApiError && e.stale);
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
+    setLook(a);
+    setLookSaved(edit);
+    setPicking(undefined);
   };
 
   if (picking)
@@ -906,11 +940,14 @@ export function PersonForm({
         start={picking}
         name={form.name}
         position={pos}
-        onCancel={() => setPicking(undefined)}
-        onDone={(a) => {
-          setLook(a);
+        busy={busy}
+        error={error}
+        onRetry={stale ? () => void reread() : undefined}
+        onCancel={() => {
+          setError(undefined);
           setPicking(undefined);
         }}
+        onDone={(a) => void pickLook(a)}
       />
     );
 
@@ -929,7 +966,7 @@ export function PersonForm({
       footer={
         <>
           <span className="note-left" aria-live="polite">
-            {savedText(formDraft) || missing[0] || ""}
+            {savedText(formDraft) || missing[0] || (lookSaved ? "見た目を保存しました" : "")}
           </span>
           {!edit && (
             <button type="button" className="btn quiet" onClick={() => nav.open({ kind: "roles" })}>
@@ -951,23 +988,18 @@ export function PersonForm({
         </>
       }
     >
-      <Notice
-        text={error ?? target.error ?? roles.error}
-        onRetry={
-          stale
-            ? () => {
-                setError(undefined);
-                setStale(false);
-                setReady(false);
-                void target.reload();
-              }
-            : undefined
-        }
-      />
+      <Notice text={error ?? target.error ?? roles.error} onRetry={stale ? () => void reread() : undefined} />
       {!edit && <DraftList draft={formDraft} />}
       {ready && (
         <div className="pf-split" onChangeCapture={formDraft.touch}>
-          <LookPanel value={form.appearance} onChange={setLook} onPick={setPicking} position={pos} hints={hints} />
+          <LookPanel
+            value={form.appearance}
+            onChange={setLook}
+            onPick={setPicking}
+            position={pos}
+            hints={hints}
+            saves={edit}
+          />
           <div className="pf-main">
             {!edit && (
               <Field

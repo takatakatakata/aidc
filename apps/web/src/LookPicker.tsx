@@ -26,7 +26,7 @@ import {
 } from "@aidc/shared";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Avatar, Figure } from "./Avatar.tsx";
-import { Icon, Sheet } from "./ui.tsx";
+import { Icon, Notice, Sheet } from "./ui.tsx";
 
 // 見た目を作る（要件「見た目の生成」）・見た目を選ぶ（要件 Q107）。
 // パーツは名前だけでなく、そのパーツだけを灰色の人形に付けた絵を見て選ぶ
@@ -64,6 +64,7 @@ export function LookPanel({
   onPick,
   position,
   hints,
+  saves,
 }: {
   value: Appearance | null;
   onChange(look: Appearance): void;
@@ -72,6 +73,8 @@ export function LookPanel({
   position: Position;
   /** AIが担当業務と人材像から選んだ組み合わせ（次に作るときに使う） */
   hints?: LookSpec;
+  /** 見た目を選ぶ画面で決めると、その場で社員に保存する（編集） */
+  saves?: boolean;
 }) {
   const [chosen, setChosen] = useState<Gender>();
   const gender = value?.gender ?? chosen ?? hints?.gender ?? "女性";
@@ -107,6 +110,7 @@ export function LookPanel({
       </div>
       <p className="lkhelp">
         「おまかせで作る」は、押すたびに違う組み合わせになります。髪型や服、色を1つずつ決めるときは「見た目を選ぶ」を押します。
+        {saves && "「見た目を選ぶ」で決めた見た目は、すぐに保存されます。"}
       </p>
     </aside>
   );
@@ -206,11 +210,14 @@ function LockButton({ on, label, onClick }: { on: boolean; label: string; onClic
   );
 }
 
-/** 見た目を選ぶ画面。「この見た目にする」を押すまで、元の画面の見た目は変わらない */
+/** 見た目を選ぶ画面。「この見た目にする」を押すまで、見た目は変わらない（押した後に社員へ保存するかは onDone が決める） */
 export function LookPicker({
   start,
   name,
   position,
+  busy,
+  error,
+  onRetry,
   onDone,
   onCancel,
 }: {
@@ -218,6 +225,11 @@ export function LookPicker({
   /** 社員の名前（新規雇用で未入力なら空） */
   name: string;
   position: Position;
+  /** 保存している間 */
+  busy?: boolean;
+  /** 保存できなかった理由 */
+  error?: string;
+  onRetry?: () => void;
   onDone(look: Appearance): void;
   onCancel(): void;
 }) {
@@ -342,10 +354,11 @@ export function LookPicker({
       className="look-sheet"
       footer={
         <>
+          <Notice text={error} onRetry={onRetry} />
           <button type="button" className="btn" onClick={onCancel}>
             キャンセル
           </button>
-          <button type="button" className="btn primary" onClick={() => onDone(look)}>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => onDone(look)}>
             この見た目にする
           </button>
         </>

@@ -11,6 +11,7 @@ export const GENDERS: Gender[] = ["女性", "男性"];
 export const PARTS = {
   style: [
     "ロング",
+    "ミディアム",
     "ウェーブ",
     "姫カット",
     "三つ編み",
@@ -395,6 +396,7 @@ const RARE: Record<Gender, Partial<Record<PartKey, string[]>>> = {
   男性: {
     style: [
       "ロング",
+      "ミディアム",
       "ウェーブ",
       "姫カット",
       "三つ編み",

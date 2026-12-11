@@ -1,5 +1,5 @@
 // 本番の描き方で社員の見た目を並べた画像を作る：node spikes/look/sheet.mjs
-// → out/sheet-parts-*.png（パーツ）、out/sheet-acts-*.png（動き）、out/sheet-random-*.png（おまかせ）、out/sheet-ears-*.png（動物の耳と肌）
+// → out/sheet-parts-*.png（パーツ）、out/sheet-acts-*.png（動き）、out/sheet-random-*.png（おまかせ）、out/sheet-ears-*.png（動物の耳と肌）、out/sheet-hair-*.png（髪の長さと目）
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -37,6 +37,7 @@ try {
     ["acts", 72],
     ["random", 100],
     ["ears", 250],
+    ["hair", 250],
   ]) {
     writeFileSync(
       html,

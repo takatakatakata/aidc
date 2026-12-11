@@ -152,6 +152,43 @@ const VIEWS: Record<string, () => Node[]> = {
       ...COLORS.skin.map(([name, skin]) => card(name, draw(paintLook({ ...base, skin, mark: "ほお紅" }), 4))),
     ),
   ],
+  // 髪の長さと目
+  hair: () => [
+    ...(["ふんわり", "ぱっつん", "まんなか分け", "片目かくれ"] as const).map((bangs) =>
+      section(
+        `髪の長さ（前髪：${bangs}）`,
+        ...["ロング", "ミディアム", "ボブ", "ショート"].flatMap((style) =>
+          ["#7d5334", "#d8b05e"].map((hair) => {
+            const l = { ...withPart(base, "style", style), bangs, hair };
+            return card(style, draw(paintLook(l), 4), draw(paintLook(l, { back: true }), 4));
+          }),
+        ),
+      ),
+    ),
+    ...(
+      [
+        ["ほそめ", "ふんわり"],
+        ["きりっと", "まんなか分け"],
+        ["なし", "短め"],
+      ] as const
+    ).map(([brow, bangs]) =>
+      section(
+        `目（眉：${brow}）`,
+        ...["つり目", "ぱっちり", "たれ目"].map((eyes) =>
+          card(
+            eyes,
+            draw(
+              paintLook({ ...base, eyes, brow, bangs, hair: "#7d5334", skin: "#f8dfca", eyeColor: "#3f74b8" }).slice(
+                8,
+                28,
+              ),
+              8,
+            ),
+          ),
+        ),
+      ),
+    ),
+  ],
   random: () =>
     (["女性", "男性"] as const).map((gender) =>
       section(

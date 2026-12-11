@@ -114,6 +114,57 @@ test("パーツの絵と色を選んで見た目を作り、固定したとこ�
   }
 });
 
+test("編集では「この見た目にする」で社員に保存され、ほかの入力は残る", async () => {
+  const { win, done } = await launch();
+  try {
+    const org = () =>
+      api<{ employees: { id: string; handle: string; name: string; version: number }[] }>(win, "GET", "/api/org");
+    const ceo = (await org()).employees.find((e) => e.handle === "ceo");
+    const detail = () => api<{ name: string; version: number }>(win, "GET", `/api/employees/${ceo?.id}`);
+    const name = (await detail()).name;
+    const pick = win.getByRole("dialog", { name: "見た目を選ぶ" });
+    const style = (v: string) =>
+      pick.getByRole("group", { name: "髪型", exact: true }).getByRole("button", { name: v, exact: true });
+
+    await dock(win).getByRole("button", { name: "人事", exact: true }).click();
+    await win.getByRole("dialog").getByText("@ceo").first().click();
+    await win.getByRole("button", { name: "編集", exact: true }).click();
+    await win.locator("#h-name").fill("書きかけの名前");
+    await win.getByRole("button", { name: "見た目を選ぶ" }).click();
+    await style("ミディアム").click();
+    await shot(win, "pc-medium");
+    await pick.getByRole("button", { name: "この見た目にする" }).click();
+    await expect(win.getByText("見た目を保存しました")).toBeVisible();
+    expect((await lookOf(win, "ceo")).parts.style).toBe("ミディアム");
+    // 名前はまだ保存されていないが、入力欄には残っている
+    expect((await detail()).name).toBe(name);
+    await expect(win.locator("#h-name")).toHaveValue("書きかけの名前");
+    await shot(win, "pc-saved");
+
+    // 選んでいる間にほかの端末で変わったら保存せず、読み直すと保存できる（選んだ見た目は残る）
+    await win.getByRole("button", { name: "見た目を選ぶ" }).click();
+    await style("ウルフ").click();
+    await api(win, "PATCH", `/api/employees/${ceo?.id}`, { name: "別の端末", version: (await detail()).version });
+    await pick.getByRole("button", { name: "この見た目にする" }).click();
+    await expect(pick.getByRole("alert")).toBeVisible();
+    await shot(win, "pc-stale");
+    expect((await lookOf(win, "ceo")).parts.style).toBe("ミディアム");
+    await pick.getByRole("button", { name: "最新の状態を読み直す" }).click();
+    await expect(pick.getByRole("alert")).toBeHidden();
+    await expect(style("ウルフ")).toHaveAttribute("aria-pressed", "true");
+    await pick.getByRole("button", { name: "この見た目にする" }).click();
+    await expect(win.locator("#h-name")).toHaveValue("別の端末");
+    expect((await lookOf(win, "ceo")).parts.style).toBe("ウルフ");
+
+    // 見た目を保存した後も、続けて「保存する」で残りを保存できる
+    await win.locator("#h-name").fill("新しい名前");
+    await win.getByRole("button", { name: "保存する" }).click();
+    await expect.poll(async () => (await detail()).name).toBe("新しい名前");
+  } finally {
+    await done();
+  }
+});
+
 test("スマホでも見た目を選べる（横にはみ出さず、押せる場所は44px以上）", async () => {
   test.setTimeout(120_000);
   const { app, win, done } = await launch();

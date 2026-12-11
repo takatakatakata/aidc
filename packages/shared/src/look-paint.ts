@@ -199,6 +199,7 @@ function backHair(c0: Canvas) {
     const h = (y: number, x0: number, x1: number, c = Hb) => hair && hl(y, x0, x1, c);
     if (st === "ロング" || st === "姫カット") for (let y = 8; y <= 29; y++) h(y, y > 19 ? 4 : 2, y > 19 ? 19 : 21);
     if (st === "ウェーブ") for (let y = 8; y <= 29; y++) h(y, 2 + (y % 4 < 2 ? 0 : 1), 21 - (y % 4 < 2 ? 1 : 0));
+    if (st === "ミディアム") for (let y = 8; y <= 23; y++) h(y, y > 21 ? 4 : 3, y > 21 ? 19 : 20);
     if (st === "ボブ" || st === "外はねボブ") for (let y = 8; y <= 19; y++) h(y, 3, 20);
     if (st === "ショート" || st === "パーマ") for (let y = 8; y <= 18; y++) h(y, 4, 19);
     if (st === "ウルフ") for (let y = 8; y <= 21; y++) h(y, 4, 19);
@@ -938,9 +939,9 @@ function eyes(c0: Canvas) {
         });
       });
     /** 光は左右とも左上に入れる */
-    const shine = (y: number, lx: number, c = WHITE) => {
-      px(lx, y, c);
-      px(lx + 7, y, c);
+    const shine = (y: number, lx: number) => {
+      px(lx, y, WHITE);
+      px(lx + 7, y, WHITE);
     };
     switch (look.eyes) {
       case "ぱっちり":
@@ -953,9 +954,9 @@ function eyes(c0: Canvas) {
         shine(13, 7);
         break;
       case "つり目":
-        eye(["L...", "LLL.", ".DLL", ".EEE", "..ee"]);
-        shine(13, 7);
-        shine(14, 8, El);
+        // 上まぶたは1ドットだけ傾ける（2ドット下げるとにらんで見える）。光は傾きの線を消さない位置に入れる
+        eye(["....", "LLL.", ".DDL", ".EEE", "..ee"]);
+        shine(14, 7);
         break;
       case "たれ目":
         // 上まぶたを外側へふくらませて下げる（斜めの線だけだと「ハ」の字に見える）
@@ -1306,6 +1307,14 @@ function hair(c0: Canvas) {
         side(8, 26, 3, 5);
         s2(27, 4, 5, Hs);
         s2(28, 4, 4, Hs);
+        break;
+      case "ミディアム":
+        // 肩にかかる長さ。毛先は内側へ流す
+        side(8, 20, 3, 5);
+        s2(21, 3, 6, Hc);
+        s2(22, 4, 6, Hc);
+        s2(21, 5, 5, Hs);
+        s2(23, 5, 6, Hs);
         break;
       case "ウェーブ":
         if (hair)
@@ -1836,6 +1845,11 @@ function hairBack(c0: Canvas) {
       if (st === "姫カット") hl(29, 4, 19, Hs);
       else hl(29, 5, 18, Hs);
       for (const x of [7, 11, 12, 16]) vl(x, 18, 28, Hs);
+      break;
+    case "ミディアム":
+      for (let y = 8; y <= 22; y++) hl(y, y > 20 ? 4 : 3, y > 20 ? 19 : 20, Hc);
+      hl(23, 5, 18, Hs);
+      for (const x of [7, 11, 12, 16]) vl(x, 17, 22, Hs);
       break;
     case "ウェーブ":
       for (let y = 8; y <= 28; y++) {
