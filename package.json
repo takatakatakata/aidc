@@ -2,7 +2,7 @@
   "name": "aidc",
   "private": true,
   "license": "MIT",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "AI駆動カンパニー（AIDC）",
   "type": "module",
   "packageManager": "pnpm@10.34.5",
