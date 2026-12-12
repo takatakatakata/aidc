@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { buildLayout, findPath, freeAt, type Layout, MIN_ROOMS, type Pt } from "../src/office/layout.ts";
+import {
+  areaShape,
+  buildLayout,
+  findPath,
+  freeAt,
+  HY,
+  insideShape,
+  isoOf,
+  type Layout,
+  MIN_ROOMS,
+  type Pt,
+} from "../src/office/layout.ts";
 import { behaviorOf, type MotionPerson, messageMotion, showsWorking } from "../src/office/motion.ts";
 
 const depts = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `d${i}`, name: `部署${i}` }));
@@ -29,6 +40,34 @@ describe("オフィスの配置", () => {
       expect(L.deptRooms).toHaveLength(MIN_ROOMS);
       const labels = L.plaques.filter((p) => p.deptId || p.key.startsWith("empty-")).map((p) => p.label);
       expect(labels.filter((l) => l === "空き部屋")).toHaveLength(MIN_ROOMS - n);
+    }
+  });
+
+  it("人事の窓口・資料室を押せる範囲は部屋の形で、部署の部屋の社員や隣の部屋に重ならない", () => {
+    for (const n of [3, 6, 10]) {
+      const L = buildLayout(depts(n));
+      const shape = (k: "hr" | "library") => {
+        const a = L.areas.find((x) => x.kind === k);
+        if (!a) throw new Error(k);
+        return { a, poly: areaShape(L, a) };
+      };
+      const hr = shape("hr");
+      const lib = shape("library");
+      // 資料室は手前の列の右端まで（部署が増えると一緒に伸びる）
+      expect(lib.a.x1).toBe(L.NX);
+      // 部署の部屋の席に座る社員（足元から頭まで）は、どちらの範囲にも入らない
+      for (const sl of L.deptRooms.flatMap((r) => [r.boss, ...r.desks]))
+        for (const z of [0, 16, 32]) {
+          const p = isoOf(L, sl.seat[0], sl.seat[1], z);
+          expect(insideShape(hr.poly, p)).toBe(false);
+          expect(insideShape(lib.poly, p)).toBe(false);
+        }
+      // 本棚の上の端と、人事の窓口のカウンターは範囲に入る
+      for (let x = 19.6; x < L.NX - 1.5; x += 2.7) expect(insideShape(lib.poly, isoOf(L, x, HY + 0.4, 44))).toBe(true);
+      expect(insideShape(hr.poly, isoOf(L, 16, 16.7, 18))).toBe(true);
+      // 人事の窓口で待つ位置は資料室に、CEO の席は人事の窓口に入らない
+      for (const sp of L.hrSpots) expect(insideShape(lib.poly, isoOf(L, sp[0], sp[1]))).toBe(false);
+      expect(insideShape(hr.poly, isoOf(L, L.ceoSlot.seat[0], L.ceoSlot.seat[1]))).toBe(false);
     }
   });
 

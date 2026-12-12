@@ -75,6 +75,17 @@ export interface RoomInfo {
   desks: Slot[];
 }
 
+/** オフィス上の物（人事の窓口・資料室）を押せる範囲。手前の列の部屋の床と、奥の壁に沿った家具の高さ */
+export interface Area {
+  kind: "hr" | "library";
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** 奥の壁に沿った家具のいちばん高いところ（z。キャラクターに合わせた単位） */
+  h: number;
+}
+
 export interface Plaque {
   /** 部署の部屋は部署の id、手前の部屋は種類 */
   key: string;
@@ -96,6 +107,8 @@ export interface Layout {
   slots: Slot[];
   props: Prop[];
   plaques: Plaque[];
+  /** 人事の窓口・資料室を押せる範囲 */
+  areas: Area[];
   /** 廊下の出入口（左の壁） */
   door: Pt;
   /** 人事の窓口で待つ位置 */
@@ -267,6 +280,12 @@ export function buildLayout(depts: { id: string; name: string }[]): Layout {
     slots: [...deptRooms.flatMap((r) => [r.boss, ...r.desks]), ceoSlot, advSlot],
     props,
     plaques,
+    // 部屋の形に合わせる（家具を囲む長方形にすると、斜めに並ぶ本棚の上の廊下や部署の部屋まで押せてしまう）。
+    // 高さは奥の壁に沿った家具（人事の窓口のカウンター、資料室の本棚）に合わせる
+    areas: [
+      { kind: "hr", x0: CEO_W, y0: HY, x1: HR_X1, y1: NY, h: 22 },
+      { kind: "library", x0: HR_X1, y0: HY, x1: NX, y1: NY, h: 46 },
+    ],
     door: [0.6, 14.5],
     hrSpots: [
       [14.4, 17.9],
@@ -282,6 +301,50 @@ export function buildLayout(depts: { id: string; name: string }[]): Layout {
     GW,
     GH,
   };
+}
+
+/**
+ * 押せる範囲の形（画面の座標の凸多角形。時計回り）。床の4つの角と、奥の壁の辺を家具の高さまで上げた2つの角を囲む
+ */
+export function areaShape(L: Pick<Layout, "OX" | "OY">, a: Area): Pt[] {
+  const pts: Pt[] = [
+    isoOf(L, a.x0, a.y0),
+    isoOf(L, a.x1, a.y0),
+    isoOf(L, a.x1, a.y1),
+    isoOf(L, a.x0, a.y1),
+    isoOf(L, a.x0, a.y0, a.h),
+    isoOf(L, a.x1, a.y0, a.h),
+  ];
+  return convexHull(pts);
+}
+
+/** 点が凸多角形（時計回り・反時計回りのどちらでもよい）の中にあるか */
+export function insideShape(poly: Pt[], [x, y]: Pt): boolean {
+  let sign = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i] as Pt;
+    const [bx, by] = poly[(i + 1) % poly.length] as Pt;
+    const c = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+    if (c === 0) continue;
+    if (sign === 0) sign = Math.sign(c);
+    else if (Math.sign(c) !== sign) return false;
+  }
+  return true;
+}
+
+function convexHull(points: Pt[]): Pt[] {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list: Pt[]) => {
+    const h: Pt[] = [];
+    for (const q of list) {
+      while (h.length >= 2 && cross(h[h.length - 2] as Pt, h[h.length - 1] as Pt, q) <= 0) h.pop();
+      h.push(q);
+    }
+    h.pop();
+    return h;
+  };
+  return [...half(p), ...half([...p].reverse())];
 }
 
 const cellOf = (L: Layout, [x, y]: Pt): Pt => [

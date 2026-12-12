@@ -11,7 +11,21 @@ import {
   officeSpritePixels,
   type Position,
 } from "@aidc/shared";
-import { BY, buildLayout, findPath, isoOf, K, type Layout, type Pt, RW, type Slot, TH, TW, WH0 } from "./layout.ts";
+import {
+  areaShape,
+  BY,
+  buildLayout,
+  findPath,
+  isoOf,
+  K,
+  type Layout,
+  type Pt,
+  RW,
+  type Slot,
+  TH,
+  TW,
+  WH0,
+} from "./layout.ts";
 import { behaviorOf, CELEBRATE_SECONDS, type MotionHow, messageMotion, showsWorking } from "./motion.ts";
 import { Painter, type PaintLayer, toRgb } from "./paint.ts";
 
@@ -395,19 +409,25 @@ export class OfficeEngine {
     // オフィス上の物
     for (const a of this.areaEls) a.el.remove();
     this.areaEls = [];
-    for (const kind of ["hr", "library"] as const) {
-      const ls = this.propLayers.filter((_, i) => {
-        const p = this.L.props[i];
-        return p && "area" in p && p.area === kind;
-      });
-      const r = bboxOf(ls.map((l) => l.L));
-      if (!r) continue;
+    for (const area of this.L.areas) {
+      const kind = area.kind;
+      // 押せる範囲は部屋の形（床と奥の家具の高さ）。範囲を囲む長方形の部品を、その形で切り抜く
+      const poly = areaShape(this.L, area);
+      const xs = poly.map((p) => p[0]);
+      const ys = poly.map((p) => p[1]);
+      const r = { x: Math.min(...xs), y: Math.min(...ys), w: 0, h: 0 };
+      r.w = Math.max(...xs) - r.x;
+      r.h = Math.max(...ys) - r.y;
+      const rel = poly.map(([x, y]) => [x - r.x, y - r.y] as const);
       const el = document.createElement("button");
       el.type = "button";
       el.className = "of-hit of-area";
+      el.style.clipPath = `polygon(${rel.map(([x, y]) => `${((x / r.w) * 100).toFixed(3)}% ${((y / r.h) * 100).toFixed(3)}%`).join(", ")})`;
       const label = kind === "hr" ? "人事の窓口（社員台帳を開く）" : "資料室を開く";
       el.setAttribute("aria-label", label);
-      el.innerHTML = `<span class="of-tag">${label}</span>`;
+      el.innerHTML =
+        `<svg class="of-area-shape" viewBox="0 0 ${r.w} ${r.h}" preserveAspectRatio="none" aria-hidden="true">` +
+        `<polygon points="${rel.map(([x, y]) => `${x},${y}`).join(" ")}"/></svg><span class="of-tag">${label}</span>`;
       el.addEventListener("click", (e) => {
         e.stopPropagation();
         this.hooks.onArea(kind);
@@ -1715,17 +1735,4 @@ export class OfficeEngine {
     const a = this.hooks.visible();
     this.zoomAt(this.scale * (dir > 0 ? 1.25 : 0.8), a.w / 2, a.h / 2);
   }
-}
-
-function bboxOf(list: (PaintLayer | null)[]) {
-  const L = list.filter((l): l is PaintLayer => Boolean(l));
-  if (!L.length) return null;
-  const x0 = Math.min(...L.map((l) => l.x));
-  const y0 = Math.min(...L.map((l) => l.y));
-  return {
-    x: x0,
-    y: y0,
-    w: Math.max(...L.map((l) => l.x + l.w)) - x0,
-    h: Math.max(...L.map((l) => l.y + l.h)) - y0,
-  };
 }

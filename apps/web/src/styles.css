@@ -2985,12 +2985,33 @@ ul.refs li {
   z-index: 1;
   border-radius: 2px;
 }
+/* 人事の窓口・資料室：部屋の形で切り抜いた範囲。枠も同じ形で描く（線の外側の半分は切り抜きで隠れる） */
 .of-hit.of-area {
   z-index: 0;
 }
-.of-hit.of-area:hover {
-  outline: 2px dashed var(--accent);
-  outline-offset: 1px;
+.of-area-shape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.of-area-shape polygon {
+  fill: none;
+  stroke: none;
+  stroke-width: 4;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.of-hit.of-area:hover .of-area-shape polygon {
+  stroke: var(--accent);
+  stroke-dasharray: 8 4;
+}
+.of-hit.of-area:focus-visible {
+  outline: none;
+}
+.of-hit.of-area:focus-visible .of-area-shape polygon {
+  stroke: var(--accent);
 }
 .of-hit .of-tag {
   display: none;
@@ -3010,6 +3031,11 @@ ul.refs li {
 .of-hit:hover .of-tag,
 .of-hit:focus-visible .of-tag {
   display: block;
+}
+/* 人事の窓口・資料室の札は範囲の中央に出す（切り抜きの外に出すと隠れるため） */
+.of-hit.of-area .of-tag {
+  top: 50%;
+  transform: translate(-50%, -50%);
 }
 /* 選んだ社員の詳細 */
 .of-pop {
