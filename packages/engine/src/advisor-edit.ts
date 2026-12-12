@@ -1,0 +1,369 @@
+import type { DatabaseSync } from "node:sqlite";
+import {
+  type Appearance,
+  type Capability,
+  type EditChange,
+  type EditOp,
+  generateLook,
+  type LookKey,
+  lookSummary,
+  parseLookSpec,
+  readAppearance,
+  withPart,
+} from "@aidc/shared";
+import { updateProject } from "./commands.ts";
+import type { Ctx } from "./ops.ts";
+import { capabilityLabel } from "./permissions.ts";
+import { editEmployee, updateDepartment, updateRole } from "./personnel.ts";
+import { employeeDetail, org, project, projects } from "./queries.ts";
+import { OperationError, one } from "./util.ts";
+
+// 相談役の編集の案（要件「相談役が行える操作」）。すでにある部署・役割・プロジェクト・社員を、
+// CEOが画面から編集するときと同じ処理で直す。案には対象の識別子と、案を出した時点の版を残し、
+// 実行するときに版が変わっていれば何も行わない（CEOがその間に直した内容を古い案で上書きしない）。
+
+/** 道具の使い方の誤り（相談役に直してもらう） */
+export class AdvisorToolError extends Error {}
+
+type Raw = Record<string, unknown>;
+
+export const EDIT_KINDS = ["edit_project", "edit_department", "edit_role", "edit_employee"] as const;
+export const isEditKind = (k: unknown): k is EditOp["kind"] => EDIT_KINDS.includes(k as EditOp["kind"]);
+
+const MODELS = ["opus", "sonnet", "haiku"];
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+const MODEL: Record<string, string> = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
+const EFFORT: Record<string, string> = { low: "低", medium: "中", high: "高", xhigh: "より高", max: "最大" };
+const TARGET: Record<EditOp["kind"], string> = {
+  edit_project: "プロジェクト",
+  edit_department: "部署",
+  edit_role: "役割",
+  edit_employee: "社員",
+};
+
+/** 対象の呼び方（例：部署「広報部」、社員 森 健太（@kenta）） */
+export const editTarget = (op: Pick<EditOp, "kind" | "name">) =>
+  op.kind === "edit_employee" ? `${op.name}` : `${TARGET[op.kind]}「${op.name}」`;
+
+/** 案の短い説明（例：部署「広報部」を編集（担当領域、許可範囲）） */
+export const editTitle = (op: EditOp) => `${editTarget(op)}を編集（${op.changes.map((c) => c.label).join("、")}）`;
+
+const capsText = (c: readonly string[]) => c.map(capabilityLabel).join("、") || "なし";
+const modelText = (v: string | null) => (v ? (MODEL[v] ?? v) : "既定");
+const effortText = (v: string | null) => (v ? (EFFORT[v] ?? v) : "既定");
+
+/** 権限の指定を直す（web と command だけ。外部サービスは利用申請で別に持つ） */
+function readCaps(v: unknown, key: string, label: string): Capability[] {
+  if (!Array.isArray(v)) throw new AdvisorToolError(`${label}の ${key} は配列（web・command から）で書いてください`);
+  return [...new Set(v.filter((c): c is Capability => c === "web" || c === "command"))];
+}
+
+/** AIが書いた編集を、AIDC の操作の形に直す。変わる項目だけを残し、変更前と変更後を記録する */
+export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
+  const kind = o.kind as EditOp["kind"];
+  const label = `${i + 1}番目の操作（${kind}）`;
+  const str = (k: string, max: number, name: string, required = false): string | undefined => {
+    const v = o[k];
+    if (v === undefined || v === null) return undefined;
+    if (typeof v !== "string") throw new AdvisorToolError(`${label}の ${k}（${name}）は文字で書いてください`);
+    const t = v.trim();
+    if (required && !t) throw new AdvisorToolError(`${label}の ${k}（${name}）を空にはできません`);
+    if (t.length > max)
+      throw new AdvisorToolError(`${label}の ${k}（${name}）が長すぎます（${max}文字まで。いまは${t.length}文字）`);
+    return t;
+  };
+  const target = (k: string, name: string) => {
+    const v = o[k];
+    const t = typeof v === "string" ? v.trim().replace(/^@/, "") : "";
+    if (!t) throw new AdvisorToolError(`${label}に ${k}（編集する${name}）がありません`);
+    return t;
+  };
+  const changes: EditChange[] = [];
+  const patch: Record<string, unknown> = {};
+  const put = (key: string, value: unknown, change: EditChange) => {
+    // 保存するときに前後の空白は除くため、それだけの違いは変更にしない
+    if (change.before.trim() === change.after.trim()) return;
+    patch[key] = value;
+    changes.push(change);
+  };
+  const done = (op: Omit<EditOp, "kind" | "changes" | "patch">): EditOp => {
+    if (!changes.length)
+      throw new AdvisorToolError(
+        `${label}に、いまと違う値がありません。変える項目だけを、変えた後の値で書いてください`,
+      );
+    return { kind, ...op, changes, patch };
+  };
+
+  switch (kind) {
+    case "edit_project": {
+      const title = target("project", "プロジェクトの名前");
+      const all = projects(db).filter((p) => p.title === title);
+      if (!all.length)
+        throw new AdvisorToolError(`プロジェクト「${title}」はありません。list_projects で名前を確かめてください`);
+      const drafts = all.filter((p) => p.status === "draft");
+      if (!drafts.length)
+        throw new AdvisorToolError(
+          `プロジェクト「${title}」は依頼済みのため編集できません。編集できるのは未依頼のプロジェクトだけです`,
+        );
+      if (drafts.length > 1)
+        throw new AdvisorToolError(`未依頼のプロジェクト「${title}」が${drafts.length}件あり、どれか決められません`);
+      const p = project(db, drafts[0]?.id ?? "");
+      if (!p) throw new AdvisorToolError(`プロジェクト「${title}」はありません`);
+      const text = (k: string, key: string, name: string, max: number, cur: string, long = false, required = false) => {
+        const v = str(k, max, name, required);
+        if (v !== undefined) put(key, v, { label: name, before: cur, after: v, ...(long && { long }) });
+      };
+      text("title", "title", "プロジェクト名", 200, p.title, false, true);
+      text("body", "body", "内容", 8000, p.body, true, true);
+      text("goal", "goal", "目標・合格条件", 4000, p.goal, true, true);
+      if (typeof o.completion_approval === "boolean")
+        put("completionApproval", o.completion_approval, {
+          label: "完了承認",
+          before: p.completionApproval ? "必要" : "不要",
+          after: o.completion_approval ? "必要" : "不要",
+        });
+      text("refs", "refs", "参考資料", 4000, p.refs, true);
+      text("notes", "notes", "補足", 4000, p.notes, true);
+      return done({ id: p.id, version: p.version, name: p.title });
+    }
+    case "edit_department": {
+      const name = target("department", "部署の名前");
+      const d = org(db).departments.find((x) => x.name === name && !x.dissolved);
+      if (!d) throw new AdvisorToolError(`部署「${name}」はありません。get_organization で名前を確かめてください`);
+      const v = str("name", 30, "部署名", true);
+      if (v !== undefined) put("name", v, { label: "部署名", before: d.name, after: v });
+      const domain = str("domain", 400, "担当領域", true);
+      if (domain !== undefined) put("domain", domain, { label: "担当領域", before: d.domain, after: domain });
+      const policy = str("policy", 4000, "方針");
+      if (policy !== undefined) put("policy", policy, { label: "方針", before: d.policy, after: policy, long: true });
+      if (o.allowed !== undefined) {
+        const allowed = readCaps(o.allowed, "allowed", label);
+        put("allowed", allowed, {
+          label: "許可範囲",
+          before: capsText(d.allowed),
+          after: capsText(allowed),
+          authority: true,
+        });
+      }
+      return done({ id: d.id, version: d.version, name: d.name });
+    }
+    case "edit_role": {
+      const name = target("role", "役割の名前");
+      const r = one<{
+        id: string;
+        name: string;
+        position: string;
+        model: string | null;
+        effort: string | null;
+        skill_version: number;
+        version: number;
+      }>(db, "SELECT * FROM roles WHERE name = ? AND deleted_at IS NULL", name);
+      if (!r)
+        throw new AdvisorToolError(`役割「${name}」はありません。get_organization で役割の一覧を確かめてください`);
+      if (r.position === "advisor")
+        throw new AdvisorToolError(
+          `役割「${r.name}」は相談役自身の役割のため、相談役からは編集できません。CEOが人事の役割管理から直します`,
+        );
+      const skill =
+        one<{ body: string }>(
+          db,
+          "SELECT body FROM role_skills WHERE role_id = ? AND version = ?",
+          r.id,
+          r.skill_version,
+        )?.body ?? "";
+      const v = str("name", 20, "役割の名前", true);
+      if (v !== undefined) put("name", v, { label: "役割の名前", before: r.name, after: v });
+      if (r.position !== "ceo") {
+        if (typeof o.model === "string" && MODELS.includes(o.model))
+          put("model", o.model, { label: "推奨モデル", before: modelText(r.model), after: modelText(o.model) });
+        if (typeof o.effort === "string" && EFFORTS.includes(o.effort))
+          put("effort", o.effort, {
+            label: "推奨の推論強度",
+            before: effortText(r.effort),
+            after: effortText(o.effort),
+          });
+      }
+      const sk = str("skill", 20_000, "共通スキル", true);
+      if (sk !== undefined) put("skill", sk, { label: "共通スキル", before: skill, after: sk, long: true });
+      return done({ id: r.id, version: r.version, name: r.name });
+    }
+    case "edit_employee": {
+      const handle = target("handle", "社員の@ID");
+      const row = one<{ id: string }>(db, "SELECT id FROM employees WHERE handle = ? AND status = 'active'", handle);
+      const e = row && employeeDetail(db, row.id);
+      if (!e) throw new AdvisorToolError(`@${handle} の社員はいません。get_organization で確かめてください`);
+      if (e.position === "advisor")
+        throw new AdvisorToolError(
+          "相談役自身は、相談役からは編集できません。CEOが人事の社員台帳から直します（相談役が自分への指示を変えないため）",
+        );
+      const ceo = e.position === "ceo";
+      const only = (k: string) => {
+        if (ceo && o[k] !== undefined)
+          throw new AdvisorToolError(`${label}：CEOは名前・ID・見た目だけ編集できます（${k} は変えられません）`);
+        return !ceo;
+      };
+      const v = str("name", 40, "名前", true);
+      if (v !== undefined) put("name", v, { label: "名前", before: e.name, after: v });
+      const kana = str("kana", 40, "ふりがな");
+      if (kana !== undefined) put("kana", kana, { label: "ふりがな", before: e.kana, after: kana });
+      const h = str("new_handle", 64, "新しいID", true);
+      if (h !== undefined) {
+        const nh = h.replace(/^@/, "").toLowerCase();
+        put("handle", nh, { label: "ID", before: `@${e.handle}`, after: `@${nh}` });
+      }
+      if (only("role") && o.role !== undefined) {
+        const rn = str("role", 20, "役割", true) ?? "";
+        const role = one<{ id: string; position: string; name: string }>(
+          db,
+          "SELECT id, position, name FROM roles WHERE name = ? AND deleted_at IS NULL",
+          rn,
+        );
+        if (role?.position !== "member")
+          throw new AdvisorToolError(
+            `${label}：役割「${rn}」はメンバーの役割にありません。役割管理の一覧から選んでください`,
+          );
+        put("roleId", role.id, { label: "役割", before: e.roleName, after: role.name });
+      }
+      if (only("model") && typeof o.model === "string" && MODELS.includes(o.model))
+        put("model", o.model, { label: "モデル", before: modelText(e.model), after: modelText(o.model) });
+      if (only("effort") && typeof o.effort === "string" && EFFORTS.includes(o.effort))
+        put("effort", o.effort, { label: "推論強度", before: effortText(e.effort), after: effortText(o.effort) });
+      if (only("profile")) {
+        const pr = str("profile", 4000, "担当業務と人材像");
+        if (pr !== undefined)
+          put("profile", pr, { label: "担当業務と人材像", before: e.profile, after: pr, long: true });
+      }
+      if (only("skill")) {
+        const sk = str("skill", 20_000, "個別スキル");
+        if (sk !== undefined) put("skill", sk, { label: "個別スキル", before: e.skill, after: sk, long: true });
+      }
+      if (only("decision_range") && o.decision_range !== undefined) {
+        if (e.position !== "manager") throw new AdvisorToolError(`${label}：決裁範囲は部長だけが持ちます`);
+        const range = readCaps(o.decision_range, "decision_range", label);
+        put("decisionRange", range, {
+          label: "決裁範囲",
+          before: capsText(e.decisionRange),
+          after: capsText(range),
+          authority: true,
+        });
+      }
+      let look: EditOp["look"];
+      if (o.look !== undefined) {
+        const cur = e.appearance && readAppearance(e.appearance);
+        const next = editLook(cur, parseLookSpec(o.look));
+        if (!cur || cur.gender !== next.gender || JSON.stringify(cur.parts) !== JSON.stringify(next.parts)) {
+          patch.appearance = next;
+          changes.push({ label: "見た目", before: cur ? lookSummary(cur) : "なし", after: lookSummary(next) });
+          look = { before: cur ?? next, after: next, position: e.position };
+        }
+      }
+      const op = done({ id: e.id, version: e.version, name: `${e.name}（@${e.handle}）` });
+      return look ? { ...op, look } : op;
+    }
+  }
+}
+
+/**
+ * 見た目の一部を変える。性別を変えるときは作り直し、それ以外は指定したパーツと色だけを替える
+ * （ほかのパーツは今のまま残す）
+ */
+function editLook(cur: Appearance | null, spec: ReturnType<typeof parseLookSpec>): Appearance {
+  if (!cur || (spec.gender && spec.gender !== cur.gender)) return generateLook(spec, cur?.seed ?? 1, cur?.fixed ?? []);
+  let parts = cur.parts;
+  const given = Object.keys(spec).filter((k) => k !== "gender") as LookKey[];
+  for (const k of given) parts = withPart(parts, k, spec[k] as string, [...cur.fixed, ...given]);
+  return { ...cur, parts };
+}
+
+/** 案を出した後に対象が変わっていないかを確かめる（実行の前に、まとめて） */
+export function checkEditVersions(db: DatabaseSync, ops: readonly { kind: string }[]) {
+  for (const x of ops) {
+    if (!isEditKind(x.kind)) continue;
+    const op = x as EditOp;
+    const table = {
+      edit_project: "projects",
+      edit_department: "departments",
+      edit_role: "roles",
+      edit_employee: "employees",
+    }[op.kind];
+    const cur = one<{ version: number }>(db, `SELECT version FROM ${table} WHERE id = ?`, op.id);
+    if (!cur) throw new OperationError(`${editTarget(op)}が見つかりません。削除された可能性があります`, 404);
+    if (cur.version !== op.version)
+      throw new OperationError(
+        `案を出した後に${editTarget(op)}が変更されたため、実行できません。古い内容で上書きしないよう、相談役に案を出し直してもらってください`,
+        409,
+      );
+  }
+}
+
+/** 編集を行う（まとめて書き込む中で呼ぶ）。いまの値に、変える項目だけを重ねる */
+export function applyEdit(ctx: Ctx, op: EditOp): { label: string; id: string } {
+  const db = ctx.db;
+  const p = op.patch;
+  switch (op.kind) {
+    case "edit_project": {
+      const cur = project(db, op.id);
+      if (!cur) throw new OperationError("プロジェクトが見つかりません", 404);
+      updateProject(ctx, op.id, {
+        title: cur.title,
+        body: cur.body,
+        goal: cur.goal,
+        completionApproval: cur.completionApproval,
+        refs: cur.refs,
+        notes: cur.notes,
+        schedule: cur.schedule,
+        ...p,
+        version: cur.version,
+      });
+      return { label: `プロジェクト「${(p.title as string) ?? cur.title}」を編集`, id: op.id };
+    }
+    case "edit_department": {
+      const cur = org(db).departments.find((d) => d.id === op.id && !d.dissolved);
+      if (!cur) throw new OperationError("部署が見つかりません", 404);
+      updateDepartment(ctx, op.id, {
+        name: cur.name,
+        domain: cur.domain,
+        policy: cur.policy,
+        ...p,
+        version: cur.version,
+      });
+      return { label: `部署「${(p.name as string) ?? cur.name}」を編集`, id: op.id };
+    }
+    case "edit_role": {
+      const cur = one<{
+        name: string;
+        model: string | null;
+        effort: string | null;
+        skill_version: number;
+        version: number;
+      }>(
+        db,
+        "SELECT name, model, effort, skill_version, version FROM roles WHERE id = ? AND deleted_at IS NULL",
+        op.id,
+      );
+      if (!cur) throw new OperationError("役割が見つかりません", 404);
+      const skill =
+        one<{ body: string }>(
+          db,
+          "SELECT body FROM role_skills WHERE role_id = ? AND version = ?",
+          op.id,
+          cur.skill_version,
+        )?.body ?? "";
+      updateRole(ctx, op.id, {
+        name: cur.name,
+        model: cur.model,
+        effort: cur.effort,
+        skill,
+        ...p,
+        version: cur.version,
+      });
+      return { label: `役割「${(p.name as string) ?? cur.name}」を編集`, id: op.id };
+    }
+    case "edit_employee": {
+      const cur = one<{ name: string; version: number }>(db, "SELECT name, version FROM employees WHERE id = ?", op.id);
+      if (!cur) throw new OperationError("社員が見つかりません", 404);
+      editEmployee(ctx, op.id, { ...p, version: cur.version });
+      return { label: `${(p.name as string) ?? cur.name}を編集`, id: op.id };
+    }
+  }
+}

@@ -3,10 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ReplayConnector } from "@aidc/agent";
-import { generateLook } from "@aidc/shared";
+import { type EditOp, generateLook } from "@aidc/shared";
 import { openStore } from "@aidc/store";
 import { describe, expect, it } from "vitest";
 import {
+  createProject,
   createThread,
   deleteThread,
   Engine,
@@ -18,6 +19,7 @@ import {
   searchHistory,
   threadDetail,
   threads,
+  updateDepartment,
   withdrawProposal,
 } from "../src/index.ts";
 import { type Turn, TurnConnector } from "./turns.ts";
@@ -389,5 +391,199 @@ describe("記録した応答での相談役の部屋", () => {
     const sns = queries.org(db).departments.find((d) => d.name === "海外SNS部");
     expect(sns?.managerId).toBeTruthy();
     expect(sns?.memberIds).toHaveLength(3);
+  });
+});
+
+// 相談役の編集の案（要件「相談役が行える操作」v0.81）
+describe("相談役の編集の案", () => {
+  const propose = (operations: unknown[], title = "編集") => ({
+    tool: "propose_operations",
+    input: { title, summary: "x", operations },
+  });
+  const sora = (ctx: ReturnType<typeof setup>["ctx"]) =>
+    hire(ctx, {
+      departmentId: null,
+      name: "青木 空",
+      handle: "sora",
+      position: "member",
+      roleId: "role_review",
+      model: null,
+      effort: null,
+      skill: "細部の表記に気づく。",
+      appearance: generateLook({ gender: "男性", style: "短髪" }, 3),
+    });
+
+  it("変わる項目だけを変更前と変更後で示し、CEOが実行すると今の値に重ねて直す", async () => {
+    const { db, ctx, engine, agent } = setup({
+      "advisor-01": {
+        actions: [
+          propose([
+            {
+              kind: "edit_department",
+              department: "企画部",
+              name: "企画部",
+              domain: "社内向けの資料の調査・作成",
+              allowed: ["web"],
+            },
+            {
+              kind: "edit_role",
+              role: "調査",
+              model: "sonnet",
+              skill: "# 調査\n一次情報を先に当たる。",
+            },
+            { kind: "edit_project", project: "週報の型", goal: "3部署で使える", completion_approval: false },
+            {
+              kind: "edit_employee",
+              handle: "@sora",
+              role: "調査",
+              skill: "数字の裏取りに強い。",
+              look: { hairColor: "金" },
+            },
+            { kind: "edit_employee", handle: "misaki", decision_range: ["web", "command"] },
+          ]),
+        ],
+      },
+    });
+    const dept = queries.org(db).departments[0];
+    if (!dept) throw new Error("部署がありません");
+    const prj = createProject(ctx, {
+      title: "週報の型",
+      body: "週報の型を作る",
+      goal: "1部署で使える",
+      completionApproval: true,
+    });
+    const soraId = sora(ctx);
+    const before = queries.employeeDetail(db, soraId);
+    const th = firstThread(db);
+    postToAdvisor(ctx, th, "まとめて直して");
+    await engine.step();
+    expect(agent.results["advisor-01"]?.[0]).toMatch(/^OK/);
+    const p = detail(db, th).proposals[0];
+    if (!p) throw new Error("案がありません");
+    const ops = (p.ops as EditOp[]).map((o) => ({ kind: o.kind, name: o.name, changes: o.changes }));
+    expect(ops[0]).toEqual({
+      kind: "edit_department",
+      name: "企画部",
+      changes: [
+        {
+          label: "担当領域",
+          before: "社内向けの資料や企画書の調査・作成・レビュー",
+          after: "社内向けの資料の調査・作成",
+        },
+        {
+          label: "許可範囲",
+          before: "Web検索・閲覧、コマンド実行（砂場の中）",
+          after: "Web検索・閲覧",
+          authority: true,
+        },
+      ],
+    });
+    expect(ops[1]?.changes.map((c) => c.label)).toEqual(["推奨モデル", "共通スキル"]);
+    expect(ops[1]?.changes[1]).toMatchObject({ long: true, after: "# 調査\n一次情報を先に当たる。" });
+    expect(ops[2]?.changes).toEqual([
+      { label: "目標・合格条件", before: "1部署で使える", after: "3部署で使える", long: true },
+      { label: "完了承認", before: "必要", after: "不要" },
+    ]);
+    expect(ops[3]).toMatchObject({ name: "青木 空（@sora）" });
+    expect(ops[3]?.changes.map((c) => c.label)).toEqual(["役割", "個別スキル", "見た目"]);
+    expect(ops[4]?.changes).toEqual([
+      { label: "決裁範囲", before: "Web検索・閲覧", after: "Web検索・閲覧、コマンド実行（砂場の中）", authority: true },
+    ]);
+    // 見た目は髪の色だけを替え、ほかのパーツは今のまま
+    const lookOp = p.ops[3];
+    if (!lookOp || !("look" in lookOp) || !lookOp.look) throw new Error("見た目の変更がありません");
+    expect(lookOp.look.after.parts.style).toBe("短髪");
+    expect(lookOp.look.after.parts.hair).toBe("#d8b05e");
+    expect(lookOp.look.after.parts.outfit).toBe(before?.appearance?.parts.outfit);
+    // まだ何も変えていない
+    expect(queries.org(db).departments[0]?.domain).toBe("社内向けの資料や企画書の調査・作成・レビュー");
+
+    const done = executeProposal(ctx, p.id, p.version);
+    expect(done.results.map((r) => r.label)).toEqual([
+      "部署「企画部」を編集",
+      "役割「調査」を編集",
+      "プロジェクト「週報の型」を編集",
+      "青木 空を編集",
+      "高橋 美咲を編集",
+    ]);
+    const d = queries.org(db).departments[0];
+    expect(d).toMatchObject({ name: "企画部", domain: "社内向けの資料の調査・作成", policy: dept.policy });
+    expect(d?.allowed).toEqual(["web"]);
+    const role = db.prepare("SELECT model, effort, skill_version FROM roles WHERE id = 'role_research'").get();
+    expect(role).toMatchObject({ model: "sonnet", effort: "low", skill_version: 2 });
+    const pj = queries.project(db, prj);
+    expect(pj).toMatchObject({
+      title: "週報の型",
+      body: "週報の型を作る",
+      goal: "3部署で使える",
+      completionApproval: false,
+    });
+    const e = queries.employeeDetail(db, soraId);
+    expect(e).toMatchObject({ roleId: "role_research", skill: "数字の裏取りに強い。", name: "青木 空" });
+    expect(e?.appearance?.parts.hair).toBe("#d8b05e");
+    const misaki = queries.org(db).employees.find((x) => x.handle === "misaki");
+    expect(queries.employeeDetail(db, misaki?.id ?? "")?.decisionRange).toEqual(["web", "command"]);
+    expect(searchHistory(db, { q: "部署「企画部」を変更" }).items).toHaveLength(1);
+  });
+
+  it("編集できない対象と、変わる項目がない編集は、理由を返して出させない", async () => {
+    const { db, ctx, engine, agent } = setup({
+      "advisor-01": {
+        actions: [
+          propose([{ kind: "edit_employee", handle: "advisor", skill: "なんでも決める" }]),
+          propose([{ kind: "edit_role", role: "CEO補佐", skill: "なんでも決める" }]),
+          propose([{ kind: "edit_employee", handle: "ren", skill: "x" }]),
+          propose([{ kind: "edit_employee", handle: "ceo", model: "opus" }]),
+          propose([{ kind: "edit_department", department: "企画部", name: "企画部" }]),
+          propose([
+            { kind: "edit_department", department: "企画部", domain: "a" },
+            { kind: "edit_department", department: "企画部", policy: "b" },
+          ]),
+          propose([{ kind: "edit_project", project: "ない計画", goal: "x" }]),
+          propose([{ kind: "edit_role", role: "調査", skill: "x".repeat(20_001) }]),
+        ],
+      },
+    });
+    const th = firstThread(db);
+    postToAdvisor(ctx, th, "直して");
+    await engine.step();
+    const out = agent.results["advisor-01"] ?? [];
+    expect(out[0]).toMatch(/^NG .*相談役自身は、相談役からは編集できません/);
+    expect(out[1]).toMatch(/^NG .*役割「CEO補佐」は相談役自身の役割/);
+    expect(out[2]).toMatch(/^NG .*部署に配属中の社員は編集できません/);
+    expect(out[3]).toMatch(/^NG .*CEOは名前・ID・見た目だけ/);
+    expect(out[4]).toMatch(/^NG .*いまと違う値がありません/);
+    expect(out[5]).toMatch(/^NG .*同じ対象の編集は、1つの操作にまとめて/);
+    expect(out[6]).toMatch(/^NG .*プロジェクト「ない計画」はありません/);
+    expect(out[7]).toMatch(/^NG .*長すぎます（20000文字まで/);
+    expect(detail(db, th).proposals).toHaveLength(0);
+  });
+
+  it("案を出した後に対象が変わっていれば、古い内容で上書きしないよう何も実行しない", async () => {
+    const { db, ctx, engine } = setup({
+      "advisor-01": {
+        actions: [
+          propose([
+            { kind: "create_role", name: "翻訳", skill: "# 翻訳" },
+            { kind: "edit_department", department: "企画部", domain: "資料の作成" },
+          ]),
+        ],
+      },
+    });
+    const th = firstThread(db);
+    postToAdvisor(ctx, th, "直して");
+    await engine.step();
+    const p = detail(db, th).proposals[0];
+    if (!p) throw new Error("案がありません");
+    // その間にCEOが方針を直した
+    const d = queries.org(db).departments[0];
+    if (!d) throw new Error("部署がありません");
+    updateDepartment(ctx, d.id, { name: d.name, domain: d.domain, policy: "CEOが直した方針", version: d.version });
+    expect(() => executeProposal(ctx, p.id, p.version)).toThrow(
+      /案を出した後に部署「企画部」が変更されたため、実行できません/,
+    );
+    expect(queries.roles(db).some((r) => r.name === "翻訳")).toBe(false);
+    expect(queries.org(db).departments[0]).toMatchObject({ domain: d.domain, policy: "CEOが直した方針" });
+    expect(detail(db, th).proposals[0]?.status).toBe("open");
   });
 });

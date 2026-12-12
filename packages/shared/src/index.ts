@@ -3,6 +3,7 @@
 import type { Appearance, LookSpec } from "./look.ts";
 import type { Schedule } from "./schedule.ts";
 
+export * from "./diff.ts";
 export * from "./look.ts";
 export * from "./look-paint.ts";
 export * from "./office-sprite.ts";
@@ -894,7 +895,36 @@ export type ProposalOp =
       notes: string;
     }
   /** バックアップからの復元（1つの案に1件だけ。実行すると今のデータを置き換える） */
-  | { kind: "restore_backup"; backup: BackupInfo };
+  | { kind: "restore_backup"; backup: BackupInfo }
+  | EditOp;
+
+/** 編集の案で変わる項目。変更前と変更後を文字で示す */
+export interface EditChange {
+  /** 項目名（例：担当領域） */
+  label: string;
+  before: string;
+  after: string;
+  /** 長い文章（行ごとの違いを示す） */
+  long?: boolean;
+  /** 権限（部署の許可範囲・部長の決裁範囲）が変わる */
+  authority?: boolean;
+}
+
+/** すでにある部署・役割・プロジェクト・社員の編集（要件「相談役が行える操作」） */
+export interface EditOp {
+  kind: "edit_project" | "edit_department" | "edit_role" | "edit_employee";
+  /** 対象の内部の識別子 */
+  id: string;
+  /** 案を出した時点の対象の版。実行するときに変わっていれば、何も実行しない */
+  version: number;
+  /** 案を出した時点の対象の名前（社員は名前と @ID） */
+  name: string;
+  changes: EditChange[];
+  /** 変える値（各編集の入力の形。変える項目だけ） */
+  patch: Record<string, unknown>;
+  /** 社員の見た目を変えるときの変更前と変更後、役職（絵の背景色） */
+  look?: { before: Appearance; after: Appearance; position: Position };
+}
 
 export type ProposalStatus = "open" | "executed" | "withdrawn";
 

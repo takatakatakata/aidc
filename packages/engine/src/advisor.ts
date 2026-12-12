@@ -16,6 +16,14 @@ import {
   parseLookSpec,
 } from "@aidc/shared";
 import { findBackup, LATEST_SCHEMA_VERSION, listBackups } from "@aidc/store";
+import {
+  AdvisorToolError,
+  applyEdit,
+  checkEditVersions,
+  editTitle,
+  isEditKind,
+  normalizeEdit,
+} from "./advisor-edit.ts";
 import { ChangeBus } from "./bus.ts";
 import { createProject } from "./commands.ts";
 import { searchHistory } from "./history.ts";
@@ -42,7 +50,8 @@ import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./
 // 相談役の部屋（要件「相談役」「相談役が行える操作」「相談役のスレッドの削除」）。
 // CEOの相談はスレッドごとに続け、相談役の会話（セッション）もスレッドごとに再開する。
 // 相談役は組織・社員台帳・プロジェクト・資料室・業務履歴を読み取りで参照し、雇用・配置、部署の作成、
-// プロジェクトの作成（未依頼）、役割の作成を「操作の案」として用意する。案はCEOが確認して実行する。
+// プロジェクトの作成（未依頼）、役割の作成と、すでにある部署・役割・プロジェクト・社員の編集を
+// 「操作の案」として用意する。案はCEOが確認して実行する。
 
 const MODEL: Record<string, string> = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
 const EFFORT: Record<string, string> = { low: "低", medium: "中", high: "高", xhigh: "より高", max: "最大" };
@@ -67,6 +76,19 @@ const modelText = (m: string | null, e: string | null) =>
 
 /** 1つの案に入れられる操作の数 */
 export const MAX_OPS = 12;
+/** 操作の案に入れられる操作の種類 */
+const KINDS = [
+  "create_department",
+  "create_role",
+  "hire",
+  "assign",
+  "project_draft",
+  "edit_department",
+  "edit_role",
+  "edit_project",
+  "edit_employee",
+  "restore_backup",
+];
 
 // ── 照会 ─────────────────────────────
 
@@ -336,7 +358,10 @@ function threadNote(ctx: Ctx, threadId: string | null, body: string) {
 export function executeProposal(ctx: Ctx, id: string, version: unknown): Proposal {
   const done = tx(ctx.db, () => {
     const p = proposalRow(ctx, id, version);
-    const results = applyOps(ctx, toProposal(p).ops);
+    const ops = toProposal(p).ops;
+    // 案を出した後に編集の対象が変わっていれば、古い内容で上書きしないよう何も行わない
+    checkEditVersions(ctx.db, ops);
+    const results = applyOps(ctx, ops);
     run(
       ctx.db,
       "UPDATE proposals SET status = 'executed', result = ?, decided_at = ?, version = version + 1 WHERE id = ?",
@@ -395,6 +420,8 @@ export function opTitle(op: ProposalOp): string {
       return `プロジェクト「${op.title}」を作成（未依頼）`;
     case "restore_backup":
       return `バックアップ（${backupLabel(op.backup)}）から復元`;
+    default:
+      return editTitle(op);
   }
 }
 
@@ -490,6 +517,8 @@ function applyOp(ctx: Ctx, op: ProposalOp): ProposalResult {
     case "restore_backup":
       // 復元は保存データを置き換えるため、まとめて書き込む中では行わない（実行サービスの restore で行う）
       throw new OperationError("復元は、ほかの操作と一緒に実行できません");
+    default:
+      return { kind: op.kind, ...applyEdit(ctx, op) };
   }
 }
 
@@ -563,9 +592,6 @@ function simulate(ctx: Ctx, ops: ProposalOp[]) {
 }
 
 // ── 相談役の道具 ─────────────────────────────
-
-/** 道具の使い方の誤り（相談役に直してもらう） */
-class AdvisorToolError extends Error {}
 
 const str = { type: "string" };
 
@@ -651,6 +677,11 @@ operations は上から順に実行する。使える kind：
 - hire：新規雇用。name（日本人の氏名、姓と名の間に半角スペース）、kana（ひらがなの読み）、handle（英小文字・数字と「.」「-」）、position（member か manager）、role（メンバーの役割の名前。役割管理の一覧か、同じ案で作る役割）、department（所属部署の名前。同じ案で作る部署も指せる。未配属なら省略）、model（opus・sonnet・haiku。省略すると役割の推奨値）、effort（low・medium・high・max）、profile（担当業務と人材像）、skill（個別スキル。共通スキルとの差分だけ）、look（見た目。gender は 女性 か 男性。ほかは省略可で、省略すると自動で決まる。style（髪型。${PARTS.style.join("・")}）、outfit（服。${PARTS.outfit.join("・")}）、glasses（${PARTS.glasses.join("・")}）、hair（髪の色）・skin（肌の色）・eyeColor（目の色）・outfitColor（服の色）。色は「黒」「茶」「紺」のような名前で書く）、decision_range（部長のときの決裁範囲。web・command から）
 - assign：未配属の社員を部署に配属。handle、department
 - project_draft：プロジェクトの作成（未依頼のまま作る。部署への依頼はCEOが行う）。title、body（内容）、goal（目標・合格条件）、completion_approval（完了にCEOの承認が要るか。既定 true）、refs（参考資料）、notes（補足）
+- edit_department：すでにある部署の編集。department（いまの部署名）と、変える項目だけ：name（新しい部署名）、domain、policy、allowed（許可範囲。web・command から。権限の変更になる）
+- edit_role：すでにある役割の編集。role（いまの役割の名前）と、変える項目だけ：name（新しい名前）、skill（共通スキルの全文。変えない部分もそのまま書く）、model・effort（推奨値）。役割「CEO補佐」は編集できない
+- edit_project：未依頼のプロジェクトの編集。project（いまのプロジェクト名）と、変える項目だけ：title（新しい名前）、body、goal、completion_approval、refs、notes。依頼済みのものは編集できない
+- edit_employee：社員の編集。handle（いまの@ID）と、変える項目だけ：name、kana、new_handle（新しいID）、role（メンバーの役割の名前）、model、effort、profile、skill（個別スキルの全文）、look（見た目。書いたパーツと色だけを替え、ほかは今のまま。gender を変えると作り直す）、decision_range（部長の決裁範囲。web・command から。権限の変更になる）。部署に配属中の部長とメンバーは、決裁範囲のほかは編集できない（先にCEOが部署から外す）。CEOは名前・ID・見た目だけ。相談役自身は編集できない
+編集は、いまの値を道具で確かめてから出す。CEOには変わる項目の変更前と変更後が示される。案を出した後に対象が変わると実行できない
 - restore_backup：バックアップからの復元。backup_id（list_backups で確かめたID）。今の記録・設定・資料を置き換えるため、ほかの操作と一緒に出せない
 出す前に、AIDC が実行できるかを確かめる。できないときはエラーで理由を返すので、直して出し直す。`,
     inputSchema: {
@@ -667,7 +698,7 @@ operations は上から順に実行する。使える kind：
             properties: {
               kind: {
                 type: "string",
-                enum: ["create_department", "create_role", "hire", "assign", "project_draft", "restore_backup"],
+                enum: KINDS,
               },
             },
             required: ["kind"],
@@ -992,10 +1023,17 @@ function normalize(db: DatabaseSync, dataDir: string, raw: unknown[]): ProposalO
         ops.push({ kind: "restore_backup", backup });
         return;
       }
-      default:
-        throw new AdvisorToolError(
-          `${i + 1}番目の操作の kind が使えません：${String(o.kind)}（create_department・create_role・hire・assign・project_draft・restore_backup のどれか）`,
-        );
+      default: {
+        if (!isEditKind(o.kind))
+          throw new AdvisorToolError(
+            `${i + 1}番目の操作の kind が使えません：${String(o.kind)}（${KINDS.join("・")} のどれか）`,
+          );
+        const op = normalizeEdit(db, o, i);
+        if (ops.some((x) => x.kind === op.kind && "id" in x && x.id === op.id))
+          throw new AdvisorToolError(`${i + 1}番目の操作：同じ対象の編集は、1つの操作にまとめてください`);
+        ops.push(op);
+        return;
+      }
     }
   });
   return ops;
@@ -1057,10 +1095,11 @@ export function advisorSystem(db: DatabaseSync, advisorId: string) {
       `あなたは「${c.name}」の相談役、${me.name}（@${me.handle}）です。CEOは ${ceo?.name ?? ""}（@${ceo?.handle ?? ""}）。CEO直下にいて、指揮系統には入りません。`,
       "# AIDCでの動き方",
       "- 組織・社員台帳・プロジェクト・資料室・業務履歴は、AIDCの道具（mcp__aidc__ で始まる道具）で読みます。読むだけで、変えることはできません。",
-      "- 雇用・配置、部署の作成、プロジェクトの作成（未依頼）、役割の作成を頼まれたら、propose_operations で操作の案にします。案はCEOが相談役の部屋で確認して実行します。",
+      "- 雇用・配置、部署の作成、プロジェクトの作成（未依頼）、役割の作成と、すでにある部署・役割・プロジェクト（未依頼）・社員の編集を頼まれたら、propose_operations で操作の案にします。案はCEOが相談役の部屋で確認して実行します。",
+      "- 編集の案は、いまの値を道具で確かめてから、変える項目だけを書きます。部署の許可範囲と部長の決裁範囲も、頼まれたら案にできます。あなた自身と役割「CEO補佐」は編集できないため、頼まれたらCEOが人事から直すよう伝えます。",
       "- 頼まれていない操作の案は作りません。相談だけのときは、答えるだけにします。",
       "- バックアップからの復元を頼まれたら、list_backups で候補を確かめ、どれを戻すか（日時と理由、中身、含まれない専用フォルダ）をCEOに示してから、propose_operations の restore_backup で案にします。どれか分からないときは、案を出す前に聞きます。",
-      "- 承認・決裁、部長やメンバーへの指示、プロジェクトの依頼、設定・権限の変更はできません。頼まれたら、CEOが行う場所を伝えます。",
+      "- 承認・決裁、部長やメンバーへの指示、プロジェクトの依頼、設定の変更、削除・解雇・部署の解体・部署から外すことはできません。頼まれたら、CEOが行う場所を伝えます。",
       "- 最後の返答が、そのまま相談役の部屋に表示されます。文字のまま表示されるため、Markdown の記号（#、**、表の |）は使いません。CEOへの答えを書いて終えます。",
     ].join("\n"),
   };

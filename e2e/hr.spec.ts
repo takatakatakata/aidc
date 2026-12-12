@@ -8,7 +8,17 @@ import { type ElectronApplication, _electron as electron, expect, type Page, tes
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
 
 type Emp = { id: string; name: string; handle: string; departmentId: string | null; dismissed: boolean };
-type Org = { departments: { id: string; name: string; memberIds: string[]; dissolved: boolean }[]; employees: Emp[] };
+type Org = {
+  departments: {
+    id: string;
+    name: string;
+    domain: string;
+    memberIds: string[];
+    dissolved: boolean;
+    allowed: string[];
+  }[];
+  employees: Emp[];
+};
 
 const api = <T>(win: Page, method: string, path: string, body?: unknown) =>
   win.evaluate(
@@ -178,6 +188,30 @@ test("相談役に相談し、操作の案を確認して実行する。スレ�
     await expect(card.getByText(/に実行しました/)).toBeVisible();
     const org = await api<Org>(win, "GET", "/api/org");
     expect(org.departments.find((d) => d.name === "海外SNS部")?.memberIds).toHaveLength(3);
+
+    // すでにある部署と役割の編集を頼む。変わる項目だけを変更前と変更後で示し、権限の変更は目立たせる
+    await box.fill(
+      "企画部の担当領域に「社外向けの提案書」も加えて、許可範囲はWeb検索・閲覧だけにしてください。それと、役割「レビュー」の共通スキルに、数字と固有名詞は必ず出典と照らして確かめる、という一文を足してください。",
+    );
+    await win.getByRole("button", { name: "送信" }).click();
+    const edit = win.getByRole("article", { name: /操作の案/ }).last();
+    await expect(edit.getByRole("button", { name: "確認して実行" })).toBeVisible({ timeout: 20_000 });
+    await expect(edit.getByText("部署「企画部」を編集")).toBeVisible();
+    await expect(edit.getByText(/権限（許可範囲）が変わります/)).toBeVisible();
+    await expect(edit.getByText("役割「レビュー」を編集")).toBeVisible();
+    await expect(edit.locator(".diff .dl.add").first()).toContainText("出典");
+    if (process.env.AIDC_SHOTS) {
+      // 案の全体が入るように Message を大きくして撮り、元に戻す
+      await win.getByRole("button", { name: "Message を大きくする" }).click();
+      await edit.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await win.screenshot({ path: join(process.env.AIDC_SHOTS, "advisor-edit.png") });
+      await win.getByRole("button", { name: "Message を元の大きさに戻す" }).click();
+    }
+    await edit.getByRole("button", { name: "確認して実行" }).click();
+    await expect(edit.getByText(/に実行しました/)).toBeVisible();
+    const kikaku = (await api<Org>(win, "GET", "/api/org")).departments.find((d) => d.name === "企画部");
+    expect(kikaku?.allowed).toEqual(["web"]);
+    expect(kikaku?.domain).toContain("社外向けの提案書");
 
     // スレッドを削除する（実行した操作は残る）。最後のスレッドなら空のスレッドができる
     await win.getByRole("button", { name: /スレッド「海外向け.*」を削除/ }).click();

@@ -1,5 +1,14 @@
-import type { AdvisorThread, AdvisorThreadDetail, BackupInfo, Proposal, ProposalOp, RestoreReport } from "@aidc/shared";
-import { readAppearance } from "@aidc/shared";
+import type {
+  AdvisorThread,
+  AdvisorThreadDetail,
+  BackupInfo,
+  EditChange,
+  EditOp,
+  Proposal,
+  ProposalOp,
+  RestoreReport,
+} from "@aidc/shared";
+import { type DiffLine, lineDiff, readAppearance } from "@aidc/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
@@ -227,9 +236,9 @@ function ProposalCard({
     }
   };
   const openResult = (r: Proposal["results"][number]) => {
-    if (r.kind === "hire" || r.kind === "assign") nav.open({ kind: "person", id: r.id });
-    else if (r.kind === "create_department") nav.open({ kind: "dept", id: r.id });
-    else if (r.kind === "create_role") nav.open({ kind: "roles", id: r.id });
+    if (r.kind === "hire" || r.kind === "assign" || r.kind === "edit_employee") nav.open({ kind: "person", id: r.id });
+    else if (r.kind === "create_department" || r.kind === "edit_department") nav.open({ kind: "dept", id: r.id });
+    else if (r.kind === "create_role" || r.kind === "edit_role") nav.open({ kind: "roles", id: r.id });
     else nav.open({ kind: "project", id: r.id });
   };
   return (
@@ -401,7 +410,123 @@ function OpView({ op }: { op: ProposalOp }) {
       );
     case "restore_backup":
       return <RestoreView b={op.backup} />;
+    default:
+      return <EditView op={op} />;
   }
+}
+
+const TARGET: Record<EditOp["kind"], string> = {
+  edit_project: "プロジェクト",
+  edit_department: "部署",
+  edit_role: "役割",
+  edit_employee: "社員",
+};
+
+/** 編集の案。変わる項目だけを、変更前と変更後で示す（要件「相談役が行える操作」） */
+function EditView({ op }: { op: EditOp }) {
+  const authority = op.changes.filter((c) => c.authority).map((c) => c.label);
+  return (
+    <>
+      {op.look ? (
+        <div className="op-person">
+          <Avatar look={readAppearance(op.look.after)} position={op.look.position} size={32} />
+          <b className="op-t">{op.name}を編集</b>
+        </div>
+      ) : (
+        <b className="op-t">
+          {op.kind === "edit_employee" ? `${op.name}を編集` : `${TARGET[op.kind]}「${op.name}」を編集`}
+        </b>
+      )}
+      {authority.length > 0 && (
+        <p className="op-authority">権限（{authority.join("・")}）が変わります。次の実行から新しい範囲を使います。</p>
+      )}
+      <dl className="ask-fields op-changes">
+        {op.changes.map((c) => (
+          <ChangeRow key={c.label} c={c} op={op} />
+        ))}
+      </dl>
+    </>
+  );
+}
+
+function ChangeRow({ c, op }: { c: EditChange; op: EditOp }) {
+  return (
+    <>
+      {/* 長い文章は、行ごとの違いを横幅いっぱいに示す */}
+      <dt className={c.long ? "wide" : undefined}>{c.label}</dt>
+      <dd className={c.long ? "wide" : undefined}>
+        {c.label === "見た目" && op.look ? (
+          <span className="op-look">
+            <Avatar look={readAppearance(op.look.before)} position={op.look.position} size={32} />
+            <span className="was">{c.before}</span>
+            <span className="arrow" aria-hidden="true">
+              →
+            </span>
+            <span className="sr-only">から</span>
+            <Avatar look={readAppearance(op.look.after)} position={op.look.position} size={32} />
+            <span>{c.after}</span>
+          </span>
+        ) : c.long ? (
+          <Diff lines={lineDiff(c.before, c.after)} />
+        ) : (
+          <>
+            <span className="was">{c.before || "（なし）"}</span>
+            <span className="arrow" aria-hidden="true">
+              {" → "}
+            </span>
+            <span className="sr-only">から</span>
+            <span>{c.after || "（なし）"}</span>
+          </>
+        )}
+      </dd>
+    </>
+  );
+}
+
+/** 変わらない行が続くときは、前後の2行だけを残して畳む */
+const KEEP = 2;
+
+/** 長い文章の違い。消した行と足した行に印を付け、変わらない行は畳む */
+function Diff({ lines }: { lines: DiffLine[] }) {
+  const out: ({ kind: "fold"; n: number } | DiffLine)[] = [];
+  for (let i = 0; i < lines.length; ) {
+    const line = lines[i] as DiffLine;
+    if (line.kind !== "same") {
+      out.push(line);
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < lines.length && lines[j]?.kind === "same") j++;
+    const run = lines.slice(i, j);
+    const head = i === 0 ? 0 : KEEP;
+    const tail = j === lines.length ? 0 : KEEP;
+    if (run.length > head + tail + 1) {
+      out.push(...run.slice(0, head), { kind: "fold", n: run.length - head - tail }, ...run.slice(run.length - tail));
+    } else out.push(...run);
+    i = j;
+  }
+  return (
+    <div className="skillbox diff">
+      {out.map((l, i) =>
+        l.kind === "fold" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: 違いの行は並びが変わらない
+          <div key={i} className="dl fold">
+            変わらない{l.n}行
+          </div>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: 違いの行は並びが変わらない
+          <div key={i} className={`dl ${l.kind}`}>
+            <span className="dm" aria-hidden="true">
+              {l.kind === "add" ? "+" : l.kind === "del" ? "−" : ""}
+            </span>
+            {l.kind !== "same" && <span className="sr-only">{l.kind === "add" ? "足した行：" : "消した行："}</span>}
+            <span className="tx">{l.text || " "}</span>
+          </div>
+        ),
+      )}
+    </div>
+  );
 }
 
 const REASON: Record<BackupInfo["reason"], string> = {

@@ -2315,6 +2315,70 @@ td.end {
 .ask.proposal .op-more .skillbox {
   margin-top: 8px;
 }
+/* 編集の案：変更前は薄く打ち消し、長い文章は行ごとの違いを示す */
+.ask.proposal .op-authority {
+  margin: 8px 0 0;
+  padding: 4px 12px;
+  border-left: 3px solid var(--danger);
+  color: var(--danger);
+  font-size: 13px;
+}
+.ask.proposal .op-changes .wide {
+  grid-column: 1 / -1;
+}
+.ask.proposal .op-changes .was {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.ask.proposal .op-changes .arrow {
+  color: var(--text-3);
+}
+.ask.proposal .op-look {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ask.proposal .diff {
+  margin: 0;
+  padding: 8px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 320px;
+  overflow: auto;
+}
+.diff .dl {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  padding-right: 12px;
+}
+.diff .dm {
+  text-align: center;
+  color: var(--text-3);
+}
+.diff .dl.add {
+  background: var(--accent-weak);
+}
+.diff .dl.add .dm {
+  color: var(--accent);
+}
+.diff .dl.del {
+  background: #f6e9e4;
+  color: var(--text-2);
+}
+.diff .dl.del .dm {
+  color: var(--danger);
+}
+.diff .dl.del .tx {
+  text-decoration: line-through;
+}
+.diff .dl.fold {
+  display: block;
+  padding: 0 12px 0 24px;
+  color: var(--text-3);
+}
 
 /* ── 資料室（M5） ─────────────────────────────── */
 .lib-head {
