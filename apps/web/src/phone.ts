@@ -12,14 +12,32 @@ export const TABLET_MIN_WIDTH = 744;
 export type Layout = "pc" | "tablet" | "phone";
 let layout: Layout = "pc";
 
-/** 画面の構成を決める。PC以外の端末で、画面の幅が744pt以上ならPCと同じ構成、狭いときはスマホの構成 */
-export function chooseLayout(): Layout {
-  layout = !isPhone() ? "pc" : window.innerWidth >= TABLET_MIN_WIDTH ? "tablet" : "phone";
+/** いまの幅に合う構成。PC以外の端末で、画面の幅が744pt以上ならPCと同じ構成、狭いときはスマホの構成 */
+export const layoutForWidth = (): Layout =>
+  !isPhone() ? "pc" : window.innerWidth >= TABLET_MIN_WIDTH ? "tablet" : "phone";
+
+/** 画面の構成を変える（画面全体の印も付け替える） */
+export function applyLayout(next: Layout): Layout {
+  layout = next;
   const root = document.documentElement.classList;
   root.toggle("tablet", layout === "tablet");
   root.toggle("phone", layout === "phone");
   return layout;
 }
+
+/** 開いたときの構成を決める */
+export const chooseLayout = () => applyLayout(layoutForWidth());
+
+/**
+ * 構成を切り替える前の守り。作成の途中で入力を変えていたら、下書きに保存するかを尋ねてから go を呼ぶ
+ * （やめたときは呼ばない）。いま出している画面（PCと同じ画面・スマホの画面）が置く
+ */
+type SwitchGuard = (go: () => void) => void;
+let switchGuard: SwitchGuard | null = null;
+export const setSwitchGuard = (g: SwitchGuard | null) => {
+  switchGuard = g;
+};
+export const beforeSwitch = (go: () => void) => (switchGuard ?? ((f) => f()))(go);
 
 /** いまの画面の構成 */
 export const currentLayout = () => layout;

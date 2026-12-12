@@ -6,7 +6,7 @@ import { useConnection } from "./connection.ts";
 import { when } from "./labels.ts";
 import { PhoneMain } from "./PhoneApp.tsx";
 import { standalone } from "./Push.tsx";
-import { currentLayout, defaultDeviceName, deviceKind } from "./phone.ts";
+import { applyLayout, beforeSwitch, currentLayout, defaultDeviceName, deviceKind, layoutForWidth } from "./phone.ts";
 import { OfflineError } from "./web-bridge.ts";
 
 // PC以外（スマホ・タブレット）から開いた画面（要件「スマホ・タブレットからの操作」「タブレットからの操作」）。
@@ -50,6 +50,23 @@ export function RemoteApp() {
   useEffect(() => {
     void check();
   }, [check]);
+  // 使っている間に幅が744ptをまたいだら、構成を切り替える（作成の途中の入力は、下書きに保存するかを尋ねて守る）
+  const [layout, setLayout] = useState(currentLayout);
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const onResize = () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        const next = layoutForWidth();
+        if (next !== currentLayout()) beforeSwitch(() => setLayout(applyLayout(next)));
+      }, 200);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("resize", onResize);
+    };
+  }, []);
   // PCが止まっていて開けなかったとき：つながったら自動で開き直す
   const conn = useConnection();
   useEffect(() => {
@@ -60,7 +77,7 @@ export function RemoteApp() {
     case "loading":
       return <Center title="AIDC">つないでいます…</Center>;
     case "ready":
-      return currentLayout() === "tablet" ? <App device={boot.device} /> : <PhoneMain device={boot.device} />;
+      return layout === "tablet" ? <App device={boot.device} /> : <PhoneMain device={boot.device} />;
     case "pair":
       return <Pair code={boot.code} onDone={(d) => setBoot({ kind: "waiting", device: d })} />;
     case "waiting":

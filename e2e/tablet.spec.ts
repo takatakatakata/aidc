@@ -308,3 +308,96 @@ test("タブレット：指で社員を選び、2本指で拡大・縮小し、M
     rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test("タブレット：縦向きと狭い幅。幅が744ptより狭くなるとスマホの構成に切り替え、作成の途中の入力は守る。縦向きではツールバーを折り返す", async () => {
+  test.setTimeout(150_000);
+  const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-tablet-width-"));
+  const app = await electron.launch({
+    args: [appDir],
+    env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_SEED: "sample", AIDC_TAILSCALE: "fake" },
+  });
+  /** タブレットのウィンドウの幅を変える（iPad で画面を分けたときに見立てる） */
+  const resize = (w: number, h: number) =>
+    app.evaluate(
+      ({ BrowserWindow }, [w, h]) => {
+        BrowserWindow.getAllWindows()
+          .find((x) => x.webContents.getURL().includes("aidc-phone"))
+          ?.setContentSize(w, h);
+      },
+      [w, h] as const,
+    );
+  try {
+    const win = await app.firstWindow();
+    await expect(win.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
+    const pairing = await api<{ url: string }>(win, "POST", "/api/devices/pairings");
+    const tablet = await openIPad(app, pairing.url, 1133, 744);
+    await tablet.getByRole("button", { name: "登録を申し込む" }).click();
+    const list = await api<{ id: string; version: number; status: string }[]>(win, "GET", "/api/devices");
+    const d = list.find((x) => x.status === "pending");
+    await api(win, "POST", `/api/devices/${d?.id}/approve`, { version: d?.version });
+    const dock = tablet.getByRole("navigation", { name: "ツールバー" });
+    await expect(dock).toBeVisible({ timeout: 30_000 });
+
+    // 作成の途中で幅を狭めると、下書きに保存するかを尋ねる。「入力に戻る」ではPCと同じ構成のまま
+    await dock.getByRole("button", { name: "プロジェクトを作成" }).click();
+    const form = tablet.getByRole("dialog", { name: "プロジェクトを作成" });
+    await form.getByLabel("プロジェクト名").fill("iPadで書きかけのプロジェクト");
+    await resize(500, 744);
+    const ask = tablet.getByRole("alertdialog", { name: "入力した内容を下書きに保存しますか？" });
+    await expect(ask).toBeVisible();
+    await ask.getByRole("button", { name: "入力に戻る" }).click();
+    await expect(form.getByLabel("プロジェクト名")).toHaveValue("iPadで書きかけのプロジェクト");
+    await expect(dock).toBeVisible();
+
+    // もう一度幅が変わったときに保存すると、スマホの構成に切り替わり、下書きが残っている
+    await resize(510, 744);
+    await ask.getByRole("button", { name: "下書きに保存して閉じる" }).click();
+    const tabs = tablet.getByRole("navigation", { name: "画面の切り替え" });
+    await expect(tabs).toBeVisible();
+    await expect(dock).toHaveCount(0);
+    expect(await tablet.evaluate(() => document.documentElement.className)).toContain("phone");
+    await tabs.getByRole("button", { name: "プロジェクト" }).click();
+    await tablet.getByRole("button", { name: "プロジェクトを作成" }).first().click();
+    await expect(tablet.getByRole("button", { name: "iPadで書きかけのプロジェクト", exact: true })).toBeVisible();
+
+    // 入力を変えていなければ、尋ねずに切り替える。幅を戻すとPCと同じ構成に戻る
+    await tabs.getByRole("button", { name: "受信箱" }).click();
+    await resize(1133, 744);
+    await expect(dock).toBeVisible();
+    expect(await tablet.evaluate(() => document.documentElement.className)).toContain("tablet");
+
+    // 縦向き：ツールバーは2段に折り返し、拡大・縮小のボタンと Message はツールバーに重ならない。
+    // 横向きに戻しても、Message の入力欄はツールバーに隠れない
+    const rects = () =>
+      tablet.evaluate(() => {
+        const r = (q: string) => document.querySelector(q)?.getBoundingClientRect();
+        const d = r(".dock");
+        return {
+          dockTop: d?.top ?? 0,
+          dockH: d?.height ?? 0,
+          dockW: d?.width ?? 0,
+          zoomBottom: r(".of-zoom")?.bottom ?? 0,
+          msgBottom: r(".msg")?.bottom ?? 0,
+          w: innerWidth,
+        };
+      });
+    await resize(744, 1133);
+    await expect(dock.getByRole("button", { name: "Message" })).toBeVisible();
+    await tablet.waitForTimeout(300);
+    await dock.getByRole("button", { name: "Message" }).click();
+    await expect(tablet.getByRole("region", { name: "Message" })).toBeVisible();
+    const portrait = await rects();
+    expect(portrait.dockH).toBeGreaterThan(88);
+    expect(portrait.dockW).toBeLessThanOrEqual(portrait.w);
+    expect(portrait.zoomBottom).toBeLessThanOrEqual(portrait.dockTop);
+    expect(portrait.msgBottom).toBeLessThanOrEqual(portrait.dockTop);
+    await resize(1133, 744);
+    await tablet.waitForTimeout(500);
+    const landscape = await rects();
+    expect(landscape.dockH).toBeLessThan(88);
+    expect(landscape.msgBottom).toBeLessThanOrEqual(landscape.dockTop);
+  } finally {
+    await app.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});

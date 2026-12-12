@@ -6,6 +6,7 @@ import { Composer, Sender, SenderLabel } from "./Chat.tsx";
 import { type MessageTarget, useApp } from "./context.tsx";
 import { isOpen, MESSAGE_KIND, personName, projectState, when } from "./labels.ts";
 import { ProjectControls } from "./ProjectControls.tsx";
+import { isPhone } from "./phone.ts";
 import { RequestCard } from "./RequestCard.tsx";
 import { Icon, Mentions, Notice } from "./ui.tsx";
 import { useShownOpen } from "./useShown.ts";
@@ -24,10 +25,16 @@ type Dir = (typeof DIRS)[number] | "move";
 function area() {
   return { w: window.innerWidth, h: window.innerHeight };
 }
+/** 下のツールバーとその上の余白の高さ（折り返して2段になると高くなる） */
+function dockSpace() {
+  const dock = document.querySelector<HTMLElement>(".dock");
+  return dock ? Math.max(DOCK_SPACE, window.innerHeight - dock.getBoundingClientRect().top + 16) : DOCK_SPACE;
+}
+/** 初めて開くときの大きさ。幅は画面の幅の55%（480まで）にし、狭い画面でもオフィスが見えるようにする */
 function initialGeom(): Geom {
   const a = area();
-  const w = Math.min(480, a.w - 32);
-  return { x: a.w - w - 16, y: 16, w, h: a.h - 16 - DOCK_SPACE };
+  const w = Math.min(480, Math.max(MIN_W, Math.round(a.w * 0.55)), a.w - 32);
+  return { x: a.w - w - 16, y: 16, w, h: a.h - 16 - dockSpace() };
 }
 /** 画面の中に収める。下端まで伸ばせる（重なったときはツールバーが上に出る） */
 function clampGeom(g: Geom): Geom {
@@ -47,7 +54,16 @@ function usePanelGeom() {
   const [prev, setPrev] = useState<Geom | null>(null);
   const [moving, setMoving] = useState(false);
   useEffect(() => {
-    const onResize = () => setG((x) => clampGeom(x));
+    // タブレットで向きを変えたときは、入力欄がツールバーに隠れないよう、ツールバーの上に収め直す
+    const onResize = () =>
+      setG((x) => {
+        const c = clampGeom(x);
+        if (!isPhone()) return c;
+        const bottom = area().h - dockSpace();
+        if (c.y + c.h <= bottom) return c;
+        const y = Math.max(8, Math.min(c.y, bottom - MIN_H));
+        return { ...c, y, h: Math.max(MIN_H, bottom - y) };
+      });
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);

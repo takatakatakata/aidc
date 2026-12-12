@@ -5,6 +5,7 @@ import { AppContext, type AppData } from "./context.tsx";
 import { isOpen } from "./labels.ts";
 import { MessagePanel, type MessageTarget } from "./MessagePanel.tsx";
 import { Office } from "./Office.tsx";
+import { setSwitchGuard } from "./phone.ts";
 import { OfflineBar, type OpenLink, useOpenLinks } from "./RemoteParts.tsx";
 import { TopSheet, useSheetStack } from "./Sheets.tsx";
 import { useHealth } from "./Status.tsx";
@@ -74,6 +75,12 @@ export function App({ device }: { device?: Device } = {}) {
     [setStack, setMessage],
   );
   useOpenLinks(remote ? openLink : undefined);
+  // タブレット：幅が狭くなってスマホの構成に切り替える前に、作成の途中の入力を守る
+  useEffect(() => {
+    if (!remote) return;
+    setSwitchGuard(leave);
+    return () => setSwitchGuard(null);
+  }, [remote, leave]);
   // メニューの「アップデートを確認…」。作成の途中なら、下書きに保存するかを尋ねてから開く
   const showing = useRef(false);
   showing.current = stack.at(-1)?.kind === "update";
@@ -193,6 +200,17 @@ function useDock() {
     const onResize = () => setTick((n) => n + 1);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
+  }, []);
+  // ツールバーの高さ（折り返すと2段になる）を、拡大・縮小のボタンと Message の置き場所に使う
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      document.documentElement.style.setProperty("--dock-h", `${el.offsetHeight}px`);
+      setTick((n) => n + 1);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
   useEffect(() => {
     if (frac === null) localStorage.removeItem(DOCK_KEY);

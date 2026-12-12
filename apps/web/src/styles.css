@@ -241,6 +241,11 @@ svg.i {
   z-index: 8;
   display: flex;
   align-items: center;
+  /* 幅に収まらないとき（タブレットの縦向きなど）は2段に折り返す */
+  flex-wrap: wrap;
+  justify-content: center;
+  width: max-content;
+  max-width: calc(100vw - 16px);
   gap: 4px;
   padding: 8px;
   background: var(--surface);
@@ -2822,7 +2827,8 @@ ul.refs li {
   min-inline-size: 0;
   position: absolute;
   left: 16px;
-  bottom: 88px;
+  /* 下のツールバー（折り返すと高くなる）の上に置く */
+  bottom: calc(var(--dock-h, 54px) + 32px);
   z-index: 6;
   display: flex;
   flex-direction: column;
@@ -4058,9 +4064,6 @@ html.tablet .dock .grip {
 }
 html.tablet :where(.field input:not([type="checkbox"], [type="radio"]), .field select, .ph-input) {
   min-height: 44px;
-}
-html.tablet .of-zoom {
-  bottom: 96px;
 }
 /* タブレットの Message：端と角をつかむ範囲を44ptにする（外側に30pt、内側に14pt） */
 html.tablet .msg {

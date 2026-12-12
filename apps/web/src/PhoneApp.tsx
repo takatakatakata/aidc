@@ -6,6 +6,7 @@ import { AppContext, type AppData, type MessageTarget, type SheetState, useApp }
 import { isOpen } from "./labels.ts";
 import { Room as MsgRoom } from "./MessagePanel.tsx";
 import { standalone } from "./Push.tsx";
+import { setSwitchGuard } from "./phone.ts";
 import { OfflineBar, type OpenLink, PC_ONLY_NOTE, ThisDevice, useOpenLinks } from "./RemoteParts.tsx";
 import { RequestCard } from "./RequestCard.tsx";
 import { TopSheet, useSheetStack } from "./Sheets.tsx";
@@ -87,6 +88,11 @@ export function PhoneMain({ device }: { device: Device }) {
     [setStack],
   );
   useOpenLinks(openLink);
+  // 幅が広くなってPCと同じ構成に切り替える前に、作成の途中の入力を守る
+  useEffect(() => {
+    setSwitchGuard(leave);
+    return () => setSwitchGuard(null);
+  }, [leave]);
   const go = (k: PhoneTab, r: SheetState[] = ROOTS[k]) =>
     leave(() => {
       setTab(k);
