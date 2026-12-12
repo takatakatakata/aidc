@@ -63,6 +63,8 @@ export interface StartOptions {
   webDir?: string;
   /** スマホからの接続に使う Tailscale。false なら使わない（試験） */
   tailscale?: Tailscale | false;
+  /** スマホを登録しているとき、Tailscale の中継が消えていないかを確かめる間隔。0 なら確かめない。既定は1分 */
+  mobileCheckMs?: number;
   /** 新しい版を確かめる先。省略すると確かめない（開発と試験） */
   latestRelease?: LatestRelease;
   /** アプリの取り込みと入れ替え（インストール版だけ）。省略するとアプリの中から更新できない */
@@ -348,6 +350,27 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
   if (mobile && existsSync(servedMark))
     void mobile.prepare().catch((e) => console.error("[service] Tailscale の中継を合わせ直せませんでした", e));
   else if (mobile) void mobile.status().catch(() => {});
+  // Tailscale のアプリが再起動すると、中継の設定が消えることがある。スマホを登録していれば時々確かめ、
+  // 消えていれば設定し直す。ほかの用途の中継が 443 を使っていれば触れない（起動中は待ち受けの番号が変わらないため）
+  const mobileCheckMs = opts.mobileCheckMs ?? 60_000;
+  let keeping = false;
+  const keepServed = async () => {
+    if (!mobile || keeping || !existsSync(servedMark)) return;
+    keeping = true;
+    try {
+      const s = await mobile.status();
+      if (s.tailscale !== "running" || s.served || s.otherProxy || !existsSync(servedMark)) return;
+      const r = await mobile.prepare();
+      if (r.served) console.log("[service] 消えていた Tailscale の中継を設定し直しました");
+      else if (r.problem) console.error(`[service] ${r.problem}`);
+    } catch (e) {
+      console.error("[service] Tailscale の中継を確かめられませんでした", e);
+    } finally {
+      keeping = false;
+    }
+  };
+  const mobileTimer = mobile && mobileCheckMs > 0 ? setInterval(() => void keepServed(), mobileCheckMs) : undefined;
+  mobileTimer?.unref();
   const pidFile = join(opts.dataDir, PID_FILE);
   writeFileSync(pidFile, String(process.pid));
 
@@ -387,6 +410,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
     close: async () => {
       update?.stop();
       if (timer) clearInterval(timer);
+      if (mobileTimer) clearInterval(mobileTimer);
       notifier.stop();
       await engine.stop();
       await new Promise<void>((resolve) => {
