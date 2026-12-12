@@ -1,8 +1,8 @@
 import type { AidcBridge, ApiResult, ChangeEvent } from "@aidc/shared";
 import { connection, markOffline, markOnline, onConnection } from "./connection.ts";
 
-// スマホの画面の橋渡し（要件「スマホからの操作」）。PCでは Electron のメインが合言葉を付けて中継するが、
-// スマホでは同じ実行サービスに、登録した端末の合言葉（クッキー。画面のスクリプトからは読めない）を付けて直接つなぐ。
+// スマホ・タブレットの画面の橋渡し（要件「スマホ・タブレットからの操作」）。PCでは Electron のメインが合言葉を付けて中継するが、
+// スマホ・タブレットでは同じ実行サービスに、登録した端末の合言葉（クッキー。画面のスクリプトからは読めない）を付けて直接つなぐ。
 
 /** つなぎ直したときに、すべての画面を読み直させる知らせ */
 const ALL: ChangeEvent[] = (
@@ -30,7 +30,7 @@ export class OfflineError extends Error {
 }
 
 /**
- * 本人確認（Face ID など）。影響の大きい操作を実行サービスが「本人確認が要る」と断ったら、画面に確認を出し、
+ * 本人確認（パスキー）。影響の大きい操作を実行サービスが「本人確認が要る」と断ったら、画面に確認を出し、
  * 確認の結果を付けて同じ操作を送り直す。null はやめた（または確認できなかった）とき
  */
 export type Verifier = (mode: "register" | "assert", reason: string) => Promise<string | null>;

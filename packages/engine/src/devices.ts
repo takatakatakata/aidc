@@ -1,12 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Device, DevicePairing, DeviceStatus } from "@aidc/shared";
+import { DEVICE_KIND_LABEL, type Device, type DeviceKind, type DevicePairing, type DeviceStatus } from "@aidc/shared";
 import { addHistory, type Ctx } from "./ops.ts";
 import { pcOnly } from "./personnel.ts";
 import { all, newId, now, OperationError, one, run, tx } from "./util.ts";
 
-// スマホからの操作の端末（要件「スマホからの操作」）。
-// PCに使い捨てのQRコードを出す → スマホが読み取って名前を送る → PCで名前を確かめて許可すると、その端末だけの合言葉で操作できる。
+// スマホ・タブレットからの操作の端末（要件「スマホ・タブレットからの操作」）。
+// PCに使い捨てのQRコードを出す → 端末が読み取って名前を送る → PCで名前を確かめて許可すると、その端末だけの合言葉で操作できる。
 // 合言葉とQRコードの値は、ハッシュだけを保存する。
 
 /** QRコードを表示してから、読み取り・PCの許可までに使える時間 */
@@ -17,11 +17,12 @@ const TOUCH_MS = 60_000;
 const MAX_FAILURES = 20;
 const FAILURE_WINDOW_MS = 10 * 60_000;
 const STALE = "端末の状態がほかの画面で変わっています。最新の状態を読み直してください";
-const BAD_CODE = "このQRコードは使えません。PCの「設定 › スマホからの操作」で表示し直してください";
+const BAD_CODE = "このQRコードは使えません。PCの「設定 › スマホ・タブレットからの操作」で表示し直してください";
 
 interface Row {
   id: string;
   name: string;
+  kind: DeviceKind;
   status: DeviceStatus;
   pair_expires_at: string | null;
   credential_id: string | null;
@@ -41,6 +42,7 @@ const expired = (r: { pair_expires_at: string | null }) =>
 const toDevice = (r: Row): Device => ({
   id: r.id,
   name: r.name,
+  kind: r.kind,
   status: r.status,
   hasPasskey: Boolean(r.credential_id),
   hasPush: Boolean(r.push_endpoint),
@@ -79,7 +81,7 @@ export function deviceOf(db: DatabaseSync, id: string): Device | undefined {
 
 /** 登録用のQRコードを出す（PCでだけ） */
 export function startPairing(ctx: Ctx): Omit<DevicePairing, "url"> {
-  pcOnly(ctx, "スマホの登録");
+  pcOnly(ctx, "端末の登録");
   const code = secret();
   const id = newId("dev");
   const expiresAt = new Date(Date.now() + PAIRING_MS).toISOString();
@@ -103,8 +105,9 @@ const failures: number[] = [];
  * スマホがQRコードを読み取り、端末の名前を送る。PCの許可を待つ間と許可した後に使う合言葉を返す。
  * QRコードは1回しか使えない
  */
-export function claimPairing(ctx: Ctx, input: { code?: unknown; name?: unknown; userAgent?: string }) {
+export function claimPairing(ctx: Ctx, input: { code?: unknown; name?: unknown; kind?: unknown; userAgent?: string }) {
   const code = typeof input.code === "string" ? input.code : "";
+  const kind: DeviceKind = input.kind === "tablet" ? "tablet" : "phone";
   const name = typeof input.name === "string" ? input.name.trim() : "";
   if (!name) throw new OperationError("端末の名前を入力してください");
   if (name.length > 40) throw new OperationError("端末の名前は40文字までにしてください");
@@ -125,9 +128,10 @@ export function claimPairing(ctx: Ctx, input: { code?: unknown; name?: unknown; 
   const token = secret();
   run(
     ctx.db,
-    `UPDATE devices SET status = 'pending', name = ?, user_agent = ?, token_hash = ?, pair_code_hash = NULL,
+    `UPDATE devices SET status = 'pending', name = ?, kind = ?, user_agent = ?, token_hash = ?, pair_code_hash = NULL,
        pair_expires_at = ?, version = version + 1 WHERE id = ?`,
     name,
+    kind,
     (input.userAgent ?? "").slice(0, 300),
     hash(token),
     new Date(Date.now() + PAIRING_MS).toISOString(),
@@ -154,7 +158,7 @@ function current(ctx: Ctx, id: string, version: unknown): Row {
 
 /** PCで端末の名前を確かめて登録を許可する */
 export function approveDevice(ctx: Ctx, id: string, version: unknown): Device {
-  pcOnly(ctx, "スマホの登録");
+  pcOnly(ctx, "端末の登録");
   tx(ctx.db, () => {
     const r = current(ctx, id, version);
     if (r.status !== "pending" || expired(r))
@@ -167,7 +171,7 @@ export function approveDevice(ctx: Ctx, id: string, version: unknown): Device {
     );
     addHistory(ctx, {
       kind: "settings_device_added",
-      summary: `スマホ「${r.name}」を登録しました`,
+      summary: `${DEVICE_KIND_LABEL[r.kind]}「${r.name}」を登録しました`,
       device: ctx.device,
       data: { deviceId: id },
     });
@@ -178,21 +182,21 @@ export function approveDevice(ctx: Ctx, id: string, version: unknown): Device {
 
 /** QRコードの表示をやめる・許可しない（登録の途中の端末を消す） */
 export function cancelPairing(ctx: Ctx, id: string) {
-  pcOnly(ctx, "スマホの登録");
+  pcOnly(ctx, "端末の登録");
   run(ctx.db, "DELETE FROM devices WHERE id = ? AND status IN ('waiting', 'pending')", id);
   ctx.bus.emit({ topic: "devices" });
 }
 
 /** 出しているQRコードと、許可を待つ申し込みをすべて取りやめる（スマホからの受け付けをやめたとき） */
 export function cancelAllPairings(ctx: Ctx) {
-  pcOnly(ctx, "スマホの登録");
+  pcOnly(ctx, "端末の登録");
   run(ctx.db, "DELETE FROM devices WHERE status IN ('waiting', 'pending')");
   ctx.bus.emit({ topic: "devices" });
 }
 
 /** 登録を解除する。合言葉と本人確認の鍵を消し、以後その端末からは操作できない */
 export function revokeDevice(ctx: Ctx, id: string, version: unknown): Device {
-  pcOnly(ctx, "スマホの登録の解除");
+  pcOnly(ctx, "端末の登録の解除");
   tx(ctx.db, () => {
     const r = current(ctx, id, version);
     if (r.status !== "active") throw new OperationError("登録済みの端末ではありません", 409);
@@ -205,7 +209,7 @@ export function revokeDevice(ctx: Ctx, id: string, version: unknown): Device {
     );
     addHistory(ctx, {
       kind: "settings_device_revoked",
-      summary: `スマホ「${r.name}」の登録を解除しました`,
+      summary: `${DEVICE_KIND_LABEL[r.kind]}「${r.name}」の登録を解除しました`,
       device: ctx.device,
       data: { deviceId: id },
     });
@@ -215,20 +219,23 @@ export function revokeDevice(ctx: Ctx, id: string, version: unknown): Device {
 }
 
 /** 操作の入口：合言葉から登録済みの端末を探す。最後に接続した時刻を残す */
-export function authenticateDevice(db: DatabaseSync, token: string): { id: string; name: string } | undefined {
+export function authenticateDevice(
+  db: DatabaseSync,
+  token: string,
+): { id: string; name: string; kind: DeviceKind } | undefined {
   if (!token) return undefined;
   const r = one<Row>(db, "SELECT * FROM devices WHERE token_hash = ? AND status = 'active'", hash(token));
   if (!r) return undefined;
   if (!r.last_seen_at || Date.now() - Date.parse(r.last_seen_at) > TOUCH_MS)
     run(db, "UPDATE devices SET last_seen_at = ? WHERE id = ?", now(), r.id);
-  return { id: r.id, name: r.name };
+  return { id: r.id, name: r.name, kind: r.kind };
 }
 
 /** その端末がいまも登録済みか（変更の通知を流し続けてよいか） */
 export const deviceActive = (db: DatabaseSync, id: string) =>
   one<{ n: number }>(db, "SELECT count(*) AS n FROM devices WHERE id = ? AND status = 'active'", id)?.n === 1;
 
-/** 本人確認（Face ID など）の鍵。登録していなければ undefined */
+/** 本人確認の鍵（パスキー）。登録していなければ undefined */
 export function passkeyOf(db: DatabaseSync, id: string): { credentialId: string; publicKey: string } | undefined {
   const r = one<{ credential_id: string | null; public_key: string | null }>(
     db,
@@ -243,7 +250,7 @@ export function passkeyOf(db: DatabaseSync, id: string): { credentialId: string;
  * 鍵の値の確かめは実行サービス（webauthn.ts）で済ませてから呼ぶ。
  */
 export function setPasskey(ctx: Ctx, id: string, key: { credentialId: string; publicKey: string }): Device {
-  if (!ctx.device || ctx.device === "PC") throw new OperationError("本人確認の鍵は、スマホから登録します", 403);
+  if (!ctx.device || ctx.device === "PC") throw new OperationError("パスキーは、スマホ・タブレットから登録します", 403);
   tx(ctx.db, () => {
     const r = row(ctx.db, id);
     if (r?.status !== "active") throw new OperationError("登録済みの端末ではありません", 409);
@@ -261,7 +268,7 @@ export function setPasskey(ctx: Ctx, id: string, key: { credentialId: string; pu
     );
     addHistory(ctx, {
       kind: "settings_device_passkey",
-      summary: `スマホ「${r.name}」で本人確認（Face ID など）の鍵を登録しました`,
+      summary: `${DEVICE_KIND_LABEL[r.kind]}「${r.name}」でパスキー（本人確認の鍵）を登録しました`,
       device: ctx.device,
       data: { deviceId: id },
     });
@@ -283,7 +290,8 @@ export function setPush(
   id: string,
   sub: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } } | null,
 ) {
-  if (!ctx.device || ctx.device === "PC") throw new OperationError("通知の受け先は、スマホから登録します", 403);
+  if (!ctx.device || ctx.device === "PC")
+    throw new OperationError("通知の受け先は、スマホ・タブレットから登録します", 403);
   if (sub) {
     const { endpoint, keys } = sub;
     if (typeof endpoint !== "string" || !/^https:\/\/[^/]+\//.test(endpoint) || endpoint.length > 1000)

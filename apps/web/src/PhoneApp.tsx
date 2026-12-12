@@ -1,219 +1,20 @@
-import type { AdvisorThread, CeoRequest, Device, Org, SettingsResponse } from "@aidc/shared";
-import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
+import type { AdvisorThread, CeoRequest, Device, Org } from "@aidc/shared";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { AdvisorRoom } from "./Advisor.tsx";
-import { ApiError, call, errorText, useLive } from "./api.ts";
-import { useConnection } from "./connection.ts";
+import { useLive } from "./api.ts";
 import { AppContext, type AppData, type MessageTarget, type SheetState, useApp } from "./context.tsx";
-import { isOpen, when } from "./labels.ts";
+import { isOpen } from "./labels.ts";
 import { Room as MsgRoom } from "./MessagePanel.tsx";
-import { PushControl, standalone } from "./Push.tsx";
+import { standalone } from "./Push.tsx";
+import { OfflineBar, type OpenLink, PC_ONLY_NOTE, ThisDevice, useOpenLinks } from "./RemoteParts.tsx";
 import { RequestCard } from "./RequestCard.tsx";
 import { TopSheet, useSheetStack } from "./Sheets.tsx";
 import { useShownOpen } from "./useShown.ts";
-import { registerPasskey, VerifyDialog } from "./Verify.tsx";
-import { OfflineError } from "./web-bridge.ts";
+import { VerifyDialog } from "./Verify.tsx";
 
-// スマホの画面（要件「スマホからの操作」、スマホ版の画面モック）。
+// スマホの画面（要件「スマホ・タブレットからの操作」、スマホ版の画面モック）。
 // オフィスは出さず、受信箱を最初に開く。下のタブで受信箱・Message・プロジェクト・人事・設定を切り替える。
-// 登録していない端末では、PCに出したQRコードからの登録の申し込みと、PCの許可を待つ画面を出す。
-
-type Boot =
-  | { kind: "loading" }
-  | { kind: "ready"; device: Device }
-  | { kind: "pair"; code: string }
-  | { kind: "waiting"; device: Device }
-  | { kind: "unpaired" }
-  | { kind: "off"; message: string }
-  | { kind: "offline"; message: string };
-
-const pairCode = () => /(?:^#|&)pair=([\w-]+)/.exec(location.hash)?.[1];
-const clearHash = () => history.replaceState(null, "", location.pathname);
-
-export function PhoneApp() {
-  const [boot, setBoot] = useState<Boot>({ kind: "loading" });
-  const check = useCallback(async () => {
-    try {
-      const device = await call<Device>("GET", "/api/devices/me");
-      if (pairCode()) clearHash();
-      setBoot({ kind: "ready", device });
-    } catch (e) {
-      if (e instanceof OfflineError) return setBoot({ kind: "offline", message: e.message });
-      if (e instanceof ApiError && e.status === 403) return setBoot({ kind: "off", message: e.message });
-      const code = pairCode();
-      if (code) return setBoot({ kind: "pair", code });
-      // 申し込み済みで許可を待っている
-      try {
-        const d = await call<Device>("GET", "/api/pair/status");
-        if (d.status === "pending") return setBoot({ kind: "waiting", device: d });
-      } catch {
-        // 申し込みもない
-      }
-      setBoot({ kind: "unpaired" });
-    }
-  }, []);
-  useEffect(() => {
-    void check();
-  }, [check]);
-  // PCが止まっていて開けなかったとき：つながったら自動で開き直す
-  const conn = useConnection();
-  useEffect(() => {
-    if (conn.online && boot.kind === "offline") void check();
-  }, [conn.online, boot.kind, check]);
-
-  switch (boot.kind) {
-    case "loading":
-      return <Center title="AIDC">つないでいます…</Center>;
-    case "ready":
-      return <Main device={boot.device} />;
-    case "pair":
-      return <Pair code={boot.code} onDone={(d) => setBoot({ kind: "waiting", device: d })} />;
-    case "waiting":
-      return (
-        <Waiting device={boot.device} onApproved={() => void check()} onLost={() => setBoot({ kind: "unpaired" })} />
-      );
-    case "unpaired":
-      return <Unpaired />;
-    case "off":
-      return (
-        <Center title="スマホからの操作は止めています">
-          <p>{boot.message}</p>
-          <button type="button" className="btn ph-btn" onClick={() => void check()}>
-            もう一度つなぐ
-          </button>
-        </Center>
-      );
-    case "offline":
-      return (
-        <Center title="PCに接続できません">
-          <p>PCが起動していて、Tailscale につながっているか確かめてください。つながると自動で開きます。</p>
-          <LastConnected />
-          <button type="button" className="btn ph-btn" onClick={() => void check()}>
-            もう一度つなぐ
-          </button>
-        </Center>
-      );
-  }
-}
-
-function LastConnected() {
-  const c = useConnection();
-  return c.lastConnected ? <p className="ph-note">最後に接続：{when(c.lastConnected)}</p> : null;
-}
-
-function Center({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <main className="ph-center">
-      <h1 className="ph-h1">{title}</h1>
-      <div className="ph-center-body">{children}</div>
-    </main>
-  );
-}
-
-function Unpaired() {
-  return (
-    <Center title="この端末を登録">
-      <p>AIDCにつなぐには、この端末を登録します。</p>
-      <ol className="ph-steps">
-        <li>PCのAIDCで「設定 › スマホからの操作 › 端末を追加」を開きます。</li>
-        <li>PCに表示されたQRコードを、このスマホのカメラで読み取ります。</li>
-        <li>開いた画面で端末名を確かめて申し込み、PCで許可します。</li>
-      </ol>
-      {standalone() && (
-        <p className="ph-note">
-          ホーム画面から開いた画面では登録できないことがあります。そのときは Safari
-          でQRコードを読み取って登録し、ホーム画面に追加し直してください。
-        </p>
-      )}
-    </Center>
-  );
-}
-
-const defaultName = () => {
-  const ua = navigator.userAgent;
-  return /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : "スマホ";
-};
-
-function Pair({ code, onDone }: { code: string; onDone(d: Device): void }) {
-  const id = useId();
-  const [name, setName] = useState(defaultName);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const submit = async () => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      const d = await call<Device>("POST", "/api/pair", { code, name });
-      clearHash();
-      onDone(d);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Center title="この端末を登録">
-      <p>
-        PCのAIDCに、この端末の登録を申し込みます。PCの画面に出る端末名で、自分のスマホだと分かるようにしてください。
-      </p>
-      <label className="ph-label" htmlFor={id}>
-        端末名
-      </label>
-      <input id={id} className="ph-input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
-      {error && (
-        <p className="ph-error" role="alert">
-          {error}
-        </p>
-      )}
-      <button
-        type="button"
-        className="btn primary ph-btn"
-        disabled={busy || !name.trim()}
-        onClick={() => void submit()}
-      >
-        {busy ? "申し込んでいます…" : "登録を申し込む"}
-      </button>
-    </Center>
-  );
-}
-
-function Waiting({ device, onApproved, onLost }: { device: Device; onApproved(): void; onLost(): void }) {
-  useEffect(() => {
-    const t = setInterval(async () => {
-      try {
-        const d = await call<Device>("GET", "/api/pair/status");
-        if (d.status === "active") onApproved();
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 404) onLost();
-      }
-    }, 2000);
-    return () => clearInterval(t);
-  }, [onApproved, onLost]);
-  return (
-    <Center title="PCの許可を待っています">
-      <p>
-        PCのAIDCに「{device.name}
-        」の申し込みが出ています。PCで「許可する」を押してください。5分たつと申し込みは無効になります。
-      </p>
-    </Center>
-  );
-}
-
-/** PCに届かない間、画面の上に出す（要件「PCに接続できません」と最後に接続した時刻） */
-function OfflineBar() {
-  const c = useConnection();
-  if (c.online) return null;
-  return (
-    <div className="ph-offline" role="alert">
-      <b className="ph-offline-title">PCに接続できません</b>
-      <span>
-        {c.lastConnected ? `最後に接続：${when(c.lastConnected)}。` : ""}
-        PCが起動していて、Tailscale
-        につながっているか確かめてください。つながるまで操作は受け付けません。つながると自動で戻ります。
-      </span>
-    </div>
-  );
-}
+// 登録と接続の待ちは Remote.tsx（タブレットと共通）。
 
 // ---------- 登録済みの端末の画面 ----------
 
@@ -251,7 +52,7 @@ const PEOPLE: [string, string, SheetState][] = [
 
 type Room = { departmentId: string } | { advisor: true; threadId?: string };
 
-function Main({ device }: { device: Device }) {
+export function PhoneMain({ device }: { device: Device }) {
   const [tab, setTab] = useState<PhoneTab>("inbox");
   const [room, setRoom] = useState<Room | null>(null);
   const [hint, setHint] = useState(!standalone());
@@ -270,32 +71,22 @@ function Main({ device }: { device: Device }) {
   }, []);
   const { stack, setStack, nav, setGuard, leave, dialog } = useSheetStack({ message, root });
   const [focus, setFocus] = useState<string>();
-  // 通知を押したとき：#inbox=依頼の id なら受信箱のその依頼、#room=部署の id ならその部屋を開く
-  const openUrl = useCallback(
-    (url: string) => {
-      const m = /#(inbox|room)=([\w-]+)/.exec(url);
-      if (!m) return;
-      history.replaceState(null, "", location.pathname);
+  // 通知を押したとき：依頼なら受信箱のその依頼、部署ならその部屋を開く
+  const openLink = useCallback(
+    (link: OpenLink) => {
       setStack([]);
       setRoot([]);
-      if (m[1] === "inbox") {
+      if ("inbox" in link) {
         setTab("inbox");
-        setFocus(m[2]);
+        setFocus(link.inbox);
       } else {
         setTab("message");
-        setRoom({ departmentId: m[2] as string });
+        setRoom({ departmentId: link.room });
       }
     },
     [setStack],
   );
-  useEffect(() => {
-    openUrl(location.hash);
-    const onMessage = (e: MessageEvent<{ type?: string; url?: string }>) => {
-      if (e.data?.type === "aidc-open" && e.data.url) openUrl(e.data.url);
-    };
-    navigator.serviceWorker?.addEventListener("message", onMessage);
-    return () => navigator.serviceWorker?.removeEventListener("message", onMessage);
-  }, [openUrl]);
+  useOpenLinks(openLink);
   const go = (k: PhoneTab, r: SheetState[] = ROOTS[k]) =>
     leave(() => {
       setTab(k);
@@ -516,25 +307,8 @@ const SETTINGS_LINKS: [string, string, SheetState][] = [
   ["設定", "AI接続の初期値・実行管理・通知設定・会社情報", { kind: "settings", tab: "run" }],
 ];
 
-function PhoneSettings({ device: initial }: { device: Device }) {
+function PhoneSettings({ device }: { device: Device }) {
   const { nav } = useApp();
-  const me = useLive<Device>("/api/devices/me", ["devices"]);
-  const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
-  const device = me.data ?? initial;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const register = async () => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await registerPasskey();
-      void me.reload();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <>
       <ul className="ph-rows">
@@ -554,44 +328,11 @@ function PhoneSettings({ device: initial }: { device: Device }) {
       </ul>
       <section className="ph-section">
         <h2 className="ph-h2">この端末</h2>
-        <dl className="ph-dl">
-          <dt>端末名</dt>
-          <dd>{device.name}</dd>
-          <dt>接続先</dt>
-          <dd>{location.host}（非公開のネットワーク）</dd>
-          <dt>登録日</dt>
-          <dd>{when(device.approvedAt)}</dd>
-          <dt>通知</dt>
-          <dd>{device.hasPush ? "CEOへの依頼とメンションを受け取ります" : "受け取りません"}</dd>
-          <dt>本人確認</dt>
-          <dd>{device.hasPasskey ? "Face ID などで確認します（鍵を登録済み）" : "まだ鍵を登録していません"}</dd>
-        </dl>
-        <PushControl
-          device={device}
-          method={settings.data?.values["notify.method"]}
-          onChange={() => void me.reload()}
-        />
-        {!device.hasPasskey && (
-          <>
-            <p className="ph-note">
-              承認・決裁・中止などの前に、Face ID などで本人確認をします。初めて確認するときに登録することもできます。
-            </p>
-            {error && (
-              <p className="ph-error" role="alert">
-                {error}
-              </p>
-            )}
-            <button type="button" className="btn primary ph-btn" disabled={busy} onClick={() => void register()}>
-              {busy ? "登録しています…" : "Face ID を登録する"}
-            </button>
-          </>
-        )}
+        <ThisDevice device={device} />
       </section>
       <section className="ph-section">
         <h2 className="ph-h2">PCでだけ変更できる項目</h2>
-        <p className="ph-note">
-          AI接続と認証、アクセス権限、スマホからの操作（端末の一覧と解除、有効・無効）、データの削除・バックアップ・復元は、乗っ取られたときの被害が大きいため、PCでだけ変更します。この端末を失くしたときは、PCで登録を解除してください。
-        </p>
+        <p className="ph-note">{PC_ONLY_NOTE}</p>
       </section>
     </>
   );

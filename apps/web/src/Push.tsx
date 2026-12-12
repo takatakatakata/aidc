@@ -1,8 +1,9 @@
 import type { Device } from "@aidc/shared";
 import { useState } from "react";
 import { call, errorText } from "./api.ts";
+import { isIOS } from "./phone.ts";
 
-// スマホの通知の受け先（要件「スマホからの操作」の通知）。iPhone では、ホーム画面に追加したAIDCから開いたときだけ
+// スマホ・タブレットの通知の受け先（要件「スマホ・タブレットからの操作」の通知）。iPhone・iPad では、ホーム画面に追加したAIDCから開いたときだけ
 // 通知を受けられる。許可を求めるのは「通知を受け取る」を押したときだけにする（開いただけでは尋ねない）。
 
 const toBuf = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
@@ -14,14 +15,14 @@ export const standalone = () =>
 export function pushSupport(): "ok" | "not-installed" | "unsupported" {
   const ok = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   if (ok) return "ok";
-  return /iPhone|iPad/.test(navigator.userAgent) && !standalone() ? "not-installed" : "unsupported";
+  return isIOS() && !standalone() ? "not-installed" : "unsupported";
 }
 
 async function subscribe() {
   const permission = await Notification.requestPermission();
   if (permission !== "granted")
     throw new Error(
-      "通知が許可されていません。iPhone の「設定 › 通知 › AIDC」で通知を許可してから、もう一度押してください",
+      "通知が許可されていません。iPhone・iPad の「設定 › 通知 › AIDC」で通知を許可してから、もう一度押してください",
     );
   const { publicKey } = await call<{ publicKey: string }>("GET", "/api/devices/me/push");
   const reg = await navigator.serviceWorker.ready;
@@ -64,7 +65,7 @@ export function PushControl({ device, method, onChange }: { device: Device; meth
       {support === "unsupported" && <p className="ph-note">このブラウザは通知に対応していません。</p>}
       {method === "app" && (
         <p className="ph-note">
-          いまは「設定 › 通知設定」で「アプリ内だけ」にしているため、スマホには通知を送りません。
+          いまは「設定 › 通知設定」で「アプリ内だけ」にしているため、この端末には通知を送りません。
         </p>
       )}
       {error && (

@@ -170,7 +170,7 @@ test("スマホでも見た目を選べる（横にはみ出さず、押せる�
   const { app, win, done } = await launch();
   try {
     await dock(win).getByRole("button", { name: "設定" }).click();
-    await win.getByRole("button", { name: "スマホからの操作" }).click();
+    await win.getByRole("button", { name: "スマホ・タブレットからの操作" }).click();
     await win.getByRole("button", { name: "端末を追加" }).click();
     await expect(win.locator(".pair-qr")).toBeVisible();
     const pairing = await api<{ url: string }>(win, "POST", "/api/devices/pairings");
@@ -183,6 +183,18 @@ test("スマホでも見た目を選べる（横にはみ出さず、押せる�
       void w.loadURL(url);
     }, pairing.url);
     const phone = await opened;
+    await phone.waitForLoadState();
+    // 画面の大きさもiPhoneにして開き直す（端末の種類は、登録するときの画面の短い辺で決まる）
+    const cdp = await phone.context().newCDPSession(phone);
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width: 0,
+      height: 0,
+      deviceScaleFactor: 0,
+      mobile: false,
+      screenWidth: 393,
+      screenHeight: 852,
+    });
+    await phone.reload();
     await phone.waitForLoadState();
     await phone.getByRole("button", { name: "登録を申し込む" }).click();
     await win.getByRole("button", { name: "許可する" }).click();

@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, type JsonWebKey, randomBytes, verify } from "node:crypto";
 
-// スマホの本人確認（要件「スマホからの操作」の乗っ取りへの対応）。WebAuthn のパスキーで、iPhone では Face ID を使う。
+// スマホ・タブレットの本人確認（要件「スマホ・タブレットからの操作」の乗っ取りへの対応）。WebAuthn のパスキーで、iPhone・iPad では Face ID・Touch ID を使う。
 // 鍵は ES256 だけを受け付け、証明書の検証はしない（attestation: none。鍵が端末の中にあることより、
 // 登録済みの端末で生体認証を通したこと＝UV を確かめるのが目的のため）。技術検証 spikes/m9/t-mobile.mjs で実機を確かめた。
 // iCloud キーチェーンで同期されるパスキーは署名の回数が常に 0 のため、回数での複製の検出はしない。
@@ -108,7 +108,7 @@ export function verifyRegistration(
   const raw = att instanceof Map ? att.get("authData") : undefined;
   if (!Buffer.isBuffer(raw)) throw new WebAuthnError("鍵の情報が読めません");
   const ad = authData(raw, expect.rpId);
-  if (!ad.uv) throw new WebAuthnError("Face ID などの本人確認が行われていません");
+  if (!ad.uv) throw new WebAuthnError("パスキーでの本人確認（Face ID・Touch ID など）が行われていません");
   if (!ad.credentialId || !ad.publicKey) throw new WebAuthnError("鍵の情報がありません");
   return { credentialId: ad.credentialId, publicKey: JSON.stringify(ad.publicKey) };
 }
@@ -127,7 +127,7 @@ export function verifyAssertion(a: Assertion, key: { credentialId: string; publi
   clientData(cd, "webauthn.get", expect.challenge, expect.origin);
   const adBuf = unb64u(a.authenticatorData);
   const ad = authData(adBuf, expect.rpId);
-  if (!ad.uv) throw new WebAuthnError("Face ID などの本人確認が行われていません");
+  if (!ad.uv) throw new WebAuthnError("パスキーでの本人確認（Face ID・Touch ID など）が行われていません");
   const data = Buffer.concat([adBuf, createHash("sha256").update(cd).digest()]);
   const pub = createPublicKey({ key: JSON.parse(key.publicKey) as JsonWebKey, format: "jwk" });
   if (!verify("sha256", data, pub, unb64u(a.signature))) throw new WebAuthnError("本人確認の署名が正しくありません");

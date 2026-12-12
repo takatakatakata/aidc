@@ -6,7 +6,7 @@ import { _electron as electron, expect, type Page, test } from "@playwright/test
 // スマホ幅の画面（M9）：PCで出したQRコードの URL をスマホに見立てたブラウザーで開き、登録・受信箱・下のタブ・
 // 本人確認の求め方と、PCで先に対応した依頼の示し方を確かめる。Tailscale の代わりに aidc-phone.localhost を使う
 // （AIDC_TAILSCALE=fake）。スマホの画面は、アプリの中に開くiPhoneの大きさの別のウィンドウ（別の保存領域）で見る。
-// http のため Face ID の確認そのものは通らない（単体試験と実機で確かめる）
+// http のためパスキーでの確認そのものは通らない（単体試験と実機で確かめる）
 
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
 
@@ -47,7 +47,7 @@ test("スマホ幅：登録して受信箱から始まり、影響の大きい�
 
     // PCで登録用のQRコードを出す（画面のQRコードは読めないので、同じ使い捨てのURLをAPIで作る）
     await win.getByRole("navigation", { name: "ツールバー" }).getByRole("button", { name: "設定" }).click();
-    await win.getByRole("button", { name: "スマホからの操作" }).click();
+    await win.getByRole("button", { name: "スマホ・タブレットからの操作" }).click();
     await win.getByRole("button", { name: "端末を追加" }).click();
     await expect(win.locator(".pair-qr")).toBeVisible();
     const pairing = await api<{ url: string }>(win, "POST", "/api/devices/pairings");
@@ -62,6 +62,18 @@ test("スマホ幅：登録して受信箱から始まり、影響の大きい�
       void w.loadURL(url);
     }, pairing.url);
     const phone = await opened;
+    await phone.waitForLoadState();
+    // 画面の大きさもiPhoneにして開き直す（端末の種類は、登録するときの画面の短い辺で決まる）
+    const cdp = await phone.context().newCDPSession(phone);
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width: 0,
+      height: 0,
+      deviceScaleFactor: 0,
+      mobile: false,
+      screenWidth: 393,
+      screenHeight: 852,
+    });
+    await phone.reload();
     await phone.waitForLoadState();
     await phone.getByRole("button", { name: "登録を申し込む" }).click();
     await expect(phone.getByText("PCの許可を待っています")).toBeVisible();
@@ -81,7 +93,7 @@ test("スマホ幅：登録して受信箱から始まり、影響の大きい�
     // PCでだけ行う設定は出さない
     await phone.getByRole("button", { name: /^設定/ }).first().click();
     await expect(phone.getByRole("button", { name: "通知設定" })).toBeVisible();
-    await expect(phone.getByRole("button", { name: "スマホからの操作" })).toHaveCount(0);
+    await expect(phone.getByRole("button", { name: "スマホ・タブレットからの操作" })).toHaveCount(0);
     await tabs.getByRole("button", { name: "受信箱" }).click();
 
     // 計画書の確認が届いたら、スマホで承認しようとすると本人確認を求める。やめると操作は行わない

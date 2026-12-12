@@ -43,9 +43,9 @@ function setup() {
   /** スマホ（tailscale serve を通って届く。合言葉はクッキー） */
   const phone = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
     send(method, path, body, { "user-agent": IPHONE_UA, ...(cookie && { cookie }), ...headers }, PHONE);
-  const pair = async (name?: string) => {
+  const pair = async (name?: string, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}) => {
     const p = (await (await pc("POST", "/api/devices/pairings")).json()) as DevicePairing;
-    const res = await phone("POST", "/api/pair", { code: p.code, ...(name && { name }) });
+    const res = await phone("POST", "/api/pair", { code: p.code, ...(name && { name }), ...extra }, headers);
     const set = res.headers.get("set-cookie") ?? "";
     cookie = set.split(";")[0] ?? "";
     return { pairing: p, res, set, device: (await res.json()) as Device };
@@ -117,6 +117,38 @@ describe("端末の登録", () => {
   });
 });
 
+describe("タブレットの登録", () => {
+  const t = setup();
+  afterAll(() => t.done());
+
+  it("画面の短い辺で決めた端末の種類を残し、業務履歴には「タブレット（iPad）」と残す", async () => {
+    // iPadOS の Safari は Mac と名乗る。端末名を送らなかったときも、タブレットなら iPad とする
+    const MAC_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+    const { device } = await t.pair(undefined, { kind: "tablet" }, { "user-agent": MAC_UA });
+    expect(device).toMatchObject({ name: "iPad", kind: "tablet", status: "pending" });
+    await t.approve(device);
+    expect(await (await t.phone("GET", "/api/devices/me")).json()).toMatchObject({ kind: "tablet" });
+    const created = await t.phone("POST", "/api/projects", { title: "iPadから", body: "書く", goal: "1ページ" });
+    expect(created.status).toBe(201);
+    const rows = t.store.db
+      .prepare("SELECT kind, summary, device FROM history WHERE kind IN ('project_created', 'settings_device_added')")
+      .all() as { kind: string; summary: string; device: string }[];
+    expect(rows.find((r) => r.kind === "settings_device_added")?.summary).toBe("タブレット「iPad」を登録しました");
+    expect(rows.find((r) => r.kind === "project_created")?.device).toBe("タブレット（iPad）");
+    // PCでだけ行う操作は、タブレットからも断る
+    const res = await t.phone("POST", "/api/devices/pairings");
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: "端末の登録はPCで行います" });
+  });
+
+  it("種類を送らない端末と、知らない種類はスマホとして登録する", async () => {
+    const { device } = await t.pair("古い画面");
+    expect(device.kind).toBe("phone");
+    const { device: other } = await t.pair("x", { kind: "desktop" });
+    expect(other.kind).toBe("phone");
+  });
+});
+
 describe("スマホからの操作の入口", () => {
   const t = setup();
   afterAll(() => t.done());
@@ -143,10 +175,10 @@ describe("スマホからの操作の入口", () => {
       expect(res.status, `${method} ${path}`).toBe(403);
       return ((await res.json()) as { error: string }).error;
     };
-    expect(await refused("GET", "/api/devices")).toBe("スマホからの操作の設定はPCで行います");
-    expect(await refused("POST", "/api/devices/pairings")).toBe("スマホの登録はPCで行います");
+    expect(await refused("GET", "/api/devices")).toBe("スマホ・タブレットからの操作の設定はPCで行います");
+    expect(await refused("POST", "/api/devices/pairings")).toBe("端末の登録はPCで行います");
     expect(await refused("POST", `/api/devices/${device.id}/revoke`, { version: 2 })).toBe(
-      "スマホの登録の解除はPCで行います",
+      "端末の登録の解除はPCで行います",
     );
     expect(await refused("POST", "/api/data/backups")).toBe("バックアップはPCで行います");
     expect(await refused("POST", "/api/data/history/delete", { before: "2026-01-01" })).toBe(
@@ -167,7 +199,7 @@ describe("スマホからの操作の入口", () => {
     for (const [key, value, what] of [
       ["access.external", "none", "アクセス権限"],
       ["data.historyDays", "30", "データ管理"],
-      ["mobile.enabled", "0", "スマホからの操作"],
+      ["mobile.enabled", "0", "スマホ・タブレットからの操作"],
     ])
       expect(await refused("POST", "/api/settings", { values: { [key as string]: value }, version: s.version })).toBe(
         `${what}の変更はPCで行います`,
@@ -443,7 +475,7 @@ describe("スマホの本人確認（Face ID など）", () => {
       .prepare("SELECT summary, device FROM history WHERE kind = 'settings_device_passkey'")
       .all() as { summary: string; device: string }[];
     expect(history).toEqual([
-      { summary: "スマホ「iPhone」で本人確認（Face ID など）の鍵を登録しました", device: "スマホ（iPhone）" },
+      { summary: "スマホ「iPhone」でパスキー（本人確認の鍵）を登録しました", device: "スマホ（iPhone）" },
     ]);
   });
 

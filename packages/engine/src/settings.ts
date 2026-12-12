@@ -16,7 +16,7 @@ const PC_ONLY: [string, string][] = [
   ["ai.", "AI接続"],
   ["access.", "アクセス権限"],
   ["data.", "データ管理"],
-  ["mobile.", "スマホからの操作"],
+  ["mobile.", "スマホ・タブレットからの操作"],
 ];
 
 export function settingsOf(db: DatabaseSync): SettingsResponse {

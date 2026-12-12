@@ -7,7 +7,8 @@ import { DataTab, historyDaysText } from "./DataTab.tsx";
 import { when } from "./labels.ts";
 import { MobileTab } from "./MobileTab.tsx";
 import { Field } from "./Projects.tsx";
-import { isPhone } from "./phone.ts";
+import { currentLayout, isPhone } from "./phone.ts";
+import { PC_ONLY_NOTE, ThisDevice } from "./RemoteParts.tsx";
 import { SetupTab } from "./Setup.tsx";
 import { useHealth } from "./Status.tsx";
 import { authText, UsageWindows, useUsage } from "./Usage.tsx";
@@ -16,22 +17,34 @@ import { Notice, Sheet } from "./ui.tsx";
 // 設定 › AI接続・実行管理。保存のたびに設定の版が上がり、実行記録に残る（要件「接続先・モデルの変更と記録」）
 
 type Key = keyof SettingsValues;
-type Tab = "ai" | "run" | "notify" | "office" | "access" | "mobile" | "data" | "company" | "setup";
+type Tab = "device" | "ai" | "run" | "notify" | "office" | "access" | "mobile" | "data" | "company" | "setup";
 const TABS = [
+  ["device", "この端末"],
   ["ai", "AI接続"],
   ["run", "実行管理"],
   ["notify", "通知設定"],
   ["office", "オフィス表示"],
   ["access", "アクセス権限"],
-  ["mobile", "スマホからの操作"],
+  ["mobile", "スマホ・タブレットからの操作"],
   ["data", "データ管理"],
   ["company", "会社情報"],
   ["setup", "初回設定手順"],
 ] as const;
-/** スマホでは出さないタブ（PCでだけ変更する項目と、スマホに関係のないオフィス表示） */
-const PC_TABS: Tab[] = ["ai", "office", "access", "mobile", "data", "setup"];
+/** PCでだけ変更する項目のタブ（スマホ・タブレットでは出さない） */
+const PC_TABS: Tab[] = ["ai", "access", "mobile", "data", "setup"];
 /** 保存のボタンと変更の記録を出さないタブ */
-const OWN_SAVE: Tab[] = ["company", "setup"];
+const OWN_SAVE: Tab[] = ["device", "company", "setup"];
+
+/**
+ * その端末で出すタブ。PCは「この端末」以外のすべて。タブレットはPCでだけ変更する項目を除き、「この端末」を足す。
+ * スマホはさらにオフィス表示を除く（オフィスを出さないため。この端末はスマホの設定のタブにある）
+ */
+const shownTab = (k: Tab) => {
+  const layout = currentLayout();
+  if (layout === "pc") return k !== "device";
+  if (PC_TABS.includes(k)) return false;
+  return layout === "tablet" || (k !== "device" && k !== "office");
+};
 
 const MODELS = [
   ["", "指定しない（Claude Code の既定）"],
@@ -75,7 +88,7 @@ export const SETTING_LABELS: Record<Key, string> = {
   "access.external": "外部サービスへの送信",
   "data.historyDays": "業務履歴の保存期間",
   "data.maskPatterns": "APIキーなどの決まった形も伏せる",
-  "mobile.enabled": "スマホからの操作",
+  "mobile.enabled": "スマホ・タブレットからの操作",
   "notify.method": "承認・決裁の通知方法",
   "notify.quietStart": "通知を控える時間帯（開始）",
   "notify.quietEnd": "通知を控える時間帯（終了）",
@@ -86,7 +99,9 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
   const { nav, org } = useApp();
   departmentName = (id) => org?.departments.find((d) => d.id === id)?.name;
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
-  const [tab, setTab] = useState<Tab>(isPhone() && PC_TABS.includes(initial) ? "run" : initial);
+  const [tab, setTab] = useState<Tab>(
+    shownTab(initial) ? initial : currentLayout() === "tablet" ? "device" : isPhone() ? "run" : "ai",
+  );
   const [draft, setDraft] = useState<Partial<SettingsValues>>({});
   const [error, setError] = useState<string>();
   const [stale, setStale] = useState(false);
@@ -131,7 +146,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
           <>
             <span className="note-left" aria-live="polite">
               {saved !== undefined
-                ? `保存しました（設定の版 ${saved}）。${tab === "office" ? "オフィスの表示に反映しました" : tab === "data" ? "保存期間と伏せ方に反映しました" : tab === "access" ? "次の実行から、この範囲で動かします" : tab === "mobile" ? "スマホからの操作に反映しました" : tab === "notify" ? "次の通知から使います" : "次の実行から使います"}`
+                ? `保存しました（設定の版 ${saved}）。${tab === "office" ? "オフィスの表示に反映しました" : tab === "data" ? "保存期間と伏せ方に反映しました" : tab === "access" ? "次の実行から、この範囲で動かします" : tab === "mobile" ? "スマホ・タブレットからの操作に反映しました" : tab === "notify" ? "次の通知から使います" : "次の実行から使います"}`
                 : changed.length > 0
                   ? `${changed.length}件の変更があります`
                   : tab === "office"
@@ -163,7 +178,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       }
     >
       <div className="seg">
-        {TABS.filter(([k]) => !isPhone() || !PC_TABS.includes(k)).map(([k, label]) => (
+        {TABS.filter(([k]) => shownTab(k)).map(([k, label]) => (
           <button
             key={k}
             type="button"
@@ -188,6 +203,18 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
             : undefined
         }
       />
+      {tab === "device" && (
+        <>
+          <section className="section device-tab">
+            <h3>この端末</h3>
+            <ThisDevice />
+          </section>
+          <section className="section">
+            <h3>PCでだけ変更できる項目</h3>
+            <p className="muted">{PC_ONLY_NOTE}</p>
+          </section>
+        </>
+      )}
       {s && tab === "ai" && <AiTab value={value} set={set} />}
       {s && tab === "run" && <RunTab value={value} set={set} />}
       {s && tab === "notify" && <NotifyTab value={value} set={set} />}
@@ -488,10 +515,10 @@ function NotifyTab({ value, set }: TabProps) {
         <Choice
           k="notify.method"
           options={[
-            ["push", "スマホのプッシュ通知とアプリ内"],
+            ["push", "スマホ・タブレットのプッシュ通知とアプリ内"],
             ["app", "アプリ内だけ"],
           ]}
-          help="部長・相談役からのCEOへの依頼と、部署の部屋でCEOにメンションしたメッセージを知らせます。通知の文面は部署名と依頼の種類だけで、業務の内容は載せません。スマホでは、ホーム画面に追加したAIDCの「設定 › この端末」で通知を受け取るようにします"
+          help="部長・相談役からのCEOへの依頼と、部署の部屋でCEOにメンションしたメッセージを知らせます。通知の文面は部署名と依頼の種類だけで、業務の内容は載せません。スマホ・タブレットでは、ホーム画面に追加したAIDCの「設定 › この端末」で通知を受け取るようにします"
           value={value}
           set={set}
         />
@@ -501,7 +528,7 @@ function NotifyTab({ value, set }: TabProps) {
         <Field
           label={SETTING_LABELS["notify.quietStart"]}
           id={startId}
-          help="この時間帯はスマホに通知を送らず、明けたら件数だけをまとめて1回知らせます。開始と終了の両方を入れると使います（日をまたいでもかまいません）"
+          help="この時間帯はスマホ・タブレットに通知を送らず、明けたら件数だけをまとめて1回知らせます。開始と終了の両方を入れると使います（日をまたいでもかまいません）"
         >
           <input id={startId} type="time" value={start} onChange={(e) => set("notify.quietStart", e.target.value)} />
         </Field>

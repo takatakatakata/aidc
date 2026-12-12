@@ -1,4 +1,10 @@
-import type { Device, DevicePairing, MobileStatus, SettingsValues } from "@aidc/shared";
+import {
+  DEVICE_KIND_LABEL,
+  type Device,
+  type DevicePairing,
+  type MobileStatus,
+  type SettingsValues,
+} from "@aidc/shared";
 import qrcode from "qrcode-generator";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
@@ -6,8 +12,8 @@ import { when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import { Notice } from "./ui.tsx";
 
-// 設定 › スマホからの操作（要件「スマホからの操作」。PCでだけ開く）：Tailscale での接続の準備、
-// 登録用のQRコードと許可、登録した端末の一覧と解除、スマホからの操作全体の有効・無効
+// 設定 › スマホ・タブレットからの操作（要件「スマホ・タブレットからの操作」。PCでだけ開く）：Tailscale での接続の準備、
+// 登録用のQRコードと許可、登録した端末の一覧と解除、スマホ・タブレットからの操作全体の有効・無効
 
 type Key = keyof SettingsValues;
 type TabProps = { value(k: Key): string; set(k: Key, v: string): void };
@@ -18,9 +24,9 @@ export function MobileTab({ value, set }: TabProps) {
     <>
       <Connection />
       <section className="section">
-        <h3>スマホからの操作</h3>
+        <h3>スマホ・タブレットからの操作</h3>
         <Field
-          label="スマホからの操作"
+          label="スマホ・タブレットからの操作"
           id={enabledId}
           help="無効にすると、登録した端末からも操作できなくなります。端末を失くしたときは、下の一覧でその端末の登録を解除してください"
         >
@@ -101,8 +107,8 @@ function nextSteps(s: MobileStatus): { title: string; steps: React.ReactNode[] }
     };
   if (!s.served)
     return {
-      title: "スマホからの受け付けを始める",
-      steps: ["下の「端末を追加」を押すと、スマホからの受け付けを始めて、登録用のQRコードを出します。"],
+      title: "スマホ・タブレットからの受け付けを始める",
+      steps: ["下の「端末を追加」を押すと、スマホ・タブレットからの受け付けを始めて、登録用のQRコードを出します。"],
     };
   return null;
 }
@@ -136,11 +142,11 @@ function Connection() {
         </button>
       </div>
       <p className="muted">
-        スマホからは、自分の端末だけをつなぐ非公開のネットワーク（Tailscale）を通してこのPCにつなぎます。インターネットには公開しません。PCが起動していて
+        スマホ・タブレットからは、自分の端末だけをつなぐ非公開のネットワーク（Tailscale）を通してこのPCにつなぎます。インターネットには公開しません。PCが起動していて
         Tailscale につながっている間だけ使えます。
       </p>
       <Notice text={status.error ?? error} />
-      {s === null && <p className="empty">この起動のしかたでは、スマホからの操作を使えません。</p>}
+      {s === null && <p className="empty">この起動のしかたでは、スマホ・タブレットからの操作を使えません。</p>}
       {s && (
         <div className="status">
           <div className="row">
@@ -161,7 +167,7 @@ function Connection() {
           )}
           {s.tailscale === "running" && (
             <div className="row">
-              <span className="label">スマホからの接続</span>
+              <span className="label">スマホ・タブレットからの接続</span>
               <span className="value">
                 {s.served
                   ? `${s.url} で受け付けています`
@@ -187,13 +193,13 @@ function Connection() {
       {s?.served && (
         <>
           <p className="muted small">
-            Face ID の鍵は「このPCの名前」にひも付きます。PCの名前や Tailscale
-            のネットワークの名前を変えたら、スマホを登録し直してください。
+            パスキー（本人確認の鍵）は「このPCの名前」にひも付きます。PCの名前や Tailscale
+            のネットワークの名前を変えたら、端末を登録し直してください。
           </p>
           {asking ? (
             <div className="confirm-bar" role="alert">
               <span className="confirm-text">
-                スマホからの受け付けをやめます（Tailscale
+                スマホ・タブレットからの受け付けをやめます（Tailscale
                 の中継を外します）。登録した端末は残り、「端末を追加」で再開できます。
               </span>
               <button type="button" className="btn sm" onClick={() => setAsking(false)}>
@@ -268,7 +274,9 @@ function Devices() {
       {pairing && <PairingPanel pairing={pairing} onStop={() => void stop()} />}
       {pending.map((d) => (
         <div key={d.id} className="confirm-bar" role="alert">
-          <span className="confirm-text">「{d.name}」が登録を申し込んでいます。自分のスマホなら許可してください。</span>
+          <span className="confirm-text">
+            「{d.name}」（{DEVICE_KIND_LABEL[d.kind]}）が登録を申し込んでいます。自分の端末なら許可してください。
+          </span>
           <button
             type="button"
             className="btn sm"
@@ -320,6 +328,7 @@ function Devices() {
           <thead>
             <tr>
               <th>端末名</th>
+              <th>種類</th>
               <th>登録日</th>
               <th>最後の接続</th>
               <th>本人確認</th>
@@ -333,9 +342,10 @@ function Devices() {
             {active.map((d) => (
               <tr key={d.id}>
                 <td>{d.name}</td>
+                <td className="nowrap">{DEVICE_KIND_LABEL[d.kind]}</td>
                 <td className="nowrap">{when(d.approvedAt)}</td>
                 <td className="nowrap">{d.lastSeenAt ? when(d.lastSeenAt) : "まだありません"}</td>
-                <td className="nowrap">{d.hasPasskey ? "Face ID など" : "未登録"}</td>
+                <td className="nowrap">{d.hasPasskey ? "パスキー" : "未登録"}</td>
                 <td className="nowrap">{d.hasPush ? "受け取る" : "受け取らない"}</td>
                 <td>
                   <button
@@ -397,7 +407,7 @@ function PairingPanel({ pairing, onStop }: { pairing: DevicePairing; onStop(): v
           className="pair-qr"
           viewBox={`-4 -4 ${cells.n + 8} ${cells.n + 8}`}
           role="img"
-          aria-label="スマホの登録用のQRコード"
+          aria-label="端末の登録用のQRコード"
           shapeRendering="crispEdges"
         >
           <rect x={-4} y={-4} width={cells.n + 8} height={cells.n + 8} fill="#fff" />
@@ -408,9 +418,9 @@ function PairingPanel({ pairing, onStop }: { pairing: DevicePairing; onStop(): v
       )}
       <div className="pair-steps">
         <ol>
-          <li>スマホで Tailscale をつなぎます。</li>
-          <li>スマホのカメラでこのQRコードを読み取り、Safari で開きます。</li>
-          <li>スマホで端末名を確かめて申し込み、このPCで「許可する」を押します。</li>
+          <li>スマホ・タブレットで Tailscale をつなぎます。</li>
+          <li>その端末のカメラでこのQRコードを読み取り、Safari で開きます。</li>
+          <li>その端末で端末名を確かめて申し込み、このPCで「許可する」を押します。</li>
           <li>登録できたら、Safari の共有ボタンから「ホーム画面に追加」します（通知を受けるのに要ります）。</li>
         </ol>
         <p className="muted small">

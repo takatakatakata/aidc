@@ -1,17 +1,25 @@
-import type { CeoRequest, Org, SetupResponse } from "@aidc/shared";
+import type { CeoRequest, Device, Org, SetupResponse } from "@aidc/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLive } from "./api.ts";
 import { AppContext, type AppData } from "./context.tsx";
 import { isOpen } from "./labels.ts";
 import { MessagePanel, type MessageTarget } from "./MessagePanel.tsx";
 import { Office } from "./Office.tsx";
+import { OfflineBar, type OpenLink, useOpenLinks } from "./RemoteParts.tsx";
 import { TopSheet, useSheetStack } from "./Sheets.tsx";
 import { useHealth } from "./Status.tsx";
 import { UpdateNotice } from "./Update.tsx";
 import { UsageButton, useUsage } from "./Usage.tsx";
 import { Icon, Notice } from "./ui.tsx";
+import { VerifyDialog } from "./Verify.tsx";
 
-export function App() {
+/**
+ * PCの画面。タブレット（PC以外で幅が744pt以上）でも同じ構成で出す（要件「タブレットからの操作」）。
+ * device はタブレットのときの登録した端末。初回の案内とアップデートは出さず、「PCに接続できません」の帯・
+ * 本人確認・通知を押したときの開き先を足す
+ */
+export function App({ device }: { device?: Device } = {}) {
+  const remote = device !== undefined;
   const org = useLive<Org>("/api/org", ["org"]);
   const inbox = useLive<CeoRequest[]>("/api/inbox", ["inbox"]);
   const health = useHealth();
@@ -52,11 +60,20 @@ export function App() {
   const onBack = stack.length > 1 ? nav.back : undefined;
   const dock = useDock();
   // 初めて起動したときは初回の案内を開く（要件定義書 Q011）
-  const setup = useLive<SetupResponse>("/api/setup", []);
+  const setup = useLive<SetupResponse>(remote ? null : "/api/setup", []);
   const setupDone = setup.data?.done;
   useEffect(() => {
     if (setupDone === false) setStack((st) => (st.length ? st : [{ kind: "setup" }]));
   }, [setupDone, setStack]);
+  // タブレット：通知を押したときは、依頼なら Message の受信箱のその依頼、部署ならその部屋を開く
+  const openLink = useCallback(
+    (link: OpenLink) => {
+      setStack([]);
+      setMessage("inbox" in link ? { inbox: true, requestId: link.inbox } : { departmentId: link.room });
+    },
+    [setStack, setMessage],
+  );
+  useOpenLinks(remote ? openLink : undefined);
   // メニューの「アップデートを確認…」。作成の途中なら、下書きに保存するかを尋ねてから開く
   const showing = useRef(false);
   showing.current = stack.at(-1)?.kind === "update";
@@ -71,6 +88,7 @@ export function App() {
   return (
     <AppContext.Provider value={data}>
       <div className="app">
+        {remote && <OfflineBar />}
         <header className="topbar">
           <div className="brand-chip">
             <h1>{org.data?.company.name ?? "AIDC"}</h1>
@@ -82,7 +100,7 @@ export function App() {
           </div>
           {health.state.kind === "error" && <Notice text={health.state.message} onRetry={() => void health.check()} />}
           <Notice text={org.error} />
-          <UpdateNotice />
+          {!remote && <UpdateNotice />}
         </header>
 
         <main className="main" ref={mainRef}>
@@ -154,6 +172,7 @@ export function App() {
 
         <TopSheet stack={stack} onBack={onBack} />
         {dialog}
+        {remote && <VerifyDialog />}
       </div>
     </AppContext.Provider>
   );

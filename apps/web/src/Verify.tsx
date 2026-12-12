@@ -3,9 +3,10 @@ import { useEffect, useId, useRef, useState } from "react";
 import { call, errorText } from "./api.ts";
 import { setVerifier } from "./web-bridge.ts";
 
-// スマホの本人確認（要件「スマホからの操作」）。承認・決裁・中止などの前に Face ID などで確かめる。
-// iPhone の Safari は、画面を押した直後でないと Face ID を出さないことがあるため、確認の画面を出して
-// 「Face ID で確認する」を押してもらってから呼ぶ。鍵がない端末では、先にこの端末に鍵を作る。
+// スマホ・タブレットの本人確認（要件「スマホ・タブレットからの操作」）。承認・決裁・中止などの前に、パスキー
+// （端末の中に作る本人確認の鍵。使うときに Face ID・Touch ID など機種ごとの方法で確かめる）で確かめる。
+// 画面の文言は機種によらず「パスキー」とする。iPhone・iPad の Safari は、画面を押した直後でないと確認を出さない
+// ことがあるため、確認の画面を出して「パスキーで確認する」を押してもらってから呼ぶ。鍵がない端末では、先に鍵を作る。
 
 interface Options {
   mode: "register" | "assert";
@@ -23,12 +24,12 @@ const toB64u = (b: ArrayBuffer) =>
     .replace(/\//g, "_")
     .replace(/=+$/, "");
 
-const CANCELLED = "Face ID の確認ができませんでした。もう一度押すか、やめてください";
+const CANCELLED = "パスキーで確認できませんでした。もう一度押すか、やめてください";
 const unsupported = () => !window.PublicKeyCredential || !navigator.credentials;
 
 /** この端末に本人確認の鍵を作り、実行サービスに登録する */
 export async function registerPasskey(): Promise<Device> {
-  if (unsupported()) throw new Error("このブラウザは Face ID などでの本人確認に対応していません");
+  if (unsupported()) throw new Error("このブラウザはパスキーでの本人確認に対応していません");
   const o = await call<Options>("GET", "/api/devices/me/passkey/options");
   if (o.mode !== "register") throw new Error("この端末には本人確認の鍵がすでにあります");
   let cred: PublicKeyCredential;
@@ -54,9 +55,9 @@ export async function registerPasskey(): Promise<Device> {
   });
 }
 
-/** Face ID などで確かめ、操作に付ける確認の結果を返す */
+/** パスキーで確かめ、操作に付ける確認の結果を返す */
 async function assertPasskey(): Promise<string> {
-  if (unsupported()) throw new Error("このブラウザは Face ID などでの本人確認に対応していません");
+  if (unsupported()) throw new Error("このブラウザはパスキーでの本人確認に対応していません");
   const o = await call<Options>("GET", "/api/devices/me/passkey/options");
   if (o.mode !== "assert" || !o.credentialId) throw new Error("この端末には本人確認の鍵がありません");
   let a: PublicKeyCredential;
@@ -85,7 +86,7 @@ async function assertPasskey(): Promise<string> {
 
 type Ask = { mode: "register" | "assert"; reason: string; done(v: string | null): void };
 
-/** 本人確認の画面。スマホの画面に1つだけ置く */
+/** 本人確認の画面。スマホ・タブレットの画面に1つだけ置く */
 export function VerifyDialog() {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [busy, setBusy] = useState(false);
@@ -136,8 +137,8 @@ export function VerifyDialog() {
         </h2>
         <p className="ph-verify-text">
           {register
-            ? "この端末で初めての本人確認です。まず、この端末に Face ID などで確かめる鍵を作ります。鍵は端末の中に作られ、Face ID の情報はAIDCに送られません。"
-            : "承認・決裁・中止など影響の大きい操作の前に、Face ID などで本人確認をします。"}
+            ? "この端末で初めての本人確認です。まず、この端末にパスキー（本人確認の鍵）を作ります。鍵は端末の中に作られ、確かめるときの Face ID・Touch ID などの情報はAIDCに送られません。"
+            : "承認・決裁・中止など影響の大きい操作の前に、パスキーで本人確認をします。"}
         </p>
         {error && (
           <p className="ph-error" role="alert">
@@ -145,7 +146,7 @@ export function VerifyDialog() {
           </p>
         )}
         <button type="button" className="btn primary ph-btn" disabled={busy} onClick={() => void go()}>
-          {busy ? "確かめています…" : register ? "Face ID を登録する" : "Face ID で確認する"}
+          {busy ? "確かめています…" : register ? "パスキーを登録する" : "パスキーで確認する"}
         </button>
         <button type="button" className="btn ph-btn" disabled={busy} onClick={() => finish(null)}>
           やめる

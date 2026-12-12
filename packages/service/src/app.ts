@@ -89,16 +89,18 @@ import {
   versionFile,
   withdrawProposal,
 } from "@aidc/engine";
-import type {
-  AgentStatus,
-  BackupInfo,
-  BackupsResponse,
-  ChangeEvent,
-  HealthResponse,
-  MobileStatus,
-  RestoreReport,
-  SetupResponse,
-  UpdateInfo,
+import {
+  type AgentStatus,
+  type BackupInfo,
+  type BackupsResponse,
+  type ChangeEvent,
+  DEVICE_KIND_LABEL,
+  type DeviceKind,
+  type HealthResponse,
+  type MobileStatus,
+  type RestoreReport,
+  type SetupResponse,
+  type UpdateInfo,
 } from "@aidc/shared";
 import type { Store } from "@aidc/store";
 import { type Context, Hono } from "hono";
@@ -120,11 +122,14 @@ import {
   WebAuthnError,
 } from "./webauthn.ts";
 
-/** 操作元。PC（Electron のメインが合言葉を付けて中継）か、登録したスマホの端末（要件「スマホからの操作」） */
-export type Client = { kind: "desktop" } | { kind: "phone"; deviceId: string; name: string };
+/**
+ * 操作元。PC（Electron のメインが合言葉を付けて中継）か、登録した端末（要件「スマホ・タブレットからの操作」）。
+ * phone は「PC以外」の意味で、スマホとタブレットを含む。どちらかは device で分かる
+ */
+export type Client = { kind: "desktop" } | { kind: "phone"; deviceId: string; name: string; device: DeviceKind };
 
-/** 業務履歴に残す端末の名前（スマホは登録した端末名を添える） */
-const deviceName = (c: Client) => (c.kind === "desktop" ? "PC" : `スマホ（${c.name}）`);
+/** 業務履歴に残す端末の名前（スマホ・タブレットは端末の種類に登録した端末名を添える。例「タブレット（iPad）」） */
+const deviceName = (c: Client) => (c.kind === "desktop" ? "PC" : `${DEVICE_KIND_LABEL[c.device]}（${c.name}）`);
 
 /** スマホの端末の合言葉を入れるクッキー（HttpOnly・Secure・SameSite=Strict） */
 export const DEVICE_COOKIE = "aidc_device";
@@ -141,16 +146,24 @@ const cookieOf = (c: Context, name: string) => {
 /** スマホからつなげない理由（PCの画面に出す） */
 const mobileProblem = (s: MobileStatus) =>
   s.tailscale === "missing"
-    ? "Tailscale が入っていません。PCとスマホに入れて、同じアカウントでログインしてください"
+    ? "Tailscale が入っていません。PCとスマホ・タブレットに入れて、同じアカウントでログインしてください"
     : s.tailscale === "stopped"
       ? "Tailscale が動いていません。PCの Tailscale を起動してログインしてください"
       : !s.https
         ? "Tailscale の管理画面で HTTPS 証明書を有効にしてください"
         : "Tailscale の中継を設定できませんでした";
 
-/** 端末名の初期値（スマホが送らなかったとき） */
-const defaultDeviceName = (ua: string) =>
-  /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : "スマホ";
+/** 端末名の初期値（端末が送らなかったとき）。iPad の Safari は Mac と名乗るため、タブレットの Mac は iPad とする */
+const defaultDeviceName = (ua: string, kind: unknown) =>
+  /iPhone/.test(ua)
+    ? "iPhone"
+    : /iPad/.test(ua) || (kind === "tablet" && /Macintosh/.test(ua))
+      ? "iPad"
+      : /Android/.test(ua)
+        ? "Android"
+        : kind === "tablet"
+          ? "タブレット"
+          : "スマホ";
 
 /** AI接続の状態を確かめ直すまでの時間（確かめるたびに claude を起動するため） */
 const AGENT_STATUS_TTL_MS = 60_000;
@@ -249,11 +262,12 @@ export function createApp(deps: AppDeps) {
 
   const phoneHost = (c: Context) => (deps.phoneHosts?.() ?? []).includes(c.req.header("host") ?? "");
   const mobileEnabled = () => !deps.engine || settingValue(deps.engine.ctx.db, "mobile.enabled") === "1";
-  const MOBILE_OFF = "スマホからの操作は止めています。PCの「設定 › スマホからの操作」で有効にしてください";
+  const MOBILE_OFF =
+    "スマホ・タブレットからの操作は止めています。PCの「設定 › スマホ・タブレットからの操作」で有効にしてください";
   /** 端末の登録の途中（QRコードの読み取りと、PCの許可待ち）だけは、登録済みの合言葉なしで受け付ける */
   const PAIRING_PATHS = new Set(["/api/pair", "/api/pair/status"]);
 
-  // スマホの本人確認（Face ID など）。影響の大きい操作の前に求め、確認の結果はその操作1回にだけ使う
+  // スマホ・タブレットの本人確認（パスキー）。影響の大きい操作の前に求め、確認の結果はその操作1回にだけ使う
   const VERIFY_ROUTES = [
     /^\/api\/requests\/[^/]+\/decide$/,
     /^\/api\/projects\/[^/]+\/approvals$/,
@@ -297,13 +311,12 @@ export function createApp(deps: AppDeps) {
           { error: "この端末は登録されていません。PCでQRコードを表示して登録してください", unpaired: true },
           401,
         );
-      c.set("client", { kind: "phone", deviceId: device.id, name: device.name });
+      c.set("client", { kind: "phone", deviceId: device.id, name: device.name, device: device.kind });
       if (needsVerify(c) && deps.engine) {
         const key = passkeyOf(deps.engine.ctx.db, device.id);
         const mode = key ? "assert" : "register";
         const header = c.req.header(VERIFY_HEADER);
-        if (!key || !header)
-          return c.json({ error: "この操作の前に、本人確認（Face ID など）を行います", verify: mode }, 401);
+        if (!key || !header) return c.json({ error: "この操作の前に、パスキーで本人確認をします", verify: mode }, 401);
         try {
           const a = JSON.parse(Buffer.from(header, "base64url").toString("utf8")) as Assertion;
           verifyAssertion(a, key, expectOf(c, device.id));
@@ -581,24 +594,24 @@ export function createApp(deps: AppDeps) {
 
   // 設定 › スマホからの操作（PCでだけ）：端末の一覧、登録用のQRコード、登録の許可・取りやめ、解除
   app.get("/api/devices", (c) => {
-    pcOnlyRoute(c, "スマホからの操作の設定");
+    pcOnlyRoute(c, "スマホ・タブレットからの操作の設定");
     return c.json(listDevices(db()));
   });
   app.get("/api/mobile", async (c) => {
-    pcOnlyRoute(c, "スマホからの操作の設定");
+    pcOnlyRoute(c, "スマホ・タブレットからの操作の設定");
     return c.json(deps.mobile ? await deps.mobile.status() : null);
   });
   // スマホからの受け付けをやめる（Tailscale の中継を外す。登録した端末は残し、「端末を追加」で再開する）
   app.post("/api/mobile/stop", async (c) => {
-    pcOnlyRoute(c, "スマホからの操作の設定");
-    if (!deps.mobile) throw new OperationError("この起動のしかたでは、スマホからの操作を使えません", 409);
+    pcOnlyRoute(c, "スマホ・タブレットからの操作の設定");
+    if (!deps.mobile) throw new OperationError("この起動のしかたでは、スマホ・タブレットからの操作を使えません", 409);
     const s = await deps.mobile.stop();
     if (s.problem) throw new OperationError(s.problem, 409);
     cancelAllPairings(ctx(c));
     return c.json(s);
   });
   app.post("/api/devices/pairings", async (c) => {
-    pcOnlyRoute(c, "スマホの登録");
+    pcOnlyRoute(c, "端末の登録");
     // QRコードを出す前に、スマホから届くよう Tailscale の中継を整える
     let url = "";
     if (deps.mobile) {
@@ -622,11 +635,11 @@ export function createApp(deps: AppDeps) {
 
   // スマホ：QRコードを読み取って登録を申し込み、PCの許可を待つ。合言葉はクッキーで渡す（画面のスクリプトからは読めない）
   app.post("/api/pair", async (c) => {
-    if (!phoneHost(c)) throw new OperationError("スマホから登録してください", 404);
+    if (!phoneHost(c)) throw new OperationError("スマホ・タブレットから登録してください", 404);
     const b = await json(c);
     const ua = c.req.header("user-agent") ?? "";
-    const name = typeof b.name === "string" && b.name.trim() ? b.name : defaultDeviceName(ua);
-    const { device, token } = claimPairing(engine().ctx, { code: b.code, name, userAgent: ua });
+    const name = typeof b.name === "string" && b.name.trim() ? b.name : defaultDeviceName(ua, b.kind);
+    const { device, token } = claimPairing(engine().ctx, { code: b.code, name, kind: b.kind, userAgent: ua });
     c.header(
       "set-cookie",
       `${DEVICE_COOKIE}=${token}; Path=/; Max-Age=${COOKIE_MAX_AGE}; HttpOnly; Secure; SameSite=Strict`,
@@ -642,30 +655,31 @@ export function createApp(deps: AppDeps) {
   app.get("/api/devices/me", (c) => {
     const cl = c.get("client");
     const d = cl.kind === "phone" ? deviceOf(db(), cl.deviceId) : undefined;
-    if (!d) throw new OperationError("スマホから開いてください", 404);
+    if (!d) throw new OperationError("スマホ・タブレットから開いてください", 404);
     return c.json(d);
   });
 
   // スマホ：通知の受け先の登録と解除（設定 › この端末 の「通知を受け取る」）
   app.get("/api/devices/me/push", (c) => {
-    if (c.get("client").kind !== "phone" || !deps.push) throw new OperationError("スマホから開いてください", 404);
+    if (c.get("client").kind !== "phone" || !deps.push)
+      throw new OperationError("スマホ・タブレットから開いてください", 404);
     return c.json({ publicKey: deps.push.publicKey });
   });
   app.put("/api/devices/me/push", async (c) => {
     const cl = c.get("client");
-    if (cl.kind !== "phone") throw new OperationError("通知の受け先は、スマホから登録します", 403);
+    if (cl.kind !== "phone") throw new OperationError("通知の受け先は、スマホ・タブレットから登録します", 403);
     return c.json(setPush(ctx(c), cl.deviceId, (await json(c)) as never));
   });
   app.delete("/api/devices/me/push", (c) => {
     const cl = c.get("client");
-    if (cl.kind !== "phone") throw new OperationError("通知の受け先は、スマホから外します", 403);
+    if (cl.kind !== "phone") throw new OperationError("通知の受け先は、スマホ・タブレットから外します", 403);
     return c.json(setPush(ctx(c), cl.deviceId, null));
   });
   // スマホ：本人確認の問い。鍵がなければ登録の、あれば確認の問いを返す
   app.get("/api/devices/me/passkey/options", (c) => {
     const cl = c.get("client");
     const d = cl.kind === "phone" ? deviceOf(db(), cl.deviceId) : undefined;
-    if (cl.kind !== "phone" || !d) throw new OperationError("スマホから開いてください", 404);
+    if (cl.kind !== "phone" || !d) throw new OperationError("スマホ・タブレットから開いてください", 404);
     const key = passkeyOf(db(), cl.deviceId);
     const value = newChallenge();
     challenges.set(cl.deviceId, { value, expires: Date.now() + CHALLENGE_MS });
@@ -681,7 +695,7 @@ export function createApp(deps: AppDeps) {
   // スマホ：本人確認の鍵を登録する（まだ鍵がない端末だけ）
   app.post("/api/devices/me/passkey", async (c) => {
     const cl = c.get("client");
-    if (cl.kind !== "phone") throw new OperationError("本人確認の鍵は、スマホから登録します", 403);
+    if (cl.kind !== "phone") throw new OperationError("パスキーは、スマホ・タブレットから登録します", 403);
     if (passkeyOf(db(), cl.deviceId))
       throw new OperationError(
         "この端末には本人確認の鍵がすでにあります。作り直すには、PCで登録を解除して登録し直してください",

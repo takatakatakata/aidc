@@ -798,6 +798,15 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE ceo_requests ADD COLUMN decided_device TEXT;
     `,
   },
+  {
+    version: 18,
+    description: "スマホ・タブレットからの操作：端末の種類",
+    sql: `
+      -- phone（スマホ）・tablet（タブレット）。登録を申し込んだときの画面の短い辺で決める（744pt以上ならタブレット）。
+      -- それまでに登録した端末はスマホ
+      ALTER TABLE devices ADD COLUMN kind TEXT NOT NULL DEFAULT 'phone';
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

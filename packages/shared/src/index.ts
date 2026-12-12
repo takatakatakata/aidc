@@ -149,7 +149,7 @@ export interface ApiResult<T = unknown> {
  * Electron のメインプロセスが実行サービスへ中継する。
  */
 export interface AidcBridge {
-  /** desktop：Electron のウィンドウ、phone：スマホのブラウザ（登録した端末として直接つなぐ） */
+  /** desktop：Electron のウィンドウ、phone：PC以外（スマホ・タブレット）のブラウザ（登録した端末として直接つなぐ） */
   kind?: "desktop" | "phone";
   request<T = unknown>(
     method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
@@ -1236,14 +1236,21 @@ export interface FormDraftInput {
 /** スマホの端末の状態（waiting：QRコードを表示中、pending：PCの許可待ち、active：登録済み、revoked：解除） */
 export type DeviceStatus = "waiting" | "pending" | "active" | "revoked";
 
+/** 端末の種類。登録したときの画面の短い辺が744pt以上ならタブレット（要件「スマホ・タブレットからの操作」） */
+export type DeviceKind = "phone" | "tablet";
+
+/** 端末の種類の表記（業務履歴の「タブレット（iPad）」など） */
+export const DEVICE_KIND_LABEL: Record<DeviceKind, string> = { phone: "スマホ", tablet: "タブレット" };
+
 /** 設定 › スマホからの操作 の端末 */
 export interface Device {
   id: string;
   name: string;
+  kind: DeviceKind;
   status: DeviceStatus;
   /** 本人確認（パスキー）を登録済み */
   hasPasskey: boolean;
-  /** スマホの通知の受け先を登録しているか */
+  /** 通知の受け先を登録しているか */
   hasPush: boolean;
   version: number;
   createdAt: string;

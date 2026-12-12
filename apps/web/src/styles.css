@@ -3981,6 +3981,38 @@ html.phone .look-sheet > footer > .notice {
 .ph-offline-title {
   font-weight: 600;
 }
+/* タブレット（PCと同じ構成。要件「タブレットからの操作」）：帯はオフィスの上に重ね、本人確認は中央に出す */
+html.tablet body {
+  -webkit-text-size-adjust: 100%;
+}
+html.tablet .ph-offline {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 45;
+}
+html.tablet .ph-verify-scrim {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+html.tablet .ph-verify {
+  max-width: 440px;
+  padding: 24px;
+  border-radius: 16px;
+}
+.device-tab .btn.ph-btn {
+  width: auto;
+  height: 44px;
+  margin-top: 8px;
+}
+.device-tab .ph-dl {
+  margin-bottom: 8px;
+}
+.device-tab .ph-note {
+  margin: 16px 0 0;
+}
 .light {
   display: grid;
   gap: 8px;
