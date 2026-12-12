@@ -87,6 +87,18 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
       }
       if (open?.kind === "stage_approval" && !stageReturned) {
         stageReturned = true;
+        // 確認の対象の資料（そのステップで提出された成果物）を、資料室に移らずに依頼から開ける
+        const doc = card.getByRole("list", { name: "確認する資料" }).getByRole("button").first();
+        if (process.env.AIDC_SHOTS) {
+          await card.evaluate((el) => el.scrollIntoView({ block: "start" }));
+          await win.screenshot({ path: join(process.env.AIDC_SHOTS, "stage-docs.png") });
+        }
+        const docName = ((await doc.textContent()) ?? "").replace(/（第\d+版）$/, "");
+        await doc.click();
+        const sheet = win.getByRole("dialog", { name: docName });
+        await expect(sheet.getByText(/の資料室・.*・第\d+版/)).toBeVisible();
+        await sheet.getByRole("button", { name: "閉じる" }).click();
+        await expect(sheet).toBeHidden();
         await card
           .getByRole("textbox")
           .fill(

@@ -731,6 +731,7 @@ function rounds(db: DatabaseSync, projectId: string): RoundSummary[] {
 
 interface RequestRow {
   id: string;
+  run_id: string | null;
   kind: CeoRequest["kind"];
   title: string;
   body: string;
@@ -750,8 +751,35 @@ interface RequestRow {
   decided_device: string | null;
 }
 
+/** 確認の対象の資料。承認段階はそのステップで提出された資料（資料ごとに最後に提出した版）、完了承認は回の成果物 */
+function requestDocuments(db: DatabaseSync, r: RequestRow): CeoRequest["documents"] {
+  type Row = { document_id: string; version: number; title: string };
+  const map = (rows: Row[]) => rows.map((a) => ({ documentId: a.document_id, version: a.version, title: a.title }));
+  if (r.kind === "stage_approval" && r.step_id)
+    return map(
+      all<Row>(
+        db,
+        `SELECT s.document_id, MAX(s.version) AS version, d.title
+           FROM task_submissions s JOIN tasks t ON t.id = s.task_id JOIN documents d ON d.id = s.document_id
+          WHERE t.step_id = ? AND d.trashed_at IS NULL
+          GROUP BY s.document_id ORDER BY MIN(s.created_at), d.title`,
+        r.step_id,
+      ),
+    );
+  if (r.kind === "completion_approval" && r.run_id)
+    return map(
+      all<Row>(
+        db,
+        `SELECT id AS document_id, version, title FROM documents
+          WHERE run_id = ? AND kind = 'deliverable' AND trashed_at IS NULL ORDER BY created_at, title`,
+        r.run_id,
+      ),
+    );
+  return [];
+}
+
 const toRequest =
-  (show: (t: string) => string) =>
+  (db: DatabaseSync, show: (t: string) => string) =>
   (r: RequestRow): CeoRequest => ({
     id: r.id,
     kind: r.kind,
@@ -768,6 +796,7 @@ const toRequest =
     choice: r.choice,
     application: r.kind === "application" ? (JSON.parse(r.data) as CeoRequest["application"]) : null,
     staffing: r.kind === "staffing" ? (JSON.parse(r.data) as CeoRequest["staffing"]) : null,
+    documents: requestDocuments(db, r).map((d) => ({ ...d, title: show(d.title) })),
     version: r.version,
     createdAt: r.created_at,
     decidedAt: r.decided_at,
@@ -777,7 +806,7 @@ const toRequest =
 const requestSelect = `SELECT q.*, pr.project_id FROM ceo_requests q LEFT JOIN project_runs pr ON pr.id = q.run_id`;
 
 export function requests(db: DatabaseSync, where: { runId?: string; id?: string } = {}): CeoRequest[] {
-  const map = toRequest(renderer(db));
+  const map = toRequest(db, renderer(db));
   if (where.id) return all<RequestRow>(db, `${requestSelect} WHERE q.id = ?`, where.id).map(map);
   if (where.runId) {
     return all<RequestRow>(db, `${requestSelect} WHERE q.run_id = ? ORDER BY q.created_at DESC`, where.runId).map(map);

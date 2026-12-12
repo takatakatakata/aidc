@@ -42,6 +42,8 @@ describe.runIf(existsSync(scenario))("記録した応答での一連の流れ（
     const id = createProject(engine.ctx, T4_PROJECT);
     requestProject(engine.ctx, id, dept.id, 1);
 
+    // 承認段階と完了承認の依頼に添えた資料（CEOが Message から開く）
+    const shown: CeoRequest[] = [];
     const decisions: string[] = [];
     let stageReturns = 0;
     for (let round = 0; round < 50; round++) {
@@ -66,6 +68,7 @@ describe.runIf(existsSync(scenario))("記録した応答での一連の流れ（
           approvalStepIds: proposed.length || !fallback ? proposed : [fallback],
         };
       }
+      if (r.kind === "stage_approval" || r.kind === "completion_approval") shown.push(r);
       if (r.kind === "stage_approval") {
         if (stageReturns++ === 0) return { decision: "return", comment: STAGE_RETURN };
         return { decision: "approve" };
@@ -81,6 +84,29 @@ describe.runIf(existsSync(scenario))("記録した応答での一連の流れ（
     expect(decisions[0]).toBe("plan_review:approve");
     expect(decisions).toContain("stage_approval:return");
     expect(decisions.at(-1)).toBe("completion_approval:approve");
+
+    // 承認段階の依頼には、そのステップで提出された資料と提出した版が添えてある。完了承認には回の成果物
+    for (const r of shown) {
+      expect(r.documents.length, `${r.title}に資料が添えてある`).toBeGreaterThan(0);
+      for (const d of r.documents) {
+        const row = db.prepare("SELECT title, version, kind FROM documents WHERE id = ?").get(d.documentId) as {
+          title: string;
+          version: number;
+          kind: string;
+        };
+        expect(row.title).toBe(d.title);
+        expect(row.kind).toBe("deliverable");
+        expect(d.version).toBeLessThanOrEqual(row.version);
+      }
+    }
+    const stage = shown.find((r) => r.kind === "stage_approval");
+    const step = db.prepare("SELECT id FROM plan_steps WHERE id = ?").get(stage?.stepId ?? "") as { id: string };
+    const submitted = db
+      .prepare(
+        "SELECT DISTINCT s.document_id AS id FROM task_submissions s JOIN tasks t ON t.id = s.task_id WHERE t.step_id = ?",
+      )
+      .all(step.id) as { id: string }[];
+    expect(stage?.documents.map((d) => d.documentId).sort()).toEqual(submitted.map((s) => s.id).sort());
 
     // すべての記録を使い切っている（記録より先に止まったり、余計な実行をしたりしていない）
     const recorded = readdirSync(scenario).filter((f) => f.endsWith(".jsonl")).length;

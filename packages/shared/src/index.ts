@@ -809,6 +809,11 @@ export interface CeoRequest {
   application: ApplicationData | null;
   /** 人員の追加依頼の内容 */
   staffing: StaffingData | null;
+  /**
+   * 確認の対象の資料（要件定義書 Q060・Q047）。承認段階はそのステップで提出された資料と提出した版、
+   * 完了承認はその回の成果物。ほかの依頼では空
+   */
+  documents: { documentId: string; version: number; title: string }[];
   version: number;
   createdAt: string;
   decidedAt: string | null;

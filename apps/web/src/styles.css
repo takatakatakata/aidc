@@ -785,6 +785,20 @@ table.people td:nth-child(3) {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.ask-docs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ask-docs .file {
+  margin-top: 0;
+}
+html:is(.phone, .tablet) .ask-docs .file {
+  min-height: 44px;
+}
 .ask .btns {
   display: flex;
   gap: 8px;
