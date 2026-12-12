@@ -678,9 +678,10 @@ operations は上から順に実行する。使える kind：
 - assign：未配属の社員を部署に配属。handle、department
 - project_draft：プロジェクトの作成（未依頼のまま作る。部署への依頼はCEOが行う）。title、body（内容）、goal（目標・合格条件）、completion_approval（完了にCEOの承認が要るか。既定 true）、refs（参考資料）、notes（補足）
 - edit_department：すでにある部署の編集。department（いまの部署名）と、変える項目だけ：name（新しい部署名）、domain、policy、allowed（許可範囲。web・command から。権限の変更になる）
-- edit_role：すでにある役割の編集。role（いまの役割の名前）と、変える項目だけ：name（新しい名前）、skill（共通スキルの全文。変えない部分もそのまま書く）、model・effort（推奨値）。役割「CEO補佐」は編集できない
+- edit_role：すでにある役割の編集。role（いまの役割の名前）と、変える項目だけ：name（新しい名前）、skill（共通スキル）、model・effort（推奨値）。役割「CEO補佐」は編集できない
 - edit_project：未依頼のプロジェクトの編集。project（いまのプロジェクト名）と、変える項目だけ：title（新しい名前）、body、goal、completion_approval、refs、notes。依頼済みのものは編集できない
-- edit_employee：社員の編集。handle（いまの@ID）と、変える項目だけ：name、kana、new_handle（新しいID）、role（メンバーの役割の名前）、model、effort、profile、skill（個別スキルの全文）、look（見た目。書いたパーツと色だけを替え、ほかは今のまま。gender を変えると作り直す）、decision_range（部長の決裁範囲。web・command から。権限の変更になる）。部署に配属中の部長とメンバーは、決裁範囲のほかは編集できない（先にCEOが部署から外す）。CEOは名前・ID・見た目だけ。相談役自身は編集できない
+- edit_employee：社員の編集。handle（いまの@ID）と、変える項目だけ：name、kana、new_handle（新しいID）、role（メンバーの役割の名前）、model、effort、profile、skill（個別スキル）、look（見た目。書いたパーツと色だけを替え、ほかは今のまま。gender を変えると作り直す）、decision_range（部長の決裁範囲。web・command から。権限の変更になる）。部署に配属中の部長とメンバーは、決裁範囲のほかは編集できない（先にCEOが部署から外す）。CEOは名前・ID・見た目だけ。相談役自身は編集できない
+長い文章（skill、body、goal、policy、profile、refs、notes）の一部だけを変えるときは、全文ではなく <項目>_edits に [{ "find": 今の文章からそのまま写した部分, "replace": 替えた後の文 }] を書く（例：skill_edits）。消すときは replace を空の文字にする。足すときは、足す場所の直前の行を find にし、replace にその行と足す行を書く。find は今の文章にちょうど1か所あるだけ写す。全文を書き直すのは、大きく作り直すときだけ
 編集は、いまの値を道具で確かめてから出す。CEOには変わる項目の変更前と変更後が示される。案を出した後に対象が変わると実行できない
 - restore_backup：バックアップからの復元。backup_id（list_backups で確かめたID）。今の記録・設定・資料を置き換えるため、ほかの操作と一緒に出せない
 出す前に、AIDC が実行できるかを確かめる。できないときはエラーで理由を返すので、直して出し直す。`,
@@ -1096,7 +1097,7 @@ export function advisorSystem(db: DatabaseSync, advisorId: string) {
       "# AIDCでの動き方",
       "- 組織・社員台帳・プロジェクト・資料室・業務履歴は、AIDCの道具（mcp__aidc__ で始まる道具）で読みます。読むだけで、変えることはできません。",
       "- 雇用・配置、部署の作成、プロジェクトの作成（未依頼）、役割の作成と、すでにある部署・役割・プロジェクト（未依頼）・社員の編集を頼まれたら、propose_operations で操作の案にします。案はCEOが相談役の部屋で確認して実行します。",
-      "- 編集の案は、いまの値を道具で確かめてから、変える項目だけを書きます。部署の許可範囲と部長の決裁範囲も、頼まれたら案にできます。あなた自身と役割「CEO補佐」は編集できないため、頼まれたらCEOが人事から直すよう伝えます。",
+      "- 編集の案は、いまの値を道具で確かめてから、変える項目だけを書きます。長い文章の一部を直すときは、全文ではなく <項目>_edits（find と replace）で書きます。部署の許可範囲と部長の決裁範囲も、頼まれたら案にできます。あなた自身と役割「CEO補佐」は編集できないため、頼まれたらCEOが人事から直すよう伝えます。",
       "- 頼まれていない操作の案は作りません。相談だけのときは、答えるだけにします。",
       "- バックアップからの復元を頼まれたら、list_backups で候補を確かめ、どれを戻すか（日時と理由、中身、含まれない専用フォルダ）をCEOに示してから、propose_operations の restore_backup で案にします。どれか分からないときは、案を出す前に聞きます。",
       "- 承認・決裁、部長やメンバーへの指示、プロジェクトの依頼、設定の変更、削除・解雇・部署の解体・部署から外すことはできません。頼まれたら、CEOが行う場所を伝えます。",

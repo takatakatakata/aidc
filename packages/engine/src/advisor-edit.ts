@@ -72,11 +72,59 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
       throw new AdvisorToolError(`${label}の ${k}（${name}）が長すぎます（${max}文字まで。いまは${t.length}文字）`);
     return t;
   };
-  const target = (k: string, name: string) => {
-    const v = o[k];
-    const t = typeof v === "string" ? v.trim().replace(/^@/, "") : "";
-    if (!t) throw new AdvisorToolError(`${label}に ${k}（編集する${name}）がありません`);
-    return t;
+  /**
+   * 編集する対象の名前。k（例：role）がなければ、alt（例：name）を対象の名前として読む。
+   * そのときの新しい名前は new_<alt> に書く。返すのは対象の名前と、新しい名前を読む項目
+   */
+  const target = (k: string, name: string, alt?: string) => {
+    const read = (key: string) => {
+      const v = o[key];
+      return typeof v === "string" ? v.trim().replace(/^@/, "") : "";
+    };
+    const t = read(k);
+    if (t) return { t, rename: alt };
+    const a = alt && read(alt);
+    if (a) return { t: a, rename: `new_${alt}` };
+    throw new AdvisorToolError(`${label}に ${k}（編集する${name}）がありません`);
+  };
+  /**
+   * 長い文章。全文（k）か、一部だけを替える指定（k_edits：find を replace に替える。上から順に）で受け取り、
+   * 変えた後の全文を返す。find は今の文章にちょうど1か所あるものだけ
+   */
+  const long = (k: string, max: number, name: string, cur: string, required = false): string | undefined => {
+    const edits = o[`${k}_edits`];
+    if (edits === undefined || edits === null) return str(k, max, name, required);
+    if (o[k] !== undefined)
+      throw new AdvisorToolError(`${label}：${k} と ${k}_edits は、どちらか一方だけ書いてください`);
+    if (!Array.isArray(edits) || !edits.length)
+      throw new AdvisorToolError(`${label}の ${k}_edits は、{ find, replace } の配列で書いてください`);
+    let text = cur;
+    edits.forEach((x, j) => {
+      const e = (x && typeof x === "object" ? x : {}) as Raw;
+      const at = `${label}の ${k}_edits の${j + 1}番目`;
+      const find = typeof e.find === "string" ? e.find : "";
+      if (!find.trim()) throw new AdvisorToolError(`${at}に find（替える前の文）がありません`);
+      if (typeof e.replace !== "string")
+        throw new AdvisorToolError(`${at}に replace（替えた後の文。消すときは空の文字）がありません`);
+      const n = text.split(find).length - 1;
+      if (n === 0)
+        throw new AdvisorToolError(
+          `${at}の find が、いまの${name}に見つかりません。道具で今の文章を確かめ、替える部分を1字も変えずに写してください`,
+        );
+      if (n > 1)
+        throw new AdvisorToolError(
+          `${at}の find が、いまの${name}に${n}か所あります。前後の文も含めて、1か所に決まるようにしてください`,
+        );
+      const replace = e.replace;
+      text = text.replace(find, () => replace);
+    });
+    const t = text.trim();
+    if (required && !t) throw new AdvisorToolError(`${label}：${name}を空にはできません`);
+    if (t.length > max)
+      throw new AdvisorToolError(
+        `${label}：替えた後の${name}が長すぎます（${max}文字まで。${t.length}文字になります）`,
+      );
+    return text;
   };
   const changes: EditChange[] = [];
   const patch: Record<string, unknown> = {};
@@ -96,7 +144,7 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
 
   switch (kind) {
     case "edit_project": {
-      const title = target("project", "プロジェクトの名前");
+      const { t: title, rename } = target("project", "プロジェクトの名前", "title");
       const all = projects(db).filter((p) => p.title === title);
       if (!all.length)
         throw new AdvisorToolError(`プロジェクト「${title}」はありません。list_projects で名前を確かめてください`);
@@ -109,32 +157,33 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
         throw new AdvisorToolError(`未依頼のプロジェクト「${title}」が${drafts.length}件あり、どれか決められません`);
       const p = project(db, drafts[0]?.id ?? "");
       if (!p) throw new AdvisorToolError(`プロジェクト「${title}」はありません`);
-      const text = (k: string, key: string, name: string, max: number, cur: string, long = false, required = false) => {
-        const v = str(k, max, name, required);
-        if (v !== undefined) put(key, v, { label: name, before: cur, after: v, ...(long && { long }) });
+      const text = (k: string, name: string, max: number, cur: string, required = false) => {
+        const v = long(k, max, name, cur, required);
+        if (v !== undefined) put(k, v, { label: name, before: cur, after: v, long: true });
       };
-      text("title", "title", "プロジェクト名", 200, p.title, false, true);
-      text("body", "body", "内容", 8000, p.body, true, true);
-      text("goal", "goal", "目標・合格条件", 4000, p.goal, true, true);
+      const t = rename && str(rename, 200, "プロジェクト名", true);
+      if (t) put("title", t, { label: "プロジェクト名", before: p.title, after: t });
+      text("body", "内容", 8000, p.body, true);
+      text("goal", "目標・合格条件", 4000, p.goal, true);
       if (typeof o.completion_approval === "boolean")
         put("completionApproval", o.completion_approval, {
           label: "完了承認",
           before: p.completionApproval ? "必要" : "不要",
           after: o.completion_approval ? "必要" : "不要",
         });
-      text("refs", "refs", "参考資料", 4000, p.refs, true);
-      text("notes", "notes", "補足", 4000, p.notes, true);
+      text("refs", "参考資料", 4000, p.refs);
+      text("notes", "補足", 4000, p.notes);
       return done({ id: p.id, version: p.version, name: p.title });
     }
     case "edit_department": {
-      const name = target("department", "部署の名前");
+      const { t: name, rename } = target("department", "部署の名前", "name");
       const d = org(db).departments.find((x) => x.name === name && !x.dissolved);
       if (!d) throw new AdvisorToolError(`部署「${name}」はありません。get_organization で名前を確かめてください`);
-      const v = str("name", 30, "部署名", true);
-      if (v !== undefined) put("name", v, { label: "部署名", before: d.name, after: v });
+      const v = rename && str(rename, 30, "部署名", true);
+      if (v) put("name", v, { label: "部署名", before: d.name, after: v });
       const domain = str("domain", 400, "担当領域", true);
       if (domain !== undefined) put("domain", domain, { label: "担当領域", before: d.domain, after: domain });
-      const policy = str("policy", 4000, "方針");
+      const policy = long("policy", 4000, "方針", d.policy);
       if (policy !== undefined) put("policy", policy, { label: "方針", before: d.policy, after: policy, long: true });
       if (o.allowed !== undefined) {
         const allowed = readCaps(o.allowed, "allowed", label);
@@ -148,7 +197,7 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
       return done({ id: d.id, version: d.version, name: d.name });
     }
     case "edit_role": {
-      const name = target("role", "役割の名前");
+      const { t: name, rename } = target("role", "役割の名前", "name");
       const r = one<{
         id: string;
         name: string;
@@ -171,8 +220,8 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
           r.id,
           r.skill_version,
         )?.body ?? "";
-      const v = str("name", 20, "役割の名前", true);
-      if (v !== undefined) put("name", v, { label: "役割の名前", before: r.name, after: v });
+      const v = rename && str(rename, 20, "役割の名前", true);
+      if (v) put("name", v, { label: "役割の名前", before: r.name, after: v });
       if (r.position !== "ceo") {
         if (typeof o.model === "string" && MODELS.includes(o.model))
           put("model", o.model, { label: "推奨モデル", before: modelText(r.model), after: modelText(o.model) });
@@ -183,12 +232,12 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
             after: effortText(o.effort),
           });
       }
-      const sk = str("skill", 20_000, "共通スキル", true);
+      const sk = long("skill", 20_000, "共通スキル", skill, true);
       if (sk !== undefined) put("skill", sk, { label: "共通スキル", before: skill, after: sk, long: true });
       return done({ id: r.id, version: r.version, name: r.name });
     }
     case "edit_employee": {
-      const handle = target("handle", "社員の@ID");
+      const { t: handle } = target("handle", "社員の@ID");
       const row = one<{ id: string }>(db, "SELECT id FROM employees WHERE handle = ? AND status = 'active'", handle);
       const e = row && employeeDetail(db, row.id);
       if (!e) throw new AdvisorToolError(`@${handle} の社員はいません。get_organization で確かめてください`);
@@ -198,7 +247,7 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
         );
       const ceo = e.position === "ceo";
       const only = (k: string) => {
-        if (ceo && o[k] !== undefined)
+        if (ceo && (o[k] !== undefined || o[`${k}_edits`] !== undefined))
           throw new AdvisorToolError(`${label}：CEOは名前・ID・見た目だけ編集できます（${k} は変えられません）`);
         return !ceo;
       };
@@ -229,12 +278,12 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
       if (only("effort") && typeof o.effort === "string" && EFFORTS.includes(o.effort))
         put("effort", o.effort, { label: "推論強度", before: effortText(e.effort), after: effortText(o.effort) });
       if (only("profile")) {
-        const pr = str("profile", 4000, "担当業務と人材像");
+        const pr = long("profile", 4000, "担当業務と人材像", e.profile);
         if (pr !== undefined)
           put("profile", pr, { label: "担当業務と人材像", before: e.profile, after: pr, long: true });
       }
       if (only("skill")) {
-        const sk = str("skill", 20_000, "個別スキル");
+        const sk = long("skill", 20_000, "個別スキル", e.skill);
         if (sk !== undefined) put("skill", sk, { label: "個別スキル", before: e.skill, after: sk, long: true });
       }
       if (only("decision_range") && o.decision_range !== undefined) {

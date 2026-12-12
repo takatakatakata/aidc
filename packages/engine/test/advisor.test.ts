@@ -559,6 +559,56 @@ describe("相談役の編集の案", () => {
     expect(detail(db, th).proposals).toHaveLength(0);
   });
 
+  it("長い文章は一部だけを替えて送れる。対象の名前は name に書いてもよい", async () => {
+    const { db, ctx, engine, agent } = setup({
+      "advisor-01": {
+        actions: [
+          propose([
+            {
+              kind: "edit_role",
+              name: "調査",
+              skill_edits: [
+                { find: "## 目的\n", replace: "## 目的\n一次情報を先に当たる。\n" },
+                { find: "## 報告", replace: "## 報告（部長へ）" },
+              ],
+            },
+            { kind: "edit_department", name: "企画部", new_name: "企画室" },
+          ]),
+          propose([{ kind: "edit_role", role: "調査", skill_edits: [{ find: "存在しない文", replace: "x" }] }]),
+          propose([{ kind: "edit_role", role: "調査", skill_edits: [{ find: "## ", replace: "" }] }]),
+          propose([{ kind: "edit_role", role: "調査", skill: "x", skill_edits: [{ find: "#", replace: "" }] }]),
+          propose([{ kind: "edit_role", role: "調査", skill_edits: [{ find: "## 目的" }] }]),
+        ],
+      },
+    });
+    const before = db.prepare("SELECT body FROM role_skills WHERE role_id = 'role_research'").get() as { body: string };
+    const th = firstThread(db);
+    postToAdvisor(ctx, th, "直して");
+    await engine.step();
+    const out = agent.results["advisor-01"] ?? [];
+    expect(out[0]).toMatch(/^OK/);
+    expect(out[1]).toMatch(/^NG .*skill_edits の1番目の find が、いまの共通スキルに見つかりません/);
+    expect(out[2]).toMatch(/^NG .*find が、いまの共通スキルに\d+か所あります/);
+    expect(out[3]).toMatch(/^NG .*skill と skill_edits は、どちらか一方だけ/);
+    expect(out[4]).toMatch(/^NG .*replace（替えた後の文。消すときは空の文字）がありません/);
+    const p = detail(db, th).proposals[0];
+    if (!p) throw new Error("案がありません");
+    const [role, dept] = p.ops as EditOp[];
+    expect(role).toMatchObject({ kind: "edit_role", name: "調査" });
+    // 案には替えた後の全文を残す（確認の画面で行ごとの違いを示す）
+    const after = before.body
+      .replace("## 目的\n", "## 目的\n一次情報を先に当たる。\n")
+      .replace("## 報告", "## 報告（部長へ）");
+    expect(role?.changes).toEqual([{ label: "共通スキル", before: before.body, after, long: true }]);
+    expect(dept?.changes).toEqual([{ label: "部署名", before: "企画部", after: "企画室" }]);
+    executeProposal(ctx, p.id, p.version);
+    expect(queries.org(db).departments[0]?.name).toBe("企画室");
+    const now = db
+      .prepare("SELECT body FROM role_skills WHERE role_id = 'role_research' ORDER BY version DESC LIMIT 1")
+      .get() as { body: string };
+    expect(now.body).toBe(after.trim());
+  });
+
   it("案を出した後に対象が変わっていれば、古い内容で上書きしないよう何も実行しない", async () => {
     const { db, ctx, engine } = setup({
       "advisor-01": {
