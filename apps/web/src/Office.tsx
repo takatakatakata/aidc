@@ -13,6 +13,7 @@ import { call, useChanges, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { modelText, POSITION, projectState } from "./labels.ts";
 import { type OfficeDept, OfficeEngine, type OfficePerson } from "./office/engine.ts";
+import { Icon } from "./ui.tsx";
 
 // オフィス：部署ごとの部屋と社員の配置。社員の動きは状態と Message のやり取りから決める（要件「オフィスとMessage」）
 
@@ -152,6 +153,36 @@ export function Office({ visible }: { visible: () => { w: number; h: number } })
 
   return (
     <div className="of-viewport" ref={vpRef}>
+      {/* 拡大・縮小と全体を表示（指でもマウスでも使える。2本指・Command + スクロールでも変えられる） */}
+      <fieldset className="of-zoom" aria-label="オフィスの表示">
+        <button
+          type="button"
+          className="tool"
+          aria-label="拡大"
+          title="拡大"
+          onClick={() => engineRef.current?.zoomStep(1)}
+        >
+          <Icon name="plus" />
+        </button>
+        <button
+          type="button"
+          className="tool"
+          aria-label="縮小"
+          title="縮小"
+          onClick={() => engineRef.current?.zoomStep(-1)}
+        >
+          <Icon name="minus" />
+        </button>
+        <button
+          type="button"
+          className="tool"
+          aria-label="全体を表示"
+          title="全体を表示"
+          onClick={() => engineRef.current?.showAll()}
+        >
+          <Icon name="fit" />
+        </button>
+      </fieldset>
       {person && (
         <>
           <button type="button" className="btn of-back" onClick={close}>

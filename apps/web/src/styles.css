@@ -233,6 +233,7 @@ svg.i {
 }
 /* 下のツールバー */
 .dock {
+  touch-action: none;
   position: fixed;
   left: 50%;
   bottom: 16px;
@@ -2815,6 +2816,28 @@ ul.refs li {
   top: 64px;
   z-index: 6;
 }
+/* 拡大・縮小と全体を表示（左下。下のツールバーに重ならない高さ） */
+.of-zoom {
+  margin: 0;
+  min-inline-size: 0;
+  position: absolute;
+  left: 16px;
+  bottom: 88px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  cursor: default;
+}
+.of-zoom .tool {
+  justify-content: center;
+  padding: 0;
+}
 /* 名前の札（役職ごとの背景色は描画側で付ける） */
 .of-name {
   position: absolute;
@@ -3003,10 +3026,6 @@ ul.refs li {
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
-.of-hit.of-area:hover .of-area-shape polygon {
-  stroke: var(--accent);
-  stroke-dasharray: 8 4;
-}
 .of-hit.of-area:focus-visible {
   outline: none;
 }
@@ -3028,7 +3047,16 @@ ul.refs li {
   white-space: nowrap;
   pointer-events: none;
 }
-.of-hit:hover .of-tag,
+/* マウスを当てたときの札は、マウスやトラックパッドがある端末でだけ出す（指で押したときに札だけが出て選べないことがないように） */
+@media (hover: hover) {
+  .of-hit:hover .of-tag {
+    display: block;
+  }
+  .of-hit.of-area:hover .of-area-shape polygon {
+    stroke: var(--accent);
+    stroke-dasharray: 8 4;
+  }
+}
 .of-hit:focus-visible .of-tag {
   display: block;
 }
@@ -4012,6 +4040,90 @@ html.tablet .ph-verify {
 }
 .device-tab .ph-note {
   margin: 16px 0 0;
+}
+/* タブレット：押せる場所は44pt以上（要件「タブレットからの操作」の大きさ） */
+html.tablet :where(.btn, .tool, .seg button, .sheet .btn.icon, .nav-item) {
+  min-height: 44px;
+}
+html.tablet :where(.tool, .sheet .btn.icon) {
+  min-width: 44px;
+}
+html.tablet .tool,
+html.tablet .dock .btn.primary {
+  height: 44px;
+}
+html.tablet .dock .grip {
+  width: 28px;
+  height: 44px;
+}
+html.tablet :where(.field input:not([type="checkbox"], [type="radio"]), .field select, .ph-input) {
+  min-height: 44px;
+}
+html.tablet .of-zoom {
+  bottom: 96px;
+}
+/* タブレットの Message：端と角をつかむ範囲を44ptにする（外側に30pt、内側に14pt） */
+html.tablet .msg {
+  overflow: visible;
+}
+html.tablet .msg-top {
+  border-radius: 10px 10px 0 0;
+}
+html.tablet .msg-inner {
+  overflow: hidden;
+  border-radius: 0 0 10px 10px;
+}
+html.tablet .msg-top .tool {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+}
+html.tablet .rz[data-dir="l"],
+html.tablet .rz[data-dir="r"] {
+  top: 22px;
+  bottom: 22px;
+  width: 44px;
+}
+html.tablet .rz[data-dir="l"] {
+  left: -30px;
+}
+html.tablet .rz[data-dir="r"] {
+  right: -30px;
+}
+html.tablet .rz[data-dir="t"],
+html.tablet .rz[data-dir="b"] {
+  left: 22px;
+  right: 22px;
+  height: 44px;
+}
+html.tablet .rz[data-dir="t"] {
+  top: -30px;
+}
+html.tablet .rz[data-dir="b"] {
+  bottom: -30px;
+}
+html.tablet .rz[data-dir="tl"],
+html.tablet .rz[data-dir="tr"],
+html.tablet .rz[data-dir="bl"],
+html.tablet .rz[data-dir="br"] {
+  width: 44px;
+  height: 44px;
+}
+html.tablet .rz[data-dir="tl"] {
+  left: -30px;
+  top: -30px;
+}
+html.tablet .rz[data-dir="tr"] {
+  right: -30px;
+  top: -30px;
+}
+html.tablet .rz[data-dir="bl"] {
+  left: -30px;
+  bottom: -30px;
+}
+html.tablet .rz[data-dir="br"] {
+  right: -30px;
+  bottom: -30px;
 }
 .light {
   display: grid;

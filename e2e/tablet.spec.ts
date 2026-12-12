@@ -1,7 +1,14 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type ElectronApplication, _electron as electron, expect, type Page, test } from "@playwright/test";
+import {
+  type ElectronApplication,
+  _electron as electron,
+  expect,
+  type Locator,
+  type Page,
+  test,
+} from "@playwright/test";
 
 // タブレット（M11②）：iPad の大きさで、iPad の Safari と同じく Mac と名乗り、タッチできる点を5つにしたブラウザーで
 // PCに出したQRコードの URL を開き、登録するとPCと同じ構成（オフィス・ツールバー）が出ることを確かめる。
@@ -151,6 +158,151 @@ test("タブレット：登録するとPCと同じ構成で開き、影響の大
     const portrait = await openIPad(app, pairing.url.replace(/#.*$/, ""), 744, 1133);
     await expect(portrait.getByRole("navigation", { name: "ツールバー" })).toBeVisible({ timeout: 30_000 });
     await expect(portrait.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
+  } finally {
+    await app.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+/** 指の操作を CDP で送る（タッチを有効にしたウィンドウで、指のポインターイベントになる） */
+async function fingers(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: "touchStart" | "touchMove" | "touchEnd", pts: [number, number][]) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: pts.map(([x, y], id) => ({ x, y, id, radiusX: 4, radiusY: 4 })),
+    });
+  return {
+    async tap(x: number, y: number) {
+      await send("touchStart", [[x, y]]);
+      await send("touchEnd", []);
+    },
+    /** 1本指で from から to へ動かす */
+    async drag(from: [number, number], to: [number, number]) {
+      await send("touchStart", [from]);
+      for (let i = 1; i <= 8; i++)
+        await send("touchMove", [[from[0] + ((to[0] - from[0]) * i) / 8, from[1] + ((to[1] - from[1]) * i) / 8]]);
+      await send("touchEnd", []);
+    },
+    /** 2本指で、中心 c から指の間を d0 から d1 に変える */
+    async pinch(c: [number, number], d0: number, d1: number) {
+      const at = (d: number): [number, number][] => [
+        [c[0] - d / 2, c[1]],
+        [c[0] + d / 2, c[1]],
+      ];
+      await send("touchStart", at(d0));
+      for (let i = 1; i <= 8; i++) await send("touchMove", at(d0 + ((d1 - d0) * i) / 8));
+      await send("touchEnd", []);
+    },
+  };
+}
+
+type View = { scale: number; panX: number; panY: number };
+const viewOf = (page: Page) =>
+  page.evaluate(() => {
+    const e = (window as unknown as { __aidcOffice: View }).__aidcOffice;
+    return { scale: e.scale, panX: e.panX, panY: e.panY };
+  });
+
+const center = async (scope: Page | Locator, name: string | RegExp) => {
+  const b = await scope.getByRole("button", { name }).first().boundingBox();
+  if (!b) throw new Error(`見つかりません：${name}`);
+  return [b.x + b.width / 2, b.y + b.height / 2] as [number, number];
+};
+
+test("タブレット：指で社員を選び、2本指で拡大・縮小し、Message を動かして返信できる。押せる場所は44pt以上", async () => {
+  test.setTimeout(150_000);
+  const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-tablet-touch-"));
+  const app = await electron.launch({
+    args: [appDir],
+    env: {
+      ...process.env,
+      AIDC_DATA_DIR: dataDir,
+      AIDC_AGENT: "replay",
+      AIDC_SEED: "sample",
+      AIDC_TAILSCALE: "fake",
+    },
+  });
+  try {
+    const win = await app.firstWindow();
+    await expect(win.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
+    const pairing = await api<{ url: string; device: { id: string } }>(win, "POST", "/api/devices/pairings");
+    const tablet = await openIPad(app, pairing.url, 1133, 744);
+    await tablet.getByRole("button", { name: "登録を申し込む" }).click();
+    const list = await api<{ id: string; version: number; status: string }[]>(win, "GET", "/api/devices");
+    const d = list.find((x) => x.status === "pending");
+    await api(win, "POST", `/api/devices/${d?.id}/approve`, { version: d?.version });
+    await expect(tablet.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible({ timeout: 30_000 });
+    const touch = await fingers(tablet);
+
+    // 押せる場所は44pt以上（ツールバー、オフィスの拡大・縮小）
+    const sizes = await tablet.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".dock button, .of-zoom button")].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { name: el.textContent || el.getAttribute("aria-label"), w: r.width, h: r.height };
+      }),
+    );
+    for (const s of sizes) expect(s.h, `${s.name} の高さ`).toBeGreaterThanOrEqual(44);
+    for (const s of sizes) expect(s.w, `${s.name} の幅`).toBeGreaterThanOrEqual(44);
+
+    // 1回のタップで社員を選ぶ（全体の表示では絵が小さいので、押した位置に最も近い社員を選ぶ）
+    await tablet.waitForTimeout(500);
+    const [px, py] = await center(tablet, "高橋 美咲（部長）");
+    await touch.tap(px, py);
+    await expect(tablet.getByRole("button", { name: "全体に戻る" })).toBeVisible();
+    await touch.tap(...(await center(tablet, "全体を表示")));
+    await expect(tablet.getByRole("button", { name: "全体に戻る" })).toHaveCount(0);
+
+    // 2本指で拡大・縮小する（ページ全体は拡大しない）
+    await tablet.waitForTimeout(800);
+    const before = await viewOf(tablet);
+    await touch.pinch([560, 330], 100, 200);
+    const zoomed = await viewOf(tablet);
+    expect(zoomed.scale / before.scale).toBeGreaterThan(1.8);
+    expect(await tablet.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
+    // 拡大した後に、指を離した場所で社員が選ばれていない
+    await expect(tablet.getByRole("button", { name: "全体に戻る" })).toHaveCount(0);
+    // 1本指のドラッグで動かす
+    await touch.drag([500, 300], [400, 250]);
+    const panned = await viewOf(tablet);
+    expect(Math.round(panned.panX - zoomed.panX)).toBe(-100);
+    expect(Math.round(panned.panY - zoomed.panY)).toBe(-50);
+    await expect(tablet.getByRole("button", { name: "全体に戻る" })).toHaveCount(0);
+    // ボタンでも拡大・縮小できる
+    await touch.tap(...(await center(tablet, "縮小")));
+    expect((await viewOf(tablet)).scale).toBeLessThan(panned.scale);
+
+    // Message：見出しで動かし、左の端をつかんで広げ、部署の部屋で返信する
+    await touch.tap(...(await center(tablet, /^Message/)));
+    const panel = tablet.getByRole("region", { name: "Message" });
+    await expect(panel).toBeVisible();
+    const box0 = await panel.boundingBox();
+    if (!box0) throw new Error("Message がありません");
+    await touch.drag([box0.x + 120, box0.y + 22], [box0.x + 20, box0.y + 72]);
+    const box1 = await panel.boundingBox();
+    expect(Math.round((box1?.x ?? 0) - box0.x)).toBe(-100);
+    expect(Math.round((box1?.y ?? 0) - box0.y)).toBe(50);
+    // 端は外側に30pt・内側に14pt、つかめる（パネルの外を押してもつかめる）
+    if (!box1) throw new Error("Message がありません");
+    await touch.drag([box1.x - 20, box1.y + box1.height / 2], [box1.x - 120, box1.y + box1.height / 2]);
+    const box2 = await panel.boundingBox();
+    expect(Math.round((box2?.width ?? 0) - box1.width)).toBe(100);
+    const grips = await tablet.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".msg .rz, .msg-top .tool")].map((el) => {
+        const r = el.getBoundingClientRect();
+        return Math.min(r.width, r.height);
+      }),
+    );
+    for (const g of grips) expect(g).toBeGreaterThanOrEqual(44);
+    // 下に動かした分を戻す（下端はツールバーに重なるため）
+    if (!box2) throw new Error("Message がありません");
+    await touch.drag([box2.x + 120, box2.y + 22], [box2.x + 120, box2.y - 28]);
+    await touch.tap(...(await center(panel.getByRole("navigation", { name: "部屋" }), /^企画部/)));
+    const text = "iPadからの確認です";
+    await panel.getByLabel("メッセージ").fill(text);
+    await touch.tap(...(await center(panel, "送信")));
+    await expect(panel.getByLabel("メッセージ")).toHaveValue("");
+    await expect(panel.locator(".timeline").getByText(text)).toBeVisible();
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });

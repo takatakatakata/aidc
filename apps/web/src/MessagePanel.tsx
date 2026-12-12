@@ -102,6 +102,39 @@ function usePanelGeom() {
   return { g, start, moving, maxed: prev !== null, toggleMax };
 }
 
+/**
+ * 画面のキーボード（タブレット）。Message の入力欄を押してキーボードが出たら、見えている範囲（visualViewport）に
+ * パネルを収め、入力欄と送信のボタンが隠れないようにする。iPad の Safari はキーボードを出すとページ全体を送るため、
+ * 見えている範囲の上端に合わせて置き、キーボードを閉じたら送りを戻す
+ */
+function useKeyboardFit(ref: React.RefObject<HTMLElement | null>) {
+  const [fit, setFit] = useState<{ top: number; height: number } | null>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const update = () => {
+      const inside = ref.current?.contains(document.activeElement) ?? false;
+      const open = vv.height < window.innerHeight - 80;
+      if (open && inside) setFit({ top: Math.round(vv.offsetTop) + 8, height: Math.round(vv.height) - 16 });
+      else {
+        setFit(null);
+        if (!open && window.scrollY !== 0) window.scrollTo(0, 0);
+      }
+    };
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    document.addEventListener("focusin", update);
+    document.addEventListener("focusout", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+      document.removeEventListener("focusin", update);
+      document.removeEventListener("focusout", update);
+    };
+  }, [ref]);
+  return fit;
+}
+
 export function MessagePanel({
   target,
   hidden,
@@ -114,6 +147,8 @@ export function MessagePanel({
   onClose(): void;
 }) {
   const geom = usePanelGeom();
+  const panelRef = useRef<HTMLElement>(null);
+  const kbd = useKeyboardFit(panelRef);
   const { org, inbox } = useApp();
   const openCount = (inbox ?? []).filter(isOpen).length;
   // 部署の部屋ごとの、CEOへの対応待ちの件数（受信箱と同じ依頼を、出した部署の部屋にも数える）
@@ -129,10 +164,16 @@ export function MessagePanel({
 
   return (
     <section
+      ref={panelRef}
       className={geom.moving ? "msg moving" : "msg"}
       aria-label="Message"
       hidden={hidden}
-      style={{ left: geom.g.x, top: geom.g.y, width: geom.g.w, height: geom.g.h }}
+      style={{
+        left: geom.g.x,
+        top: kbd ? kbd.top : geom.g.y,
+        width: geom.g.w,
+        height: kbd ? Math.min(geom.g.h, kbd.height) : geom.g.h,
+      }}
     >
       {/* 見出しの帯をつかんで動かす（キーボードでは「大きくする」で代える） */}
       <div

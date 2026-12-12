@@ -28,6 +28,7 @@ import {
 } from "./layout.ts";
 import { behaviorOf, CELEBRATE_SECONDS, type MotionHow, messageMotion, showsWorking } from "./motion.ts";
 import { Painter, type PaintLayer, toRgb } from "./paint.ts";
+import { type PickTarget, pickNearest, pinchView } from "./pick.ts";
 
 // オフィスの再生：社員の動き（状態ごとの行動、Messageのやり取り）を決めて Canvas に描き、
 // 名前の札・吹き出し・押せる場所を画面部品で重ねる。表示位置（移動・拡大・追いかける）もここで扱う。
@@ -246,6 +247,7 @@ export class OfficeEngine {
     vp.addEventListener("pointermove", this.onMove);
     vp.addEventListener("pointerup", this.onUp);
     vp.addEventListener("pointercancel", this.onUp);
+    vp.addEventListener("click", this.onClickCapture, true);
     vp.addEventListener("click", this.onBlankClick);
     window.addEventListener("resize", this.onResize);
   }
@@ -279,6 +281,7 @@ export class OfficeEngine {
     this.vp.removeEventListener("pointermove", this.onMove);
     this.vp.removeEventListener("pointerup", this.onUp);
     this.vp.removeEventListener("pointercancel", this.onUp);
+    this.vp.removeEventListener("click", this.onClickCapture, true);
     this.vp.removeEventListener("click", this.onBlankClick);
     window.removeEventListener("resize", this.onResize);
     this.office.remove();
@@ -527,14 +530,15 @@ export class OfficeEngine {
       e.stopPropagation();
       this.select(p.id);
     });
-    hit.addEventListener("pointerenter", () => {
-      this.hovered = p.id;
+    // マウスを当てたときの表示は、マウスやトラックパッドがある端末でだけ出す（指で押したときは出さない）
+    hit.addEventListener("pointerenter", (e) => {
+      if (e.pointerType === "mouse") this.hovered = p.id;
     });
     hit.addEventListener("pointerleave", () => {
       if (this.hovered === p.id) this.hovered = null;
     });
     hit.addEventListener("focus", () => {
-      this.hovered = p.id;
+      if (hit.matches(":focus-visible")) this.hovered = p.id;
     });
     hit.addEventListener("blur", () => {
       if (this.hovered === p.id) this.hovered = null;
@@ -1685,18 +1689,74 @@ export class OfficeEngine {
     }
   };
 
+  /** 画面に触れている指（タッチ）。2本になったら拡大・縮小する */
+  private readonly touches = new Map<number, Pt>();
+  private pinch: { s: number; panX: number; panY: number; mid: [number, number]; dist: number } | null = null;
+  /** 最後に押したのが指（タッチ・ペン）か。指なら、押した位置に最も近い社員を選ぶ */
+  private touchInput = false;
+
+  private local(e: { clientX: number; clientY: number }): Pt {
+    const r = this.vp.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+
+  private pinchStart() {
+    const [a, b] = [...this.touches.values()] as [Pt, Pt];
+    this.pinch = {
+      s: this.scale,
+      panX: this.panX,
+      panY: this.panY,
+      mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+      dist: Math.hypot(a[0] - b[0], a[1] - b[1]),
+    };
+    this.drag = null;
+  }
+
   private readonly onDown = (e: PointerEvent) => {
+    this.touchInput = e.pointerType !== "mouse";
+    if (e.pointerType === "touch") {
+      // 指：社員や物の上から始めても動かせる（押して離しただけなら、その社員や物を押したことになる）
+      if ((e.target as HTMLElement).closest(".of-plaque, .of-pop, .of-back, .of-zoom")) return;
+      if (e.target !== this.vp && !this.office.contains(e.target as Node)) return;
+      this.touches.set(e.pointerId, this.local(e));
+      if (this.touches.size === 2) {
+        this.pinchStart();
+        this.moved = true;
+        return;
+      }
+      if (this.touches.size > 2) return;
+      this.moved = false;
+      this.drag = { x: e.clientX, y: e.clientY, px: this.panX, py: this.panY, moved: false };
+      return;
+    }
     if (e.button !== 0 && e.button !== 1) return;
-    if ((e.target as HTMLElement).closest(".of-hit, .of-plaque, .of-pop, .of-back")) return;
+    if ((e.target as HTMLElement).closest(".of-hit, .of-plaque, .of-pop, .of-back, .of-zoom")) return;
     if (e.target !== this.vp && !this.office.contains(e.target as Node)) return;
     this.drag = { x: e.clientX, y: e.clientY, px: this.panX, py: this.panY, moved: false };
     this.vp.setPointerCapture(e.pointerId);
   };
 
   private readonly onMove = (e: PointerEvent) => {
+    if (this.touches.has(e.pointerId)) {
+      this.touches.set(e.pointerId, this.local(e));
+      if (this.pinch && this.touches.size === 2) {
+        const [a, b] = [...this.touches.values()] as [Pt, Pt];
+        const v = pinchView(this.pinch, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], Math.hypot(a[0] - b[0], a[1] - b[1]), [
+          ZOOM_MIN,
+          ZOOM_MAX,
+        ]);
+        this.stopFollow();
+        this.viewTouched = true;
+        this.scale = v.s;
+        this.panX = v.panX;
+        this.panY = v.panY;
+        this.applyView();
+        return;
+      }
+    }
     const d = this.drag;
     if (!d) return;
-    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return;
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < (e.pointerType === "mouse" ? 4 : 8)) return;
     if (!d.moved) {
       d.moved = true;
       this.stopFollow();
@@ -1709,19 +1769,67 @@ export class OfficeEngine {
   };
 
   private moved = false;
-  private readonly onUp = () => {
-    this.moved = Boolean(this.drag?.moved);
+  private readonly onUp = (e: PointerEvent) => {
+    if (this.touches.has(e.pointerId)) {
+      this.touches.delete(e.pointerId);
+      if (this.pinch) {
+        // 2本指を離したあと、残った1本で続けて動かせるようにする
+        this.pinch = null;
+        const rest = [...this.touches.entries()][0];
+        if (rest) {
+          const r = this.vp.getBoundingClientRect();
+          const [x, y] = rest[1];
+          this.drag = { x: x + r.left, y: y + r.top, px: this.panX, py: this.panY, moved: true };
+        } else this.drag = null;
+        this.moved = true;
+        this.vp.classList.remove("panning");
+        return;
+      }
+      if (this.touches.size > 0) return;
+    }
+    this.moved = e.pointerType === "mouse" ? Boolean(this.drag?.moved) : this.moved || Boolean(this.drag?.moved);
     this.drag = null;
     this.vp.classList.remove("panning");
   };
 
-  /** 空いている場所を押すと全体に戻る */
-  private readonly onBlankClick = (e: MouseEvent) => {
+  /**
+   * 押したとき（クリックより先に受け取る）。動かした後のクリックは、社員や物を押したことにしない。
+   * 指で押したときは、押した位置から44pt四方の範囲で最も近い社員を選ぶ（絵が小さくても1回で選べるように）
+   */
+  private readonly onClickCapture = (e: MouseEvent) => {
+    const t = e.target as HTMLElement;
+    if (t.closest(".of-plaque, .of-pop, .of-back, .of-zoom")) return;
+    if (t !== this.vp && !this.office.contains(t)) return;
     if (this.moved) {
+      e.stopPropagation();
+      e.preventDefault();
       this.moved = false;
       return;
     }
-    if ((e.target as HTMLElement).closest(".of-hit, .of-plaque, .of-pop, .of-back")) return;
+    if (!this.touchInput) return;
+    const id = this.personAt(...this.local(e));
+    if (!id) return;
+    e.stopPropagation();
+    e.preventDefault();
+    this.select(id);
+  };
+
+  /** 画面の位置（ビューポートの座標）から、44pt四方の範囲で最も近い社員 */
+  personAt(x: number, y: number): string | undefined {
+    const s = this.scale;
+    const targets: PickTarget[] = [];
+    for (const a of this.actors.values()) {
+      if (!a.screen || a.hidden) continue;
+      const h = a.screen.hit;
+      targets.push({ id: a.p.id, x: h.x * s + this.panX, y: h.y * s + this.panY, w: h.w * s, h: h.h * s });
+    }
+    return pickNearest(targets, x, y);
+  }
+
+  /** 空いている場所を押すと全体に戻る */
+  private readonly onBlankClick = (e: MouseEvent) => {
+    if (e.defaultPrevented) return;
+    if ((e.target as HTMLElement).closest(".of-hit, .of-plaque, .of-pop, .of-back, .of-zoom")) return;
     if (e.target !== this.vp && !this.office.contains(e.target as Node)) return;
     if (this.selected) this.select(null);
   };
@@ -1730,7 +1838,18 @@ export class OfficeEngine {
     if (!this.viewTouched && !this.selected) this.fit();
   };
 
-  /** 拡大・縮小（キーボード操作用） */
+  /** 全体を表示する（選んでいる社員があれば全体に戻る） */
+  showAll() {
+    this.viewTouched = false;
+    if (this.selected) {
+      this.savedView = this.fitView();
+      this.select(null);
+      return;
+    }
+    this.cam = this.fitView();
+  }
+
+  /** 拡大・縮小（ボタンとキーボード操作用） */
   zoomStep(dir: 1 | -1) {
     const a = this.hooks.visible();
     this.zoomAt(this.scale * (dir > 0 ? 1.25 : 0.8), a.w / 2, a.h / 2);
