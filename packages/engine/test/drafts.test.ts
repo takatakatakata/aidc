@@ -6,7 +6,7 @@ import { generateLook } from "@aidc/shared";
 import { openStore } from "@aidc/store";
 import { describe, expect, it } from "vitest";
 import { extractJson } from "../src/drafts.ts";
-import { createDepartment, Engine, hire, updateDepartment } from "../src/index.ts";
+import { createDepartment, Engine, hire } from "../src/index.ts";
 import { all } from "../src/util.ts";
 import { type Turn, TurnConnector } from "./turns.ts";
 
@@ -102,16 +102,17 @@ describe("雇用の案", () => {
 });
 
 describe("部長の権限の案", () => {
-  it("文章から決裁範囲を選ぶ。部署の許可範囲にないものは外す", async () => {
+  it("文章から社員の権限を選ぶ。アプリ全体で止めているものとコマンド実行は外す", async () => {
     const { engine, ctx } = setup(new ReplayConnector(fixtures));
     const id = createDepartment(ctx, { name: "宣伝部", domain: "宣伝" });
     const text = "調べもののためのWeb検索は部長の判断で進めてよい。コマンドの実行はCEOに確認すること。";
     const a = await engine.draftAuthority({ text, departmentId: id });
-    expect(a.decisionRange).toEqual(["web"]);
+    expect(a.capabilities).toEqual(["web"]);
     expect(a.reason).toContain("Web");
-    const d = (await import("../src/index.ts")).queries.org(ctx.db).departments.find((x) => x.id === id);
-    updateDepartment(ctx, id, { name: "宣伝部", domain: "宣伝", allowed: ["command"], version: d?.version ?? 0 });
-    expect((await engine.draftAuthority({ text, departmentId: id })).decisionRange).toEqual([]);
+    ctx.db
+      .prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('access.capabilities', 'command,browser')")
+      .run();
+    expect((await engine.draftAuthority({ text, departmentId: id })).capabilities).toEqual([]);
   });
 });
 

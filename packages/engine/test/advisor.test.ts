@@ -152,7 +152,7 @@ describe("相談役の部屋", () => {
     expect(p.ops.map((o) => o.kind)).toEqual(["create_department", "create_role", "hire", "hire", "project_draft"]);
     // 推奨値と見た目は案の時点で決める（画面で確認できるように）
     expect(p.ops[3]).toMatchObject({ model: "sonnet", effort: "low", position: "member", role: "翻訳" });
-    expect(p.ops[2]).toMatchObject({ position: "manager", role: "マネジメント", decisionRange: ["web", "command"] });
+    expect(p.ops[2]).toMatchObject({ position: "manager", role: "マネジメント", capabilities: ["web", "command"] });
     const hireOp = p.ops[3];
     expect(hireOp?.kind === "hire" && hireOp.appearance.parts.hair).toBe("#d8b05e");
     expect(d.openProposals).toBe(1);
@@ -439,7 +439,7 @@ describe("相談役の編集の案", () => {
               skill: "数字の裏取りに強い。",
               look: { hairColor: "金" },
             },
-            { kind: "edit_employee", handle: "misaki", decision_range: ["web", "command"] },
+            { kind: "edit_employee", handle: "misaki", capabilities: ["web", "command"] },
           ]),
         ],
       },
@@ -471,7 +471,7 @@ describe("相談役の編集の案", () => {
           after: "社内向けの資料の調査・作成",
         },
         {
-          label: "許可範囲",
+          label: "部署の権限",
           before: "Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認",
           after: "Web検索・閲覧",
           authority: true,
@@ -488,8 +488,8 @@ describe("相談役の編集の案", () => {
     expect(ops[3]?.changes.map((c) => c.label)).toEqual(["役割", "個別スキル", "見た目"]);
     expect(ops[4]?.changes).toEqual([
       {
-        label: "決裁範囲",
-        before: "Web検索・閲覧、ブラウザでの確認",
+        label: "社員の権限",
+        before: "なし",
         after: "Web検索・閲覧、コマンド実行（sandbox の中）",
         authority: true,
       },
@@ -527,7 +527,7 @@ describe("相談役の編集の案", () => {
     expect(e).toMatchObject({ roleId: "role_research", skill: "数字の裏取りに強い。", name: "青木 空" });
     expect(e?.appearance?.parts.hair).toBe("#d8b05e");
     const misaki = queries.org(db).employees.find((x) => x.handle === "misaki");
-    expect(queries.employeeDetail(db, misaki?.id ?? "")?.decisionRange).toEqual(["web", "command"]);
+    expect(queries.employeeDetail(db, misaki?.id ?? "")?.capabilities).toEqual(["web", "command"]);
     expect(searchHistory(db, { q: "部署「企画部」を変更" }).items).toHaveLength(1);
   });
 

@@ -81,8 +81,11 @@ export { handleProblem, render, tokenize } from "./names.ts";
 export {
   allowedFolders,
   appCapabilities,
+  capabilitiesOf,
   capabilityLabel,
+  effectiveCapabilities,
   externalAllowed,
+  externalMode,
   folderAllowed,
   judge,
   toolsFor,
@@ -112,6 +115,7 @@ export {
   restoredAt,
   restoreMessage,
 } from "./restore.ts";
+export { SAFETY_LIMITS, type SafetyConnection, safetyDevices } from "./safety.ts";
 export { SLOT_GRACE_MS, startWaiting, tickSchedules } from "./schedule.ts";
 export {
   buildMasker,

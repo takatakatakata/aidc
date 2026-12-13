@@ -197,16 +197,20 @@ describe("スマホからの操作の入口", () => {
     );
     const s = (await (await t.phone("GET", "/api/settings")).json()) as SettingsResponse;
     for (const [key, value, what] of [
-      ["access.external", "none", "アクセス権限"],
+      ["access.capabilities", "web", "アクセス権限"],
       ["data.historyDays", "30", "データ管理"],
       ["mobile.enabled", "0", "スマホ・タブレットからの操作"],
     ])
       expect(await refused("POST", "/api/settings", { values: { [key as string]: value }, version: s.version })).toBe(
         `${what}の変更はPCで行います`,
       );
+    // 外部への送信を止めるのはスマホからもできる（Q114）
+    expect(
+      (await t.phone("POST", "/api/settings", { values: { "access.external": "none" }, version: s.version })).status,
+    ).toBe(200);
     // 表示の設定はスマホから変えられる
     expect(
-      (await t.phone("POST", "/api/settings", { values: { "run.showCost": "0" }, version: s.version })).status,
+      (await t.phone("POST", "/api/settings", { values: { "run.showCost": "0" }, version: s.version + 1 })).status,
     ).toBe(200);
   });
 

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import type { ApplicationData, Capability, StaffingData } from "@aidc/shared";
+import type { ApplicationData, Capability, PermissionAsk, StaffingData } from "@aidc/shared";
 import { callAdvisorTool } from "./advisor.ts";
 import { BrowserInputError, checkInBrowser, normalizeInput, resultText } from "./browser.ts";
 import { findReadable, listForAgent, readForAgent } from "./library.ts";
@@ -19,7 +19,15 @@ import {
   settlePermission,
   workspaceDir,
 } from "./ops.ts";
-import { capabilityLabel, externalAllowed, judge, judgeText, parseCapability } from "./permissions.ts";
+import {
+  capabilitiesOf,
+  capabilityLabel,
+  capabilityList,
+  externalAllowed,
+  judge,
+  judgeText,
+  parseCapability,
+} from "./permissions.ts";
 import { currentPlan, employeeByHandle, employeeById, employeeRows, projectRow } from "./queries.ts";
 import { settingValue } from "./settings.ts";
 import { newId, now, one, run, tx } from "./util.ts";
@@ -159,12 +167,6 @@ export const MANAGER_TOOLS: ToolDef[] = [
           description:
             "依頼文。目的、前のステップの成果（ファイル名と要点）、成果物の形式とファイル名、確認方法を書く。宛先と「ステップN「…」をお願いします。」は AIDC が付けるので書かない",
         },
-        grant: {
-          type: "array",
-          items: str,
-          description:
-            "この作業でメンバーに使わせる権限（web=Web検索・閲覧、command=コマンド実行（sandbox の中）、browser=ブラウザでの確認（作業フォルダの HTML を Chrome で開いて確かめる）、service:<名前>=利用申請で承認された外部サービス）。部署の許可範囲とあなたの決裁範囲の中のものだけ。ファイルの読み書きは常に使える",
-        },
         documents: {
           type: "array",
           items: str,
@@ -247,13 +249,13 @@ export const MANAGER_TOOLS: ToolDef[] = [
   {
     name: "decide_permission",
     description:
-      "メンバーからの権限の申請に決裁を下す。承認できるのは、部署の許可範囲とあなたの決裁範囲の中のものだけ。範囲外で必要なら request_decision でCEOに決裁を依頼する。",
+      "メンバーからの権限の申請を却下する。部長は権限を渡せないため、要るものは request_decision（step）でCEOに権限の追加を依頼する。",
     inputSchema: {
       type: "object",
       properties: {
         step: stepNo,
-        decision: { type: "string", enum: ["approve", "deny"] },
-        comment: { ...str, description: "決裁の理由。承認するときは使い方の条件" },
+        decision: { type: "string", enum: ["deny"] },
+        comment: { ...str, description: "却下の理由と、いまの権限で進める方法" },
       },
       required: ["step", "decision", "comment"],
     },
@@ -261,7 +263,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
   {
     name: "request_decision",
     description:
-      "あなたの決裁範囲を越えてCEOの判断が要るときに、選択肢と影響をまとめて決裁を依頼する。メンバーの権限の申請を範囲外のためCEOに上げるときは step を入れる（選択肢は AIDC が「許可する／許可しない」にする）。",
+      "CEOの判断が要るときに、選択肢と影響をまとめて決裁を依頼する。権限の追加を依頼するときは、メンバーの申請なら step を、あなた自身に要るなら capability を入れる（選択肢は AIDC が「このプロジェクトの間だけ／常に／部署に持たせる／許可しない」にする。recommendation でどれを勧めるか示す）。",
     inputSchema: {
       type: "object",
       properties: {
@@ -274,10 +276,14 @@ export const MANAGER_TOOLS: ToolDef[] = [
             properties: { label: str, impact: { ...str, description: "選んだときの影響" } },
             required: ["label", "impact"],
           },
-          description: "選択肢（2つ以上）。権限の申請を上げるときは省略できる",
+          description: "選択肢（2つ以上）。権限の追加を依頼するときは省略する",
         },
         recommendation: { ...str, description: "あなたの推奨と理由" },
         step: { ...stepNo, description: "メンバーの権限の申請をCEOに上げるときの、ステップの番号" },
+        capability: {
+          ...str,
+          description: "あなた自身に要る権限をCEOに依頼するときの権限（web・browser・service:<名前>）",
+        },
       },
       required: ["title", "situation", "recommendation"],
     },
@@ -680,21 +686,6 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       stepId,
     );
 
-  /** 部長が委任する権限を確かめる（部署の許可範囲と部長の決裁範囲の中だけ） */
-  const grantsOf = (v: unknown): Capability[] => {
-    if (v === undefined || v === null) return [];
-    if (!Array.isArray(v)) throw new ToolError("grant は権限の配列で入れてください");
-    const out: Capability[] = [];
-    for (const x of v) {
-      const c = parseCapability(x);
-      if (!c) throw new ToolError(`grant の「${String(x)}」は権限ではありません（${CAPABILITY_HELP}）`);
-      const j = judge(ctx.db, r.id, r.department_id, c);
-      if (!j.ok) throw new ToolError(`「${capabilityLabel(c)}」は委任できません：${judgeText(j.reason)}`);
-      if (!out.includes(c)) out.push(c);
-    }
-    return out;
-  };
-
   switch (name) {
     case "submit_plan": {
       const change = r.phase === "running";
@@ -859,7 +850,6 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         );
       const assignee = employeeById(ctx.db, step.assigneeId);
       if (!assignee) throw new ToolError(`ステップ${step.seq}の担当が見つかりません`);
-      const grants = grantsOf(input.grant);
       const titles = Array.isArray(input.documents)
         ? input.documents.filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => t.trim())
         : [];
@@ -886,7 +876,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         caller.employeeId,
         attempt,
         instructionWithDocs || ask,
-        JSON.stringify(grants),
+        "[]",
         now(),
         now(),
       );
@@ -897,7 +887,9 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       });
       ctx.bus.emit({ topic: "projects", projectId: r.project_id }, { topic: "org" });
       ctx.kick();
-      return `ステップ${step.seq}を @${assignee.handle} に依頼しました（${attempt}回目${grants.length ? `、使わせる権限：${grants.map(capabilityLabel).join("、")}` : ""}）。報告が届いたらお知らせします。今回の作業はここで終えてください。`;
+      // 権限は部署・社員・プロジェクトの設定で決まる（Q110）。部長が依頼ごとに渡す仕組みはない
+      const caps = capabilitiesOf(ctx.db, { employeeId: assignee.id, departmentId: r.department_id, runId: r.id });
+      return `ステップ${step.seq}を @${assignee.handle} に依頼しました（${attempt}回目、@${assignee.handle} が使える権限：${caps.length ? caps.map(capabilityLabel).join("、") : "ファイルの読み書きだけ"}${input.grant !== undefined ? "。権限は部署・社員の設定で決まるため、grant は使いません" : ""}）。報告が届いたらお知らせします。今回の作業はここで終えてください。`;
     }
 
     case "review_work": {
@@ -1140,10 +1132,15 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       const c = parseCapability(input.capability);
       if (!c)
         throw new ToolError(`「${String(input.capability)}」は申請できる権限ではありません（${CAPABILITY_HELP}）`);
-      if ((JSON.parse(task.grants) as string[]).includes(c))
-        throw new ToolError(`「${capabilityLabel(c)}」はすでに使えます`);
+      const have = capabilitiesOf(ctx.db, {
+        employeeId: caller.employeeId,
+        departmentId: r.department_id,
+        runId: r.id,
+        extra: capabilityList(task.grants),
+      });
+      if (have.includes(c)) throw new ToolError(`「${capabilityLabel(c)}」はすでに使えます`);
       const reason = text(input.reason, "reason（理由）");
-      const j = judge(ctx.db, r.id, r.department_id, c);
+      const j = judge(ctx.db, r.id, c);
       const permId = newId("perm");
       run(
         ctx.db,
@@ -1159,7 +1156,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       run(
         ctx.db,
         "UPDATE tasks SET status = 'queued', hold = ?, updated_at = ? WHERE id = ?",
-        `申請：${label}（部長の決裁待ち）`,
+        `申請：${label}（部長の確認待ち）`,
         now(),
         task.id,
       );
@@ -1188,8 +1185,8 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         "permission_requested",
         `@${me?.handle} からステップ${step?.seq}「${step?.title}」の作業で「${label}」（${c}）を使う申請が届きました。\n理由：${reason}\n${
           j.ok
-            ? "あなたの決裁範囲の中です。decide_permission で承認か却下を決めてください。"
-            : `${judgeText(j.reason)}。${j.reason === "application" ? "要るなら submit_application でCEOに利用申請を出し、要らなければ decide_permission で却下してください。" : j.reason === "app" || j.reason === "external" ? "decide_permission で却下し、使わずに進める方法を指示してください。どうしても要るなら message_ceo でCEOに相談してください。" : `承認が要るなら request_decision（step: ${step?.seq}）でCEOに決裁を依頼し、要らなければ decide_permission で却下してください。`}`
+            ? `要るなら request_decision（step: ${step?.seq}）でCEOに権限の追加を依頼し、このプロジェクトの間だけ・常に・部署に持たせる、のどれを勧めるかを recommendation に書いてください。要らなければ decide_permission で却下し、いまの権限で進める方法を指示してください。`
+            : `${judgeText(j.reason)}。${j.reason === "application" ? "要るなら submit_application でCEOに利用申請を出し、要らなければ decide_permission で却下してください。" : "decide_permission で却下し、使わずに進める方法を指示してください。どうしても要るなら message_ceo でCEOに相談してください。"}`
         }`,
       );
       ctx.bus.emit({ topic: "projects", projectId: r.project_id }, { topic: "org" });
@@ -1208,29 +1205,20 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         : undefined;
       if (!perm || !last) throw new ToolError(`ステップ${step.seq}に決裁待ちの申請はありません`);
       if (perm.status === "escalated") throw new ToolError("この申請はCEOの決裁待ちです");
-      const comment = text(input.comment, "comment（決裁の理由）");
-      const approve = input.decision === "approve";
-      if (!approve && input.decision !== "deny") throw new ToolError("decision は approve か deny です");
+      if (input.decision === "approve")
+        throw new ToolError(
+          `部長は権限を渡せません。要るなら request_decision（step: ${step.seq}）でCEOに権限の追加を依頼してください`,
+        );
+      if (input.decision !== "deny") throw new ToolError("decision は deny です");
+      const comment = text(input.comment, "comment（却下の理由）");
       const c = perm.capability as Capability;
-      if (approve) {
-        const j = judge(ctx.db, r.id, r.department_id, c);
-        if (!j.ok) {
-          throw new ToolError(
-            `「${capabilityLabel(c)}」は承認できません：${judgeText(j.reason)}。${j.reason === "application" || j.reason === "app" || j.reason === "external" ? "" : `request_decision（step: ${step.seq}）でCEOに決裁を依頼してください。`}`,
-          );
-        }
-      }
-      settlePermission(ctx, perm.id, approve, caller.employeeId, comment);
+      settlePermission(ctx, perm.id, false, caller.employeeId, comment);
       const member = employeeById(ctx.db, last.assignee_id);
-      say(
-        "decision",
-        `@${member?.handle} 申請の「${capabilityLabel(c)}」を${approve ? "承認" : "却下"}します。${comment}`,
-        {
-          taskId: last.id,
-          mentions: [last.assignee_id],
-        },
-      );
-      return `申請を${approve ? "承認" : "却下"}しました。@${member?.handle} が作業を再開します。今回の作業はここで終えてください。`;
+      say("decision", `@${member?.handle} 申請の「${capabilityLabel(c)}」を却下します。${comment}`, {
+        taskId: last.id,
+        mentions: [last.assignee_id],
+      });
+      return `申請を却下しました。@${member?.handle} が作業を再開します。今回の作業はここで終えてください。`;
     }
 
     case "request_decision": {
@@ -1245,6 +1233,20 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       let options: { label: string; impact: string }[] = [];
       let stepId: string | undefined;
       let permId: string | undefined;
+      let permission: PermissionAsk | undefined;
+      /** 権限の追加の選択肢（Q111）。順番は permissionScopeOf と合わせる */
+      const scopeOptions = (who: string, label: string, self: boolean) => [
+        {
+          label: "このプロジェクトの間だけ持たせる",
+          impact: `このプロジェクトが終わるまで、${who}が「${label}」を使えます`,
+        },
+        {
+          label: `${self ? "部長" : "この社員"}に常に持たせる`,
+          impact: `${who}が、ほかのプロジェクトでも「${label}」を使えます（異動してもついていきます）`,
+        },
+        { label: "部署に持たせる（部員全員）", impact: `部署の全員が、ほかのプロジェクトでも「${label}」を使えます` },
+        { label: "許可しない", impact: "いま使える権限で進めます。進められなければ部長が計画を見直します" },
+      ];
       if (input.step !== undefined && input.step !== null) {
         const { step } = approvedStep(input.step);
         const last = latestTask(step.id);
@@ -1256,13 +1258,15 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
             )
           : undefined;
         if (!perm || !last) throw new ToolError(`ステップ${step.seq}にCEOに上げられる申請はありません`);
+        const j = judge(ctx.db, r.id, perm.capability as Capability);
+        if (!j.ok)
+          throw new ToolError(`「${capabilityLabel(perm.capability)}」は依頼できません：${judgeText(j.reason)}`);
         const label = capabilityLabel(perm.capability);
-        options = [
-          { label: "許可する", impact: `ステップ${step.seq}の作業に限り「${label}」を使えるようにします` },
-          { label: "許可しない", impact: "いま使える道具で進めます。進められなければ部長が計画を見直します" },
-        ];
+        const member = employeeById(ctx.db, last.assignee_id);
+        options = scopeOptions(`@${member?.handle}`, label, false);
         stepId = step.id;
         permId = perm.id;
+        permission = { employeeId: last.assignee_id, capability: perm.capability as Capability, permissionId: perm.id };
         run(
           ctx.db,
           "UPDATE tasks SET hold = ?, updated_at = ? WHERE id = ?",
@@ -1270,6 +1274,21 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           now(),
           last.id,
         );
+      } else if (input.capability !== undefined && input.capability !== null && input.capability !== "") {
+        const c = parseCapability(input.capability);
+        if (!c)
+          throw new ToolError(`「${String(input.capability)}」は依頼できる権限ではありません（${CAPABILITY_HELP}）`);
+        const have = capabilitiesOf(ctx.db, {
+          employeeId: caller.employeeId,
+          departmentId: r.department_id,
+          runId: r.id,
+          manager: true,
+        });
+        if (have.includes(c)) throw new ToolError(`「${capabilityLabel(c)}」はすでに使えます`);
+        const j = judge(ctx.db, r.id, c, { manager: true });
+        if (!j.ok) throw new ToolError(`「${capabilityLabel(c)}」は依頼できません：${judgeText(j.reason)}`);
+        options = scopeOptions(`部長（@${me?.handle}）`, capabilityLabel(c), true);
+        permission = { employeeId: caller.employeeId, capability: c };
       } else {
         options = Array.isArray(input.options)
           ? (input.options as Record<string, unknown>[])
@@ -1290,6 +1309,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         body: `${situation}\n\n【部長の推奨】${recommendation}`,
         stepId,
         options,
+        ...(permission ? { data: { permission } } : {}),
       });
       if (permId)
         run(

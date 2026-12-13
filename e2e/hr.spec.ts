@@ -191,13 +191,13 @@ test("相談役に相談し、操作の案を確認して実行する。スレ�
 
     // すでにある部署と役割の編集を頼む。変わる項目だけを変更前と変更後で示し、権限の変更は目立たせる
     await box.fill(
-      "企画部の担当領域に「社外向けの提案書」も加えて、許可範囲はWeb検索・閲覧だけにしてください。それと、役割「レビュー」の共通スキルに、数字と固有名詞は必ず出典と照らして確かめる、という一文を足してください。",
+      "企画部の担当領域に「社外向けの提案書」も加えて、部署の権限はWeb検索・閲覧だけにしてください。それと、役割「レビュー」の共通スキルに、数字と固有名詞は必ず出典と照らして確かめる、という一文を足してください。",
     );
     await win.getByRole("button", { name: "送信" }).click();
     const edit = win.getByRole("article", { name: /操作の案/ }).last();
     await expect(edit.getByRole("button", { name: "確認して実行" })).toBeVisible({ timeout: 20_000 });
     await expect(edit.getByText("部署「企画部」を編集")).toBeVisible();
-    await expect(edit.getByText(/権限（許可範囲）が変わります/)).toBeVisible();
+    await expect(edit.getByText(/権限（部署の権限）が変わります/)).toBeVisible();
     await expect(edit.getByText("役割「レビュー」を編集")).toBeVisible();
     await expect(edit.locator(".diff .dl.add").first()).toContainText("出典");
     if (process.env.AIDC_SHOTS) {

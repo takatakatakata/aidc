@@ -3,6 +3,7 @@ import type {
   AuthorityDraft,
   Capability,
   Department,
+  EffectiveCapability,
   Employee,
   EmployeeDetail,
   EmployeeEditInput,
@@ -532,15 +533,7 @@ export function PersonSheet({ id, onBack }: { id: string; onBack?: () => void })
               </button>
             )}
           </dd>
-          {e.position === "manager" && (
-            <>
-              <dt>決裁範囲</dt>
-              <dd>
-                {e.decisionRange.length ? e.decisionRange.map(capabilityLabel).join("、") : "なし"}
-                {e.authorityNote && <div className="muted small">{e.authorityNote}</div>}
-              </dd>
-            </>
-          )}
+          {(e.position === "manager" || e.position === "member") && <OwnCapabilities e={e} />}
           {e.position !== "ceo" && (
             <>
               <dt>個別スキル</dt>
@@ -655,7 +648,7 @@ interface Form {
   skill: string;
   appearance: Appearance | null;
   profile: string;
-  decisionRange: Capability[];
+  capabilities: Capability[];
   authorityNote: string;
 }
 
@@ -671,7 +664,7 @@ const emptyForm = (departmentId: string | null, position: "member" | "manager"):
   skill: "",
   appearance: null,
   profile: "",
-  decisionRange: [],
+  capabilities: [],
   authorityNote: "",
 });
 
@@ -741,7 +734,7 @@ export function PersonForm({
       skill: t.skill,
       appearance: t.appearance,
       profile: t.profile,
-      decisionRange: t.decisionRange,
+      capabilities: t.capabilities,
       authorityNote: t.authorityNote,
     });
     setReady(true);
@@ -781,7 +774,7 @@ export function PersonForm({
       form.profile.trim() ||
       form.appearance ||
       form.authorityNote.trim() ||
-      form.decisionRange.length
+      form.capabilities.length
     ),
     data: () => ({ form, hints, drafted }),
     load: (d) => {
@@ -863,7 +856,8 @@ export function PersonForm({
           Object.assign(body, { model: form.model, effort: form.effort, skill: form.skill });
           if (!isAdvisor && pos === "member") body.roleId = form.roleId;
           if (pos === "manager")
-            Object.assign(body, { decisionRange: form.decisionRange, authorityNote: form.authorityNote });
+            Object.assign(body, { capabilities: form.capabilities, authorityNote: form.authorityNote });
+          if (pos === "member") body.capabilities = form.capabilities;
         }
         await call("PATCH", `/api/employees/${t.id}`, body);
         if (onBack) onBack();
@@ -881,9 +875,8 @@ export function PersonForm({
           skill: form.skill,
           appearance: form.appearance,
           profile: form.profile,
-          ...(form.position === "manager"
-            ? { decisionRange: form.decisionRange, authorityNote: form.authorityNote }
-            : {}),
+          capabilities: form.capabilities,
+          ...(form.position === "manager" ? { authorityNote: form.authorityNote } : {}),
         };
         const created = await call<EmployeeDetail>("POST", "/api/employees", { ...body, draftId: formDraft.id });
         formDraft.finish();
@@ -1198,15 +1191,14 @@ export function PersonForm({
                     onChange={(e) => set("skill", e.target.value)}
                   />
                 </Field>
-                {pos === "manager" && (
+                {(pos === "manager" || pos === "member") && (
                   <AuthorityFields
+                    manager={pos === "manager"}
                     departmentId={form.departmentId}
                     allowed={dept?.allowed}
-                    value={form.decisionRange}
+                    value={form.capabilities}
                     note={form.authorityNote}
-                    onChange={(decisionRange, authorityNote) =>
-                      setForm((f) => ({ ...f, decisionRange, authorityNote }))
-                    }
+                    onChange={(capabilities, authorityNote) => setForm((f) => ({ ...f, capabilities, authorityNote }))}
                   />
                 )}
               </>
@@ -1218,14 +1210,115 @@ export function PersonForm({
   );
 }
 
-/** 部長の権限：何をしてよいかを書いた文章と、決裁範囲の項目（部署の許可範囲の中で選ぶ） */
+const SOURCE_LABEL = { department: "部署", employee: "社員", project: "プロジェクト" } as const;
+
+/** 実際に使える権限と出どころの一覧（Q110） */
+export function EffectiveList({ list }: { list: EffectiveCapability[] }) {
+  if (!list.length) return <span className="muted">ファイルの読み書きだけ</span>;
+  return (
+    <ul className="plain">
+      {list.map((c) => (
+        <li key={c.capability}>
+          {capabilityLabel(c.capability)}
+          <span className="muted small">（{c.from.map((f) => SOURCE_LABEL[f]).join("・")}）</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** 社員の権限と、実際に使える権限。配属中でも社員の権限は変えられる（Q110） */
+export function OwnCapabilities({ e }: { e: EmployeeDetail }) {
+  const { org } = useApp();
+  const [draft, setDraft] = useState<{ range: Capability[]; note: string }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const dept = org?.departments.find((d) => d.id === e.departmentId);
+  const save = async () => {
+    if (!draft) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await call("PATCH", `/api/employees/${e.id}`, {
+        capabilities: draft.range,
+        ...(e.position === "manager" ? { authorityNote: draft.note } : {}),
+        version: e.version,
+      });
+      setDraft(undefined);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <dt>社員の権限</dt>
+      <dd>
+        {draft ? (
+          <div className="edit-block">
+            <AuthorityFields
+              inline
+              manager={e.position === "manager"}
+              departmentId={e.departmentId}
+              allowed={dept?.allowed}
+              value={draft.range}
+              note={draft.note}
+              onChange={(range, note) => setDraft({ range, note })}
+            />
+            <Notice text={error} />
+            <div className="row-end">
+              <button type="button" className="btn" onClick={() => setDraft(undefined)}>
+                やめる
+              </button>
+              <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
+                保存する
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {e.capabilities.length ? e.capabilities.map(capabilityLabel).join("、") : "なし"}
+            {e.authorityNote && <div className="muted small pre">{e.authorityNote}</div>}
+            {!e.dismissed && (
+              <div>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => setDraft({ range: e.capabilities, note: e.authorityNote })}
+                >
+                  社員の権限を変える
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </dd>
+      <dt>実際に使える権限</dt>
+      <dd>
+        <EffectiveList list={e.effective} />
+        <div className="muted small">
+          部署の権限（部員全員）・社員の権限・プロジェクトの権限（申請で足したもの）を合わせたものです。
+          {e.position === "manager" && "部長はコマンド実行を使いません。"}
+        </div>
+      </dd>
+    </>
+  );
+}
+
+/** 社員の権限：その社員だけが常に持つ権限。部長は、何をしてよいかを書いた文章からAIに案を作らせることもできる */
 export function AuthorityFields({
+  inline,
+  manager,
   departmentId,
   allowed,
   value,
   note,
   onChange,
 }: {
+  /** 社員の詳細の中で直すとき（見出しは外の「社員の権限」を使う） */
+  inline?: boolean;
+  manager: boolean;
   departmentId?: string | null;
   allowed?: Capability[];
   value: Capability[];
@@ -1242,7 +1335,7 @@ export function AuthorityFields({
     setError(undefined);
     try {
       const d = await call<AuthorityDraft>("POST", "/api/drafts/authority", { text: note, departmentId });
-      onChange(d.decisionRange, note);
+      onChange(d.capabilities, note);
       setReason(d.reason);
     } catch (e) {
       setError(errorText(e));
@@ -1250,59 +1343,70 @@ export function AuthorityFields({
       setBusy(false);
     }
   };
+  const checks = (
+    <>
+      <div className="inline">
+        {items.map((c) => {
+          const off = manager && c === "command";
+          const inDept = allowed?.includes(c);
+          return (
+            <label key={c} className="inline-check" title={off ? "部長はコマンド実行を使いません" : undefined}>
+              <input
+                type="checkbox"
+                className="chk"
+                checked={value.includes(c)}
+                disabled={off && !value.includes(c)}
+                onChange={(e) => onChange(e.target.checked ? [...value, c] : value.filter((x) => x !== c), note)}
+              />
+              {capabilityLabel(c)}
+              {inDept && <span className="muted small">（部署の権限にあり）</span>}
+            </label>
+          );
+        })}
+      </div>
+      <div className="help-in">
+        この社員だけが常に使える権限です。部署の権限（部員全員）で足りない分だけ選びます。異動してもついていきます。
+      </div>
+    </>
+  );
   return (
     <>
-      <div className="field">
-        <label htmlFor="h-authority">
-          権限の説明<span className="req">任意</span>
-        </label>
-        <div>
-          <textarea
-            id="h-authority"
-            value={note}
-            placeholder="例：調べもののためのWeb検索は部長の判断で進めてよい。コマンドの実行はCEOに確認する。"
-            onChange={(e) => onChange(value, e.target.value)}
-          />
-          <div className="draft-row">
-            <button type="button" className="btn sm" disabled={!note.trim() || busy} onClick={() => void draft()}>
-              {busy ? "案を作っています…" : "文章から権限の案を作る"}
-            </button>
-            <span className="help-in" aria-live="polite">
-              {error ? (
-                <span className="bad">{error}</span>
-              ) : (
-                (reason ??
-                "部長に何をしてよいかを書くと、相談役が下の項目の案を作ります。項目を直接選んでもかまいません。")
-              )}
-            </span>
+      {manager && (
+        <div className="field">
+          <label htmlFor="h-authority">
+            権限の説明<span className="req">任意</span>
+          </label>
+          <div>
+            <textarea
+              id="h-authority"
+              value={note}
+              placeholder="例：調べもののためのWeb検索は部長の判断で進めてよい。"
+              onChange={(e) => onChange(value, e.target.value)}
+            />
+            <div className="draft-row">
+              <button type="button" className="btn sm" disabled={!note.trim() || busy} onClick={() => void draft()}>
+                {busy ? "案を作っています…" : "文章から権限の案を作る"}
+              </button>
+              <span className="help-in" aria-live="polite">
+                {error ? (
+                  <span className="bad">{error}</span>
+                ) : (
+                  (reason ??
+                  "部長に何をしてよいかを書くと、相談役が下の項目の案を作ります。項目を直接選んでもかまいません。")
+                )}
+              </span>
+            </div>
           </div>
         </div>
-      </div>
-      <div className="field">
-        <span className="lab">決裁範囲</span>
-        <div>
-          <div className="inline">
-            {items.map((c) => {
-              const outside = allowed !== undefined && !allowed.includes(c);
-              return (
-                <label key={c} className="inline-check" title={outside ? "部署の許可範囲にありません" : undefined}>
-                  <input
-                    type="checkbox"
-                    className="chk"
-                    checked={value.includes(c)}
-                    disabled={outside && !value.includes(c)}
-                    onChange={(e) => onChange(e.target.checked ? [...value, c] : value.filter((x) => x !== c), note)}
-                  />
-                  {capabilityLabel(c)}
-                </label>
-              );
-            })}
-          </div>
-          <div className="help-in">
-            メンバーからの申請のうち、部長だけで承認できるものです。部署の許可範囲を越えるものはあなたの決裁になります。
-          </div>
+      )}
+      {inline ? (
+        <div className="own-caps">{checks}</div>
+      ) : (
+        <div className="field">
+          <span className="lab">社員の権限</span>
+          <div>{checks}</div>
         </div>
-      </div>
+      )}
     </>
   );
 }

@@ -2,14 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { describeSchedule } from "@aidc/shared";
 import { projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
-import {
-  approvedServices,
-  capabilityLabel,
-  capabilityList,
-  deptAllowed,
-  managerCapabilities,
-  managerRange,
-} from "./permissions.ts";
+import { approvedServices, capabilitiesOf, capabilityLabel, capabilityList, deptAllowed } from "./permissions.ts";
 import { currentPlan, employeeRows, projectRow, tasksOf } from "./queries.ts";
 import { all, one } from "./util.ts";
 
@@ -157,15 +150,33 @@ export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string
   if (run) {
     const list = (cs: string[]) => (cs.length ? cs.map(capabilityLabel).join("、") : "なし");
     const apps = approvedServices(db, runId);
+    const dept = one<{ manager_id: string | null }>(
+      db,
+      "SELECT manager_id FROM departments WHERE id = ?",
+      run.department_id,
+    );
+    const staff = all<{ id: string; handle: string }>(
+      db,
+      "SELECT id, handle FROM employees WHERE department_id = ? AND position = 'member' AND dismissed_at IS NULL ORDER BY created_at",
+      run.department_id,
+    );
     lines.push(
       "",
-      "【権限】",
-      `部署の許可範囲：${list(deptAllowed(db, run.department_id))}`,
-      `あなたの決裁範囲：${list(managerRange(db, run.department_id))}`,
-      `あなたが使える道具：作業フォルダの読み取り${managerCapabilities(db, runId, run.department_id)
+      "【権限】（部署の権限は部員全員、社員の権限はその社員、プロジェクトの権限はこのプロジェクトの間だけ使える。あなたは権限を渡せず、足りなければCEOに依頼する）",
+      `部署の権限：${list(deptAllowed(db, run.department_id))}`,
+      `あなたが使える道具：作業フォルダの読み取り${capabilitiesOf(db, {
+        employeeId: dept?.manager_id ?? "",
+        departmentId: run.department_id,
+        runId,
+        manager: true,
+      })
         .map((c) => `、${capabilityLabel(c)}`)
         .join("")}`,
-      `承認済みの利用申請：${apps.length ? apps.map((a) => `${a.service}（service:${a.service}、承認範囲：${a.approvedScope ?? ""}）`).join("、") : "なし"}`,
+      ...staff.map(
+        (m) =>
+          `@${m.handle} が使える権限：${list(capabilitiesOf(db, { employeeId: m.id, departmentId: run.department_id, runId }))}`,
+      ),
+      `承認済みの利用申請（外部サービスの閲覧）：${apps.length ? apps.map((a) => `${a.service}（service:${a.service}、承認範囲：${a.approvedScope ?? ""}）`).join("、") : "なし"}`,
     );
     const pending = all<{ seq: number; handle: string; capability: string; status: string }>(
       db,
@@ -176,7 +187,7 @@ export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string
     );
     for (const p of pending) {
       lines.push(
-        `決裁待ちの申請：ステップ${p.seq}の @${p.handle} が「${capabilityLabel(p.capability)}」を申請（${p.status === "open" ? "あなたの決裁待ち" : "CEOの決裁待ち"}）`,
+        `権限の申請：ステップ${p.seq}の @${p.handle} が「${capabilityLabel(p.capability)}」を申請（${p.status === "open" ? "あなたの確認待ち" : "CEOの決裁待ち"}）`,
       );
     }
     const staffing = one<{ data: string }>(
@@ -271,9 +282,18 @@ export function memberSystem(db: DatabaseSync, employeeId: string, departmentId:
 }
 
 export function memberPrompt(db: DatabaseSync, taskId: string) {
-  const t = one<{ run_id: string; step_id: string; instruction: string; attempt: number; grants: string }>(
+  const t = one<{
+    run_id: string;
+    step_id: string;
+    instruction: string;
+    attempt: number;
+    grants: string;
+    assignee_id: string;
+    department_id: string;
+  }>(
     db,
-    "SELECT run_id, step_id, instruction, attempt, grants FROM tasks WHERE id = ?",
+    `SELECT t.run_id, t.step_id, t.instruction, t.attempt, t.grants, t.assignee_id, r.department_id
+       FROM tasks t JOIN project_runs r ON r.id = t.run_id WHERE t.id = ?`,
     taskId,
   );
   if (!t) throw new Error("作業が見つかりません");
@@ -292,7 +312,12 @@ export function memberPrompt(db: DatabaseSync, taskId: string) {
     `確認方法：${s?.check_method}`,
     "",
     "【使える権限】",
-    `作業フォルダのファイルの読み書き${capabilityList(t.grants)
+    `作業フォルダのファイルの読み書き${capabilitiesOf(db, {
+      employeeId: t.assignee_id,
+      departmentId: t.department_id,
+      runId: t.run_id,
+      extra: capabilityList(t.grants),
+    })
       .map((c) => `、${capabilityLabel(c)}`)
       .join("")}`,
     "ほかの道具が要るときは、request_permission で部長に申請します（web、command、browser、service:<名前>）。",

@@ -56,6 +56,11 @@ test("実行管理・オフィス表示・アクセス権限を変えると、�
     await win.getByLabel("コマンド実行（sandbox の中）").uncheck();
     await win.getByRole("button", { name: "すべて止める" }).click();
     await expect(win.getByRole("cell", { name: "Anthropic（Claude Code の推論）" })).toBeVisible();
+    // 安全装置の欄に、内容といまの状態を常に示す（Q113）
+    const safety = win.getByRole("region", { name: "安全装置" });
+    await expect(safety.getByText("取り返しのつかない操作は断る")).toBeVisible();
+    await expect(safety.getByText(/登録した機密値 0 件と、決まった形の値 \d+ 種類を調べます/)).toBeVisible();
+    await expect(safety.getByText(/版の印 1日3回まで、書き込み 1時間に30件まで/)).toBeVisible();
     await win.getByRole("button", { name: "保存する" }).click();
     await expect(win.getByText(/次の実行から、この範囲で動かします/)).toBeVisible();
     await expect(
@@ -64,6 +69,7 @@ test("実行管理・オフィス表示・アクセス権限を変えると、�
       }),
     ).toBeVisible();
     await expect(win.getByRole("cell", { name: `制限しない → ${pickDir}` })).toBeVisible();
+    await expect(win.getByRole("cell", { name: "権限のとおり → すべて止める" })).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();
 
     // 画面への反映：部署の札は部署名だけ、利用枠に料金を出さない、プロジェクト一覧は依頼済みで開く

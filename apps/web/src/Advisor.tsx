@@ -329,7 +329,7 @@ function OpView({ op }: { op: ProposalOp }) {
                 <dd>{op.policy}</dd>
               </>
             )}
-            <dt>許可範囲</dt>
+            <dt>部署の権限</dt>
             <dd>{caps(op.allowed)}</dd>
           </dl>
         </>
@@ -365,10 +365,10 @@ function OpView({ op }: { op: ProposalOp }) {
             <dd>{op.department ?? "未配属（人事の窓口で配属を待つ）"}</dd>
             <dt>モデル</dt>
             <dd>{modelText(op)}</dd>
-            {op.position === "manager" && (
+            {op.capabilities.length > 0 && (
               <>
-                <dt>決裁範囲</dt>
-                <dd>{op.decisionRange.map(capabilityLabel).join("、") || "なし"}</dd>
+                <dt>社員の権限</dt>
+                <dd>{op.capabilities.map(capabilityLabel).join("、")}</dd>
               </>
             )}
             {op.profile && (

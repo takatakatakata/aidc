@@ -1,12 +1,13 @@
 import { existsSync, realpathSync } from "node:fs";
 import { isAbsolute, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { type ApplicationData, type Capability, isBasicCapability } from "@aidc/shared";
+import { type ApplicationData, type Capability, type EffectiveCapability, isBasicCapability } from "@aidc/shared";
 import { settingValue } from "./setting-values.ts";
 import { all, one } from "./util.ts";
 
-// 権限（要件「役割・役職ごとの判断と執行権限」「操作の決裁」「外部ツール・サービスの利用申請」、T2）。
-// 部署の許可範囲が上限で、部長はその中で自分の決裁範囲のものをメンバーに委任できる。範囲外はCEOの決裁による。
+// 権限（要件 Q110「権限の持ち方」・Q111「権限が足りないとき」・Q114「外部への送信」、T2）。
+// 社員が使える権限は、部署の権限（部員全員）・社員の権限・プロジェクトの権限（申請で足した、その回の間だけ）を合わせたもので、
+// アプリ全体の上限（設定 › アクセス権限）と外部への送信のスイッチを越えない。部長は権限を渡さず、足りないときはCEOに依頼する。
 // 実行に渡す Claude Code の道具は、ここで決めた権限からだけ組み立てる（渡していない道具は使えない）。
 
 /** 専用フォルダに選べる場所（設定 › アクセス権限）。登録がなければ空 */
@@ -31,16 +32,14 @@ export function folderAllowed(db: DatabaseSync, folder: string): boolean {
   });
 }
 
-/** 部署の許可範囲の既定（部署の管理で変えられるようにするのは M4） */
+/** 部署の権限の既定（部員全員が持つ。値がない部署はこれを使う） */
 export const DEFAULT_DEPT_ALLOWED: Capability[] = ["web", "command", "browser"];
-/** 部長の決裁範囲の既定 */
-export const DEFAULT_MANAGER_RANGE: Capability[] = ["web", "browser"];
 
 export function capabilityLabel(c: string) {
   if (c === "web") return "Web検索・閲覧";
   if (c === "command") return "コマンド実行（sandbox の中）";
   if (c === "browser") return "ブラウザでの確認";
-  if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」`;
+  if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」の閲覧`;
   return c;
 }
 
@@ -57,7 +56,7 @@ function parseList(json: string | null | undefined, fallback: Capability[]): Cap
   if (json == null) return fallback;
   try {
     const v = JSON.parse(json) as unknown;
-    return Array.isArray(v) ? v.flatMap((x) => parseCapability(x) ?? []) : fallback;
+    return Array.isArray(v) ? [...new Set(v.flatMap((x) => parseCapability(x) ?? []))] : fallback;
   } catch {
     return fallback;
   }
@@ -65,35 +64,52 @@ function parseList(json: string | null | undefined, fallback: Capability[]): Cap
 
 export const capabilityList = (json: string | null | undefined) => parseList(json, []);
 
-/** アプリ全体で実行できる操作（設定 › アクセス権限）。部署の許可範囲の上限 */
+/** アプリ全体で実行できる操作（設定 › アクセス権限）。部署・社員・プロジェクトの権限の上限 */
 export function appCapabilities(db: DatabaseSync): Capability[] {
   return settingValue(db, "access.capabilities")
     .split(",")
     .flatMap((c) => parseCapability(c) ?? []);
 }
 
-/** 外部サービスへの送信を許しているか（設定 › アクセス権限）。止めていれば、承認済みの利用申請も使わせない */
-export function externalAllowed(db: DatabaseSync): boolean {
-  return settingValue(db, "access.external") !== "none";
+/** 外部への送信（設定 › アクセス権限）：all 権限のとおり／read 読むだけにする／none すべて止める */
+export type ExternalMode = "all" | "read" | "none";
+export function externalMode(db: DatabaseSync): ExternalMode {
+  const v = settingValue(db, "access.external");
+  return v === "none" ? "none" : v === "read" ? "read" : "all";
 }
 
-/** 部署の許可範囲 */
+/** 外部への送信をすべて止めていないか。止めていれば、Web検索・閲覧と外部サービスの閲覧も使わせない */
+export function externalAllowed(db: DatabaseSync): boolean {
+  return externalMode(db) !== "none";
+}
+
+/** 部署の権限（部員全員が常に持つ） */
 export function deptAllowed(db: DatabaseSync, departmentId: string): Capability[] {
   const d = one<{ allowed: string | null }>(db, "SELECT allowed FROM departments WHERE id = ?", departmentId);
   return parseList(d?.allowed, DEFAULT_DEPT_ALLOWED);
 }
 
-/** 部長の決裁範囲 */
-export function managerRange(db: DatabaseSync, departmentId: string): Capability[] {
-  const m = one<{ decision_range: string | null }>(
-    db,
-    "SELECT e.decision_range FROM departments d JOIN employees e ON e.id = d.manager_id WHERE d.id = ?",
-    departmentId,
-  );
-  return parseList(m?.decision_range, DEFAULT_MANAGER_RANGE);
+/** 社員の権限（その社員だけが常に持つ。異動してもついていく） */
+export function ownCapabilities(db: DatabaseSync, employeeId: string): Capability[] {
+  const e = one<{ capabilities: string }>(db, "SELECT capabilities FROM employees WHERE id = ?", employeeId);
+  return capabilityList(e?.capabilities);
 }
 
-/** 回で承認された利用申請（承認範囲の中でだけ使える） */
+/** プロジェクトの権限（申請で足した、その回の間だけその社員が持つ権限） */
+export function runGrants(db: DatabaseSync, runId: string, employeeId: string): Capability[] {
+  return [
+    ...new Set(
+      all<{ capability: string }>(
+        db,
+        "SELECT capability FROM run_grants WHERE run_id = ? AND employee_id = ? ORDER BY created_at",
+        runId,
+        employeeId,
+      ).flatMap((r) => parseCapability(r.capability) ?? []),
+    ),
+  ];
+}
+
+/** 回で承認された利用申請（外部サービスの閲覧。承認範囲の中でだけ使える） */
 export function approvedServices(db: DatabaseSync, runId: string): ApplicationData[] {
   return all<{ data: string }>(
     db,
@@ -104,16 +120,69 @@ export function approvedServices(db: DatabaseSync, runId: string): ApplicationDa
 
 const serviceKey = (name: string) => name.trim().toLowerCase();
 
+export type CapabilitySource = EffectiveCapability["from"][number];
+
 /**
- * 部長がこの回でメンバーに委任できるか。
- * 承認済みの外部サービスは、部長の名義で承認された申請の範囲として委任できる
+ * 社員が実際に使える権限と、それぞれの出どころ。
+ * 部長はコマンド実行を使わない（作業はメンバーに依頼する）。アプリ全体の上限と外部への送信のスイッチで止めているものは除く。
+ * extra は、いまの仕組みに移る前に部長が作業ごとに渡した権限（その作業が終わるまでプロジェクトの権限として扱う）
+ */
+export function effectiveCapabilities(
+  db: DatabaseSync,
+  o: {
+    employeeId: string;
+    departmentId: string | null;
+    runId?: string | null;
+    manager?: boolean;
+    extra?: Capability[];
+  },
+): EffectiveCapability[] {
+  const found = new Map<Capability, Set<CapabilitySource>>();
+  const add = (list: Capability[], from: CapabilitySource) => {
+    for (const c of list) found.set(c, (found.get(c) ?? new Set()).add(from));
+  };
+  if (o.departmentId) add(deptAllowed(db, o.departmentId), "department");
+  add(ownCapabilities(db, o.employeeId), "employee");
+  if (o.runId) {
+    add(runGrants(db, o.runId, o.employeeId), "project");
+    add(
+      approvedServices(db, o.runId).map((a): Capability => `service:${a.service}`),
+      "project",
+    );
+  }
+  add(o.extra ?? [], "project");
+  const app = appCapabilities(db);
+  const mode = externalMode(db);
+  const order: CapabilitySource[] = ["department", "employee", "project"];
+  return [...found]
+    .filter(([c]) => {
+      if (o.manager && c === "command") return false;
+      if (c.startsWith("service:")) return mode !== "none";
+      if (!app.includes(c)) return false;
+      if (c === "web" && mode === "none") return false;
+      return true;
+    })
+    .map(([capability, from]) => ({ capability, from: order.filter((f) => from.has(f)) }));
+}
+
+export const capabilitiesOf = (...a: Parameters<typeof effectiveCapabilities>): Capability[] =>
+  effectiveCapabilities(...a).map((c) => c.capability);
+
+/** 部門の部長か */
+export function isManager(db: DatabaseSync, employeeId: string): boolean {
+  return !!one(db, "SELECT 1 FROM departments WHERE manager_id = ?", employeeId);
+}
+
+/**
+ * 権限の追加をCEOに依頼できるか。アプリ全体で止めている・外部への送信を止めている・利用申請が承認されていない、
+ * のどれかなら依頼を受け付けない（CEOが設定を変えるか、利用申請を承認するまで使えない）
  */
 export function judge(
   db: DatabaseSync,
   runId: string,
-  departmentId: string,
   c: Capability,
-): { ok: true } | { ok: false; reason: "app" | "external" | "dept" | "range" | "application" } {
+  o: { manager?: boolean } = {},
+): { ok: true } | { ok: false; reason: "app" | "external" | "application" | "manager" } {
   if (c.startsWith("service:")) {
     if (!externalAllowed(db)) return { ok: false, reason: "external" };
     const name = serviceKey(c.slice(8));
@@ -121,29 +190,19 @@ export function judge(
       ? { ok: true }
       : { ok: false, reason: "application" };
   }
+  if (o.manager && c === "command") return { ok: false, reason: "manager" };
   if (!appCapabilities(db).includes(c)) return { ok: false, reason: "app" };
-  if (!deptAllowed(db, departmentId).includes(c)) return { ok: false, reason: "dept" };
-  if (!managerRange(db, departmentId).includes(c)) return { ok: false, reason: "range" };
+  if (c === "web" && !externalAllowed(db)) return { ok: false, reason: "external" };
   return { ok: true };
 }
 
-export function judgeText(r: "app" | "external" | "dept" | "range" | "application") {
+export function judgeText(r: "app" | "external" | "application" | "manager") {
   return {
     app: "設定 › アクセス権限で、アプリ全体で止めている操作です（CEOが設定を変えない限り使えません）",
-    external: "設定 › アクセス権限で、外部サービスへの送信を止めています（CEOが設定を変えない限り使えません）",
-    dept: "部署の許可範囲の外です（許可範囲の拡大はCEOの決裁が要ります）",
-    range: "部長の決裁範囲の外です（CEOの決裁が要ります）",
+    external: "設定 › アクセス権限で、外部への送信を止めています（CEOが設定を変えない限り使えません）",
     application: "利用申請が承認されていません（submit_application でCEOに申請します）",
+    manager: "部長はコマンド実行を使いません。コマンドが要る作業はメンバーに依頼してください",
   }[r];
-}
-
-/** 部長自身が使える権限：部署の許可範囲と決裁範囲の両方にあるもの（コマンド実行は除く）と、承認済みの外部サービス */
-export function managerCapabilities(db: DatabaseSync, runId: string, departmentId: string): Capability[] {
-  const range = managerRange(db, departmentId);
-  const app = appCapabilities(db);
-  const base = deptAllowed(db, departmentId).filter((c) => c !== "command" && range.includes(c) && app.includes(c));
-  const services = externalAllowed(db) ? approvedServices(db, runId) : [];
-  return [...base, ...services.map((a): Capability => `service:${a.service}`)];
 }
 
 /** 権限から、Claude Code に渡す道具・許可する道具・sandbox の要否・ブラウザでの確認の可否を組み立てる */
@@ -152,11 +211,12 @@ export function toolsFor(db: DatabaseSync, runId: string, caps: Capability[]) {
   const allowed = new Set<string>();
   let sandbox = false;
   let browser = false;
-  // 委任や決裁で渡した権限でも、アプリ全体で止めているものは渡さない（設定 › アクセス権限）
+  // どこから持たせた権限でも、アプリ全体で止めているものは渡さない（設定 › アクセス権限）
   const app = appCapabilities(db);
   const external = externalAllowed(db);
   for (const c of caps) {
     if (c.startsWith("service:") ? !external : !app.includes(c)) continue;
+    if (c === "web" && !external) continue;
     if (c === "web") {
       for (const t of ["WebSearch", "WebFetch"]) {
         tools.add(t);

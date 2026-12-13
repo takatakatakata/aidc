@@ -1,15 +1,22 @@
-import { BASIC_CAPABILITIES, type Capability, type Department, type Employee, type ProjectSummary } from "@aidc/shared";
+import {
+  BASIC_CAPABILITIES,
+  type Capability,
+  type Department,
+  type Employee,
+  type EmployeeDetail,
+  type ProjectSummary,
+} from "@aidc/shared";
 import { useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
 import { capabilityLabel, POSITION, projectState } from "./labels.ts";
-import { AddMembers, AuthorityFields, NameWithAvatar } from "./Personnel.tsx";
+import { AddMembers, NameWithAvatar, OwnCapabilities } from "./Personnel.tsx";
 import { Field } from "./Projects.tsx";
 import { isPhone } from "./phone.ts";
 import { Icon, Notice, Sheet } from "./ui.tsx";
 
-// 人事 › 部署の管理：作成・詳細・メンバーの追加と外す・許可範囲と部長の権限・解体（要件「部署の作成」「部署の解体」）
+// 人事 › 部署の管理：作成・詳細・メンバーの追加と外す・部署の権限と部長の権限・解体（要件「部署の作成」「部署の解体」、Q110）
 
 const CAPS: Capability[] = [...BASIC_CAPABILITIES];
 
@@ -208,7 +215,7 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
       <Field
         label="部長"
         id="d-boss"
-        help="部長は役割「マネジメント」の共通スキルで動きます。部長ごとの違いは権限（決裁範囲）です。"
+        help="部長は役割「マネジメント」の共通スキルで動きます。部長ごとの違いは個別スキルと社員の権限です。"
       >
         <select id="d-boss" value={boss} onChange={(e) => setBoss(e.target.value)}>
           <option value="later">後で設定する</option>
@@ -306,8 +313,11 @@ function DeptDetail({ d }: { d: Department }) {
             <dd className="pre">{d.domain || "—"}</dd>
             <dt>方針</dt>
             <dd className="pre">{d.policy || <span className="muted">なし</span>}</dd>
-            <dt>許可範囲</dt>
-            <dd>{d.allowed.length ? d.allowed.map(capabilityLabel).join("、") : "なし"}</dd>
+            <dt>部署の権限</dt>
+            <dd>
+              {d.allowed.length ? d.allowed.map(capabilityLabel).join("、") : "なし"}
+              <div className="muted small">部長とメンバーの全員が常に使えます（部長はコマンド実行を使いません）。</div>
+            </dd>
             <dt>部長</dt>
             <dd>
               {boss ? (
@@ -357,7 +367,7 @@ function DeptDetail({ d }: { d: Department }) {
       <section className="section">
         <h3>部長と権限</h3>
         {boss ? (
-          <BossAuthority boss={boss} d={d} onError={fail} />
+          <BossAuthority boss={boss} />
         ) : (
           <>
             <p>部長がいません。次のどれかで用意します。</p>
@@ -497,7 +507,7 @@ function DeptEdit({ d, onDone, onError }: { d: Department; onDone(): void; onErr
         <textarea id="de-policy" value={policy} onChange={(e) => setPolicy(e.target.value)} />
       </Field>
       <div className="field">
-        <span className="lab">許可範囲</span>
+        <span className="lab">部署の権限</span>
         <div>
           <div className="inline">
             {CAPS.map((c) => (
@@ -512,7 +522,9 @@ function DeptEdit({ d, onDone, onError }: { d: Department; onDone(): void; onErr
               </label>
             ))}
           </div>
-          <div className="help-in">部長がメンバーに任せられる上限です。越えるものはあなたの決裁になります。</div>
+          <div className="help-in">
+            部長とメンバーの全員が常に使える権限です。社員ごとに足すときは、人事の社員の詳細で「社員の権限」を設定します。
+          </div>
         </div>
       </div>
       <div className="row-end">
@@ -527,72 +539,19 @@ function DeptEdit({ d, onDone, onError }: { d: Department; onDone(): void; onErr
   );
 }
 
-/** 部長の権限（決裁範囲）。配属中でも変えられる */
-function BossAuthority({ boss, d, onError }: { boss: Employee; d: Department; onError(e: unknown): void }) {
-  const detail = useLive<{ decisionRange: Capability[]; authorityNote: string; version: number }>(
-    `/api/employees/${boss.id}`,
-    ["org"],
-  );
-  const [draft, setDraft] = useState<{ range: Capability[]; note: string }>();
-  const [busy, setBusy] = useState(false);
+/** 部長の社員の権限と、実際に使える権限。配属中でも変えられる（Q110） */
+function BossAuthority({ boss }: { boss: Employee }) {
+  const detail = useLive<EmployeeDetail>(`/api/employees/${boss.id}`, ["org"]);
   const cur = detail.data;
   if (!cur) return <Notice text={detail.error} />;
-  if (!draft)
-    return (
-      <dl className="kv">
-        <dt>部長</dt>
-        <dd>
-          {boss.name} <span className="handle">@{boss.handle}</span>
-        </dd>
-        <dt>決裁範囲</dt>
-        <dd>
-          {cur.decisionRange.length ? cur.decisionRange.map(capabilityLabel).join("、") : "なし"}
-          {cur.authorityNote && <div className="muted small pre">{cur.authorityNote}</div>}
-          <div>
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => setDraft({ range: cur.decisionRange, note: cur.authorityNote })}
-            >
-              権限を変える
-            </button>
-          </div>
-        </dd>
-      </dl>
-    );
-  const save = async () => {
-    setBusy(true);
-    try {
-      await call("PATCH", `/api/employees/${boss.id}`, {
-        decisionRange: draft.range,
-        authorityNote: draft.note,
-        version: cur.version,
-      });
-      setDraft(undefined);
-    } catch (e) {
-      onError(e);
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
-    <div className="edit-block">
-      <AuthorityFields
-        departmentId={d.id}
-        allowed={d.allowed}
-        value={draft.range}
-        note={draft.note}
-        onChange={(range, note) => setDraft({ range, note })}
-      />
-      <div className="row-end">
-        <button type="button" className="btn" onClick={() => setDraft(undefined)}>
-          やめる
-        </button>
-        <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
-          保存する
-        </button>
-      </div>
-    </div>
+    <dl className="kv">
+      <dt>部長</dt>
+      <dd>
+        {boss.name} <span className="handle">@{boss.handle}</span>
+      </dd>
+      <OwnCapabilities e={cur} />
+    </dl>
   );
 }
 

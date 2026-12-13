@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { generateLook, type HireInput } from "@aidc/shared";
+import { type Capability, generateLook, type HireInput } from "@aidc/shared";
 import { openStore } from "@aidc/store";
 import { describe, expect, it } from "vitest";
 import {
@@ -309,14 +309,17 @@ describe("編集と解雇、IDの再利用", () => {
     );
   });
 
-  it("配属中の部長でも、権限（決裁範囲）だけは部署の管理から変えられる", () => {
+  it("配属中の部長とメンバーでも、社員の権限だけは変えられる", () => {
     const { db, ctx } = setup();
     const d = createDepartment(ctx, { name: "宣伝部", domain: "宣伝" });
     const m = hire(ctx, member({ departmentId: d, handle: "boss", position: "manager", roleId: "role_management" }));
-    editEmployee(ctx, m, { decisionRange: ["web"], authorityNote: "Web検索は任せる", version: emp(db, m).version });
-    expect(emp(db, m)).toMatchObject({ decisionRange: ["web"], authorityNote: "Web検索は任せる" });
-    expect(dept(db, d).decisionRange).toEqual(["web"]);
-    expect(() => editEmployee(ctx, m, { decisionRange: [], name: "別の名前", version: emp(db, m).version })).toThrow(
+    editEmployee(ctx, m, { capabilities: ["web"], authorityNote: "Web検索は任せる", version: emp(db, m).version });
+    expect(emp(db, m)).toMatchObject({ capabilities: ["web"], authorityNote: "Web検索は任せる" });
+    const mem = hire(ctx, member({ departmentId: d, handle: "mem" }));
+    editEmployee(ctx, mem, { capabilities: ["command", "x" as Capability], version: emp(db, mem).version });
+    expect(emp(db, mem).capabilities).toEqual(["command"]);
+    expect(dept(db, d).allowed).toEqual(["web", "command", "browser"]);
+    expect(() => editEmployee(ctx, m, { capabilities: [], name: "別の名前", version: emp(db, m).version })).toThrow(
       "配属中",
     );
   });

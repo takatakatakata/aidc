@@ -17,7 +17,7 @@ import {
   parseLookSpec,
 } from "@aidc/shared";
 import { handleProblem } from "./names.ts";
-import { deptAllowed } from "./permissions.ts";
+import { appCapabilities, deptAllowed } from "./permissions.ts";
 import { all, OperationError, one } from "./util.ts";
 
 // AIの案（M4④）：新規雇用の案（名前・読み・ID・個別スキル・見た目の条件）と、部長の権限の案。
@@ -89,26 +89,29 @@ ${look}
 export function authorityPrompt(db: DatabaseSync, input: AuthorityDraftInput): string {
   const text = String(input.text ?? "").trim();
   if (!text) throw new OperationError("部長に何をしてよいかを文章で書いてください");
-  const allowed = allowedOf(db, input.departmentId);
+  const allowed = allowedOf(db);
+  const dept = input.departmentId ? deptAllowed(db, input.departmentId) : [];
   const items = BASIC_CAPABILITIES.map(
-    (c) => `- ${c}：${CAP_TEXT[c]}${allowed.includes(c) ? "" : "（部署の許可範囲にないため選べない）"}`,
+    (c) =>
+      `- ${c}：${CAP_TEXT[c]}${!allowed.includes(c) ? "（選べない）" : dept.includes(c) ? "（部署の権限で部員全員が持っている）" : ""}`,
   ).join("\n");
   return `CEOが部長の権限を文章で書きました。AIDC が実行時に確かめられる権限の項目に置き換えてください。
 
 ## CEOが書いたこと
 ${text}
 
-## 権限の項目（部長の決裁範囲：メンバーからの申請のうち、部長だけで承認してよいもの）
+## 権限の項目（社員の権限：その部長がいつでも使ってよいもの。部長は権限をメンバーに渡さない）
 ${items}
 
 文章から読み取れるものだけを選んでください。書かれていないものや、CEOに確認すると書かれているものは選びません。
 
 ## 返す形（この JSON だけ）
-{"decisionRange":["web"],"reason":"選んだ理由と、選ばなかったものの理由を1〜2文で"}`;
+{"capabilities":["web"],"reason":"選んだ理由と、選ばなかったものの理由を1〜2文で"}`;
 }
 
-function allowedOf(db: DatabaseSync, departmentId?: string | null): Capability[] {
-  return departmentId ? deptAllowed(db, departmentId) : [...BASIC_CAPABILITIES];
+/** 部長の社員の権限に選べるもの（アプリ全体の上限の中で、コマンド実行を除く。部長は作業をメンバーに依頼する） */
+function allowedOf(db: DatabaseSync): Capability[] {
+  return appCapabilities(db).filter((c) => isBasicCapability(c) && c !== "command");
 }
 
 /** 返答から JSON を取り出す（コードブロックの印や前置きが付いていても読む） */
@@ -155,14 +158,13 @@ function freeHandle(db: DatabaseSync, raw: string): string {
   return `${base}${Date.now() % 10000}`;
 }
 
-/** 権限の案を確かめる。部署の許可範囲にないものは外す */
-export function parseAuthorityDraft(db: DatabaseSync, input: AuthorityDraftInput, text: string): AuthorityDraft {
+/** 権限の案を確かめる。選べないものは外す */
+export function parseAuthorityDraft(db: DatabaseSync, _input: AuthorityDraftInput, text: string): AuthorityDraft {
   const j = extractJson(text);
-  if (!j || !Array.isArray(j.decisionRange))
-    throw new OperationError("AIの返答を読み取れませんでした。もう一度試してください", 502);
-  const allowed = allowedOf(db, input.departmentId);
-  const range = [...new Set(j.decisionRange)].filter(
-    (c): c is Capability => isBasicCapability(c) && allowed.includes(c),
-  );
-  return { decisionRange: range, reason: str(j.reason, 400) };
+  // 前の名前（decisionRange）で返されても読む
+  const list = j?.capabilities ?? j?.decisionRange;
+  if (!Array.isArray(list)) throw new OperationError("AIの返答を読み取れませんでした。もう一度試してください", 502);
+  const allowed = allowedOf(db);
+  const range = [...new Set(list)].filter((c): c is Capability => isBasicCapability(c) && allowed.includes(c));
+  return { capabilities: range, reason: str(j?.reason, 400) };
 }

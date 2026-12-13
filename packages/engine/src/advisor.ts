@@ -493,7 +493,7 @@ function applyOp(ctx: Ctx, op: ProposalOp): ProposalResult {
         skill: op.skill,
         appearance: op.appearance,
         profile: op.profile,
-        decisionRange: op.decisionRange,
+        capabilities: op.capabilities,
       });
       return { kind: op.kind, label: `${op.name}を雇用`, id };
     }
@@ -600,7 +600,7 @@ export const ADVISOR_TOOLS: ToolDef[] = [
   {
     name: "get_organization",
     description:
-      "会社の組織（部署ごとの担当領域・方針・許可範囲・部長・メンバーと状態・進行中のプロジェクト、未配属の社員）と、役割管理の役割の一覧を読む。",
+      "会社の組織（部署ごとの担当領域・方針・部署の権限・部長・メンバーと状態・進行中のプロジェクト、未配属の社員）と、役割管理の役割の一覧を読む。",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -673,15 +673,15 @@ export const ADVISOR_TOOLS: ToolDef[] = [
     name: "propose_operations",
     description: `CEOに頼まれた操作を「操作の案」として相談役の部屋に出す。CEOが内容を確認して実行する（あなたは実行しない）。
 operations は上から順に実行する。使える kind：
-- create_department：部署の作成。name（部署名）、domain（担当領域）、policy（方針、省略可）、allowed（部署の許可範囲。web・command から。省略すると両方）
+- create_department：部署の作成。name（部署名）、domain（担当領域）、policy（方針、省略可）、allowed（部署の権限。部員全員が常に持つ。web・command・browser から。省略すると3つとも）
 - create_role：メンバーの役割の作成。name、skill（共通スキルの Markdown。目的・進め方・報告を書く）、model・effort（推奨値）
-- hire：新規雇用。name（日本人の氏名、姓と名の間に半角スペース）、kana（ひらがなの読み）、handle（英小文字・数字と「.」「-」）、position（member か manager）、role（メンバーの役割の名前。役割管理の一覧か、同じ案で作る役割）、department（所属部署の名前。同じ案で作る部署も指せる。未配属なら省略）、model（opus・sonnet・haiku。省略すると役割の推奨値）、effort（low・medium・high・max）、profile（担当業務と人材像）、skill（個別スキル。共通スキルとの差分だけ）、look（見た目。gender は 女性 か 男性。ほかは省略可で、省略すると自動で決まる。style（髪型。${PARTS.style.join("・")}）、outfit（服。${PARTS.outfit.join("・")}）、glasses（${PARTS.glasses.join("・")}）、hair（髪の色）・skin（肌の色）・eyeColor（目の色）・outfitColor（服の色）。色は「黒」「茶」「紺」のような名前で書く）、decision_range（部長のときの決裁範囲。web・command から）
+- hire：新規雇用。name（日本人の氏名、姓と名の間に半角スペース）、kana（ひらがなの読み）、handle（英小文字・数字と「.」「-」）、position（member か manager）、role（メンバーの役割の名前。役割管理の一覧か、同じ案で作る役割）、department（所属部署の名前。同じ案で作る部署も指せる。未配属なら省略）、model（opus・sonnet・haiku。省略すると役割の推奨値）、effort（low・medium・high・max）、profile（担当業務と人材像）、skill（個別スキル。共通スキルとの差分だけ）、look（見た目。gender は 女性 か 男性。ほかは省略可で、省略すると自動で決まる。style（髪型。${PARTS.style.join("・")}）、outfit（服。${PARTS.outfit.join("・")}）、glasses（${PARTS.glasses.join("・")}）、hair（髪の色）・skin（肌の色）・eyeColor（目の色）・outfitColor（服の色）。色は「黒」「茶」「紺」のような名前で書く）、capabilities（社員の権限。その社員だけが常に持つ。web・command・browser から。部署の権限は部員全員が持つので、足りない分だけ書く。省略するとなし）
 - assign：未配属の社員を部署に配属。handle、department
 - project_draft：プロジェクトの作成（未依頼のまま作る。部署への依頼はCEOが行う）。title、body（内容）、goal（目標・合格条件）、completion_approval（完了にCEOの承認が要るか。既定 true）、refs（参考資料）、notes（補足）
-- edit_department：すでにある部署の編集。department（いまの部署名）と、変える項目だけ：name（新しい部署名）、domain、policy、allowed（許可範囲。web・command から。権限の変更になる）
+- edit_department：すでにある部署の編集。department（いまの部署名）と、変える項目だけ：name（新しい部署名）、domain、policy、allowed（部署の権限。部員全員が常に持つ。web・command・browser から。権限の変更になる）
 - edit_role：すでにある役割の編集。role（いまの役割の名前）と、変える項目だけ：name（新しい名前）、skill（共通スキル）、model・effort（推奨値）。役割「CEO補佐」は編集できない
 - edit_project：未依頼のプロジェクトの編集。project（いまのプロジェクト名）と、変える項目だけ：title（新しい名前）、body、goal、completion_approval、refs、notes。依頼済みのものは編集できない
-- edit_employee：社員の編集。handle（いまの@ID）と、変える項目だけ：name、kana、new_handle（新しいID）、role（メンバーの役割の名前）、model、effort、profile、skill（個別スキル）、look（見た目。書いたパーツと色だけを替え、ほかは今のまま。gender を変えると作り直す）、decision_range（部長の決裁範囲。web・command から。権限の変更になる）。部署に配属中の部長とメンバーは、決裁範囲のほかは編集できない（先にCEOが部署から外す）。CEOは名前・ID・見た目だけ。相談役自身は編集できない
+- edit_employee：社員の編集。handle（いまの@ID）と、変える項目だけ：name、kana、new_handle（新しいID）、role（メンバーの役割の名前）、model、effort、profile、skill（個別スキル）、look（見た目。書いたパーツと色だけを替え、ほかは今のまま。gender を変えると作り直す）、capabilities（社員の権限。web・command・browser から。権限の変更になる）。部署に配属中の部長とメンバーは、社員の権限のほかは編集できない（先にCEOが部署から外す）。CEOは名前・ID・見た目だけ。相談役自身は編集できない
 長い文章（skill、body、goal、policy、profile、refs、notes）の一部だけを変えるときは、全文ではなく <項目>_edits に [{ "find": 今の文章からそのまま写した部分, "replace": 替えた後の文 }] を書く（例：skill_edits）。消すときは replace を空の文字にする。足すときは、足す場所の直前の行を find にし、replace にその行と足す行を書く。find は今の文章にちょうど1か所あるだけ写す。全文を書き直すのは、大きく作り直すときだけ
 編集は、いまの値を道具で確かめてから出す。CEOには変わる項目の変更前と変更後が示される。案を出した後に対象が変わると実行できない
 - restore_backup：バックアップからの復元。backup_id（list_backups で確かめたID）。今の記録・設定・資料を置き換えるため、ほかの操作と一緒に出せない
@@ -756,8 +756,8 @@ function readTool(db: DatabaseSync, name: string, input: Record<string, unknown>
         `${d.name}（@${d.handle}、${d.kana}）`,
         `役職：${POSITION[d.position]}　役割：${d.roleName}　所属：${d.departmentId ? depts.get(d.departmentId) : "未配属"}`,
         `モデル：${modelText(d.model, d.effort)}　状態：${d.state}${d.stateDetail ? `（${d.stateDetail}）` : ""}`,
-        d.position === "manager" &&
-          `決裁範囲：${d.decisionRange.map(capabilityLabel).join("、") || "なし"}${d.authorityNote ? `（${d.authorityNote}）` : ""}`,
+        (d.position === "manager" || d.position === "member") &&
+          `社員の権限：${d.capabilities.map(capabilityLabel).join("、") || "なし"}${d.authorityNote ? `（${d.authorityNote}）` : ""}　実際に使える権限：${d.effective.map((c) => capabilityLabel(c.capability)).join("、") || "なし"}`,
         `担当業務と人材像：${d.profile || "（なし）"}`,
         `個別スキル（第${d.skillVersion}版）：`,
         d.skill || "（なし）",
@@ -903,7 +903,7 @@ function organizationText(db: DatabaseSync): string {
       `### ${d.name}`,
       `担当領域：${d.domain}`,
       d.policy ? `方針：${d.policy}` : "",
-      `許可範囲：${d.allowed.map(capabilityLabel).join("、") || "なし"}　部長の決裁範囲：${d.decisionRange.map(capabilityLabel).join("、") || "なし"}`,
+      `部署の権限（部員全員）：${d.allowed.map(capabilityLabel).join("、") || "なし"}`,
       `部長：${boss ? person(boss) : "未設定"}`,
       `メンバー（${d.memberIds.length}/9人）：`,
       ...people.filter((e) => d.memberIds.includes(e.id)).map((e) => `- ${person(e)}`),
@@ -987,7 +987,7 @@ function normalize(db: DatabaseSync, dataDir: string, raw: unknown[]): ProposalO
           skill: s(o.skill),
           profile: s(o.profile),
           appearance: generateLook(parseLookSpec(o.look), newSeed()),
-          decisionRange: position === "manager" ? caps(o.decision_range ?? o.decisionRange) : [],
+          capabilities: caps(o.capabilities ?? o.decision_range),
         });
         return;
       }
@@ -1098,7 +1098,7 @@ export function advisorSystem(db: DatabaseSync, advisorId: string) {
       "# AIDCでの動き方",
       "- 組織・社員台帳・プロジェクト・資料室・業務履歴は、AIDCの道具（mcp__aidc__ で始まる道具）で読みます。読むだけで、変えることはできません。",
       "- 雇用・配置、部署の作成、プロジェクトの作成（未依頼）、役割の作成と、すでにある部署・役割・プロジェクト（未依頼）・社員の編集を頼まれたら、propose_operations で操作の案にします。案はCEOが相談役の部屋で確認して実行します。",
-      "- 編集の案は、いまの値を道具で確かめてから、変える項目だけを書きます。長い文章の一部を直すときは、全文ではなく <項目>_edits（find と replace）で書きます。部署の許可範囲と部長の決裁範囲も、頼まれたら案にできます。あなた自身と役割「CEO補佐」は編集できないため、頼まれたらCEOが人事から直すよう伝えます。",
+      "- 編集の案は、いまの値を道具で確かめてから、変える項目だけを書きます。長い文章の一部を直すときは、全文ではなく <項目>_edits（find と replace）で書きます。部署の権限（部員全員が持つ）と社員の権限も、頼まれたら案にできます。あなた自身と役割「CEO補佐」は編集できないため、頼まれたらCEOが人事から直すよう伝えます。",
       "- 頼まれていない操作の案は作りません。相談だけのときは、答えるだけにします。",
       "- バックアップからの復元を頼まれたら、list_backups で候補を確かめ、どれを戻すか（日時と理由、中身、含まれない専用フォルダ）をCEOに示してから、propose_operations の restore_backup で案にします。どれか分からないときは、案を出す前に聞きます。",
       "- 承認・決裁、部長やメンバーへの指示、プロジェクトの依頼、設定の変更、削除・解雇・部署の解体・部署から外すことはできません。頼まれたら、CEOが行う場所を伝えます。",

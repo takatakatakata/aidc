@@ -26,7 +26,7 @@ import type {
 import { describeSchedule, readAppearance } from "@aidc/shared";
 import { documentsOfRun, projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
-import { capabilityList, DEFAULT_MANAGER_RANGE, deptAllowed, managerRange } from "./permissions.ts";
+import { capabilityList, deptAllowed, effectiveCapabilities } from "./permissions.ts";
 import {
   addBlock,
   dismissBlock,
@@ -76,7 +76,7 @@ interface EmployeeRow {
   original_handle: string | null;
   profile: string;
   authority_note: string;
-  decision_range: string | null;
+  capabilities: string;
 }
 
 export const ACTIVE_PHASES: RunPhase[] = [
@@ -102,7 +102,7 @@ export function employeeRows(db: DatabaseSync): EmployeeRow[] {
     db,
     `SELECT e.id, e.handle, e.name, e.kana, e.position, e.role_id, r.name AS role_name, e.department_id, e.model, e.effort,
             e.status, e.skill, e.skill_version, e.appearance, e.version, e.dismissed_at, e.original_handle, e.profile,
-            e.authority_note, e.decision_range
+            e.authority_note, e.capabilities
        FROM employees e JOIN roles r ON r.id = e.role_id
       ORDER BY CASE e.position WHEN 'ceo' THEN 0 WHEN 'advisor' THEN 1 WHEN 'manager' THEN 2 ELSE 3 END, e.kana`,
   );
@@ -305,7 +305,6 @@ export function org(db: DatabaseSync): Org {
       ...(remove && { removeBlock: remove }),
       ...(dissolve && { dissolveBlock: dissolve }),
       allowed: deptAllowed(db, d.id),
-      decisionRange: managerRange(db, d.id),
       version: d.version,
     };
   });
@@ -364,8 +363,13 @@ export function employeeDetail(db: DatabaseSync, id: string): EmployeeDetail | u
     skillVersion: e.skill_version,
     roleSkillVersion: roleVersion,
     profile: e.profile,
-    decisionRange:
-      e.position === "manager" ? capabilityList(e.decision_range ?? JSON.stringify(DEFAULT_MANAGER_RANGE)) : [],
+    capabilities: capabilityList(e.capabilities),
+    effective: effectiveCapabilities(db, {
+      employeeId: e.id,
+      departmentId: e.department_id,
+      runId: e.department_id ? (activeRun(db, e.department_id)?.id ?? null) : null,
+      manager: e.position === "manager",
+    }),
     authorityNote: e.authority_note,
     work,
     assignments,

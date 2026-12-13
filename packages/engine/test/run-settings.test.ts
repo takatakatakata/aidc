@@ -5,6 +5,7 @@ import { openStore, type Store } from "@aidc/store";
 import { describe, expect, it } from "vitest";
 import {
   appCapabilities,
+  capabilitiesOf,
   createProject,
   decide,
   Engine,
@@ -15,6 +16,7 @@ import {
   queries,
   requestProject,
   resumeProject,
+  safetyDevices,
   toolsFor,
   updateSettings,
   usedMinutes,
@@ -175,7 +177,7 @@ describe("実行管理：中断と起動", () => {
 });
 
 describe("アクセス権限", () => {
-  it("アプリ全体で止めた操作は、部署の許可範囲にあっても渡さず、委任もできない", async () => {
+  it("アプリ全体で止めた操作は、部署の権限にあっても渡さず、権限の追加も依頼できない", async () => {
     const t = setup({ "misaki-01": { actions: [PLAN] } });
     const p = await started(t);
     expect(appCapabilities(t.db)).toEqual(["web", "command", "browser"]);
@@ -183,18 +185,28 @@ describe("アクセス権限", () => {
     t.set({ "access.capabilities": "web" });
     expect(toolsFor(t.db, p.runId, ["web", "command"])).toMatchObject({ sandbox: false });
     expect(toolsFor(t.db, p.runId, ["web", "command"]).tools).not.toContain("Bash");
-    expect(judge(t.db, p.runId, t.dept.id, "command")).toEqual({ ok: false, reason: "app" });
-    // 部署の許可範囲の設定は書き換えない（アプリ全体で戻せば、元どおり使える）
+    expect(judge(t.db, p.runId, "command")).toEqual({ ok: false, reason: "app" });
+    // 部署の権限の設定は書き換えない（アプリ全体で戻せば、元どおり使える）
     expect(queries.org(t.db).departments[0]?.allowed).toEqual(["web", "command", "browser"]);
   });
 
-  it("外部サービスへの送信を止めると、承認済みの利用申請も使わせない", async () => {
+  it("外部への送信を止めると、Web検索・閲覧と承認済みの利用申請も使わせない。権限の設定は残る", async () => {
     const t = setup({ "misaki-01": { actions: [PLAN] } });
     const p = await started(t);
     expect(externalAllowed(t.db)).toBe(true);
+    const ren = queries.org(t.db).employees.find((e) => e.handle === "ren")?.id ?? "";
+    const caps = () => capabilitiesOf(t.db, { employeeId: ren, departmentId: t.dept.id, runId: p.runId });
+    expect(caps()).toEqual(["web", "command", "browser"]);
+    t.set({ "access.external": "read" });
+    expect(externalAllowed(t.db)).toBe(true);
+    expect(caps()).toEqual(["web", "command", "browser"]);
     t.set({ "access.external": "none" });
     expect(externalAllowed(t.db)).toBe(false);
-    expect(judge(t.db, p.runId, t.dept.id, "service:Figma")).toEqual({ ok: false, reason: "external" });
+    expect(caps()).toEqual(["command", "browser"]);
+    expect(toolsFor(t.db, p.runId, ["web"]).tools).not.toContain("WebSearch");
+    expect(judge(t.db, p.runId, "service:Figma")).toEqual({ ok: false, reason: "external" });
+    expect(judge(t.db, p.runId, "web")).toEqual({ ok: false, reason: "external" });
+    expect(queries.org(t.db).departments[0]?.allowed).toEqual(["web", "command", "browser"]);
   });
 
   it("専用フォルダに選べる場所を登録すると、その中のフォルダだけを選べ、外のものは実行の時点でも止める", () => {
@@ -230,8 +242,34 @@ describe("アクセス権限", () => {
     expect(() => t.set({ "access.folders": JSON.stringify(["/no/such/folder"]) })).toThrow(/見つかりません/);
     expect(() => t.set({ "access.capabilities": "web,rm" })).toThrow(/選んでください/);
     expect(() => t.set({ "run.taskMinutes": "1" })).toThrow(/5〜240/);
-    expect(() => t.set({ "access.external": "none" }, "スマホ")).toThrow(/PCで行います/);
+    // 外部への送信を止める・下げるのはスマホからもできる。広げるのはPCだけ（Q114）
+    expect(t.set({ "access.external": "read" }, "スマホ").values["access.external"]).toBe("read");
+    expect(t.set({ "access.external": "none" }, "スマホ").values["access.external"]).toBe("none");
+    expect(() => t.set({ "access.external": "read" }, "スマホ")).toThrow(/アクセス権限の変更はPCで行います/);
+    expect(() => t.set({ "access.external": "approved" })).toThrow(/選んでください/);
+    expect(() => t.set({ "access.capabilities": "web" }, "スマホ")).toThrow(/PCで行います/);
     expect(() => t.set({ "ai.manager.model": "opus" }, "スマホ")).toThrow(/AI接続.*PCで行います/);
     expect(t.set({ "office.motion": "0" }, "スマホ").values["office.motion"]).toBe("0");
+  });
+});
+
+describe("安全装置", () => {
+  it("5つの安全装置を内容といまの状態とともに返し、接続を登録すると接続ごとの状態を示す", () => {
+    const t = setup({});
+    const list = safetyDevices(t.db);
+    expect(list.map((d) => d.name)).toEqual([
+      "取り返しのつかない操作は断る",
+      "送る前に機密の値を調べる",
+      "既定のブランチへは試験が通ってから",
+      "あとから知らせる",
+      "回数に上限を設ける",
+    ]);
+    expect(list[1]?.state).toMatch(/登録した機密値 0 件と、決まった形の値 \d+ 種類を調べます/);
+    expect(list[4]?.state).toMatch(/版の印 1日3回まで、書き込み 1時間に30件まで/);
+    const withConn = safetyDevices(t.db, [
+      { name: "GitHub「a/b」", limits: { tagsPerDay: 1, writesPerHour: 10 }, protectedBranch: false },
+    ]);
+    expect(withConn[2]?.state).toBe("GitHub「a/b」：ブランチの保護なし（AIDC の側で試験の結果を確かめます）");
+    expect(withConn[4]?.state).toBe("GitHub「a/b」：版の印 1日1回まで、書き込み 1時間に10件まで");
   });
 });

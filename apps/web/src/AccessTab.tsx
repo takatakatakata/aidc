@@ -1,4 +1,4 @@
-import type { AccessDestination } from "@aidc/shared";
+import type { AccessDestination, SafetyDevice } from "@aidc/shared";
 import { useId, useState } from "react";
 import { useLive } from "./api.ts";
 import { when } from "./labels.ts";
@@ -7,7 +7,7 @@ import type { TabProps } from "./Settings.tsx";
 import { Notice } from "./ui.tsx";
 
 // 設定 › アクセス権限（要件「設定 › アクセス権限」）：専用フォルダに選べる場所、アプリ全体で実行できる操作、
-// 外部サービスへの送信と送信先。部署ごとの許可範囲は人事 › 部署の管理、部長の決裁範囲は部長の権限設定で扱う
+// 外部への送信と送信先（Q114）、安全装置（Q113）。部署の権限は人事 › 部署の管理、社員の権限は社員の詳細で扱う（Q110）
 
 const CAPS = [
   ["web", "Web検索・閲覧"],
@@ -44,6 +44,7 @@ export function AccessTab({ value, set }: TabProps) {
       <Folders value={value} set={set} />
       <Capabilities value={value} set={set} />
       <External value={value} set={set} />
+      <Safety />
     </>
   );
 }
@@ -112,7 +113,7 @@ function Capabilities({ value, set }: TabProps) {
     <section className="section">
       <h3>実行できる操作</h3>
       <div className="field">
-        <span className="lab">どの部署でも使える操作</span>
+        <span className="lab">アプリ全体で使える操作</span>
         <div>
           <div className="inline">
             {CAPS.map(([k, label]) => (
@@ -128,8 +129,7 @@ function Capabilities({ value, set }: TabProps) {
             ))}
           </div>
           <div className="help-in">
-            部署ごとの許可範囲（人事 ›
-            部署の管理）の上限です。外した操作は、部署の許可範囲や部長の決裁があっても使わせません。部署の設定は書き換えないため、ここで戻せば元どおり使えます。
+            アプリ全体の上限です。外した操作は、部署・社員・プロジェクトの権限にあっても使わせず、権限の追加の依頼も受け付けません。権限の設定は書き換えないため、ここで戻せば元どおり使えます。
           </div>
         </div>
       </div>
@@ -137,26 +137,42 @@ function Capabilities({ value, set }: TabProps) {
   );
 }
 
+export const EXTERNAL_LEVELS = [
+  [
+    "all",
+    "権限のとおり",
+    "部署・社員・プロジェクトの権限のとおりに、Web検索・閲覧、外部サービスの閲覧、接続を使わせます。",
+  ],
+  [
+    "read",
+    "読むだけにする",
+    "接続をすべて「読む」の段階に下げ、書く・送る操作を止めます。Web検索・閲覧と外部サービスの閲覧は使えます。",
+  ],
+  [
+    "none",
+    "すべて止める",
+    "Web検索・閲覧、外部サービスの閲覧、接続をすべて止めます。作業中の社員は送信の道具が断られ、部長に報告します。",
+  ],
+] as const;
+
+export const externalText = (v: string) => EXTERNAL_LEVELS.find(([k]) => k === v)?.[1] ?? v;
+
 function External({ value, set }: TabProps) {
   const id = useId();
   const dest = useLive<AccessDestination[]>("/api/access/destinations", ["inbox", "projects"]);
   const web = value("access.capabilities").split(",").includes("web");
   const external = value("access.external");
+  const cur = EXTERNAL_LEVELS.find(([k]) => k === external);
   return (
     <section className="section">
       <h3>外部への送信</h3>
       <Field
-        label="外部サービスへの送信"
+        label="外部への送信"
         id={id}
-        help="外部サービスは、部長が利用申請を出し、CEOが承認したものだけを、承認した場所（ドメイン）に限って使わせます。「すべて止める」では、承認済みのものも使わせず、新しい申請も受け付けません"
+        help={`${cur?.[2] ?? ""}どれを選んでも権限の設定は消さず、「権限のとおり」に戻せばそのまま使えます。止める・下げる操作はスマホ・タブレットからもでき、広げる操作はPCでだけ行えます。`}
       >
         <div className="seg">
-          {(
-            [
-              ["approved", "利用申請で承認したものだけ"],
-              ["none", "すべて止める"],
-            ] as const
-          ).map(([v, label]) => (
+          {EXTERNAL_LEVELS.map(([v, label]) => (
             <button
               key={v}
               type="button"
@@ -187,7 +203,13 @@ function External({ value, set }: TabProps) {
           <tr>
             <td>検索サービスとWebのページ</td>
             <td>検索の言葉、開くページのアドレス</td>
-            <td>{web ? "部署の許可範囲にあり、部長が使わせたとき" : "使わない（実行できる操作で外しています）"}</td>
+            <td>
+              {external === "none"
+                ? "使わない（外部への送信を止めています）"
+                : web
+                  ? "部署・社員・プロジェクトの権限に「Web検索・閲覧」がある社員"
+                  : "使わない（実行できる操作で外しています）"}
+            </td>
           </tr>
           {(dest.data ?? []).map((d) => (
             <tr key={`${d.service}-${d.project}`}>
@@ -195,11 +217,11 @@ function External({ value, set }: TabProps) {
                 {d.service}
                 {d.domains.length > 0 && <span className="muted">（{d.domains.join("、")}）</span>}
               </td>
-              <td>承認した用途で使うもの</td>
+              <td>承認した用途で使うもの（閲覧）</td>
               <td>
                 {external === "none"
-                  ? "使わない（外部サービスへの送信を止めています）"
-                  : `${d.department}の「${d.project}」で、${when(d.approvedAt)}に承認`}
+                  ? "使わない（外部への送信を止めています）"
+                  : `${d.department}の「${d.project}」の間、部員が使える（${when(d.approvedAt)}に承認）`}
               </td>
             </tr>
           ))}
@@ -209,6 +231,70 @@ function External({ value, set }: TabProps) {
         <p className="muted">進行中のプロジェクトで承認した外部サービスはありません。</p>
       )}
       <Notice text={dest.error} />
+    </section>
+  );
+}
+
+/** スマホ・タブレットから外部への送信を止める・下げる（広げるのはPCだけ。Q114） */
+export function ExternalStop({ value, set }: TabProps) {
+  const id = useId();
+  const external = value("access.external");
+  const level = EXTERNAL_LEVELS.findIndex(([k]) => k === external);
+  return (
+    <section className="section">
+      <h3>外部への送信</h3>
+      <Field
+        label="外部への送信"
+        id={id}
+        help="異変に気づいたときは、ここで止められます。下げる・止める操作はこの端末からでき、広げる操作はPCで行います。"
+      >
+        <div className="seg">
+          {EXTERNAL_LEVELS.map(([v, label], i) => (
+            <button
+              key={v}
+              type="button"
+              className={external === v ? "active" : ""}
+              aria-pressed={external === v}
+              disabled={i < level}
+              title={i < level ? "広げる操作はPCで行います" : undefined}
+              onClick={() => set("access.external", v)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </Field>
+    </section>
+  );
+}
+
+/** 安全装置：どの権限や段階でも外せない歯止め。内容といまの状態を常に示す（Q113） */
+function Safety() {
+  const list = useLive<SafetyDevice[]>("/api/access/safety", ["settings"]);
+  return (
+    <section className="section" aria-labelledby="safety-h">
+      <h3 id="safety-h">安全装置</h3>
+      <p className="muted">
+        接続（GitHub
+        など外部ツールの操作）には、次の安全装置が常に付きます。権限や段階の設定では外せません。安全装置で断った操作は、どの安全装置で断ったかを社員に返し、記録に残します。
+      </p>
+      <Notice text={list.error} />
+      {list.data && (
+        <dl className="safety">
+          {list.data.map((d, i) => (
+            <div key={d.key} className="safety-item">
+              <dt>
+                <span className="num">{i + 1}</span>
+                {d.name}
+              </dt>
+              <dd>
+                <div>{d.what}</div>
+                <div className="muted small">いまの状態：{d.state}</div>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </section>
   );
 }

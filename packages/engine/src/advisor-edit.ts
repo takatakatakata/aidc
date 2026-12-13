@@ -46,7 +46,7 @@ const TARGET: Record<EditOp["kind"], string> = {
 export const editTarget = (op: Pick<EditOp, "kind" | "name">) =>
   op.kind === "edit_employee" ? `${op.name}` : `${TARGET[op.kind]}「${op.name}」`;
 
-/** 案の短い説明（例：部署「広報部」を編集（担当領域、許可範囲）） */
+/** 案の短い説明（例：部署「広報部」を編集（担当領域、部署の権限）） */
 export const editTitle = (op: EditOp) => `${editTarget(op)}を編集（${op.changes.map((c) => c.label).join("、")}）`;
 
 const capsText = (c: readonly string[]) => c.map(capabilityLabel).join("、") || "なし";
@@ -190,7 +190,7 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
       if (o.allowed !== undefined) {
         const allowed = readCaps(o.allowed, "allowed", label);
         put("allowed", allowed, {
-          label: "許可範囲",
+          label: "部署の権限",
           before: capsText(d.allowed),
           after: capsText(allowed),
           authority: true,
@@ -288,12 +288,13 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
         const sk = long("skill", 20_000, "個別スキル", e.skill);
         if (sk !== undefined) put("skill", sk, { label: "個別スキル", before: e.skill, after: sk, long: true });
       }
-      if (only("decision_range") && o.decision_range !== undefined) {
-        if (e.position !== "manager") throw new AdvisorToolError(`${label}：決裁範囲は部長だけが持ちます`);
-        const range = readCaps(o.decision_range, "decision_range", label);
-        put("decisionRange", range, {
-          label: "決裁範囲",
-          before: capsText(e.decisionRange),
+      // 社員の権限（Q110）。前の名前 decision_range も受け付ける
+      const capKey = o.capabilities !== undefined ? "capabilities" : "decision_range";
+      if (only(capKey) && o[capKey] !== undefined) {
+        const range = readCaps(o[capKey], capKey, label);
+        put("capabilities", range, {
+          label: "社員の権限",
+          before: capsText(e.capabilities),
           after: capsText(range),
           authority: true,
         });

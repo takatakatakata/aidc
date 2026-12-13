@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { CeoRequestKind, MessageKind } from "@aidc/shared";
+import type { Capability, CeoRequestKind, MessageKind, PermissionScope } from "@aidc/shared";
 import type { checkInBrowser } from "./browser.ts";
 import type { ChangeBus } from "./bus.ts";
 import { tokenize } from "./names.ts";
-import { capabilityLabel, folderAllowed } from "./permissions.ts";
+import { capabilityLabel, deptAllowed, folderAllowed, ownCapabilities } from "./permissions.ts";
 import { company, currentPlan, employeeRows, latestRun } from "./queries.ts";
 import { afterRunEnded } from "./schedule.ts";
 import { maskText, textOf } from "./secrets.ts";
@@ -456,48 +456,115 @@ function cancellationRecord(ctx: Ctx, runId: string, title: string, startedAt: s
   ].join("\n");
 }
 
+/** 権限を持たせる先の呼び名 */
+export const scopeLabel = (scope: PermissionScope) =>
+  scope === "run"
+    ? "このプロジェクトの間"
+    : scope === "employee"
+      ? "社員の権限として常に"
+      : "部署の権限として部員全員に";
+
+/** 権限を持たせる（CEOが権限の追加の依頼を承認したとき。Q111） */
+export function grantCapability(
+  ctx: Ctx,
+  g: {
+    scope: PermissionScope;
+    runId: string;
+    employeeId: string;
+    departmentId: string;
+    capability: Capability;
+    permissionId?: string;
+  },
+) {
+  if (g.scope === "run") {
+    run(
+      ctx.db,
+      "INSERT INTO run_grants (id, run_id, employee_id, capability, permission_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      newId("grant"),
+      g.runId,
+      g.employeeId,
+      g.capability,
+      g.permissionId ?? null,
+      now(),
+    );
+  } else if (g.scope === "employee") {
+    const own = ownCapabilities(ctx.db, g.employeeId);
+    if (!own.includes(g.capability))
+      run(
+        ctx.db,
+        "UPDATE employees SET capabilities = ?, version = version + 1 WHERE id = ?",
+        JSON.stringify([...own, g.capability]),
+        g.employeeId,
+      );
+  } else {
+    const dept = deptAllowed(ctx.db, g.departmentId);
+    if (!dept.includes(g.capability))
+      run(
+        ctx.db,
+        "UPDATE departments SET allowed = ?, version = version + 1 WHERE id = ?",
+        JSON.stringify([...dept, g.capability]),
+        g.departmentId,
+      );
+  }
+}
+
 /**
- * メンバーの権限の申請に決裁を下す（部長の決裁、またはCEOの決裁依頼への回答）。
- * 承認なら作業の権限に足し、どちらでも作業を再開させる（同じ会話の続きで、結果を伝える）
+ * メンバーの権限の申請に結論を出す（部長の却下、またはCEOが権限の追加の依頼に答えたとき）。
+ * 承認なら選んだ先（プロジェクト・社員・部署）に権限を持たせ、どちらでも作業を再開させる（同じ会話の続きで、結果を伝える）
  */
-export function settlePermission(ctx: Ctx, permissionId: string, approve: boolean, deciderId: string, comment: string) {
+export function settlePermission(
+  ctx: Ctx,
+  permissionId: string,
+  approve: boolean,
+  deciderId: string,
+  comment: string,
+  scope: PermissionScope = "run",
+) {
   const p = one<{ task_id: string; capability: string; requester_id: string; run_id: string }>(
     ctx.db,
     "SELECT task_id, capability, requester_id, run_id FROM permission_requests WHERE id = ?",
     permissionId,
   );
   if (!p) return;
-  const t = one<{ grants: string }>(ctx.db, "SELECT grants FROM tasks WHERE id = ?", p.task_id);
-  const grants = new Set(JSON.parse(t?.grants ?? "[]") as string[]);
-  if (approve) grants.add(p.capability);
   const by = deciderId === ceoId(ctx) ? "CEO" : "部長";
   const label = capabilityLabel(p.capability);
+  if (approve) {
+    const r = one<{ department_id: string }>(ctx.db, "SELECT department_id FROM project_runs WHERE id = ?", p.run_id);
+    grantCapability(ctx, {
+      scope,
+      runId: p.run_id,
+      employeeId: p.requester_id,
+      departmentId: r?.department_id ?? "",
+      capability: p.capability as Capability,
+      permissionId,
+    });
+  }
   run(
     ctx.db,
-    "UPDATE permission_requests SET status = ?, decided_by = ?, comment = ?, decided_at = ? WHERE id = ?",
+    "UPDATE permission_requests SET status = ?, decided_by = ?, comment = ?, scope = ?, decided_at = ? WHERE id = ?",
     approve ? "approved" : "denied",
     deciderId,
     comment,
+    approve ? scope : "",
     now(),
     permissionId,
   );
   run(
     ctx.db,
-    "UPDATE tasks SET grants = ?, hold = '', resume_note = ?, updated_at = ? WHERE id = ? AND status = 'queued'",
-    JSON.stringify([...grants]),
+    "UPDATE tasks SET hold = '', resume_note = ?, updated_at = ? WHERE id = ? AND status = 'queued'",
     approve
-      ? `【申請の結果】${by}が「${label}」の利用を承認しました。${comment ? `コメント：${comment}。` : ""}この作業に限り使えます。続きから作業してください。`
+      ? `【申請の結果】${by}が「${label}」を${scopeLabel(scope)}使えるようにしました。${comment ? `コメント：${comment}。` : ""}続きから作業してください。`
       : `【申請の結果】${by}が「${label}」の利用を却下しました。${comment ? `理由：${comment}。` : ""}いま使える道具で続けてください。それでも進められなければ report_blocker で部長に報告してください。`,
     now(),
     p.task_id,
   );
   addHistory(ctx, {
     kind: approve ? "permission_approved" : "permission_denied",
-    summary: `${label}の申請を${by}が${approve ? "承認" : "却下"}`,
+    summary: approve ? `${label}の申請をCEOが承認（${scopeLabel(scope)}）` : `${label}の申請を${by}が却下`,
     actorId: deciderId,
     runId: p.run_id,
     taskId: p.task_id,
-    data: { permissionId, capability: p.capability, comment },
+    data: { permissionId, capability: p.capability, comment, ...(approve ? { scope } : {}) },
   });
   ctx.bus.emit({ topic: "org" }, { topic: "projects" });
   ctx.kick();

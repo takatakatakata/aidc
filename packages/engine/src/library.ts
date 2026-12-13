@@ -288,8 +288,9 @@ export function applicationsIn(db: DatabaseSync, departmentId: string): Applicat
     const a = JSON.parse(q.data) as ApplicationData;
     const used = one<{ n: number }>(
       db,
-      `SELECT count(*) AS n FROM tasks t, json_each(t.grants) g
-        WHERE t.run_id = ? AND lower(g.value) = lower(?)`,
+      // 利用申請はプロジェクトの間、部員が使える（Q110）。その権限を持って動いた作業の数を数える
+      `SELECT count(DISTINCT a.task_id) AS n FROM agent_runs a, json_each(a.permissions) g
+        WHERE a.run_id = ? AND a.task_id IS NOT NULL AND lower(g.value) = lower(?)`,
       q.run_id,
       `service:${a.service}`,
     );

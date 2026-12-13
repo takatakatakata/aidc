@@ -56,7 +56,7 @@ function effort(v: unknown): string | null {
     throw new OperationError("推論強度は 低・中・高・最大 から選んでください");
   return v;
 }
-function capabilities(v: unknown): Capability[] {
+function capsOf(v: unknown): Capability[] {
   if (!Array.isArray(v)) return [];
   return [...new Set(v.flatMap((x) => parseCapability(x) ?? []))].filter((c) => isBasicCapability(c));
 }
@@ -290,7 +290,7 @@ export function hire(ctx: Ctx, input: HireInput): string {
     const skill = opt(input.skill);
     run(
       ctx.db,
-      `INSERT INTO employees (id, handle, name, kana, position, role_id, department_id, model, effort, skill, appearance, profile, decision_range, authority_note, created_at)
+      `INSERT INTO employees (id, handle, name, kana, position, role_id, department_id, model, effort, skill, appearance, profile, capabilities, authority_note, created_at)
        VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       handle,
@@ -303,7 +303,7 @@ export function hire(ctx: Ctx, input: HireInput): string {
       skill,
       JSON.stringify(appearance),
       opt(input.profile),
-      position === "manager" ? JSON.stringify(capabilities(input.decisionRange)) : null,
+      JSON.stringify(capsOf(input.capabilities)),
       position === "manager" ? opt(input.authorityNote) : "",
       now(),
     );
@@ -346,11 +346,11 @@ export function editEmployee(ctx: Ctx, id: string, input: EmployeeEditInput) {
     >(ctx.db, "SELECT * FROM employees WHERE id = ?", id);
     if (!e) throw new OperationError("社員が見つかりません", 404);
     checkVersion(e.version, input.version);
-    // 部長の権限（決裁範囲）だけの変更は、配属中でも部署の管理から行える
+    // 社員の権限だけの変更は、配属中でも行える（Q110）
     const authorityOnly =
-      e.position === "manager" &&
+      (e.position === "manager" || e.position === "member") &&
       e.status === "active" &&
-      Object.keys(input).every((k) => k === "decisionRange" || k === "authorityNote" || k === "version");
+      Object.keys(input).every((k) => k === "capabilities" || k === "authorityNote" || k === "version");
     const block = authorityOnly ? undefined : editBlock(e);
     if (block) throw new OperationError(block, 409);
     const ceo = e.position === "ceo";
@@ -412,12 +412,13 @@ export function editEmployee(ctx: Ctx, id: string, input: EmployeeEditInput) {
         run(ctx.db, "INSERT INTO employee_skills (employee_id, version, body) VALUES (?, ?, ?)", id, version, v);
         changes.push(`個別スキル（第${version}版）`);
       }
-      if (e.position === "manager") {
-        if (input.decisionRange !== undefined) {
-          set.decision_range = JSON.stringify(capabilities(input.decisionRange));
-          changes.push("権限");
+      if (e.position === "manager" || e.position === "member") {
+        if (input.capabilities !== undefined) {
+          set.capabilities = JSON.stringify(capsOf(input.capabilities));
+          changes.push("社員の権限");
         }
-        if (input.authorityNote !== undefined) set.authority_note = opt(input.authorityNote);
+        if (input.authorityNote !== undefined && e.position === "manager")
+          set.authority_note = opt(input.authorityNote);
       }
     }
     const keys = Object.keys(set);
@@ -545,7 +546,7 @@ export function createDepartment(ctx: Ctx, input: DepartmentInput): string {
       name,
       text(input.domain, "担当領域", 400),
       opt(input.policy),
-      JSON.stringify(input.allowed ? capabilities(input.allowed) : DEFAULT_DEPT_ALLOWED),
+      JSON.stringify(input.allowed ? capsOf(input.allowed) : DEFAULT_DEPT_ALLOWED),
       sort,
       now(),
     );
@@ -573,7 +574,7 @@ export function createDepartment(ctx: Ctx, input: DepartmentInput): string {
   });
 }
 
-/** 部署名・担当領域・方針・許可範囲の変更（許可範囲の変更は次の実行から使う） */
+/** 部署名・担当領域・方針・部署の権限の変更（部署の権限の変更は次の実行から使う） */
 export function updateDepartment(ctx: Ctx, id: string, input: DepartmentInput & { version: number }) {
   tx(ctx.db, () => {
     const d = one<DeptRow & { domain: string; policy: string; allowed: string | null }>(
@@ -585,14 +586,14 @@ export function updateDepartment(ctx: Ctx, id: string, input: DepartmentInput & 
     checkVersion(d.version, input.version);
     const name = text(input.name, "部署名", 30);
     uniqueDeptName(ctx, name, id);
-    const allowed = input.allowed ? JSON.stringify(capabilities(input.allowed)) : d.allowed;
+    const allowed = input.allowed ? JSON.stringify(capsOf(input.allowed)) : d.allowed;
     const domain = text(input.domain, "担当領域", 400);
     const policy = opt(input.policy);
     const changes = [
       name !== d.name && `部署名 ${d.name} → ${name}`,
       domain !== d.domain && "担当領域",
       policy !== d.policy && "方針",
-      allowed !== d.allowed && "許可範囲",
+      allowed !== d.allowed && "部署の権限",
     ].filter(Boolean);
     if (changes.length === 0) return;
     run(

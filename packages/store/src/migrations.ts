@@ -827,6 +827,33 @@ export const migrations: readonly Migration[] = [
           AND (',' || value || ',') NOT LIKE '%,browser,%';
     `,
   },
+  {
+    version: 20,
+    description: "権限の持ち方：部署・社員・プロジェクトの権限",
+    sql: `
+      -- 社員の権限（その社員だけが常に持つ。要件 Q110）。部長の決裁範囲（decision_range）は使わなくなる。
+      -- 部署の権限は departments.allowed をそのまま使う（部員全員が常に持つ。値がなければ既定）
+      ALTER TABLE employees ADD COLUMN capabilities TEXT NOT NULL DEFAULT '[]';
+
+      -- プロジェクトの権限（申請で足した、その回の間だけ担当の社員が持つ権限）
+      CREATE TABLE run_grants (
+        id            TEXT PRIMARY KEY,
+        run_id        TEXT NOT NULL REFERENCES project_runs(id),
+        employee_id   TEXT NOT NULL REFERENCES employees(id),
+        capability    TEXT NOT NULL,
+        permission_id TEXT REFERENCES permission_requests(id),
+        created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ) STRICT;
+      CREATE INDEX run_grants_run ON run_grants (run_id, employee_id);
+
+      -- 権限の申請をCEOが承認したときの持たせる先（run・employee・department）
+      ALTER TABLE permission_requests ADD COLUMN scope TEXT NOT NULL DEFAULT '';
+
+      -- 外部への送信の3段（all 権限のとおり・read 読むだけにする・none すべて止める）。
+      -- いまの「利用申請で承認したものだけ」は「権限のとおり」にあたる
+      UPDATE settings SET value = 'all' WHERE key = 'access.external' AND value = 'approved';
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

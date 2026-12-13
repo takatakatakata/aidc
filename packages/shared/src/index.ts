@@ -237,9 +237,11 @@ export interface EmployeeDetail extends Employee {
   roleSkillVersion: number;
   /** 担当業務と人材像（雇用のときに書いたもの） */
   profile: string;
-  /** 部長の決裁範囲と、それを書いた文章 */
-  decisionRange: Capability[];
+  /** 社員の権限（その社員だけが常に持つ）と、部長の権限を書いた文章 */
+  capabilities: Capability[];
   authorityNote: string;
+  /** 実際に使える権限と出どころ（部署・社員・プロジェクト。Q110） */
+  effective: EffectiveCapability[];
   /** 担当中の作業 */
   work: { projectId: string; projectTitle: string; what: string }[];
   assignments: Assignment[];
@@ -268,8 +270,8 @@ export interface HireInput {
   appearance: Appearance | null;
   /** 担当業務と人材像 */
   profile?: string;
-  /** 部長の決裁範囲（部長のとき） */
-  decisionRange?: Capability[];
+  /** 社員の権限（その社員だけが常に持つ） */
+  capabilities?: Capability[];
   /** 部長の権限を書いた文章（AIが権限の案を作るときに使ったもの） */
   authorityNote?: string;
 }
@@ -285,7 +287,7 @@ export interface EmployeeEditInput {
   skill?: string;
   appearance?: Appearance;
   profile?: string;
-  decisionRange?: Capability[];
+  capabilities?: Capability[];
   authorityNote?: string;
   version: number;
 }
@@ -313,7 +315,7 @@ export interface AuthorityDraftInput {
   departmentId?: string | null;
 }
 export interface AuthorityDraft {
-  decisionRange: Capability[];
+  capabilities: Capability[];
   /** 選んだ理由 */
   reason: string;
 }
@@ -360,6 +362,22 @@ export interface RoleInput {
  */
 export type Capability = "web" | "command" | "browser" | `service:${string}`;
 
+/** 権限の追加の依頼（部長からCEOへの決裁依頼の data.permission。Q111） */
+export interface PermissionAsk {
+  /** 持たせる社員 */
+  employeeId: string;
+  capability: Capability;
+  /** メンバーの申請から上げたときの申請 */
+  permissionId?: string;
+}
+/** 権限を持たせる先：run このプロジェクトの間だけ／employee 社員に常に／department 部署に（部員全員） */
+export type PermissionScope = "run" | "employee" | "department";
+/** 社員が実際に使える権限と出どころ（department 部署・employee 社員・project プロジェクト） */
+export interface EffectiveCapability {
+  capability: Capability;
+  from: ("department" | "employee" | "project")[];
+}
+
 /** 部署の許可範囲・部長の決裁範囲で選べる権限（外部サービスは利用申請で別に持つ） */
 export const BASIC_CAPABILITIES = ["web", "command", "browser"] as const;
 export type BasicCapability = (typeof BASIC_CAPABILITIES)[number];
@@ -388,10 +406,8 @@ export interface Department {
   /** 解体できないときの理由 */
   dissolveBlock?: string;
   version: number;
-  /** 部署の許可範囲（部長が委任できる上限。越えるものはCEOの決裁） */
+  /** 部署の権限（部員全員が常に持つ。Q110） */
   allowed: Capability[];
-  /** 部長の決裁範囲（メンバーの申請を部長だけで承認できるもの） */
-  decisionRange: Capability[];
 }
 
 /** 部署の作成・編集 */
@@ -772,6 +788,16 @@ export interface DecisionOption {
 }
 
 /** 利用申請の内容（部長の目線で書く） */
+/** 安全装置（設定 › アクセス権限。Q113）。内容といまの状態 */
+export interface SafetyDevice {
+  key: "irreversible" | "secret-scan" | "tested-merge" | "notice" | "rate-limit";
+  name: string;
+  /** 何をするか */
+  what: string;
+  /** いまの状態 */
+  state: string;
+}
+
 /** 外部サービスへの送信先（設定 › アクセス権限）。進行中のプロジェクトで承認された利用申請 */
 export interface AccessDestination {
   service: string;
@@ -895,7 +921,7 @@ export type ProposalOp =
       skill: string;
       profile: string;
       appearance: Appearance;
-      decisionRange: Capability[];
+      capabilities: Capability[];
     }
   | { kind: "assign"; handle: string; name: string; department: string }
   | {
@@ -1074,9 +1100,9 @@ export interface SettingsValues {
   "office.listFilter": string;
   /** 専用フォルダに選べる場所（JSON の配列。空なら制限しない） */
   "access.folders": string;
-  /** アプリ全体で実行できる操作（web・command をカンマ区切り）。部署の許可範囲の上限 */
+  /** アプリ全体で実行できる操作（web・command・browser をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
   "access.capabilities": string;
-  /** 外部サービスへの送信：approved 利用申請で承認したものだけ／none すべて止める */
+  /** 外部への送信：all 権限のとおり／read 読むだけにする（書く・送る操作を止める）／none すべて止める */
   "access.external": string;
   /** 業務履歴の保存期間（日）。0 なら消さない */
   "data.historyDays": string;

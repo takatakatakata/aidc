@@ -65,6 +65,7 @@ import {
   resumeProject,
   retryThread,
   revokeDevice,
+  safetyDevices,
   saveFormDraft,
   searchHistory,
   secretsOf,
@@ -518,6 +519,7 @@ export function createApp(deps: AppDeps) {
   app.get("/api/settings", (c) => c.json(settingsOf(db())));
   // 設定 › アクセス権限の送信先（承認済みの外部サービス）
   app.get("/api/access/destinations", (c) => c.json(queries.accessDestinations(db())));
+  app.get("/api/access/safety", (c) => c.json(safetyDevices(db())));
   app.post("/api/settings", async (c) => {
     const b = await json(c);
     const before = settingsOf(db()).values["data.maskPatterns"];

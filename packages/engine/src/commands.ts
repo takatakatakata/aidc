@@ -1,7 +1,15 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, parse, relative } from "node:path";
-import type { ApplicationData, CeoRequest, DecisionInput, ProjectInput, Schedule } from "@aidc/shared";
+import type {
+  ApplicationData,
+  CeoRequest,
+  DecisionInput,
+  PermissionAsk,
+  PermissionScope,
+  ProjectInput,
+  Schedule,
+} from "@aidc/shared";
 import { checkSchedule, normalizeSchedule, REQUEST_STATUS_LABEL } from "@aidc/shared";
 import { setProjectRefs } from "./library.ts";
 import {
@@ -12,13 +20,15 @@ import {
   createCeoRequest,
   finishCancelled,
   finishRun,
+  grantCapability,
   latestRun,
   postMessage,
   saveDocument,
+  scopeLabel,
   setPhase,
   settlePermission,
 } from "./ops.ts";
-import { externalAllowed, folderAllowed } from "./permissions.ts";
+import { capabilityLabel, externalAllowed, folderAllowed } from "./permissions.ts";
 import { pcOnly } from "./personnel.ts";
 import { ACTIVE_PHASES, activeRun, employeeById, projectRow, requests } from "./queries.ts";
 import { nextSlot, startRound, startWaiting, stopSchedule } from "./schedule.ts";
@@ -513,6 +523,16 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
         if (input.decision !== "choose") throw new OperationError("選択肢を選ぶか、差し戻してください");
         const option = typeof input.choice === "number" ? req.options[input.choice] : undefined;
         if (!option || input.choice === undefined) throw new OperationError("選択肢を選んでください");
+        // 権限の追加の依頼（Q111）：選んだ先に持たせる。いまの仕組みに移る前の依頼（許可する／許可しない）は、プロジェクトの間だけ持たせる
+        const ask = permissionAskOf(ctx, requestId);
+        const scope: PermissionScope | null =
+          ask || perm
+            ? req.options.length >= 4
+              ? ((["run", "employee", "department"] as const)[input.choice] ?? null)
+              : input.choice === 0
+                ? "run"
+                : null
+            : null;
         run(
           ctx.db,
           "UPDATE ceo_requests SET status = 'decided', decided_device = ?, choice = ?, comment = ?, decided_at = ?, version = version + 1 WHERE id = ?",
@@ -523,12 +543,28 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
           requestId,
         );
         say(`${at} 決裁：「${option.label}」とします。${comment}`.trim());
-        if (perm) settlePermission(ctx, perm.id, input.choice === 0, ceo, comment);
+        if (perm) settlePermission(ctx, perm.id, scope !== null, ceo, comment, scope ?? "run");
+        else if (ask && scope) {
+          grantCapability(ctx, {
+            scope,
+            runId: r.id,
+            employeeId: ask.employeeId,
+            departmentId: r.department_id,
+            capability: ask.capability,
+          });
+          addHistory(ctx, {
+            kind: "permission_approved",
+            summary: `${capabilityLabel(ask.capability)}の追加をCEOが承認（${scopeLabel(scope)}）`,
+            actorId: ceo,
+            runId: r.id,
+            data: { capability: ask.capability, employeeId: ask.employeeId, scope, requestId },
+          });
+        }
         addManagerEvent(
           ctx,
           r.id,
           "decision_made",
-          `CEOが決裁依頼「${req.title}」に「${option.label}」を選びました（影響：${option.impact}）。${comment ? `コメント：${comment}。` : ""}${perm ? "申請したメンバーには AIDC が結果を伝え、作業を再開させます。" : "決裁に沿って進めてください。"}`,
+          `CEOが決裁依頼「${req.title}」に「${option.label}」を選びました（影響：${option.impact}）。${comment ? `コメント：${comment}。` : ""}${perm ? "申請したメンバーには AIDC が結果を伝え、作業を再開させます。" : ask && scope ? `「${capabilityLabel(ask.capability)}」が使えるようになりました（${scopeLabel(scope)}）。次の作業から使えます。` : "決裁に沿って進めてください。"}`,
         );
         break;
       }
@@ -1093,3 +1129,14 @@ export function postCeoMessage(ctx: Ctx, departmentId: string, body: unknown) {
 }
 
 export { latestRun };
+
+/** 決裁依頼が権限の追加の依頼なら、その中身（Q111） */
+function permissionAskOf(ctx: Ctx, requestId: string): PermissionAsk | undefined {
+  const row = one<{ data: string }>(ctx.db, "SELECT data FROM ceo_requests WHERE id = ?", requestId);
+  try {
+    const p = (JSON.parse(row?.data ?? "{}") as { permission?: PermissionAsk }).permission;
+    return p?.employeeId && p.capability ? p : undefined;
+  } catch {
+    return undefined;
+  }
+}

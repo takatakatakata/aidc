@@ -4370,3 +4370,48 @@ html.tablet .rz[data-dir="br"] {
 .update-progress .bar i {
   background: var(--accent);
 }
+
+/* 設定 › アクセス権限：安全装置（Q113） */
+.safety {
+  margin: 0;
+  display: grid;
+  gap: 0;
+  font-size: 13px;
+}
+.safety-item {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 4px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.safety-item:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.safety dt {
+  font-weight: 600;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.safety dt .num {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  min-width: 16px;
+}
+.safety dd {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  line-height: 1.6;
+}
+@media (max-width: 720px) {
+  .safety-item {
+    grid-template-columns: 1fr;
+  }
+}
+.own-caps {
+  display: grid;
+  gap: 4px;
+}

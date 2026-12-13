@@ -9,6 +9,9 @@ import { all, now, OperationError, run } from "./util.ts";
 
 export { SETTINGS, settingsVersion, settingValue } from "./setting-values.ts";
 
+/** 外部への送信の広さ（すべて止める < 読むだけにする < 権限のとおり） */
+const externalLevel = (v: string) => (v === "none" ? 0 : v === "read" ? 1 : 2);
+
 type Key = keyof SettingsValues;
 
 /** PCでだけ変える設定（項目の名前の始まりと、断るときの呼び名） */
@@ -72,9 +75,13 @@ export function updateSettings(
     if (previous !== value) changes.push({ key, value, previous });
   }
   // AI接続・アクセス権限・データ管理・スマホからの操作は、乗っ取られたときの被害が大きいためPCでだけ変える（要件「スマホからの操作」）
+  // ただし外部への送信を止める・下げる操作は、外出先で異変に気づいたときにすぐ止められるよう、スマホからも行える（Q114）
   const device = who.device ?? ctx.device;
   if (device && device !== "PC") {
-    const what = changes.map((c) => PC_ONLY.find(([p]) => c.key.startsWith(p))?.[1]).find(Boolean);
+    const what = changes
+      .filter((c) => !(c.key === "access.external" && externalLevel(c.value) < externalLevel(c.previous)))
+      .map((c) => PC_ONLY.find(([p]) => c.key.startsWith(p))?.[1])
+      .find(Boolean);
     if (what) throw new OperationError(`${what}の変更はPCで行います`, 403);
   }
   db.exec("BEGIN IMMEDIATE");

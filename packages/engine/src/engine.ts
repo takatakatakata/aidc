@@ -20,7 +20,7 @@ import {
   postMessage,
   workspaceDir,
 } from "./ops.ts";
-import { capabilityList, managerCapabilities, toolsFor } from "./permissions.ts";
+import { capabilitiesOf, capabilityList, toolsFor } from "./permissions.ts";
 import { managerHandover, managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
 import { ACTIVE_PHASES, company, employeeById, limitedUntil } from "./queries.ts";
 import { restoredAt } from "./restore.ts";
@@ -544,7 +544,12 @@ export class Engine {
       personalSkillVersion: system.personalSkillVersion,
       builtinTools: MANAGER_BUILTIN_TOOLS,
       toolNames: MANAGER_TOOLS.map((t) => t.name),
-      capabilities: managerCapabilities(db, job.runId, r.department_id),
+      capabilities: capabilitiesOf(db, {
+        employeeId: dept.manager_id,
+        departmentId: r.department_id,
+        runId: job.runId,
+        manager: true,
+      }),
       session: fresh ? { newSessionId: session } : { sessionId: session },
       ac,
     });
@@ -734,7 +739,13 @@ export class Engine {
       personalSkillVersion: system.personalSkillVersion,
       builtinTools: MEMBER_BUILTIN_TOOLS,
       toolNames: MEMBER_TOOLS.map((x) => x.name),
-      capabilities: capabilityList(t.grants),
+      // 部署・社員・プロジェクトの権限（Q110）。いまの仕組みに移る前に部長が渡した権限は、この作業の間だけ足す
+      capabilities: capabilitiesOf(db, {
+        employeeId: t.assignee_id,
+        departmentId: r.department_id,
+        runId: job.runId,
+        extra: capabilityList(t.grants),
+      }),
       session: prev ? { sessionId: prev.session_id } : { newSessionId: randomUUID() },
       permissionMode: "acceptEdits",
       ac,
@@ -1047,7 +1058,7 @@ export class Engine {
     personalSkillVersion?: number;
     builtinTools: string[];
     toolNames: string[];
-    /** この実行に使わせる権限（部署の許可範囲・部長の委任・決裁で決まったもの） */
+    /** この実行に使わせる権限（部署・社員・プロジェクトの権限で決まったもの。Q110） */
     capabilities: Capability[];
     session: { sessionId?: string; newSessionId?: string };
     permissionMode?: AgentRunRequest["permissionMode"];

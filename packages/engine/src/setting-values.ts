@@ -89,7 +89,7 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   },
   "access.folders": { default: "[]", check: folderList, label: "専用フォルダに選べる場所" },
   "access.capabilities": { default: "web,command,browser", check: capabilitySet, label: "実行できる操作" },
-  "access.external": { default: "approved", check: oneOf(["approved", "none"]), label: "外部サービスへの送信" },
+  "access.external": { default: "all", check: oneOf(["all", "read", "none"]), label: "外部への送信" },
   "data.historyDays": {
     default: "0",
     check: oneOf(["0", "30", "90", "180", "365"]),
