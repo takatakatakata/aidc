@@ -11,7 +11,15 @@ import {
   MIN_ROOMS,
   type Pt,
 } from "../src/office/layout.ts";
-import { behaviorOf, type MotionPerson, messageMotion, showsWorking } from "../src/office/motion.ts";
+import {
+  behaviorOf,
+  canChat,
+  chatBeats,
+  chatKind,
+  type MotionPerson,
+  messageMotion,
+  showsWorking,
+} from "../src/office/motion.ts";
 
 const depts = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `d${i}`, name: `部署${i}` }));
 
@@ -101,6 +109,8 @@ describe("オフィスの配置", () => {
           r.spots.coffee,
           r.spots.books,
           r.spots.window,
+          r.spots.books2,
+          r.spots.window2,
           r.spots.wbM,
           r.spots.wbB,
         ]),
@@ -143,6 +153,50 @@ describe("状態ごとの行動", () => {
     expect(behaviorOf("担当なし", "member", false)).toBe("hr");
     expect(behaviorOf("担当なし", "manager", false)).toBe("hr");
     expect(behaviorOf("対応待ち", "ceo", true)).toBe("ceo");
+  });
+});
+
+describe("手の空いた社員が笑い合う", () => {
+  it("同じ部署の手が空いた部長・メンバーだけが加わる", () => {
+    expect(canChat("担当なし", "member", true)).toBe(true);
+    expect(canChat("作業待ち", "manager", true)).toBe(true);
+    for (const s of ["作業中", "レビュー中", "承認待ち", "対応待ち", "停止中", "中断中"])
+      expect(canChat(s, "member", true), s).toBe(false);
+    expect(canChat("担当なし", "member", false)).toBe(false);
+    expect(canChat("担当なし", "ceo", true)).toBe(false);
+    expect(canChat("担当なし", "advisor", true)).toBe(false);
+  });
+
+  it("二人の動きは同じ長さで、話す・笑うを交互にし、どちらも笑って終わる", () => {
+    for (const kind of ["window", "books", "visit", "pass"] as const) {
+      const [a, b] = chatBeats(kind, () => 0.5);
+      const sum = (x: typeof a) => x.reduce((s, v) => s + v.dur, 0);
+      expect(sum(a)).toBeCloseTo(sum(b));
+      expect(a.at(-1)?.act).toBe("laugh");
+      expect(b.at(-1)?.act).toBe("laugh");
+      expect(a[0]?.act).toBe("talk");
+      expect(b[0]?.act).toBe("look");
+    }
+  });
+
+  it("窓・本棚がほかの人に使われていれば、席を訪ねる", () => {
+    expect(chatKind({ window: false, books: false }, () => 0.99)).toBe("visit");
+    expect(chatKind({ window: true, books: false }, () => 0.99)).toBe("window");
+    expect(chatKind({ window: false, books: true }, () => 0.99)).toBe("books");
+    expect(chatKind({ window: true, books: true }, () => 0)).toBe("visit");
+  });
+
+  it("二人で窓・本棚に行くときの立ち位置は、家具に重ならず、もう一人と離れている", () => {
+    const L = buildLayout(depts(3));
+    for (const r of L.deptRooms) {
+      for (const [a, b] of [
+        [r.spots.window, r.spots.window2],
+        [r.spots.books, r.spots.books2],
+      ] as [Pt, Pt][]) {
+        expect(freeAt(L, ...b)).toBe(true);
+        expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThan(0.5);
+      }
+    }
   });
 });
 

@@ -26,7 +26,19 @@ import {
   TW,
   WH0,
 } from "./layout.ts";
-import { behaviorOf, CELEBRATE_SECONDS, type MotionHow, messageMotion, showsWorking } from "./motion.ts";
+import {
+  behaviorOf,
+  CELEBRATE_SECONDS,
+  CHAT_GAP,
+  type ChatKind,
+  canChat,
+  chatBeats,
+  chatKind,
+  type MotionHow,
+  messageMotion,
+  PASS_CHANCE,
+  showsWorking,
+} from "./motion.ts";
 import { Painter, type PaintLayer, toRgb } from "./paint.ts";
 import { type PickTarget, pickNearest, pinchView } from "./pick.ts";
 
@@ -113,12 +125,21 @@ interface Actor {
   idleIdx: number;
   walkDist: number;
   bubble: { text: string; kind: BubbleKind; start: number; until: number; wrap?: boolean } | null;
+  /** 手の空いた社員どうしで笑い合っているときの相手 */
+  chat: Chat | null;
   doing: string;
   alertUntil: number;
   screen: { x: number; top: number; hit: { x: number; y: number; w: number; h: number } } | null;
   nm: HTMLDivElement;
   bub: HTMLDivElement;
   hit: HTMLButtonElement;
+}
+
+/** 笑い合っている二人（a が声をかけた側） */
+interface Chat {
+  a: Actor;
+  b: Actor;
+  room: number;
 }
 
 const WORK: EmployeeState[] = ["作業中"];
@@ -212,6 +233,12 @@ export class OfficeEngine {
   }[] = [];
   private readonly planes: { to: Actor; t0: number; dur: number; start: Pt; cb?: () => void }[] = [];
   private readonly busySpots = new Map<string, Actor>();
+  /** 部屋ごとに、次に笑い合う組を始めてよい時刻 */
+  private readonly chatNext = new Map<number, number>();
+  /** 笑い合う組を探す間隔の計り */
+  private chatClock = 0;
+  /** 近くにいて、立ち止まるかをすでに決めた二人（離れたら消す） */
+  private readonly passed = new Set<string>();
   /** 1秒あたりの描画回数（表示速度の測定に使う） */
   fps = 0;
   private fpsAcc = { n: 0, t: 0 };
@@ -563,6 +590,7 @@ export class OfficeEngine {
       idleIdx: i,
       walkDist: 0,
       bubble: null,
+      chat: null,
       doing: "",
       alertUntil: 0,
       screen: null,
@@ -623,6 +651,8 @@ export class OfficeEngine {
     a.plan = [];
     a.cur = null;
     this.release(a);
+    // 笑い合っている途中なら、相手もやめてそれぞれの行動に戻る
+    if (a.chat) this.endChat(a.chat, a);
   }
   private say(a: Actor, text: string, dur = 2.6, kind: BubbleKind = "face", wrap = false) {
     a.bubble = { text, kind, start: this.T, until: this.T + dur, ...(wrap ? { wrap } : {}) };
@@ -1083,7 +1113,213 @@ export class OfficeEngine {
       }
     }
     this.runQueue();
+    this.chatClock += dt;
+    if (this.chatClock >= 1) {
+      this.chatClock = 0;
+      this.startChats();
+    }
+    this.checkPasses();
     for (const a of this.actors.values()) this.tick(a, dt);
+  }
+
+  // ---------- 手の空いた社員が笑い合う ----------
+  // 言葉は出さず、向かい合って笑顔になり、頭の上に笑い声の印を出す。部屋ごとに同時に一組まで。
+  // 画面の中の見た目だけで、仕事が入れば（状態が変われば）二人ともすぐやめる
+
+  /** 笑い合える社員（動きの途中・ほかの組の途中でない） */
+  private chatReady(a: Actor): a is Actor & { desk: Slot } {
+    return (
+      Boolean(a.desk) &&
+      !a.lock &&
+      !a.hidden &&
+      !a.chat &&
+      canChat(a.p.state, a.p.position, Boolean(a.desk)) &&
+      (a.desk?.room ?? -1) >= 0
+    );
+  }
+  private roomChatting(room: number) {
+    for (const a of this.actors.values()) if (a.chat && a.chat.room === room) return true;
+    return false;
+  }
+  /** 部屋ごとに、手の空いた二人を選んで笑い合わせる（間を空けて、確率で） */
+  private startChats() {
+    const byRoom = new Map<number, (Actor & { desk: Slot })[]>();
+    for (const a of this.actors.values()) {
+      if (!this.chatReady(a)) continue;
+      const list = byRoom.get(a.desk.room) ?? [];
+      list.push(a);
+      byRoom.set(a.desk.room, list);
+    }
+    for (const [room, list] of byRoom) {
+      const next = this.chatNext.get(room);
+      if (next === undefined) {
+        // 開いてすぐには始めない
+        this.chatNext.set(room, this.T + rnd(10, 30));
+        continue;
+      }
+      if (list.length < 2 || this.T < next || this.roomChatting(room) || Math.random() > 0.25) continue;
+      const i = Math.floor(Math.random() * list.length);
+      const a = list.splice(i, 1)[0];
+      const b = list[Math.floor(Math.random() * list.length)];
+      if (!a || !b) continue;
+      const kind = chatKind({
+        window: !this.busySpots.has(`${room}:window`),
+        books: !this.busySpots.has(`${room}:books`),
+      });
+      this.startChat(a, b, kind);
+    }
+  }
+
+  /** 二人が向き合う向き（左右） */
+  private sideTo(from: Pt, to: Pt): 1 | -1 {
+    return this.iso(to[0], to[1])[0] >= this.iso(from[0], from[1])[0] ? 1 : -1;
+  }
+  private beats(kind: ChatKind, sides: [1 | -1, 1 | -1], doing: [string, string]): [Step[], Step[]] {
+    const [x, y] = chatBeats(kind);
+    const steps = (bs: typeof x, side: 1 | -1, d: string): Step[] =>
+      bs.map((s) => ({ act: s.act, back: false, side, dur: s.dur, doing: d }));
+    return [steps(x, sides[0], doing[0]), steps(y, sides[1], doing[1])];
+  }
+
+  private startChat(a: Actor, b: Actor, kind: ChatKind) {
+    const room = a.desk?.room ?? -1;
+    const sp = this.spotsOf(a);
+    const bd = b.desk;
+    if (!bd || (kind !== "visit" && !sp)) return;
+    this.resetPlan(a);
+    this.resetPlan(b);
+    const chat: Chat = { a, b, room };
+    a.chat = chat;
+    b.chat = chat;
+    const ev = { n: 0, until: this.T + 25 };
+    const arrived: Step = { call: () => ev.n++ };
+    const both = () => ev.n >= 2 || this.T > ev.until;
+    const done = (x: Actor): Step => ({ call: () => this.finishChat(x) });
+    if (kind === "visit") {
+      // a が b の席を訪ねる。b は席に戻って待つ
+      const at: Pt = [bd.seat[0] + 0.75, bd.seat[1] - 0.85];
+      const [ba, bb] = this.beats(
+        kind,
+        [this.sideTo(at, bd.seat), this.sideTo(bd.seat, at)],
+        [`${b.p.name}さんの席で笑い合っている`, `${a.p.name}さんと笑い合っている`],
+      );
+      a.plan = [
+        { go: at, doing: `${b.p.name}さんの席へ向かっている` },
+        arrived,
+        {
+          act: "stand",
+          back: false,
+          side: this.sideTo(at, bd.seat),
+          until: both,
+          doing: `${b.p.name}さんを待っている`,
+        },
+        ...ba,
+        ...this.toSeatAfter(a),
+        done(a),
+      ];
+      b.plan = [
+        ...this.toSeat(b),
+        arrived,
+        { act: "rest", side: -1, until: both, doing: "席で次の仕事を待っている" },
+        ...bb,
+        done(b),
+      ];
+      return;
+    }
+    if (!sp) return;
+    const [pa, pb] = kind === "window" ? [sp.window, sp.window2] : [sp.books, sp.books2];
+    this.busySpots.set(`${room}:${kind}`, a);
+    const place = kind === "window" ? "窓のそばで" : "本棚の前で";
+    const [ba, bb] = this.beats(
+      kind,
+      [this.sideTo(pa, pb), this.sideTo(pb, pa)],
+      [`${place}${b.p.name}さんと笑い合っている`, `${place}${a.p.name}さんと笑い合っている`],
+    );
+    const look: Step =
+      kind === "window"
+        ? { act: "stand", back: true, side: 1, dur: 2, doing: "窓の外を眺めている" }
+        : { act: "reach", back: true, side: 1, dur: 1.6, doing: "本を選んでいる" };
+    const go = kind === "window" ? "窓のほうへ歩いている" : "本棚へ向かっている";
+    a.plan = [
+      { go: pa, doing: go },
+      arrived,
+      { act: "stand", back: true, side: 1, until: both, doing: `${b.p.name}さんを待っている` },
+      look,
+      ...ba,
+      { call: () => this.release(a) },
+      ...this.toSeatAfter(a),
+      done(a),
+    ];
+    b.plan = [
+      { go: pb, doing: go },
+      arrived,
+      { act: "stand", back: true, side: 1, until: both, doing: `${a.p.name}さんを待っている` },
+      look,
+      ...bb,
+      ...this.toSeatAfter(b),
+      done(b),
+    ];
+  }
+
+  /** 歩いている手の空いた二人が近づいたら、たまに立ち止まって笑い合う */
+  private checkPasses() {
+    const walkers = [...this.actors.values()].filter(
+      (a) => this.chatReady(a) && a.cur?.go && a.path.length > 0,
+    ) as (Actor & { desk: Slot })[];
+    const near = new Set<string>();
+    for (let i = 0; i < walkers.length; i++)
+      for (let j = i + 1; j < walkers.length; j++) {
+        const a = walkers[i];
+        const b = walkers[j];
+        if (!a || !b || a.desk.room !== b.desk.room) continue;
+        if (Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1]) > 0.9) continue;
+        const key = a.p.id < b.p.id ? `${a.p.id}|${b.p.id}` : `${b.p.id}|${a.p.id}`;
+        near.add(key);
+        if (this.passed.has(key)) continue;
+        this.passed.add(key);
+        const room = a.desk.room;
+        if (this.roomChatting(room) || this.T < (this.chatNext.get(room) ?? 0) || Math.random() > PASS_CHANCE) continue;
+        this.pass(a, b);
+      }
+    for (const k of this.passed) if (!near.has(k)) this.passed.delete(k);
+  }
+
+  /** すれ違いざまに立ち止まり、少し笑い合ってから、元の行き先へ歩き出す */
+  private pass(a: Actor, b: Actor) {
+    const chat: Chat = { a, b, room: a.desk?.room ?? -1 };
+    const [ba, bb] = this.beats(
+      "pass",
+      [this.sideTo(a.pos, b.pos), this.sideTo(b.pos, a.pos)],
+      [`${b.p.name}さんとすれ違いざまに笑い合っている`, `${a.p.name}さんとすれ違いざまに笑い合っている`],
+    );
+    for (const [x, beats] of [
+      [a, ba],
+      [b, bb],
+    ] as const) {
+      const go = x.cur?.go;
+      const rest: Step[] = go ? [{ go, doing: x.cur?.doing ?? "移動している" }, ...x.plan] : x.plan;
+      x.chat = chat;
+      x.cur = null;
+      x.plan = [...beats, { call: () => this.finishChat(x) }, ...rest];
+    }
+  }
+
+  /** 笑い合い終えた（相手より先なら、相手の分も終えたことにする） */
+  private finishChat(a: Actor) {
+    const c = a.chat;
+    if (!c) return;
+    a.chat = null;
+    const other = c.a === a ? c.b : c.a;
+    if (!other.chat) this.chatNext.set(c.room, this.T + rnd(...CHAT_GAP));
+  }
+
+  /** 途中でやめる：相手も予定を捨てて、それぞれの行動に戻る */
+  private endChat(c: Chat, by: Actor) {
+    const other = c.a === by ? c.b : c.a;
+    c.a.chat = null;
+    c.b.chat = null;
+    this.chatNext.set(c.room, this.T + rnd(...CHAT_GAP));
+    if (other.chat === null && !other.lock) this.resetPlan(other);
   }
 
   // ---------- 描画 ----------
@@ -1165,6 +1401,41 @@ export class OfficeEngine {
     gx.fillRect(sx - 9, sy - 5, 18, 1);
   }
 
+  /** 笑い声の印：頭の斜め上に出る、弧に短い線を3本交えた印（顔の向きと反対側）。小さく弾ませる */
+  private drawLaugh(left: number, top: number, a: Actor) {
+    const gx = this.gx;
+    const T = this.T + a.phase;
+    const up = Math.floor(T * 5) % 2;
+    // 右を向いていれば左上、左を向いていれば右上に出す（顔にかぶらないように）
+    const flip = a.face.side < 0;
+    const x0 = flip ? left + OFFICE_SPRITE_W - 8 : left - 2;
+    const y0 = top - 6 - up;
+    const dot = (x: number, y: number) => gx.fillRect(flip ? x0 + 9 - x : x0 + x, y0 + y, 1, 1);
+    gx.fillStyle = "#e3a948";
+    // 弧（左下から右上へ）
+    for (const [x, y] of [
+      [0, 6],
+      [1, 5],
+      [2, 5],
+      [3, 4],
+      [4, 4],
+      [5, 3],
+      [6, 3],
+      [7, 2],
+      [8, 2],
+      [9, 1],
+    ] as Pt[])
+      dot(x, y);
+    // 弧に交わる短い線
+    // 弧と直角に近い向きで少し傾ける（上が左、下が右）
+    for (const [x, y0t] of [
+      [2, 3],
+      [5, 1],
+      [8, 0],
+    ] as Pt[])
+      for (let k = 0; k <= 4; k++) dot(x + Math.round((k - 2) / 2), y0t + k);
+  }
+
   private drawPerson(a: Actor) {
     const gx = this.gx;
     const T = this.T;
@@ -1191,6 +1462,7 @@ export class OfficeEngine {
     let top = a.sitting ? by - 36 : by - 42;
     if (anim && a.act === "walk" && (s.frame === 1 || s.frame === 3)) top -= 1;
     if (anim && a.act === "cheer") top -= Math.floor(T * 6) % 2;
+    if (anim && a.act === "laugh") top -= Math.floor(T * 7 + a.phase) % 2;
     if (a.act === "stretch" && a.sitting) top -= 1;
     const left = bx - OFFICE_SPRITE_W / 2;
     if (!a.sitting) {
@@ -1223,6 +1495,7 @@ export class OfficeEngine {
       gx.fillRect(mx + (k % 2), top + 11 - k, 1, 2);
       gx.fillRect(mx + 1 - (k % 2), top + 7 - k, 1, 2);
     }
+    if (a.act === "laugh" && anim) this.drawLaugh(left, top, a);
     if (a.act === "cheer") {
       const on = Math.floor(T * 6) % 2;
       gx.fillStyle = "#f2c94c";

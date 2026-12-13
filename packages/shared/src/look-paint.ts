@@ -813,7 +813,8 @@ function hands(c0: Canvas) {
       down();
       px(6, 31, null);
       break;
-    case "talk": {
+    case "talk":
+    case "laugh": {
       const u = f ? 1 : 0;
       hl(23 - u, 6, 7, S);
       px(6, 24 - u, Ss);
@@ -910,6 +911,14 @@ function eyes(c0: Canvas) {
   const El = tint(E, 0.35);
   const lash = ["ぱっちり", "長いまつげ", "きらきら"].includes(look.eyes);
   const closed = look.eyes === "細目" || look.eyes === "にっこり";
+  if (o.act === "laugh") {
+    // 笑う：ぎゅっとつぶった「> <」の目と、ほおの赤み
+    sym(12, 7, 7, LINE);
+    sym(13, 8, 9, LINE);
+    sym(14, 7, 7, LINE);
+    sym(15, 5, 6, "#f0a3a3");
+    return;
+  }
   if (o.act === "cheer" && !(o.blink && !closed)) {
     sym(13, 7, 9, LINE);
     sym(12, 8, 8, LINE);
@@ -997,7 +1006,7 @@ function eyes(c0: Canvas) {
 /** 前の版の眉（前髪の下に描く） */
 function oldBrow(c0: Canvas) {
   const { sym, look, o, Hs, Hb } = c0;
-  if (look.old === "男性" || o.act === "cheer" || o.act === "stretch") sym(10, 7, 9, Hb);
+  if (look.old === "男性" || o.act === "cheer" || o.act === "laugh" || o.act === "stretch") sym(10, 7, 9, Hb);
   else sym(10, 7, 8, Hs);
 }
 
@@ -1165,7 +1174,7 @@ function glasses(c0: Canvas) {
 function talking(c0: Canvas) {
   const { px, hl, look, o, S } = c0;
   const c = mix(S, "#9a3d3d", look.old === "女性" ? 0.45 : 0.55);
-  if (o.mouth === 2) {
+  if (o.mouth === 2 || o.act === "laugh") {
     hl(17, 10, 13, "#6e2a32");
     hl(18, 11, 12, "#d0717a");
   } else if (o.mouth === 1 || o.act === "cheer") {

@@ -106,3 +106,67 @@ export function behaviorOf(state: string, position: MotionPerson["position"], ha
   if (IDLE.has(state)) return "idle";
   return "stop";
 }
+
+// ---------- 手の空いた社員が笑い合う（要件「状態ごとの行動」の担当なし・作業待ち） ----------
+
+/** 笑い合う場面。window・books：二人で窓・本棚へ行く、visit：手の空いた人の席を訪ねる、pass：すれ違って立ち止まる */
+export type ChatKind = "window" | "books" | "visit" | "pass";
+
+/** 一組が笑い合ったあと、同じ部屋で次の組が始めるまでの秒数（にぎやかになりすぎないように） */
+export const CHAT_GAP: [number, number] = [45, 90];
+/** すれ違ったときに立ち止まる割合 */
+export const PASS_CHANCE = 0.3;
+
+/** 笑い合う一回分の動き（声をかける側と応える側で、話す・笑うを交互にする） */
+export interface ChatBeat {
+  act: "talk" | "laugh" | "look";
+  dur: number;
+}
+
+/** 二人の動きの並び。合計の長さはそろえる（同時に終わる） */
+export function chatBeats(kind: ChatKind, rand: () => number = Math.random): [ChatBeat[], ChatBeat[]] {
+  if (kind === "pass") {
+    const d = 1.4 + rand() * 0.6;
+    return [
+      [
+        { act: "talk", dur: 0.8 },
+        { act: "laugh", dur: d },
+      ],
+      [
+        { act: "look", dur: 0.8 },
+        { act: "laugh", dur: d },
+      ],
+    ];
+  }
+  const a = 1 + rand() * 0.6;
+  const b = 1.6 + rand() * 0.8;
+  const c = 0.8 + rand() * 0.4;
+  return [
+    [
+      { act: "talk", dur: a },
+      { act: "laugh", dur: b },
+      { act: "look", dur: c },
+      { act: "laugh", dur: 1.8 },
+    ],
+    [
+      { act: "look", dur: a },
+      { act: "laugh", dur: b },
+      { act: "talk", dur: c },
+      { act: "laugh", dur: 1.8 },
+    ],
+  ];
+}
+
+/** 笑い合える社員か（担当なし・作業待ちで、部署の席がある） */
+export const canChat = (state: string, position: MotionPerson["position"], hasDesk: boolean) =>
+  hasDesk && (position === "manager" || position === "member") && behaviorOf(state, position, hasDesk) === "idle";
+
+/** 二人で行く場面を選ぶ。使える場所（ほかの人が使っていない窓・本棚）から選び、なければ席を訪ねる */
+export function chatKind(free: { window: boolean; books: boolean }, rand: () => number = Math.random): ChatKind {
+  const kinds: ChatKind[] = [
+    "visit",
+    ...(free.window ? (["window"] as const) : []),
+    ...(free.books ? (["books"] as const) : []),
+  ];
+  return kinds[Math.floor(rand() * kinds.length)] ?? "visit";
+}

@@ -48,6 +48,9 @@ export interface Spots {
   coffee: Pt;
   books: Pt;
   window: Pt;
+  /** 二人で本棚・窓に行くときの、もう一人の立ち位置 */
+  books2: Pt;
+  window2: Pt;
   /** ホワイトボードの前（メンバー・部長の位置） */
   wbM: Pt;
   wbB: Pt;
@@ -205,6 +208,8 @@ export function buildLayout(depts: { id: string; name: string }[]): Layout {
         coffee: [x0 + 3.25, 1.25],
         books: [x0 + 1.5, 1.25],
         window: [x0 + 5.6, 0.9],
+        books2: [x0 + 2.2, 1.55],
+        window2: [x0 + 6.3, 1.2],
         wbM: [x0 + 8.1, 0.95],
         wbB: [x0 + 9.3, 0.95],
       },

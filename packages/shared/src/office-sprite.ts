@@ -18,7 +18,9 @@ export type OfficeAct =
   | "stretch"
   | "cheer"
   | "drink"
-  | "think";
+  | "think"
+  /** 笑う（目を細め、口を開ける。手の空いた社員どうしが笑い合うとき） */
+  | "laugh";
 
 export interface OfficePose {
   act: OfficeAct;
