@@ -15,13 +15,13 @@ import type {
   Position,
   Role,
 } from "@aidc/shared";
-import { BASIC_CAPABILITIES, lookSummary, MAX_MEMBERS, parseLookSpec, readAppearance } from "@aidc/shared";
+import { lookSummary, MAX_MEMBERS, parseLookSpec, readAppearance } from "@aidc/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, Figure } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
-import { GithubCaps } from "./GithubSettings.tsx";
+import { CapabilityChecks } from "./GithubSettings.tsx";
 import { LookPanel, LookPicker } from "./LookPicker.tsx";
 import { capabilityLabel, EFFORT_LABEL, MODEL_LABEL, modelText, POSITION, when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
@@ -1326,7 +1326,6 @@ export function AuthorityFields({
   note: string;
   onChange(range: Capability[], note: string): void;
 }) {
-  const items: Capability[] = [...BASIC_CAPABILITIES];
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState<string>();
   const [error, setError] = useState<string>();
@@ -1346,24 +1345,7 @@ export function AuthorityFields({
   };
   const checks = (
     <>
-      <div className="inline">
-        {items.map((c) => {
-          const off = manager && c === "command";
-          return (
-            <label key={c} className="inline-check" title={off ? "部長はコマンド実行を使いません" : undefined}>
-              <input
-                type="checkbox"
-                className="chk"
-                checked={value.includes(c)}
-                disabled={off && !value.includes(c)}
-                onChange={(e) => onChange(e.target.checked ? [...value, c] : value.filter((x) => x !== c), note)}
-              />
-              {capabilityLabel(c)}
-            </label>
-          );
-        })}
-      </div>
-      <GithubCaps value={value} onChange={(next) => onChange(next, note)} />
+      <CapabilityChecks value={value} manager={manager} onChange={(next) => onChange(next, note)} />
       <div className="help-in">
         この社員だけが常に使える権限です。部署の権限（部員全員）で足りない分だけ選びます。異動してもついていきます。
         {allowed && (

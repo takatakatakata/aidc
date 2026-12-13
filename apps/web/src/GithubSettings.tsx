@@ -1,4 +1,5 @@
 import {
+  BASIC_CAPABILITIES,
   type Capability,
   type ConnectionLimits,
   GITHUB_LEVEL_LABEL,
@@ -458,57 +459,117 @@ export function LevelGuide() {
 }
 
 /**
- * 社員・部署の権限のうち GitHub の段階を選ぶ（設定 › アクセス権限で登録したリポジトリごと、上限まで）。
- * main まで・リリースまでは、危なさと効く安全装置を示す（Q112）
+ * 部署の権限・社員の権限の選択。Web検索・閲覧、コマンド実行、ブラウザでの確認、GitHub を縦に並べる（アクセス権限と同じ形）。
+ * GitHub を選ぶと、登録したリポジトリごとに段階を選ぶ（上限まで。付けたときは「読む」から）。
+ * main まで・リリースまでは、危なさと効く安全装置を示す（Q110・Q112）
  */
-export function GithubCaps({ value, onChange }: { value: Capability[]; onChange(next: Capability[]): void }) {
+export function CapabilityChecks({
+  value,
+  onChange,
+  manager,
+}: {
+  value: Capability[];
+  onChange(next: Capability[]): void;
+  /** 部長の権限のとき（部長はコマンド実行を使わない） */
+  manager?: boolean;
+}) {
   const view = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
+  const id = useId();
   const repos = view.data?.repos ?? [];
-  if (!view.data) return null;
-  if (!view.data.enabled && repos.length)
-    return (
-      <div className="help-in">
-        GitHub は、設定 › アクセス権限でアプリ全体で止めています（ここで選んだ段階は残っています）。
-      </div>
-    );
-  if (!repos.length)
-    return (
-      <div className="help-in">GitHub は、設定 › アクセス権限で GitHub を選び、リポジトリを登録すると選べます。</div>
-    );
+  const enabled = view.data?.enabled ?? false;
+  const github = value.filter((c) => splitGithubCapability(c));
   const levelOf = (repo: string) =>
-    value.flatMap((c) => {
+    github.flatMap((c) => {
       const g = splitGithubCapability(c);
       return g && g.repo === repo ? [g.level] : [];
     })[0];
-  const set = (repo: string, level: GithubLevel | "") =>
+  const setLevel = (repo: string, level: GithubLevel | "") =>
     onChange([
       ...value.filter((c) => splitGithubCapability(c)?.repo !== repo),
       ...(level ? [githubCapability(repo, level)] : []),
     ]);
+  const ghOn = github.length > 0;
+  const ghNote = !view.data
+    ? undefined
+    : !repos.length
+      ? "設定 › アクセス権限で GitHub を選び、リポジトリを登録すると選べます"
+      : !enabled
+        ? `設定 › アクセス権限でアプリ全体で止めています${ghOn ? "（選んだ段階は残っています）" : ""}`
+        : undefined;
+  const ghDisabled = !ghOn && (!view.data || !repos.length || !enabled);
   return (
-    <div className="gh-caps">
-      {repos.map((r) => {
-        const cur = levelOf(r.repo);
+    <ul className="cap-list compact">
+      {BASIC_CAPABILITIES.map((c) => {
+        const off = manager && c === "command";
         return (
-          <div key={r.repo}>
-            <label className="gh-cap">
-              <span>
-                GitHub <span className="mono">{r.repo}</span>
-              </span>
-              <select value={cur ?? ""} onChange={(e) => set(r.repo, e.target.value as GithubLevel | "")}>
-                <option value="">なし</option>
-                {GITHUB_LEVELS.slice(0, GITHUB_LEVELS.indexOf(r.max) + 1).map((l) => (
-                  <option key={l} value={l}>
-                    {GITHUB_LEVEL_LABEL[l]}
-                    {l === "release" ? (r.release === "auto" ? "（任せる）" : "（毎回承認）") : ""}
-                  </option>
-                ))}
-              </select>
+          <li key={c}>
+            <label className="cap-row">
+              <input
+                type="checkbox"
+                className="chk"
+                checked={value.includes(c)}
+                disabled={off && !value.includes(c)}
+                aria-describedby={off ? `${id}-${c}` : undefined}
+                onChange={(e) => onChange(e.target.checked ? [...value, c] : value.filter((x) => x !== c))}
+              />
+              <span className="cap-name">{capabilityLabel(c)}</span>
             </label>
-            {cur && LEVEL_NOTES[cur].risk && <LevelNote level={cur} />}
-          </div>
+            {off && (
+              <div id={`${id}-${c}`} className="cap-what">
+                部長はコマンド実行を使いません
+              </div>
+            )}
+          </li>
         );
       })}
-    </div>
+      <li>
+        <label className="cap-row">
+          <input
+            type="checkbox"
+            className="chk"
+            checked={ghOn}
+            disabled={ghDisabled}
+            aria-describedby={ghNote ? `${id}-github` : undefined}
+            onChange={(e) =>
+              onChange(
+                e.target.checked
+                  ? [...value, ...repos.map((r) => githubCapability(r.repo, "read"))]
+                  : value.filter((c) => !splitGithubCapability(c)),
+              )
+            }
+          />
+          <span className="cap-name">GitHub</span>
+        </label>
+        {ghNote && (
+          <div id={`${id}-github`} className="cap-what">
+            {ghNote}
+          </div>
+        )}
+        {ghOn && repos.length > 0 && (
+          <div className="gh-caps">
+            {repos.map((r) => {
+              const cur = levelOf(r.repo);
+              return (
+                <div key={r.repo}>
+                  <label className="gh-cap">
+                    <span className="mono">{r.repo}</span>
+                    <select value={cur ?? ""} onChange={(e) => setLevel(r.repo, e.target.value as GithubLevel | "")}>
+                      <option value="">なし</option>
+                      {GITHUB_LEVELS.slice(0, GITHUB_LEVELS.indexOf(r.max) + 1).map((l) => (
+                        <option key={l} value={l}>
+                          {GITHUB_LEVEL_LABEL[l]}
+                          {l === "release" ? (r.release === "auto" ? "（任せる）" : "（毎回承認）") : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {cur && LEVEL_NOTES[cur].risk && <LevelNote level={cur} />}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </li>
+    </ul>
   );
 }

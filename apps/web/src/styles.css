@@ -4586,6 +4586,25 @@ table.conn-repos td.act {
   line-height: 1.6;
   color: var(--text-3);
 }
+/* 部署の権限・社員の権限：アクセス権限と同じ縦の並びを、入力欄の中で詰めて使う */
+.cap-list.compact {
+  border-top: 0;
+}
+.cap-list.compact > li {
+  padding: 8px 0;
+}
+.cap-list.compact > li:first-child {
+  padding-top: 4px;
+}
+.cap-list.compact .cap-row {
+  font-size: 13px;
+}
+.cap-list.compact .cap-name {
+  font-weight: 400;
+}
+.cap-list.compact .gh-caps {
+  margin: 8px 0 4px 24px;
+}
 .cap-detail {
   margin: 16px 0 4px 24px;
   padding-left: 16px;

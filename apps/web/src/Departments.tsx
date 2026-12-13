@@ -1,5 +1,4 @@
 import {
-  BASIC_CAPABILITIES,
   type Capability,
   type Department,
   type Employee,
@@ -10,7 +9,7 @@ import { useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
-import { GithubCaps } from "./GithubSettings.tsx";
+import { CapabilityChecks } from "./GithubSettings.tsx";
 import { capabilityLabel, POSITION, projectState } from "./labels.ts";
 import { AddMembers, NameWithAvatar, OwnCapabilities } from "./Personnel.tsx";
 import { Field } from "./Projects.tsx";
@@ -18,8 +17,6 @@ import { isPhone } from "./phone.ts";
 import { Icon, Notice, Sheet } from "./ui.tsx";
 
 // 人事 › 部署の管理：作成・詳細・メンバーの追加と外す・部署の権限と部長の権限・解体（要件「部署の作成」「部署の解体」、Q110）
-
-const CAPS: Capability[] = [...BASIC_CAPABILITIES];
 
 export function DeptSheet({ id, chart, onBack }: { id?: string; chart?: boolean; onBack?: () => void }) {
   const { org, nav, leave } = useApp();
@@ -510,20 +507,7 @@ function DeptEdit({ d, onDone, onError }: { d: Department; onDone(): void; onErr
       <div className="field">
         <span className="lab">部署の権限</span>
         <div>
-          <div className="inline">
-            {CAPS.map((c) => (
-              <label key={c} className="inline-check">
-                <input
-                  type="checkbox"
-                  className="chk"
-                  checked={allowed.includes(c)}
-                  onChange={(e) => setAllowed(e.target.checked ? [...allowed, c] : allowed.filter((x) => x !== c))}
-                />
-                {capabilityLabel(c)}
-              </label>
-            ))}
-          </div>
-          <GithubCaps value={allowed} onChange={setAllowed} />
+          <CapabilityChecks value={allowed} onChange={setAllowed} />
           <div className="help-in">
             部長とメンバーの全員が常に使える権限です。社員ごとに足すときは、人事の社員の詳細で「社員の権限」を設定します。
           </div>

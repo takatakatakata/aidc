@@ -98,7 +98,11 @@ test("実行管理・オフィス表示・アクセス権限を変えると、�
       .click();
     await win.getByRole("row", { name: /@ren/ }).click();
     await win.getByRole("button", { name: "社員の権限を変える" }).click();
+    // GitHub もほかの権限と同じくチェックで選び、選ぶとリポジトリごとの段階を「読む」から選べる
+    await expect(win.locator(".gh-cap select")).toHaveCount(0);
+    await win.getByLabel("GitHub", { exact: true }).check();
     const gh = win.locator(".gh-cap select");
+    await expect(gh).toHaveValue("read");
     await expect(gh.locator("option")).toHaveText(["なし", "読む", "作業用ブランチ", "main まで"]);
     await gh.selectOption({ label: "作業用ブランチ" });
     await win.getByRole("button", { name: "保存する" }).click();
