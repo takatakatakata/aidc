@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { _electron as electron, expect, type Page, test } from "@playwright/test";
@@ -70,6 +70,46 @@ test("会社の資料室に資料を追加して読み、ゴミ箱に移して�
     await expect(win.getByRole("row", { name: /表現ルール/ })).toBeVisible();
   } finally {
     await close();
+  }
+});
+
+test("見た目の資料：Markdownの色の番号に色見本が付き、図（SVG）は絵として出て、中のスクリプトは動かない", async () => {
+  const { win, close } = await launch("visual");
+  const dir = mkdtempSync(join(tmpdir(), "aidc-e2e-svg-"));
+  try {
+    const svg = join(dir, "配色見本.svg");
+    writeFileSync(
+      svg,
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 80"><rect width="240" height="80" fill="#1B2A4A"/><circle cx="60" cy="40" r="24" fill="#FFEEF5"/><rect x="120" y="20" width="80" height="40" fill="#4A3E36" stroke="#FF8A3D" stroke-width="3"/><script>document.title="ran"</script></svg>`,
+    );
+    await api(win, "POST", "/api/documents", {
+      place: "company",
+      title: "アート方針",
+      body: "# アート方針\n\n| 部分 | 色 |\n|---|---|\n| 傘 | **#FFEEF5** |\n| ふち | `#FF8A3D` |\n| 課題 | #123 |\n",
+    });
+    await api(win, "POST", "/api/documents", { place: "company", title: "配色見本", path: svg });
+
+    await win.getByRole("navigation", { name: "ツールバー" }).getByRole("button", { name: "資料室" }).click();
+    await win.getByRole("tab", { name: /会社の資料室/ }).click();
+    await win.getByRole("row", { name: /アート方針/ }).click();
+    const md = win.locator(".doc-body.md");
+    await expect(md.getByRole("table")).toBeVisible();
+    await expect(md.locator(".sw")).toHaveCount(2);
+    await expect(md.locator(".sw").first()).toHaveCSS("background-color", "rgb(255, 238, 245)");
+    await expect(md.getByRole("cell", { name: "#FFEEF5" })).toBeVisible();
+    if (process.env.AIDC_SHOTS) await win.screenshot({ path: join(process.env.AIDC_SHOTS, "swatch.png") });
+    await win.getByRole("button", { name: "戻る" }).click();
+    await win.getByRole("tab", { name: /会社の資料室/ }).click();
+
+    await win.getByRole("row", { name: /配色見本/ }).click();
+    const img = win.getByRole("img", { name: "配色見本" });
+    await expect(img).toBeVisible();
+    await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    expect(await win.title()).not.toBe("ran");
+    if (process.env.AIDC_SHOTS) await win.screenshot({ path: join(process.env.AIDC_SHOTS, "svg.png") });
+  } finally {
+    await close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

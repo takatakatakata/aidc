@@ -521,7 +521,8 @@ export interface Task {
   updatedAt: string;
 }
 
-export type DocumentFileType = "markdown" | "text" | "pdf" | "video" | "image" | "subtitle" | "other";
+/** svg は図（文字で書いた絵）。画面では絵として出し、部長とメンバーは文字として読む */
+export type DocumentFileType = "markdown" | "text" | "pdf" | "video" | "image" | "svg" | "subtitle" | "other";
 
 export interface DocumentInfo {
   id: string;

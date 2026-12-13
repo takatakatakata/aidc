@@ -2565,6 +2565,23 @@ ul.plain li {
   border: 1px solid var(--line);
   border-radius: 6px;
 }
+/* 図（SVG）は大きさの指定がないことが多いため、幅に合わせて広げる */
+.doc-image.svg img {
+  width: 100%;
+  max-height: 80vh;
+  object-fit: contain;
+  background: #fff;
+}
+/* Markdown の色の番号に添える色見本 */
+.sw {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  vertical-align: -1px;
+}
 .videobox {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 240px;

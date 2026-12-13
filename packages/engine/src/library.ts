@@ -36,6 +36,7 @@ const TYPES: Record<string, DocumentFileType> = {
   ".jpeg": "image",
   ".gif": "image",
   ".webp": "image",
+  ".svg": "svg",
   ".vtt": "subtitle",
   ".srt": "subtitle",
 };
@@ -60,11 +61,16 @@ export const MIME: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".gif": "image/gif",
   ".webp": "image/webp",
+  // 図の中のスクリプトは、配信の指定（CSP）で止める。画面では img で出すため動かない
+  ".svg": "image/svg+xml",
   ".vtt": "text/vtt; charset=utf-8",
   ".srt": "text/plain; charset=utf-8",
 };
 
+/** 画面で本文として出す形式 */
 const isText = (t: DocumentFileType) => t === "markdown" || t === "text" || t === "subtitle";
+/** 部長とメンバーが文字として読む形式（図は文字で書いた絵のため、中身を読める） */
+const readsAsText = (t: DocumentFileType) => isText(t) || t === "svg";
 
 interface DocRow {
   id: string;
@@ -563,7 +569,7 @@ export function readForAgent(
   );
   const head = `資料「${d.title}」（${d.place}・第${v}版）`;
   const type = fileTypeOf(path);
-  if (isText(type)) {
+  if (readsAsText(type)) {
     const body = readFileSync(path, "utf8");
     return {
       ok: true,

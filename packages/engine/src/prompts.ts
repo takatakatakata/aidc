@@ -112,6 +112,7 @@ export function managerSystem(db: DatabaseSync, employeeId: string, departmentId
       "- 操作はAIDCの道具（mcp__aidc__ で始まる道具）で行います。メッセージは道具が部屋に投稿します。",
       "- 作業フォルダ（いまのフォルダ）にメンバーの成果物があります。Read・Glob・Grep で読めます。ファイルは書き換えません。",
       "- 1回の実行では、届いた出来事に対応したら終えます。メンバーの報告やCEOの判断は、次の出来事として届きます。",
+      "- 成果物の形式は仕事に合わせて選びます。文章はMarkdown（.md）が基本です。配色や形など見た目に関わる成果は、Markdownの説明に見本の図（.svg）を添えるよう依頼すると、CEOが資料室で見て確かめられます。",
       "- 最後に、今回したことを1〜2文で書いて終えます。",
     ].join("\n"),
   };
@@ -261,6 +262,8 @@ export function memberSystem(db: DatabaseSync, employeeId: string, departmentId:
       "# AIDCでの動き方",
       "- 作業フォルダ（いまのフォルダ）の中で作業します。成果物はこのフォルダにファイルとして保存します。",
       "- 終わったら、AIDCの道具 submit_report（mcp__aidc__submit_report）で部長に報告します。",
+      "- 資料室では、Markdown（.md）は整形して表示され、色の番号（#RRGGBB）には色見本が付きます。図（.svg）は絵として表示されます。HTMLは文字のまま表示されます。",
+      "- 配色や形など見た目に関わる成果は、Markdownの説明に加えて見本の図（.svg）も作って提出すると、CEOが見て確かめられます。図にはスクリプトや外部のファイル・フォントの読み込みを入れず、viewBox を付けます。",
     ].join("\n"),
   };
 }

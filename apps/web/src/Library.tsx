@@ -13,6 +13,7 @@ import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { DOCUMENT_KIND, personName, when } from "./labels.ts";
 import { isPhone } from "./phone.ts";
+import { remarkSwatch } from "./swatch.ts";
 import { Icon, Notice, Sheet } from "./ui.tsx";
 
 // 資料室（要件「資料室」「資料の閲覧」）。部署ごと・会社の資料室を、プロジェクトと回ごとに分けて並べる。
@@ -30,6 +31,7 @@ export const FILE_TYPE: Record<DocumentInfo["fileType"], string> = {
   pdf: "PDF",
   video: "動画",
   image: "画像",
+  svg: "図（SVG）",
   subtitle: "字幕",
   other: "ファイル",
 };
@@ -586,7 +588,9 @@ export const LIGHT_BYTES = 2 * 1024 * 1024;
 function Viewer({ doc, fileType }: { doc: DocumentDetail; fileType: DocumentInfo["fileType"] }) {
   const url = fileUrl(doc.id, doc.shownVersion);
   const [full, setFull] = useState(false);
-  const heavy = (fileType === "pdf" || fileType === "image" || fileType === "video") && doc.size > LIGHT_BYTES;
+  const heavy =
+    (fileType === "pdf" || fileType === "image" || fileType === "svg" || fileType === "video") &&
+    doc.size > LIGHT_BYTES;
   if (isPhone() && heavy && !full) return <LightView doc={doc} fileType={fileType} onOpen={() => setFull(true)} />;
   switch (fileType) {
     case "markdown":
@@ -597,8 +601,9 @@ function Viewer({ doc, fileType }: { doc: DocumentDetail; fileType: DocumentInfo
     case "pdf":
       return <PdfView url={url} />;
     case "image":
+    case "svg":
       return (
-        <div className="doc-image">
+        <div className={fileType === "svg" ? "doc-image svg" : "doc-image"}>
           <img src={url} alt={doc.title} />
         </div>
       );
@@ -680,7 +685,7 @@ export function MarkdownView({ text }: { text: string }) {
   return (
     <div className="doc-body md">
       <Markdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkSwatch]}
         components={{
           a: ({ href, children }) =>
             href?.startsWith("https://") ? (
