@@ -156,7 +156,8 @@ export const MANAGER_TOOLS: ToolDef[] = [
         step: stepNo,
         instruction: {
           ...str,
-          description: "依頼文。目的、前のステップの成果（ファイル名と要点）、成果物の形式とファイル名、確認方法を書く",
+          description:
+            "依頼文。目的、前のステップの成果（ファイル名と要点）、成果物の形式とファイル名、確認方法を書く。宛先と「ステップN「…」をお願いします。」は AIDC が付けるので書かない",
         },
         grant: {
           type: "array",
@@ -181,7 +182,11 @@ export const MANAGER_TOOLS: ToolDef[] = [
       properties: {
         step: stepNo,
         decision: { type: "string", enum: ["accept", "return"] },
-        comment: { ...str, description: "確認の観点と結果。差し戻すときは直すべき点と直し方" },
+        comment: {
+          ...str,
+          description:
+            "確認の観点と結果。差し戻すときは直すべき点と直し方。宛先と「受理しました」「差し戻します」は AIDC が付けるので書かない",
+        },
       },
       required: ["step", "decision", "comment"],
     },
@@ -369,7 +374,11 @@ export const MEMBER_TOOLS: ToolDef[] = [
     inputSchema: {
       type: "object",
       properties: {
-        summary: { ...str, description: "何をしたか、確認したこと、残った懸念" },
+        summary: {
+          ...str,
+          description:
+            "何をしたか、確認したこと、残った懸念。宛先と「ステップN「…」の報告です。」は AIDC が付けるので書かない",
+        },
         files: { type: "array", items: str, description: "成果物のファイル名（作業フォルダの中）" },
       },
       required: ["summary"],
@@ -464,6 +473,27 @@ const text = (v: unknown, label: string) => {
   if (typeof v !== "string" || !v.trim()) throw new MissingFields([label]);
   return v.trim();
 };
+
+const LEAD_MENTION = /^(?:(?:<@[\w-]+>|@[a-z0-9][a-z0-9.-]*)[ \t　]*)+/;
+
+/**
+ * AIが書いた文の冒頭から、AIDC が見出しとして付ける文（宛先と「ステップ1「…」をお願いします。」など）の
+ * 繰り返しを取り除く。AIは会話の記録に残った見出しをまねて書くことがあり、そのままだと同じ文が2回並ぶ。
+ * 見出しと同じ文が続く場合だけ、その前の宛先ごと取り除く。見出ししか書かれていなければ空になる。
+ */
+export function dropEcho(body: string, echoes: string[]): string {
+  let rest = body.trim();
+  for (;;) {
+    const bare = rest.replace(LEAD_MENTION, "");
+    const echo = echoes.find((e) => e && bare.startsWith(e));
+    if (!echo) break;
+    rest = bare.slice(echo.length).trim();
+  }
+  return rest;
+}
+
+/** 見出しと本文を1つの投稿にする（本文が空なら見出しだけ） */
+const headed = (head: string, body: string) => (body ? `${head}\n${body}` : head);
 
 /** 必須の文字列項目をまとめて確かめる（足りないものをすべて示す） */
 function requireAll(fields: [unknown, string][]) {
@@ -805,7 +835,8 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         );
       }
       const { plan: p, step } = approvedStep(input.step);
-      const instruction = text(input.instruction, "instruction（依頼文）");
+      const ask = `ステップ${step.seq}「${step.title}」をお願いします。`;
+      const instruction = dropEcho(text(input.instruction, "instruction（依頼文）"), [ask]);
       const blocking = p.steps.find((s) => s.seq < step.seq && s.status !== "done");
       if (blocking) {
         throw new ToolError(
@@ -837,9 +868,12 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         throw new ToolError(
           `次の資料は読める資料にありません：${missing.join("、")}。list_documents で資料名を確かめてください`,
         );
-      const instructionWithDocs = found.length
-        ? `${instruction}\n参照する資料（read_document で読む）：${found.map((d) => `「${d.title}」`).join("")}`
-        : instruction;
+      const instructionWithDocs = [
+        instruction,
+        found.length ? `参照する資料（read_document で読む）：${found.map((d) => `「${d.title}」`).join("")}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
       const taskId = newId("task");
       const attempt = (last?.attempt ?? 0) + 1;
       run(
@@ -851,20 +885,16 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         assignee.id,
         caller.employeeId,
         attempt,
-        instructionWithDocs,
+        instructionWithDocs || ask,
         JSON.stringify(grants),
         now(),
         now(),
       );
       run(ctx.db, "UPDATE plan_steps SET status = 'in_progress' WHERE id = ?", step.id);
-      say(
-        "request",
-        `@${assignee.handle} ステップ${step.seq}「${step.title}」をお願いします。\n${instructionWithDocs}`,
-        {
-          taskId,
-          mentions: [assignee.id],
-        },
-      );
+      say("request", headed(`@${assignee.handle} ${ask}`, instructionWithDocs), {
+        taskId,
+        mentions: [assignee.id],
+      });
       ctx.bus.emit({ topic: "projects", projectId: r.project_id }, { topic: "org" });
       ctx.kick();
       return `ステップ${step.seq}を @${assignee.handle} に依頼しました（${attempt}回目${grants.length ? `、使わせる権限：${grants.map(capabilityLabel).join("、")}` : ""}）。報告が届いたらお知らせします。今回の作業はここで終えてください。`;
@@ -873,7 +903,12 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
     case "review_work": {
       const { step } = approvedStep(input.step);
       const decision = input.decision;
-      const comment = text(input.comment, "comment（確認の結果）");
+      const comment = dropEcho(
+        text(input.comment, "comment（確認の結果）"),
+        decision === "accept"
+          ? [`ステップ${step.seq}の成果を受理しました。`, "受理しました。", "受理します。"]
+          : [`ステップ${step.seq}を差し戻します。`, "差し戻します。"],
+      );
       const last = latestTask(step.id);
       if (last?.status !== "reported") throw new ToolError(`ステップ${step.seq}に確認待ちの報告はありません`);
       const assignee = employeeById(ctx.db, last.assignee_id);
@@ -1449,7 +1484,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         caller.taskId,
       );
       if (task?.status !== "running") throw new ToolError("この作業はすでに報告済みか、取り消されています");
-      const summary = text(input.summary, "summary（報告の内容）");
+      const rawSummary = text(input.summary, "summary（報告の内容）");
       const files = Array.isArray(input.files) ? input.files.filter((f): f is string => typeof f === "string") : [];
       for (const f of files) workspaceFile(ctx, r.id, f);
       const step = one<{ seq: number; title: string }>(
@@ -1487,7 +1522,11 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         );
         return `${f}（資料室の第${doc.version}版）`;
       });
-      const report = `${summary}${submitted.length ? `\n成果物：${submitted.join("、")}` : ""}`;
+      const summary = dropEcho(rawSummary, [
+        `ステップ${step?.seq}「${step?.title}」の報告です。`,
+        `ステップ${step?.seq}「${step?.title}」の結果です。`,
+      ]);
+      const report = [summary, submitted.length ? `成果物：${submitted.join("、")}` : ""].filter(Boolean).join("\n");
       run(
         ctx.db,
         "UPDATE tasks SET status = 'reported', report = ?, updated_at = ? WHERE id = ?",
@@ -1501,7 +1540,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         r.department_id,
       );
       const managerHandle = manager ? employeeById(ctx.db, manager.manager_id)?.handle : undefined;
-      say("report", `@${managerHandle} ステップ${step?.seq}「${step?.title}」の報告です。\n${report}`, {
+      say("report", headed(`@${managerHandle} ステップ${step?.seq}「${step?.title}」の報告です。`, report), {
         taskId: task.id,
       });
       addManagerEvent(

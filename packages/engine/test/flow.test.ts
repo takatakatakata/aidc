@@ -382,3 +382,57 @@ describe("一連の流れ（依頼から完了まで）", () => {
     expect(skills.n).toBeGreaterThanOrEqual(8);
   });
 });
+
+describe("見出しの繰り返し", () => {
+  it("AIが文の頭に見出しと同じ文を書いても、投稿では見出しが1回だけになる", async () => {
+    const { engine, db, ctx, dept } = setup({
+      "misaki-01": [plan3],
+      "misaki-02": [
+        {
+          tool: "request_work",
+          input: {
+            step: 1,
+            instruction:
+              "@ren ステップ1「調査」をお願いします。\n@ren ステップ1「調査」をお願いします。\n\n【目的】観点を集める",
+          },
+        },
+      ],
+      "ren-01": [
+        {
+          tool: "submit_report",
+          input: {
+            summary: "@misaki ステップ1「調査」の報告です。\nステップ1「調査」の結果です。観点は5つです",
+            files: [],
+          },
+        },
+      ],
+      "misaki-03": [
+        { tool: "review_work", input: { step: 1, decision: "return", comment: "差し戻します。例を足して" } },
+      ],
+      "ren-02": [{ tool: "submit_report", input: { summary: "例を足しました", files: [] } }],
+      "misaki-04": [{ tool: "review_work", input: { step: 1, decision: "accept", comment: "受理します。十分です" } }],
+    });
+    const pid = createProject(ctx, { title: "x", body: "x", goal: "x", completionApproval: false });
+    requestProject(ctx, pid, dept.id, 1);
+    await engine.step();
+    const req = queries.requests(db).find((r) => r.kind === "plan_review");
+    if (!req) throw new Error("no request");
+    decide(ctx, req.id, { decision: "approve", version: req.version });
+    for (let i = 0; i < 5; i++) await engine.step();
+    const bodies = (kind: string) =>
+      (db.prepare("SELECT body FROM messages WHERE kind = ? ORDER BY created_at").all(kind) as { body: string }[]).map(
+        (m) => m.body.replace(/^<@[\w-]+> /, ""),
+      );
+    expect(bodies("request").slice(1)).toEqual(["ステップ1「調査」をお願いします。\n【目的】観点を集める"]);
+    expect(bodies("report")).toEqual([
+      "ステップ1「調査」の報告です。\n観点は5つです",
+      "ステップ1「調査」の報告です。\n例を足しました",
+    ]);
+    expect(bodies("review")).toEqual([
+      "ステップ1を差し戻します。例を足して",
+      "ステップ1の成果を受理しました。十分です",
+    ]);
+    const task = db.prepare("SELECT instruction FROM tasks WHERE attempt = 1").get() as { instruction: string };
+    expect(task.instruction).toBe("【目的】観点を集める");
+  });
+});
