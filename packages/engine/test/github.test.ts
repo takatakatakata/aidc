@@ -270,6 +270,15 @@ describe("GitHub の道具と安全装置", () => {
     expect(no).toMatchObject({ isError: true });
     expect(no.text).toMatch(/「作業用ブランチ」の権限がありません.*request_permission.*github:acme\/app:branch/);
     expect(t.fake.state.tokens).toEqual(new Set([TOKEN]));
+    // 実行の途中で外部への送信を止めると、渡してある道具も断る
+    updateSettings(t.ctx, {
+      values: { "access.external": "read" },
+      version: (t.db.prepare("SELECT max(version) AS v FROM settings_history").get() as { v: number | null }).v ?? 0,
+    });
+    expect((await t.call("release", "github_comment", { number: 3, body: "x" })).text).toMatch(
+      /「読むだけ」にしています.*部長に報告/,
+    );
+    expect((await t.call("release", "github_read", { what: "repo" })).isError).toBeUndefined();
   });
 
   it("push は aidc/ のブランチにだけ行い、機密の値と履歴の書き換えは安全装置で断る", async () => {

@@ -29,6 +29,7 @@ import {
   SAFETY_LIMITS,
 } from "./connections.ts";
 import { addHistory, type Ctx, ceoId, createCeoRequest, projectFolder } from "./ops.ts";
+import { externalMode } from "./permissions.ts";
 import { findSecrets, registerSecret } from "./secrets.ts";
 import { now, OperationError, one, all as rows, run } from "./util.ts";
 
@@ -498,6 +499,14 @@ export async function callGithubTool(
     const setting = repoSetting(ctx.db, repo);
     const g = githubConnection(ctx.db);
     if (!setting || !g) throw new Error(`GitHub「${repo}」は設定 › 接続で登録されていません`);
+    // 実行の途中で設定が変わっても、呼んだ時点の設定で確かめる（外部への送信を止めた・下げた、上限を下げた。Q114）
+    const mode = externalMode(ctx.db);
+    if (mode === "none" || (mode === "read" && tool.need !== "read"))
+      throw new Error(
+        `CEOが設定 › アクセス権限で外部への送信を${mode === "none" ? "止めています" : "「読むだけ」にしています"}。この操作はせず、部長に報告してください`,
+      );
+    if (!atLeast(setting.max, tool.need))
+      throw new Error(`GitHub「${repo}」は設定 › 接続で「${GITHUB_LEVEL_LABEL[setting.max]}」までにしています`);
     const token = ctx.vault?.get(GITHUB_TOKEN_KEY);
     if (!token) throw new Error("GitHub のトークンが保存庫にありません。CEOに知らせてください");
     // 回数の上限（Q113 (5)）
