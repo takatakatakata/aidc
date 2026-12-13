@@ -178,14 +178,14 @@ describe("アクセス権限", () => {
   it("アプリ全体で止めた操作は、部署の許可範囲にあっても渡さず、委任もできない", async () => {
     const t = setup({ "misaki-01": { actions: [PLAN] } });
     const p = await started(t);
-    expect(appCapabilities(t.db)).toEqual(["web", "command"]);
+    expect(appCapabilities(t.db)).toEqual(["web", "command", "browser"]);
     expect(toolsFor(t.db, p.runId, ["web", "command"]).tools).toContain("Bash");
     t.set({ "access.capabilities": "web" });
     expect(toolsFor(t.db, p.runId, ["web", "command"])).toMatchObject({ sandbox: false });
     expect(toolsFor(t.db, p.runId, ["web", "command"]).tools).not.toContain("Bash");
     expect(judge(t.db, p.runId, t.dept.id, "command")).toEqual({ ok: false, reason: "app" });
     // 部署の許可範囲の設定は書き換えない（アプリ全体で戻せば、元どおり使える）
-    expect(queries.org(t.db).departments[0]?.allowed).toEqual(["web", "command"]);
+    expect(queries.org(t.db).departments[0]?.allowed).toEqual(["web", "command", "browser"]);
   });
 
   it("外部サービスへの送信を止めると、承認済みの利用申請も使わせない", async () => {

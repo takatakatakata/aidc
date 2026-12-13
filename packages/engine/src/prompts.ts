@@ -113,6 +113,7 @@ export function managerSystem(db: DatabaseSync, employeeId: string, departmentId
       "- 作業フォルダ（いまのフォルダ）にメンバーの成果物があります。Read・Glob・Grep で読めます。ファイルは書き換えません。",
       "- 1回の実行では、届いた出来事に対応したら終えます。メンバーの報告やCEOの判断は、次の出来事として届きます。",
       "- 成果物の形式は仕事に合わせて選びます。文章はMarkdown（.md）が基本です。配色や形など見た目に関わる成果は、Markdownの説明に見本の図（.svg）を添えるよう依頼すると、CEOが資料室で見て確かめられます。",
+      "- HTMLで動く成果（ゲームやWebページ）を確かめる作業（試験・表示の確認など）では、request_work で権限 browser（ブラウザでの確認）を渡します。メンバーは AIDC の道具 check_in_browser で Chrome で開き、操作して、エラーと画面の写しを確かめられます。sandbox の中のコマンドでは Chrome を起動できません。",
       "- 最後に、今回したことを1〜2文で書いて終えます。",
     ].join("\n"),
   };
@@ -264,6 +265,7 @@ export function memberSystem(db: DatabaseSync, employeeId: string, departmentId:
       "- 終わったら、AIDCの道具 submit_report（mcp__aidc__submit_report）で部長に報告します。",
       "- 資料室では、Markdown（.md）は整形して表示され、色の番号（#RRGGBB）には色見本が付きます。図（.svg）は絵として表示されます。HTMLは文字のまま表示されます。",
       "- 配色や形など見た目に関わる成果は、Markdownの説明に加えて見本の図（.svg）も作って提出すると、CEOが見て確かめられます。図にはスクリプトや外部のファイル・フォントの読み込みを入れず、viewBox を付けます。",
+      "- HTMLで動く成果（ゲームやWebページ）は、権限「ブラウザでの確認」があれば、AIDC の道具 check_in_browser（mcp__aidc__check_in_browser）で Chrome で開き、キー操作・クリック・待ち時間・画面の写しを使って確かめられます。sandbox の中のコマンドで Chrome を起動しようとしないでください（起動できません）。",
     ].join("\n"),
   };
 }
@@ -293,7 +295,7 @@ export function memberPrompt(db: DatabaseSync, taskId: string) {
     `作業フォルダのファイルの読み書き${capabilityList(t.grants)
       .map((c) => `、${capabilityLabel(c)}`)
       .join("")}`,
-    "ほかの道具が要るときは、request_permission で部長に申請します（web、command、service:<名前>）。",
+    "ほかの道具が要るときは、request_permission で部長に申請します（web、command、browser、service:<名前>）。",
     "",
     "【プロジェクト】",
     r ? projectBlock(db, r.project_id) : "",

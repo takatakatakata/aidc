@@ -355,9 +355,16 @@ export interface RoleInput {
 
 /**
  * 権限の単位。部署の許可範囲・部長の決裁範囲・作業ごとの委任をこの単位で扱う。
- * web = Web検索・閲覧、command = コマンド実行（砂場の中）、service:<名前> = 利用申請で承認された外部ツール・サービス
+ * web = Web検索・閲覧、command = コマンド実行（sandbox の中）、browser = ブラウザでの確認（作業フォルダの HTML を Chrome で開く）、
+ * service:<名前> = 利用申請で承認された外部ツール・サービス
  */
-export type Capability = "web" | "command" | `service:${string}`;
+export type Capability = "web" | "command" | "browser" | `service:${string}`;
+
+/** 部署の許可範囲・部長の決裁範囲で選べる権限（外部サービスは利用申請で別に持つ） */
+export const BASIC_CAPABILITIES = ["web", "command", "browser"] as const;
+export type BasicCapability = (typeof BASIC_CAPABILITIES)[number];
+export const isBasicCapability = (c: unknown): c is BasicCapability =>
+  typeof c === "string" && (BASIC_CAPABILITIES as readonly string[]).includes(c);
 
 export interface Department {
   id: string;

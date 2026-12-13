@@ -1,4 +1,4 @@
-import type { Capability, Department, Employee, ProjectSummary } from "@aidc/shared";
+import { BASIC_CAPABILITIES, type Capability, type Department, type Employee, type ProjectSummary } from "@aidc/shared";
 import { useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
@@ -11,7 +11,7 @@ import { Icon, Notice, Sheet } from "./ui.tsx";
 
 // 人事 › 部署の管理：作成・詳細・メンバーの追加と外す・許可範囲と部長の権限・解体（要件「部署の作成」「部署の解体」）
 
-const CAPS: Capability[] = ["web", "command"];
+const CAPS: Capability[] = [...BASIC_CAPABILITIES];
 
 export function DeptSheet({ id, chart, onBack }: { id?: string; chart?: boolean; onBack?: () => void }) {
   const { org, nav, leave } = useApp();

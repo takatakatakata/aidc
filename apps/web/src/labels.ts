@@ -90,7 +90,8 @@ export function modelText(m: { model: string | null; effort: string | null }) {
 /** 権限の名前 */
 export function capabilityLabel(c: string) {
   if (c === "web") return "Web検索・閲覧";
-  if (c === "command") return "コマンド実行（砂場の中）";
+  if (c === "command") return "コマンド実行（sandbox の中）";
+  if (c === "browser") return "ブラウザでの確認";
   if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」`;
   return c;
 }

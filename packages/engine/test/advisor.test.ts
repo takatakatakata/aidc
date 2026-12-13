@@ -472,7 +472,7 @@ describe("相談役の編集の案", () => {
         },
         {
           label: "許可範囲",
-          before: "Web検索・閲覧、コマンド実行（砂場の中）",
+          before: "Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認",
           after: "Web検索・閲覧",
           authority: true,
         },
@@ -487,7 +487,12 @@ describe("相談役の編集の案", () => {
     expect(ops[3]).toMatchObject({ name: "青木 空（@sora）" });
     expect(ops[3]?.changes.map((c) => c.label)).toEqual(["役割", "個別スキル", "見た目"]);
     expect(ops[4]?.changes).toEqual([
-      { label: "決裁範囲", before: "Web検索・閲覧", after: "Web検索・閲覧、コマンド実行（砂場の中）", authority: true },
+      {
+        label: "決裁範囲",
+        before: "Web検索・閲覧、ブラウザでの確認",
+        after: "Web検索・閲覧、コマンド実行（sandbox の中）",
+        authority: true,
+      },
     ]);
     // 見た目は髪の色だけを替え、ほかのパーツは今のまま
     const lookOp = p.ops[3];

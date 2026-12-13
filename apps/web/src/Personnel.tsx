@@ -14,7 +14,7 @@ import type {
   Position,
   Role,
 } from "@aidc/shared";
-import { lookSummary, MAX_MEMBERS, parseLookSpec, readAppearance } from "@aidc/shared";
+import { BASIC_CAPABILITIES, lookSummary, MAX_MEMBERS, parseLookSpec, readAppearance } from "@aidc/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, Figure } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
@@ -1232,7 +1232,7 @@ export function AuthorityFields({
   note: string;
   onChange(range: Capability[], note: string): void;
 }) {
-  const items: Capability[] = ["web", "command"];
+  const items: Capability[] = [...BASIC_CAPABILITIES];
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState<string>();
   const [error, setError] = useState<string>();

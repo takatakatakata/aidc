@@ -12,7 +12,7 @@ import type {
   Position,
   RoleInput,
 } from "@aidc/shared";
-import { MAX_MEMBERS, readAppearance } from "@aidc/shared";
+import { isBasicCapability, MAX_MEMBERS, readAppearance } from "@aidc/shared";
 import { handleProblem, reassignedHandle, who } from "./names.ts";
 import { addHistory, addManagerEvent, type Ctx, ceoId, postMessage } from "./ops.ts";
 import { DEFAULT_DEPT_ALLOWED, parseCapability } from "./permissions.ts";
@@ -58,7 +58,7 @@ function effort(v: unknown): string | null {
 }
 function capabilities(v: unknown): Capability[] {
   if (!Array.isArray(v)) return [];
-  return [...new Set(v.flatMap((x) => parseCapability(x) ?? []))].filter((c) => c === "web" || c === "command");
+  return [...new Set(v.flatMap((x) => parseCapability(x) ?? []))].filter((c) => isBasicCapability(c));
 }
 
 interface EmpRow {

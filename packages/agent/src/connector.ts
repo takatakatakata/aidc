@@ -26,7 +26,7 @@ export interface AgentRunRequest {
   mcpConfig?: string;
   /** 許可の確認を答える道具（例：mcp__aidc__approve）。省略すると確認が要る操作は自動で拒否する */
   permissionPromptTool?: string;
-  /** Bash を渡すときに、OS の砂場で書き込み先と通信先を制限する（T2） */
+  /** Bash を渡すときに、OS の sandboxで書き込み先と通信先を制限する（T2） */
   sandbox?: boolean;
   /** 許可の扱い。acceptEdits にすると作業フォルダの中の編集は確認なしで行える */
   permissionMode?: "default" | "acceptEdits";

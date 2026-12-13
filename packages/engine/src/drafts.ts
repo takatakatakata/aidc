@@ -2,12 +2,15 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   type AuthorityDraft,
   type AuthorityDraftInput,
+  BASIC_CAPABILITIES,
+  type BasicCapability,
   type Capability,
   COLOR_KEYS,
   COLOR_LABEL,
   COLORS,
   type HireDraft,
   type HireDraftInput,
+  isBasicCapability,
   PART_KEYS,
   PART_LABEL,
   PARTS,
@@ -24,9 +27,10 @@ import { all, OperationError, one } from "./util.ts";
 export const DRAFT_SYSTEM = `あなたは AIDC（AIの社員が組織として仕事をするツール）の相談役（CEO補佐）です。
 CEOの依頼で、人事の入力欄に入れる案を作ります。道具は使わず、指定された形の JSON だけを返してください。前置きや説明、コードブロックの印は付けないでください。`;
 
-const CAP_TEXT: Record<"web" | "command", string> = {
+const CAP_TEXT: Record<BasicCapability, string> = {
   web: "Web検索・閲覧",
-  command: "コマンド実行（砂場の中）",
+  command: "コマンド実行（sandbox の中）",
+  browser: "ブラウザでの確認（作業フォルダの HTML を Chrome で開いて確かめる）",
 };
 
 /** 雇用の案を頼む指示文 */
@@ -86,9 +90,9 @@ export function authorityPrompt(db: DatabaseSync, input: AuthorityDraftInput): s
   const text = String(input.text ?? "").trim();
   if (!text) throw new OperationError("部長に何をしてよいかを文章で書いてください");
   const allowed = allowedOf(db, input.departmentId);
-  const items = (["web", "command"] as const)
-    .map((c) => `- ${c}：${CAP_TEXT[c]}${allowed.includes(c) ? "" : "（部署の許可範囲にないため選べない）"}`)
-    .join("\n");
+  const items = BASIC_CAPABILITIES.map(
+    (c) => `- ${c}：${CAP_TEXT[c]}${allowed.includes(c) ? "" : "（部署の許可範囲にないため選べない）"}`,
+  ).join("\n");
   return `CEOが部長の権限を文章で書きました。AIDC が実行時に確かめられる権限の項目に置き換えてください。
 
 ## CEOが書いたこと
@@ -104,7 +108,7 @@ ${items}
 }
 
 function allowedOf(db: DatabaseSync, departmentId?: string | null): Capability[] {
-  return departmentId ? deptAllowed(db, departmentId) : ["web", "command"];
+  return departmentId ? deptAllowed(db, departmentId) : [...BASIC_CAPABILITIES];
 }
 
 /** 返答から JSON を取り出す（コードブロックの印や前置きが付いていても読む） */
@@ -158,7 +162,7 @@ export function parseAuthorityDraft(db: DatabaseSync, input: AuthorityDraftInput
     throw new OperationError("AIの返答を読み取れませんでした。もう一度試してください", 502);
   const allowed = allowedOf(db, input.departmentId);
   const range = [...new Set(j.decisionRange)].filter(
-    (c): c is Capability => (c === "web" || c === "command") && allowed.includes(c),
+    (c): c is Capability => isBasicCapability(c) && allowed.includes(c),
   );
   return { decisionRange: range, reason: str(j.reason, 400) };
 }

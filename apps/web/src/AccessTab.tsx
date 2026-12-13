@@ -11,7 +11,8 @@ import { Notice } from "./ui.tsx";
 
 const CAPS = [
   ["web", "Web検索・閲覧"],
-  ["command", "コマンド実行（砂場の中）"],
+  ["command", "コマンド実行（sandbox の中）"],
+  ["browser", "ブラウザでの確認"],
 ] as const;
 
 export const foldersOf = (v: string): string[] => {

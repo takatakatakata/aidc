@@ -5,6 +5,7 @@ import {
   type EditChange,
   type EditOp,
   generateLook,
+  isBasicCapability,
   type LookKey,
   lookSummary,
   parseLookSpec,
@@ -52,10 +53,11 @@ const capsText = (c: readonly string[]) => c.map(capabilityLabel).join("、") ||
 const modelText = (v: string | null) => (v ? (MODEL[v] ?? v) : "既定");
 const effortText = (v: string | null) => (v ? (EFFORT[v] ?? v) : "既定");
 
-/** 権限の指定を直す（web と command だけ。外部サービスは利用申請で別に持つ） */
+/** 権限の指定を直す（web・command・browser だけ。外部サービスは利用申請で別に持つ） */
 function readCaps(v: unknown, key: string, label: string): Capability[] {
-  if (!Array.isArray(v)) throw new AdvisorToolError(`${label}の ${key} は配列（web・command から）で書いてください`);
-  return [...new Set(v.filter((c): c is Capability => c === "web" || c === "command"))];
+  if (!Array.isArray(v))
+    throw new AdvisorToolError(`${label}の ${key} は配列（web・command・browser から）で書いてください`);
+  return [...new Set(v.filter((c): c is Capability => isBasicCapability(c)))];
 }
 
 /** AIが書いた編集を、AIDC の操作の形に直す。変わる項目だけを残し、変更前と変更後を記録する */

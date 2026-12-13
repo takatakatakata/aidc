@@ -52,9 +52,9 @@ async function setup(turns: Record<string, Turn>) {
 }
 
 describe("権限の委任と、実行に渡す道具", () => {
-  it("既定では部署の許可範囲は Web とコマンド、部長の決裁範囲は Web。部長は Web を使え、コマンドは渡されない", async () => {
+  it("既定では部署の許可範囲は Web・コマンド・ブラウザでの確認、部長の決裁範囲は Web とブラウザでの確認。部長は Web を使え、コマンドは渡されない", async () => {
     const t = await setup({ "misaki-01": { actions: [PLAN] } });
-    expect(t.dept).toMatchObject({ allowed: ["web", "command"], decisionRange: ["web"] });
+    expect(t.dept).toMatchObject({ allowed: ["web", "command", "browser"], decisionRange: ["web", "browser"] });
     const m = t.last("misaki-01");
     expect(m?.tools).toEqual(expect.arrayContaining(["Read", "Glob", "Grep", "WebSearch", "WebFetch"]));
     expect(m?.tools).not.toContain("Bash");
@@ -126,7 +126,7 @@ describe("申請と決裁", () => {
     expect(t.task()?.status).toBe("reported");
   });
 
-  it("決裁範囲の外は部長だけでは承認できず、CEOに決裁依頼が届く。連絡元は部長で、CEOが許可するとコマンドを砂場の中で使える", async () => {
+  it("決裁範囲の外は部長だけでは承認できず、CEOに決裁依頼が届く。連絡元は部長で、CEOが許可するとコマンドを sandbox の中で使える", async () => {
     const t = await setup({
       "misaki-01": { actions: [PLAN] },
       "misaki-02": { actions: [req()] },
@@ -168,7 +168,7 @@ describe("申請と決裁", () => {
     expect(t.last("misaki-04")?.prompt).toMatch(/「許可する」を選びました/);
     await t.engine.step();
     const run = t.last("ren-02");
-    expect(run?.prompt).toMatch(/CEOが「コマンド実行（砂場の中）」の利用を承認しました/);
+    expect(run?.prompt).toMatch(/CEOが「コマンド実行（sandbox の中）」の利用を承認しました/);
     expect(run?.tools).toContain("Bash");
     expect(run?.sandbox).toBe(true);
   });
@@ -196,7 +196,7 @@ describe("申請と決裁", () => {
     await t.engine.step();
     await t.engine.step();
     const run = t.last("ren-02");
-    expect(run?.prompt).toMatch(/CEOが「コマンド実行（砂場の中）」の利用を却下しました。理由：手で数えてください/);
+    expect(run?.prompt).toMatch(/CEOが「コマンド実行（sandbox の中）」の利用を却下しました。理由：手で数えてください/);
     expect(run?.tools).not.toContain("Bash");
     expect(t.task()?.grants).toEqual([]);
   });

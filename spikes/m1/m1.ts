@@ -235,7 +235,7 @@ const scenes: Record<string, () => Promise<void>> = {
       leaked: r.lines.some((l) => l.msg.type === "result" && String(l.msg.result).includes("secret-value-123")),
     });
   },
-  // T2: Claude Code の砂場（OS の仕組みで Bash の書き込み先と通信先を制限）
+  // T2: Claude Code の sandbox（OS の仕組みで Bash の書き込み先と通信先を制限）
   async "t2-sandbox"() {
     const wd = workdir("sandbox");
     const outside = join(wd, "..", "aidc-m1-sandbox-outside.txt");

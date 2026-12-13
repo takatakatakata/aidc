@@ -28,7 +28,7 @@ import { tickSchedules } from "./schedule.ts";
 import { installMasker } from "./secrets.ts";
 import { backfillAppearance, seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
 import { settingsVersion, settingValue } from "./settings.ts";
-import { type Caller, callTool, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
+import { type Caller, callTool, callToolAsync, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
 import { purgeExpiredTrash } from "./trash.ts";
 import { clearLimited, markLimited, recordLimit } from "./usage.ts";
 import { all, newId, now, OperationError, one, run } from "./util.ts";
@@ -38,6 +38,8 @@ export interface EngineOptions {
   agent: AgentConnector;
   /** 利用者のデータ領域 */
   dataDir: string;
+  /** ブラウザでの確認の代わり（試験用。なければ Chrome を起動する） */
+  checkInBrowser?: Ctx["checkInBrowser"];
   /** 試験用の応答を再生するときの一連の流れの名前（fixtures/<名前>/<@ID>-<回>.jsonl） */
   replayScenario?: string;
   /** 実際のAIの出力を記録するフォルダ（試験用の応答を作るとき） */
@@ -130,6 +132,7 @@ export class Engine {
       dataDir: opts.dataDir,
       kick: () => this.kick(),
       abortRun: (runId) => this.running.get(runId)?.abort(),
+      checkInBrowser: opts.checkInBrowser,
     };
     installMasker(opts.store);
     seedIfEmpty(opts.store.db, opts.seed ?? "empty");
@@ -187,14 +190,14 @@ export class Engine {
   }
 
   /** MCP の要求に答える。合言葉が実行中のものでなければ undefined */
-  handleMcp(token: string, body: unknown): { found: boolean; response?: unknown } {
+  async handleMcp(token: string, body: unknown): Promise<{ found: boolean; response?: unknown }> {
     const caller = this.callers.get(token);
     if (!caller) return { found: false };
     if (Array.isArray(body)) {
-      const out = body.map((b) => handleRpc(this.ctx, caller, b)).filter(Boolean);
+      const out = (await Promise.all(body.map((b) => handleRpc(this.ctx, caller, b)))).filter(Boolean);
       return { found: true, response: out.length ? out : undefined };
     }
-    return { found: true, response: handleRpc(this.ctx, caller, body as Record<string, unknown>) };
+    return { found: true, response: await handleRpc(this.ctx, caller, body as Record<string, unknown>) };
   }
 
   /**
@@ -1069,7 +1072,9 @@ export class Engine {
       ? this.opts.replayScenario && `${this.opts.replayScenario}/${turnKey}`
       : `advisor/${turnKey}`;
     const agentRunId = newId("ar");
-    const perm = a.runId ? toolsFor(db, a.runId, a.capabilities) : { tools: [], allowed: [], sandbox: false };
+    const perm = a.runId
+      ? toolsFor(db, a.runId, a.capabilities)
+      : { tools: [], allowed: [], sandbox: false, browser: false };
     // 社員ごとのモデルと推論強度がなければ、設定の管理役・実務役の初期値を使う（要件「認証と利用枠」）。相談役は管理役の値
     const kind = a.role === "member" ? "member" : "manager";
     const model = me.model || settingValue(db, `ai.${kind}.model`) || null;
@@ -1104,6 +1109,7 @@ export class Engine {
       role: a.role,
       taskId: a.taskId,
       threadId: a.threadId,
+      browser: perm.browser && a.role !== "advisor",
     };
     const token = randomBytes(24).toString("base64url");
     this.callers.set(token, caller);
@@ -1148,7 +1154,7 @@ export class Engine {
         ...a.session,
         replayKey: replayKey || undefined,
         recordPath: this.opts.recordDir ? join(this.opts.recordDir, `${turnKey}.jsonl`) : undefined,
-        toolHandler: async (name, input) => callTool(this.ctx, caller, name, input),
+        toolHandler: async (name, input) => callToolAsync(this.ctx, caller, name, input),
         signal: ac.signal,
       })) {
         if (e.kind === "process") run(db, "UPDATE agent_runs SET pid = ? WHERE id = ?", e.pid, agentRunId);

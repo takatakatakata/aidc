@@ -253,7 +253,7 @@ export function createApp(deps: AppDeps) {
     const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
     if (!deps.engine || !token) return c.json({ error: "認証が必要です" }, 401);
     const body = await c.req.json().catch(() => undefined);
-    const res = deps.engine.handleMcp(token, body);
+    const res = await deps.engine.handleMcp(token, body);
     if (!res.found) return c.json({ error: "認証が必要です" }, 401);
     if (res.response === undefined) return c.body(null, 202);
     return c.json(res.response);

@@ -1,0 +1,478 @@
+import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+// ブラウザでの確認（要件「ブラウザでの確認」）。社員の sandbox の中では Chrome を起動できないため、
+// AIDC が sandbox の外で Chrome を起動し、作業フォルダの HTML を開いて操作し、結果と画面の写しを返す。
+// 守ること：開けるのは作業フォルダの中のファイルだけ。通信はすべて止める。毎回使い捨てのプロフィールで開き、
+// 利用者の Chrome の履歴・ログインには触れない。画面を出さず（headless）、音を消し、時間の上限で必ず閉じる。
+// Chrome とは DevTools の仕組み（--remote-debugging-pipe）で直接やり取りし、ほかのライブラリを使わない。
+
+/** 画面の写しを置く、作業フォルダの中のフォルダ */
+export const SHOT_DIR = "browser-check";
+/** 1回の確認の時間の上限（秒） */
+export const BROWSER_LIMIT_SECONDS = 180;
+const MAX_STEPS = 100;
+const MAX_WAIT = 60;
+const MAX_TEXT = 2000;
+const MAX_LOGS = 60;
+
+export type BrowserStep =
+  | { wait: number }
+  | { key: string; action?: "press" | "down" | "up"; modifiers?: string[] }
+  | { click: [number, number] }
+  | { screenshot: string }
+  | { text: string }
+  | { eval: string }
+  | { reload: true };
+
+export interface BrowserCheckInput {
+  /** 作業フォルダの中の HTML（作業フォルダからの相対の場所） */
+  file: string;
+  /** 場所に続ける ?… や #…（確認用のモードなど） */
+  suffix?: string;
+  width?: number;
+  height?: number;
+  steps?: BrowserStep[];
+}
+
+export interface BrowserCheckResult {
+  version: string;
+  url: string;
+  steps: string[];
+  console: string[];
+  errors: string[];
+  blocked: string[];
+  shots: string[];
+  timedOut: boolean;
+}
+
+export class BrowserInputError extends Error {}
+
+/** Chrome の場所。AIDC_CHROME があればそれを使う（試験用） */
+export function chromePath(): string | undefined {
+  const env = process.env.AIDC_CHROME;
+  if (env) return existsSync(env) ? env : undefined;
+  const app = "Google Chrome.app/Contents/MacOS/Google Chrome";
+  return [join("/Applications", app), join(homedir(), "Applications", app)].find((p) => existsSync(p));
+}
+
+const inside = (root: string, p: string) => {
+  const r = relative(root, p);
+  return r === "" || (!r.startsWith("..") && !isAbsolute(r));
+};
+
+/** 入力を確かめて、決まった形に直す。誤りは BrowserInputError（AIに直してもらう） */
+export function normalizeInput(root: string, v: Record<string, unknown>): BrowserCheckInput & { path: string } {
+  const file = typeof v.file === "string" ? v.file.trim() : "";
+  if (!file) throw new BrowserInputError("file（開く HTML の、作業フォルダの中の場所）を指定してください");
+  const real = realpathSync(root);
+  const target = resolve(real, file);
+  if (!existsSync(target)) throw new BrowserInputError(`作業フォルダに ${file} がありません`);
+  const path = realpathSync(target);
+  if (!inside(real, path)) throw new BrowserInputError("作業フォルダの外のファイルは開けません");
+  if (!statSync(path).isFile() || !/\.html?$/i.test(path))
+    throw new BrowserInputError("開けるのは作業フォルダの中の HTML ファイル（.html）だけです");
+  const suffix = typeof v.suffix === "string" ? v.suffix.trim() : "";
+  if (suffix && !/^[?#]/.test(suffix)) throw new BrowserInputError("suffix は ? か # で始めてください");
+  const size = (x: unknown, d: number) =>
+    typeof x === "number" && Number.isFinite(x) ? Math.max(200, Math.min(2000, Math.round(x))) : d;
+  const raw = Array.isArray(v.steps) ? v.steps : [];
+  if (raw.length > MAX_STEPS) throw new BrowserInputError(`steps は ${MAX_STEPS} 個までです`);
+  const steps = raw.map((s, i) => stepOf(s, i + 1));
+  return { file, path, suffix, width: size(v.width, 1280), height: size(v.height, 800), steps };
+}
+
+function stepOf(s: unknown, n: number): BrowserStep {
+  const bad = (m: string) => new BrowserInputError(`steps の ${n} 番目：${m}`);
+  if (!s || typeof s !== "object")
+    throw bad("{ wait } { key } { click } { screenshot } { text } { eval } { reload } のどれかです");
+  const o = s as Record<string, unknown>;
+  if ("wait" in o) {
+    if (typeof o.wait !== "number" || !(o.wait >= 0)) throw bad("wait は秒数です");
+    return { wait: Math.min(MAX_WAIT, o.wait) };
+  }
+  if ("key" in o) {
+    if (typeof o.key !== "string" || !keyInfo(o.key)) throw bad(`使えないキーです：${String(o.key)}`);
+    const action = o.action === "down" || o.action === "up" ? o.action : "press";
+    const modifiers = Array.isArray(o.modifiers) ? o.modifiers.filter((m): m is string => typeof m === "string") : [];
+    return { key: o.key, action, modifiers };
+  }
+  if ("click" in o) {
+    const c = o.click;
+    if (!Array.isArray(c) || c.length !== 2 || !c.every((x) => typeof x === "number"))
+      throw bad("click は [x, y] です");
+    return { click: [c[0] as number, c[1] as number] };
+  }
+  if ("screenshot" in o) {
+    const name = typeof o.screenshot === "string" ? basename(o.screenshot.trim()) : "";
+    if (!/^[^/\\]+\.png$/i.test(name)) throw bad("screenshot は .png で終わるファイル名です");
+    return { screenshot: name };
+  }
+  if ("text" in o) {
+    if (typeof o.text !== "string" || !o.text.trim()) throw bad("text は CSS セレクターです");
+    return { text: o.text };
+  }
+  if ("eval" in o) {
+    if (typeof o.eval !== "string" || !o.eval.trim()) throw bad("eval は JavaScript の式です");
+    return { eval: o.eval };
+  }
+  if ("reload" in o) return { reload: true };
+  throw bad("{ wait } { key } { click } { screenshot } { text } { eval } { reload } のどれかです");
+}
+
+// ---------- キー ----------
+
+interface KeyInfo {
+  key: string;
+  code: string;
+  keyCode: number;
+  text?: string;
+}
+
+const NAMED: Record<string, KeyInfo> = {
+  ArrowUp: { key: "ArrowUp", code: "ArrowUp", keyCode: 38 },
+  ArrowDown: { key: "ArrowDown", code: "ArrowDown", keyCode: 40 },
+  ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", keyCode: 37 },
+  ArrowRight: { key: "ArrowRight", code: "ArrowRight", keyCode: 39 },
+  Space: { key: " ", code: "Space", keyCode: 32, text: " " },
+  " ": { key: " ", code: "Space", keyCode: 32, text: " " },
+  Enter: { key: "Enter", code: "Enter", keyCode: 13, text: "\r" },
+  Escape: { key: "Escape", code: "Escape", keyCode: 27 },
+  Tab: { key: "Tab", code: "Tab", keyCode: 9 },
+  Backspace: { key: "Backspace", code: "Backspace", keyCode: 8 },
+  Shift: { key: "Shift", code: "ShiftLeft", keyCode: 16 },
+  Control: { key: "Control", code: "ControlLeft", keyCode: 17 },
+  Alt: { key: "Alt", code: "AltLeft", keyCode: 18 },
+  Meta: { key: "Meta", code: "MetaLeft", keyCode: 91 },
+};
+
+export function keyInfo(k: string): KeyInfo | undefined {
+  const named = NAMED[k];
+  if (named) return named;
+  if (/^[a-zA-Z]$/.test(k)) {
+    const u = k.toUpperCase();
+    return { key: k, code: `Key${u}`, keyCode: u.charCodeAt(0), text: k };
+  }
+  if (/^[0-9]$/.test(k)) return { key: k, code: `Digit${k}`, keyCode: k.charCodeAt(0), text: k };
+  return undefined;
+}
+
+const MOD_BITS: Record<string, number> = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
+const modBits = (ms: string[] = []) => ms.reduce((b, m) => b | (MOD_BITS[m] ?? 0), 0);
+
+// ---------- Chrome とのやり取り ----------
+
+type Msg = {
+  id?: number;
+  method?: string;
+  params?: Record<string, unknown>;
+  result?: unknown;
+  error?: { message?: string };
+  sessionId?: string;
+};
+
+class Cdp {
+  private n = 0;
+  private buf = "";
+  private readonly waiting = new Map<number, { ok: (v: unknown) => void; ng: (e: Error) => void }>();
+  private readonly listeners: ((m: Msg) => void)[] = [];
+  closed = false;
+  private readonly proc: ChildProcess;
+
+  constructor(proc: ChildProcess) {
+    this.proc = proc;
+    const out = proc.stdio[4] as NodeJS.ReadableStream;
+    out.setEncoding("utf8");
+    out.on("data", (d: string) => {
+      this.buf += d;
+      let i = this.buf.indexOf("\0");
+      while (i >= 0) {
+        const line = this.buf.slice(0, i);
+        this.buf = this.buf.slice(i + 1);
+        i = this.buf.indexOf("\0");
+        let m: Msg;
+        try {
+          m = JSON.parse(line) as Msg;
+        } catch {
+          continue;
+        }
+        if (m.id !== undefined) {
+          const w = this.waiting.get(m.id);
+          this.waiting.delete(m.id);
+          if (w) m.error ? w.ng(new Error(m.error.message ?? "Chrome の応答が誤りでした")) : w.ok(m.result);
+        } else for (const l of this.listeners) l(m);
+      }
+    });
+    proc.on("exit", () => {
+      this.closed = true;
+      for (const w of this.waiting.values()) w.ng(new Error("Chrome が終了しました"));
+      this.waiting.clear();
+    });
+  }
+
+  on(l: (m: Msg) => void) {
+    this.listeners.push(l);
+  }
+
+  send<T = Record<string, unknown>>(
+    method: string,
+    params: Record<string, unknown> = {},
+    sessionId?: string,
+  ): Promise<T> {
+    if (this.closed) return Promise.reject(new Error("Chrome が終了しました"));
+    const id = ++this.n;
+    const input = this.proc.stdio[3] as NodeJS.WritableStream;
+    input.write(`${JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })}\0`);
+    return new Promise<T>((ok, ng) => this.waiting.set(id, { ok: ok as (v: unknown) => void, ng }));
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const short = (s: string, n = MAX_TEXT) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+function remoteText(a: Record<string, unknown>): string {
+  if (a.type === "string") return String(a.value);
+  if ("value" in a) return JSON.stringify(a.value);
+  return String(a.description ?? a.type ?? "");
+}
+
+/**
+ * Chrome で作業フォルダの HTML を開き、手順どおりに操作して、結果を返す。
+ * root は作業フォルダ。画面の写しは root/browser-check/ に置く
+ */
+export async function checkInBrowser(
+  root: string,
+  input: BrowserCheckInput & { path: string },
+  opts: { chrome?: string; limitSeconds?: number } = {},
+): Promise<BrowserCheckResult> {
+  const chrome = opts.chrome ?? chromePath();
+  if (!chrome)
+    throw new BrowserInputError(
+      "この Mac に Google Chrome が見つかりません。CEOに Chrome を入れてもらうよう、部長に報告してください",
+    );
+  const realRoot = realpathSync(root);
+  const profile = mkdtempSync(join(tmpdir(), "aidc-chrome-"));
+  const proc = spawn(
+    chrome,
+    [
+      "--headless=new",
+      "--remote-debugging-pipe",
+      `--user-data-dir=${profile}`,
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-extensions",
+      "--disable-sync",
+      "--disable-background-networking",
+      "--disable-component-update",
+      "--disable-default-apps",
+      "--disable-features=Translate,MediaRouter,OptimizationHints",
+      "--mute-audio",
+      "--host-resolver-rules=MAP * ~NOTFOUND",
+      "about:blank",
+    ],
+    { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], detached: true },
+  );
+  const res: BrowserCheckResult = {
+    version: "",
+    url: "",
+    steps: [],
+    console: [],
+    errors: [],
+    blocked: [],
+    shots: [],
+    timedOut: false,
+  };
+  const cdp = new Cdp(proc);
+  const limit = (opts.limitSeconds ?? BROWSER_LIMIT_SECONDS) * 1000;
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<never>((_, ng) => {
+    timer = setTimeout(() => {
+      res.timedOut = true;
+      ng(new Error(`時間の上限（${Math.round(limit / 1000)}秒）を超えたので止めました`));
+    }, limit);
+  });
+  const pushLog = (list: string[], s: string) => {
+    if (list.length < MAX_LOGS) list.push(short(s, 500));
+    else if (list.length === MAX_LOGS) list.push("（これより後は省略）");
+  };
+  try {
+    await Promise.race([deadline, run()]);
+  } catch (e) {
+    res.steps.push(`止まりました：${(e as Error).message}`);
+  } finally {
+    clearTimeout(timer);
+    try {
+      if (proc.pid) process.kill(-proc.pid, "SIGTERM");
+    } catch {}
+    await Promise.race([new Promise((r) => proc.once("exit", r)), sleep(3000)]);
+    try {
+      if (proc.pid && proc.exitCode === null) process.kill(-proc.pid, "SIGKILL");
+    } catch {}
+    rmSync(profile, { recursive: true, force: true });
+  }
+  return res;
+
+  async function run() {
+    const ver = await cdp.send<{ product?: string }>("Browser.getVersion");
+    res.version = String(ver.product ?? "").replace(/^(Headless)?Chrome\//, "Chrome ");
+    const { targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
+    const { sessionId: sid } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", {
+      targetId,
+      flatten: true,
+    });
+    const s = <T = Record<string, unknown>>(m: string, p: Record<string, unknown> = {}) => cdp.send<T>(m, p, sid);
+    let loaded = 0;
+    cdp.on((m) => {
+      if (m.sessionId !== sid || !m.params) return;
+      const p = m.params;
+      if (m.method === "Page.loadEventFired") loaded++;
+      else if (m.method === "Runtime.consoleAPICalled") {
+        const args = (p.args as Record<string, unknown>[]).map(remoteText).join(" ");
+        pushLog(p.type === "error" || p.type === "assert" ? res.errors : res.console, `console.${p.type}: ${args}`);
+      } else if (m.method === "Runtime.exceptionThrown") {
+        const d = p.exceptionDetails as {
+          text?: string;
+          exception?: { description?: string };
+          url?: string;
+          lineNumber?: number;
+        };
+        const where = d.url ? ` (${basename(d.url)}:${(d.lineNumber ?? 0) + 1})` : "";
+        pushLog(res.errors, `例外：${d.exception?.description ?? d.text ?? ""}${where}`);
+      } else if (m.method === "Log.entryAdded") {
+        const e = p.entry as { level?: string; text?: string; url?: string; source?: string };
+        if (e.level === "error")
+          pushLog(res.errors, `${e.source ?? "log"}: ${e.text ?? ""}${e.url ? ` ${e.url}` : ""}`);
+        else if (e.level === "warning") pushLog(res.console, `${e.source ?? "log"} の警告: ${e.text ?? ""}`);
+      } else if (m.method === "Fetch.requestPaused") {
+        const req = p.request as { url: string };
+        const id = p.requestId as string;
+        let ok = req.url.startsWith("data:") || req.url.startsWith("blob:");
+        if (req.url.startsWith("file:")) {
+          try {
+            const f = fileURLToPath(req.url.replace(/[?#].*$/, ""));
+            ok = inside(realRoot, existsSync(f) ? realpathSync(f) : resolve(f));
+          } catch {
+            ok = false;
+          }
+        }
+        if (ok) void s("Fetch.continueRequest", { requestId: id }).catch(() => {});
+        else {
+          pushLog(res.blocked, req.url);
+          void s("Fetch.failRequest", { requestId: id, errorReason: "BlockedByClient" }).catch(() => {});
+        }
+      }
+    });
+    await s("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+    await s("Page.enable");
+    await s("Runtime.enable");
+    await s("Log.enable");
+    await s("Emulation.setDeviceMetricsOverride", {
+      width: input.width,
+      height: input.height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    const waitLoad = async (before: number) => {
+      for (let t = 0; t < 150 && loaded <= before; t++) await sleep(100);
+      if (loaded <= before) res.steps.push("読み込みの完了を15秒待ちましたが、届きませんでした");
+    };
+    res.url = `${pathToFileURL(input.path).href}${input.suffix ?? ""}`;
+    const before = loaded;
+    const nav = await s<{ errorText?: string }>("Page.navigate", { url: res.url });
+    if (nav.errorText) throw new Error(`開けませんでした：${nav.errorText}`);
+    await waitLoad(before);
+    res.steps.push(`開いた：${relative(realRoot, input.path)}${input.suffix ?? ""}（${input.width}×${input.height}）`);
+
+    const held = new Set<string>();
+    for (const [i, st] of (input.steps ?? []).entries()) {
+      const n = `${i + 1}.`;
+      if ("wait" in st) {
+        await sleep(st.wait * 1000);
+        res.steps.push(`${n} ${st.wait}秒待った`);
+      } else if ("key" in st) {
+        const k = keyInfo(st.key) as KeyInfo;
+        const mods = modBits([...(st.modifiers ?? []), ...[...held].filter((h) => h in MOD_BITS)]);
+        const base = {
+          key: k.key,
+          code: k.code,
+          windowsVirtualKeyCode: k.keyCode,
+          nativeVirtualKeyCode: k.keyCode,
+          modifiers: mods,
+        };
+        if (st.action !== "up") {
+          await s("Input.dispatchKeyEvent", { ...base, type: k.text ? "keyDown" : "rawKeyDown", text: k.text });
+          if (st.action === "down") held.add(k.key);
+        }
+        if (st.action !== "down") {
+          await s("Input.dispatchKeyEvent", { ...base, type: "keyUp" });
+          held.delete(k.key);
+        }
+        res.steps.push(
+          `${n} キー ${st.key}${st.action === "press" ? "" : ` を${st.action === "down" ? "押したまま" : "離した"}`}`,
+        );
+      } else if ("click" in st) {
+        const [x, y] = st.click;
+        await s("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+        await s("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+        await s("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+        res.steps.push(`${n} (${x}, ${y}) を押した`);
+      } else if ("screenshot" in st) {
+        const { data } = await s<{ data: string }>("Page.captureScreenshot", { format: "png" });
+        const dir = join(realRoot, SHOT_DIR);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, st.screenshot), Buffer.from(data, "base64"));
+        const rel = `${SHOT_DIR}/${st.screenshot}`;
+        res.shots.push(rel);
+        res.steps.push(`${n} 画面の写しを ${rel} に置いた`);
+      } else if ("text" in st) {
+        const r = await s<{ result: Record<string, unknown> }>("Runtime.evaluate", {
+          expression: `(() => { const e = document.querySelector(${JSON.stringify(st.text)}); return e ? e.innerText : null; })()`,
+          returnByValue: true,
+        });
+        const v = r.result.value;
+        res.steps.push(`${n} ${st.text} の文字：${v === null ? "（見つかりません）" : short(String(v))}`);
+      } else if ("eval" in st) {
+        const r = await s<{
+          result: Record<string, unknown>;
+          exceptionDetails?: { exception?: { description?: string }; text?: string };
+        }>("Runtime.evaluate", { expression: st.eval, returnByValue: true, awaitPromise: true, timeout: 30000 });
+        const out = r.exceptionDetails
+          ? `例外：${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text ?? ""}`
+          : remoteText(r.result);
+        res.steps.push(`${n} 式の結果：${short(out)}`);
+      } else if ("reload" in st) {
+        const b = loaded;
+        await s("Page.reload");
+        await waitLoad(b);
+        res.steps.push(`${n} 読み込み直した`);
+      }
+    }
+    // 押したままのキーは離しておく（記録を残さないため。閉じる前の後始末）
+    held.clear();
+    await sleep(200);
+  }
+}
+
+/** 結果を、AIに返す文章にする */
+export function resultText(r: BrowserCheckResult): string {
+  const list = (title: string, xs: string[], none: string) =>
+    [`【${title}】${xs.length ? `${xs.length}件` : none}`, ...xs.map((x) => `- ${x}`)].join("\n");
+  return [
+    `【Chrome の版】${r.version || "（分かりませんでした）"}（画面を出さずに起動。音は消しています）`,
+    `【開いた場所】${r.url}`,
+    "【手順】",
+    ...r.steps.map((x) => `- ${x}`),
+    list("ページのエラー", r.errors, "0件"),
+    list("コンソールの出力（エラー以外）", r.console, "0件"),
+    list("止めた通信・作業フォルダの外の読み込み", r.blocked, "0件"),
+    r.shots.length
+      ? `【画面の写し】${r.shots.join("、")}（作業フォルダの中。Read で見られます。成果物にするときは submit_report の files に入れます）`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}

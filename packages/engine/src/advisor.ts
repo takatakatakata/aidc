@@ -8,6 +8,7 @@ import {
   type BackupInfo,
   type Capability,
   generateLook,
+  isBasicCapability,
   newSeed,
   PARTS,
   type Proposal,
@@ -932,7 +933,7 @@ function organizationText(db: DatabaseSync): string {
 const MODELS = ["opus", "sonnet", "haiku"];
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const caps = (v: unknown): Capability[] =>
-  Array.isArray(v) ? [...new Set(v.filter((c): c is Capability => c === "web" || c === "command"))] : [];
+  Array.isArray(v) ? [...new Set(v.filter((c): c is Capability => isBasicCapability(c)))] : [];
 
 /** AIが書いた操作を、AIDC の操作の形に直す。足りない項目は理由を返す */
 function normalize(db: DatabaseSync, dataDir: string, raw: unknown[]): ProposalOp[] {

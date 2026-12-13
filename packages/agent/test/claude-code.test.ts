@@ -57,7 +57,7 @@ describe("buildArgs", () => {
     expect(fresh[fresh.indexOf("--session-id") + 1]).toBe("s2");
   });
 
-  it("許可の確認を AIDC の道具に任せ、Bash を渡すときは砂場を有効にする", () => {
+  it("許可の確認を AIDC の道具に任せ、Bash を渡すときは sandbox を有効にする", () => {
     const args = buildArgs({
       prompt: "x",
       cwd: "/tmp",

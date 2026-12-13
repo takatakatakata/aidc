@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { ApplicationData, Capability, StaffingData } from "@aidc/shared";
 import { callAdvisorTool } from "./advisor.ts";
+import { BrowserInputError, checkInBrowser, normalizeInput, resultText } from "./browser.ts";
 import { findReadable, listForAgent, readForAgent } from "./library.ts";
 import { tokenize } from "./names.ts";
 import {
@@ -23,7 +24,7 @@ import { currentPlan, employeeByHandle, employeeById, employeeRows, projectRow }
 import { settingValue } from "./settings.ts";
 import { newId, now, one, run, tx } from "./util.ts";
 
-const CAPABILITY_HELP = "web、command、service:<名前> のいずれか";
+const CAPABILITY_HELP = "web、command、browser、service:<名前> のいずれか";
 
 // AIDC が部長とメンバーに渡す道具（MCP）。AIの操作はすべてここを通し、AIDC が状態と権限を確かめる。
 // 道具の入力には AIDC が作った識別子を使わず、ステップの番号で指す（記録した応答を再生しても同じ結果になる）。
@@ -37,6 +38,8 @@ export type Caller = {
   taskId?: string;
   /** 相談役が答えているスレッド */
   threadId?: string;
+  /** ブラウザでの確認（check_in_browser）を渡しているか。権限「ブラウザでの確認」があるときだけ */
+  browser?: boolean;
 };
 
 export interface ToolDef {
@@ -69,6 +72,35 @@ const COUNT_TOOL: ToolDef = {
   inputSchema: {
     type: "object",
     properties: { file: { ...str, description: "作業フォルダの中のファイル名" } },
+    required: ["file"],
+  },
+};
+
+/** ブラウザでの確認（権限「ブラウザでの確認」があるときだけ渡す。要件「ブラウザでの確認」） */
+export const BROWSER_TOOL: ToolDef = {
+  name: "check_in_browser",
+  description:
+    "作業フォルダの HTML を Google Chrome で開き、手順どおりに操作して、ページのエラー・コンソールの出力・指定した文字・式の結果・画面の写しを受け取る。" +
+    "sandbox の中では Chrome を起動できないため、AIDC が代わりに起動する。画面を出さずに開き、音は消す。通信はすべて止め、作業フォルダの外のファイルは読み込ませない。" +
+    "毎回新しいプロフィールで開く（保存したデータは1回の確認の中でだけ残る。reload で読み込み直しても残る）。1回は180秒まで。" +
+    "画面の写しは作業フォルダの browser-check/ に置かれ、Read で見られる。",
+  inputSchema: {
+    type: "object",
+    properties: {
+      file: { ...str, description: "開く HTML の、作業フォルダの中の場所（例：game/index.html）" },
+      suffix: { ...str, description: "場所に続ける ?… や #…（例：#debug&t=30）。なければ省く" },
+      width: { type: "integer", description: "画面の幅（既定 1280）" },
+      height: { type: "integer", description: "画面の高さ（既定 800）" },
+      steps: {
+        type: "array",
+        description:
+          '開いたあとに順に行う操作。{ "wait": 秒 }、{ "key": "ArrowUp" など, "action": "press"（既定）|"down"|"up", "modifiers": ["Meta"] など }、' +
+          '{ "click": [x, y] }、{ "screenshot": "名前.png" }、{ "text": "CSS セレクター" }（その要素の文字）、' +
+          '{ "eval": "JavaScript の式" }（ページの中で評価した結果。Promise は待つ）、{ "reload": true }。' +
+          "キーは ArrowUp・ArrowDown・ArrowLeft・ArrowRight・Space・Enter・Escape・Tab・Backspace・Shift・Control・Alt・Meta・英字1文字・数字1文字。100個まで",
+        items: { type: "object" },
+      },
+    },
     required: ["file"],
   },
 };
@@ -130,7 +162,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
           type: "array",
           items: str,
           description:
-            "この作業でメンバーに使わせる権限（web=Web検索・閲覧、command=コマンド実行（砂場の中）、service:<名前>=利用申請で承認された外部サービス）。部署の許可範囲とあなたの決裁範囲の中のものだけ。ファイルの読み書きは常に使える",
+            "この作業でメンバーに使わせる権限（web=Web検索・閲覧、command=コマンド実行（sandbox の中）、browser=ブラウザでの確認（作業フォルダの HTML を Chrome で開いて確かめる）、service:<名前>=利用申請で承認された外部サービス）。部署の許可範囲とあなたの決裁範囲の中のものだけ。ファイルの読み書きは常に使える",
         },
         documents: {
           type: "array",
@@ -353,7 +385,7 @@ export const MEMBER_TOOLS: ToolDef[] = [
         capability: {
           ...str,
           description:
-            "申請する権限（web=Web検索・閲覧、command=コマンド実行（砂場の中）、service:<名前>=利用申請で承認された外部サービス）",
+            "申請する権限（web=Web検索・閲覧、command=コマンド実行（sandbox の中）、browser=ブラウザでの確認（作業フォルダの HTML を Chrome で開いて確かめる）、service:<名前>=利用申請で承認された外部サービス）",
         },
         reason: { ...str, description: "何のために要るか、使わないとどうなるか" },
       },
@@ -383,8 +415,50 @@ export const MEMBER_TOOLS: ToolDef[] = [
 ];
 
 // 資料室を読む道具は部長とメンバーの両方に渡す
-MANAGER_TOOLS.push(...LIBRARY_TOOLS);
-MEMBER_TOOLS.push(...LIBRARY_TOOLS);
+MANAGER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL);
+MEMBER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL);
+
+/** その実行に見せる道具（ブラウザでの確認は、権限があるときだけ） */
+export function toolsOf(caller: Caller): ToolDef[] {
+  const list = caller.role === "manager" ? MANAGER_TOOLS : MEMBER_TOOLS;
+  return caller.browser ? list : list.filter((t) => t !== BROWSER_TOOL);
+}
+
+/**
+ * 道具を呼ぶ（時間のかかる道具も扱う）。ブラウザでの確認は Chrome を待つため、ここで非同期に行う。
+ * ほかの道具は callTool と同じ
+ */
+export async function callToolAsync(
+  ctx: Ctx,
+  caller: Caller,
+  name: string,
+  input: Record<string, unknown>,
+): Promise<ToolResult> {
+  if (name !== BROWSER_TOOL.name || caller.role === "advisor") return callTool(ctx, caller, name, input);
+  if (!caller.browser)
+    return {
+      text: "この作業では「ブラウザでの確認」の権限が渡されていません。要るときは request_permission で browser を申請してください",
+      isError: true,
+    };
+  try {
+    const root = workspaceDir(ctx, caller.runId);
+    const opts = normalizeInput(root, input ?? {});
+    const r = await (ctx.checkInBrowser ?? checkInBrowser)(root, opts);
+    const text = resultText(r);
+    addHistory(ctx, {
+      kind: `tool:${name}`,
+      summary: `ブラウザで確かめた：${opts.file}（エラー ${r.errors.length}件、画面の写し ${r.shots.length}枚）`,
+      actorId: caller.employeeId,
+      runId: caller.runId,
+      taskId: caller.taskId,
+      data: { input, version: r.version, errors: r.errors.length, shots: r.shots },
+    });
+    return { text };
+  } catch (e) {
+    if (e instanceof BrowserInputError) return { text: e.message, isError: true };
+    throw e;
+  }
+}
 
 const text = (v: unknown, label: string) => {
   if (typeof v !== "string" || !v.trim()) throw new MissingFields([label]);
@@ -410,7 +484,7 @@ function workspaceFile(ctx: Ctx, runId: string, file: string) {
 
 export function callTool(ctx: Ctx, caller: Caller, name: string, input: Record<string, unknown>): ToolResult {
   if (caller.role === "advisor") return callAdvisorTool(ctx, caller, name, input);
-  const allowed = (caller.role === "manager" ? MANAGER_TOOLS : MEMBER_TOOLS).some((t) => t.name === name);
+  const allowed = toolsOf(caller).some((t) => t.name === name && t !== BROWSER_TOOL);
   if (!allowed) return { text: `この道具は使えません：${name}`, isError: true };
   try {
     const res = tx(ctx.db, () => dispatch(ctx, caller, name, input ?? {}));

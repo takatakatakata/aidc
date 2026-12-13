@@ -53,13 +53,15 @@ test("実行管理・オフィス表示・アクセス権限を変えると、�
     await expect(win.getByText("登録していません（制限しない）")).toBeVisible();
     await win.getByRole("button", { name: "場所を加える" }).click();
     await expect(win.getByText(pickDir, { exact: true })).toBeVisible();
-    await win.getByLabel("コマンド実行（砂場の中）").uncheck();
+    await win.getByLabel("コマンド実行（sandbox の中）").uncheck();
     await win.getByRole("button", { name: "すべて止める" }).click();
     await expect(win.getByRole("cell", { name: "Anthropic（Claude Code の推論）" })).toBeVisible();
     await win.getByRole("button", { name: "保存する" }).click();
     await expect(win.getByText(/次の実行から、この範囲で動かします/)).toBeVisible();
     await expect(
-      win.getByRole("cell", { name: "Web検索・閲覧、コマンド実行（砂場の中） → Web検索・閲覧" }),
+      win.getByRole("cell", {
+        name: "Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認 → Web検索・閲覧、ブラウザでの確認",
+      }),
     ).toBeVisible();
     await expect(win.getByRole("cell", { name: `制限しない → ${pickDir}` })).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();

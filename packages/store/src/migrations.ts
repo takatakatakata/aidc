@@ -807,6 +807,26 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE devices ADD COLUMN kind TEXT NOT NULL DEFAULT 'phone';
     `,
   },
+  {
+    version: 19,
+    description: "権限：ブラウザでの確認",
+    sql: `
+      -- 新しい権限 browser（作業フォルダの HTML を AIDC が Chrome で開いて確かめる）。
+      -- コマンド実行を許している所には、ブラウザでの確認も許す（コマンドより狭く、通信もしないため）。
+      -- 部署の許可範囲・部長の決裁範囲は、値がなければ既定（どちらも browser を含む）を使うので触らない
+      UPDATE departments SET allowed = json_insert(allowed, '$[#]', 'browser')
+        WHERE allowed IS NOT NULL AND json_valid(allowed)
+          AND EXISTS (SELECT 1 FROM json_each(departments.allowed) WHERE value = 'command')
+          AND NOT EXISTS (SELECT 1 FROM json_each(departments.allowed) WHERE value = 'browser');
+      UPDATE employees SET decision_range = json_insert(decision_range, '$[#]', 'browser')
+        WHERE decision_range IS NOT NULL AND json_valid(decision_range)
+          AND EXISTS (SELECT 1 FROM json_each(employees.decision_range) WHERE value = 'command')
+          AND NOT EXISTS (SELECT 1 FROM json_each(employees.decision_range) WHERE value = 'browser');
+      UPDATE settings SET value = value || ',browser'
+        WHERE key = 'access.capabilities' AND (',' || value || ',') LIKE '%,command,%'
+          AND (',' || value || ',') NOT LIKE '%,browser,%';
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

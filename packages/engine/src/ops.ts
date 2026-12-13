@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { CeoRequestKind, MessageKind } from "@aidc/shared";
+import type { checkInBrowser } from "./browser.ts";
 import type { ChangeBus } from "./bus.ts";
 import { tokenize } from "./names.ts";
 import { capabilityLabel, folderAllowed } from "./permissions.ts";
@@ -22,6 +23,8 @@ export interface Ctx {
   abortRun?(runId: string): void;
   /** CEOが操作した端末（APIの入口で決める。AIの道具による操作では空） */
   device?: string;
+  /** ブラウザでの確認の代わり（試験用。なければ Chrome を起動する） */
+  checkInBrowser?: typeof checkInBrowser;
 }
 
 export const ceoId = (ctx: Ctx) => company(ctx.db).ceoId;

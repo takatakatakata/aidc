@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { isAbsolute, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { ApplicationData, Capability } from "@aidc/shared";
+import { type ApplicationData, type Capability, isBasicCapability } from "@aidc/shared";
 import { settingValue } from "./setting-values.ts";
 import { all, one } from "./util.ts";
 
@@ -32,13 +32,14 @@ export function folderAllowed(db: DatabaseSync, folder: string): boolean {
 }
 
 /** 部署の許可範囲の既定（部署の管理で変えられるようにするのは M4） */
-export const DEFAULT_DEPT_ALLOWED: Capability[] = ["web", "command"];
+export const DEFAULT_DEPT_ALLOWED: Capability[] = ["web", "command", "browser"];
 /** 部長の決裁範囲の既定 */
-export const DEFAULT_MANAGER_RANGE: Capability[] = ["web"];
+export const DEFAULT_MANAGER_RANGE: Capability[] = ["web", "browser"];
 
 export function capabilityLabel(c: string) {
   if (c === "web") return "Web検索・閲覧";
-  if (c === "command") return "コマンド実行（砂場の中）";
+  if (c === "command") return "コマンド実行（sandbox の中）";
+  if (c === "browser") return "ブラウザでの確認";
   if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」`;
   return c;
 }
@@ -47,7 +48,7 @@ export function capabilityLabel(c: string) {
 export function parseCapability(v: unknown): Capability | undefined {
   if (typeof v !== "string") return undefined;
   const s = v.trim();
-  if (s === "web" || s === "command") return s;
+  if (isBasicCapability(s)) return s;
   if (s.startsWith("service:") && s.length > 8) return `service:${s.slice(8).trim()}`;
   return undefined;
 }
@@ -145,11 +146,12 @@ export function managerCapabilities(db: DatabaseSync, runId: string, departmentI
   return [...base, ...services.map((a): Capability => `service:${a.service}`)];
 }
 
-/** 権限から、Claude Code に渡す道具・許可する道具・砂場の要否を組み立てる */
+/** 権限から、Claude Code に渡す道具・許可する道具・sandbox の要否・ブラウザでの確認の可否を組み立てる */
 export function toolsFor(db: DatabaseSync, runId: string, caps: Capability[]) {
   const tools = new Set<string>();
   const allowed = new Set<string>();
   let sandbox = false;
+  let browser = false;
   // 委任や決裁で渡した権限でも、アプリ全体で止めているものは渡さない（設定 › アクセス権限）
   const app = appCapabilities(db);
   const external = externalAllowed(db);
@@ -161,9 +163,12 @@ export function toolsFor(db: DatabaseSync, runId: string, caps: Capability[]) {
         allowed.add(t);
       }
     } else if (c === "command") {
-      // コマンドは砂場の中でだけ動かす（作業フォルダの外への書き込みと外部への通信を止める。T2）
+      // コマンドは sandbox の中でだけ動かす（作業フォルダの外への書き込みと外部への通信を止める。T2）
       tools.add("Bash");
       sandbox = true;
+    } else if (c === "browser") {
+      // Chrome は sandbox の中では起動できないため、AIDC の道具（check_in_browser）が外で起動する
+      browser = true;
     } else {
       const app = approvedServices(db, runId).find((a) => serviceKey(a.service) === serviceKey(c.slice(8)));
       for (const d of app?.domains ?? []) {
@@ -172,5 +177,5 @@ export function toolsFor(db: DatabaseSync, runId: string, caps: Capability[]) {
       }
     }
   }
-  return { tools: [...tools], allowed: [...allowed], sandbox };
+  return { tools: [...tools], allowed: [...allowed], sandbox, browser };
 }
