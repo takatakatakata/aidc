@@ -1349,7 +1349,6 @@ export function AuthorityFields({
       <div className="inline">
         {items.map((c) => {
           const off = manager && c === "command";
-          const inDept = allowed?.includes(c);
           return (
             <label key={c} className="inline-check" title={off ? "部長はコマンド実行を使いません" : undefined}>
               <input
@@ -1360,7 +1359,6 @@ export function AuthorityFields({
                 onChange={(e) => onChange(e.target.checked ? [...value, c] : value.filter((x) => x !== c), note)}
               />
               {capabilityLabel(c)}
-              {inDept && <span className="muted small">（部署の権限にあり）</span>}
             </label>
           );
         })}
@@ -1368,6 +1366,12 @@ export function AuthorityFields({
       <GithubCaps value={value} onChange={(next) => onChange(next, note)} />
       <div className="help-in">
         この社員だけが常に使える権限です。部署の権限（部員全員）で足りない分だけ選びます。異動してもついていきます。
+        {allowed && (
+          <>
+            <br />
+            部署の権限：{allowed.length ? allowed.map(capabilityLabel).join("、") : "なし"}
+          </>
+        )}
       </div>
     </>
   );

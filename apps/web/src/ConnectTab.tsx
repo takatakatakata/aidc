@@ -56,10 +56,11 @@ export function ConnectTab() {
     <section className="section">
       <h3>GitHub</h3>
       <p className="muted">
-        社員が GitHub のリポジトリを読み、作業用ブランチに push し、PR を作り、試験が通った PR
-        のマージや版の印（リリース）まで行えるようにします。操作は AIDC がAIの sandbox
-        の外で行い、トークンはAIに見せません。トークンはこのMacのキーチェーンで暗号化して保存し、保存データ・バックアップ・記録・画面には出しません（機密値にも登録して伏せます）。社員・部署ごとの段階は、人事の社員の詳細と部署の管理で選びます。
+        社員が GitHub のリポジトリを読み、作業用ブランチへの push と PR、試験が通った PR
+        のマージ、版の印（リリース）を行えるようにします。操作は AIDC がAIの sandbox
+        の外で行い、トークンはAIに見せません。トークンはこのMacのキーチェーンに暗号化して保存し、保存データ・記録・画面には出しません。
       </p>
+      <p className="muted">社員・部署ごとの段階は、人事の社員の詳細と部署の管理で選びます。</p>
       <Notice text={view.error} />
       {v && <GithubForm v={v} onSaved={() => void view.reload()} />}
     </section>
@@ -189,28 +190,30 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
         optional={v.registered}
         help="リポジトリと操作を選べるトークン（fine-grained personal access token）を勧めます。"
       >
-        <input
-          id={tokenId}
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          value={token}
-          placeholder="github_pat_…"
-          onChange={(e) => setToken(e.target.value)}
-        />
-        <details className="token-steps">
-          <summary>トークンの作り方</summary>
-          <ol>
-            {TOKEN_STEPS.map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ol>
-        </details>
+        <div>
+          <input
+            id={tokenId}
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            value={token}
+            placeholder="github_pat_…"
+            onChange={(e) => setToken(e.target.value)}
+          />
+          <details className="token-steps">
+            <summary>トークンの作り方</summary>
+            <ol>
+              {TOKEN_STEPS.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ol>
+          </details>
+        </div>
       </Field>
 
       <h4 className="sub-h">使ってよいリポジトリと段階の上限</h4>
       {repos.length > 0 ? (
-        <table className="t">
+        <table className="t conn-repos">
           <thead>
             <tr>
               <th>リポジトリ</th>
@@ -257,7 +260,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
                   </td>
                   <td className="small">
                     {!st ? (
-                      <span className="muted">未確認</span>
+                      <span className="muted">まだ確かめていません</span>
                     ) : st.ok ? (
                       <>
                         既定のブランチ {st.defaultBranch}・{st.private ? "非公開" : "公開"}
@@ -273,7 +276,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
                       <span className="conn-bad">{st.error}</span>
                     )}
                   </td>
-                  <td>
+                  <td className="act">
                     <button
                       type="button"
                       className="btn sm"
@@ -291,7 +294,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
       ) : (
         <p className="muted">まだありません。</p>
       )}
-      <div className="btns">
+      <div className="repo-add">
         <input
           aria-label="加えるリポジトリ（owner/repo）"
           placeholder="owner/repo"
@@ -308,16 +311,12 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
       <LevelGuide />
       {raised.map((r) => {
         const key = `${r.repo}:${r.max}`;
-        const note = LEVEL_NOTES[r.max];
         return (
           <div key={key} className="risk-confirm">
-            <p>
-              <strong>
-                {r.repo} を「{GITHUB_LEVEL_LABEL[r.max]}」にします。
-              </strong>
-              {note.risk}
+            <p className="risk-h">
+              <span className="mono">{r.repo}</span> を「{GITHUB_LEVEL_LABEL[r.max]}」にします
             </p>
-            <p className="muted small">効く安全装置：{note.safety}</p>
+            <LevelNote level={r.max} />
             <label className="inline-check">
               <input
                 type="checkbox"
@@ -337,7 +336,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
       })}
 
       <h4 className="sub-h">回数の上限</h4>
-      <div className="inline limits">
+      <div className="limits">
         <label>
           版の印 1日
           <input
@@ -421,22 +420,37 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
   );
 }
 
+/** 段階の危なさと効く安全装置（2行に分けて示す） */
+function LevelNote({ level }: { level: GithubLevel }) {
+  const n = LEVEL_NOTES[level];
+  return (
+    <div className="level-note">
+      {n.risk && (
+        <div>
+          <span className="k">危なさ</span>
+          {n.risk}
+        </div>
+      )}
+      <div>
+        <span className="k">効く安全装置</span>
+        {n.safety}
+      </div>
+    </div>
+  );
+}
+
 /** 段階の説明（何ができるか、危なさ、効く安全装置） */
 export function LevelGuide() {
   return (
     <details className="level-guide">
       <summary>段階でできることと、効く安全装置</summary>
       <dl className="safety">
-        {GITHUB_LEVELS.map((l, i) => (
+        {GITHUB_LEVELS.map((l) => (
           <div key={l} className="safety-item">
-            <dt>
-              <span className="num">{i + 1}</span>
-              {GITHUB_LEVEL_LABEL[l]}
-            </dt>
+            <dt>{GITHUB_LEVEL_LABEL[l]}</dt>
             <dd>
               <div>{LEVEL_NOTES[l].what}</div>
-              {LEVEL_NOTES[l].risk && <div>{LEVEL_NOTES[l].risk}</div>}
-              <div className="muted small">効く安全装置：{LEVEL_NOTES[l].safety}</div>
+              <LevelNote level={l} />
             </dd>
           </div>
         ))}
@@ -468,12 +482,11 @@ export function GithubCaps({ value, onChange }: { value: Capability[]; onChange(
     <div className="gh-caps">
       {repos.map((r) => {
         const cur = levelOf(r.repo);
-        const note = cur ? LEVEL_NOTES[cur] : undefined;
         return (
           <div key={r.repo}>
             <label className="gh-cap">
               <span>
-                GitHub「<span className="mono">{r.repo}</span>」
+                GitHub <span className="mono">{r.repo}</span>
               </span>
               <select value={cur ?? ""} onChange={(e) => set(r.repo, e.target.value as GithubLevel | "")}>
                 <option value="">なし</option>
@@ -485,11 +498,7 @@ export function GithubCaps({ value, onChange }: { value: Capability[]; onChange(
                 ))}
               </select>
             </label>
-            {note?.risk && (
-              <div className="help-in">
-                {note.risk} 効く安全装置：{note.safety}
-              </div>
-            )}
+            {cur && LEVEL_NOTES[cur].risk && <LevelNote level={cur} />}
           </div>
         );
       })}

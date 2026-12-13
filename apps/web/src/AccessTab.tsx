@@ -174,7 +174,7 @@ function External({ value, set }: TabProps) {
     <section className="section">
       <h3>外部への送信</h3>
       <Field
-        label="外部への送信"
+        label="送ってよい範囲"
         id={id}
         help={`${cur?.[2] ?? ""}どれを選んでも権限の設定は消さず、「権限のとおり」に戻せばそのまま使えます。止める・下げる操作はスマホ・タブレットからもでき、広げる操作はPCでだけ行えます。`}
       >
@@ -276,7 +276,7 @@ export function ExternalStop({ value, set }: TabProps) {
     <section className="section">
       <h3>外部への送信</h3>
       <Field
-        label="外部への送信"
+        label="送ってよい範囲"
         id={id}
         help="異変に気づいたときは、ここで止められます。下げる・止める操作はこの端末からでき、広げる操作はPCで行います。"
       >
@@ -313,15 +313,17 @@ function Safety() {
       <Notice text={list.error} />
       {list.data && (
         <dl className="safety">
-          {list.data.map((d, i) => (
+          {list.data.map((d) => (
             <div key={d.key} className="safety-item">
-              <dt>
-                <span className="num">{i + 1}</span>
-                {d.name}
-              </dt>
+              <dt>{d.name}</dt>
               <dd>
                 <div>{d.what}</div>
-                <div className="muted small">いまの状態：{d.state}</div>
+                <div className="level-note">
+                  <div>
+                    <span className="k">いまの状態</span>
+                    {d.state}
+                  </div>
+                </div>
               </dd>
             </div>
           ))}

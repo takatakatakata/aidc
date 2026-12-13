@@ -4390,15 +4390,6 @@ html.tablet .rz[data-dir="br"] {
 }
 .safety dt {
   font-weight: 600;
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-}
-.safety dt .num {
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-  font-weight: 400;
-  min-width: 16px;
 }
 .safety dd {
   margin: 0;
@@ -4413,7 +4404,8 @@ html.tablet .rz[data-dir="br"] {
 }
 .own-caps {
   display: grid;
-  gap: 4px;
+  gap: 8px;
+  justify-items: start;
 }
 
 /* 設定 › 接続（Q112） */
@@ -4451,16 +4443,70 @@ html.tablet .rz[data-dir="br"] {
   font-size: 13px;
   line-height: 1.6;
 }
-.risk-confirm p {
+.risk-confirm .risk-h {
   margin: 0 0 8px;
+  font-weight: 600;
+}
+.risk-confirm .level-note {
+  margin-bottom: 12px;
+}
+/* 危なさ・効く安全装置・いまの状態：項目名を左にそろえた短い行 */
+.level-note {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.level-note > div {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 8px;
+}
+.level-note .k {
+  color: var(--text-3);
 }
 .limits {
-  gap: 24px;
+  display: grid;
+  gap: 8px;
   font-size: 13px;
+}
+.limits label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .limits input {
   width: 72px;
-  margin: 0 8px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* 接続・権限の選択肢と入力を、ほかの入力欄とそろえる */
+.conn-repos select,
+.gh-cap select,
+.repo-add input,
+.limits input {
+  height: 32px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  background: var(--surface);
+}
+table.conn-repos td {
+  vertical-align: middle;
+}
+table.conn-repos td.act {
+  text-align: right;
+  width: 1%;
+}
+.repo-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.repo-add input {
+  width: 240px;
 }
 .danger-zone {
   margin-top: 32px;
@@ -4469,18 +4515,26 @@ html.tablet .rz[data-dir="br"] {
 }
 .gh-caps {
   display: grid;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 12px;
+  margin-top: 12px;
 }
 .gh-cap {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 8px 12px;
   align-items: center;
   font-size: 13px;
 }
 .gh-cap .mono {
   min-width: 160px;
+}
+.edit-block .gh-cap select,
+.gh-cap select {
+  width: auto;
+  min-width: 200px;
+}
+.gh-caps .level-note {
+  margin-top: 8px;
 }
 /* 設定のタブ：項目が多いため、名前を折り返さず、入りきらなければ次の行に送る */
 .seg.settings-tabs {
