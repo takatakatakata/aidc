@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { describeSchedule } from "@aidc/shared";
+import { githubConnection } from "./connections.ts";
 import { projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
 import { approvedServices, capabilitiesOf, capabilityLabel, capabilityList, deptAllowed } from "./permissions.ts";
@@ -7,6 +8,22 @@ import { currentPlan, employeeRows, projectRow, tasksOf } from "./queries.ts";
 import { all, one } from "./util.ts";
 
 // 社員に渡す指示文を組み立てる。共通スキル → 個別スキル → 立場と道具の使い方 の順（要件定義書「共通スキルと個別スキル」）。
+
+/** 書く言葉（共通スキルは編集できるため、AIDC の側でも必ず伝える） */
+const LANGUAGE = "- 報告・申請・メッセージはすべて日本語で書きます。道具の結果や読んだ文が英語でも、日本語で書きます。";
+
+/** GitHub の接続があるときの動き方（部長） */
+const GITHUB_MANAGER = [
+  "- GitHub の操作（push・PR・マージ・版の印）は、GitHub の権限を持つ社員に request_work で依頼します。",
+  "- GitHub の操作には AIDC の安全装置が効きます（マージは試験が通った PR だけ、版の印は設定によりCEOの承認を待つ、公開リポジトリへの書き込みはCEOに知らせる）。計画書で承認された範囲の PR・マージ・版の印は、改めてCEOに可否を聞かずに進めます。",
+  "- 版の印が「CEOの承認待ち」になったら、承認は受信箱でCEOに届いています。催促や確認の質問は出さずに待ちます。承認されると出来事として届くので、担当に同じ repo・tag で github_tag を呼び直すよう依頼します。",
+  "- GitHub の状態（ブランチの最新の commit、試験やリリースの実行）は github_read（branch・runs など）で確かめます。",
+];
+/** GitHub の接続があるときの動き方（メンバー） */
+const GITHUB_MEMBER = [
+  "- sandbox の中のコマンドからは GitHub に通信できません（git fetch・ls-remote・push は使えない）。GitHub の状態は github_read で確かめ、送るときは github_push を使います。手元の git は commit とログの確認に使います。",
+];
+const githubLines = (db: DatabaseSync, lines: string[]) => (githubConnection(db) ? lines : []);
 
 const STEP_STATUS: Record<string, string> = {
   pending: "未着手",
@@ -107,6 +124,8 @@ export function managerSystem(db: DatabaseSync, employeeId: string, departmentId
       "- 1回の実行では、届いた出来事に対応したら終えます。メンバーの報告やCEOの判断は、次の出来事として届きます。",
       "- 成果物の形式は仕事に合わせて選びます。文章はMarkdown（.md）が基本です。配色や形など見た目に関わる成果は、Markdownの説明に見本の図（.svg）を添えるよう依頼すると、CEOが資料室で見て確かめられます。",
       "- HTMLで動く成果（ゲームやWebページ）を確かめる作業（試験・表示の確認など）では、request_work で権限 browser（ブラウザでの確認）を渡します。メンバーは AIDC の道具 check_in_browser で Chrome で開き、操作して、エラーと画面の写しを確かめられます。sandbox の中のコマンドでは Chrome を起動できません。",
+      ...githubLines(db, GITHUB_MANAGER),
+      LANGUAGE,
       "- 最後に、今回したことを1〜2文で書いて終えます。",
     ].join("\n"),
   };
@@ -277,6 +296,8 @@ export function memberSystem(db: DatabaseSync, employeeId: string, departmentId:
       "- 資料室では、Markdown（.md）は整形して表示され、色の番号（#RRGGBB）には色見本が付きます。図（.svg）は絵として表示されます。HTMLは文字のまま表示されます。",
       "- 配色や形など見た目に関わる成果は、Markdownの説明に加えて見本の図（.svg）も作って提出すると、CEOが見て確かめられます。図にはスクリプトや外部のファイル・フォントの読み込みを入れず、viewBox を付けます。",
       "- HTMLで動く成果（ゲームやWebページ）は、権限「ブラウザでの確認」があれば、AIDC の道具 check_in_browser（mcp__aidc__check_in_browser）で Chrome で開き、キー操作・クリック・待ち時間・画面の写しを使って確かめられます。sandbox の中のコマンドで Chrome を起動しようとしないでください（起動できません）。",
+      ...githubLines(db, GITHUB_MEMBER),
+      LANGUAGE,
     ].join("\n"),
   };
 }

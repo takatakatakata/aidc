@@ -18,6 +18,7 @@ import {
 } from "../src/github.ts";
 import { createProject, decide, Engine, queries, requestProject, updateSettings } from "../src/index.ts";
 import { capabilitiesOf, judge } from "../src/permissions.ts";
+import { managerSystem, memberSystem } from "../src/prompts.ts";
 import { safetyDevices } from "../src/safety.ts";
 import { secretsOf } from "../src/secrets.ts";
 import { toolsOf } from "../src/tools.ts";
@@ -109,6 +110,15 @@ function fakeApi() {
           return res(200, { sha: "b".repeat(40), merged: true });
         }
         if (path === `/repos/${REPO}/git/ref/heads/main`) return res(200, { object: { sha: state.head } });
+        if (path === `/repos/${REPO}/commits/main`)
+          return res(200, {
+            sha: state.head,
+            commit: { message: "Merge pull request #7\n\n直す", committer: { date: "2026-12-13T00:00:00Z" } },
+          });
+        if (path.startsWith(`/repos/${REPO}/commits/${state.head}/check-runs`))
+          return res(200, { check_runs: [{ name: "test", status: "completed", conclusion: "success" }] });
+        if (path === `/repos/${REPO}/commits/${state.head}/status`)
+          return res(200, { state: "pending", total_count: 0 });
         if (path.startsWith(`/repos/${REPO}/git/ref/tags/`)) {
           const t = decodeURIComponent(path.split("/").at(-1) ?? "");
           return state.tags.has(t)
@@ -289,6 +299,23 @@ describe("設定 › 接続", () => {
   });
 });
 
+describe("指示文", () => {
+  it("GitHub の接続があれば、部長とメンバーに GitHub での動き方を伝える。日本語で書くことはいつも伝える", async () => {
+    const t = await setup();
+    const mgr = t.dept.managerId ?? "";
+    const before = [managerSystem(t.db, mgr, t.dept.id).text, memberSystem(t.db, t.ren, t.dept.id).text];
+    for (const text of before) {
+      expect(text).toContain("すべて日本語で書きます");
+      expect(text).not.toContain("GitHub");
+    }
+    t.save({ token: TOKEN });
+    const m = managerSystem(t.db, mgr, t.dept.id).text;
+    expect(m).toMatch(/改めてCEOに可否を聞かずに進めます/);
+    expect(m).toMatch(/催促や確認の質問は出さずに待ちます/);
+    expect(memberSystem(t.db, t.ren, t.dept.id).text).toMatch(/GitHub に通信できません.*github_read/);
+  });
+});
+
 describe("GitHub の道具と安全装置", () => {
   it("読んだ文は作業の入力として印を付けて返す。段階が足りなければ申請の仕方を返す", async () => {
     const t = await setup();
@@ -299,6 +326,11 @@ describe("GitHub の道具と安全装置", () => {
     const no = await t.call("read", "github_push", { branch: "aidc/x" });
     expect(no).toMatchObject({ isError: true });
     expect(no.text).toMatch(/「作業用ブランチ」の権限がありません.*request_permission.*github:acme\/app:branch/);
+    // ブランチの最新の commit（sandbox からは git で確かめられないため）
+    const head = await t.call("read", "github_read", { what: "branch" });
+    expect(head.text).toContain(`"sha": "${"1".repeat(40)}"`);
+    expect(head.text).toContain('"message": "Merge pull request #7"');
+    expect(head.text).toContain('"checks": "通った 1件"');
     expect(t.fake.state.tokens).toEqual(new Set([TOKEN]));
     // 実行の途中で外部への送信を止めると、渡してある道具も断る
     updateSettings(t.ctx, {
@@ -391,7 +423,7 @@ describe("GitHub の道具と安全装置", () => {
     expect(d.options.map((o) => o.label)).toEqual(["版の印を付ける", "付けない"]);
     decide(t.ctx, d.id, { decision: "choose", choice: 0, version: d.version });
     const done = await t.call("release", "github_tag", { tag: "v1.0.0" });
-    expect(done.text).toMatch(/版の印 v1.0.0 を main（111111111111）に付けました/);
+    expect(done.text).toMatch(/版の印 v1.0.0 を main（1{40}）に付けました.*github_read の runs/);
     expect(t.fake.state.tags.get("v1.0.0")).toBe("1".repeat(40));
     expect(t.inbox().some((r) => r.title === `知らせ：GitHub「${REPO}」に版の印 v1.0.0 を付けました`)).toBe(true);
     t.save({ limits: { tagsPerDay: 3, writesPerHour: 30 } });
