@@ -2,7 +2,7 @@
   "name": "@aidc/shared",
   "private": true,
   "license": "MIT",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
