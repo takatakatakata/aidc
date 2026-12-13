@@ -1,4 +1,10 @@
-import type { AccessDestination, SafetyDevice } from "@aidc/shared";
+import {
+  type AccessDestination,
+  GITHUB_LEVEL_LABEL,
+  type GithubConnectionView,
+  type SafetyDevice,
+  splitGithubCapability,
+} from "@aidc/shared";
 import { useId, useState } from "react";
 import { useLive } from "./api.ts";
 import { when } from "./labels.ts";
@@ -160,6 +166,7 @@ export const externalText = (v: string) => EXTERNAL_LEVELS.find(([k]) => k === v
 function External({ value, set }: TabProps) {
   const id = useId();
   const dest = useLive<AccessDestination[]>("/api/access/destinations", ["inbox", "projects"]);
+  const gh = useLive<GithubConnectionView>("/api/connections/github", ["settings", "org"]);
   const web = value("access.capabilities").split(",").includes("web");
   const external = value("access.external");
   const cur = EXTERNAL_LEVELS.find(([k]) => k === external);
@@ -225,6 +232,31 @@ function External({ value, set }: TabProps) {
               </td>
             </tr>
           ))}
+          {(gh.data?.repos ?? []).map((r) => {
+            const holders = (gh.data?.holders ?? []).flatMap((h) => {
+              const g = splitGithubCapability(h.capability);
+              return g && g.repo === r.repo ? [`${h.name}（${GITHUB_LEVEL_LABEL[g.level]}）`] : [];
+            });
+            return (
+              <tr key={r.repo}>
+                <td>GitHub（{r.repo}）</td>
+                <td>
+                  {external === "read" || r.max === "read"
+                    ? "読む要求だけ"
+                    : "push する変更、PR、課題や PR への書き込み"}
+                  {external !== "read" && r.max === "main" && "、PR のマージ"}
+                  {external !== "read" && r.max === "release" && "、PR のマージ、版の印"}
+                </td>
+                <td>
+                  {external === "none"
+                    ? "使わない（外部への送信を止めています）"
+                    : holders.length
+                      ? `${holders.join("、")}。上限は「${GITHUB_LEVEL_LABEL[r.max]}」${external === "read" ? "（いまは読むだけ）" : ""}`
+                      : "権限を持つ部署・社員はいません"}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       {dest.data && dest.data.length === 0 && (

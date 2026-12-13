@@ -12,7 +12,7 @@ import type {
   Position,
   RoleInput,
 } from "@aidc/shared";
-import { isBasicCapability, MAX_MEMBERS, readAppearance } from "@aidc/shared";
+import { isBasicCapability, MAX_MEMBERS, readAppearance, splitGithubCapability } from "@aidc/shared";
 import { handleProblem, reassignedHandle, who } from "./names.ts";
 import { addHistory, addManagerEvent, type Ctx, ceoId, postMessage } from "./ops.ts";
 import { DEFAULT_DEPT_ALLOWED, parseCapability } from "./permissions.ts";
@@ -56,9 +56,12 @@ function effort(v: unknown): string | null {
     throw new OperationError("推論強度は 低・中・高・最大 から選んでください");
   return v;
 }
+/** 部署・社員に持たせられる権限：基本の権限と、接続の権限（外部サービスの閲覧は利用申請でプロジェクトごとに持つ） */
 function capsOf(v: unknown): Capability[] {
   if (!Array.isArray(v)) return [];
-  return [...new Set(v.flatMap((x) => parseCapability(x) ?? []))].filter((c) => isBasicCapability(c));
+  return [...new Set(v.flatMap((x) => parseCapability(x) ?? []))].filter(
+    (c) => isBasicCapability(c) || splitGithubCapability(c) !== undefined,
+  );
 }
 
 interface EmpRow {

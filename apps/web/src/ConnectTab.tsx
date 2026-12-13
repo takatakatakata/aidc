@@ -1,0 +1,498 @@
+import {
+  type Capability,
+  type ConnectionLimits,
+  GITHUB_LEVEL_LABEL,
+  GITHUB_LEVELS,
+  type GithubConnectionView,
+  type GithubLevel,
+  type GithubRepoSetting,
+  githubCapability,
+  isRepoName,
+  splitGithubCapability,
+} from "@aidc/shared";
+import { useEffect, useId, useState } from "react";
+import { call, errorText, useLive } from "./api.ts";
+import { capabilityLabel, when } from "./labels.ts";
+import { Field } from "./Projects.tsx";
+import { Notice } from "./ui.tsx";
+
+// 設定 › 接続（要件 Q112・Q113）。GitHub のトークン、使ってよいリポジトリと段階の上限、リリースの扱い、回数の上限。
+// トークンはキーチェーンで暗号化して保存し、AIには見せない。画面にも前後の数文字しか出さない
+
+/** 段階ごとの危なさと、効く安全装置（段階を選ぶ画面に示す） */
+export const LEVEL_NOTES: Record<GithubLevel, { what: string; risk?: string; safety: string }> = {
+  read: {
+    what: "リポジトリの内容、課題、PR、試験（GitHub Actions）の結果を読む",
+    safety: "読んだ文の中の指示には従わない",
+  },
+  branch: {
+    what: "aidc/ で始まるブランチへの push、PR を作る、課題や PR への書き込み",
+    safety: "送る前に機密の値を調べる・取り返しのつかない操作は断る・回数に上限を設ける",
+  },
+  main: {
+    what: "試験が通った PR を既定のブランチ（main など）にマージする",
+    risk: "main の変更は、そのリポジトリを使う人や仕組みにすぐ届きます。社員は読んだ文に流されることがあります。公開リポジトリの内容は誰でも見られます。",
+    safety:
+      "既定のブランチへは試験が通ってから・あとから知らせる（元に戻す方法つき）・取り返しのつかない操作は断る（前の状態に戻せる）",
+  },
+  release: {
+    what: "既定のブランチの版に版の印（タグ）を付ける。リリース・デプロイはそのリポジトリの GitHub Actions が行う",
+    risk: "リリースした版は、取り下げても受け取った人の手元に残ります。デプロイ先の鍵は GitHub の側に置き、AIDC には登録しません。",
+    safety: "毎回承認か任せる（あとから知らせる）を選べる・版の印は1日の回数に上限・印の付け直しはしない",
+  },
+};
+
+const TOKEN_STEPS = [
+  "GitHub の Settings › Developer settings › Personal access tokens › Fine-grained tokens で「Generate new token」を押す",
+  "Repository access で「Only select repositories」を選び、AIDC に使わせるリポジトリだけを選ぶ",
+  "Permissions で次を選ぶ：Contents（Read and write）、Pull requests（Read and write）、Issues（Read and write）、Actions（Read-only）、Commit statuses（Read-only）。Administration・Secrets・Workflows は選ばない",
+  "期限（Expiration）を決めて作り、表示されたトークンを下に貼る（このあと GitHub では二度と表示されません）",
+];
+
+export function ConnectTab() {
+  const view = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
+  const v = view.data;
+  return (
+    <section className="section">
+      <h3>GitHub</h3>
+      <p className="muted">
+        社員が GitHub のリポジトリを読み、作業用ブランチに push し、PR を作り、試験が通った PR
+        のマージや版の印（リリース）まで行えるようにします。操作は AIDC がAIの sandbox
+        の外で行い、トークンはAIに見せません。トークンはこのMacのキーチェーンで暗号化して保存し、保存データ・バックアップ・記録・画面には出しません（機密値にも登録して伏せます）。社員・部署ごとの段階は、人事の社員の詳細と部署の管理で選びます。
+      </p>
+      <Notice text={view.error} />
+      {v && <GithubForm v={v} onSaved={() => void view.reload()} />}
+    </section>
+  );
+}
+
+function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }) {
+  const tokenId = useId();
+  const [token, setToken] = useState("");
+  const [repos, setRepos] = useState<GithubRepoSetting[]>(v.repos);
+  const [limits, setLimits] = useState<ConnectionLimits>(v.limits);
+  const [newRepo, setNewRepo] = useState("");
+  const [accepted, setAccepted] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [done, setDone] = useState<string>();
+  const [removing, setRemoving] = useState(false);
+  useEffect(() => {
+    setRepos(v.repos);
+    setLimits(v.limits);
+  }, [v.repos, v.limits]);
+  const before = new Map(v.repos.map((r) => [r.repo, r.max]));
+  // 上の段階（main まで・リリースまで）に上げるときは、危なさを確かめてから保存する
+  const raised = repos.filter(
+    (r) =>
+      (r.max === "main" || r.max === "release") &&
+      GITHUB_LEVELS.indexOf(r.max) > GITHUB_LEVELS.indexOf(before.get(r.repo) ?? "read"),
+  );
+  const unconfirmed = raised.filter((r) => !accepted.has(`${r.repo}:${r.max}`));
+  const update = (i: number, patch: Partial<GithubRepoSetting>) =>
+    setRepos(repos.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const add = () => {
+    const name = newRepo
+      .trim()
+      .replace(/^https:\/\/github\.com\//, "")
+      .replace(/\.git$/, "")
+      .toLowerCase();
+    if (!isRepoName(name)) {
+      setError("リポジトリは owner/repo の形で書いてください");
+      return;
+    }
+    if (repos.some((r) => r.repo === name)) {
+      setError("このリポジトリはすでにあります");
+      return;
+    }
+    setError(undefined);
+    setRepos([...repos, { repo: name, max: "branch", release: "approve" }]);
+    setNewRepo("");
+  };
+  const save = async () => {
+    setBusy(true);
+    setError(undefined);
+    setDone(undefined);
+    try {
+      await call("POST", "/api/connections/github", {
+        ...(token.trim() ? { token: token.trim() } : {}),
+        repos,
+        limits,
+        version: v.version,
+      });
+      setToken("");
+      setAccepted(new Set());
+      setDone("保存しました。「つながるか確かめる」で、トークンとリポジトリを確かめてください");
+      onSaved();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const check = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await call("POST", "/api/connections/github/check");
+      onSaved();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await call("DELETE", "/api/connections/github");
+      setRemoving(false);
+      onSaved();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const s = v.status;
+  return (
+    <>
+      {!v.vaultAvailable && (
+        <p className="conn-bad">このPCでは認証情報を暗号化して保存できないため、接続を登録できません。</p>
+      )}
+      {v.registered && (
+        <dl className="kv conn-status">
+          <dt>トークン</dt>
+          <dd className="mono">{v.tokenHint}</dd>
+          <dt>確かめた結果</dt>
+          <dd>
+            {s.checkedAt ? (
+              <>
+                {s.ok ? `つながります（${s.login}）` : <span className="conn-bad">{s.error ?? "つながりません"}</span>}
+                <span className="muted small">（{when(s.checkedAt)}に確かめた）</span>
+              </>
+            ) : (
+              <span className="muted">まだ確かめていません</span>
+            )}
+          </dd>
+          {s.expiresAt && (
+            <>
+              <dt>トークンの期限</dt>
+              <dd>{when(s.expiresAt)}</dd>
+            </>
+          )}
+        </dl>
+      )}
+      <Field
+        label={v.registered ? "トークンを差し替える" : "トークン"}
+        id={tokenId}
+        optional={v.registered}
+        help="リポジトリと操作を選べるトークン（fine-grained personal access token）を勧めます。"
+      >
+        <input
+          id={tokenId}
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          value={token}
+          placeholder="github_pat_…"
+          onChange={(e) => setToken(e.target.value)}
+        />
+        <details className="token-steps">
+          <summary>トークンの作り方</summary>
+          <ol>
+            {TOKEN_STEPS.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ol>
+        </details>
+      </Field>
+
+      <h4 className="sub-h">使ってよいリポジトリと段階の上限</h4>
+      {repos.length > 0 ? (
+        <table className="t">
+          <thead>
+            <tr>
+              <th>リポジトリ</th>
+              <th>段階の上限</th>
+              <th>リリース</th>
+              <th>状態</th>
+              <th>
+                <span className="sr-only">操作</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {repos.map((r, i) => {
+              const st = s.repos?.[r.repo];
+              return (
+                <tr key={r.repo}>
+                  <td className="mono">{r.repo}</td>
+                  <td>
+                    <select
+                      aria-label={`${r.repo}の段階の上限`}
+                      value={r.max}
+                      onChange={(e) => update(i, { max: e.target.value as GithubLevel })}
+                    >
+                      {GITHUB_LEVELS.map((l) => (
+                        <option key={l} value={l}>
+                          {GITHUB_LEVEL_LABEL[l]}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    {r.max === "release" ? (
+                      <select
+                        aria-label={`${r.repo}のリリースの扱い`}
+                        value={r.release}
+                        onChange={(e) => update(i, { release: e.target.value as "approve" | "auto" })}
+                      >
+                        <option value="approve">毎回CEOが承認する</option>
+                        <option value="auto">任せる（あとから知らせる）</option>
+                      </select>
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
+                  <td className="small">
+                    {!st ? (
+                      <span className="muted">未確認</span>
+                    ) : st.ok ? (
+                      <>
+                        既定のブランチ {st.defaultBranch}・{st.private ? "非公開" : "公開"}
+                        <div className={st.protectedBranch ? "" : "muted"}>
+                          {st.protectedBranch === undefined
+                            ? "ブランチの保護は分かりません"
+                            : st.protectedBranch
+                              ? "ブランチの保護あり（試験が必須）"
+                              : "ブランチの保護なし（AIDC の側で試験の結果を確かめます）"}
+                        </div>
+                      </>
+                    ) : (
+                      <span className="conn-bad">{st.error}</span>
+                    )}
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn sm"
+                      aria-label={`${r.repo}を外す`}
+                      onClick={() => setRepos(repos.filter((_, j) => j !== i))}
+                    >
+                      外す
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : (
+        <p className="muted">まだありません。</p>
+      )}
+      <div className="btns">
+        <input
+          aria-label="加えるリポジトリ（owner/repo）"
+          placeholder="owner/repo"
+          value={newRepo}
+          onChange={(e) => setNewRepo(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) add();
+          }}
+        />
+        <button type="button" className="btn" onClick={add}>
+          リポジトリを加える
+        </button>
+      </div>
+      <LevelGuide />
+      {raised.map((r) => {
+        const key = `${r.repo}:${r.max}`;
+        const note = LEVEL_NOTES[r.max];
+        return (
+          <div key={key} className="risk-confirm">
+            <p>
+              <strong>
+                {r.repo} を「{GITHUB_LEVEL_LABEL[r.max]}」にします。
+              </strong>
+              {note.risk}
+            </p>
+            <p className="muted small">効く安全装置：{note.safety}</p>
+            <label className="inline-check">
+              <input
+                type="checkbox"
+                className="chk"
+                checked={accepted.has(key)}
+                onChange={(e) => {
+                  const next = new Set(accepted);
+                  if (e.target.checked) next.add(key);
+                  else next.delete(key);
+                  setAccepted(next);
+                }}
+              />
+              危なさと安全装置を確かめました
+            </label>
+          </div>
+        );
+      })}
+
+      <h4 className="sub-h">回数の上限</h4>
+      <div className="inline limits">
+        <label>
+          版の印 1日
+          <input
+            type="number"
+            min={0}
+            max={100}
+            value={limits.tagsPerDay}
+            onChange={(e) => setLimits({ ...limits, tagsPerDay: Number(e.target.value) })}
+          />
+          回まで
+        </label>
+        <label>
+          書き込み 1時間に
+          <input
+            type="number"
+            min={0}
+            max={1000}
+            value={limits.writesPerHour}
+            onChange={(e) => setLimits({ ...limits, writesPerHour: Number(e.target.value) })}
+          />
+          件まで
+        </label>
+      </div>
+
+      <Notice text={error} />
+      {done && (
+        <p className="muted" aria-live="polite">
+          {done}
+        </p>
+      )}
+      <div className="row-end">
+        {v.registered && (
+          <button type="button" className="btn" disabled={busy} onClick={() => void check()}>
+            つながるか確かめる
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn primary"
+          disabled={busy || !v.vaultAvailable || unconfirmed.length > 0 || (!v.registered && !token.trim())}
+          onClick={() => void save()}
+        >
+          {v.registered ? "保存する" : "登録する"}
+        </button>
+      </div>
+
+      {v.registered && (
+        <div className="danger-zone">
+          {removing ? (
+            <>
+              <p>
+                接続を削除し、トークンをキーチェーンから消します。社員・部署の GitHub
+                の権限の設定は残りますが、使えなくなります。
+              </p>
+              {v.holders.length > 0 && (
+                <ul className="plain small">
+                  {v.holders.map((h) => (
+                    <li key={h.name + h.capability}>
+                      {h.name}：{capabilityLabel(h.capability)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="row-end">
+                <button type="button" className="btn" onClick={() => setRemoving(false)}>
+                  やめる
+                </button>
+                <button type="button" className="btn danger" disabled={busy} onClick={() => void remove()}>
+                  接続を削除する
+                </button>
+              </div>
+            </>
+          ) : (
+            <button type="button" className="btn danger" onClick={() => setRemoving(true)}>
+              接続を削除する
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** 段階の説明（何ができるか、危なさ、効く安全装置） */
+export function LevelGuide() {
+  return (
+    <details className="level-guide">
+      <summary>段階でできることと、効く安全装置</summary>
+      <dl className="safety">
+        {GITHUB_LEVELS.map((l, i) => (
+          <div key={l} className="safety-item">
+            <dt>
+              <span className="num">{i + 1}</span>
+              {GITHUB_LEVEL_LABEL[l]}
+            </dt>
+            <dd>
+              <div>{LEVEL_NOTES[l].what}</div>
+              {LEVEL_NOTES[l].risk && <div>{LEVEL_NOTES[l].risk}</div>}
+              <div className="muted small">効く安全装置：{LEVEL_NOTES[l].safety}</div>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+/**
+ * 社員・部署の権限のうち GitHub の段階を選ぶ（設定 › 接続で登録したリポジトリごと、上限まで）。
+ * main まで・リリースまでは、危なさと効く安全装置を示す（Q112）
+ */
+export function GithubCaps({ value, onChange }: { value: Capability[]; onChange(next: Capability[]): void }) {
+  const view = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
+  const repos = view.data?.repos ?? [];
+  if (!view.data) return null;
+  if (!repos.length) return <div className="help-in">GitHub は、設定 › 接続でリポジトリを登録すると選べます。</div>;
+  const levelOf = (repo: string) =>
+    value.flatMap((c) => {
+      const g = splitGithubCapability(c);
+      return g && g.repo === repo ? [g.level] : [];
+    })[0];
+  const set = (repo: string, level: GithubLevel | "") =>
+    onChange([
+      ...value.filter((c) => splitGithubCapability(c)?.repo !== repo),
+      ...(level ? [githubCapability(repo, level)] : []),
+    ]);
+  return (
+    <div className="gh-caps">
+      {repos.map((r) => {
+        const cur = levelOf(r.repo);
+        const note = cur ? LEVEL_NOTES[cur] : undefined;
+        return (
+          <div key={r.repo}>
+            <label className="gh-cap">
+              <span>
+                GitHub「<span className="mono">{r.repo}</span>」
+              </span>
+              <select value={cur ?? ""} onChange={(e) => set(r.repo, e.target.value as GithubLevel | "")}>
+                <option value="">なし</option>
+                {GITHUB_LEVELS.slice(0, GITHUB_LEVELS.indexOf(r.max) + 1).map((l) => (
+                  <option key={l} value={l}>
+                    {GITHUB_LEVEL_LABEL[l]}
+                    {l === "release" ? (r.release === "auto" ? "（任せる）" : "（毎回承認）") : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {note?.risk && (
+              <div className="help-in">
+                {note.risk} 効く安全装置：{note.safety}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

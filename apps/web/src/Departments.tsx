@@ -8,6 +8,7 @@ import {
 } from "@aidc/shared";
 import { useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
+import { GithubCaps } from "./ConnectTab.tsx";
 import { useApp } from "./context.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
 import { capabilityLabel, POSITION, projectState } from "./labels.ts";
@@ -522,6 +523,7 @@ function DeptEdit({ d, onDone, onError }: { d: Department; onDone(): void; onErr
               </label>
             ))}
           </div>
+          <GithubCaps value={allowed} onChange={setAllowed} />
           <div className="help-in">
             部長とメンバーの全員が常に使える権限です。社員ごとに足すときは、人事の社員の詳細で「社員の権限」を設定します。
           </div>

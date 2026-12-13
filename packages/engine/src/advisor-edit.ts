@@ -5,11 +5,13 @@ import {
   type EditChange,
   type EditOp,
   generateLook,
+  githubCapability,
   isBasicCapability,
   type LookKey,
   lookSummary,
   parseLookSpec,
   readAppearance,
+  splitGithubCapability,
   withPart,
 } from "@aidc/shared";
 import { updateProject } from "./commands.ts";
@@ -53,11 +55,21 @@ const capsText = (c: readonly string[]) => c.map(capabilityLabel).join("、") ||
 const modelText = (v: string | null) => (v ? (MODEL[v] ?? v) : "既定");
 const effortText = (v: string | null) => (v ? (EFFORT[v] ?? v) : "既定");
 
-/** 権限の指定を直す（web・command・browser だけ。外部サービスは利用申請で別に持つ） */
+/** 権限の指定を直す（web・command・browser と github:<owner/repo>:<段階>。外部サービスは利用申請で別に持つ） */
 function readCaps(v: unknown, key: string, label: string): Capability[] {
   if (!Array.isArray(v))
-    throw new AdvisorToolError(`${label}の ${key} は配列（web・command・browser から）で書いてください`);
-  return [...new Set(v.filter((c): c is Capability => isBasicCapability(c)))];
+    throw new AdvisorToolError(
+      `${label}の ${key} は配列（web・command・browser・github:<owner/repo>:<read・branch・main・release> から）で書いてください`,
+    );
+  return [
+    ...new Set(
+      v.flatMap((c): Capability[] => {
+        if (isBasicCapability(c)) return [c];
+        const g = typeof c === "string" ? splitGithubCapability(c) : undefined;
+        return g ? [githubCapability(g.repo, g.level)] : [];
+      }),
+    ),
+  ];
 }
 
 /** AIが書いた編集を、AIDC の操作の形に直す。変わる項目だけを残し、変更前と変更後を記録する */

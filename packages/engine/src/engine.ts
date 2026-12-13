@@ -7,7 +7,9 @@ import type { Store } from "@aidc/store";
 import { ADVISOR_TOOLS, advisorHandover, advisorOf, advisorPrompt, advisorSystem, ensureThread } from "./advisor.ts";
 import { ChangeBus } from "./bus.ts";
 import { holdRun, pauseForBudget, usedMinutes } from "./commands.ts";
+import { githubLevels } from "./connections.ts";
 import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
+import { githubToolDefs } from "./github.ts";
 import { purgeHistory } from "./history.ts";
 import { handleRpc } from "./mcp.ts";
 import { tokenizeLegacy } from "./names.ts";
@@ -40,6 +42,10 @@ export interface EngineOptions {
   dataDir: string;
   /** ブラウザでの確認の代わり（試験用。なければ Chrome を起動する） */
   checkInBrowser?: Ctx["checkInBrowser"];
+  /** 接続の認証情報の保存庫（Mac のキーチェーン。Q112） */
+  vault?: Ctx["vault"];
+  /** GitHub の API と git（試験用） */
+  github?: Ctx["github"];
   /** 試験用の応答を再生するときの一連の流れの名前（fixtures/<名前>/<@ID>-<回>.jsonl） */
   replayScenario?: string;
   /** 実際のAIの出力を記録するフォルダ（試験用の応答を作るとき） */
@@ -133,6 +139,8 @@ export class Engine {
       kick: () => this.kick(),
       abortRun: (runId) => this.running.get(runId)?.abort(),
       checkInBrowser: opts.checkInBrowser,
+      vault: opts.vault,
+      github: opts.github,
     };
     installMasker(opts.store);
     seedIfEmpty(opts.store.db, opts.seed ?? "empty");
@@ -1086,6 +1094,8 @@ export class Engine {
     const perm = a.runId
       ? toolsFor(db, a.runId, a.capabilities)
       : { tools: [], allowed: [], sandbox: false, browser: false };
+    const github = a.runId && a.role !== "advisor" ? githubLevels(a.capabilities) : {};
+    const githubTools = githubToolDefs(github).map((t) => `mcp__aidc__${t.name}`);
     // 社員ごとのモデルと推論強度がなければ、設定の管理役・実務役の初期値を使う（要件「認証と利用枠」）。相談役は管理役の値
     const kind = a.role === "member" ? "member" : "manager";
     const model = me.model || settingValue(db, `ai.${kind}.model`) || null;
@@ -1121,6 +1131,8 @@ export class Engine {
       taskId: a.taskId,
       threadId: a.threadId,
       browser: perm.browser && a.role !== "advisor",
+      // GitHub の接続の権限（リポジトリごとの段階）。道具は AIDC が sandbox の外で動かす（Q112）
+      github: Object.keys(github).length ? github : undefined,
     };
     const token = randomBytes(24).toString("base64url");
     this.callers.set(token, caller);
@@ -1157,7 +1169,7 @@ export class Engine {
         model: model ?? undefined,
         effort: (effort ?? undefined) as Effort | undefined,
         tools: [...a.builtinTools, ...perm.tools],
-        allowedTools: [...a.toolNames.map((x) => `mcp__aidc__${x}`), ...perm.allowed],
+        allowedTools: [...a.toolNames.map((x) => `mcp__aidc__${x}`), ...githubTools, ...perm.allowed],
         sandbox: perm.sandbox || undefined,
         appendSystemPrompt: a.system,
         mcpConfig: mcpFile,

@@ -3,11 +3,11 @@
 
 import type { DatabaseSync } from "node:sqlite";
 import type { SafetyDevice } from "@aidc/shared";
+import { githubConnection, SAFETY_LIMITS } from "./connections.ts";
 import { SECRET_PATTERNS } from "./secrets.ts";
 import { one } from "./util.ts";
 
-/** 回数の上限の既定（接続ごとに設定で変えられる） */
-export const SAFETY_LIMITS = { tagsPerDay: 3, writesPerHour: 30 } as const;
+export { SAFETY_LIMITS };
 
 /** 安全装置の中で使う、接続ごとの状態（接続を登録すると渡される） */
 export interface SafetyConnection {
@@ -20,7 +20,18 @@ export interface SafetyConnection {
 
 const count = (db: DatabaseSync, sql: string) => one<{ n: number }>(db, sql)?.n ?? 0;
 
-export function safetyDevices(db: DatabaseSync, connections: SafetyConnection[] = []): SafetyDevice[] {
+/** 登録した接続の、安全装置に関わる状態 */
+export function safetyConnections(db: DatabaseSync): SafetyConnection[] {
+  const g = githubConnection(db);
+  if (!g) return [];
+  return g.repos.map((r) => ({
+    name: `GitHub「${r.repo}」`,
+    limits: g.limits,
+    protectedBranch: g.status.repos?.[r.repo]?.protectedBranch,
+  }));
+}
+
+export function safetyDevices(db: DatabaseSync, connections = safetyConnections(db)): SafetyDevice[] {
   const secrets = count(db, "SELECT count(*) AS n FROM secrets");
   const none = connections.length === 0;
   const idle = "接続を登録していないため、いまは働く場面がありません。";

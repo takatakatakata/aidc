@@ -11,7 +11,7 @@ import type {
   StepStatus,
   TaskStatus,
 } from "@aidc/shared";
-import { REQUEST_KIND_LABEL, REQUEST_STATUS_LABEL } from "@aidc/shared";
+import { GITHUB_LEVEL_LABEL, REQUEST_KIND_LABEL, REQUEST_STATUS_LABEL, splitGithubCapability } from "@aidc/shared";
 
 // 画面の用語は要件定義書に合わせる
 
@@ -93,6 +93,8 @@ export function capabilityLabel(c: string) {
   if (c === "command") return "コマンド実行（sandbox の中）";
   if (c === "browser") return "ブラウザでの確認";
   if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」`;
+  const g = splitGithubCapability(c);
+  if (g) return `GitHub「${g.repo}」：${GITHUB_LEVEL_LABEL[g.level]}`;
   return c;
 }
 

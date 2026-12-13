@@ -93,6 +93,37 @@ export function buildMasker(db: DatabaseSync): ((text: string) => string) | null
   };
 }
 
+/**
+ * 外へ送る前に、登録した機密値と決まった形の値が入っていないかを調べる（安全装置「送る前に機密の値を調べる」。Q113）。
+ * 記録の伏せ字の設定（決まった形も伏せるか）にかかわらず、決まった形も調べる。見つけたものの名前を返す（値は返さない）
+ */
+export function findSecrets(db: DatabaseSync, text: string): string[] {
+  const found = new Set<string>();
+  const secrets = rows<SecretRow>(db, "SELECT * FROM secrets ORDER BY length DESC");
+  if (secrets.length) {
+    const key = salt(db);
+    for (const s of secrets) {
+      let from = 0;
+      for (;;) {
+        const i = text.indexOf(s.head, from);
+        if (i < 0 || i + s.length > text.length) break;
+        const cand = text.slice(i, i + s.length);
+        if (cand.endsWith(s.tail) && digest(key, cand) === s.hash) {
+          found.add(`機密値「${s.name}」`);
+          break;
+        }
+        from = i + 1;
+      }
+    }
+  }
+  for (const p of SECRET_PATTERNS) {
+    p.re.lastIndex = 0;
+    if (p.re.test(text)) found.add(p.label);
+    p.re.lastIndex = 0;
+  }
+  return [...found];
+}
+
 /** 保存データに伏せる関数を付け直す（起動時と、登録・削除・設定の変更のとき） */
 export function installMasker(store: Store) {
   store.setMasker(buildMasker(store.db));

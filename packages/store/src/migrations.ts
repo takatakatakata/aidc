@@ -854,6 +854,39 @@ export const migrations: readonly Migration[] = [
       UPDATE settings SET value = 'all' WHERE key = 'access.external' AND value = 'approved';
     `,
   },
+  {
+    version: 21,
+    description: "接続：GitHub の接続と操作の記録",
+    sql: `
+      -- 外部ツールの接続（要件 Q112）。認証情報はここに置かず、Mac のキーチェーンで暗号化して保存庫に置く。
+      -- config：対象（リポジトリ）ごとの段階の上限・リリースの扱い、回数の上限。status：確かめた結果
+      CREATE TABLE connections (
+        id         TEXT PRIMARY KEY,
+        kind       TEXT NOT NULL CHECK (kind IN ('github')),
+        config     TEXT NOT NULL DEFAULT '{}',
+        status     TEXT NOT NULL DEFAULT '{}',
+        token_hint TEXT NOT NULL DEFAULT '',
+        version    INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ) STRICT;
+
+      -- 接続の操作の記録（回数の上限と、安全装置で断った操作の記録。Q113）。接続を消しても残す
+      CREATE TABLE connection_ops (
+        id          TEXT PRIMARY KEY,
+        kind        TEXT NOT NULL,
+        op          TEXT NOT NULL,
+        target      TEXT NOT NULL DEFAULT '',
+        employee_id TEXT REFERENCES employees(id),
+        run_id      TEXT REFERENCES project_runs(id),
+        result      TEXT NOT NULL CHECK (result IN ('ok', 'refused', 'error')),
+        device      TEXT NOT NULL DEFAULT '',
+        detail      TEXT NOT NULL DEFAULT '',
+        created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ) STRICT;
+      CREATE INDEX connection_ops_time ON connection_ops (kind, created_at);
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

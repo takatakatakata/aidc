@@ -3,7 +3,7 @@ import { existsSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import type { AgentConnector } from "@aidc/agent";
-import { afterRestore, ChangeBus, Engine, settingValue } from "@aidc/engine";
+import { afterRestore, ChangeBus, Engine, type GithubDeps, type SecretVault, settingValue } from "@aidc/engine";
 import type { BackupInfo, BackupReason, BackupsResponse, RestoreReport, ServiceConnection } from "@aidc/shared";
 import {
   createBackup,
@@ -69,6 +69,10 @@ export interface StartOptions {
   latestRelease?: LatestRelease;
   /** アプリの取り込みと入れ替え（インストール版だけ）。省略するとアプリの中から更新できない */
   installer?: AppInstaller;
+  /** 接続の認証情報の保存庫（Mac のキーチェーン）。省略すると接続を登録できない */
+  vault?: SecretVault;
+  /** GitHub の API と git の差し替え（試験用） */
+  github?: GithubDeps;
 }
 
 export interface RunningService {
@@ -141,6 +145,8 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       recordDir: opts.recordDir,
       seed: opts.seed,
       bus,
+      vault: opts.vault,
+      github: opts.github,
     });
   let engine = newEngine(store);
   if (updateBackup) {

@@ -1,7 +1,16 @@
 import { existsSync, realpathSync } from "node:fs";
 import { isAbsolute, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { type ApplicationData, type Capability, type EffectiveCapability, isBasicCapability } from "@aidc/shared";
+import {
+  type ApplicationData,
+  type Capability,
+  type EffectiveCapability,
+  GITHUB_LEVEL_LABEL,
+  githubCapability,
+  isBasicCapability,
+  splitGithubCapability,
+} from "@aidc/shared";
+import { capGithub, repoSetting } from "./connections.ts";
 import { settingValue } from "./setting-values.ts";
 import { all, one } from "./util.ts";
 
@@ -40,6 +49,8 @@ export function capabilityLabel(c: string) {
   if (c === "command") return "コマンド実行（sandbox の中）";
   if (c === "browser") return "ブラウザでの確認";
   if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」の閲覧`;
+  const g = splitGithubCapability(c);
+  if (g) return `GitHub「${g.repo}」：${GITHUB_LEVEL_LABEL[g.level]}`;
   return c;
 }
 
@@ -49,6 +60,8 @@ export function parseCapability(v: unknown): Capability | undefined {
   const s = v.trim();
   if (isBasicCapability(s)) return s;
   if (s.startsWith("service:") && s.length > 8) return `service:${s.slice(8).trim()}`;
+  const g = splitGithubCapability(s);
+  if (g) return githubCapability(g.repo, g.level);
   return undefined;
 }
 
@@ -154,15 +167,20 @@ export function effectiveCapabilities(
   const app = appCapabilities(db);
   const mode = externalMode(db);
   const order: CapabilitySource[] = ["department", "employee", "project"];
-  return [...found]
-    .filter(([c]) => {
-      if (o.manager && c === "command") return false;
-      if (c.startsWith("service:")) return mode !== "none";
-      if (!app.includes(c)) return false;
-      if (c === "web" && mode === "none") return false;
-      return true;
-    })
-    .map(([capability, from]) => ({ capability, from: order.filter((f) => from.has(f)) }));
+  // 接続の権限は、設定 › 接続の上限と外部への送信のスイッチで抑える（読むだけにするなら「読む」に下げる）
+  const capped = new Map<Capability, Set<CapabilitySource>>();
+  for (const [c, from] of found) {
+    let use: Capability | undefined = c;
+    if (splitGithubCapability(c)) use = capGithub(db, c, mode);
+    else if (o.manager && c === "command") use = undefined;
+    else if (c.startsWith("service:")) use = mode !== "none" ? c : undefined;
+    else if (!app.includes(c) || (c === "web" && mode === "none")) use = undefined;
+    if (!use) continue;
+    const set = capped.get(use) ?? new Set();
+    for (const f of from) set.add(f);
+    capped.set(use, set);
+  }
+  return [...capped].map(([capability, from]) => ({ capability, from: order.filter((f) => from.has(f)) }));
 }
 
 export const capabilitiesOf = (...a: Parameters<typeof effectiveCapabilities>): Capability[] =>
@@ -182,7 +200,16 @@ export function judge(
   runId: string,
   c: Capability,
   o: { manager?: boolean } = {},
-): { ok: true } | { ok: false; reason: "app" | "external" | "application" | "manager" } {
+): { ok: true } | { ok: false; reason: JudgeReason } {
+  const g = splitGithubCapability(c);
+  if (g) {
+    const mode = externalMode(db);
+    if (mode === "none" || (mode === "read" && g.level !== "read")) return { ok: false, reason: "external" };
+    const setting = repoSetting(db, g.repo);
+    if (!setting || GITHUB_LEVELS_ORDER.indexOf(g.level) > GITHUB_LEVELS_ORDER.indexOf(setting.max))
+      return { ok: false, reason: "connection" };
+    return { ok: true };
+  }
   if (c.startsWith("service:")) {
     if (!externalAllowed(db)) return { ok: false, reason: "external" };
     const name = serviceKey(c.slice(8));
@@ -196,8 +223,13 @@ export function judge(
   return { ok: true };
 }
 
-export function judgeText(r: "app" | "external" | "application" | "manager") {
+export type JudgeReason = "app" | "external" | "application" | "manager" | "connection";
+const GITHUB_LEVELS_ORDER = ["read", "branch", "main", "release"];
+
+export function judgeText(r: JudgeReason) {
   return {
+    connection:
+      "設定 › 接続で、このリポジトリを登録していないか、段階の上限を超えています（CEOが設定を変えない限り使えません）",
     app: "設定 › アクセス権限で、アプリ全体で止めている操作です（CEOが設定を変えない限り使えません）",
     external: "設定 › アクセス権限で、外部への送信を止めています（CEOが設定を変えない限り使えません）",
     application: "利用申請が承認されていません（submit_application でCEOに申請します）",

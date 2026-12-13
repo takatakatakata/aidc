@@ -356,11 +356,84 @@ export interface RoleInput {
 }
 
 /**
- * 権限の単位。部署の許可範囲・部長の決裁範囲・作業ごとの委任をこの単位で扱う。
+ * 権限の単位。部署・社員・プロジェクトの権限をこの単位で扱う（Q110）。
  * web = Web検索・閲覧、command = コマンド実行（sandbox の中）、browser = ブラウザでの確認（作業フォルダの HTML を Chrome で開く）、
- * service:<名前> = 利用申請で承認された外部ツール・サービス
+ * service:<名前> = 利用申請で承認された外部サービスの閲覧、github:<owner/repo>:<段階> = GitHub の接続の権限（Q112）
  */
-export type Capability = "web" | "command" | "browser" | `service:${string}`;
+export type Capability = "web" | "command" | "browser" | `service:${string}` | `github:${string}`;
+
+/** GitHub の段階（Q112）：read 読む／branch 作業用ブランチ／main main まで／release リリースまで */
+export const GITHUB_LEVELS = ["read", "branch", "main", "release"] as const;
+export type GithubLevel = (typeof GITHUB_LEVELS)[number];
+export const GITHUB_LEVEL_LABEL: Record<GithubLevel, string> = {
+  read: "読む",
+  branch: "作業用ブランチ",
+  main: "main まで",
+  release: "リリースまで",
+};
+export const isGithubLevel = (v: unknown): v is GithubLevel =>
+  typeof v === "string" && (GITHUB_LEVELS as readonly string[]).includes(v);
+/** リポジトリ名（owner/repo）として正しいか */
+export const isRepoName = (v: unknown): v is string =>
+  typeof v === "string" && /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(v) && !v.endsWith(".git");
+export const githubCapability = (repo: string, level: GithubLevel): Capability =>
+  `github:${repo.toLowerCase()}:${level}`;
+/** github:<owner/repo>:<段階> を分ける。形が違えば undefined */
+export function splitGithubCapability(c: string): { repo: string; level: GithubLevel } | undefined {
+  const m = /^github:([^:]+):([a-z]+)$/.exec(c);
+  if (!m?.[1] || !isRepoName(m[1]) || !isGithubLevel(m[2])) return undefined;
+  return { repo: m[1].toLowerCase(), level: m[2] };
+}
+
+/** GitHub の接続のリポジトリごとの設定（設定 › 接続） */
+export interface GithubRepoSetting {
+  /** owner/repo（小文字） */
+  repo: string;
+  /** 段階の上限 */
+  max: GithubLevel;
+  /** リリースまでのとき：approve 毎回CEOが承認する／auto 任せる（あとから知らせる） */
+  release: "approve" | "auto";
+}
+export interface ConnectionLimits {
+  /** 版の印の回数（1日） */
+  tagsPerDay: number;
+  /** 書き込みの件数（1時間） */
+  writesPerHour: number;
+}
+/** 確かめた結果（つながるか、トークンの期限、リポジトリごとの既定のブランチと保護） */
+export interface GithubStatus {
+  checkedAt?: string;
+  ok?: boolean;
+  error?: string;
+  login?: string;
+  /** トークンの期限（分からなければ空） */
+  expiresAt?: string;
+  repos?: Record<
+    string,
+    { ok: boolean; error?: string; defaultBranch?: string; private?: boolean; protectedBranch?: boolean }
+  >;
+}
+/** 設定 › 接続の GitHub（認証情報そのものは返さない） */
+export interface GithubConnectionView {
+  registered: boolean;
+  /** 保存庫（キーチェーン）が使えるか。使えなければ登録できない */
+  vaultAvailable: boolean;
+  /** トークンの見分け（前後の数文字だけ） */
+  tokenHint: string;
+  repos: GithubRepoSetting[];
+  limits: ConnectionLimits;
+  status: GithubStatus;
+  version: number;
+  /** 社員・部署が持っている GitHub の権限（接続を消す前の確認に使う） */
+  holders: { name: string; capability: Capability }[];
+}
+/** 設定 › 接続の保存（POST /api/connections/github）。token は登録・差し替えのときだけ */
+export interface GithubConnectionInput {
+  token?: string;
+  repos: GithubRepoSetting[];
+  limits: ConnectionLimits;
+  version: number;
+}
 
 /** 権限の追加の依頼（部長からCEOへの決裁依頼の data.permission。Q111） */
 export interface PermissionAsk {

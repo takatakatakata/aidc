@@ -19,6 +19,7 @@ import { BASIC_CAPABILITIES, lookSummary, MAX_MEMBERS, parseLookSpec, readAppear
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, Figure } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
+import { GithubCaps } from "./ConnectTab.tsx";
 import { useApp } from "./context.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
 import { LookPanel, LookPicker } from "./LookPicker.tsx";
@@ -1278,7 +1279,7 @@ export function OwnCapabilities({ e }: { e: EmployeeDetail }) {
           </div>
         ) : (
           <>
-            {e.capabilities.length ? e.capabilities.map(capabilityLabel).join("、") : "なし"}
+            <div>{e.capabilities.length ? e.capabilities.map(capabilityLabel).join("、") : "なし"}</div>
             {e.authorityNote && <div className="muted small pre">{e.authorityNote}</div>}
             {!e.dismissed && (
               <div>
@@ -1364,6 +1365,7 @@ export function AuthorityFields({
           );
         })}
       </div>
+      <GithubCaps value={value} onChange={(next) => onChange(next, note)} />
       <div className="help-in">
         この社員だけが常に使える権限です。部署の権限（部員全員）で足りない分だけ選びます。異動してもついていきます。
       </div>

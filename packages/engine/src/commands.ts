@@ -11,6 +11,7 @@ import type {
   Schedule,
 } from "@aidc/shared";
 import { checkSchedule, normalizeSchedule, REQUEST_STATUS_LABEL } from "@aidc/shared";
+import { operationDecisionText } from "./github.ts";
 import { setProjectRefs } from "./library.ts";
 import {
   addHistory,
@@ -560,11 +561,18 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
             data: { capability: ask.capability, employeeId: ask.employeeId, scope, requestId },
           });
         }
+        // 接続の操作の承認（版の印。Q112）
+        const operation = operationDecisionText(
+          JSON.parse(
+            one<{ data: string }>(ctx.db, "SELECT data FROM ceo_requests WHERE id = ?", requestId)?.data ?? "{}",
+          ),
+          input.choice,
+        );
         addManagerEvent(
           ctx,
           r.id,
           "decision_made",
-          `CEOが決裁依頼「${req.title}」に「${option.label}」を選びました（影響：${option.impact}）。${comment ? `コメント：${comment}。` : ""}${perm ? "申請したメンバーには AIDC が結果を伝え、作業を再開させます。" : ask && scope ? `「${capabilityLabel(ask.capability)}」が使えるようになりました（${scopeLabel(scope)}）。次の作業から使えます。` : "決裁に沿って進めてください。"}`,
+          `CEOが決裁依頼「${req.title}」に「${option.label}」を選びました（影響：${option.impact}）。${comment ? `コメント：${comment}。` : ""}${perm ? "申請したメンバーには AIDC が結果を伝え、作業を再開させます。" : ask && scope ? `「${capabilityLabel(ask.capability)}」が使えるようになりました（${scopeLabel(scope)}）。次の作業から使えます。` : (operation ?? "決裁に沿って進めてください。")}`,
         );
         break;
       }

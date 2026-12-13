@@ -29,6 +29,7 @@ export {
   updateProject,
   usedMinutes,
 } from "./commands.ts";
+export { memoryVault, type SecretVault } from "./connections.ts";
 export {
   type DiagnosticsInput,
   deleteHistoryBefore,
@@ -60,6 +61,19 @@ export {
 } from "./devices.ts";
 export { Engine, type EngineOptions } from "./engine.ts";
 export { createFromDraft, deleteFormDraft, formDraft, listFormDrafts, saveFormDraft } from "./form-drafts.ts";
+export {
+  checkGithub,
+  defaultGithubDeps,
+  deleteGithub,
+  execGit,
+  type GithubApi,
+  type GithubDeps,
+  type GithubResponse,
+  githubView,
+  parseGithubRemote,
+  registerTokenSecret,
+  saveGithub,
+} from "./github.ts";
 export {
   HISTORY_CATEGORY_LABELS,
   type HistoryFilter,

@@ -4415,3 +4415,92 @@ html.tablet .rz[data-dir="br"] {
   display: grid;
   gap: 4px;
 }
+
+/* 設定 › 接続（Q112） */
+.conn-bad {
+  color: var(--danger);
+}
+.conn-status {
+  margin-bottom: 16px;
+}
+.token-steps {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.token-steps ol {
+  margin: 8px 0 0;
+  padding-left: 24px;
+  line-height: 1.6;
+}
+.level-guide {
+  margin-top: 16px;
+  font-size: 13px;
+}
+.level-guide summary,
+.token-steps summary {
+  cursor: pointer;
+}
+.level-guide .safety {
+  margin-top: 8px;
+}
+.risk-confirm {
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-left: 2px solid var(--danger);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.risk-confirm p {
+  margin: 0 0 8px;
+}
+.limits {
+  gap: 24px;
+  font-size: 13px;
+}
+.limits input {
+  width: 72px;
+  margin: 0 8px;
+}
+.danger-zone {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.gh-caps {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.gh-cap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+.gh-cap .mono {
+  min-width: 160px;
+}
+/* 設定のタブ：項目が多いため、名前を折り返さず、入りきらなければ次の行に送る */
+.seg.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  padding: 1px 0 0 1px;
+}
+.seg.settings-tabs button {
+  white-space: nowrap;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  margin: -1px 0 0 -1px;
+}
+.seg.settings-tabs button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.seg.settings-tabs button:last-child {
+  border-right: 1px solid var(--line-strong);
+  border-radius: 0 6px 6px 0;
+}

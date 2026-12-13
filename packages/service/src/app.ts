@@ -12,6 +12,7 @@ import {
   cancelAllPairings,
   cancelPairing,
   cancelProject,
+  checkGithub,
   checkHandle,
   claimPairing,
   createDepartment,
@@ -22,6 +23,7 @@ import {
   decide,
   deleteForever,
   deleteFormDraft,
+  deleteGithub,
   deleteHistoryBefore,
   deleteProject,
   deleteRole,
@@ -39,6 +41,7 @@ import {
   emptyTrash,
   executeProposal,
   exportHistory,
+  githubView,
   hire,
   historyCountBefore,
   historyDetail,
@@ -58,6 +61,7 @@ import {
   proposalOf,
   queries,
   registerSecret,
+  registerTokenSecret,
   requestProject,
   restoreFailed,
   restoreFromTrash,
@@ -67,6 +71,7 @@ import {
   revokeDevice,
   safetyDevices,
   saveFormDraft,
+  saveGithub,
   searchHistory,
   secretsOf,
   setPasskey,
@@ -727,6 +732,24 @@ export function createApp(deps: AppDeps) {
     pcOnlyRoute(c, "バックアップの削除");
     if (!data().remove(c.req.param("id"), deviceName(c.get("client"))))
       throw new OperationError("バックアップが見つかりません", 404);
+    return c.json({ ok: true });
+  });
+
+  // 設定 › 接続（PCでだけ。要件 Q112）。トークンは保存庫（キーチェーン）に置き、画面には前後の数文字だけを返す
+  // 見るだけならスマホからも（社員・部署の権限の表示に使う）。トークンは返さない
+  app.get("/api/connections/github", (c) => c.json(githubView(ctx(c))));
+  app.post("/api/connections/github", async (c) => {
+    pcOnlyRoute(c, "接続の設定");
+    const x = ctx(c);
+    return c.json(saveGithub(x, await json(c), registerTokenSecret(x, deps.store)));
+  });
+  app.post("/api/connections/github/check", async (c) => {
+    pcOnlyRoute(c, "接続の設定");
+    return c.json(await checkGithub(ctx(c)));
+  });
+  app.delete("/api/connections/github", (c) => {
+    pcOnlyRoute(c, "接続の設定");
+    deleteGithub(ctx(c));
     return c.json({ ok: true });
   });
 

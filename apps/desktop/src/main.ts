@@ -27,6 +27,7 @@ import { isAllowedApiPath, resolveAgentMode, resolveDataDir } from "./paths.ts";
 import { shouldBlockSleep, statusLine, trayBitmap } from "./resident.ts";
 import { runInTerminal } from "./restore-cli.ts";
 import { fakeInstaller, macInstaller } from "./updater.ts";
+import { keychainVault } from "./vault.ts";
 
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 let service: RunningService | undefined;
@@ -96,6 +97,8 @@ async function boot() {
       recordDir: mode === "claude-code" ? process.env.AIDC_RECORD_DIR : undefined,
       // 試験と開発では AIDC_SEED=sample で初期データの企画部を作る（ふだんはCEOと相談役だけで始める）
       seed: process.env.AIDC_SEED === "sample" ? "sample" : "empty",
+      // 接続の認証情報（GitHub のトークンなど）は、キーチェーンで暗号化して保存する（Q112）
+      vault: keychainVault(dataDir),
       // スマホに配る画面（ウィンドウと同じビルド）。e2e では Tailscale を使わない
       webDir: join(__dirname, "renderer"),
       ...(process.env.AIDC_TAILSCALE === "off" ? { tailscale: false as const } : {}),

@@ -1,8 +1,9 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import type { ApplicationData, Capability, PermissionAsk, StaffingData } from "@aidc/shared";
+import type { ApplicationData, Capability, GithubLevel, PermissionAsk, StaffingData } from "@aidc/shared";
 import { callAdvisorTool } from "./advisor.ts";
 import { BrowserInputError, checkInBrowser, normalizeInput, resultText } from "./browser.ts";
+import { callGithubTool, githubToolDefs, isGithubTool } from "./github.ts";
 import { findReadable, listForAgent, readForAgent } from "./library.ts";
 import { tokenize } from "./names.ts";
 import {
@@ -32,7 +33,8 @@ import { currentPlan, employeeByHandle, employeeById, employeeRows, projectRow }
 import { settingValue } from "./settings.ts";
 import { newId, now, one, run, tx } from "./util.ts";
 
-const CAPABILITY_HELP = "web、command、browser、service:<名前> のいずれか";
+const CAPABILITY_HELP =
+  "web、command、browser、service:<名前>、github:<owner/repo>:<read・branch・main・release> のいずれか";
 
 // AIDC が部長とメンバーに渡す道具（MCP）。AIの操作はすべてここを通し、AIDC が状態と権限を確かめる。
 // 道具の入力には AIDC が作った識別子を使わず、ステップの番号で指す（記録した応答を再生しても同じ結果になる）。
@@ -48,6 +50,8 @@ export type Caller = {
   threadId?: string;
   /** ブラウザでの確認（check_in_browser）を渡しているか。権限「ブラウザでの確認」があるときだけ */
   browser?: boolean;
+  /** GitHub のリポジトリごとの段階（接続の権限があるときだけ。Q112） */
+  github?: Record<string, GithubLevel>;
 };
 
 export interface ToolDef {
@@ -436,7 +440,8 @@ MEMBER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL);
 /** その実行に見せる道具（ブラウザでの確認は、権限があるときだけ） */
 export function toolsOf(caller: Caller): ToolDef[] {
   const list = caller.role === "manager" ? MANAGER_TOOLS : MEMBER_TOOLS;
-  return caller.browser ? list : list.filter((t) => t !== BROWSER_TOOL);
+  const base = caller.browser ? list : list.filter((t) => t !== BROWSER_TOOL);
+  return caller.github ? [...base, ...githubToolDefs(caller.github)] : base;
 }
 
 /**
@@ -449,6 +454,30 @@ export async function callToolAsync(
   name: string,
   input: Record<string, unknown>,
 ): Promise<ToolResult> {
+  if (isGithubTool(name) && caller.role !== "advisor") {
+    if (!toolsOf(caller).some((t) => t.name === name)) return { text: `この道具は使えません：${name}`, isError: true };
+    const res = await callGithubTool(
+      ctx,
+      {
+        employeeId: caller.employeeId,
+        runId: caller.runId,
+        taskId: caller.taskId,
+        role: caller.role,
+        github: caller.github ?? {},
+      },
+      name,
+      input ?? {},
+    );
+    addHistory(ctx, {
+      kind: `tool:${name}`,
+      summary: res.text.slice(0, 200),
+      actorId: caller.employeeId,
+      runId: caller.runId,
+      taskId: caller.taskId,
+      data: { input, error: res.isError ?? false },
+    });
+    return res;
+  }
   if (name !== BROWSER_TOOL.name || caller.role === "advisor") return callTool(ctx, caller, name, input);
   if (!caller.browser)
     return {

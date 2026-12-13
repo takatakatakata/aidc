@@ -4,6 +4,8 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Capability, CeoRequestKind, MessageKind, PermissionScope } from "@aidc/shared";
 import type { checkInBrowser } from "./browser.ts";
 import type { ChangeBus } from "./bus.ts";
+import type { SecretVault } from "./connections.ts";
+import type { GithubDeps } from "./github.ts";
 import { tokenize } from "./names.ts";
 import { capabilityLabel, deptAllowed, folderAllowed, ownCapabilities } from "./permissions.ts";
 import { company, currentPlan, employeeRows, latestRun } from "./queries.ts";
@@ -25,6 +27,10 @@ export interface Ctx {
   device?: string;
   /** ブラウザでの確認の代わり（試験用。なければ Chrome を起動する） */
   checkInBrowser?: typeof checkInBrowser;
+  /** 接続の認証情報の保存庫（Mac のキーチェーン。なければ接続を登録できない。Q112） */
+  vault?: SecretVault;
+  /** GitHub の API と git（試験用。なければ実際の GitHub を使う） */
+  github?: GithubDeps;
 }
 
 export const ceoId = (ctx: Ctx) => company(ctx.db).ceoId;
