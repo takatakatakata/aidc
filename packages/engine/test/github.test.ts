@@ -221,6 +221,36 @@ describe("設定 › 接続", () => {
     );
   });
 
+  it("確かめるときに、トークンでリポジトリに書き込めるかも見る（読むだけの段階なら見ない）", async () => {
+    const t = await setup();
+    t.save({ token: TOKEN, repos: [{ repo: REPO, max: "release", release: "approve" }] });
+    const asked: string[] = [];
+    const deps = t.ctx.github;
+    if (!deps) throw new Error("no deps");
+    let answer: boolean | undefined = false;
+    deps.canPush = async (token, repo) => {
+      expect(token).toBe(TOKEN);
+      asked.push(repo);
+      return answer;
+    };
+    let v = await checkGithub(t.ctx);
+    expect(v.status.repos?.[REPO]).toMatchObject({ ok: false, defaultBranch: "main" });
+    expect(v.status.repos?.[REPO]?.error).toMatch(/書き込みの権限がありません.*Contents/);
+    answer = true;
+    v = await checkGithub(t.ctx);
+    expect(v.status.repos?.[REPO]).toMatchObject({ ok: true });
+    // 分からないときは止めない
+    answer = undefined;
+    v = await checkGithub(t.ctx);
+    expect(v.status.repos?.[REPO]).toMatchObject({ ok: true });
+    expect(asked).toEqual([REPO, REPO, REPO]);
+    t.save({ repos: [{ repo: REPO, max: "read", release: "approve" }] });
+    answer = false;
+    v = await checkGithub(t.ctx);
+    expect(v.status.repos?.[REPO]).toMatchObject({ ok: true });
+    expect(asked).toHaveLength(3);
+  });
+
   it("社員の権限は設定 › 接続の上限で抑え、読むだけにすると「読む」に下げ、すべて止めると使わせない", async () => {
     const t = await setup();
     t.save({ token: TOKEN, repos: [{ repo: REPO, max: "branch", release: "approve" }] });

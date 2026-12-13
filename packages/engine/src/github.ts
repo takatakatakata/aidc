@@ -141,7 +141,32 @@ export interface GithubDeps {
   remoteUrl(repo: string): string;
   /** 専用フォルダの origin の URL から owner/repo を読む（GitHub のもの以外は undefined） */
   parseRemote(url: string): string | undefined;
+  /** トークンでそのリポジトリに push できるか（分からなければ undefined） */
+  canPush?(token: string, repo: string): Promise<boolean | undefined>;
 }
+
+/**
+ * push の入口（git-receive-pack）の案内を取りに行き、書き込めるかを確かめる。何も送らない。
+ * 書き込めないトークンは 403 で断られる（push と同じ確かめ方）。
+ */
+export async function fetchCanPush(token: string, repo: string): Promise<boolean | undefined> {
+  const res = await fetch(`https://github.com/${repo}.git/info/refs?service=git-receive-pack`, {
+    headers: {
+      authorization: `Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
+      "user-agent": "git/2 AIDC",
+    },
+    redirect: "manual",
+    signal: AbortSignal.timeout(30_000),
+  });
+  await res.body?.cancel();
+  if (res.status === 200) return true;
+  if (res.status === 403) return false;
+  return undefined;
+}
+
+/** トークンにリポジトリへの書き込みがないときの案内 */
+const NO_WRITE =
+  "トークンにこのリポジトリへの書き込みの権限がありません。GitHub の Fine-grained tokens でこのトークンを開き、Repository access にこのリポジトリを含め、Contents と Pull requests を Read and write にしてください（トークンを作り直さなくても直せます）";
 
 export function parseGithubRemote(url: string): string | undefined {
   const m =
@@ -157,6 +182,7 @@ export function defaultGithubDeps(): GithubDeps {
     git: execGit,
     remoteUrl: (repo) => `https://github.com/${repo}.git`,
     parseRemote: parseGithubRemote,
+    canPush: fetchCanPush,
   };
 }
 
@@ -279,7 +305,8 @@ export async function checkGithub(ctx: Ctx): Promise<GithubConnectionView> {
   const g = githubConnection(ctx.db);
   if (!g) throw new OperationError("接続は登録していません", 404);
   const token = ctx.vault?.get(GITHUB_TOKEN_KEY);
-  const api = depsOf(ctx).api;
+  const deps = depsOf(ctx);
+  const api = deps.api;
   const repoStatus: NonNullable<GithubStatus["repos"]> = {};
   const status: GithubStatus = { checkedAt: now(), repos: repoStatus };
   if (!token) {
@@ -307,6 +334,12 @@ export async function checkGithub(ctx: Ctx): Promise<GithubConnectionView> {
         const required =
           (Array.isArray(checks.contexts) && checks.contexts.length > 0) ||
           (Array.isArray(checks.checks) && checks.checks.length > 0);
+        // 読むだけの段階なら書き込みは要らない
+        const write = r.max === "read" ? undefined : await deps.canPush?.(token, r.repo);
+        if (write === false) {
+          repoStatus[r.repo] = { ok: false, error: NO_WRITE, defaultBranch: branch, private: Boolean(j.private) };
+          continue;
+        }
         repoStatus[r.repo] = {
           ok: true,
           defaultBranch: branch,
@@ -730,6 +763,8 @@ async function perform(
               "irreversible",
               `ブランチ ${branch} の履歴が GitHub 側と食い違っています。強制 push はしません。別の名前のブランチに push してください`,
             );
+          if (/\b403\b|denied/i.test(push.stderr))
+            throw new Error(`push できませんでした：${NO_WRITE}。CEOに直してもらってください`);
           throw new Error(`push できませんでした：${push.stderr.trim().slice(0, 300)}`);
         }
         pushed = (patch.stdout.match(/^commit [0-9a-f]{40}$/gm) ?? []).length;
