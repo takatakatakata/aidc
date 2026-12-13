@@ -213,6 +213,9 @@ describe("ブラウザでの確認：権限と道具", () => {
 // 実際の Chrome を起動する（この Mac に Chrome があるときだけ。配布物を作る CI では行わない）
 describe.skipIf(!chromePath() || process.env.CI)("ブラウザでの確認：実際の Chrome", () => {
   it("キー・クリック・保存・読み込み直しを行い、エラーと止めた通信を返し、画面の写しを作業フォルダに置く", async () => {
+    // 同じ利用者の AIDC が並んで動いていることがあるので、この試験で増えたものだけを見る
+    const profiles = () => readdirSync(tmpdir()).filter((f) => f.startsWith("aidc-chrome-"));
+    const before = new Set(profiles());
     const root = workspace();
     writeFileSync(
       join(root, "game", "index.html"),
@@ -256,8 +259,6 @@ setTimeout(() => { throw new Error("boom"); }, 50);
     const png = readFileSync(join(root, "browser-check", "first.png"));
     expect(png.subarray(1, 4).toString()).toBe("PNG");
     // 使い捨てのプロフィールは消える
-    expect(readdirSync(tmpdir()).filter((f) => f.startsWith("aidc-chrome-") && existsSync(join(tmpdir(), f)))).toEqual(
-      [],
-    );
+    expect(profiles().filter((f) => !before.has(f))).toEqual([]);
   }, 60_000);
 });

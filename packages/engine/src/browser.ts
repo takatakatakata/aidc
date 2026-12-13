@@ -309,10 +309,14 @@ export async function checkInBrowser(
       if (proc.pid) process.kill(-proc.pid, "SIGTERM");
     } catch {}
     await Promise.race([new Promise((r) => proc.once("exit", r)), sleep(3000)]);
+    // 本体が終わっても描画・GPU などの子のプロセスが残り、プロフィールに書き込むことがある。
+    // グループごと止めてから、書き込みと重なっても消し切れるよう何度か試す
     try {
-      if (proc.pid && proc.exitCode === null) process.kill(-proc.pid, "SIGKILL");
+      if (proc.pid) process.kill(-proc.pid, "SIGKILL");
     } catch {}
-    rmSync(profile, { recursive: true, force: true });
+    try {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {}
   }
   return res;
 
