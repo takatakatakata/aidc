@@ -735,7 +735,7 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
-  // 設定 › 接続（PCでだけ。要件 Q112）。トークンは保存庫（キーチェーン）に置き、画面には前後の数文字だけを返す
+  // 設定 › アクセス権限の GitHub（PCでだけ。要件 Q112）。トークンは保存庫（キーチェーン）に置き、画面には前後の数文字だけを返す
   // 見るだけならスマホからも（社員・部署の権限の表示に使う）。トークンは返さない
   app.get("/api/connections/github", (c) => c.json(githubView(ctx(c))));
   app.post("/api/connections/github", async (c) => {

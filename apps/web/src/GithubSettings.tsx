@@ -16,7 +16,8 @@ import { capabilityLabel, when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import { Notice } from "./ui.tsx";
 
-// 設定 › 接続（要件 Q112・Q113）。GitHub のトークン、使ってよいリポジトリと段階の上限、リリースの扱い、回数の上限。
+// 設定 › アクセス権限の GitHub（要件 Q112・Q113）。「アプリ全体で使える操作」で GitHub を選ぶと開く。
+// トークン、使ってよいリポジトリと段階の上限、リリースの扱い、回数の上限。
 // トークンはキーチェーンで暗号化して保存し、AIには見せない。画面にも前後の数文字しか出さない
 
 /** 段階ごとの危なさと、効く安全装置（段階を選ぶ画面に示す） */
@@ -49,18 +50,15 @@ const TOKEN_STEPS = [
   "期限（Expiration）を決めて作り、表示されたトークンを下に貼る（このあと GitHub では二度と表示されません）",
 ];
 
-export function ConnectTab() {
+/** アクセス権限で GitHub を選んだときに開く、接続の設定 */
+export function GithubSettings() {
   const view = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
   const v = view.data;
   return (
-    <section className="section">
-      <h3>GitHub</h3>
+    <section className="cap-detail" aria-label="GitHub の接続">
       <p className="muted">
-        社員が GitHub のリポジトリを読み、作業用ブランチへの push と PR、試験が通った PR
-        のマージ、版の印（リリース）を行えるようにします。操作は AIDC がAIの sandbox
-        の外で行い、トークンはAIに見せません。トークンはこのMacのキーチェーンに暗号化して保存し、保存データ・記録・画面には出しません。
+        トークンはこのMacのキーチェーンに暗号化して保存し、AI・保存データ・記録・画面には出しません。社員・部署ごとの段階は、人事の社員の詳細と部署の管理で選びます。
       </p>
-      <p className="muted">社員・部署ごとの段階は、人事の社員の詳細と部署の管理で選びます。</p>
       <Notice text={view.error} />
       {v && <GithubForm v={v} onSaved={() => void view.reload()} />}
     </section>
@@ -379,7 +377,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
           disabled={busy || !v.vaultAvailable || unconfirmed.length > 0 || (!v.registered && !token.trim())}
           onClick={() => void save()}
         >
-          {v.registered ? "保存する" : "登録する"}
+          {v.registered ? "GitHub の設定を保存する" : "登録する"}
         </button>
       </div>
 
@@ -460,14 +458,23 @@ export function LevelGuide() {
 }
 
 /**
- * 社員・部署の権限のうち GitHub の段階を選ぶ（設定 › 接続で登録したリポジトリごと、上限まで）。
+ * 社員・部署の権限のうち GitHub の段階を選ぶ（設定 › アクセス権限で登録したリポジトリごと、上限まで）。
  * main まで・リリースまでは、危なさと効く安全装置を示す（Q112）
  */
 export function GithubCaps({ value, onChange }: { value: Capability[]; onChange(next: Capability[]): void }) {
   const view = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
   const repos = view.data?.repos ?? [];
   if (!view.data) return null;
-  if (!repos.length) return <div className="help-in">GitHub は、設定 › 接続でリポジトリを登録すると選べます。</div>;
+  if (!view.data.enabled && repos.length)
+    return (
+      <div className="help-in">
+        GitHub は、設定 › アクセス権限でアプリ全体で止めています（ここで選んだ段階は残っています）。
+      </div>
+    );
+  if (!repos.length)
+    return (
+      <div className="help-in">GitHub は、設定 › アクセス権限で GitHub を選び、リポジトリを登録すると選べます。</div>
+    );
   const levelOf = (repo: string) =>
     value.flatMap((c) => {
       const g = splitGithubCapability(c);

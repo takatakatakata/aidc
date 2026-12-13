@@ -72,8 +72,11 @@ test("実行管理・オフィス表示・アクセス権限を変えると、�
     await expect(win.getByRole("cell", { name: `制限しない → ${pickDir}` })).toBeVisible();
     await expect(win.getByRole("cell", { name: "権限のとおり → すべて止める" })).toBeVisible();
 
-    // 接続（GitHub）：トークンは前後の数文字だけを示し、main まで上げるときは危なさを確かめてから保存する
-    await win.getByRole("button", { name: "接続", exact: true }).click();
+    // GitHub：アプリ全体で使える操作で選ぶと接続の設定を開く。トークンは前後の数文字だけを示し、
+    // main まで上げるときは危なさを確かめてから保存する。初めて登録すると GitHub を選んだ状態で保存する（Q112）
+    await expect(win.getByRole("region", { name: "GitHub の接続" })).toHaveCount(0);
+    await win.getByLabel("GitHub", { exact: true }).check();
+    await expect(win.getByRole("region", { name: "GitHub の接続" })).toBeVisible();
     await win.getByLabel("トークン").fill(`github_pat_${"x1Y2".repeat(16)}`);
     await win.getByLabel("加えるリポジトリ（owner/repo）").fill("acme/app");
     await win.getByRole("button", { name: "リポジトリを加える" }).click();
@@ -84,6 +87,8 @@ test("実行管理・オフィス表示・アクセス権限を変えると、�
     await register.click();
     await expect(win.getByText(`github_pat_x1Y2…x1Y2`)).toBeVisible();
     await expect(win.getByRole("button", { name: "つながるか確かめる" })).toBeVisible();
+    await expect(win.getByRole("cell", { name: /→ .*、GitHub$/ })).toBeVisible();
+    await expect(win.getByRole("button", { name: "保存する", exact: true })).toBeDisabled();
     await win.getByRole("button", { name: "閉じる" }).click();
 
     // 社員の権限で GitHub の段階を選べる（上限の main まで）

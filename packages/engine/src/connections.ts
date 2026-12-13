@@ -15,6 +15,7 @@ import {
   isRepoName,
   splitGithubCapability,
 } from "@aidc/shared";
+import { settingValue } from "./setting-values.ts";
 import { one } from "./util.ts";
 
 /** 認証情報の保存庫。AIDC のメインが Electron の safeStorage（キーチェーン）で用意する。試験では memoryVault */
@@ -112,12 +113,20 @@ export function repoSetting(db: DatabaseSync, repo: string): GithubRepoSetting |
 }
 
 /**
- * 接続の権限を、設定 › 接続の上限と外部への送信のスイッチで抑える。使えなければ undefined。
- * mode が read（読むだけにする）なら「読む」に下げ、none（すべて止める）なら使わせない（Q114）
+ * GitHub をアプリ全体で使わせるか（設定 › アクセス権限の「アプリ全体で使える操作」。Q112）。
+ * 外すとトークンと設定は残したまま、GitHub の操作をすべて止める
+ */
+export function githubEnabled(db: DatabaseSync): boolean {
+  return settingValue(db, "access.capabilities").split(",").includes("github");
+}
+
+/**
+ * 接続の権限を、設定 › アクセス権限の GitHub の設定（使わせるか、リポジトリごとの上限）と外部への送信のスイッチで抑える。
+ * 使えなければ undefined。mode が read（読むだけにする）なら「読む」に下げ、none（すべて止める）なら使わせない（Q114）
  */
 export function capGithub(db: DatabaseSync, c: Capability, mode: "all" | "read" | "none"): Capability | undefined {
   const g = splitGithubCapability(c);
-  if (!g || mode === "none") return undefined;
+  if (!g || mode === "none" || !githubEnabled(db)) return undefined;
   const setting = repoSetting(db, g.repo);
   if (!setting) return undefined;
   const level = minLevel(minLevel(g.level, setting.max), mode === "read" ? "read" : "release");

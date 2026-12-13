@@ -21,6 +21,7 @@ import { capabilitiesOf, judge } from "../src/permissions.ts";
 import { managerSystem, memberSystem } from "../src/prompts.ts";
 import { safetyDevices } from "../src/safety.ts";
 import { secretsOf } from "../src/secrets.ts";
+import { settingValue } from "../src/setting-values.ts";
 import { toolsOf } from "../src/tools.ts";
 import { TurnConnector } from "./turns.ts";
 
@@ -296,6 +297,40 @@ describe("設定 › 接続", () => {
       "github_merge",
       "github_tag",
     ]);
+  });
+
+  it("アクセス権限で GitHub を外すと、トークンと設定は残したまま GitHub の操作をすべて止める。初めての登録で GitHub を選ぶ", async () => {
+    const t = await setup();
+    const caps = () => settingValue(t.db, "access.capabilities");
+    expect(caps()).not.toContain("github");
+    t.save({ token: TOKEN, repos: [{ repo: REPO, max: "branch", release: "approve" }] });
+    expect(caps()).toBe("web,command,browser,github");
+    const version = () =>
+      (t.db.prepare("SELECT max(version) AS v FROM settings_history").get() as { v: number | null }).v ?? 0;
+    expect(version()).toBe(1);
+    t.db
+      .prepare("UPDATE employees SET capabilities = ? WHERE id = ?")
+      .run(JSON.stringify(["github:acme/app:branch"]), t.ren);
+    const has = () =>
+      capabilitiesOf(t.db, { employeeId: t.ren, departmentId: t.dept.id, runId: t.runId }).includes(
+        "github:acme/app:branch",
+      );
+    expect(has()).toBe(true);
+    updateSettings(t.ctx, { values: { "access.capabilities": "web,command,browser" }, version: version() });
+    expect(has()).toBe(false);
+    expect(judge(t.db, t.runId, "github:acme/app:read")).toEqual({ ok: false, reason: "app" });
+    const stopped = await t.call("branch", "github_read", { what: "repo" });
+    expect(stopped).toMatchObject({ isError: true });
+    expect(stopped.text).toMatch(/GitHub を止めています/);
+    expect(managerSystem(t.db, t.dept.managerId ?? "", t.dept.id).text).not.toContain("github_read");
+    // トークンと設定は残る。設定を変えても GitHub を選び直さない
+    expect(t.vault.get(GITHUB_TOKEN_KEY)).toBe(TOKEN);
+    expect(githubView(t.ctx).repos).toHaveLength(1);
+    t.save({ repos: [{ repo: REPO, max: "read", release: "approve" }] });
+    expect(caps()).toBe("web,command,browser");
+    // 戻せば元どおり使える
+    updateSettings(t.ctx, { values: { "access.capabilities": "web,command,browser,github" }, version: version() });
+    expect(judge(t.db, t.runId, "github:acme/app:read")).toEqual({ ok: true });
   });
 });
 

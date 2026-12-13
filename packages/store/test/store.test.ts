@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LATEST_SCHEMA_VERSION, openStore } from "../src/index.ts";
+import { LATEST_SCHEMA_VERSION, migrations, openStore } from "../src/index.ts";
 
 const dirs: string[] = [];
 const tempDb = () => {
@@ -103,6 +103,38 @@ describe("openStore", () => {
     const store = openStore(path, list.slice(0, 1));
     expect(store.db.prepare("SELECT id FROM p").all()).toEqual([{ id: "p1" }]);
     store.close();
+  });
+
+  it("接続をアクセス権限にまとめる移行：GitHub の接続があれば、アプリ全体で使える操作に GitHub を足す", () => {
+    const before = migrations.filter((m) => m.version < 22);
+    const open = (setup: (db: ReturnType<typeof openStore>["db"]) => void) => {
+      const path = tempDb();
+      const a = openStore(path, before);
+      setup(a.db);
+      a.close();
+      const b = openStore(path);
+      const v = b.getSetting("access.capabilities");
+      b.close();
+      return v;
+    };
+    const connect = "INSERT INTO connections (id, kind) VALUES ('github', 'github')";
+    // 接続がなければ変えない
+    expect(open(() => {})).toBeUndefined();
+    // 既定のまま（保存していない）なら、既定に GitHub を足して保存する
+    expect(open((db) => db.exec(connect))).toBe("web,command,browser,github");
+    // 選んだ値があれば、その値に足す。何も選んでいなければ GitHub だけ
+    expect(
+      open((db) => {
+        db.exec(connect);
+        db.exec("INSERT INTO settings (key, value) VALUES ('access.capabilities', 'web')");
+      }),
+    ).toBe("web,github");
+    expect(
+      open((db) => {
+        db.exec(connect);
+        db.exec("INSERT INTO settings (key, value) VALUES ('access.capabilities', '')");
+      }),
+    ).toBe("github");
   });
 
   it("アプリより新しい版のデータは開かない", () => {

@@ -23,6 +23,7 @@ import {
   GITHUB_ID,
   GITHUB_TOKEN_KEY,
   githubConnection,
+  githubEnabled,
   normalizeConfig,
   opCount,
   repoSetting,
@@ -31,6 +32,8 @@ import {
 import { addHistory, type Ctx, ceoId, createCeoRequest, projectFolder } from "./ops.ts";
 import { externalMode } from "./permissions.ts";
 import { findSecrets, registerSecret } from "./secrets.ts";
+import { settingsVersion, settingValue } from "./setting-values.ts";
+import { updateSettings } from "./settings.ts";
 import { now, OperationError, one, all as rows, run } from "./util.ts";
 
 // ── 外とのやりとり（試験では差し替える） ──
@@ -188,7 +191,7 @@ export function defaultGithubDeps(): GithubDeps {
 
 const depsOf = (ctx: Ctx) => ctx.github ?? defaultGithubDeps();
 
-// ── 設定 › 接続（PCでだけ） ──
+// ── 設定 › アクセス権限の GitHub（PCでだけ） ──
 
 function holders(ctx: Ctx): GithubConnectionView["holders"] {
   const out: GithubConnectionView["holders"] = [];
@@ -212,6 +215,7 @@ export function githubView(ctx: Ctx): GithubConnectionView {
   const g = githubConnection(ctx.db);
   return {
     registered: Boolean(g),
+    enabled: githubEnabled(ctx.db),
     vaultAvailable: ctx.vault?.available() ?? false,
     tokenHint: g?.tokenHint ?? "",
     repos: g?.repos ?? [],
@@ -273,6 +277,14 @@ export function saveGithub(ctx: Ctx, input: Partial<GithubConnectionInput>, regi
     device: ctx.device ?? null,
     data: { repos: config.repos, limits: config.limits },
   });
+  // 初めて登録したら、アプリ全体で使える操作に GitHub を加える（設定の版と変更の記録に残す。Q112）
+  if (!cur && !githubEnabled(ctx.db)) {
+    const on = settingValue(ctx.db, "access.capabilities").split(",").filter(Boolean);
+    updateSettings(ctx, {
+      values: { "access.capabilities": [...on, "github"].join(",") },
+      version: settingsVersion(ctx.db),
+    });
+  }
   ctx.bus.emit({ topic: "settings" });
   return githubView(ctx);
 }
@@ -531,7 +543,9 @@ export async function callGithubTool(
       );
     const setting = repoSetting(ctx.db, repo);
     const g = githubConnection(ctx.db);
-    if (!setting || !g) throw new Error(`GitHub「${repo}」は設定 › 接続で登録されていません`);
+    if (!setting || !g) throw new Error(`GitHub「${repo}」は設定 › アクセス権限で登録されていません`);
+    if (!githubEnabled(ctx.db))
+      throw new Error("CEOが設定 › アクセス権限で GitHub を止めています。この操作はせず、部長に報告してください");
     // 実行の途中で設定が変わっても、呼んだ時点の設定で確かめる（外部への送信を止めた・下げた、上限を下げた。Q114）
     const mode = externalMode(ctx.db);
     if (mode === "none" || (mode === "read" && tool.need !== "read"))
@@ -539,7 +553,7 @@ export async function callGithubTool(
         `CEOが設定 › アクセス権限で外部への送信を${mode === "none" ? "止めています" : "「読むだけ」にしています"}。この操作はせず、部長に報告してください`,
       );
     if (!atLeast(setting.max, tool.need))
-      throw new Error(`GitHub「${repo}」は設定 › 接続で「${GITHUB_LEVEL_LABEL[setting.max]}」までにしています`);
+      throw new Error(`GitHub「${repo}」は設定 › アクセス権限で「${GITHUB_LEVEL_LABEL[setting.max]}」までにしています`);
     const token = ctx.vault?.get(GITHUB_TOKEN_KEY);
     if (!token) throw new Error("GitHub のトークンが保存庫にありません。CEOに知らせてください");
     // 回数の上限（Q113 (5)）

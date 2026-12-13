@@ -8,9 +8,9 @@ import {
 } from "@aidc/shared";
 import { useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
-import { GithubCaps } from "./ConnectTab.tsx";
 import { useApp } from "./context.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
+import { GithubCaps } from "./GithubSettings.tsx";
 import { capabilityLabel, POSITION, projectState } from "./labels.ts";
 import { AddMembers, NameWithAvatar, OwnCapabilities } from "./Personnel.tsx";
 import { Field } from "./Projects.tsx";

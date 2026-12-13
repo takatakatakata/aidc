@@ -4558,3 +4558,39 @@ table.conn-repos td.act {
   border-right: 1px solid var(--line-strong);
   border-radius: 0 6px 6px 0;
 }
+
+/* 設定 › アクセス権限：アプリ全体で使える操作を縦に並べ、GitHub を選ぶと接続の設定を開く（Q112） */
+.cap-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.cap-list > li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cap-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.cap-name {
+  font-weight: 600;
+}
+.cap-what {
+  margin: 4px 0 0 24px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
+.cap-detail {
+  margin: 16px 0 4px 24px;
+  padding-left: 16px;
+  border-left: 1px solid var(--line-strong);
+}
+.cap-detail > .muted:first-child {
+  margin-top: 0;
+}

@@ -19,9 +19,9 @@ import { BASIC_CAPABILITIES, lookSummary, MAX_MEMBERS, parseLookSpec, readAppear
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, Figure } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
-import { GithubCaps } from "./ConnectTab.tsx";
 import { useApp } from "./context.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
+import { GithubCaps } from "./GithubSettings.tsx";
 import { LookPanel, LookPicker } from "./LookPicker.tsx";
 import { capabilityLabel, EFFORT_LABEL, MODEL_LABEL, modelText, POSITION, when } from "./labels.ts";
 import { Field } from "./Projects.tsx";

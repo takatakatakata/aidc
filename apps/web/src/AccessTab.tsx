@@ -7,6 +7,7 @@ import {
 } from "@aidc/shared";
 import { useId, useState } from "react";
 import { useLive } from "./api.ts";
+import { GithubSettings } from "./GithubSettings.tsx";
 import { when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import type { TabProps } from "./Settings.tsx";
@@ -15,10 +16,16 @@ import { Notice } from "./ui.tsx";
 // 設定 › アクセス権限（要件「設定 › アクセス権限」）：専用フォルダに選べる場所、アプリ全体で実行できる操作、
 // 外部への送信と送信先（Q114）、安全装置（Q113）。部署の権限は人事 › 部署の管理、社員の権限は社員の詳細で扱う（Q110）
 
+// アプリ全体で使える操作。GitHub は接続した外部ツール（Q112）で、選ぶとその下に接続の設定を開く
 const CAPS = [
-  ["web", "Web検索・閲覧"],
-  ["command", "コマンド実行（sandbox の中）"],
-  ["browser", "ブラウザでの確認"],
+  ["web", "Web検索・閲覧", "検索サービスで調べ、Webのページを開く"],
+  ["command", "コマンド実行（sandbox の中）", "作業フォルダの中でコマンドを実行する"],
+  ["browser", "ブラウザでの確認", "作ったページや画面をブラウザで開いて確かめる"],
+  [
+    "github",
+    "GitHub",
+    "リポジトリを読み、作業用ブランチへの push と PR、試験が通った PR のマージ、版の印（リリース）を行う。操作は AIDC が sandbox の外で行い、トークンはAIに見せない",
+  ],
 ] as const;
 
 export const foldersOf = (v: string): string[] => {
@@ -108,6 +115,8 @@ function Folders({ value, set }: TabProps) {
 
 function Capabilities({ value, set }: TabProps) {
   const on = value("access.capabilities").split(",").filter(Boolean);
+  const id = useId();
+  const gh = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
   const toggle = (k: string, checked: boolean) =>
     set(
       "access.capabilities",
@@ -118,27 +127,32 @@ function Capabilities({ value, set }: TabProps) {
   return (
     <section className="section">
       <h3>実行できる操作</h3>
-      <div className="field">
-        <span className="lab">アプリ全体で使える操作</span>
-        <div>
-          <div className="inline">
-            {CAPS.map(([k, label]) => (
-              <label key={k} className="inline-check">
-                <input
-                  type="checkbox"
-                  className="chk"
-                  checked={on.includes(k)}
-                  onChange={(e) => toggle(k, e.target.checked)}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-          <div className="help-in">
-            アプリ全体の上限です。外した操作は、部署・社員・プロジェクトの権限にあっても使わせず、権限の追加の依頼も受け付けません。権限の設定は書き換えないため、ここで戻せば元どおり使えます。
-          </div>
-        </div>
-      </div>
+      <p className="muted">
+        アプリ全体で使える操作です。外した操作は、部署・社員・プロジェクトの権限にあっても使わせず、権限の追加の依頼も受け付けません。権限の設定は書き換えないため、ここで戻せば元どおり使えます。
+      </p>
+      <ul className="cap-list">
+        {CAPS.map(([k, label, what]) => (
+          <li key={k}>
+            <label className="cap-row">
+              <input
+                type="checkbox"
+                className="chk"
+                checked={on.includes(k)}
+                aria-describedby={`${id}-${k}`}
+                onChange={(e) => toggle(k, e.target.checked)}
+              />
+              <span className="cap-name">{label}</span>
+            </label>
+            <div id={`${id}-${k}`} className="cap-what">
+              {what}
+              {k === "github" && !on.includes(k) && gh.data?.registered && (
+                <div>トークンと設定は残しています。選び直すと元どおり使えます。</div>
+              )}
+            </div>
+            {k === "github" && on.includes(k) && <GithubSettings />}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -168,6 +182,7 @@ function External({ value, set }: TabProps) {
   const dest = useLive<AccessDestination[]>("/api/access/destinations", ["inbox", "projects"]);
   const gh = useLive<GithubConnectionView>("/api/connections/github", ["settings", "org"]);
   const web = value("access.capabilities").split(",").includes("web");
+  const github = value("access.capabilities").split(",").includes("github");
   const external = value("access.external");
   const cur = EXTERNAL_LEVELS.find(([k]) => k === external);
   return (
@@ -250,9 +265,11 @@ function External({ value, set }: TabProps) {
                 <td>
                   {external === "none"
                     ? "使わない（外部への送信を止めています）"
-                    : holders.length
-                      ? `${holders.join("、")}。上限は「${GITHUB_LEVEL_LABEL[r.max]}」${external === "read" ? "（いまは読むだけ）" : ""}`
-                      : "権限を持つ部署・社員はいません"}
+                    : !github
+                      ? "使わない（実行できる操作で外しています）"
+                      : holders.length
+                        ? `${holders.join("、")}。上限は「${GITHUB_LEVEL_LABEL[r.max]}」${external === "read" ? "（いまは読むだけ）" : ""}`
+                        : "権限を持つ部署・社員はいません"}
                 </td>
               </tr>
             );

@@ -10,7 +10,7 @@ import {
   isBasicCapability,
   splitGithubCapability,
 } from "@aidc/shared";
-import { capGithub, repoSetting } from "./connections.ts";
+import { capGithub, githubEnabled, repoSetting } from "./connections.ts";
 import { settingValue } from "./setting-values.ts";
 import { all, one } from "./util.ts";
 
@@ -167,7 +167,7 @@ export function effectiveCapabilities(
   const app = appCapabilities(db);
   const mode = externalMode(db);
   const order: CapabilitySource[] = ["department", "employee", "project"];
-  // 接続の権限は、設定 › 接続の上限と外部への送信のスイッチで抑える（読むだけにするなら「読む」に下げる）
+  // 接続の権限は、設定 › アクセス権限の GitHub の設定と外部への送信のスイッチで抑える（読むだけにするなら「読む」に下げる）
   const capped = new Map<Capability, Set<CapabilitySource>>();
   for (const [c, from] of found) {
     let use: Capability | undefined = c;
@@ -203,6 +203,7 @@ export function judge(
 ): { ok: true } | { ok: false; reason: JudgeReason } {
   const g = splitGithubCapability(c);
   if (g) {
+    if (!githubEnabled(db)) return { ok: false, reason: "app" };
     const mode = externalMode(db);
     if (mode === "none" || (mode === "read" && g.level !== "read")) return { ok: false, reason: "external" };
     const setting = repoSetting(db, g.repo);
@@ -229,7 +230,7 @@ const GITHUB_LEVELS_ORDER = ["read", "branch", "main", "release"];
 export function judgeText(r: JudgeReason) {
   return {
     connection:
-      "設定 › 接続で、このリポジトリを登録していないか、段階の上限を超えています（CEOが設定を変えない限り使えません）",
+      "設定 › アクセス権限の GitHub で、このリポジトリを登録していないか、段階の上限を超えています（CEOが設定を変えない限り使えません）",
     app: "設定 › アクセス権限で、アプリ全体で止めている操作です（CEOが設定を変えない限り使えません）",
     external: "設定 › アクセス権限で、外部への送信を止めています（CEOが設定を変えない限り使えません）",
     application: "利用申請が承認されていません（submit_application でCEOに申請します）",

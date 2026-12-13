@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { describeSchedule } from "@aidc/shared";
-import { githubConnection } from "./connections.ts";
+import { githubConnection, githubEnabled } from "./connections.ts";
 import { projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
 import { approvedServices, capabilitiesOf, capabilityLabel, capabilityList, deptAllowed } from "./permissions.ts";
@@ -23,7 +23,7 @@ const GITHUB_MANAGER = [
 const GITHUB_MEMBER = [
   "- sandbox の中のコマンドからは GitHub に通信できません（git fetch・ls-remote・push は使えない）。GitHub の状態は github_read で確かめ、送るときは github_push を使います。手元の git は commit とログの確認に使います。",
 ];
-const githubLines = (db: DatabaseSync, lines: string[]) => (githubConnection(db) ? lines : []);
+const githubLines = (db: DatabaseSync, lines: string[]) => (githubConnection(db) && githubEnabled(db) ? lines : []);
 
 const STEP_STATUS: Record<string, string> = {
   pending: "未着手",

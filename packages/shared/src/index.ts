@@ -385,7 +385,7 @@ export function splitGithubCapability(c: string): { repo: string; level: GithubL
   return { repo: m[1].toLowerCase(), level: m[2] };
 }
 
-/** GitHub の接続のリポジトリごとの設定（設定 › 接続） */
+/** GitHub の接続のリポジトリごとの設定（設定 › アクセス権限の GitHub） */
 export interface GithubRepoSetting {
   /** owner/repo（小文字） */
   repo: string;
@@ -413,9 +413,11 @@ export interface GithubStatus {
     { ok: boolean; error?: string; defaultBranch?: string; private?: boolean; protectedBranch?: boolean }
   >;
 }
-/** 設定 › 接続の GitHub（認証情報そのものは返さない） */
+/** 設定 › アクセス権限の GitHub（認証情報そのものは返さない） */
 export interface GithubConnectionView {
   registered: boolean;
+  /** アプリ全体で使わせるか（アクセス権限の「アプリ全体で使える操作」で GitHub を選んでいるか） */
+  enabled: boolean;
   /** 保存庫（キーチェーン）が使えるか。使えなければ登録できない */
   vaultAvailable: boolean;
   /** トークンの見分け（前後の数文字だけ） */
@@ -427,7 +429,7 @@ export interface GithubConnectionView {
   /** 社員・部署が持っている GitHub の権限（接続を消す前の確認に使う） */
   holders: { name: string; capability: Capability }[];
 }
-/** 設定 › 接続の保存（POST /api/connections/github）。token は登録・差し替えのときだけ */
+/** 設定 › アクセス権限の GitHub の保存（POST /api/connections/github）。token は登録・差し替えのときだけ */
 export interface GithubConnectionInput {
   token?: string;
   repos: GithubRepoSetting[];

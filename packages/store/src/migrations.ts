@@ -887,6 +887,23 @@ export const migrations: readonly Migration[] = [
       CREATE INDEX connection_ops_time ON connection_ops (kind, created_at);
     `,
   },
+  {
+    version: 22,
+    description: "接続をアクセス権限にまとめる：GitHub をアプリ全体で使える操作に加える",
+    sql: `
+      -- GitHub は設定 › アクセス権限の「アプリ全体で使える操作」（access.capabilities の github）で使わせるかを決める（要件 Q112）。
+      -- すでに接続を登録していれば、これまでどおり使えるよう github を足す
+      INSERT INTO settings (key, value)
+        SELECT 'access.capabilities', 'web,command,browser,github'
+        WHERE EXISTS (SELECT 1 FROM connections WHERE kind = 'github')
+          AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'access.capabilities');
+      UPDATE settings
+        SET value = CASE WHEN value = '' THEN 'github' ELSE value || ',github' END
+        WHERE key = 'access.capabilities'
+          AND EXISTS (SELECT 1 FROM connections WHERE kind = 'github')
+          AND ',' || value || ',' NOT LIKE '%,github,%';
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

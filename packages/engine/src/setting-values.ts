@@ -38,9 +38,9 @@ function folderList(v: string) {
 
 /** アプリ全体で実行できる操作：web・command・browser のカンマ区切り（空ならどれも使わない） */
 const capabilitySet = (v: string) =>
-  v === "" || v.split(",").every((c) => isBasicCapability(c))
+  v === "" || v.split(",").every((c) => isBasicCapability(c) || c === "github")
     ? undefined
-    : "Web検索・閲覧（web）・コマンド実行（command）・ブラウザでの確認（browser）から選んでください";
+    : "Web検索・閲覧（web）・コマンド実行（command）・ブラウザでの確認（browser）・GitHub（github）から選んでください";
 
 /** 最初に開くエリア：オフィス全体か部署の id */
 const area = (v: string) => (/^(all|[A-Za-z0-9_-]{1,64})$/.test(v) ? undefined : "エリアを選んでください");
