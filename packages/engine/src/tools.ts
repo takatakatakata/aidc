@@ -36,7 +36,7 @@ import { all, newId, now, one, run, tx } from "./util.ts";
 import { callerDir } from "./workspaces.ts";
 
 const CAPABILITY_HELP =
-  "web、command、browser、service:<名前>、github:<owner/repo>:<read・branch・main・release> のいずれか";
+  "web、command、browser、packages、service:<名前>、github:<owner/repo>:<read・branch・main・release> のいずれか";
 
 // AIDC が部長とメンバーに渡す道具（MCP）。AIの操作はすべてここを通し、AIDC が状態と権限を確かめる。
 // 道具の入力には AIDC が作った識別子を使わず、ステップの番号で指す（記録した応答を再生しても同じ結果になる）。
@@ -424,7 +424,7 @@ export const MEMBER_TOOLS: ToolDef[] = [
         capability: {
           ...str,
           description:
-            "申請する権限（web=Web検索・閲覧、command=コマンド実行（sandbox の中）、browser=ブラウザでの確認（作業フォルダの HTML を Chrome で開いて確かめる）、service:<名前>=利用申請で承認された外部サービス）",
+            "申請する権限（web=Web検索・閲覧、command=コマンド実行（sandbox の中）、browser=ブラウザでの確認（作業フォルダの HTML や自分のサーバーを Chrome で開いて確かめる）、packages=ライブラリの取得（選ばれた言語のライブラリの置き場からライブラリを入れ、この Mac の中だけでサーバーを立てる。command と合わせて使う）、service:<名前>=利用申請で承認された外部サービス）",
         },
         reason: { ...str, description: "何のために要るか、使わないとどうなるか" },
       },

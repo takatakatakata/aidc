@@ -27,6 +27,23 @@ test("使い方を開くと、AIDC が動ける範囲といまの状態が設定
     await expect(row("AIへの送信")).toContainText("常に");
     await expect(sheet.locator(".sd-node.off", { hasText: "コマンド" })).toHaveCount(0);
 
+    // ライブラリの取得は初めは選んでいない。選ぶと通す言語が開き、表に言語が出る（Q117）
+    await expect(row("ライブラリの取得と手元のサーバー")).toContainText("止めています");
+    await sheet.getByRole("button", { name: "設定 › アクセス権限を開く" }).click();
+    await win.getByLabel("ライブラリの取得").check();
+    const langs = win.getByRole("group", { name: "通す言語" });
+    await expect(langs.getByLabel("JavaScript")).toBeChecked();
+    await expect(langs.getByLabel("Python")).toBeChecked();
+    await expect(langs.getByLabel("Rust")).not.toBeChecked();
+    await expect(langs).toContainText("registry.npmjs.org");
+    await win.getByRole("button", { name: "保存する" }).click();
+    await expect(win.getByText(/保存しました/)).toBeVisible();
+    await win.getByRole("button", { name: "戻る" }).click();
+    await expect(row("ライブラリの取得と手元のサーバー")).toContainText(
+      "使えます（JavaScript、Python。権限を持つ社員）",
+    );
+    await expect(sheet.locator(".sd-node.off", { hasText: "ライブラリの置き場" })).toHaveCount(0);
+
     // アクセス権限でコマンド実行を外すと、表と図が止めている表示になる
     await sheet.getByRole("button", { name: "設定 › アクセス権限を開く" }).click();
     await win.getByLabel("コマンド実行（sandbox の中）").uncheck();
@@ -35,6 +52,7 @@ test("使い方を開くと、AIDC が動ける範囲といまの状態が設定
     await win.getByRole("button", { name: "戻る" }).click();
     await expect(row("コマンド実行")).toContainText("止めています");
     await expect(sheet.locator(".sd-node.off", { hasText: "コマンド" })).toHaveCount(1);
+    await expect(row("ライブラリの取得と手元のサーバー")).toContainText("止めています");
     await sheet.getByRole("button", { name: "閉じる" }).click();
     await expect(sheet).toHaveCount(0);
 

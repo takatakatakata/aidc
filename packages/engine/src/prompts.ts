@@ -1,10 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
-import { afterLabel, concurrentWith, describeSchedule, stepList } from "@aidc/shared";
+import { afterLabel, concurrentWith, describeSchedule, PACKAGE_LANGUAGES, stepList } from "@aidc/shared";
 import { githubConnection, githubEnabled } from "./connections.ts";
 import { projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
 import { approvedServices, capabilitiesOf, capabilityLabel, capabilityList, deptAllowed } from "./permissions.ts";
 import { currentPlan, employeeRows, parseDeps, projectRow, tasksOf } from "./queries.ts";
+import { settingValue } from "./setting-values.ts";
 import { describeSteps, readySteps } from "./steps.ts";
 import { all, one } from "./util.ts";
 
@@ -56,6 +57,7 @@ const MANAGER_RULES = [
   "- 成果物と、後から参照する価値のある途中資料は save_document で資料室に保存します。",
   "- 成果物の形式は仕事に合わせて選びます。文章はMarkdown（.md）が基本です。配色や形など見た目に関わる成果は、Markdownの説明に見本の図（.svg）を添えるよう依頼すると、CEOが資料室で見て確かめられます。",
   "- HTMLで動く成果（ゲームやWebページ）を確かめる作業（試験・表示の確認など）では、request_work で権限 browser（ブラウザでの確認）を渡します。メンバーは AIDC の道具 check_in_browser で Chrome で開き、操作して、エラーと画面の写しを確かめられます。sandbox の中のコマンドでは Chrome を起動できません。",
+  "- ライブラリを入れる作業（npm install・pip install など）や、開発用のサーバーを立てて確かめる作業は、権限「ライブラリの取得」と「コマンド実行」を持つメンバーに依頼します。通せるのは、CEOが設定 › アクセス権限で選んだ言語のライブラリの置き場だけです。言語そのもの（Node.js・Python など）はメンバーには入れられないため、入っていなければ message_ceo（question）でCEOに入れてもらうよう頼みます。",
   "## 権限と決裁・利用申請",
   "- 社員が使える権限は、部署の権限（部員全員）・社員の権限・プロジェクトの権限（CEOが承認したもの）で決まり、あなたが依頼ごとに渡すことはありません。【権限】で誰が何を使えるかを確かめ、使える人に依頼する計画にします。",
   "- メンバーから権限の申請が届いたら、必要性を判断します。要るなら request_decision（step を入れる）でCEOに権限の追加を依頼し、このプロジェクトの間だけ・その社員に常に・部署に持たせる、のどれを勧めるかと理由を recommendation に書きます。要らなければ decide_permission で却下し、いまの権限で進める方法を指示します。あなた自身に要る権限は、request_decision の capability に入れて依頼します。",
@@ -99,6 +101,29 @@ const MEMBER_RULES = [
   "- 配色や形など見た目に関わる成果は、Markdownの説明に加えて見本の図（.svg）も作って提出すると、CEOが見て確かめられます。図にはスクリプトや外部のファイル・フォントの読み込みを入れず、viewBox を付けます。",
   "- HTMLで動く成果（ゲームやWebページ）は、権限「ブラウザでの確認」があれば、AIDC の道具 check_in_browser（mcp__aidc__check_in_browser）で Chrome で開き、キー操作・クリック・待ち時間・画面の写しを使って確かめられます。sandbox の中のコマンドで Chrome を起動しようとしないでください（起動できません）。",
 ];
+
+/**
+ * ライブラリの取得と手元のサーバーの使い方（Q117）。コマンド実行とライブラリの取得を両方持つときだけ伝える。
+ * 決まり（127.0.0.1 で待ち受ける、終わりに止まる、置き場の外へは出られない）は仕組みで守り、ここでは動き方を伝える
+ */
+function devBlock(db: DatabaseSync, caps: string[]): string[] {
+  if (!caps.includes("command") || !caps.includes("packages")) return [];
+  const on = settingValue(db, "access.packages").split(",");
+  const langs = PACKAGE_LANGUAGES.filter((l) => on.includes(l.id));
+  return [
+    "",
+    "【ライブラリの取得と手元のサーバー】",
+    langs.length
+      ? `- コマンドから通信できるのは、次の言語のライブラリの置き場だけです：${langs.map((l) => `${l.label}（${l.tools}）`).join("、")}。ほかの場所（GitHub やほかのサイト）からは取れません。`
+      : "- いまはどの言語のライブラリの置き場も選ばれていないため、ライブラリは取れません。",
+    "- 言語そのもの（Node.js・Python など）はこの Mac に入っているものを使います。入っていなければ、入れようとせずに report_blocker で部長に知らせます。",
+    "- 道具の一時ファイル（npm・pip などのキャッシュ）は、AIDC が作業フォルダの .aidc-cache に向けています。変えないでください。ライブラリは作業フォルダの中（node_modules、.venv など）に入れます（pip は python3 -m venv .venv で作った .venv に入れます）。",
+    "- 置き場で止まったとき（選ばれていない言語、別の場所から部品を取るライブラリ）は、別の方法を試すか、report_blocker で部長に知らせます。sandbox の設定を変えて通そうとしないでください。",
+    "- 開発用のサーバーは、この Mac の中だけの住所 127.0.0.1 で、環境変数 PORT のポートで待ち受けます（例：npm run dev -- --host 127.0.0.1 --port $PORT）。0.0.0.0 など外からつながる住所で待ち受けたサーバーは AIDC が止めます。",
+    "- サーバーは Bash の run_in_background で裏で動かし、終わるのを待たずに check_in_browser の url（http://127.0.0.1:ポート/。ポートは echo $PORT で確かめます）で開いて確かめます。サーバーは作業の終わりに AIDC が止めます。",
+    "- ビルドした結果（dist/index.html など）は、サーバーを立てずに check_in_browser の file で開けます。",
+  ];
+}
 
 const STEP_STATUS: Record<string, string> = {
   pending: "未着手",
@@ -416,6 +441,12 @@ export function memberPrompt(db: DatabaseSync, taskId: string) {
         .map((n) => planSteps.find((x) => x.seq === n))
         .filter((x) => x && x.status !== "done" && x.area)
     : [];
+  const caps = capabilitiesOf(db, {
+    employeeId: t.assignee_id,
+    departmentId: t.department_id,
+    runId: t.run_id,
+    extra: capabilityList(t.grants),
+  });
   return [
     "【部長からの依頼】",
     t.instruction,
@@ -435,15 +466,9 @@ export function memberPrompt(db: DatabaseSync, taskId: string) {
       : []),
     "",
     "【使える権限】",
-    `作業フォルダのファイルの読み書き${capabilitiesOf(db, {
-      employeeId: t.assignee_id,
-      departmentId: t.department_id,
-      runId: t.run_id,
-      extra: capabilityList(t.grants),
-    })
-      .map((c) => `、${capabilityLabel(c)}`)
-      .join("")}`,
-    "ほかの道具が要るときは、request_permission で部長に申請します（web、command、browser、service:<名前>）。",
+    `作業フォルダのファイルの読み書き${caps.map((c) => `、${capabilityLabel(c)}`).join("")}`,
+    "ほかの道具が要るときは、request_permission で部長に申請します（web、command、browser、packages、service:<名前>）。",
+    ...devBlock(db, caps),
     "",
     "【プロジェクト】",
     r ? projectBlock(db, r.project_id) : "",

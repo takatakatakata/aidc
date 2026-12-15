@@ -59,10 +59,20 @@ function Scope() {
             <tr>
               <td>コマンド実行</td>
               <td>
-                sandbox（macOS の機能で付ける柵）の中で動きます。書けるのは作業フォルダだけで、外へは通信しません。Mac
-                に入っている言語は使えますが、ライブラリの取得（npm install など）と、サーバーの待ち受けはできません。
+                sandbox（macOS の機能で付ける柵）の中で動きます。書けるのは作業フォルダだけです。Mac
+                に入っている言語は使えます。外への通信と、サーバーの待ち受けは、ライブラリの取得を持つ社員だけができます。
               </td>
               <td>{st && (st.command ? "使えます（権限を持つ社員）" : "止めています")}</td>
+            </tr>
+            <tr>
+              <td>ライブラリの取得と手元のサーバー</td>
+              <td>
+                コマンド実行と合わせて使います。選んだ言語のライブラリの置き場にだけ通信して、ライブラリを入れます。サーバーはこの
+                Mac の中だけの住所（127.0.0.1）で立てられ、外からつながる住所で立てたものは AIDC
+                が止めます。サーバーからは、この Mac の中のほかのサーバーにもつながるため、AIDC
+                の合言葉や保存データは読ませません。
+              </td>
+              <td>{st && packagesText(st)}</td>
             </tr>
             <tr>
               <td>Web検索・閲覧</td>
@@ -84,7 +94,8 @@ function Scope() {
             <tr>
               <td>ブラウザでの確認</td>
               <td>
-                AIDC が sandbox の外で Chrome を開きます。開けるのは作業フォルダの HTML だけで、通信はすべて止めます。
+                AIDC が sandbox の外で Chrome を開きます。開けるのは、作業フォルダのファイル（AIDC がこの Mac
+                の中だけの住所で配る）と、社員が立てたサーバーだけです。ほかの通信はすべて止めます。
               </td>
               <td>{st && (st.browser ? "使えます（権限を持つ社員）" : "止めています")}</td>
             </tr>
@@ -119,6 +130,11 @@ function Scope() {
   );
 }
 
+function packagesText(st: ScopeState) {
+  if (!st.packages) return st.external === "none" ? "止めています（外部への送信）" : "止めています";
+  return st.languages.length ? `使えます（${st.languages.join("、")}。権限を持つ社員）` : "言語を選んでいません";
+}
+
 function githubText(st: ScopeState, gh?: GithubConnectionView) {
   if (!gh?.registered) return "登録していません";
   if (!st.github) return "止めています";
@@ -147,7 +163,7 @@ function Node({ x, y, w = 160, h = 56, title, sub, off }: Box) {
 
 /** 社員が動ける範囲の図。止めている操作は点線で示す */
 export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; githubRegistered?: boolean }) {
-  const off = (k: "command" | "web" | "browser" | "github") => (state ? !state[k] : false);
+  const off = (k: "command" | "web" | "browser" | "github" | "packages") => (state ? !state[k] : false);
   // GitHub は、登録していないときと止めているときで書き分ける
   const ghOff = off("github") && (githubRegistered === false ? "登録していない" : true);
   return (
@@ -156,8 +172,9 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
         <title id="scope-title">AIDC が動ける範囲の図</title>
         <desc id="scope-desc">
           この Mac の上で、社員（Claude Code）がファイルを読み書きし、sandbox
-          の柵の中でコマンドを動かす。ブラウザでの確認と GitHub の操作は AIDC
-          が柵の外で代わりに行う。外へは、Anthropic、Web、GitHub にだけつながる。
+          の柵の中でコマンドを動かす。コマンドから外へは、ライブラリの置き場にだけつながる。ブラウザでの確認と GitHub
+          の操作は AIDC が柵の外で代わりに行い、Chrome
+          は作業フォルダと社員のサーバーだけを開く。外へは、Anthropic、Web、 ライブラリの置き場、GitHub にだけつながる。
         </desc>
         <defs>
           <marker id="sd-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -187,10 +204,17 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
         </g>
         <Node x={644} y={48} title="Anthropic" sub="AIの推論（常に）" />
         <Node x={644} y={136} title="Web" sub="検索・閲覧" off={off("web")} />
-        <Node x={236} y={240} title="コマンド" sub="外へは通信しない" off={off("command")} />
+        <Node
+          x={236}
+          y={240}
+          title="コマンド"
+          sub={off("packages") ? "外へは通信しない" : "サーバーは中だけ"}
+          off={off("command")}
+        />
         <Node x={426} y={240} title="作業フォルダ" sub="書けるのはここだけ" />
         <Node x={36} y={344} title="AIDC" sub="道具を代わりに行う" />
-        <Node x={236} y={344} title="Chrome" sub="通信を止めて開く" off={off("browser")} />
+        <Node x={644} y={240} title="ライブラリの置き場" sub="選んだ言語だけ" off={off("packages")} />
+        <Node x={236} y={344} title="Chrome" sub="この Mac の中だけ開く" off={off("browser")} />
         <Node x={426} y={344} title="GitHub の道具" sub="トークンはAIに見せない" off={ghOff} />
         <Node x={644} y={344} title="GitHub" sub="許したリポジトリだけ" off={ghOff} />
 
@@ -202,6 +226,8 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
           <line x1={396} y1={268} x2={423} y2={268} className={off("command") ? "off" : undefined} />
           <line x1={76} y1={192} x2={76} y2={341} />
           <line x1={196} y1={372} x2={233} y2={372} className={off("browser") ? "off" : undefined} />
+          <path d="M346 296 L346 326 L620 326 L620 268 L641 268" className={off("packages") ? "off" : undefined} />
+          <line x1={286} y1={341} x2={286} y2={299} className={off("browser") || off("packages") ? "off" : undefined} />
           <path d="M116 400 L116 418 L506 418 L506 403" className={off("github") ? "off" : undefined} />
           <line x1={586} y1={372} x2={641} y2={372} className={off("github") ? "off" : undefined} />
         </g>
@@ -216,6 +242,12 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
         </text>
         <text x={84} y={300} className="sd-edge start">
           AIDC の道具
+        </text>
+        <text x={614} y={320} className="sd-edge end">
+          ライブラリの取得
+        </text>
+        <text x={280} y={324} className="sd-edge end">
+          サーバー
         </text>
       </svg>
       <figcaption className="muted">

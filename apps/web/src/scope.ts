@@ -1,4 +1,4 @@
-import type { GithubConnectionView, SettingsValues } from "@aidc/shared";
+import { type GithubConnectionView, PACKAGE_LANGUAGES, type SettingsValues } from "@aidc/shared";
 
 // 使い方 › AIDC が動ける範囲（Q116）の、操作ごとのいまの状態。設定 › アクセス権限と同じ値から決める
 
@@ -12,6 +12,11 @@ export function scopeState(values: SettingsValues, gh?: GithubConnectionView) {
     command: caps.includes("command"),
     web: caps.includes("web") && !sendOff,
     browser: caps.includes("browser"),
+    // ライブラリの取得（Q117）はコマンド実行と合わせて使い、外部への送信を止めると使わない
+    packages: caps.includes("packages") && caps.includes("command") && !sendOff,
+    languages: PACKAGE_LANGUAGES.filter((l) => (values["access.packages"] ?? "").split(",").includes(l.id)).map(
+      (l) => l.label,
+    ),
     github: !!gh?.registered && caps.includes("github") && !sendOff,
     services: !sendOff,
   };

@@ -83,6 +83,8 @@ describe("権限の持ち方と、実行に渡す道具", () => {
     const run = t.last("ren-01");
     expect(run?.tools).toEqual(expect.arrayContaining(["Write", "WebSearch", "WebFetch", "Bash"]));
     expect(run?.sandbox).toBe(true);
+    expect(run?.network).toBeUndefined();
+    expect(run?.prompt).not.toContain("【ライブラリの取得と手元のサーバー】");
     expect(run?.prompt).toMatch(
       /【使える権限】\n作業フォルダのファイルの読み書き、Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認/,
     );
@@ -136,6 +138,10 @@ describe("ライブラリの取得（Q117）", () => {
     const cache = join(run?.cwd ?? "", ".aidc-cache");
     expect(run?.env).toMatchObject({ npm_config_cache: join(cache, "npm"), PIP_USE_DEPRECATED: "legacy-certs" });
     expect(Number(run?.env?.PORT)).toBeGreaterThan(0);
+    expect(run?.prompt).toMatch(
+      /【ライブラリの取得と手元のサーバー】\n- コマンドから通信できるのは、次の言語のライブラリの置き場だけです：JavaScript（npm・yarn・pnpm・bun）、Python（pip・uv・poetry）/,
+    );
+    expect(run?.prompt).toContain("127.0.0.1");
     expect(readFileSync(join(cache, ".gitignore"), "utf8")).toBe("*\n");
     // AIDC の合言葉と保存データは、ファイルの道具にもコマンドにも読ませない
     const dataDir = realpathSync(t.engine.ctx.dataDir);
