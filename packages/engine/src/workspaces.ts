@@ -208,7 +208,7 @@ export function prepareStep(
   if (own) {
     cwd = own;
     notes.push(
-      `【作業場所】このステップは、ほかのステップと同時に進むため、専用フォルダの写しの作業用ブランチ ${s.branch} で作業します（いまのフォルダがその写しです）。変更は git commit で残します。報告のときに commit していない変更は、AIDC が commit します。`,
+      `【作業場所】このステップは、ほかのステップと同時に進むため、専用フォルダの写しの作業用ブランチ ${s.branch} で作業します（いまのフォルダがその写しです）。同時に進むほかのステップの成果は、この写しには入っていません（あとの統合で取り込みます）。ほかのステップの成果を待ったり探したりせず、部長から渡された取り決めに沿って、書いてよい場所の中だけで作ります。変更は git commit で残します。報告のときに commit していない変更は、AIDC が commit します。`,
     );
   }
   // 先に終える必要があるステップのうち、作業場所を分けたもののブランチを取り込む
@@ -278,7 +278,7 @@ function mergeInto(main: string, cwd: string, deps: StepRow[], notices: string[]
 function mergedNote(merged: StepRow[]): string[] {
   if (merged.length === 0) return [];
   return [
-    `【取り込んだブランチ】${stepList(merged.map((d) => d.seq))}の作業用ブランチ（${merged.map((d) => d.branch).join("、")}）を、この作業場所に取り込みました。`,
+    `【取り込んだブランチ】先に終えたステップの作業用ブランチを、この作業場所に取り込みました：${merged.map((d) => `ステップ${d.seq}「${d.title}」（${d.branch}）`).join("、")}。つないだときに食い違いがないかも確かめてください。`,
   ];
 }
 

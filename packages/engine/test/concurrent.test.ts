@@ -529,8 +529,10 @@ describe("コードの作業場所（段階C）", () => {
     });
     expect(req("aoi-01")?.env?.GIT_AUTHOR_EMAIL).toBe("aoi@aidc.invalid");
     expect(req("ren-02")?.prompt).toMatch(
-      /【取り込んだブランチ】ステップ1・2の作業用ブランチ（aidc\/1-step1、aidc\/1-step2）を、この作業場所に取り込みました。/,
+      /【取り込んだブランチ】先に終えたステップの作業用ブランチを、この作業場所に取り込みました：ステップ1「[^」]+」（aidc\/1-step1）、ステップ2「[^」]+」（aidc\/1-step2）。/,
     );
+    // 写しで作るメンバーには、ほかのステップの成果が統合まで見えないことを伝える
+    expect(req("ren-01")?.prompt).toMatch(/ほかのステップの成果は、この写しには入っていません/);
     expect(readFileSync(join(folder, "src/ui/a.js"), "utf8")).toContain("src/ui/a.js");
     expect(readFileSync(join(folder, "src/store/b.js"), "utf8")).toContain("src/store/b.js");
     // メンバーの commit は社員の名前と個人を指さないアドレス
@@ -571,7 +573,7 @@ describe("コードの作業場所（段階C）", () => {
     g.open();
     await t.until("統合の開始", () => t.done("ren-02"));
     const prompt = t.agent.requests.find((r) => r.replayKey?.endsWith("/ren-02"))?.prompt ?? "";
-    expect(prompt).toMatch(/【取り込んだブランチ】ステップ1の作業用ブランチ（aidc\/1-step1）/);
+    expect(prompt).toMatch(/【取り込んだブランチ】.*ステップ1「[^」]+」（aidc\/1-step1）/);
     expect(prompt).toMatch(
       /【取り込みでぶつかったファイル】ステップ2のブランチ aidc\/1-step2 を取り込むと、次のファイルがぶつかりました：app\.js。/,
     );
