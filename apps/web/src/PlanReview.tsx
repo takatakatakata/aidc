@@ -1,8 +1,9 @@
-import type { ProjectDetail } from "@aidc/shared";
+import { afterLabel, type ProjectDetail } from "@aidc/shared";
 import { useEffect, useState } from "react";
 import { useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { personHandle, personName, REQUEST_STATUS } from "./labels.ts";
+import { PlanFlow } from "./PlanFlow.tsx";
 import { useDecide } from "./RequestCard.tsx";
 import { Notice, Sheet } from "./ui.tsx";
 
@@ -73,14 +74,21 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
           </div>
           <div className="section">
             <h3>ステップ</h3>
+            <p className="muted small">
+              矢印は「先に終えるステップ」です。同じ列に並んだステップは、同時に進められます。
+              {change && "完了済み（引き継ぎ）のステップは完了として示します。"}
+            </p>
+            <PlanFlow plan={plan} label="計画書のステップの流れ" />
             <p>CEOの承認が必要なステップに印を付けます。印を付けたステップは、終わったところでCEOの承認を待ちます。</p>
             <table className="t">
               <thead>
                 <tr>
                   <th>No.</th>
                   <th>ステップ</th>
+                  <th>先に終えるステップ</th>
                   <th>担当</th>
                   <th>成果物・確認方法</th>
+                  <th>書いてよい場所</th>
                   <th>CEOの承認</th>
                 </tr>
               </thead>
@@ -92,6 +100,7 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
                       <b className="strong">{s.title}</b>
                       {s.detail && <div className="sub pre">{s.detail}</div>}
                     </td>
+                    <td className="nowrap">{afterLabel(s.after)}</td>
                     <td className="nowrap">
                       {s.assigneeId ? personName(org, s.assigneeId) : <span className="state wait">人員待ち</span>}
                       <div className="handle">{personHandle(org, s.assigneeId)}</div>
@@ -100,6 +109,7 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
                       <div className="pre">{s.deliverable}</div>
                       <div className="sub pre">確認：{s.checkMethod}</div>
                     </td>
+                    <td>{s.area ? <span className="path">{s.area}</span> : <span className="muted">指定なし</span>}</td>
                     <td>
                       {s.status === "done" ? (
                         <span className="muted nowrap">完了済み（引き継ぎ）</span>

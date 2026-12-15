@@ -1,4 +1,5 @@
 import {
+  afterLabel,
   checkSchedule,
   type DocumentInfo,
   defaultSchedule,
@@ -29,8 +30,10 @@ import {
   waitsForCeo,
   when,
 } from "./labels.ts";
+import { PlanFlow } from "./PlanFlow.tsx";
 import { controllable, ProjectControls } from "./ProjectControls.tsx";
 import { isPhone } from "./phone.ts";
+import { stepView } from "./plan-flow-state.ts";
 import { RequestCard } from "./RequestCard.tsx";
 import { ScheduleEditor } from "./Schedule.tsx";
 import { Icon, Notice, Sheet } from "./ui.tsx";
@@ -462,6 +465,7 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
     ["library"],
   );
   const [trashDocs, setTrashDocs] = useState(false);
+  const [stepsAs, setStepsAs] = useState<"flow" | "list">("flow");
   const remove = async () => {
     if (!p) return;
     try {
@@ -540,6 +544,17 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
 
   const steps = p ? phaseSteps(p.completionApproval) : [];
   const nowIndex = run ? steps.findIndex((s) => s.phases.includes(run.phase)) : -1;
+  // 承認された計画書だけ、ステップの状態（作業中・依頼待ちなど）を出す
+  const stepTasks = plan?.status === "approved" ? tasks : undefined;
+  const stopped =
+    run?.phase === "cancelled" ? "中止" : p?.cancelling ? "中止の手続き中" : p?.paused ? "中断中" : undefined;
+  const working =
+    plan && stepTasks
+      ? plan.steps.filter((s) => {
+          const st = stepView(s, plan.steps, stepTasks, { stopped, now: 0 }).state;
+          return st === "working" || st === "queued";
+        }).length
+      : 0;
 
   return (
     <Sheet
@@ -608,6 +623,10 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
                 <dd>{p.stepsTotal ? `${p.stepsDone} / ${p.stepsTotal}` : "—"}</dd>
               </div>
               <div>
+                <dt>作業中のステップ</dt>
+                <dd>{working}件</dd>
+              </div>
+              <div>
                 <dt>CEOの対応待ち</dt>
                 <dd>{openRequests.length}件</dd>
               </div>
@@ -643,58 +662,88 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
                 </span>
               </h3>
               {plan.summary && <p className="pre lead">{plan.summary}</p>}
-              <table className="t">
-                <thead>
-                  <tr>
-                    <th>No.</th>
-                    <th>ステップ</th>
-                    <th>担当</th>
-                    <th>状態</th>
-                    <th>最新の依頼</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {plan.steps.map((s) => {
-                    const t = tasks.filter((x) => x.stepId === s.id).at(-1);
-                    return (
-                      <tr key={s.id}>
-                        <td className="num">{s.seq}</td>
-                        <td>
-                          {s.title}
-                          {s.needsApproval && <span className="mark">CEOの承認</span>}
-                          <div className="sub">成果物：{s.deliverable}</div>
-                        </td>
-                        <td className="nowrap">
-                          {s.assigneeId ? personName(org, s.assigneeId) : <span className="state wait">人員待ち</span>}
-                          <div className="handle">{personHandle(org, s.assigneeId)}</div>
-                        </td>
-                        <td className="nowrap">
-                          {STEP[s.status]}
-                          {s.returnCount > 0 && <div className="sub">差し戻し{s.returnCount}回</div>}
-                        </td>
-                        <td>
-                          {t ? (
-                            <>
-                              <span className="nowrap">{`${t.blocker ? "手詰まり" : TASK[t.status]}（${t.attempt}回目）`}</span>
-                              {t.grants.length > 0 && (
-                                <div className="sub">権限：{t.grants.map(capabilityLabel).join("、")}</div>
-                              )}
-                              {(t.state === "確認待ち" || t.state === "失敗" || t.tries > 0) && t.stateReason && (
-                                <div className="sub">
-                                  {t.state}
-                                  {t.stateOwner ? `（${t.stateOwner}）` : ""}：{t.stateReason}
-                                </div>
-                              )}
-                            </>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              {/* biome-ignore lint/a11y/useSemanticElements: 切り替えボタンの並び（見た目は他の画面の切り替えと同じ） */}
+              <div className="seg pflow-toggle" role="group" aria-label="ステップの表示">
+                <button
+                  type="button"
+                  className={stepsAs === "flow" ? "active" : ""}
+                  aria-pressed={stepsAs === "flow"}
+                  onClick={() => setStepsAs("flow")}
+                >
+                  フロー
+                </button>
+                <button
+                  type="button"
+                  className={stepsAs === "list" ? "active" : ""}
+                  aria-pressed={stepsAs === "list"}
+                  onClick={() => setStepsAs("list")}
+                >
+                  一覧
+                </button>
+              </div>
+              {stepsAs === "flow" ? (
+                <PlanFlow plan={plan} tasks={stepTasks} stopped={stopped} departmentId={run.departmentId} />
+              ) : (
+                <table className="t">
+                  <thead>
+                    <tr>
+                      <th>No.</th>
+                      <th>ステップ</th>
+                      <th>先に終えるステップ</th>
+                      <th>担当</th>
+                      <th>状態</th>
+                      <th>最新の依頼</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {plan.steps.map((s) => {
+                      const t = tasks.filter((x) => x.stepId === s.id).at(-1);
+                      return (
+                        <tr key={s.id}>
+                          <td className="num">{s.seq}</td>
+                          <td>
+                            {s.title}
+                            {s.needsApproval && <span className="mark">CEOの承認</span>}
+                            <div className="sub">成果物：{s.deliverable}</div>
+                            {s.area && <div className="sub">書いてよい場所：{s.area}</div>}
+                          </td>
+                          <td className="nowrap">{afterLabel(s.after)}</td>
+                          <td className="nowrap">
+                            {s.assigneeId ? (
+                              personName(org, s.assigneeId)
+                            ) : (
+                              <span className="state wait">人員待ち</span>
+                            )}
+                            <div className="handle">{personHandle(org, s.assigneeId)}</div>
+                          </td>
+                          <td className="nowrap">
+                            {STEP[s.status]}
+                            {s.returnCount > 0 && <div className="sub">差し戻し{s.returnCount}回</div>}
+                          </td>
+                          <td>
+                            {t ? (
+                              <>
+                                <span className="nowrap">{`${t.blocker ? "手詰まり" : TASK[t.status]}（${t.attempt}回目）`}</span>
+                                {t.grants.length > 0 && (
+                                  <div className="sub">権限：{t.grants.map(capabilityLabel).join("、")}</div>
+                                )}
+                                {(t.state === "確認待ち" || t.state === "失敗" || t.tries > 0) && t.stateReason && (
+                                  <div className="sub">
+                                    {t.state}
+                                    {t.stateOwner ? `（${t.stateOwner}）` : ""}：{t.stateReason}
+                                  </div>
+                                )}
+                              </>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
             </section>
           )}
 

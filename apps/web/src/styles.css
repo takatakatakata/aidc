@@ -1259,6 +1259,298 @@ html:is(.phone, .tablet) .ask-docs .file {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+/* 計画書のステップのフロー図（Q078・Q045）。札は HTML、矢印は SVG */
+.pflow-toggle {
+  margin: 0 0 8px;
+}
+.pflow-sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.pflow-sum li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.pflow-sum-k {
+  color: var(--text-3);
+}
+.pflow-sum-k.strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.pflow-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 48px;
+  overflow-x: auto;
+  padding: 8px 4px 16px;
+}
+.pflow-box.v {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  overflow-x: visible;
+}
+.pflow-col {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pflow-box.v .pflow-col {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.pflow-box.v .pflow-col.multi {
+  padding: 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+}
+/* 上から下に流すときの、段の間の下向きの印 */
+.pflow-down {
+  position: relative;
+  align-self: center;
+  width: 2px;
+  height: 16px;
+  margin-bottom: 6px;
+  background: var(--line-strong);
+}
+.pflow-down::after {
+  content: "";
+  position: absolute;
+  left: -4px;
+  bottom: -6px;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid var(--line-strong);
+}
+.pflow-after {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.pflow-par {
+  width: 100%;
+  font-size: 12px;
+  color: var(--text-3);
+  text-align: center;
+}
+.pflow-lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.pflow-edge {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+}
+.pflow-edge.done {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.pflow-head {
+  fill: var(--line-strong);
+}
+.pflow-head.done {
+  fill: var(--accent);
+}
+.pflow-card {
+  width: 200px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pflow-box.v .pflow-card {
+  width: auto;
+  flex: 1 1 160px;
+  max-width: 320px;
+}
+.pflow-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pflow-card.sel {
+  border-color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+.pflow-head-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.pflow-no {
+  min-width: 16px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.pflow-title {
+  flex: 1;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pflow-head-row svg.i {
+  margin-top: 2px;
+  color: var(--accent);
+  stroke-width: 2.5;
+}
+.pflow-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.pflow-st {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 12px;
+}
+.pflow-badge {
+  line-height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.pflow-note {
+  color: var(--text-2);
+}
+.pflow-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pflow-marks .mark {
+  margin-left: 0;
+}
+/* 作業中：枠をアクセント色で太く */
+.pflow-card.working {
+  border: 2px solid var(--accent);
+  padding: 7px 11px;
+}
+.pflow-card.working .pflow-badge {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.pflow-card.queued .pflow-badge {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+/* 部長の確認待ち・CEOの承認待ち・人員待ち：誰かの対応を待っている */
+.pflow-card.review .pflow-badge,
+.pflow-card.approval .pflow-badge,
+.pflow-card.staffing .pflow-badge {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-weight: 600;
+}
+/* 依頼待ち：点線の枠 */
+.pflow-card.ready {
+  border-style: dashed;
+  border-color: var(--text-2);
+}
+.pflow-card.ready .pflow-badge {
+  border-style: dashed;
+  border-color: var(--text-2);
+  color: var(--text);
+}
+/* 待ち：前のステップを待っている */
+.pflow-card.waiting {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--text-3);
+}
+.pflow-card.waiting .pflow-who,
+.pflow-card.waiting .pflow-note {
+  color: var(--text-3);
+}
+/* 手詰まり・失敗・確認待ち */
+.pflow-card.attention {
+  border-left: 3px solid var(--danger);
+  padding-left: 10px;
+}
+.pflow-card.attention .pflow-badge {
+  border-color: var(--danger);
+  color: var(--danger);
+  font-weight: 600;
+}
+.pflow-card.done .pflow-badge {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pflow-card.stopped {
+  background: var(--surface-2);
+  border-style: dashed;
+  color: var(--text-3);
+}
+.pflow-detail {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.pflow-detail h4 {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.pflow-detail h4 .muted {
+  font-weight: 400;
+  font-size: 12px;
+}
+.pflow-hist {
+  margin: 12px 0;
+  padding-left: 20px;
+  font-size: 13px;
+}
+.pflow-hist li + li {
+  margin-top: 8px;
+}
+html.phone .pflow-detail .kv {
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+html.phone .pflow-detail .kv dd {
+  margin-bottom: 4px;
+}
+
 .docs {
   list-style: none;
   margin: 0;
