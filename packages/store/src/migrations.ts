@@ -904,6 +904,20 @@ export const migrations: readonly Migration[] = [
           AND ',' || value || ',' NOT LIKE '%,github,%';
     `,
   },
+  {
+    version: 23,
+    description: "部署の中での並列作業：ステップの依存関係と書いてよい場所",
+    sql: `
+      -- 先に終える必要があるステップの番号の一覧（JSON の配列。自分より小さい番号だけ。要件 Q045・Q115）。
+      -- 同じ計画書の中の番号で持つ（計画書の流用で、行を写すだけで依存も引き継げるようにする）。
+      -- これまでの計画書は「1つ前のステップのあと」とし、順のまま進む
+      ALTER TABLE plan_steps ADD COLUMN depends_on TEXT NOT NULL DEFAULT '[]';
+      UPDATE plan_steps SET depends_on = json_array(seq - 1) WHERE seq > 1;
+
+      -- 書いてよい場所（作業フォルダの中の場所。空は指定なし）
+      ALTER TABLE plan_steps ADD COLUMN area TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

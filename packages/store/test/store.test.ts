@@ -137,6 +137,26 @@ describe("openStore", () => {
     ).toBe("github");
   });
 
+  it("並列作業の移行：これまでの計画書のステップは「1つ前のステップのあと」になり、順のまま進む", () => {
+    const m23 = migrations.find((m) => m.version === 23);
+    if (!m23) throw new Error("移行23がありません");
+    const path = tempDb();
+    const base = {
+      version: 1,
+      description: "計画書のステップ（移行23の前の形の一部）",
+      sql: `CREATE TABLE plan_steps (id TEXT PRIMARY KEY, plan_id TEXT NOT NULL, seq INTEGER NOT NULL) STRICT;
+            INSERT INTO plan_steps VALUES ('a1', 'pa', 1), ('a2', 'pa', 2), ('a3', 'pa', 3), ('b1', 'pb', 1);`,
+    };
+    const store = openStore(path, [base, { ...m23, version: 2 }]);
+    expect(store.db.prepare("SELECT id, depends_on, area FROM plan_steps ORDER BY id").all()).toEqual([
+      { id: "a1", depends_on: "[]", area: "" },
+      { id: "a2", depends_on: "[1]", area: "" },
+      { id: "a3", depends_on: "[2]", area: "" },
+      { id: "b1", depends_on: "[]", area: "" },
+    ]);
+    store.close();
+  });
+
   it("アプリより新しい版のデータは開かない", () => {
     const path = tempDb();
     openStore(path, [

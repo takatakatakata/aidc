@@ -31,9 +31,10 @@ import {
 } from "./ops.ts";
 import { capabilityLabel, externalAllowed, folderAllowed } from "./permissions.ts";
 import { pcOnly } from "./personnel.ts";
-import { ACTIVE_PHASES, activeRun, employeeById, projectRow, requests } from "./queries.ts";
+import { ACTIVE_PHASES, activeRun, currentPlan, employeeById, projectRow, requests } from "./queries.ts";
 import { nextSlot, startRound, startWaiting, stopSchedule } from "./schedule.ts";
 import { settingValue } from "./setting-values.ts";
+import { nextStepsAdvice } from "./steps.ts";
 import { moveToTrash, projectDocuments } from "./trash.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
 
@@ -437,11 +438,12 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
           close("approved");
           setPhase(ctx, r.id, "running");
           say(`${at} ステップ${step.seq}「${step.title}」を承認しました。${comment}`.trim());
+          const plan = currentPlan(ctx.db, r.id);
           addManagerEvent(
             ctx,
             r.id,
             "stage_approved",
-            `CEOがステップ${step.seq}「${step.title}」を承認しました。${comment ? `コメント：${comment}。` : ""}次のステップに進んでください。すべて終わっていれば report_completion で完了を報告してください。`,
+            `CEOがステップ${step.seq}「${step.title}」を承認しました。${comment ? `コメント：${comment}。` : ""}${plan ? nextStepsAdvice(ctx.db, plan) : "次のステップに進んでください。"}`,
           );
         } else if (input.decision === "return") {
           needComment();

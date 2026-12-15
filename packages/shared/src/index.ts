@@ -7,6 +7,7 @@ export * from "./diff.ts";
 export * from "./look.ts";
 export * from "./look-paint.ts";
 export * from "./office-sprite.ts";
+export * from "./plan-flow.ts";
 
 /** AIの接続方式。試験では記録済みの応答を再生し、実際の利用ではインストール済みのClaude Codeを起動する（Q010） */
 export type AgentMode = "replay" | "claude-code";
@@ -577,6 +578,10 @@ export interface PlanStep {
   needsApproval: boolean;
   status: StepStatus;
   returnCount: number;
+  /** 先に終える必要があるステップの番号（自分より小さい番号だけ。空は最初から始められる。Q045） */
+  after: number[];
+  /** 書いてよい場所（作業フォルダの中の場所。空は指定なし） */
+  area: string;
 }
 
 export interface Plan {

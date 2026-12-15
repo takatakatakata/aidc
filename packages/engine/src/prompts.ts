@@ -1,10 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
-import { describeSchedule } from "@aidc/shared";
+import { afterLabel, describeSchedule, stepList } from "@aidc/shared";
 import { githubConnection, githubEnabled } from "./connections.ts";
 import { projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
 import { approvedServices, capabilitiesOf, capabilityLabel, capabilityList, deptAllowed } from "./permissions.ts";
 import { currentPlan, employeeRows, projectRow, tasksOf } from "./queries.ts";
+import { describeSteps, readySteps } from "./steps.ts";
 import { all, one } from "./util.ts";
 
 // 社員に渡す指示文を組み立てる。共通スキル → 個別スキル → 立場と道具の使い方 の順（要件定義書「共通スキルと個別スキル」）。
@@ -122,6 +123,8 @@ export function managerSystem(db: DatabaseSync, employeeId: string, departmentId
       "- 操作はAIDCの道具（mcp__aidc__ で始まる道具）で行います。メッセージは道具が部屋に投稿します。",
       "- 作業フォルダ（いまのフォルダ）にメンバーの成果物があります。Read・Glob・Grep で読めます。ファイルは書き換えません。",
       "- 1回の実行では、届いた出来事に対応したら終えます。メンバーの報告やCEOの判断は、次の出来事として届きます。",
+      "- 計画書の各ステップの after には、先に終える必要があるステップの番号を書きます（省くと1つ前のステップのあと）。本当に待つ必要があるステップだけを書き、念のための待ちは入れません。互いに待つ必要のないステップは同時に進められます。同時に進むステップには、書いてよい場所（area）を重ならないように書きます。",
+      "- 【いまの状況】の「いま依頼できるステップ」が複数あれば、1回の実行で続けて request_work で依頼します。報告は届いた順に1件ずつ確かめます。",
       "- 成果物の形式は仕事に合わせて選びます。文章はMarkdown（.md）が基本です。配色や形など見た目に関わる成果は、Markdownの説明に見本の図（.svg）を添えるよう依頼すると、CEOが資料室で見て確かめられます。",
       "- HTMLで動く成果（ゲームやWebページ）を確かめる作業（試験・表示の確認など）では、request_work で権限 browser（ブラウザでの確認）を渡します。メンバーは AIDC の道具 check_in_browser で Chrome で開き、操作して、エラーと画面の写しを確かめられます。sandbox の中のコマンドでは Chrome を起動できません。",
       ...githubLines(db, GITHUB_MANAGER),
@@ -159,7 +162,15 @@ export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string
     for (const s of plan.steps) {
       const t = tasks.filter((x) => x.stepId === s.id).at(-1);
       lines.push(
-        `${s.seq}. ${s.title}（${handle(s.assigneeId)}）${STEP_STATUS[s.status] ?? s.status}${s.needsApproval ? "・CEOの承認が必要" : ""}${s.returnCount ? `・差し戻し${s.returnCount}回` : ""}${t ? `／依頼：${TASK_STATUS[t.status]}（${t.attempt}回目）` : ""}`,
+        `${s.seq}. ${s.title}（${handle(s.assigneeId)}）${STEP_STATUS[s.status] ?? s.status}・${afterLabel(s.after)}${s.area ? `・書いてよい場所：${s.area}` : ""}${s.needsApproval ? "・CEOの承認が必要" : ""}${s.returnCount ? `・差し戻し${s.returnCount}回` : ""}${t ? `／依頼：${TASK_STATUS[t.status]}（${t.attempt}回目）` : ""}`,
+      );
+    }
+    if (plan.status === "approved" && r.phase !== "completed" && r.phase !== "cancelled") {
+      const { ready, staffing } = readySteps(plan);
+      const working = plan.steps.filter((s) => s.status === "in_progress");
+      lines.push(
+        `いま依頼できるステップ：${ready.length ? describeSteps(db, ready) : "なし"}${staffing.length ? `（${stepList(staffing.map((s) => s.seq))}は人員待ち）` : ""}`,
+        `作業中のステップ：${working.length ? describeSteps(db, working) : "なし"}`,
       );
     }
   } else {
@@ -319,9 +330,9 @@ export function memberPrompt(db: DatabaseSync, taskId: string) {
   );
   if (!t) throw new Error("作業が見つかりません");
   const r = one<{ project_id: string }>(db, "SELECT project_id FROM project_runs WHERE id = ?", t.run_id);
-  const s = one<{ seq: number; title: string; deliverable: string; check_method: string }>(
+  const s = one<{ seq: number; title: string; deliverable: string; check_method: string; area: string }>(
     db,
-    "SELECT seq, title, deliverable, check_method FROM plan_steps WHERE id = ?",
+    "SELECT seq, title, deliverable, check_method, area FROM plan_steps WHERE id = ?",
     t.step_id,
   );
   return [
@@ -331,6 +342,11 @@ export function memberPrompt(db: DatabaseSync, taskId: string) {
     `【ステップ】${s?.seq}. ${s?.title}（${t.attempt}回目）`,
     `成果物：${s?.deliverable}`,
     `確認方法：${s?.check_method}`,
+    ...(s?.area
+      ? [
+          `書いてよい場所：${s.area}（ほかのメンバーが同時に別の場所で作業していることがあります。この場所の外のファイルは書き換えず、外を変える必要があれば report_blocker で部長に知らせます）`,
+        ]
+      : []),
     "",
     "【使える権限】",
     `作業フォルダのファイルの読み書き${capabilitiesOf(db, {

@@ -157,9 +157,11 @@ function copyPlan(ctx: Ctx, planId: string, runId: string, approvalSteps: string
     check_method: string;
     refs: string;
     needs_approval: number;
+    depends_on: string;
+    area: string;
   }>(
     ctx.db,
-    "SELECT seq, title, detail, assignee_id, deliverable, check_method, refs, needs_approval FROM plan_steps WHERE plan_id = ? ORDER BY seq",
+    "SELECT seq, title, detail, assignee_id, deliverable, check_method, refs, needs_approval, depends_on, area FROM plan_steps WHERE plan_id = ? ORDER BY seq",
     planId,
   );
   const override = approvalSteps ? new Set(JSON.parse(approvalSteps) as number[]) : undefined;
@@ -189,8 +191,8 @@ function copyPlan(ctx: Ctx, planId: string, runId: string, approvalSteps: string
     if (needs) approvals.push(`ステップ${s.seq}「${s.title}」`);
     run(
       ctx.db,
-      `INSERT INTO plan_steps (id, plan_id, seq, title, detail, assignee_id, deliverable, check_method, refs, needs_approval)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO plan_steps (id, plan_id, seq, title, detail, assignee_id, deliverable, check_method, refs, needs_approval, depends_on, area)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       newId("step"),
       newPlan,
       s.seq,
@@ -201,6 +203,8 @@ function copyPlan(ctx: Ctx, planId: string, runId: string, approvalSteps: string
       s.check_method,
       s.refs,
       needs ? 1 : 0,
+      s.depends_on,
+      s.area,
     );
   }
   return approvals.length

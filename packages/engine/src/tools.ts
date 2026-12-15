@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { ApplicationData, Capability, GithubLevel, PermissionAsk, StaffingData } from "@aidc/shared";
+import { afterLabel, parseAfter, stepList, waitingFor } from "@aidc/shared";
 import { callAdvisorTool } from "./advisor.ts";
 import { BrowserInputError, checkInBrowser, normalizeInput, resultText } from "./browser.ts";
 import { callGithubTool, githubToolDefs, isGithubTool } from "./github.ts";
@@ -31,6 +32,7 @@ import {
 } from "./permissions.ts";
 import { currentPlan, employeeByHandle, employeeById, employeeRows, projectRow } from "./queries.ts";
 import { settingValue } from "./settings.ts";
+import { describeSteps, nextStepsAdvice, readySteps } from "./steps.ts";
 import { newId, now, one, run, tx } from "./util.ts";
 
 const CAPABILITY_HELP =
@@ -124,7 +126,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
   {
     name: "submit_plan",
     description:
-      "計画書をCEOに提出し、確認を依頼する。やることをステップとして順に並べる。CEOが承認するまで作業は始められない。実行中に計画を変える（ステップを足す・直す）ときも、変更後の計画書全体を出し直す。完了したステップは carry_over で引き継ぐ。",
+      "計画書をCEOに提出し、確認を依頼する。やることをステップとして並べ、各ステップの after に先に終える必要があるステップを書く（省くと1つ前のステップのあと）。after のステップが終わっていれば、ほかのステップの途中でも依頼できる。CEOが承認するまで作業は始められない。実行中に計画を変える（ステップを足す・直す）ときも、変更後の計画書全体を出し直す。完了したステップは carry_over で引き継ぐ。",
     inputSchema: {
       type: "object",
       properties: {
@@ -140,10 +142,21 @@ export const MANAGER_TOOLS: ToolDef[] = [
               assignee: {
                 ...str,
                 description:
-                  "依頼するメンバーの@ID。合う役割のメンバーがいないときは「人員待ち」とし、request_staff でCEOに人員の追加を依頼する",
+                  "依頼するメンバーの@ID。そのステップに合うメンバーがいないときは「人員待ち」とし、request_staff でCEOに人員の追加を依頼する",
               },
               deliverable: { ...str, description: "成果物（ファイル名と形式）" },
               check_method: { ...str, description: "成果の確認方法" },
+              after: {
+                type: "array",
+                items: { type: "integer", minimum: 1 },
+                description:
+                  "先に終える必要があるステップの番号（自分より小さい番号だけ）。省くと1つ前のステップのあと、[] は最初から始められる。本当に待つ必要があるステップだけを書く（例：設計のあとに分けて作る3つのステップは、どれも [2]）",
+              },
+              area: {
+                ...str,
+                description:
+                  "このステップで書いてよい場所（作業フォルダの中のフォルダやファイル。例：src/ui/）。同時に進むステップがあるときに、互いの書く場所を分けるために書く。なければ省く",
+              },
               carry_over: {
                 type: "integer",
                 minimum: 1,
@@ -161,7 +174,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
   {
     name: "request_work",
     description:
-      "承認された計画書のステップをメンバーに依頼する。前のステップが終わっていないと依頼できない。依頼はすぐに受け付けられ、メンバーの報告はあとで届く。",
+      "承認された計画書のステップをメンバーに依頼する。そのステップの after のステップが終わっていないと依頼できない。依頼はすぐに受け付けられ、メンバーの報告はあとで届く。依頼できるステップが複数あれば、続けて依頼する。",
     inputSchema: {
       type: "object",
       properties: {
@@ -760,7 +773,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         const m = waiting ? null : members.find((x) => x.handle === handle);
         if (m === undefined) {
           throw new ToolError(
-            `ステップ${i + 1}の @${handle} はこの部署のメンバーではありません（メンバー：${members.map((x) => `@${x.handle}（${x.role_name}）`).join("、")}）。合う役割のメンバーがいなければ「人員待ち」とし、request_staff で人員の追加を依頼してください`,
+            `ステップ${i + 1}の @${handle} はこの部署のメンバーではありません（メンバー：${members.map((x) => `@${x.handle}（${x.role_name}）`).join("、")}）。合うメンバーがいなければ「人員待ち」とし、request_staff で人員の追加を依頼してください`,
           );
         }
         return {
@@ -769,9 +782,18 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           assignee: m,
           deliverable: text(s.deliverable, `ステップ${i + 1}の deliverable`),
           check: text(s.check_method, `ステップ${i + 1}の check_method`),
+          after: afterOf(s.after, i),
+          area: typeof s.area === "string" ? s.area.trim() : "",
           carried: carriedStep(s.carry_over, i),
         };
       });
+      function afterOf(v: unknown, i: number) {
+        const parsed = parseAfter(v, i + 1);
+        if ("error" in parsed) throw new ToolError(parsed.error);
+        return parsed.after;
+      }
+      // 1つ前のあと、の並びでない依存があれば、知らせに全ステップの依存を添える
+      const branched = resolved.some((s, i) => s.after.join() !== (i === 0 ? "" : String(i)));
       function carriedStep(n: unknown, i: number) {
         if (n === undefined || n === null) return undefined;
         if (!before) throw new ToolError("carry_over は、実行中に計画を変更するときだけ使えます");
@@ -805,8 +827,8 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       resolved.forEach((s, i) => {
         run(
           ctx.db,
-          `INSERT INTO plan_steps (id, plan_id, seq, title, detail, assignee_id, deliverable, check_method, status, return_count)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO plan_steps (id, plan_id, seq, title, detail, assignee_id, deliverable, check_method, status, return_count, depends_on, area)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           newId("step"),
           planId,
           i + 1,
@@ -817,6 +839,8 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           s.check,
           s.carried ? "done" : "pending",
           s.carried?.returnCount ?? 0,
+          JSON.stringify(s.after),
+          s.area,
         );
       });
       const title = projectRow(ctx.db, r.project_id)?.title ?? "";
@@ -835,7 +859,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         `@${ceoHandle} ${change ? "計画を変更したいので、" : ""}計画書${revision > 1 ? `（第${revision}版）` : ""}を${change ? "出し直しました" : "作りました"}。確認をお願いします。\n${summary}\n${resolved
           .map(
             (s, i) =>
-              `${i + 1}. ${s.title}（${s.assignee ? `@${s.assignee.handle}` : "人員待ち"}）${s.carried ? "：完了済み（引き継ぎ）" : ""}`,
+              `${i + 1}. ${s.title}（${s.assignee ? `@${s.assignee.handle}` : "人員待ち"}）${branched ? `・${afterLabel(s.after)}` : ""}${s.carried ? "：完了済み（引き継ぎ）" : ""}`,
           )
           .join("\n")}`,
         { requestId: reqId },
@@ -857,10 +881,17 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       const { plan: p, step } = approvedStep(input.step);
       const ask = `ステップ${step.seq}「${step.title}」をお願いします。`;
       const instruction = dropEcho(text(input.instruction, "instruction（依頼文）"), [ask]);
-      const blocking = p.steps.find((s) => s.seq < step.seq && s.status !== "done");
-      if (blocking) {
+      const waits = waitingFor(step, p.steps);
+      if (waits.length) {
+        const approval = p.steps.filter((s) => waits.includes(s.seq) && s.status === "awaiting_approval");
+        const { ready } = readySteps(p);
         throw new ToolError(
-          `ステップ${blocking.seq}「${blocking.title}」が終わっていないため、ステップ${step.seq}はまだ依頼できません${blocking.status === "awaiting_approval" ? "（CEOの承認待ち）" : ""}`,
+          `${p.steps
+            .filter((s) => waits.includes(s.seq))
+            .map((s) => `ステップ${s.seq}「${s.title}」`)
+            .join(
+              "・",
+            )}が終わっていないため、そのあとに行うステップ${step.seq}はまだ依頼できません${approval.length ? `（${stepList(approval.map((s) => s.seq))}はCEOの承認待ち）` : ""}。${ready.length ? `いま依頼できるステップ：${describeSteps(ctx.db, ready)}` : "いま依頼できるステップはありません"}`,
         );
       }
       if (step.status === "done") throw new ToolError(`ステップ${step.seq}はすでに終わっています`);
@@ -893,6 +924,14 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       ]
         .filter(Boolean)
         .join("\n");
+      // 同じメンバーへの2件目の依頼は受け付け、前の作業が終わってから始める（実行管理が1人1件ずつ動かす）
+      const earlier = one<{ seq: number }>(
+        ctx.db,
+        `SELECT s.seq FROM tasks t JOIN plan_steps s ON s.id = t.step_id
+          WHERE t.run_id = ? AND t.assignee_id = ? AND t.status IN ('queued', 'running') ORDER BY t.created_at LIMIT 1`,
+        r.id,
+        assignee.id,
+      );
       const taskId = newId("task");
       const attempt = (last?.attempt ?? 0) + 1;
       run(
@@ -918,7 +957,12 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       ctx.kick();
       // 権限は部署・社員・プロジェクトの設定で決まる（Q110）。部長が依頼ごとに渡す仕組みはない
       const caps = capabilitiesOf(ctx.db, { employeeId: assignee.id, departmentId: r.department_id, runId: r.id });
-      return `ステップ${step.seq}を @${assignee.handle} に依頼しました（${attempt}回目、@${assignee.handle} が使える権限：${caps.length ? caps.map(capabilityLabel).join("、") : "ファイルの読み書きだけ"}${input.grant !== undefined ? "。権限は部署・社員の設定で決まるため、grant は使いません" : ""}）。報告が届いたらお知らせします。今回の作業はここで終えてください。`;
+      const others = readySteps(p).ready.filter((s) => s.id !== step.id);
+      return `ステップ${step.seq}を @${assignee.handle} に依頼しました（${attempt}回目、@${assignee.handle} が使える権限：${caps.length ? caps.map(capabilityLabel).join("、") : "ファイルの読み書きだけ"}${input.grant !== undefined ? "。権限は部署・社員の設定で決まるため、grant は使いません" : ""}）。${earlier ? `@${assignee.handle} はステップ${earlier.seq}の作業が終わってから、このステップを始めます。` : ""}${
+        others.length
+          ? `ほかに依頼できるステップ（${describeSteps(ctx.db, others)}）があります。続けて request_work で依頼してください。報告はあとで届きます。`
+          : "報告が届いたらお知らせします。今回の作業はここで終えてください。"
+      }`;
     }
 
     case "review_work": {
@@ -988,10 +1032,8 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       if (!step.needsApproval) {
         run(ctx.db, "UPDATE plan_steps SET status = 'done' WHERE id = ?", step.id);
         ctx.bus.emit({ topic: "projects", projectId: r.project_id }, { topic: "org" });
-        const next = p.steps.find((s) => s.seq > step.seq && s.status !== "done");
-        return next
-          ? `ステップ${step.seq}を終えました。次はステップ${next.seq}「${next.title}」を request_work で依頼してください。`
-          : `ステップ${step.seq}を終えました。すべてのステップが終わりました。report_completion で完了を報告してください。`;
+        const done = { ...p, steps: p.steps.map((s) => (s.id === step.id ? { ...s, status: "done" as const } : s)) };
+        return `ステップ${step.seq}を終えました。${nextStepsAdvice(ctx.db, done)}`;
       }
       run(ctx.db, "UPDATE plan_steps SET status = 'awaiting_approval' WHERE id = ?", step.id);
       const reqId = createCeoRequest(ctx, {

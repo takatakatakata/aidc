@@ -786,7 +786,7 @@
   <h3>作業リスト（段階A 依存のある計画書）</h3>
   <p>段階Aでは、実行は今までどおりプロジェクトごとに1件ずつ動かす。部長が依存のない複数のステップを続けて依頼でき、計画書とプロジェクトの詳細でどこが同時に進めるかが分かるところまでを作る。</p>
   <ol>
-    <li>保存：保存データの移行23で、ステップの依存の表（<code>plan_step_deps</code>）と書いてよい場所の列（<code>plan_steps.area</code>）を足す。いまの計画書のステップには「1つ前のステップのあと」を入れる。共有の型（<code>PlanStep</code>）に <code>after</code> と <code>area</code> を足し、照会（<code>queries.ts</code>）で返す。</li>
+    <li>保存：保存データの移行23で、ステップの依存（<code>plan_steps.depends_on</code>。同じ計画書の中の番号の一覧）と書いてよい場所（<code>plan_steps.area</code>）の列を足す。いまの計画書のステップには「1つ前のステップのあと」を入れる。共有の型（<code>PlanStep</code>）に <code>after</code> と <code>area</code> を足し、照会（<code>queries.ts</code>）で返す。</li>
     <li>依存の決まりを1か所に置く：<code>after</code> の確かめ（ない番号・自分以上の番号・重複）、省いたときの「1つ前のステップのあと」、列（依存の深さ）と「いま依頼できるステップ」を求める処理を <code>packages/shared</code> に置き、実行サービスと画面で同じものを使う。</li>
     <li><code>submit_plan</code>：<code>after</code> と <code>area</code> を受け取って確かめ、保存する。計画の変更での引き継ぎ（<code>carry_over</code>）と合わせても動くようにする。CEOへの知らせのステップの一覧に「ステップ2・3のあと」を添える。書いてよい場所の重なりで断るのは段階C。</li>
     <li><code>request_work</code>：断る条件を「<code>after</code> のステップが終わっていない」に変え、待っているステップと、いま依頼できるステップを示す。返事を「ほかに依頼できるステップ（ステップ3・4）があれば、続けて依頼してください」にし、1回の実行でまとめて依頼させる。同じメンバーへの2件目の依頼は受け付け、前の作業のあとに始まることを返事で伝える。</li>

@@ -1,10 +1,4 @@
-import {
-  type Capability,
-  type Department,
-  type Employee,
-  type EmployeeDetail,
-  type ProjectSummary,
-} from "@aidc/shared";
+import type { Capability, Department, Employee, EmployeeDetail, ProjectSummary } from "@aidc/shared";
 import { useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";

@@ -499,6 +499,16 @@ export function proposedPlan(db: DatabaseSync, runId: string): Plan | null {
   return p && p.id !== current?.id ? withSteps(db, p) : null;
 }
 
+/** 保存した依存（番号の JSON の配列）を読む。壊れていれば依存なしとする */
+export function parseDeps(text: string): number[] {
+  try {
+    const v = JSON.parse(text) as unknown;
+    return Array.isArray(v) ? v.filter((n): n is number => typeof n === "number") : [];
+  } catch {
+    return [];
+  }
+}
+
 function withSteps(db: DatabaseSync, p: PlanRow): Plan {
   const steps = all<{
     id: string;
@@ -511,6 +521,8 @@ function withSteps(db: DatabaseSync, p: PlanRow): Plan {
     needs_approval: number;
     status: Plan["steps"][number]["status"];
     return_count: number;
+    depends_on: string;
+    area: string;
   }>(db, "SELECT * FROM plan_steps WHERE plan_id = ? ORDER BY seq", p.id);
   return {
     ...p,
@@ -525,6 +537,8 @@ function withSteps(db: DatabaseSync, p: PlanRow): Plan {
       needsApproval: s.needs_approval === 1,
       status: s.status,
       returnCount: s.return_count,
+      after: parseDeps(s.depends_on),
+      area: s.area,
     })),
   };
 }
