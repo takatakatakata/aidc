@@ -4905,3 +4905,11 @@ table.conn-repos td.act {
 .cap-detail > .muted:first-child {
   margin-top: 0;
 }
+/* 書いてよい場所の外への書き込みを止めたファイル（ステップの詳細） */
+.pflow-denied {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
