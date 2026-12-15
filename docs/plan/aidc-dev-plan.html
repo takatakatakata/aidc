@@ -857,6 +857,19 @@
     <li>実際のAIでの確認（<code>spikes/m13/c-drive.mjs</code>）：開発部に、git のリポジトリを専用フォルダにした小さな Web アプリを依頼し、同時に動く2人が同じファイルを書き換えられないこと、統合でブランチがまとまり、試験が通ることを確かめる。</li>
     <li>段階の終わりに、要件定義書（計画書の書いてよい場所、作業場所）と開発計画の判断記録・結果を直す。段階D（共通スキルの見直し、画面の残り、試験用の応答の記録）に持ち越すものを書く。</li>
   </ol>
+  <h3>段階Cの技術検証の結果</h3>
+  <p>2026年12月15日に実施。実際の Claude Code（2.1.337。haiku・推論強度 low）で、使い捨ての作業フォルダに書いてよい場所 <code>src/ui/</code> を決め、場所の中・外への書き込みを試した（<code>spikes/m13/c-area.mjs</code>・<code>c-git.mjs</code>・<code>c-compound.mjs</code>。1回あたり6〜9秒、0.002ドル前後）。</p>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="M13 段階Cの技術検証の結果">
+  <table><thead><tr><th scope="col">確かめたこと</th><th scope="col">結果</th></tr></thead><tbody>
+    <tr><th scope="row">(1) 許可の決まり</th><td>合格。<code>--permission-mode default</code>・<code>--permission-prompts none</code>・<code>--allowedTools "Edit(src/ui/**)"</code> で、場所の中（<code>src/ui/a.txt</code>、まだない <code>src/ui/sub/</code> の中も）は書け、場所の外（<code>src/store/b.txt</code> の Write、<code>README.md</code> の Edit）は確認なしで断られた。<code>Edit(…)</code> の決まりは Write にも効く。相対・絶対の書き方のどちらでも同じ。断ったものは結果の <code>permission_denials</code> に残るため、AIDC が部屋に記録できる。ほかのプロセスを起こさず、配布版でもそのまま動く。</td></tr>
+    <tr><th scope="row">(1') いまの acceptEdits のまま、ほかの場所を禁止</th><td>不十分。禁止した場所（<code>src/store/</code>）は止まるが、どの場所にも入らない <code>README.md</code> は書けた。</td></tr>
+    <tr><th scope="row">(2) 実行前の確認（フック）</th><td>合格（結果は (1) と同じ）。ただし道具を使うたびに Node.js のプログラムを起こすため、配布版では Electron を Node.js として動かす（<code>ELECTRON_RUN_AS_NODE</code>）仕組みが要る。</td></tr>
+    <tr><th scope="row">(3) AIDC の道具で判断</th><td>合格（結果は (1) と同じ）。断った記録を AIDC が直接持てる。ただし書き込みのたびに AIDC の受け口を通り、いまの「確認を出さない」設定（<code>--permission-prompts none</code>）を部長・メンバーの全員で変えることになる。</td></tr>
+    <tr><th scope="row">(4) コマンド（Bash）</th><td>部分的。sandbox の書き込みの範囲を「作業フォルダを禁止し、場所だけ許す」にすると、場所の中も書けなくなった（禁止が勝つ。glob の書き方でも同じ）。許可の決まり（<code>Edit(…)</code>）は sandbox の中の Bash には効かない。場所の外にあるもの（ほかのステップの場所と、いまあるファイル）を列挙して <code>denyWrite</code> にすると、それらは止まり、場所の中は書けた。列挙していない新しいファイルは止められない。</td></tr>
+    <tr><th scope="row">つないだコマンド</th><td><code>printf a &gt; a.txt; echo "exit=$?"</code> は、acceptEdits でも default でも確認が要るとして断られた（<code>&amp;&amp;</code> でつないだものは動いた）。方法 (1) で default にしても、コマンドの動きは変わらない。</td></tr>
+    <tr><th scope="row">git の worktree</th><td>合格。sandbox の中のメンバーが作業用ブランチに commit できた（<code>.git</code> の本体は専用フォルダの側にあるが、書き込みの範囲を足さなくても通った）。ブランチは専用フォルダにそのまま見え、取り込みは要らない。片付けは <code>git worktree remove</code>。commit の作者は専用フォルダの設定を使う。</td></tr>
+    <tr><th scope="row">手元からの clone（<code>git clone --local</code>）</th><td>合格。2人が別々の clone で同時に commit し、AIDC が専用フォルダに取り込み（<code>git fetch</code>）、統合の作業場所でマージできた。同じファイルを両方が変えたときは、ぶつかったファイル（<code>app.js</code>）を <code>git diff --diff-filter=U</code> で取り出せた。片付けはフォルダを消すだけ。<strong>clone には作者の設定が写らず、このPCのユーザー名とホスト名から作った名前で commit された</strong>ため、AIDC が clone ごとに作者（社員の名前と、個人を指さないアドレス）を設定する必要がある。</td></tr>
+  </tbody></table></div>
 </section>
 
 <section id="after">
@@ -1053,7 +1066,8 @@
     <tr><th scope="row">役割は流れから独立させる</th><td>決定（M13 の前）</td><td>CEOの判断で、どんな流れで進めどのステップを誰に任せるかは部長が計画で決め、役割の共通スキルは「その人が何をできるか」だけを表す（要件定義書 v0.88、CLAUDE.md の「設計」）。役割はCEOが編集・削除できるため、特定の役割を前提にすると流れが崩れる。安全とAIDCでの動き方に関わる決まりは、共通スキルではなく仕組みと指示文に置く。並列作業に限らず、これからの開発の前提とする。</td></tr>
     <tr><th scope="row">試験の担当</th><td>決定（M13 の前）</td><td>組み込みの役割「テスト」は足さない。統合のあとの試験を誰に任せるかは部長が計画の時点で、メンバーの役割・個別スキル・権限から決め、合う人がいなければCEOに人員を頼むか、いまのメンバーで足りる理由を計画書に書く（CEOの判断）。特定の役割を必須にしないため（役割は流れから独立させる）。</td></tr>
     <tr><th scope="row">プロジェクトの詳細のステップの表示</th><td>決定（M13 の前）</td><td>CEOの依頼で、計画書のステップを、依存関係をつないだフロー図（左から右、スマホは上から下）で示し、いま作業中のステップと件数を上に並べる（要件定義書 v0.88）。いまの表はフロー図と切り替えて残す（CEOが推奨どおりと判断。ステップが多いときや細かい状況を並べて見るとき、画面の読み上げに使えるため）。全体の段階は1本の線のままなので、いまの段階表示を残す。図はライブラリを使わず、HTMLの札とSVGの矢印で描く。</td></tr>
-    <tr><th scope="row">コードの作業場所の作り方</th><td>延期（M13 段階C）</td><td>同時に作業するステップごとに作業用ブランチを分ける。git の worktree は commit が元のリポジトリの <code>.git</code> に書き込み、sandbox の書き込みの範囲の外になる恐れがある。手元からの clone は作業場所の中で完結するが取り込みの手間が増える。段階Cの技術検証で比べて決め、CEOに確かめる。</td></tr>
+    <tr><th scope="row">コードの作業場所の作り方</th><td>検証済み（M13 段階C）・CEOの判断待ち</td><td>git の worktree と手元からの clone のどちらも、sandbox の中のメンバーが commit でき、統合でまとめられた（段階Cの技術検証の結果）。worktree は取り込みが要らず軽いが、専用フォルダの <code>.git</code> に作業場所の記録が増え、sandbox が外の <code>.git</code> への書き込みを通す Claude Code の扱いに頼る。clone は作業場所の中で完結し、利用者のリポジトリには AIDC が取り込むまで何も書かないが、取り込みと作者の設定が要る。推奨は clone（Claude Code の内部の扱いに頼らず、専用フォルダを汚さないため）。</td></tr>
+    <tr><th scope="row">書いてよい場所の外への書き込みを止める方法</th><td>検証済み（M13 段階C）・CEOの判断待ち</td><td>ファイルの道具は、許可の決まり（場所ごとの <code>Edit(…)</code> と、場所があるときだけ default のモード）で止める。実行前の確認（フック）と AIDC の道具での判断も同じ結果だったが、ほかのプロセスや全員の設定の変更が要る。コマンド（Bash）は、ほかのステップの場所といまあるファイルを sandbox の <code>denyWrite</code> に並べて止める（新しく作るファイルは止められないため、コードの仕事では作業場所を分けて補う）。</td></tr>
   </tbody></table></div>
 </section>
 
