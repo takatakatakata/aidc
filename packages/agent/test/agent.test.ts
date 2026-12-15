@@ -162,7 +162,7 @@ describe("記録した実物の出力", () => {
   it("許可されなかった道具を残す", async () => {
     const last = (await play("permission-denied")).at(-1);
     expect(last).toMatchObject({ kind: "finished", ok: true });
-    expect(last?.kind === "finished" && last.denied).toEqual(expect.arrayContaining(["Write"]));
+    expect(last?.kind === "finished" && last.denied?.map((d) => d.tool)).toEqual(expect.arrayContaining(["Write"]));
   });
 
   it("部長が AIDC の道具でメンバーに依頼し、範囲外の依頼は断られる", async () => {

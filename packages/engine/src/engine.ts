@@ -1,10 +1,11 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import type { AgentConnector, AgentRunRequest, Effort, FinishReason } from "@aidc/agent";
 import type { AuthorityDraft, AuthorityDraftInput, Capability, HireDraft, HireDraftInput } from "@aidc/shared";
 import type { Store } from "@aidc/store";
 import { ADVISOR_TOOLS, advisorHandover, advisorOf, advisorPrompt, advisorSystem, ensureThread } from "./advisor.ts";
+import { outsideEntries, stepArea } from "./areas.ts";
 import { ChangeBus } from "./bus.ts";
 import { holdRun, pauseForBudget, usedMinutes } from "./commands.ts";
 import { githubLevels } from "./connections.ts";
@@ -95,6 +96,8 @@ AIDCが止まったため、この依頼への前回の作業が途中で止ま�
 const activeIn = `(${ACTIVE_PHASES.map((p) => `'${p}'`).join(", ")})`;
 const MANAGER_BUILTIN_TOOLS = ["Read", "Glob", "Grep"];
 const MEMBER_BUILTIN_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep"];
+/** 書いてよい場所で止めるファイルの道具（M13 段階C） */
+const FILE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
 const INTERRUPTED_ADVISOR = `【前回の回答が途中で止まりました】
 AIDCが止まったため、この相談への前回の回答が途中で止まりました。用意した操作の案は下の「この相談で用意した操作の案」にあります。同じ案を重ねて出さず、答えを書いてください。
@@ -673,6 +676,39 @@ export class Engine {
     });
   }
 
+  /**
+   * 書いてよい場所の外への書き込みを止めたことを、部屋と業務履歴に残す（M13 段階C）。
+   * メンバーには依頼文で、場所の外を変える必要があれば report_blocker で部長に知らせるよう伝えている
+   */
+  private recordDenied(
+    job: { runId: string; taskId: string },
+    employeeId: string,
+    departmentId: string,
+    stepId: string,
+    paths: string[],
+  ) {
+    const db = this.opts.store.db;
+    const step = one<{ seq: number; area: string }>(db, "SELECT seq, area FROM plan_steps WHERE id = ?", stepId);
+    const me = employeeById(db, employeeId);
+    const list = paths.slice(0, 5).join("、") + (paths.length > 5 ? ` ほか${paths.length - 5}件` : "");
+    postMessage(this.ctx, {
+      departmentId,
+      runId: job.runId,
+      senderId: employeeId,
+      kind: "system",
+      taskId: job.taskId,
+      body: `ステップ${step?.seq}の書いてよい場所（${step?.area}）の外への書き込みを止めました：${list}`,
+    });
+    addHistory(this.ctx, {
+      kind: "area_denied",
+      summary: `${me?.name ?? ""}（@${me?.handle ?? ""}）の、ステップ${step?.seq}の書いてよい場所の外への書き込みを止めた：${list}`,
+      actorId: employeeId,
+      runId: job.runId,
+      taskId: job.taskId,
+      data: { stepId, paths },
+    });
+  }
+
   /** 中止を締めくくる（すでに中止になっていれば何もしない） */
   private closeCancelled(runId: string, managerId: string, note?: string) {
     const phase = one<{ phase: string }>(
@@ -792,8 +828,10 @@ export class Engine {
       }),
       session: prev ? { sessionId: prev.session_id } : { newSessionId: randomUUID() },
       permissionMode: "acceptEdits",
+      area: stepArea(db, t.step_id),
       ac,
     });
+    if (result.denied.length) this.recordDenied(job, t.assignee_id, r.department_id, t.step_id, result.denied);
     // 報告の道具を使わずに終えた場合は、最後の返答を報告として扱う
     const still = one<{ status: string }>(db, "SELECT status FROM tasks WHERE id = ?", job.taskId);
     if (still?.status !== "running") return;
@@ -1106,9 +1144,19 @@ export class Engine {
     capabilities: Capability[];
     session: { sessionId?: string; newSessionId?: string };
     permissionMode?: AgentRunRequest["permissionMode"];
+    /** 書いてよい場所と、同時に進むほかのステップの場所（作業フォルダからの相対。M13 段階C） */
+    area?: { paths: string[]; others: string[] };
     /** 止めるための合図（中止・AIDCの終了） */
     ac: AbortController;
-  }): Promise<{ ok: boolean; reason: RunEnd; text: string; error: string; agentRunId: string }> {
+  }): Promise<{
+    ok: boolean;
+    reason: RunEnd;
+    text: string;
+    error: string;
+    agentRunId: string;
+    /** 書いてよい場所の外への書き込みで断られたファイル（作業フォルダからの相対） */
+    denied: string[];
+  }> {
     const db = this.opts.store.db;
     const me = employeeById(db, a.employeeId);
     if (!me) throw new Error("社員が見つかりません");
@@ -1194,11 +1242,20 @@ export class Engine {
     let ok = false;
     let reason: RunEnd = "error";
     let cost: number | undefined;
+    let workdir = "";
+    const deniedPaths: string[] = [];
     try {
       // 作業フォルダ（専用フォルダが見つからない・登録した場所の外にあるときは、失敗として記録する）
       let cwd = join(this.opts.dataDir, "advisor");
       if (a.runId) cwd = workspaceDir(this.ctx, a.runId);
       else mkdirSync(cwd, { recursive: true, mode: 0o700 });
+      workdir = cwd;
+      // 書いてよい場所：ファイルの道具は許可の決まりで、sandbox の中の Bash は場所の外にあるものを並べて止める
+      const area = a.area?.paths.length ? a.area : undefined;
+      const abs = (p: string) => join(cwd, p).replace(/\/+$/, "");
+      const writeArea = area?.paths.map(abs);
+      const denyWrite =
+        area && perm.sandbox ? [...new Set([...area.others, ...outsideEntries(cwd, area.paths)])].map(abs) : undefined;
       for await (const e of this.opts.agent.run({
         prompt: a.prompt,
         cwd,
@@ -1210,6 +1267,8 @@ export class Engine {
         appendSystemPrompt: a.system,
         mcpConfig: mcpFile,
         permissionMode: a.permissionMode,
+        writeArea,
+        denyWrite: denyWrite?.length ? denyWrite : undefined,
         ...a.session,
         replayKey: replayKey || undefined,
         recordPath: this.opts.recordDir ? join(this.opts.recordDir, `${turnKey}.jsonl`) : undefined,
@@ -1231,6 +1290,7 @@ export class Engine {
           error = e.error ?? "";
           cost = e.costUsd;
           if (e.result) text = e.result;
+          for (const d of e.denied ?? []) if (FILE_TOOLS.has(d.tool) && d.target) deniedPaths.push(d.target);
         }
       }
     } catch (e) {
@@ -1269,6 +1329,7 @@ export class Engine {
     });
     this.bus.emit({ topic: "org" }, { topic: "runs" }, { topic: "usage" });
     if (!ok && ac.signal.aborted && !timedOut) reason = "aborted";
-    return { ok, reason, text, error, agentRunId };
+    const denied = [...new Set(deniedPaths.map((p) => (workdir ? relative(workdir, p) || p : p)))];
+    return { ok, reason, text, error, agentRunId, denied };
   }
 }

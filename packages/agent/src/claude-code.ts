@@ -24,19 +24,35 @@ export function buildArgs(request: AgentRunRequest): string[] {
   if (request.model) args.push("--model", request.model);
   if (request.effort) args.push("--effort", request.effort);
   args.push("--tools", (request.tools ?? DEFAULT_TOOLS).join(","));
-  if (request.allowedTools?.length) args.push("--allowedTools", request.allowedTools.join(","));
+  // 書いてよい場所（M13 段階C）：場所の中への書き込みだけを許可の決まりで許し、外は確認なしで断る（技術検証 c-area）。
+  // 決まりは絶対パス（// で始める）で書く。相対で書くと、どの階層の同じ名前にも当たるため
+  const area = (request.writeArea ?? []).flatMap((p) => {
+    const abs = `/${p.replace(/\/+$/, "")}`;
+    return [`Edit(${abs})`, `Edit(${abs}/**)`];
+  });
+  const allowed = [...(request.allowedTools ?? []), ...area];
+  if (allowed.length) args.push("--allowedTools", allowed.join(","));
   if (request.sessionId) args.push("--resume", request.sessionId);
   else if (request.newSessionId) args.push("--session-id", request.newSessionId);
   if (request.appendSystemPrompt) args.push("--append-system-prompt", request.appendSystemPrompt);
   if (request.mcpConfig) args.push("--mcp-config", request.mcpConfig);
-  if (request.permissionMode && request.permissionMode !== "default")
-    args.push("--permission-mode", request.permissionMode);
+  // 書いてよい場所があるときは、acceptEdits（作業フォルダの中をすべて許す）にしない
+  const mode = request.writeArea?.length ? "default" : request.permissionMode;
+  if (mode && mode !== "default") args.push("--permission-mode", mode);
   if (request.permissionPromptTool) args.push("--permission-prompt-tool", request.permissionPromptTool);
   else args.push("--permission-prompts", "none");
   if (request.sandbox) {
     args.push(
       "--settings",
-      JSON.stringify({ sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false } }),
+      JSON.stringify({
+        sandbox: {
+          enabled: true,
+          autoAllowBashIfSandboxed: true,
+          allowUnsandboxedCommands: false,
+          // 書いてよい場所の外を Bash に書かせない（列挙したものだけ。技術検証 c-area）
+          ...(request.denyWrite?.length && { filesystem: { denyWrite: request.denyWrite } }),
+        },
+      }),
     );
   }
   return args;

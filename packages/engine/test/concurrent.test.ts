@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore, type Store } from "@aidc/store";
@@ -374,5 +374,68 @@ describe("同じプロジェクトで同時に動かす（段階B）", () => {
       n: number;
     };
     expect(timeouts.n).toBe(3);
+  });
+});
+
+describe("書いてよい場所（段階C）", () => {
+  it("メンバーの実行に場所を渡し、外への書き込みを止めて部屋と業務履歴に残す。依頼文に同時に進むほかのステップの場所を示す", async () => {
+    const t = setup({
+      "misaki-01": {
+        actions: [
+          {
+            tool: "submit_plan",
+            input: {
+              summary: "画面と保存を同時に作り、統合します。",
+              steps: [
+                step("画面", "@ren", { after: [], area: "src/ui/" }),
+                step("保存", "@aoi", { after: [], area: "src/store/、data.json" }),
+                step("統合", "@ren", { after: [1, 2] }),
+              ],
+            },
+          },
+        ],
+      },
+      "misaki-02": { actions: [ask(1), ask(2)] },
+      "ren-01": {
+        actions: [
+          { write: "src/ui/a.js", content: "a" },
+          { write: "src/store/x.js", content: "x" },
+          { write: "README.md", content: "r" },
+          { tool: "submit_report", input: { summary: "画面を作りました", files: ["src/ui/a.js"] } },
+        ],
+      },
+      "aoi-01": { actions: [{ write: "src/store/b.js", content: "b" }, ...report("data.json")] },
+      "misaki-03": { actions: [] },
+      "misaki-04": { actions: [] },
+    });
+    const pid = t.start();
+    await t.until("計画の確認依頼", () => t.done("misaki-01"));
+    t.approvePlan();
+    await t.until("2人の報告", () => t.done("ren-01") && t.done("aoi-01"));
+    const ren = t.agent.requests.find((r) => r.replayKey?.endsWith("/ren-01"));
+    const aoi = t.agent.requests.find((r) => r.replayKey?.endsWith("/aoi-01"));
+    const ws = ren?.cwd ?? "";
+    expect(ren?.writeArea).toEqual([join(ws, "src/ui")]);
+    expect(aoi?.writeArea).toEqual([join(ws, "src/store"), join(ws, "data.json")]);
+    // 開発部はコマンドの権限を持つため、sandbox の Bash に同時に進むほかのステップの場所を書かせない
+    expect(ren?.sandbox).toBe(true);
+    expect(ren?.denyWrite).toEqual(expect.arrayContaining([join(ws, "src/store"), join(ws, "data.json")]));
+    expect(ren?.denyWrite?.some((p) => p.startsWith(join(ws, "src/ui")))).toBe(false);
+    expect(ren?.prompt).toMatch(/書いてよい場所：src\/ui\/（この場所の外への書き込みは AIDC が止めます/);
+    expect(ren?.prompt).toMatch(/同時に進むほかのステップ：ステップ2「保存」（src\/store\/、data.json）/);
+    expect(existsSync(join(ws, "src/ui/a.js"))).toBe(true);
+    expect(existsSync(join(ws, "src/store/x.js"))).toBe(false);
+    expect(existsSync(join(ws, "README.md"))).toBe(false);
+    expect(existsSync(join(ws, "src/store/b.js"))).toBe(true);
+    const sys = t.db
+      .prepare("SELECT body, task_id FROM messages WHERE kind = 'system' AND body LIKE '%書いてよい場所%'")
+      .all() as { body: string; task_id: string }[];
+    expect(sys.map((m) => m.body)).toEqual([
+      "ステップ1の書いてよい場所（src/ui/）の外への書き込みを止めました：src/store/x.js、README.md",
+    ]);
+    const hist = t.db.prepare("SELECT data FROM history WHERE kind = 'area_denied'").all() as { data: string }[];
+    expect(hist.map((h) => JSON.parse(h.data).paths)).toEqual([["src/store/x.js", "README.md"]]);
+    // 統合（順に進む）は場所がなく、作業フォルダ全体
+    expect(t.project(pid)?.run?.plan?.steps.map((s) => s.area)).toEqual(["src/ui/", "src/store/、data.json", ""]);
   });
 });

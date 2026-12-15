@@ -1,5 +1,5 @@
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { AgentConnector, AgentEvent, AgentRunRequest, FinishReason } from "@aidc/agent";
 
 // 試験用の接続先。社員ごとの回（@ID-01 など）に、呼ぶ道具と終わり方を決めておく。
@@ -72,9 +72,19 @@ export class TurnConnector implements AgentConnector {
     if (turn.hold) await turn.hold;
     const out: string[] = [];
     this.results[key] = out;
+    // 書いてよい場所の外への書き込みは、実際の Claude Code と同じく断り、終わりの知らせに残す（M13 段階C）
+    const denied: { tool: string; target: string }[] = [];
     for (const a of turn.actions ?? []) {
       if ("write" in a) {
-        writeFileSync(join(req.cwd, a.write), a.content);
+        const target = join(req.cwd, a.write);
+        const area = req.writeArea ?? [];
+        if (area.length && !area.some((p) => target === p || target.startsWith(`${p}/`))) {
+          denied.push({ tool: "Write", target });
+          out.push(`NG Write: ${a.write}`);
+          continue;
+        }
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(target, a.content);
         continue;
       }
       const res = await req.toolHandler?.(a.tool, a.input);
@@ -97,6 +107,11 @@ export class TurnConnector implements AgentConnector {
       this.onHung?.();
       await turn.gate;
     }
-    yield { kind: "finished", ok: true, result: turn.result ?? "対応しました" };
+    yield {
+      kind: "finished",
+      ok: true,
+      result: turn.result ?? "対応しました",
+      ...(denied.length && { denied }),
+    };
   }
 }

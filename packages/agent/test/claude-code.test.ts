@@ -73,6 +73,29 @@ describe("buildArgs", () => {
     expect(args[args.indexOf("--model") + 1]).toBe("haiku");
     expect(args[args.indexOf("--effort") + 1]).toBe("low");
   });
+
+  it("書いてよい場所を渡すと、acceptEdits をやめて場所の中だけを許し、Bash には場所の外を書かせない（M13 段階C）", () => {
+    const args = buildArgs({
+      prompt: "x",
+      cwd: "/w",
+      tools: ["Bash", "Write"],
+      allowedTools: ["mcp__aidc__submit_report"],
+      permissionMode: "acceptEdits",
+      sandbox: true,
+      writeArea: ["/w/src/ui/", "/w/index.html"],
+      denyWrite: ["/w/src/store", "/w/README.md"],
+    });
+    expect(args).not.toContain("--permission-mode");
+    expect(args[args.indexOf("--allowedTools") + 1]).toBe(
+      "mcp__aidc__submit_report,Edit(//w/src/ui),Edit(//w/src/ui/**),Edit(//w/index.html),Edit(//w/index.html/**)",
+    );
+    expect(JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}")).toMatchObject({
+      sandbox: { enabled: true, filesystem: { denyWrite: ["/w/src/store", "/w/README.md"] } },
+    });
+    // 場所がなければ、これまでどおり acceptEdits
+    const plain = buildArgs({ prompt: "x", cwd: "/w", permissionMode: "acceptEdits" });
+    expect(plain[plain.indexOf("--permission-mode") + 1]).toBe("acceptEdits");
+  });
 });
 
 describe("ログインの状態", () => {

@@ -40,8 +40,8 @@ export type AgentEvent =
       sessionId?: string;
       /** APIで実行した場合の参考の料金（サブスクリプションの請求額ではない。Q083） */
       costUsd?: number;
-      /** 許可されずに実行されなかった道具の名前 */
-      denied?: string[];
+      /** 許可されずに実行されなかった道具（名前と、ファイルの道具ならそのパス、コマンドならその内容） */
+      denied?: { tool: string; target: string }[];
       result?: string;
       error?: string;
     }
@@ -145,7 +145,10 @@ export function toEvents(m: StreamMessage): AgentEvent[] {
             ? "limit"
             : "error";
     const denials = Array.isArray(m.permission_denials)
-      ? (m.permission_denials as { tool_name?: string }[]).map((d) => d.tool_name ?? "")
+      ? (m.permission_denials as { tool_name?: string; tool_input?: Record<string, unknown> }[]).map((d) => ({
+          tool: d.tool_name ?? "",
+          target: str(d.tool_input?.file_path) ?? str(d.tool_input?.notebook_path) ?? str(d.tool_input?.command) ?? "",
+        }))
       : [];
     return [
       {

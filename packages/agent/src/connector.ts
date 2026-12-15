@@ -31,6 +31,13 @@ export interface AgentRunRequest {
   /** 許可の扱い。acceptEdits にすると作業フォルダの中の編集は確認なしで行える */
   permissionMode?: "default" | "acceptEdits";
   /**
+   * 書いてよい場所（絶対パスのファイルかフォルダ。M13 段階C）。渡すと、ファイルの道具（Write・Edit など）は
+   * この場所の中だけを確認なしで書け、外は自動で断られる（permissionMode は default にする）
+   */
+  writeArea?: string[];
+  /** sandbox の中の Bash に書かせない場所（絶対パス）。書いてよい場所の外にあるものを並べる */
+  denyWrite?: string[];
+  /**
    * 試験用の応答を再生するときに、AIが呼んだ AIDC の道具（mcp__aidc__*）を実際の処理に通す。
    * 実際の Claude Code では道具は MCP で呼ばれるため使わない。
    */
