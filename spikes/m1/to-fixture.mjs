@@ -3,7 +3,7 @@
 // 使い方：node spikes/m1/to-fixture.mjs <out の名前 または .jsonl の絶対パス> <場面の名前（例：basic、m2-flow/misaki-01）>
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, hostname, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,6 +13,10 @@ if (!src || !/^[a-z0-9-]+(\/[a-z0-9-]+)?$/.test(key ?? ""))
   throw new Error("使い方：to-fixture.mjs <out の名前> <場面の名前>");
 const from = src.startsWith("/") ? src : join(here, "out", `${src}.jsonl`);
 const home = homedir();
+// ファイルの一覧（ls -l の持ち主）などに出る、このPCのユーザー名とホスト名
+const literal = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const user = literal(userInfo().username);
+const host = literal(hostname().replace(/\.local$/, ""));
 const lines = readFileSync(from, "utf8")
   .split("\n")
   .filter(Boolean)
@@ -24,8 +28,17 @@ const lines = readFileSync(from, "utf8")
       delete m.messaging_socket_path;
     }
     if (m.type === "system" && m.subtype === "commands_changed") m.commands = [];
+    // 画面の写し（base64 の画像）は大きく、再生では使わないため省く
+    for (const c of Array.isArray(m.message?.content) ? m.message.content : []) {
+      for (const b of Array.isArray(c.content) ? c.content : []) {
+        if (b.type === "image" && b.source?.data) b.source.data = "";
+      }
+    }
+    if (m.tool_use_result?.file?.base64) m.tool_use_result.file.base64 = "";
     return JSON.stringify(m)
       .replaceAll(home, "/Users/user")
+      .replace(new RegExp(`\\b${user}\\b`, "g"), "user")
+      .replace(new RegExp(`\\b${host}\\b`, "g"), "host")
       .replace(/\/(private\/)?var\/folders\/[^/"]+\/[^/"]+\/T/g, "/tmp");
   });
 const text = `${lines.join("\n")}\n`;

@@ -18,6 +18,11 @@ const KEY = /^[a-z0-9-]+(\/[a-z0-9-]+)?$/;
 export class ReplayConnector implements AgentConnector {
   readonly mode = "replay" as const;
   /**
+   * 記録したときの写しの作業場所の名前（.aidc/work/<ステップ>）と、いまの名前の対応。
+   * ステップの ID は再生のたびに変わるため、ほかの社員の道具の入力に出てくる記録の名前を、いまの名前に置き換える
+   */
+  private readonly workNames = new Map<string, string>();
+  /**
    * holdDir：画面の試験（e2e）で「作業中」の状態を見せるために、<holdDir>/<場面の / を _ にした名前>.hold が
    * ある間は再生を始めずに待つ（例：m13-concurrent_ren-01.hold）。試験用の接続先だけの仕組みで、実際のAIへの接続にはない
    */
@@ -44,7 +49,16 @@ export class ReplayConnector implements AgentConnector {
     const handled = new Set<string>();
     // 書いてよい場所の外への書き込みは、実際の Claude Code と同じく断り、終わりの知らせに残す（M13 段階C）
     const denied: { tool: string; target: string }[] = [];
+    // 記録したときの作業フォルダ（始まりの知らせの cwd）。記録の絶対パスをいまの作業フォルダに置き直すのに使う
+    let recordedCwd: string | undefined;
     for (const m of messages) {
+      const raw = m as { type?: string; subtype?: string; cwd?: unknown };
+      if (raw.type === "system" && raw.subtype === "init" && typeof raw.cwd === "string") {
+        recordedCwd = raw.cwd;
+        const was = workName(raw.cwd);
+        const now = workName(request.cwd);
+        if (was && now) this.workNames.set(was, now);
+      }
       if (request.signal?.aborted) {
         yield { kind: "finished", ok: false, reason: "aborted", error: "中断しました" };
         return;
@@ -58,14 +72,19 @@ export class ReplayConnector implements AgentConnector {
         }
         yield e;
         if (e.kind !== "tool" || e.parentToolUseId) continue;
-        const input = (e.input ?? {}) as Record<string, unknown>;
+        let input = (e.input ?? {}) as Record<string, unknown>;
+        if (this.workNames.size && e.name.startsWith("mcp__aidc__")) {
+          let json = JSON.stringify(input);
+          for (const [was, now] of this.workNames) json = json.replaceAll(was, now);
+          input = JSON.parse(json) as Record<string, unknown>;
+        }
         if (e.name.startsWith("mcp__aidc__") && request.toolHandler) {
           const res = await request.toolHandler(e.name.slice("mcp__aidc__".length), input);
           if (e.id) handled.add(e.id);
           yield { kind: "tool-result", toolUseId: e.id, isError: Boolean(res.isError), text: res.text };
         } else if (e.name === "Write" && typeof input.file_path === "string" && typeof input.content === "string") {
-          const res = writeInside(request.cwd, input.file_path, input.content, request.writeArea);
-          if (res.denied) denied.push({ tool: "Write", target: res.target });
+          const res = writeInside(request.cwd, input.file_path, input.content, request.writeArea, recordedCwd);
+          if (res.denied && res.target) denied.push({ tool: "Write", target: res.target });
           if (e.id) handled.add(e.id);
           yield { kind: "tool-result", toolUseId: e.id, isError: !res.ok, text: res.text };
         }
@@ -74,9 +93,27 @@ export class ReplayConnector implements AgentConnector {
   }
 }
 
-/** 作業フォルダの中にだけ書く。記録時の絶対パスは、ファイル名を作業フォルダに置き直す */
-function writeInside(cwd: string, filePath: string, content: string, area?: string[]) {
-  const rel = isAbsolute(filePath) ? (filePath.split(/[\\/]/).pop() ?? "") : filePath;
+/** 写しの作業場所なら、その名前（.aidc/work/<ステップ>） */
+function workName(dir: string): string | undefined {
+  return /\.aidc[\\/]work[\\/][^\\/]+/.exec(dir)?.[0];
+}
+
+/**
+ * 作業フォルダの中にだけ書く。記録時の絶対パスは、記録したときの作業フォルダの中なら同じ相対の場所に置き直し、
+ * その外なら書かない。記録したときの作業フォルダが分からなければ、ファイル名を作業フォルダに置き直す
+ */
+function writeInside(
+  cwd: string,
+  filePath: string,
+  content: string,
+  area?: string[],
+  recordedCwd?: string,
+): { ok: boolean; text: string; denied?: boolean; target?: string } {
+  const inRecorded = recordedCwd && isAbsolute(filePath) ? relative(recordedCwd, filePath) : undefined;
+  // 記録したときの作業フォルダの外（一時フォルダの下書きなど）への書き込みは、いまの作業フォルダに持ち込まない
+  if (inRecorded !== undefined && (inRecorded.startsWith("..") || isAbsolute(inRecorded)))
+    return { ok: true, text: `File created successfully at: ${filePath}（再生では書かない）` };
+  const rel = inRecorded ?? (isAbsolute(filePath) ? (filePath.split(/[\\/]/).pop() ?? "") : filePath);
   const target = resolve(cwd, rel);
   const r = relative(cwd, target);
   if (!rel || r.startsWith("..") || isAbsolute(r)) return { ok: false, text: "作業フォルダの外には書けません", target };

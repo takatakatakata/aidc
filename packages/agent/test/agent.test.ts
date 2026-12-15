@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -122,6 +122,53 @@ describe("ReplayConnector", () => {
 
   it("状態を返す", async () => {
     expect(await connector.status()).toMatchObject({ mode: "replay", available: true });
+  });
+  it("記録したときの作業フォルダの中の絶対パスは同じ場所に書き、外は書かない。写しの名前は、いまの名前に置き換えて道具に渡す", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "aidc-replay-cwd-"));
+    const line = (m: unknown) => `${JSON.stringify(m)}\n`;
+    const init = (cwd: string) => ({ type: "system", subtype: "init", cwd, session_id: "s" });
+    const use = (id: string, name: string, input: unknown) => ({
+      type: "assistant",
+      message: { content: [{ type: "tool_use", id, name, input }] },
+    });
+    const done = { type: "result", subtype: "success", is_error: false, result: "ok", session_id: "s" };
+    mkdirSync(join(dir, "f"));
+    writeFileSync(
+      join(dir, "f", "m-01.jsonl"),
+      [
+        init("/rec/repo/.aidc/work/step_old"),
+        use("t1", "Write", { file_path: "/rec/repo/.aidc/work/step_old/docs/a.md", content: "a" }),
+        use("t2", "Write", { file_path: "/tmp/scratch.js", content: "x" }),
+        done,
+      ]
+        .map(line)
+        .join(""),
+    );
+    writeFileSync(
+      join(dir, "f", "b-01.jsonl"),
+      [init("/rec/repo"), use("t3", "mcp__aidc__save_document", { file: ".aidc/work/step_old/docs/a.md" }), done]
+        .map(line)
+        .join(""),
+    );
+    const c = new ReplayConnector(dir);
+    const work = join(dir, "repo", ".aidc", "work", "step_new");
+    mkdirSync(work, { recursive: true });
+    await collect(c.run({ prompt: "x", cwd: work, replayKey: "f/m-01" }));
+    expect(readFileSync(join(work, "docs", "a.md"), "utf8")).toBe("a");
+    expect(existsSync(join(work, "scratch.js"))).toBe(false);
+    const got: unknown[] = [];
+    await collect(
+      c.run({
+        prompt: "x",
+        cwd: join(dir, "repo"),
+        replayKey: "f/b-01",
+        toolHandler: async (_name, input) => {
+          got.push(input);
+          return { text: "ok" };
+        },
+      }),
+    );
+    expect(got).toEqual([{ file: ".aidc/work/step_new/docs/a.md" }]);
   });
 });
 
