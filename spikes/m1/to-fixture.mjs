@@ -29,7 +29,10 @@ const lines = readFileSync(from, "utf8")
       .replace(/\/(private\/)?var\/folders\/[^/"]+\/[^/"]+\/T/g, "/tmp");
   });
 const text = `${lines.join("\n")}\n`;
-const emails = text.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g)?.filter((e) => !e.endsWith("@anthropic.com")) ?? [];
+// 個人を指さないアドレス（社員の commit の作者 <ID>@aidc.invalid など、.invalid は使われないことが決まっている名前）は通す
+const emails =
+  text.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g)?.filter((e) => !e.endsWith("@anthropic.com") && !e.endsWith(".invalid")) ??
+  [];
 if (emails.length) throw new Error("メールアドレスらしき値が含まれています");
 const to = join(here, "..", "..", "packages", "agent", "fixtures", `${key}.jsonl`);
 mkdirSync(dirname(to), { recursive: true });
