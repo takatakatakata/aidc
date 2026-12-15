@@ -368,6 +368,38 @@ table.hrt tr.grp .mhead { margin: 0; }
 .phases li.now .lb { font-weight: 600; }
 .phases li.skip { opacity: .55; }
 .phases .lb small { display: block; font-size: 11px; color: var(--text-3); }
+/* 計画書のフロー図（要件 Q078。実際の画面は apps/web/src/PlanFlow.tsx） */
+.fl-view { display: flex; gap: 4px; margin: 0 0 8px; }
+.fl-view .btn[aria-pressed=true] { background: var(--accent-weak); border-color: var(--accent); color: var(--accent); }
+.fl-sum { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 0 0 8px; padding: 0; list-style: none; font-size: 13px; }
+.fl-sum li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.fl-sum .k { color: var(--text-3); }
+.fl-sum .k.strong { color: var(--text); font-weight: 600; }
+.fl-box { overflow-x: auto; padding: 8px 4px 16px; }
+.fl-inner { position: relative; }
+.fl-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.fl-edge { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
+.fl-edge.done { stroke: var(--accent); stroke-width: 2; }
+.fl-head { fill: var(--line-strong); }
+.fl-head.done { fill: var(--accent); }
+.fl-card { position: absolute; box-sizing: border-box; width: 200px; height: 96px; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); overflow: hidden; }
+.fl-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fl-card .hd { display: flex; align-items: flex-start; gap: 8px; }
+.fl-card .no { min-width: 16px; font-size: 12px; line-height: 20px; color: var(--text-3); }
+.fl-card .ttl { flex: 1; font-size: 13px; line-height: 20px; font-weight: 600; }
+.fl-card .hd svg.i { width: 14px; height: 14px; margin-top: 3px; color: var(--accent); stroke-width: 2.5; }
+.fl-card .who { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); }
+.fl-card .who img { width: 20px; height: 20px; }
+.fl-card .st { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 12px; }
+.fl-card .badge { line-height: 20px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--text-2); white-space: nowrap; }
+.fl-card .area { font-size: 12px; color: var(--text-3); }
+.fl-card .mark { margin-left: 0; }
+.fl-card.now { border: 2px solid var(--accent); padding: 7px 11px; }
+.fl-card.now .badge { border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 600; }
+.fl-card.ready .badge { border-color: var(--accent); color: var(--accent); }
+.fl-card.ready { border-style: dashed; }
+.fl-card.done { color: var(--text-2); }
+.fl-card.wait .badge { border-color: var(--line-strong); background: var(--surface-2); }
 .pd-now { display: flex; align-items: center; gap: 16px; margin-top: 24px; padding: 16px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .pd-now > div { flex: 1; }
 .pd-now span { font-size: 12px; }
@@ -2879,7 +2911,7 @@ function docBody(name) {
   if (d.kind === 'pdf') return `<div class="pdf">${d.pages.map((pg, i) => `<div class="page"><span class="pno">${i + 1} / ${d.pages.length}</span>${pg.split('\n').map((l, j) => j === 0 ? `<b>${esc(l)}</b>` : `<p>${esc(l)}</p>`).join('')}</div>`).join('')}</div>`;
   if (d.kind === 'video') return `<div class="videobox"><div class="frame"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span class="cap">${esc(d.caption[2])}</span><span class="dur">0:${String(d.sec).padStart(2, '0')}</span></div>
     <div><h4>字幕</h4><ol>${d.caption.map(c => `<li>${fmt(c)}</li>`).join('')}</ol><h4>情報</h4><p>縦型 9:16・${d.sec}秒・1080×1920</p><p>${fmt(d.note)}</p></div></div>`;
-  if (d.kind === 'plan') return `<div class="doc"><h3>計画書：社内向け画像検索ツール</h3><p>開発部・部長 真壁 @makabe・全6ステップ</p><ul>${PLAN_STEPS.map((s, i) => `<li>ステップ${i + 1}「${s[0]}」担当：${s[1]}、成果物：${s[2]}、確認：${s[3]}</li>`).join('')}</ul><h4>そのほか</h4><ul><li>外部ツールの利用申請：なし</li><li>有料サービス：使わない</li><li>人員：テスト担当が不足（人員の追加を依頼）</li></ul></div>`;
+  if (d.kind === 'plan') return `<div class="doc"><h3>計画書：社内向け画像検索ツール</h3><p>開発部・部長 真壁 @makabe・全6ステップ</p><ul>${PLAN_STEPS.map((s, i) => `<li>ステップ${i + 1}「${s[0]}」担当：${s[1]}、${s[7].length ? `ステップ${s[7].join('・')}のあと` : '最初から'}、${s[8] ? `書いてよい場所：${s[8]}、` : ''}成果物：${s[2]}、確認：${s[3]}</li>`).join('')}</ul><h4>そのほか</h4><ul><li>外部ツールの利用申請：なし</li><li>有料サービス：使わない</li><li>人員：テスト担当が不足（人員の追加を依頼）</li></ul></div>`;
   return '';
 }
 
@@ -2894,13 +2926,15 @@ function sheet(title, sub, content, footer = '', back = null) {
 }
 function sw(id, checked, label) { return `<label class="switch"><input id="${id}" type="checkbox" ${checked ? 'checked' : ''}><span>${label}</span></label>`; }
 function opts(list, cur) { return list.map(x => `<option ${x === cur ? 'selected' : ''}>${x}</option>`).join(''); }
+// 計画書のステップ：[やること, 担当, 成果物, 確認方法, CEOが承認するか, 人員不足, 印, 先に終えるステップ, 書いてよい場所]
+// 要件の整理で画面と検索の分け方とつなぎ方の取り決めを決め、2人が同時に作ってから統合する（要件 Q115）
 const PLAN_STEPS = [
-  ['要件の整理', 'タクミ（開発）', '要件メモ', '部長が確認', false],
-  ['画面の設計', 'ハル（開発）', '画面案', '部長が確認', true],
-  ['検索機能の実装', 'タクミ（開発）', 'ソースコード', 'ノア（レビュー）が確認', false],
-  ['コードレビュー', 'ノア（レビュー）', 'レビュー結果', '部長が確認', false],
-  ['動作テスト', '不足：テスト担当', 'テスト結果', '合格条件と照合', false, true],
-  ['社内への公開', 'ハル（開発）', '公開手順書', '部長が確認', true, false, '外部に影響'],
+  ['要件の整理', 'タクミ（開発）', '要件メモと、画面と検索のつなぎ方の取り決め', '部長が確認', false, false, '', [], ''],
+  ['検索画面の実装', 'ハル（開発）', '画面のコード', '部長が確認', true, false, '', [1], 'src/ui/'],
+  ['検索機能の実装', 'タクミ（開発）', '検索のコードと単体試験', 'ノア（レビュー）が確認', false, false, '', [1], 'src/search/、test/search/'],
+  ['統合', 'タクミ（開発）', '動く検索ツール', 'ノア（レビュー）が確認', false, false, '', [2, 3], ''],
+  ['動作テスト', '不足：テスト担当', 'テスト結果', '合格条件と照合', false, true, '', [4], ''],
+  ['社内への公開', 'ハル（開発）', '公開手順書', '部長が確認', true, false, '外部に影響', [5], ''],
 ];
 let libTab = 'pr', projTab = 'all', deptSel = 'pr', roleSel = 'r-make';
 // 社員台帳の並べ替え
@@ -2924,13 +2958,64 @@ const CHECK = '<svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></sv
 // 計画書のステップ：[名前, 担当, CEOが承認するか, 注意]
 const PJ_STEPS = {
   p1: [['調査', 'pr-1', false], ['発案', 'pr-2', true], ['設計', 'pr-3', false], ['制作', 'pr-4', false], ['レビュー', 'pr-5', false], ['動画の投稿', 'pr-m', true, '外部に影響']],
-  p3: [['市場の調査', 'res-1', false], ['競合の調査', 'res-1', false], ['分析', 'res-2', false], ['レポートの作成', 'res-2', false], ['レポートの確認', 'res-m', true]],
+  // 観点の違う調査を2人で同時に進め、まとめてから分析する（5番目は先に終えるステップ。省くと1つ前のあと）
+  p3: [['市場の調査', 'res-1', false, '', []], ['競合の調査', 'res-2', false, '', []], ['分析', 'res-2', false, '', [1, 2]], ['レポートの作成', 'res-2', false], ['レポートの確認', 'res-m', true]],
 };
 const PJ_EXTRA = {
   p1: { started: '今日 9:00', elapsed: '2時間52分', history: [['第1回', '11月16日〜23日', '完了', '実績書_ショート動画_第1回.md'], ['第2回', '11月23日〜30日', '完了', '実績書_ショート動画_第2回.md'], ['第3回', '今日 9:00〜', '進行中', null]] },
   p2: { started: '今日 13:05', elapsed: '1時間5分' },
   p3: { started: '11月1日', elapsed: '28日', doneAt: '11月28日' },
 };
+// 計画書のフロー図。列は依存の深さ、同じ列は番号順。札は状態を色だけでなく言葉で示す（要件 Q078）
+function flowCols(steps) {
+  const col = [];
+  steps.forEach((s, k) => { col[k] = s.after && s.after.length ? Math.max(...s.after.map(a => col[a - 1] + 1)) : 0; });
+  return col;
+}
+const FL = { w: 200, h: 96, gx: 48, gy: 16 };
+function flowBadge(s, steps, live) {
+  if (!live) return '';
+  if (s.st === 'done') return '完了';
+  if (s.st === 'now') return '作業中';
+  if (s.st === 'wait') return '中断中';
+  return (s.after || []).every(a => steps[a - 1].st === 'done') && steps.some(x => x.st) ? '依頼待ち' : '待ち';
+}
+function flowHtml(steps, live) {
+  const col = flowCols(steps);
+  const n = Math.max(...col) + 1;
+  const cols = Array.from({ length: n }, (_, c) => steps.map((_, k) => k).filter(k => col[k] === c));
+  const rows = Math.max(...cols.map(c => c.length));
+  const H = rows * FL.h + (rows - 1) * FL.gy, W = n * FL.w + (n - 1) * FL.gx;
+  const pos = [];
+  cols.forEach((c, i) => {
+    const top = (H - (c.length * FL.h + (c.length - 1) * FL.gy)) / 2;
+    c.forEach((k, j) => { pos[k] = { x: i * (FL.w + FL.gx), y: top + j * (FL.h + FL.gy) }; });
+  });
+  const lines = steps.flatMap((s, k) => (s.after || []).map(a => {
+    const f = pos[a - 1], t = pos[k], done = steps[a - 1].st === 'done' ? 'done' : '';
+    const x1 = f.x + FL.w, y1 = f.y + FL.h / 2, x2 = t.x - 6, y2 = t.y + FL.h / 2, mx = (x1 + x2) / 2;
+    return `<path class="fl-edge ${done}" d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}"/><path class="fl-head ${done}" d="M${x2} ${y2 - 4} L${x2 + 6} ${y2} L${x2} ${y2 + 4}Z"/>`;
+  })).join('');
+  const cards = steps.map((s, k) => {
+    const q = s.who && P[s.who];
+    const badge = flowBadge(s, steps, live);
+    const cls = live ? (s.st || (badge === '依頼待ち' ? 'ready' : '')) : '';
+    const after = s.after && s.after.length ? `ステップ${s.after.join('・')}のあと` : '最初から';
+    return `<div class="fl-card ${cls}" role="listitem" tabindex="0" style="left:${pos[k].x}px;top:${pos[k].y}px" aria-label="ステップ${k + 1}「${esc(s.name)}」${badge ? `、${badge}` : ''}、${after}">
+      <div class="hd"><span class="no">${k + 1}</span><span class="ttl">${esc(s.name)}</span>${s.st === 'done' && live ? CHECK : ''}</div>
+      <div class="who">${q ? `<img src="${avatar(q)}" alt="">${esc(q.name)}` : `<span class="lack">${esc(s.whoText || '未定')}</span>`}</div>
+      <div class="st">${badge ? `<span class="badge">${badge}</span>` : ''}${s.ceo ? `<span class="mark ${s.ceoDone ? '' : 'ceo'}">${s.ceoDone ? 'CEO承認済み' : 'CEOが承認'}</span>` : ''}${s.back ? `<span class="mark back">差し戻し${s.back}回</span>` : ''}${!live && s.area ? `<span class="area">場所：${esc(s.area)}</span>` : ''}</div></div>`;
+  }).join('');
+  return `<div class="fl-box"><div class="fl-inner" role="list" aria-label="計画書のフロー図。左から右に進み、同じ列のステップは同時に進む" style="width:${W}px;height:${H}px"><svg class="fl-lines" width="${W}" height="${H}" aria-hidden="true">${lines}</svg>${cards}</div></div>`;
+}
+// フロー図と一覧の切り替え（モックでは、その場で表示を切り替えるだけ）
+function flView(btn, v) {
+  const sec = btn.closest('.pd-sec');
+  sec.querySelectorAll('.fl-view .btn').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+  sec.querySelector('.fl-flow').hidden = v !== 'flow';
+  sec.querySelector('.fl-list').hidden = v !== 'list';
+}
+
 function pjView(pj) {
   const d = deptOfPj(pj);
   const running = d && d.pid === pj.id;
@@ -2945,13 +3030,15 @@ function pjView(pj) {
   else if (pj.dept) phase = (pj.status === '計画書の作成中' || pj.status === '計画書の確認待ち' || (d && d.step === 0)) ? 2 : 3;
   let steps = [];
   if (pj.id === 'p2') {
-    steps = PLAN_STEPS.map((s, k) => ({ name: s[0], who: { 'タクミ（開発）': 'dev-1', 'ハル（開発）': 'dev-2', 'ノア（レビュー）': 'dev-3' }[s[1]] || null, whoText: s[1].replace('不足：', '不足 '), ceo: d && d.ceoSteps ? d.ceoSteps.includes(k + 1) : s[4], ext: s[6] }));
+    steps = PLAN_STEPS.map((s, k) => ({ name: s[0], who: { 'タクミ（開発）': 'dev-1', 'ハル（開発）': 'dev-2', 'ノア（レビュー）': 'dev-3' }[s[1]] || null, whoText: s[1].replace('不足：', '不足 '), ceo: d && d.ceoSteps ? d.ceoSteps.includes(k + 1) : s[4], ext: s[6], after: s[7], area: s[8] }));
   } else if (PJ_STEPS[pj.id]) {
-    steps = PJ_STEPS[pj.id].map(s => ({ name: s[0], who: s[1], ceo: s[2], ext: s[3] }));
+    steps = PJ_STEPS[pj.id].map((s, k) => ({ name: s[0], who: s[1], ceo: s[2], ext: s[3], after: s[4] || (k ? [k] : []) }));
   }
-  const curStep = pj.status === '完了' ? steps.length + 1 : running ? d.step : 0;
+  // 同じ列（依存の深さ）のステップは同時に進む。いまのステップの列より前は完了、同じ列は作業中
+  const col = flowCols(steps);
+  const curCol = pj.status === '完了' ? Infinity : running && d.step ? col[d.step - 1] : -1;
   steps.forEach((s, k) => {
-    s.st = k + 1 < curStep ? 'done' : k + 1 === curStep ? (d && d.paused ? 'wait' : 'now') : '';
+    s.st = col[k] < curCol ? 'done' : col[k] === curCol ? (d && d.paused ? 'wait' : 'now') : '';
     if (s.ceo && s.st === 'done') s.ceoDone = true;
   });
   let ask = null;
@@ -3313,20 +3400,28 @@ const sheets = {
     }).join('')}</ol>`;
     // 2. 実行のステップ
     const steps = v.steps;
-    const stepsHtml = steps.length ? `<ol class="psteps" style="--n:${steps.length}">${steps.map((s, k) => {
+    const nowSteps = steps.map((s, k) => [s, k + 1]).filter(([s]) => s.st === 'now' || s.st === 'wait');
+    const readySteps = steps.map((s, k) => [s, k + 1]).filter(([s]) => flowBadge(s, steps, true) === '依頼待ち');
+    const sumHtml = steps.length && running ? `<ul class="fl-sum">
+      <li><span class="k ${nowSteps.length ? 'strong' : ''}">いま作業中 ${nowSteps.length}件</span>${nowSteps.map(([s, n]) => `<span>ステップ${n}「${esc(s.name)}」</span>`).join('')}</li>
+      ${readySteps.length ? `<li><span class="k">依頼待ち ${readySteps.length}件</span>${readySteps.map(([s, n]) => `<span>ステップ${n}「${esc(s.name)}」</span>`).join('')}</li>` : ''}</ul>` : '';
+    const listHtml = steps.length ? `<ol class="psteps" style="--n:${steps.length}">${steps.map((s, k) => {
       const q = s.who && P[s.who];
       return `<li class="${s.st}"><span class="dot">${s.st === 'done' ? CHECK : k + 1}</span>
         <span class="sn">${esc(s.name)}</span>
         <span class="who">${q ? `<img src="${avatar(q)}" alt="">${esc(q.name)}` : `<span class="lack">${esc(s.whoText || '未定')}</span>`}</span>
         <span class="tags">${s.ceo ? `<span class="mark ${s.ceoDone ? '' : 'ceo'}">${s.ceoDone ? 'CEO承認済み' : 'CEOが承認'}</span>` : ''}${s.back ? `<span class="mark back">差し戻し${s.back}回</span>` : ''}${s.ext ? `<span class="mark">${esc(s.ext)}</span>` : ''}</span></li>`;
-    }).join('')}</ol>` : `<p class="muted" style="margin:0;font-size:13px">${pj.dept ? '部長が計画書を作ると、ステップが表示されます。' : '部署に依頼し、部長が計画書を作ると、ステップが表示されます。'}</p>`;
+    }).join('')}</ol>` : '';
+    const stepsHtml = steps.length ? `<div class="fl-view" role="group" aria-label="ステップの表示"><button class="btn sm" aria-pressed="true" onclick="flView(this,'flow')">フロー</button><button class="btn sm" aria-pressed="false" onclick="flView(this,'list')">一覧</button></div>
+      ${sumHtml}<div class="fl-flow">${flowHtml(steps, Boolean(pj.dept))}</div><div class="fl-list" hidden>${listHtml}</div>`
+      : `<p class="muted" style="margin:0;font-size:13px">${pj.dept ? '部長が計画書を作ると、ステップが表示されます。' : '部署に依頼し、部長が計画書を作ると、ステップが表示されます。'}</p>`;
     const doneN = steps.filter(s => s.st === 'done').length;
     const pct = steps.length ? Math.round(doneN / steps.length * 100) : 0;
     const cur = steps.find(s => s.st === 'now' || s.st === 'wait');
     // 3. 数字
     const st = v.stats;
     const metrics = `<div class="pmetrics">
-      <div><span>進み具合</span><b>${steps.length ? `${doneN}<small>/${steps.length}ステップ完了</small>` : '—'}</b><div class="pbar"><i style="width:${pct}%"></i></div></div>
+      <div><span>進み具合</span><b>${steps.length ? `${doneN}<small>/${steps.length}ステップ完了</small>` : '—'}</b>${nowSteps.length > 1 ? `<em>いま作業中 ${nowSteps.length}件</em>` : ''}<div class="pbar"><i style="width:${pct}%"></i></div></div>
       <div><span>${pj.status === '完了' || pj.status === '中止' ? 'かかった期間' : '開始から'}</span><b>${esc(ex.elapsed || '—')}</b><em>${esc(ex.started ? `開始 ${ex.started}` : '未開始')}</em></div>
       <div><span>差し戻し</span><b>${st.back}<small>回</small></b><em>${st.back ? 'レビューでの指摘' : 'なし'}</em></div>
       <div><span>あなたの確認</span><b>${st.ceoOpen}<small>件待ち</small></b><em>対応済み ${st.ceoDone}件</em></div></div>`;
@@ -3335,6 +3430,7 @@ const sheets = {
       : pj.status === '中止' ? '中止しました。実績書は資料室にあります。'
       : !pj.dept ? 'まだ部署に依頼していません。'
       : d.paused ? 'あなたが中断しています。再開すると、止めたところから続けます。'
+      : nowSteps.length > 1 ? `ステップ${nowSteps.map(([, n]) => n).join('・')}を同時に進めています（${nowSteps.map(([s]) => s.who ? P[s.who].name : '').join('・')}）`
       : cur ? `ステップ${steps.indexOf(cur) + 1}「${esc(cur.name)}」：${esc(cur.note || (cur.who ? `${P[cur.who].name}が作業中` : ''))}`
       : esc(d.status);
     const needYou = v.ask ? `<span class="muted" style="font-size:12px">あなたの対応を待っています</span><button class="btn sm primary" ${v.ask[1]}>${esc(v.ask[0])}</button>` : '';
@@ -3477,9 +3573,11 @@ const sheets = {
   plan: () => sheet('計画書の確認', '開発部・社内向け画像検索ツール・部長 真壁が13:20に提出', `
       <div class="section">
         <h3>ステップ</h3>
-        <p>あなたの承認が必要なステップに印を付けてください。印を付けたステップが終わると、作業が止まり、部長からあなたにメンションが届きます。</p>
-        <table class="t"><thead><tr><th>#</th><th>やること</th><th>担当</th><th>成果物</th><th>確認方法</th><th>あなたの承認</th></tr></thead><tbody>
-        ${PLAN_STEPS.map((s, i) => `<tr class="${s[5] ? 'lack' : ''}"><td class="num">${i + 1}</td><td>${s[0]}${s[6] ? `<span class="mark">${s[6]}</span>` : ''}</td><td>${s[1]}</td><td>${s[2]}</td><td>${s[3]}</td><td><input class="chk" type="checkbox" ${s[4] ? 'checked' : ''} aria-label="ステップ${i + 1}で承認する"></td></tr>`).join('')}
+        <p>要件の整理のあと、画面（ハル）と検索（タクミ）を同時に作り、統合します。並列にする理由：画面と検索はつなぎ方を決めれば独立して作れ、開発のできる2人で進めると早く終わるため（利用枠はむしろ多く使います）。</p>
+        ${flowHtml(PLAN_STEPS.map(s => ({ name: s[0], who: { 'タクミ（開発）': 'dev-1', 'ハル（開発）': 'dev-2', 'ノア（レビュー）': 'dev-3' }[s[1]] || null, whoText: s[1].replace('不足：', '不足 '), ceo: s[4], after: s[7], area: s[8] })), false)}
+        <p>あなたの承認が必要なステップに印を付けてください。印を付けたステップが終わると、そのあとのステップだけが止まり、部長からあなたにメンションが届きます。</p>
+        <table class="t"><thead><tr><th>#</th><th>やること</th><th>担当</th><th>先に終えるステップ</th><th>書いてよい場所</th><th>成果物</th><th>確認方法</th><th>あなたの承認</th></tr></thead><tbody>
+        ${PLAN_STEPS.map((s, i) => `<tr class="${s[5] ? 'lack' : ''}"><td class="num">${i + 1}</td><td>${s[0]}${s[6] ? `<span class="mark">${s[6]}</span>` : ''}</td><td>${s[1]}</td><td>${s[7].length ? `ステップ${s[7].join('・')}` : '最初から'}</td><td>${s[8] ? `<code>${s[8]}</code>` : '<span class="muted">作業フォルダ全体</span>'}</td><td>${s[2]}</td><td>${s[3]}</td><td><input class="chk" type="checkbox" ${s[4] ? 'checked' : ''} aria-label="ステップ${i + 1}で承認する"></td></tr>`).join('')}
         </tbody></table>
       </div>
       <div class="section">

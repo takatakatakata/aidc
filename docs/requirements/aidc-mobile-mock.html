@@ -258,6 +258,11 @@ input.sw:focus-visible, .btn:focus-visible, .row:focus-visible, .tab:focus-visib
 .vsteps li { position: relative; display: grid; grid-template-columns: 28px 1fr; gap: 12px; padding: 12px 0; }
 .vsteps li::before { content: ""; position: absolute; left: 13px; top: 40px; bottom: -12px; width: 2px; background: var(--line); }
 .vsteps li:last-child::before { display: none; }
+/* 同時に進むステップ：見出しでまとめ、点線で囲む（要件 Q078。幅に収まらないため縦に重ねる） */
+.vsteps li.vpar-h { display: block; padding: 8px 0 0 40px; font-size: 12px; color: var(--text-3); }
+.vsteps li.vpar-h::before { top: 0; bottom: 0; }
+.vsteps li.par .main { border-left: 2px dashed var(--line-strong); padding-left: 12px; }
+.vsteps .after { font-size: 12px; color: var(--text-3); }
 .vsteps li.done::before { background: var(--accent); }
 .vsteps .dot { position: relative; z-index: 1; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--surface); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: var(--text-3); }
 .vsteps .dot svg.i { width: 14px; height: 14px; stroke-width: 3; }
@@ -851,13 +856,14 @@ function lookPreview(look) {
 // スマホ版の画面
 // =====================================================================
 const DEVICE = 'iPhone（yamada）', PC = 'MacBook Pro';
+// 計画書のステップ（PC版と同じ）：[やること, 担当, 成果物, 確認方法, CEOが承認するか, 人員不足, 印, 先に終えるステップ, 書いてよい場所]
 const PLAN_STEPS = [
-  ['要件の整理', 'タクミ（開発）', '要件メモ', '部長が確認', false],
-  ['画面の設計', 'ハル（開発）', '画面案', '部長が確認', true],
-  ['検索機能の実装', 'タクミ（開発）', 'ソースコード', 'ノア（レビュー）が確認', false],
-  ['コードレビュー', 'ノア（レビュー）', 'レビュー結果', '部長が確認', false],
-  ['動作テスト', '不足：テスト担当', 'テスト結果', '合格条件と照合', false, true],
-  ['社内への公開', 'ハル（開発）', '公開手順書', '部長が確認', true, false, '外部に影響'],
+  ['要件の整理', 'タクミ（開発）', '要件メモと、画面と検索のつなぎ方の取り決め', '部長が確認', false, false, '', [], ''],
+  ['検索画面の実装', 'ハル（開発）', '画面のコード', '部長が確認', true, false, '', [1], 'src/ui/'],
+  ['検索機能の実装', 'タクミ（開発）', '検索のコードと単体試験', 'ノア（レビュー）が確認', false, false, '', [1], 'src/search/、test/search/'],
+  ['統合', 'タクミ（開発）', '動く検索ツール', 'ノア（レビュー）が確認', false, false, '', [2, 3], ''],
+  ['動作テスト', '不足：テスト担当', 'テスト結果', '合格条件と照合', false, true, '', [4], ''],
+  ['社内への公開', 'ハル（開発）', '公開手順書', '部長が確認', true, false, '外部に影響', [5], ''],
 ];
 const MODELS = ['Opus', 'Sonnet', 'Haiku'];
 const EFFORTS = ['低', '中', '高', '最大'];
@@ -954,7 +960,7 @@ function snippet(m) { if (!m) return ''; if (m.sys) return m.sys; return `${P[m.
 const CHECK = '<svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
 const PJ_STEPS = {
   p1: [['調査', 'pr-1', false], ['発案', 'pr-2', true], ['設計', 'pr-3', false], ['制作', 'pr-4', false], ['レビュー', 'pr-5', false], ['動画の投稿', 'pr-m', true, '外部に影響']],
-  p3: [['市場の調査', 'res-1', false], ['競合の調査', 'res-1', false], ['分析', 'res-2', false], ['レポートの作成', 'res-2', false], ['レポートの確認', 'res-m', true]],
+  p3: [['市場の調査', 'res-1', false, '', []], ['競合の調査', 'res-2', false, '', []], ['分析', 'res-2', false, '', [1, 2]], ['レポートの作成', 'res-2', false], ['レポートの確認', 'res-m', true]],
 };
 const PJ_EXTRA = {
   p1: { started: '今日 9:00', elapsed: '2時間52分', history: [['第1回', '11月16日〜23日', '完了', '実績書_ショート動画_第1回.md'], ['第2回', '11月23日〜30日', '完了', '実績書_ショート動画_第2回.md'], ['第3回', '今日 9:00〜', '進行中', null]] },
@@ -966,6 +972,12 @@ const PJ_FILES = {
   p2: [['計画書_社内向け画像検索ツール.md', '真壁', '今日 13:20']],
   p3: [['11月の市場調査レポート.pdf', 'レン・確認 白石', '11月28日'], ['実績書_11月の市場調査レポート.md', '白石', '11月28日']],
 };
+// 依存の深さ（同じ値のステップは同時に進む）
+function flowCols(steps) {
+  const col = [];
+  steps.forEach((s, k) => { col[k] = s.after && s.after.length ? Math.max(...s.after.map(a => col[a - 1] + 1)) : 0; });
+  return col;
+}
 function pjView(pj) {
   const d = pj.dept ? depts[pj.dept] : null;
   const running = d && d.pid === pj.id;
@@ -978,10 +990,12 @@ function pjView(pj) {
   else if (pj.status === '中止') phase = 3;
   else if (pj.dept) phase = pj.status === '計画書の作成中' || pj.status === '計画書の確認待ち' || (d && d.step === 0) ? 2 : 3;
   let steps = [];
-  if (pj.id === 'p2') steps = PLAN_STEPS.map((s, k) => ({ name: s[0], who: { 'タクミ（開発）': 'dev-1', 'ハル（開発）': 'dev-2', 'ノア（レビュー）': 'dev-3' }[s[1]] || people.find(q => s[1].startsWith(q.name + '（'))?.id || null, whoText: s[1].replace('不足：', '不足 '), ceo: d && d.ceoSteps ? d.ceoSteps.includes(k + 1) : s[4], ext: s[6] }));
-  else if (PJ_STEPS[pj.id]) steps = PJ_STEPS[pj.id].map(s => ({ name: s[0], who: s[1], ceo: s[2], ext: s[3] }));
-  const curStep = pj.status === '完了' ? steps.length + 1 : running ? d.step : 0;
-  steps.forEach((s, k) => { s.st = k + 1 < curStep ? 'done' : k + 1 === curStep ? (d && d.paused ? 'wait' : 'now') : ''; if (s.ceo && s.st === 'done') s.ceoDone = true; });
+  if (pj.id === 'p2') steps = PLAN_STEPS.map((s, k) => ({ name: s[0], who: { 'タクミ（開発）': 'dev-1', 'ハル（開発）': 'dev-2', 'ノア（レビュー）': 'dev-3' }[s[1]] || people.find(q => s[1].startsWith(q.name + '（'))?.id || null, whoText: s[1].replace('不足：', '不足 '), ceo: d && d.ceoSteps ? d.ceoSteps.includes(k + 1) : s[4], ext: s[6], after: s[7], area: s[8] }));
+  else if (PJ_STEPS[pj.id]) steps = PJ_STEPS[pj.id].map((s, k) => ({ name: s[0], who: s[1], ceo: s[2], ext: s[3], after: s[4] || (k ? [k] : []) }));
+  // 同じ列（依存の深さ）のステップは同時に進む。いまのステップの列より前は完了、同じ列は作業中
+  const col = flowCols(steps);
+  const curCol = pj.status === '完了' ? Infinity : running && d.step ? col[d.step - 1] : -1;
+  steps.forEach((s, k) => { s.col = col[k]; s.st = col[k] < curCol ? 'done' : col[k] === curCol ? (d && d.paused ? 'wait' : 'now') : ''; if (s.ceo && s.st === 'done') s.ceoDone = true; });
   if (pj.id === 'p1' && running) { steps[3].back = 1; steps[3].note = 'ユイ（制作）が字幕の表記ゆれを直している（差し戻し1回目）'; }
   if (pj.id === 'p2' && running && d.step >= 1) steps[0].note = 'タクミ（開発）が要件を整理している';
   let ask = null;
@@ -1084,11 +1098,11 @@ const PAGES = {
     const ok = askState['dev-plan'] === 'open';
     return {
       title: '計画書の確認', sub: '開発部・社内向け画像検索ツール', hideTabs: true,
-      body: `<div class="note">部長 真壁が13:20に提出しました。全6ステップです。CEOが承認するステップを選んでください。</div>
+      body: `<div class="note">部長 真壁が13:20に提出しました。全6ステップです。要件の整理のあと、ステップ2・3（画面と検索）を同時に進め、統合します。CEOが承認するステップを選んでください。</div>
         <div class="sec">ステップ<span>承認するステップ ${app.planSel.filter(Boolean).length}個</span></div>
         <div class="list">${PLAN_STEPS.map((s, i) => `<div class="step"><span class="no">${i + 1}</span><b>${esc(s[0])}</b>
           <label>承認<input class="sw" type="checkbox" data-plan="${i}" ${app.planSel[i] ? 'checked' : ''} ${ok ? '' : 'disabled'}></label>
-          <div class="d">担当：<span class="${s[5] ? 'lack' : ''}">${esc(s[1])}</span><br>成果物：${esc(s[2])}<br>確認：${esc(s[3])}${s[6] ? `<br>注意：${esc(s[6])}` : ''}</div></div>`).join('')}</div>
+          <div class="d">担当：<span class="${s[5] ? 'lack' : ''}">${esc(s[1])}</span><br>${s[7].length ? `ステップ${s[7].join('・')}のあと` : '最初から'}${s[8] ? `・書いてよい場所：${esc(s[8])}` : ''}<br>成果物：${esc(s[2])}<br>確認：${esc(s[3])}${s[6] ? `<br>注意：${esc(s[6])}` : ''}</div></div>`).join('')}</div>
         <div class="sec">添付</div><div style="padding:0 16px">${fileChip('計画書_社内向け画像検索ツール.md')}</div>
         <div class="note">外部のツールやサービスの利用申請はありません。ステップ5の担当が不足しています（人員の追加を別に依頼されています）。</div>`,
       foot: ok ? `<button class="btn" data-net data-act="plan-back">差し戻す</button><button class="btn primary" data-net data-act="plan-ok">承認する</button>` : `<div class="note" style="padding:4px">${esc(askState['dev-plan'])}</div>`,
@@ -1152,6 +1166,7 @@ const PAGES = {
       : p.status === '中止' ? '中止しました。実績書は資料室にあります。'
       : !p.dept ? 'まだ部署に依頼していません。'
       : d && d.paused ? '一時停止しています。再開すると、止めたところから続けます。'
+      : v.steps.filter(s => s.st === 'now').length > 1 ? `ステップ${v.steps.map((s, k) => s.st === 'now' ? k + 1 : 0).filter(Boolean).join('・')}を同時に進めています（${v.steps.filter(s => s.st === 'now').map(s => s.who ? P[s.who].name : '').join('・')}）`
       : cur ? `ステップ${v.steps.indexOf(cur) + 1}「${cur.name}」：${cur.note || (cur.who ? `${P[cur.who].name}が作業中` : '')}`
       : (d ? d.status : p.status);
     const doneN = v.steps.filter(s => s.st === 'done').length;
@@ -1162,13 +1177,20 @@ const PAGES = {
         <div><span>${p.status === '完了' || p.status === '中止' ? 'かかった期間' : '開始から'}</span><b>${esc(ex.elapsed || '—')}</b><em>${esc(ex.started ? `開始 ${ex.started}` : '')}</em></div>
         <div><span>差し戻し</span><b>${v.stats.back}<small>回</small></b></div>
         <div><span>あなたの確認</span><b>${v.stats.ceoOpen}<small>件待ち</small></b><em>対応済み ${v.stats.ceoDone}件</em></div></div></div>` : '';
-    // ステップ（縦の段階表示）
-    const steps = v.steps.length ? `<ol class="vsteps">${v.steps.map((s, k) => {
+    // ステップ（上から下に流すフロー図。同時に進むステップは見出しでまとめる。要件 Q078）
+    const word = s => !p.dept ? '' : s.st === 'done' ? '完了' : s.st === 'now' ? '作業中' : s.st === 'wait' ? '中断中'
+      : running && (s.after || []).every(a => v.steps[a - 1].st === 'done') && v.steps.some(x => x.st) ? '依頼待ち' : '待ち';
+    const together = c => v.steps.map((s, k) => k + 1).filter(n => v.steps[n - 1].col === c);
+    const steps = v.steps.length ? `<ol class="vsteps" aria-label="計画書のフロー図。上から下に進む">${v.steps.map((s, k) => {
       const q = s.who && P[s.who];
-      return `<li class="${s.st}"><span class="dot">${s.st === 'done' ? CHECK : k + 1}</span><div class="main">
+      const group = together(s.col);
+      const head = group.length > 1 && group[0] === k + 1 ? `<li class="vpar-h">同時に進む（ステップ${group.join('・')}）</li>` : '';
+      const w = word(s);
+      return `${head}<li class="${s.st} ${group.length > 1 ? 'par' : ''}"><span class="dot">${s.st === 'done' ? CHECK : k + 1}</span><div class="main">
         <b>${esc(s.name)}</b>
         <div class="who">${q ? `<img src="${avatar(q)}" alt="">${esc(q.name)}（${esc(roleLabel(q))}）` : `<span class="lack">${esc(s.whoText || '未定')}</span>`}</div>
-        ${s.ceo || s.back || s.ext ? `<div class="tags">${s.ceo ? `<span class="state ${s.ceoDone ? '' : 'on'}">${s.ceoDone ? 'CEO承認済み' : 'CEOが承認'}</span>` : ''}${s.back ? `<span class="state back">差し戻し${s.back}回</span>` : ''}${s.ext ? `<span class="state">${esc(s.ext)}</span>` : ''}</div>` : ''}
+        <div class="after">${s.after && s.after.length ? `ステップ${s.after.join('・')}のあと` : '最初から'}</div>
+        ${w || s.ceo || s.back || s.ext ? `<div class="tags">${w ? `<span class="state ${s.st === 'now' || w === '依頼待ち' ? 'on' : ''}">${w}</span>` : ''}${s.ceo ? `<span class="state ${s.ceoDone ? '' : 'on'}">${s.ceoDone ? 'CEO承認済み' : 'CEOが承認'}</span>` : ''}${s.back ? `<span class="state back">差し戻し${s.back}回</span>` : ''}${s.ext ? `<span class="state">${esc(s.ext)}</span>` : ''}</div>` : ''}
         ${(s.st === 'now' || s.st === 'wait') && s.note ? `<p>${esc(s.note)}</p>` : ''}</div></li>`;
     }).join('')}</ol>` : `<div class="note" style="padding-top:0">${p.dept ? '部長が計画書を作ると、ステップが表示されます。' : '部署に依頼し、部長が計画書を作ると、ステップが表示されます。'}</div>`;
     // 最近の動き
