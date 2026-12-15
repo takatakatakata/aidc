@@ -62,7 +62,7 @@ function timeZone(v: string) {
 
 /** 項目ごとの既定値・確かめ方・画面と履歴に出す名前 */
 export const SETTINGS: Record<Key, { default: string; check(v: string): string | undefined; label: string }> = {
-  // 全体の上限は M13 段階Bで仮置きの8。利用枠の減り方を見てCEOが決める（開発計画の判断記録「同時に動かす数」）
+  // 全体の上限8は M13 段階Bの利用枠の減り方を見てCEOが決めた（要件定義書 v0.89、開発計画の判断記録「同時に動かす数」）
   "run.concurrency": { default: "1", check: int(1, 8), label: "同時に動かす作業の数" },
   "run.perProject": { default: "3", check: int(1, 8), label: "1つのプロジェクトで同時に動かす作業の数" },
   "run.retries": { default: "2", check: int(0, 5), label: "一時的な失敗をやり直す回数" },
