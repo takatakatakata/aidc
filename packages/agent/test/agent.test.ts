@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { type AgentEvent, createLineParser, NOT_LOGGED_IN_MESSAGE, ReplayConnector, toEvents } from "../src/index.ts";
@@ -84,6 +87,21 @@ describe("ReplayConnector", () => {
     const events = await collect(connector.run({ prompt: "調べて", cwd: "/tmp" }));
     expect(events.map((e) => e.kind)).toEqual(["started", "text", "tool", "tool-result", "text", "finished"]);
     expect(events.at(-1)).toMatchObject({ kind: "finished", ok: true, sessionId: "replay-0001", costUsd: 0.0123 });
+  });
+
+  it("待たせる印（.hold）がある間は再生を始めず、消すと再生する（画面の試験だけで使う）", async () => {
+    const holdDir = mkdtempSync(join(tmpdir(), "aidc-hold-"));
+    const hold = join(holdDir, "default.hold");
+    writeFileSync(hold, "");
+    let done = false;
+    const run = collect(new ReplayConnector(fixtures, holdDir).run({ prompt: "x", cwd: "/tmp" })).then((e) => {
+      done = true;
+      return e;
+    });
+    await new Promise((r) => setTimeout(r, 150));
+    expect(done).toBe(false);
+    rmSync(hold);
+    expect((await run).at(-1)).toMatchObject({ kind: "finished", ok: true });
   });
 
   it("失敗の場面を再現する", async () => {

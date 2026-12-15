@@ -30,7 +30,7 @@ test("起動すると、設定のAI接続で接続先と保存を確かめ、実
 
     // 設定 › 実行管理：変更は版を上げて記録する
     await win.getByRole("button", { name: "実行管理" }).click();
-    await win.getByLabel("同時に動かす作業の数").fill("2");
+    await win.getByLabel("同時に動かす作業の数", { exact: true }).fill("2");
     await win.getByRole("button", { name: "保存する" }).click();
     await expect(win.getByText("保存しました（設定の版 1）。次の実行から使います")).toBeVisible();
     await expect(win.getByRole("cell", { name: "1 → 2" })).toBeVisible();

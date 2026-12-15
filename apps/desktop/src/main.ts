@@ -83,7 +83,11 @@ async function boot() {
   const mode = resolveAgentMode(inputs);
   const agent =
     mode === "replay"
-      ? new ReplayConnector(join(app.getAppPath(), "..", "..", "packages", "agent", "fixtures"))
+      ? new ReplayConnector(
+          join(app.getAppPath(), "..", "..", "packages", "agent", "fixtures"),
+          // 画面の試験で、再生を途中で待たせる（作業中の状態を見せる）
+          process.env.AIDC_REPLAY_HOLD_DIR,
+        )
       : new ClaudeCodeConnector();
   const dataDir = resolveDataDir(inputs);
   const fakeLatest = process.env.AIDC_UPDATE_LATEST;

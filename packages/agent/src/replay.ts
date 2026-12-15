@@ -17,7 +17,14 @@ const KEY = /^[a-z0-9-]+(\/[a-z0-9-]+)?$/;
  */
 export class ReplayConnector implements AgentConnector {
   readonly mode = "replay" as const;
-  constructor(private readonly dir: string) {}
+  /**
+   * holdDir：画面の試験（e2e）で「作業中」の状態を見せるために、<holdDir>/<場面の / を _ にした名前>.hold が
+   * ある間は再生を始めずに待つ（例：m13-concurrent_ren-01.hold）。試験用の接続先だけの仕組みで、実際のAIへの接続にはない
+   */
+  constructor(
+    private readonly dir: string,
+    private readonly holdDir?: string,
+  ) {}
 
   async status(): Promise<AgentStatus> {
     return { mode: this.mode, available: existsSync(this.dir), detail: "試験用の応答を再生します" };
@@ -28,6 +35,10 @@ export class ReplayConnector implements AgentConnector {
     if (!KEY.test(key)) throw new Error(`場面の名前が不正です: ${key}`);
     const file = join(this.dir, `${key}.jsonl`);
     if (!existsSync(file)) throw new Error(`記録済みの応答がありません: ${key}`);
+    if (this.holdDir) {
+      const hold = join(this.holdDir, `${key.replace("/", "_")}.hold`);
+      while (existsSync(hold) && !request.signal?.aborted) await new Promise((r) => setTimeout(r, 50));
+    }
     const parser = createLineParser();
     const messages = [...parser.push(readFileSync(file, "utf8")), ...parser.end()];
     const handled = new Set<string>();
