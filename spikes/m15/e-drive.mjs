@@ -1,0 +1,200 @@
+// M15 段階Aの終わりの確認（実際のAIを1回）。開発部（部長1・開発1）に、Vite と React の画面と Express のサーバーを
+// 依頼し、メンバーがライブラリを入れ、試験を通し、サーバーを立ててブラウザでの確認で確かめるところまで動くかを見る。
+// 権限：アプリ全体と部署の権限に「ライブラリの取得」を足す（言語は初めの JavaScript・Python）。CEOの判断は API から行う。
+//   pnpm build && node spikes/m15/e-drive.mjs
+// 出力：spikes/m15/out/e/（record/ に記録、log.json に経過、summary.json に結果、data/ にデータ領域）
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+const root = join(import.meta.dirname, "..", "..");
+const { _electron: electron } = await import(join(root, "node_modules/@playwright/test/index.mjs"));
+const { generateLook, newSeed } = await import(join(root, "packages/shared/src/index.ts"));
+const out = join(import.meta.dirname, "out", "e");
+rmSync(out, { recursive: true, force: true });
+for (const d of ["record", "data"]) mkdirSync(join(out, d), { recursive: true });
+
+const LIMIT_MS = 50 * 60_000;
+const log = [];
+const t0 = Date.now();
+const note = (kind, detail) => {
+  const e = { at: Math.round((Date.now() - t0) / 1000), kind, ...detail };
+  log.push(e);
+  console.log(JSON.stringify(e).slice(0, 600));
+  writeFileSync(join(out, "log.json"), JSON.stringify(log, null, 2));
+};
+
+const app = await electron.launch({
+  args: [join(root, "apps", "desktop")],
+  env: {
+    ...process.env,
+    PATH: `${join(homedir(), ".local", "bin")}:${process.env.PATH}`,
+    AIDC_DATA_DIR: join(out, "data"),
+    AIDC_AGENT: "claude-code",
+    AIDC_RECORD_DIR: join(out, "record"),
+    AIDC_VAULT: "memory",
+  },
+});
+const win = await app.firstWindow();
+const req = async (method, path, body) => {
+  const r = await win.evaluate(([m, p, b]) => window.aidc.request(m, p, b), [method, path, body]);
+  if (r.status >= 400) throw new Error(`${method} ${path} → ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body;
+};
+
+const PROJECT = {
+  title: "やることリストの画面とサーバー",
+  body: "Vite と React で作る小さな「やることリスト」の画面と、Express のサーバーを作る。サーバーは /api/todos で一覧を返し、POST で項目を追加できる（データはメモリに置く）。画面は一覧を表示し、入力欄とボタンで項目を追加できる。ライブラリは npm で入れる。API の試験（node:test か vitest）を用意して通す。最後に開発用のサーバーを立てて、ブラウザで画面から項目を追加し、一覧に出ることを確かめ、そのときの画面の写しを成果物に含める。",
+  goal: "npm install と npm test が通る。ブラウザで画面を開き、追加した項目が一覧に出ることを確かめ、画面の写しがある。",
+};
+
+let usageBefore;
+let usageAfter;
+let projectId;
+let runId;
+let result = "未実行";
+try {
+  await win.getByRole("heading", { name: "AIDC" }).waitFor();
+  const health = await req("GET", "/api/health");
+  if (!health.agent.available || health.agent.loggedIn === false) throw new Error("Claude Code が使えません");
+  const settings = await req("GET", "/api/settings");
+  await req("POST", "/api/settings", {
+    values: { "access.capabilities": "web,command,browser,packages" },
+    version: settings.version,
+  });
+  usageBefore = await req("GET", "/api/usage");
+  const dev = await req("POST", "/api/departments", { name: "開発部", domain: "社内ツールの開発" });
+  const hire = (position, role, name, kana, handle, skill, gender) =>
+    req("POST", "/api/employees", {
+      departmentId: dev.id,
+      name,
+      kana,
+      handle,
+      position,
+      roleId: `role_${role}`,
+      model: null,
+      effort: null,
+      skill,
+      profile: "",
+      appearance: generateLook({ gender }, newSeed()),
+    });
+  await hire(
+    "manager",
+    "management",
+    "石田 航",
+    "いしだ わたる",
+    "wataru",
+    "変更は小さく区切り、確認方法を先に決める。",
+    "男性",
+  );
+  await hire("member", "development", "森 ひなた", "もり ひなた", "hinata", "画面とサーバーを作るのが得意。", "女性");
+  const d = (await req("GET", "/api/org")).departments.find((x) => x.id === dev.id);
+  await req("PATCH", `/api/departments/${dev.id}`, {
+    name: d.name,
+    domain: d.domain,
+    policy: d.policy ?? "",
+    allowed: ["web", "command", "browser", "packages"],
+    version: d.version,
+  });
+  note("dept", { allowed: (await req("GET", "/api/org")).departments.find((x) => x.id === dev.id).allowed });
+
+  const p = await req("POST", "/api/projects", { ...PROJECT, completionApproval: false });
+  projectId = p.id;
+  await req("POST", `/api/projects/${p.id}/request`, { departmentId: dev.id, version: p.version });
+  note("requested", { id: p.id });
+  let lastSig = "";
+  while (Date.now() - t0 < LIMIT_MS) {
+    await win.waitForTimeout(3000);
+    const [pd, inbox] = await Promise.all([req("GET", `/api/projects/${p.id}`), req("GET", "/api/inbox")]);
+    runId = pd.run?.id ?? runId;
+    const steps = pd.run?.plan?.steps.map((s) => `${s.seq}:${s.status}`).join(",");
+    const sig = JSON.stringify([pd.status, pd.run?.phase, steps]);
+    if (sig !== lastSig) {
+      lastSig = sig;
+      note("state", { phase: pd.run?.phase, steps });
+    }
+    if (pd.status === "completed" || pd.status === "cancelled") {
+      result = pd.status;
+      break;
+    }
+    for (const r of inbox.filter((x) => x.status === "open" && (!x.projectId || x.projectId === p.id))) {
+      let decision;
+      if (r.kind === "plan_review") decision = { decision: "approve", approvalStepIds: [] };
+      else if (r.kind === "completion_approval") decision = { decision: "approve" };
+      else if (r.kind === "question")
+        decision = { decision: "answer", comment: "おまかせします。目標・合格条件を満たす範囲で判断してください。" };
+      else if (r.kind === "staffing") decision = { decision: "proceed" };
+      else if (r.kind === "decision") decision = { decision: "choose", choice: 0 };
+      else decision = { decision: "acknowledge" };
+      note("decision", {
+        kind: r.kind,
+        title: r.title,
+        body: String(r.body ?? "").slice(0, 400),
+        decision: decision.decision,
+      });
+      await req("POST", `/api/requests/${r.id}/decide`, { ...decision, version: r.version });
+    }
+  }
+  if (result === "未実行") result = "timeout";
+  usageAfter = await req("GET", "/api/usage");
+} catch (e) {
+  note("error", { error: String(e?.stack ?? e) });
+} finally {
+  note("finished", { result });
+  await app.close();
+}
+
+const db = new DatabaseSync(join(out, "data", "aidc.sqlite"), { readOnly: true });
+const ws = runId ? join(out, "data", "workspaces", runId) : "";
+const list = (dir) => (existsSync(dir) ? readdirSync(dir).sort() : []);
+// 作業の終わりにサーバーが残っていないか（作業フォルダで動いている node・python）
+let leftover = "";
+try {
+  leftover = execFileSync("lsof", ["-a", "-d", "cwd", "-c", "node", "-c", "python", "-Fpn"], { encoding: "utf8" })
+    .split("\n")
+    .filter((l) => ws && l.startsWith("n") && l.includes(ws))
+    .join(",");
+} catch {}
+let npmTest = "";
+if (ws && existsSync(join(ws, "package.json"))) {
+  try {
+    npmTest = execFileSync("npm", ["test", "--silent"], { cwd: ws, encoding: "utf8", timeout: 180_000 })
+      .trim()
+      .split("\n")
+      .slice(-6)
+      .join("\n");
+  } catch (e) {
+    npmTest = `失敗：${String(e.stdout ?? e.message)
+      .split("\n")
+      .slice(-6)
+      .join(" ")}`;
+  }
+}
+const runs = db
+  .prepare(
+    `SELECT e.handle, a.task_id IS NOT NULL AS member, a.status, a.error, a.cost_usd, a.model,
+       (julianday(a.ended_at) - julianday(a.started_at)) * 1440 AS minutes
+       FROM agent_runs a JOIN employees e ON e.id = a.employee_id WHERE a.run_id IS NOT NULL ORDER BY a.started_at, a.rowid`,
+  )
+  .all();
+const summary = {
+  result,
+  wallMinutes: ((Date.now() - t0) / 60000).toFixed(1),
+  costUsd: runs.reduce((s, r) => s + (r.cost_usd ?? 0), 0).toFixed(3),
+  usageBefore,
+  usageAfter,
+  workspace: list(ws),
+  cache: list(join(ws, ".aidc-cache")),
+  shots: list(join(ws, "browser-check")),
+  browser: db.prepare("SELECT summary FROM history WHERE kind = 'tool:check_in_browser'").all(),
+  serverStopped: db.prepare("SELECT summary FROM history WHERE kind = 'server_stopped'").all(),
+  blockers: db.prepare("SELECT summary FROM history WHERE kind LIKE 'tool:report_blocker'").all(),
+  permissionRequests: db.prepare("SELECT summary FROM history WHERE kind LIKE 'tool:request_permission'").all(),
+  leftover,
+  npmTest,
+  runs,
+};
+writeFileSync(join(out, "summary.json"), JSON.stringify(summary, null, 2));
+console.log(JSON.stringify({ ...summary, runs: runs.length, usageBefore: undefined, usageAfter: undefined }, null, 1));

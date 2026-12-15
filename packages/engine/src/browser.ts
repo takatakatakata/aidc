@@ -511,6 +511,8 @@ export async function checkInBrowser(
         pushLog(res.errors, `例外：${d.exception?.description ?? d.text ?? ""}${where}`);
       } else if (m.method === "Log.entryAdded") {
         const e = p.entry as { level?: string; text?: string; url?: string; source?: string };
+        // ページが指定していなくても Chrome が読みにいくアイコンが無いだけのものは、エラーに混ぜない
+        if (e.source === "network" && /\/favicon\.ico(\?|$)/.test(e.url ?? "")) return;
         if (e.level === "error")
           pushLog(res.errors, `${e.source ?? "log"}: ${e.text ?? ""}${e.url ? ` ${e.url}` : ""}`);
         else if (e.level === "warning") pushLog(res.console, `${e.source ?? "log"} の警告: ${e.text ?? ""}`);
