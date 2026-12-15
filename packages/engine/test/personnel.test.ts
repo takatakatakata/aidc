@@ -145,15 +145,15 @@ describe("雇用と配置", () => {
     expect(() => hire(ctx, member({ handle: "ceo" }))).toThrow("@ceo はCEOが使っています");
   });
 
-  it("部長は一部署に一人。メンバーは9人まで", () => {
+  it("部長は一部署に一人。メンバーは15人まで", () => {
     const { ctx } = setup();
     const d = createDepartment(ctx, { name: "開発部", domain: "ツール" });
     hire(ctx, member({ handle: "boss", position: "manager", departmentId: d }));
     expect(() => hire(ctx, member({ handle: "boss2", position: "manager", departmentId: d }))).toThrow(
       "すでに部長がいます",
     );
-    for (let i = 1; i <= 9; i++) hire(ctx, member({ handle: `m${i}`, departmentId: d }));
-    expect(() => hire(ctx, member({ handle: "m10", departmentId: d }))).toThrow("メンバーは9人までです");
+    for (let i = 1; i <= 15; i++) hire(ctx, member({ handle: `m${i}`, departmentId: d }));
+    expect(() => hire(ctx, member({ handle: "m16", departmentId: d }))).toThrow("メンバーは15人までです");
   });
 
   it("未配属の社員を部署に追加し、外すと未配属に戻る", () => {

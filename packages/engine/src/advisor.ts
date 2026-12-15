@@ -9,6 +9,7 @@ import {
   type Capability,
   generateLook,
   isBasicCapability,
+  MAX_MEMBERS,
   newSeed,
   PARTS,
   type Proposal,
@@ -907,7 +908,7 @@ function organizationText(db: DatabaseSync): string {
       d.policy ? `方針：${d.policy}` : "",
       `部署の権限（部員全員）：${d.allowed.map(capabilityLabel).join("、") || "なし"}`,
       `部長：${boss ? person(boss) : "未設定"}`,
-      `メンバー（${d.memberIds.length}/9人）：`,
+      `メンバー（${d.memberIds.length}/${MAX_MEMBERS}人）：`,
       ...people.filter((e) => d.memberIds.includes(e.id)).map((e) => `- ${person(e)}`),
       `進行中のプロジェクト：${d.activeProjectId ? `「${titles.get(d.activeProjectId) ?? ""}」` : "なし"}`,
     );

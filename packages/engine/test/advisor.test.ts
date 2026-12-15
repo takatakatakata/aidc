@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ReplayConnector } from "@aidc/agent";
-import { type EditOp, generateLook } from "@aidc/shared";
+import { type EditOp, generateLook, MAX_MEMBERS } from "@aidc/shared";
 import { openStore } from "@aidc/store";
 import { describe, expect, it } from "vitest";
 import {
@@ -237,9 +237,11 @@ describe("相談役の部屋", () => {
     const p = detail(db, th).proposals;
     expect(p).toHaveLength(1);
     // 案を出したあとに、部署の空きがなくなった
-    for (const [i, h] of ["a1", "a2", "a3", "a4", "a5", "a6"].entries()) {
+    const dept = queries.org(db).departments[0];
+    const free = MAX_MEMBERS - (dept?.memberIds.filter((m) => m !== dept.managerId).length ?? 0);
+    for (const [i, h] of Array.from({ length: free }, (_, k) => `a${k + 1}`).entries()) {
       hire(ctx, {
-        departmentId: queries.org(db).departments[0]?.id ?? null,
+        departmentId: dept?.id ?? null,
         name: `社員 ${i}`,
         handle: h,
         position: "member",

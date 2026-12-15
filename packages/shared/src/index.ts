@@ -506,8 +506,19 @@ export interface CompanyInput {
   version: number;
 }
 
-/** 部署のメンバーの上限（部長は別に1人） */
-export const MAX_MEMBERS = 9;
+/** 部署のメンバーの上限（部長は別に1人。要件定義書「部署の人数と席の配置」） */
+export const MAX_MEMBERS = 15;
+
+/** メンバーの席の行の数。列の数は人数で変わる（seatColumns） */
+export const SEAT_ROWS = 3;
+
+/**
+ * メンバーの人数に合う席の列の数（0〜9人は3列、10〜12人は4列、13〜15人は5列）。
+ * オフィスでは列が増えた分だけその部署の部屋を横に広げる
+ */
+export function seatColumns(members: number): number {
+  return Math.max(3, Math.min(Math.ceil(MAX_MEMBERS / SEAT_ROWS), Math.ceil(members / SEAT_ROWS)));
+}
 
 export interface Org {
   company: { name: string; ceoId: string; version: number };
