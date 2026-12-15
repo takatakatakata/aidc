@@ -201,10 +201,10 @@ describe("同じプロジェクトで同時に動かす（段階B）", () => {
               input: {
                 summary: "並列にします。",
                 steps: [
-                  step("画面A", "@ren", { after: [] }),
-                  step("画面B", "@ren", { after: [] }),
-                  step("保存", "@aoi", { after: [] }),
-                  step("試験", "@yamato", { after: [] }),
+                  step("画面A", "@ren", { after: [], area: "ui-a/" }),
+                  step("画面B", "@ren", { after: [], area: "ui-b/" }),
+                  step("保存", "@aoi", { after: [], area: "store/" }),
+                  step("試験", "@yamato", { after: [], area: "tests/" }),
                 ],
               },
             },
@@ -246,9 +246,9 @@ describe("同じプロジェクトで同時に動かす（段階B）", () => {
             input: {
               summary: "設計の承認を待つ間に、保存を進めます。",
               steps: [
-                step("設計", "@ren", { after: [] }),
-                step("保存", "@aoi", { after: [] }),
-                step("画面", "@ren", { after: [1] }),
+                step("設計", "@ren", { after: [], area: "design/" }),
+                step("保存", "@aoi", { after: [], area: "store/" }),
+                step("画面", "@ren", { after: [1], area: "ui/" }),
               ],
             },
           },

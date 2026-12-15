@@ -93,7 +93,7 @@ describe("部署の中での並列作業（段階A 依存のある計画書）",
               step("画面", "@ren", { after: [1], area: "src/ui/" }),
               step("保存", "@aoi", { after: [1], area: "src/store/" }),
               step("試験の手順", "@yamato", { after: [1], area: "tests/" }),
-              step("統合", "@ren", { after: [2, 3] }),
+              step("統合", "@ren", { after: [2, 3], area: "src/" }),
               step("試験", "@yamato", { after: [4, 5] }),
             ],
           },
@@ -142,7 +142,7 @@ describe("部署の中での並列作業（段階A 依存のある計画書）",
       [2, [1], "src/ui/", "pending"],
       [3, [1], "src/store/", "pending"],
       [4, [1], "tests/", "pending"],
-      [5, [2, 3], "", "pending"],
+      [5, [2, 3], "src/", "pending"],
       [6, [4, 5], "", "pending"],
     ]);
 
@@ -170,6 +170,10 @@ describe("部署の中での並列作業（段階A 依存のある計画書）",
     // メンバーには書いてよい場所が伝わる
     await engine.step(); // @ren：画面
     expect(t.promptOf("ren-02")).toMatch(/書いてよい場所：src\/ui\//);
+    // 同時に進むほかのステップの場所も示す
+    expect(t.promptOf("ren-02")).toMatch(
+      /同時に進むほかのステップ：ステップ3「保存」（src\/store\/）、ステップ4「試験の手順」（tests\/）/,
+    );
 
     await engine.step(); // 部長：画面を受理。統合は保存を待つ
     expect(agent.results["misaki-05"]?.[1]).toMatch(
@@ -200,8 +204,8 @@ describe("部署の中での並列作業（段階A 依存のある計画書）",
           input: {
             summary: "観点ごとに調べます",
             steps: [
-              step("観点A", "@ren", { after: [] }),
-              step("観点B", "@ren", { after: [] }),
+              step("観点A", "@ren", { after: [], area: "a.md" }),
+              step("観点B", "@ren", { after: [], area: "b.md" }),
               step("まとめ", "@aoi", { after: [1, 2] }),
             ],
           },

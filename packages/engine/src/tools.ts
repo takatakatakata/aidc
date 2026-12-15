@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { ApplicationData, Capability, GithubLevel, PermissionAsk, StaffingData } from "@aidc/shared";
-import { afterLabel, parseAfter, stepList, waitingFor } from "@aidc/shared";
+import { afterLabel, areaProblem, parseAfter, parseArea, stepList, waitingFor } from "@aidc/shared";
 import { callAdvisorTool } from "./advisor.ts";
 import { BrowserInputError, checkInBrowser, normalizeInput, resultText } from "./browser.ts";
 import { callGithubTool, githubToolDefs, isGithubTool } from "./github.ts";
@@ -155,7 +155,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
               area: {
                 ...str,
                 description:
-                  "このステップで書いてよい場所（作業フォルダの中のフォルダやファイル。例：src/ui/）。同時に進むステップがあるときに、互いの書く場所を分けるために書く。なければ省く",
+                  "このステップで書いてよい場所（作業フォルダの中のフォルダやファイルを「、」で区切る。例：src/ui/、index.html）。同時に進みうるステップには必ず書き、互いに重ならないようにする。場所の外への書き込みは AIDC が止める。順に進むだけのステップは省いてよい（作業フォルダ全体）",
               },
               carry_over: {
                 type: "integer",
@@ -792,10 +792,17 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           deliverable: text(s.deliverable, `ステップ${i + 1}の deliverable`),
           check: text(s.check_method, `ステップ${i + 1}の check_method`),
           after: afterOf(s.after, i),
-          area: typeof s.area === "string" ? s.area.trim() : "",
+          area: areaOf(s.area, i),
           carried: carriedStep(s.carry_over, i),
         };
       });
+      function areaOf(v: unknown, i: number) {
+        if (v === undefined || v === null) return [];
+        if (typeof v !== "string") throw new ToolError(`ステップ${i + 1}の area は文字で書いてください（例：src/ui/）`);
+        const parsed = parseArea(v, i + 1);
+        if ("error" in parsed) throw new ToolError(parsed.error);
+        return parsed.paths;
+      }
       function afterOf(v: unknown, i: number) {
         const parsed = parseAfter(v, i + 1);
         if ("error" in parsed) throw new ToolError(parsed.error);
@@ -813,6 +820,11 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         }
         return old;
       }
+      // 同時に進みうるステップどうしは、書いてよい場所を書き、重ならないようにする（M13 段階C）
+      const areaError = areaProblem(
+        resolved.map((s, i) => ({ seq: i + 1, after: s.after, area: s.area, done: Boolean(s.carried) })),
+      );
+      if (areaError) throw new ToolError(areaError);
       const carriedSeqs = resolved.flatMap((s) => (s.carried ? [s.carried.seq] : []));
       if (new Set(carriedSeqs).size !== carriedSeqs.length) {
         throw new ToolError("同じステップを2回以上 carry_over で引き継いでいます");
@@ -849,7 +861,8 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           s.carried ? "done" : "pending",
           s.carried?.returnCount ?? 0,
           JSON.stringify(s.after),
-          s.area,
+          // 読み取った形（「、」でつなぐ）で残す。メンバーの実行に渡すときに同じ決まりで読み直す
+          s.area.join("、"),
         );
       });
       const title = projectRow(ctx.db, r.project_id)?.title ?? "";

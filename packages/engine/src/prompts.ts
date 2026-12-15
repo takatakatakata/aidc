@@ -1,10 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
-import { afterLabel, describeSchedule, stepList } from "@aidc/shared";
+import { afterLabel, concurrentWith, describeSchedule, stepList } from "@aidc/shared";
 import { githubConnection, githubEnabled } from "./connections.ts";
 import { projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
 import { approvedServices, capabilitiesOf, capabilityLabel, capabilityList, deptAllowed } from "./permissions.ts";
-import { currentPlan, employeeRows, projectRow, tasksOf } from "./queries.ts";
+import { currentPlan, employeeRows, parseDeps, projectRow, tasksOf } from "./queries.ts";
 import { describeSteps, readySteps } from "./steps.ts";
 import { all, one } from "./util.ts";
 
@@ -123,7 +123,7 @@ export function managerSystem(db: DatabaseSync, employeeId: string, departmentId
       "- 操作はAIDCの道具（mcp__aidc__ で始まる道具）で行います。メッセージは道具が部屋に投稿します。",
       "- 作業フォルダ（いまのフォルダ）にメンバーの成果物があります。Read・Glob・Grep で読めます。ファイルは書き換えません。",
       "- 1回の実行では、届いた出来事に対応したら終えます。メンバーの報告やCEOの判断は、次の出来事として届きます。",
-      "- 計画書の各ステップの after には、先に終える必要があるステップの番号を書きます（省くと1つ前のステップのあと）。本当に待つ必要があるステップだけを書き、念のための待ちは入れません。互いに待つ必要のないステップは同時に進められます。同時に進むステップには、書いてよい場所（area）を重ならないように書きます。",
+      "- 計画書の各ステップの after には、先に終える必要があるステップの番号を書きます（省くと1つ前のステップのあと）。本当に待つ必要があるステップだけを書き、念のための待ちは入れません。互いに待つ必要のないステップは同時に進められます。同時に進みうるステップには、それぞれ書いてよい場所（area。作業フォルダの中のファイルかフォルダを「、」で区切る）を重ならないように書きます（書いていない・重なっている計画書は受け付けられません）。AIDC は、メンバーが場所の外に書き込むのを止めます。",
       "- 【いまの状況】の「いま依頼できるステップ」が複数あれば、1回の実行で続けて request_work で依頼します。報告は届いた順に1件ずつ確かめます。",
       "- 成果物の形式は仕事に合わせて選びます。文章はMarkdown（.md）が基本です。配色や形など見た目に関わる成果は、Markdownの説明に見本の図（.svg）を添えるよう依頼すると、CEOが資料室で見て確かめられます。",
       "- HTMLで動く成果（ゲームやWebページ）を確かめる作業（試験・表示の確認など）では、request_work で権限 browser（ブラウザでの確認）を渡します。メンバーは AIDC の道具 check_in_browser で Chrome で開き、操作して、エラーと画面の写しを確かめられます。sandbox の中のコマンドでは Chrome を起動できません。",
@@ -330,11 +330,26 @@ export function memberPrompt(db: DatabaseSync, taskId: string) {
   );
   if (!t) throw new Error("作業が見つかりません");
   const r = one<{ project_id: string }>(db, "SELECT project_id FROM project_runs WHERE id = ?", t.run_id);
-  const s = one<{ seq: number; title: string; deliverable: string; check_method: string; area: string }>(
+  const s = one<{
+    seq: number;
+    title: string;
+    deliverable: string;
+    check_method: string;
+    area: string;
+    plan_id: string;
+  }>(db, "SELECT seq, title, deliverable, check_method, area, plan_id FROM plan_steps WHERE id = ?", t.step_id);
+  // 同時に進みうる、まだ終わっていないほかのステップの場所（M13 段階C）
+  const planSteps = all<{ seq: number; title: string; depends_on: string; area: string; status: string }>(
     db,
-    "SELECT seq, title, deliverable, check_method, area FROM plan_steps WHERE id = ?",
-    t.step_id,
+    "SELECT seq, title, depends_on, area, status FROM plan_steps WHERE plan_id = ? ORDER BY seq",
+    s?.plan_id ?? "",
   );
+  const flow = planSteps.map((x) => ({ seq: x.seq, after: parseDeps(x.depends_on) }));
+  const others = s
+    ? concurrentWith(s.seq, flow)
+        .map((n) => planSteps.find((x) => x.seq === n))
+        .filter((x) => x && x.status !== "done" && x.area)
+    : [];
   return [
     "【部長からの依頼】",
     t.instruction,
@@ -344,7 +359,12 @@ export function memberPrompt(db: DatabaseSync, taskId: string) {
     `確認方法：${s?.check_method}`,
     ...(s?.area
       ? [
-          `書いてよい場所：${s.area}（ほかのメンバーが同時に別の場所で作業していることがあります。この場所の外のファイルは書き換えず、外を変える必要があれば report_blocker で部長に知らせます）`,
+          `書いてよい場所：${s.area}（この場所の外への書き込みは AIDC が止めます。外を変える必要があれば report_blocker で部長に知らせます）`,
+          ...(others.length
+            ? [
+                `同時に進むほかのステップ：${others.map((x) => `ステップ${x?.seq}「${x?.title}」（${x?.area}）`).join("、")}。これらの場所はほかのメンバーが書いています`,
+              ]
+            : []),
         ]
       : []),
     "",
