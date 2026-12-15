@@ -8,7 +8,7 @@ import { type Action, type Turn, TurnConnector } from "./turns.ts";
 
 // 部署の中での並列作業（要件 Q115、開発計画 M13 段階A）。依存のある計画書で、部長が依頼できるステップを
 // まとめて依頼し、届いた順に確かめ、統合と試験を経て完了するまでを、台本どおりに道具を呼んで確かめる。
-// 段階Aでは実行はプロジェクトごとに1件ずつ（同時に動かすのは段階B）。
+// ここでは manual で1件ずつ動かし、道具の受け答えを確かめる。同時に動かすのは concurrent.test.ts（段階B）。
 
 function setup(turns: Record<string, Action[]>) {
   const store = openStore(":memory:");

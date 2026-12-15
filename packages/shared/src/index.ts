@@ -549,6 +549,8 @@ export interface ProjectSummary {
   phase: RunPhase | null;
   stepsDone: number;
   stepsTotal: number;
+  /** いまメンバーが作業している依頼の数（M13 段階B。同じプロジェクトで同時に動く） */
+  working: number;
   openRequests: number;
   /** CEOが中断している（新しい作業を始めない） */
   paused: boolean;
@@ -1139,8 +1141,10 @@ export interface UsageResponse {
 
 /** 設定の項目（キー → 値。値はすべて文字列で保存する） */
 export interface SettingsValues {
-  /** 同時に動かす作業の数（同じプロジェクトの中では1つずつ） */
+  /** 全体で同時に動かす作業の数（部長・メンバーの実行。相談役は含めない） */
   "run.concurrency": string;
+  /** 1つのプロジェクトで同時に動かすメンバーの作業の数（既定3。部長は回ごとに1件、社員は1人1件まで） */
+  "run.perProject": string;
   /** 一時的な失敗をやり直す回数 */
   "run.retries": string;
   /** 必須項目の不足を差し戻す回数 */

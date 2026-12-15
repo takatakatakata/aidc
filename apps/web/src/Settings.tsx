@@ -63,6 +63,7 @@ const EFFORTS = [
 
 export const SETTING_LABELS: Record<Key, string> = {
   "run.concurrency": "同時に動かす作業の数",
+  "run.perProject": "1つのプロジェクトで同時に動かす作業の数",
   "run.retries": "一時的な失敗をやり直す回数",
   "run.corrections": "必須項目の不足を差し戻す回数",
   "ai.manager.model": "管理役の初期モデル",
@@ -652,8 +653,16 @@ function RunTab({ value, set }: TabProps) {
         <NumberField
           k="run.concurrency"
           min={1}
-          max={4}
-          help="既定は1。増やすと、別のプロジェクトの作業を並行して動かします（同じプロジェクトの中では1つずつ）。利用枠を早く使います"
+          max={8}
+          help="全体で同時に動かす作業（部長とメンバーの実行）の数。既定は1。増やすと、別のプロジェクトの作業や、同じプロジェクトの中で互いに待つ必要のないステップを同時に動かします。利用枠を早く使います"
+          value={value}
+          set={set}
+        />
+        <NumberField
+          k="run.perProject"
+          min={1}
+          max={8}
+          help="1つのプロジェクトで同時に動かすメンバーの作業の数。既定は3。部長が並列にする計画を立てたときに使います。同じ社員は1件ずつです。並列にすると早く終わりますが、作業の総量は減らず、利用枠を早く使います"
           value={value}
           set={set}
         />

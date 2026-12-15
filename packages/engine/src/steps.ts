@@ -3,7 +3,9 @@
 
 import type { DatabaseSync } from "node:sqlite";
 import { type Plan, startableSteps, stepList } from "@aidc/shared";
-import { employeeById } from "./queries.ts";
+import { type Ctx, setPhase } from "./ops.ts";
+import { currentPlan, employeeById } from "./queries.ts";
+import { one } from "./util.ts";
 
 type Step = Plan["steps"][number];
 
@@ -20,6 +22,28 @@ export function readySteps(plan: Plan) {
 /** ステップの一覧を「ステップ3「画面」（@ren）、ステップ4「保存」（@aoi）」にする */
 export function describeSteps(db: DatabaseSync, steps: Step[]) {
   return steps.map((s) => `ステップ${s.seq}「${s.title}」（${who(db, s)}）`).join("、");
+}
+
+/**
+ * CEOの承認を待っているだけか（M13 段階B）。承認段階はステップごとで、承認待ちのステップのあとに行うステップだけが待つ。
+ * 承認待ちのステップがあり、作業中のステップも依頼できるステップもないときに、回を「承認待ち」として見せる
+ */
+export function onlyApprovalLeft(plan: Plan) {
+  return (
+    plan.steps.some((s) => s.status === "awaiting_approval") &&
+    !plan.steps.some((s) => s.status === "in_progress") &&
+    readySteps(plan).ready.length === 0
+  );
+}
+
+/** 実行中の回の段階を、ステップの状態に合わせる（実行中 ⇔ 承認待ち）。ほかの段階はそのまま */
+export function syncApprovalPhase(ctx: Ctx, runId: string) {
+  const phase = one<{ phase: string }>(ctx.db, "SELECT phase FROM project_runs WHERE id = ?", runId)?.phase;
+  if (phase !== "running" && phase !== "awaiting_approval") return;
+  const plan = currentPlan(ctx.db, runId);
+  if (plan?.status !== "approved") return;
+  const next = onlyApprovalLeft(plan) ? "awaiting_approval" : "running";
+  if (next !== phase) setPhase(ctx, runId, next);
 }
 
 /** 次にすること。すべて終わっていれば完了の報告、依頼できるステップがあれば依頼、なければ報告を待つ */

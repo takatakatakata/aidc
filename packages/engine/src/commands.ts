@@ -34,7 +34,7 @@ import { pcOnly } from "./personnel.ts";
 import { ACTIVE_PHASES, activeRun, currentPlan, employeeById, projectRow, requests } from "./queries.ts";
 import { nextSlot, startRound, startWaiting, stopSchedule } from "./schedule.ts";
 import { settingValue } from "./setting-values.ts";
-import { nextStepsAdvice } from "./steps.ts";
+import { nextStepsAdvice, syncApprovalPhase } from "./steps.ts";
 import { moveToTrash, projectDocuments } from "./trash.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
 
@@ -436,7 +436,7 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
         if (input.decision === "approve") {
           run(ctx.db, "UPDATE plan_steps SET status = 'done' WHERE id = ?", step.id);
           close("approved");
-          setPhase(ctx, r.id, "running");
+          syncApprovalPhase(ctx, r.id);
           say(`${at} ステップ${step.seq}「${step.title}」を承認しました。${comment}`.trim());
           const plan = currentPlan(ctx.db, r.id);
           addManagerEvent(
@@ -453,7 +453,7 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
             step.id,
           );
           close("returned");
-          setPhase(ctx, r.id, "running");
+          syncApprovalPhase(ctx, r.id);
           say(`${at} ステップ${step.seq}「${step.title}」を差し戻します。${comment}`);
           addManagerEvent(
             ctx,

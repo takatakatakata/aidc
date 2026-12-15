@@ -13,6 +13,8 @@ export type Turn = {
   untilAbort?: boolean;
   /** 道具を呼んだあと、これが解決するまで待ってから終える */
   gate?: Promise<void>;
+  /** 道具を呼ぶ前に、これが解決するまで待つ（作業中の状態を保つ） */
+  hold?: Promise<void>;
   fail?: FinishReason;
   /** 実行中に届く利用枠の状態 */
   limit?: Extract<AgentEvent, { kind: "limit" }>;
@@ -25,6 +27,8 @@ export class TurnConnector implements AgentConnector {
   readonly requests: AgentRunRequest[] = [];
   readonly results: Record<string, string[]> = {};
   readonly stopped: number[] = [];
+  /** 終わった回（@ID-01 など。実行管理が結果を受け取り終えたところ） */
+  readonly ended = new Set<string>();
   /** 待っている実行が道具を呼び終えたら解決する */
   readonly hung: Promise<void>;
   private onHung?: () => void;
@@ -41,8 +45,16 @@ export class TurnConnector implements AgentConnector {
     return true;
   }
   async *run(req: AgentRunRequest): AsyncIterable<AgentEvent> {
-    this.requests.push(req);
     const key = (req.replayKey ?? "").split("/")[1] ?? "";
+    try {
+      yield* this.play(req, key);
+    } finally {
+      this.ended.add(key);
+    }
+  }
+
+  private async *play(req: AgentRunRequest, key: string): AsyncIterable<AgentEvent> {
+    this.requests.push(req);
     const turn = this.turns[key];
     if (!turn) throw new Error(`台本がありません: ${key}`);
     if (turn.limit) yield turn.limit;
@@ -57,6 +69,7 @@ export class TurnConnector implements AgentConnector {
     }
     yield { kind: "process", pid: 424242 };
     yield { kind: "started", sessionId: req.sessionId ?? req.newSessionId };
+    if (turn.hold) await turn.hold;
     const out: string[] = [];
     this.results[key] = out;
     for (const a of turn.actions ?? []) {

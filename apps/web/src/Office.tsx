@@ -62,8 +62,11 @@ export function Office({ visible }: { visible: () => { w: number; h: number } })
       .filter((d) => !d.dissolved)
       .map((d) => {
         const p = projects.data?.find((x) => x.id === d.activeProjectId);
-        const step = p && p.stepsTotal > 0 ? `ステップ${p.stepsDone}/${p.stepsTotal}・` : "";
-        return { id: d.id, name: d.name, status: p ? `${step}${projectState(p)}` : "待機中" };
+        if (!p) return { id: d.id, name: d.name, status: "待機中" };
+        // 同時に作業しているときは「完了2/7・作業中3」（M13 段階B）。中断・中止の手続き中はその状態を出す
+        const many = p.working > 0 && !p.paused && !p.cancelling;
+        const step = p.stepsTotal > 0 ? `${many ? "完了" : "ステップ"}${p.stepsDone}/${p.stepsTotal}・` : "";
+        return { id: d.id, name: d.name, status: `${step}${many ? `作業中${p.working}` : projectState(p)}` };
       });
   }, [org, projects.data]);
   const people = useMemo<OfficePerson[]>(() => {

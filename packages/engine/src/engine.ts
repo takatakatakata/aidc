@@ -106,12 +106,21 @@ const ADVISOR_KEY = "advisor:";
 
 type Job =
   | { kind: "manager"; eventId: string; runId: string; body: string }
-  | { kind: "member"; taskId: string; runId: string }
+  | { kind: "member"; taskId: string; runId: string; employeeId: string }
   | { kind: "advisor"; threadId: string; runId: string };
+
+/** 動いている仕事の鍵（M13 段階B）。部長は回ごとに1つ、メンバーは依頼ごと、相談役はスレッドごと */
+const jobKey = (job: Job) =>
+  job.kind === "manager" ? `manager:${job.runId}` : job.kind === "member" ? `task:${job.taskId}` : job.runId;
+
+/** 動いている仕事（止める合図と、どの回・どの社員のものか） */
+type Running = { ac: AbortController; job: Job };
 
 /**
  * 実行管理。部長に届いた出来事と、メンバーへの依頼をAIに渡す。
- * 同時に動かす数は設定（run.concurrency、既定1）で決め、同じ回（プロジェクト）の中では1件ずつ動かす。
+ * 同時に動かす数は設定の全体の数（run.concurrency、既定1）と、1つのプロジェクトのメンバーの作業の数
+ * （run.perProject、既定3）で決める。部長は回ごとに1件（同じ会話を続けるため）、社員は1人1件まで。
+ * メンバーが作業している間も、部長は届いた報告を確かめられる（要件 Q012・Q115）。
  * 部長は常駐させず、出来事ごとに同じ会話を再開して短く動かす。状態は AIDC が持つ。
  * 利用枠の上限に達したら新しい作業を始めず、リセット予定を過ぎたら回復を確かめて再開する。
  */
@@ -122,8 +131,8 @@ export class Engine {
   private readonly callers = new Map<string, Caller>();
   private scheduled = false;
   private stopped = false;
-  /** 実行中の回（id → 止めるための合図） */
-  private readonly running = new Map<string, AbortController>();
+  /** 動いている仕事（鍵 → 止める合図と仕事） */
+  private readonly running = new Map<string, Running>();
   private idleWaiters: (() => void)[] = [];
   private wakeTimer?: NodeJS.Timeout;
   /** 時刻で動く仕事（ゴミ箱の自動削除、定期実行の予定）を1分ごとに確かめる */
@@ -137,7 +146,10 @@ export class Engine {
       bus: this.bus,
       dataDir: opts.dataDir,
       kick: () => this.kick(),
-      abortRun: (runId) => this.running.get(runId)?.abort(),
+      // その回の仕事（部長とメンバー）をすべて止める。相談役はスレッドの鍵（advisor:…）で止める
+      abortRun: (runId) => {
+        for (const r of this.running.values()) if (r.job.runId === runId) r.ac.abort();
+      },
       checkInBrowser: opts.checkInBrowser,
       vault: opts.vault,
       github: opts.github,
@@ -311,6 +323,11 @@ export class Engine {
     return Math.max(1, Number(settingValue(this.opts.store.db, "run.concurrency")) || 1);
   }
 
+  /** 1つのプロジェクトで同時に動かすメンバーの作業の数 */
+  private perProject() {
+    return Math.max(1, Number(settingValue(this.opts.store.db, "run.perProject")) || 1);
+  }
+
   /** やり直しの時刻が来たら動き出すように、いちばん早い時刻に合わせて起こす */
   private scheduleWake() {
     if (this.opts.manual || this.stopped) return;
@@ -378,7 +395,7 @@ export class Engine {
     this.stopped = true;
     if (this.wakeTimer) clearTimeout(this.wakeTimer);
     if (this.minuteTimer) clearInterval(this.minuteTimer);
-    for (const ac of this.running.values()) ac.abort();
+    for (const r of this.running.values()) r.ac.abort();
     while (this.running.size > 0) await new Promise((r) => setTimeout(r, 50));
   }
 
@@ -402,12 +419,13 @@ export class Engine {
 
   /** 実行中のプロジェクトの仕事の数（相談役は同時実行の数に含めない。CEOが部屋で待っているため） */
   private projectRunning() {
-    return [...this.running.keys()].filter((k) => !k.startsWith(ADVISOR_KEY)).length;
+    return [...this.running.values()].filter((r) => r.job.kind !== "advisor").length;
   }
 
   private async runJob(job: Job) {
     const ac = new AbortController();
-    this.running.set(job.runId, ac);
+    const key = jobKey(job);
+    this.running.set(key, { ac, job });
     // 1回の作業の時間の上限（設定 › 実行管理）。超えたら止めて失敗として扱う
     const limit = this.taskLimitMs();
     const timer = setTimeout(() => ac.abort(TIMEOUT), limit);
@@ -418,7 +436,7 @@ export class Engine {
       else await this.runMember(job, ac);
     } finally {
       clearTimeout(timer);
-      this.running.delete(job.runId);
+      this.running.delete(key);
     }
     if (job.kind !== "advisor") this.checkBudget(job.runId);
   }
@@ -448,7 +466,7 @@ export class Engine {
     const db = this.opts.store.db;
     if (limitedUntil(db)) return undefined;
     const t = now();
-    if (![...this.running.keys()].some((k) => k.startsWith(ADVISOR_KEY))) {
+    if (![...this.running.values()].some((r) => r.job.kind === "advisor")) {
       const ask = one<{ thread_id: string }>(
         db,
         `SELECT thread_id FROM advisor_messages
@@ -459,29 +477,41 @@ export class Engine {
       if (ask) return { kind: "advisor", threadId: ask.thread_id, runId: `${ADVISOR_KEY}${ask.thread_id}` };
     }
     if (!project) return undefined;
-    const busy = JSON.stringify([...this.running.keys()]);
+    const jobs = [...this.running.values()].map((r) => r.job);
+    // 部長が動いている回（部長は回ごとに1件）、作業中の社員（1人1件）、メンバーの作業が上限に達した回
+    const managing = JSON.stringify(jobs.filter((j) => j.kind === "manager").map((j) => j.runId));
+    const working = JSON.stringify(jobs.flatMap((j) => (j.kind === "member" ? [j.employeeId] : [])));
+    const perRun = new Map<string, number>();
+    for (const j of jobs) if (j.kind === "member") perRun.set(j.runId, (perRun.get(j.runId) ?? 0) + 1);
+    const cap = this.perProject();
+    const full = JSON.stringify([...perRun].filter(([, n]) => n >= cap).map(([id]) => id));
     const event = one<{ id: string; run_id: string; body: string }>(
       db,
       `SELECT e.id, e.run_id, e.body FROM manager_events e JOIN project_runs r ON r.id = e.run_id
         WHERE e.handled_at IS NULL AND e.failed_at IS NULL AND (e.not_before IS NULL OR e.not_before <= ?)
           AND r.phase IN ${activeIn} AND (r.paused_at IS NULL OR r.cancel_requested_at IS NOT NULL)
           AND r.id NOT IN (SELECT value FROM json_each(?))
+          AND (r.cancel_requested_at IS NULL OR r.id NOT IN (SELECT value FROM json_each(?)))
         ORDER BY e.created_at, e.rowid LIMIT 1`,
       t,
-      busy,
+      managing,
+      // 中止の手続き中は、メンバーの作業がすべて止まってから部長に中止時点の実績書を作らせる
+      JSON.stringify(jobs.flatMap((j) => (j.kind === "member" ? [j.runId] : []))),
     );
     if (event) return { kind: "manager", eventId: event.id, runId: event.run_id, body: event.body };
-    const task = one<{ id: string; run_id: string }>(
+    const task = one<{ id: string; run_id: string; assignee_id: string }>(
       db,
-      `SELECT t.id, t.run_id FROM tasks t JOIN project_runs r ON r.id = t.run_id
+      `SELECT t.id, t.run_id, t.assignee_id FROM tasks t JOIN project_runs r ON r.id = t.run_id
         WHERE t.status = 'queued' AND t.hold = '' AND (t.not_before IS NULL OR t.not_before <= ?)
           AND r.phase IN ${activeIn} AND r.paused_at IS NULL AND r.cancel_requested_at IS NULL
+          AND t.assignee_id NOT IN (SELECT value FROM json_each(?))
           AND r.id NOT IN (SELECT value FROM json_each(?))
         ORDER BY t.created_at LIMIT 1`,
       t,
-      busy,
+      working,
+      full,
     );
-    if (task) return { kind: "member", taskId: task.id, runId: task.run_id };
+    if (task) return { kind: "member", taskId: task.id, runId: task.run_id, employeeId: task.assignee_id };
     return undefined;
   }
 
@@ -712,7 +742,11 @@ export class Engine {
       "SELECT assignee_id, step_id, attempt, tries, interrupted, grants, resume_note FROM tasks WHERE id = ?",
       job.taskId,
     );
-    const r = one<{ department_id: string }>(db, "SELECT department_id FROM project_runs WHERE id = ?", job.runId);
+    const r = one<{ department_id: string; project_id: string }>(
+      db,
+      "SELECT department_id, project_id FROM project_runs WHERE id = ?",
+      job.runId,
+    );
     if (!t || !r) return;
     run(
       db,
@@ -720,7 +754,9 @@ export class Engine {
       now(),
       job.taskId,
     );
-    this.bus.emit({ topic: "org" }, { topic: "runs" });
+    // プロジェクトの詳細のフロー図（作業中の札）と、オフィスの部署の札をすぐに変える
+    const changed = { topic: "projects", projectId: r.project_id } as const;
+    this.bus.emit({ topic: "org" }, { topic: "runs" }, changed);
     // 差し戻しのやり直しは、同じステップの前回の会話を続ける
     // 復元したときは、それより前の会話を続けない（バックアップより後の会話が混ざるため）
     const prev = one<{ session_id: string }>(
@@ -783,7 +819,7 @@ export class Engine {
     if (result.reason === "aborted") {
       // 止められた。結果が分からないので確認待ちに戻し、次に続きから行う
       run(db, "UPDATE tasks SET status = 'queued', interrupted = 1, updated_at = ? WHERE id = ?", now(), job.taskId);
-      this.bus.emit({ topic: "org" });
+      this.bus.emit({ topic: "org" }, changed);
       return;
     }
     const next = this.afterFailure(result, t.tries);
@@ -807,7 +843,7 @@ export class Engine {
         job.taskId,
       );
       say(next.kind === "retry" ? `${me?.name}の作業が止まりました：${result.error}\n${next.message}` : next.message);
-      this.bus.emit({ topic: "org" });
+      this.bus.emit({ topic: "org" }, changed);
       return;
     }
     run(
@@ -824,7 +860,7 @@ export class Engine {
       "task_failed",
       `@${me?.handle} のステップ${step?.seq}「${step?.title}」の作業が${failed(next.tries, result.reason)}ため止めました：${result.error}\n状況を判断し、${result.reason === "timeout" ? "作業を分けて request_work で依頼し直すか" : "request_work で依頼し直すか"}、message_ceo でCEOに相談してください。`,
     );
-    this.bus.emit({ topic: "org" });
+    this.bus.emit({ topic: "org" }, changed);
   }
 
   /**

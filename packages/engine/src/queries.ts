@@ -634,6 +634,10 @@ function summary(db: DatabaseSync, p: ProjectRow): ProjectSummary {
     phase: r?.phase ?? null,
     stepsDone: approved ? plan.steps.filter((s) => s.status === "done").length : 0,
     stepsTotal: approved ? plan.steps.length : 0,
+    working: r
+      ? (one<{ n: number }>(db, "SELECT count(*) AS n FROM tasks WHERE run_id = ? AND status = 'running'", r.id)?.n ??
+        0)
+      : 0,
     openRequests: r
       ? (one<{ n: number }>(db, "SELECT count(*) AS n FROM ceo_requests WHERE run_id = ? AND status = 'open'", r.id)
           ?.n ?? 0)

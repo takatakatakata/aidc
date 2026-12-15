@@ -32,8 +32,8 @@ import {
 } from "./permissions.ts";
 import { currentPlan, employeeByHandle, employeeById, employeeRows, projectRow } from "./queries.ts";
 import { settingValue } from "./settings.ts";
-import { describeSteps, nextStepsAdvice, readySteps } from "./steps.ts";
-import { newId, now, one, run, tx } from "./util.ts";
+import { describeSteps, nextStepsAdvice, readySteps, syncApprovalPhase } from "./steps.ts";
+import { all, newId, now, one, run, tx } from "./util.ts";
 
 const CAPABILITY_HELP =
   "web、command、browser、service:<名前>、github:<owner/repo>:<read・branch・main・release> のいずれか";
@@ -740,14 +740,23 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       }
       const before = change ? plan() : null;
       if (change) {
-        const busy = one<{ n: number }>(
+        // 作業中のステップは新しい計画書に引き継げないため、報告を確かめてから変更させる
+        const busy = all<{ seq: number; status: string }>(
           ctx.db,
-          "SELECT count(*) AS n FROM tasks WHERE run_id = ? AND status IN ('queued', 'running', 'reported')",
+          `SELECT s.seq, t.status FROM tasks t JOIN plan_steps s ON s.id = t.step_id
+            WHERE t.run_id = ? AND t.status IN ('queued', 'running', 'reported') ORDER BY s.seq`,
           r.id,
         );
-        if (busy?.n) {
+        if (busy.length) {
+          const working = busy.filter((b) => b.status !== "reported").map((b) => b.seq);
+          const reported = busy.filter((b) => b.status === "reported").map((b) => b.seq);
           throw new ToolError(
-            "メンバーに依頼中の作業があります。報告を受けて review_work で確認してから、計画を変更してください",
+            `メンバーに依頼中の作業があります（${[
+              working.length ? `${stepList(working)}は作業中` : "",
+              reported.length ? `${stepList(reported)}は報告の確認待ち` : "",
+            ]
+              .filter(Boolean)
+              .join("、")}）。報告を受けて review_work で確認してから、計画を変更してください`,
           );
         }
       }
@@ -868,12 +877,12 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
     }
 
     case "request_work": {
-      if (r.phase !== "running") {
+      // 承認段階はステップごと（M13 段階B）。承認待ちのステップのあとに行うステップは、依存の確かめで止まる
+      if (r.phase !== "running" && r.phase !== "awaiting_approval") {
         throw new ToolError(
           {
             planning: "計画書がまだ承認されていません。submit_plan で計画書を出してください",
             plan_review: "計画書のCEOの確認待ちです。承認されるまで依頼できません",
-            awaiting_approval: "承認段階でCEOの承認待ちです。承認されるまで次の依頼はできません",
             completion_review: "完了の承認待ちです",
           }[r.phase] ?? "いまは依頼できません",
         );
@@ -949,6 +958,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         now(),
       );
       run(ctx.db, "UPDATE plan_steps SET status = 'in_progress' WHERE id = ?", step.id);
+      syncApprovalPhase(ctx, r.id);
       say("request", headed(`@${assignee.handle} ${ask}`, instructionWithDocs), {
         taskId,
         mentions: [assignee.id],
@@ -1031,6 +1041,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         throw new ToolError(`ステップ${step.seq}の成果がまだ受理されていません。review_work で受理してください`);
       if (!step.needsApproval) {
         run(ctx.db, "UPDATE plan_steps SET status = 'done' WHERE id = ?", step.id);
+        syncApprovalPhase(ctx, r.id);
         ctx.bus.emit({ topic: "projects", projectId: r.project_id }, { topic: "org" });
         const done = { ...p, steps: p.steps.map((s) => (s.id === step.id ? { ...s, status: "done" as const } : s)) };
         return `ステップ${step.seq}を終えました。${nextStepsAdvice(ctx.db, done)}`;
@@ -1045,7 +1056,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         body: summary,
         stepId: step.id,
       });
-      setPhase(ctx, r.id, "awaiting_approval");
+      syncApprovalPhase(ctx, r.id);
       say(
         "ceo_request",
         `@${ceoHandle} ステップ${step.seq}「${step.title}」が終わりました。承認をお願いします。\n${summary}`,
@@ -1053,7 +1064,12 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           requestId: reqId,
         },
       );
-      return `ステップ${step.seq}の承認をCEOに依頼しました。承認されるまで次のステップは始められません。今回の作業はここで終えてください。`;
+      const held = p.steps.filter((s) => s.after.includes(step.seq)).map((s) => s.seq);
+      const rest = {
+        ...p,
+        steps: p.steps.map((s) => (s.id === step.id ? { ...s, status: "awaiting_approval" as const } : s)),
+      };
+      return `ステップ${step.seq}の承認をCEOに依頼しました。${held.length ? `承認されるまで、${stepList(held)}は始められません。` : ""}${nextStepsAdvice(ctx.db, rest)}`;
     }
 
     case "list_documents":
