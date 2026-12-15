@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore, type Store } from "@aidc/store";
@@ -516,10 +516,15 @@ describe("コードの作業場所（段階C）", () => {
     expect([s1?.branch, s2?.branch]).toEqual(["aidc/1-step1", "aidc/1-step2"]);
     expect(req("ren-01")?.writeArea).toEqual([join(folder, ".aidc/work", s1?.id ?? "", "src/ui")]);
     expect(req("ren-01")?.prompt).toMatch(/作業用ブランチ aidc\/1-step1 で作業します/);
-    // 分ける前の変更（design.md）は AIDC が commit してから写す
-    expect(git(folder, "log", "--format=%an <%ae> %s", "main").split("\n")).toContain(
-      "AIDC <aidc@aidc.invalid> AIDC：ステップごとに作業を分ける前の変更をまとめる",
-    );
+    // 利用者の commit されていない変更（design.md）は commit せず、写しにも入れず、部屋で知らせる（CEOの決定）
+    expect(git(folder, "log", "--format=%s", "main")).not.toMatch(/AIDC：ステップごとに作業を分ける前/);
+    expect(existsSync(join(folder, ".aidc/work", s1?.id ?? "", "design.md"))).toBe(false);
+    const notes = t.db
+      .prepare("SELECT body FROM messages WHERE kind = 'system' AND body LIKE '%利用者の変更として残し%'")
+      .all() as { body: string }[];
+    expect(notes.map((n) => n.body)).toEqual([
+      "専用フォルダの commit されていない変更（design.md）は、利用者の変更として残し、ステップごとの写しには入れていません。メンバーに使わせるときは commit してください",
+    ]);
     // 統合は専用フォルダで行い、2つのブランチを取り込んだ状態から始める
     expect(req("ren-02")?.cwd).toBe(folder);
     // 専用フォルダで行うステップでも、メンバーの commit の作者は社員（このPCの利用者の名前にしない）
@@ -545,8 +550,44 @@ describe("コードの作業場所（段階C）", () => {
       "aidc/1-step1",
       "aidc/1-step2",
     ]);
-    // .aidc/ は手元の除外に入れ、利用者の変更の一覧に出さない（専用フォルダで行った統合の変更だけが残る）
-    expect(git(folder, "status", "--porcelain")).toBe("M index.html");
+    // 専用フォルダで行った統合の変更は、社員の名前で commit する
+    expect(git(folder, "log", "-1", "--format=%an <%ae> %s", "main")).toBe(
+      `${ren?.name} <ren@aidc.invalid> ステップ3「統合」の変更`,
+    );
+    // .aidc/ は手元の除外に入れ、利用者の変更の一覧に出さない（利用者の変更だけが残る）
+    expect(git(folder, "status", "--porcelain")).toBe("?? design.md");
+  });
+
+  it("利用者の commit されていない変更と取り込むファイルが重なれば、上書きせずに取り込まず、統合の担当に知らせる", async () => {
+    const folder = repo();
+    // 利用者が専用フォルダで、保存のステップと同じファイルを書きかけている
+    mkdirSync(join(folder, "src/store"), { recursive: true });
+    writeFileSync(join(folder, "src/store/b.js"), "// 利用者の書きかけ\n");
+    const g = gate();
+    const t = setup({
+      "misaki-01": { actions: [PLAN] },
+      "misaki-02": { actions: [ask(1), ask(2)] },
+      "ren-01": { actions: report("src/ui/a.js") },
+      "aoi-01": { hold: g.p, actions: report("src/store/b.js") },
+      "misaki-03": { actions: both },
+      "misaki-04": { actions: both },
+      "ren-02": { actions: [] },
+    });
+    t.start("Webアプリ", folder);
+    await t.until("計画の確認依頼", () => t.done("misaki-01"));
+    t.approvePlan();
+    await t.until("2人の作業", () => t.ran("ren-01") && t.ran("aoi-01"));
+    g.open();
+    await t.until("統合の開始", () => t.done("ren-02"));
+    const prompt = t.agent.requests.find((r) => r.replayKey?.endsWith("/ren-02"))?.prompt ?? "";
+    expect(prompt).toMatch(
+      /【取り込めなかったブランチ】ステップ2のブランチ aidc\/1-step2 を取り込めませんでした（commit されていない変更があるファイル（src\/store\/b\.js）/,
+    );
+    expect(readFileSync(join(folder, "src/store/b.js"), "utf8")).toBe("// 利用者の書きかけ\n");
+    const notes = t.db
+      .prepare("SELECT body FROM messages WHERE kind = 'system' AND body LIKE '%取り込めませんでした%'")
+      .all() as { body: string }[];
+    expect(notes).toHaveLength(1);
   });
 
   it("同じファイルを両方のブランチで変えたときは、ぶつかったファイルを統合の担当に示し、中止で写しを片付ける", async () => {

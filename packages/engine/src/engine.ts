@@ -36,7 +36,15 @@ import { type Caller, callTool, callToolAsync, MANAGER_TOOLS, MEMBER_TOOLS } fro
 import { purgeExpiredTrash } from "./trash.ts";
 import { clearLimited, markLimited, recordLimit } from "./usage.ts";
 import { all, newId, now, OperationError, one, run } from "./util.ts";
-import { collectStep, identityEnv, isRepo, prepareStep } from "./workspaces.ts";
+import {
+  collectStep,
+  commitMemberChanges,
+  identityEnv,
+  isRepo,
+  memberIdentity,
+  prepareStep,
+  snapshotMain,
+} from "./workspaces.ts";
 
 export interface EngineOptions {
   store: Store;
@@ -693,7 +701,13 @@ export class Engine {
   }
 
   /** ステップの作業場所を用意する。git の操作に失敗したら部屋に知らせ、専用フォルダで続ける */
-  private prepareWorkspace(runId: string, stepId: string, employeeId: string, say: (body: string) => void) {
+  private prepareWorkspace(
+    runId: string,
+    taskId: string,
+    stepId: string,
+    employeeId: string,
+    say: (body: string) => void,
+  ) {
     let main: string;
     try {
       main = workspaceDir(this.ctx, runId);
@@ -701,6 +715,12 @@ export class Engine {
       return undefined; // 専用フォルダが見つからないときは、実行の失敗として記録される
     }
     const me = employeeById(this.opts.store.db, employeeId);
+    try {
+      // 取り込みの前に、利用者の commit されていない変更を控える（実行のあとに社員の変更だけを commit するため）
+      snapshotMain(main, taskId);
+    } catch (e) {
+      say(`専用フォルダの変更を確かめられませんでした：${e instanceof Error ? e.message : String(e)}`);
+    }
     try {
       const p = prepareStep(this.opts.store.db, main, stepId, { name: me?.name ?? "", handle: me?.handle ?? "" });
       for (const n of p.notices) say(n);
@@ -712,17 +732,52 @@ export class Engine {
     }
   }
 
-  /** 写しの変更を commit し、作業用ブランチを専用フォルダに取り込む（CEOが確かめられるように） */
-  private collectWorkspace(runId: string, stepId: string, say: (body: string) => void) {
+  /**
+   * メンバーの変更を commit する。写しでは残った変更を commit して作業用ブランチを専用フォルダに取り込み（CEOが確かめられるように）、
+   * 専用フォルダでは実行の前後で変わったファイルだけを社員の名前で commit する（利用者の変更は commit しない）
+   */
+  private collectWorkspace(
+    runId: string,
+    taskId: string,
+    stepId: string,
+    employeeId: string,
+    cwd: string | undefined,
+    say: (body: string) => void,
+  ) {
     const db = this.opts.store.db;
     const s = one<{ seq: number; title: string; branch: string; workdir: string }>(
       db,
       "SELECT seq, title, branch, workdir FROM plan_steps WHERE id = ?",
       stepId,
     );
-    if (!s?.workdir) return;
+    if (!s) return;
+    let main: string;
     try {
-      collectStep(workspaceDir(this.ctx, runId), s);
+      main = workspaceDir(this.ctx, runId);
+    } catch {
+      return;
+    }
+    if (!s.workdir || cwd === main) {
+      const me = employeeById(db, employeeId);
+      try {
+        const r = commitMemberChanges(
+          main,
+          taskId,
+          s,
+          memberIdentity({ name: me?.name ?? "", handle: me?.handle ?? "" }),
+        );
+        if (r.skipped.length) {
+          say(
+            `ステップ${s.seq}で、commit されていない変更があったファイル（${r.skipped.join("、")}）をメンバーも変えました。利用者の変更と分けられないため commit していません。確かめて commit してください`,
+          );
+        }
+      } catch (e) {
+        say(`ステップ${s.seq}の変更を commit できませんでした：${e instanceof Error ? e.message : String(e)}`);
+      }
+      return;
+    }
+    try {
+      collectStep(main, s);
     } catch (e) {
       say(
         `作業用ブランチ ${s.branch} を専用フォルダに取り込めませんでした：${e instanceof Error ? e.message : String(e)}`,
@@ -869,7 +924,7 @@ export class Engine {
         body,
       });
     // コードの仕事で同時に進むステップは、写しの作業用ブランチで作業し、先に終えたステップのブランチを取り込む（M13 段階C）
-    const place = this.prepareWorkspace(job.runId, t.step_id, t.assignee_id, say);
+    const place = this.prepareWorkspace(job.runId, job.taskId, t.step_id, t.assignee_id, say);
     const result = await this.invoke({
       employeeId: t.assignee_id,
       runId: job.runId,
@@ -900,7 +955,7 @@ export class Engine {
       ac,
     });
     if (result.denied.length) this.recordDenied(job, t.assignee_id, r.department_id, t.step_id, result.denied);
-    this.collectWorkspace(job.runId, t.step_id, say);
+    this.collectWorkspace(job.runId, job.taskId, t.step_id, t.assignee_id, place?.cwd, say);
     // 報告の道具を使わずに終えた場合は、最後の返答を報告として扱う
     const still = one<{ status: string }>(db, "SELECT status FROM tasks WHERE id = ?", job.taskId);
     if (still?.status !== "running") return;

@@ -3,9 +3,12 @@
 // 作業用ブランチで作業する。写しは専用フォルダの .aidc/work/<ステップ> に置き（部長が Read で読めるように）、
 // ステップを先に終えるステップとする統合のステップを始めるときに、AIDC がブランチを取り込む。
 // 利用者の git の設定は変えない（作者は写しの中だけに設定し、AIDC 自身の commit は環境変数で作者を渡す）。
+// AIDC が commit するのは社員の変更だけ（CEOの決定。判断記録「作業場所を分けるときの commit」）。専用フォルダで作業する
+// メンバーの実行の前後で変わったファイルを社員の名前で commit し、もとから commit されていなかった利用者の変更は
+// commit せず、写しにも入れない。
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { concurrentWith, stepList } from "@aidc/shared";
@@ -22,7 +25,7 @@ export class GitError extends Error {}
 
 type Who = { name: string; email: string };
 
-function git(cwd: string, args: string[], who?: Who): string {
+function git(cwd: string, args: string[], who?: Who, env?: Record<string, string>): string {
   try {
     return execFileSync("git", args, {
       cwd,
@@ -38,6 +41,7 @@ function git(cwd: string, args: string[], who?: Who): string {
           GIT_COMMITTER_NAME: who.name,
           GIT_COMMITTER_EMAIL: who.email,
         }),
+        ...env,
       },
     });
   } catch (e) {
@@ -102,6 +106,83 @@ export function commitPending(dir: string, message: string, who?: Who): { commit
   git(dir, ["add", "-A"]);
   git(dir, ["commit", "--no-verify", "-q", "-m", message], who);
   return { committed: true, unmerged: [] };
+}
+
+/** commit されていない変更があるファイル（.aidc/ は除く）と、その中身の印（消したファイルは "-"） */
+function dirtyState(dir: string): Record<string, string> {
+  const out = git(dir, ["status", "--porcelain", "-z", "--untracked-files=all"]).split("\0");
+  const paths: string[] = [];
+  for (let i = 0; i < out.length; i++) {
+    const e = out[i] ?? "";
+    if (e.length < 4) continue;
+    paths.push(e.slice(3));
+    if (e[0] === "R" || e[0] === "C") i++; // 名前を変えたときは、次の項目が元の名前
+  }
+  const state: Record<string, string> = {};
+  const live = paths.filter((p) => !p.startsWith(".aidc/") && existsSync(join(dir, p)));
+  const hashes = live.length
+    ? git(dir, ["hash-object", "--", ...live])
+        .trim()
+        .split("\n")
+    : [];
+  for (const p of paths) if (!p.startsWith(".aidc/")) state[p] = "-";
+  live.forEach((p, i) => {
+    state[p] = hashes[i] ?? "?";
+  });
+  return state;
+}
+
+const SNAP_DIR = ".aidc/snap";
+
+/**
+ * 専用フォルダで作業するメンバーの実行の前に、commit されていない変更（利用者の変更）を控える。
+ * 再起動して同じ依頼をやり直すときは、最初に控えたものを使う（途中までの社員の変更を利用者の変更と見なさないため）
+ */
+export function snapshotMain(main: string, taskId: string) {
+  if (!isRepo(main)) return;
+  const file = join(main, SNAP_DIR, `${taskId}.json`);
+  if (existsSync(file)) return;
+  excludeAidc(main);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(dirtyState(main)));
+}
+
+/**
+ * 専用フォルダで作業したメンバーの実行のあと、実行の前後で変わったファイルを社員の名前で commit する。
+ * 利用者の変更は commit しない（別の索引で commit し、利用者が git add したものにも触れない）。
+ * 利用者が変えていたファイルを社員も変えていたら、どちらの変更か分けられないため commit せずに返す
+ */
+export function commitMemberChanges(
+  main: string,
+  taskId: string,
+  step: { seq: number; title: string },
+  who: Who,
+): { committed: string[]; skipped: string[] } {
+  const none = { committed: [] as string[], skipped: [] as string[] };
+  const file = join(main, SNAP_DIR, `${taskId}.json`);
+  if (!isRepo(main) || !existsSync(file)) return none;
+  // 取り込みのぶつかりを直している途中なら、終わるまで commit しない（同じ依頼のやり直しで続ける）
+  if (unmerged(main).length) return none;
+  const before = JSON.parse(readFileSync(file, "utf8")) as Record<string, string>;
+  const now = dirtyState(main);
+  const mine = Object.keys(now).filter((p) => before[p] === undefined);
+  const skipped = Object.keys(now).filter((p) => before[p] !== undefined && before[p] !== now[p]);
+  if (mine.length) {
+    const gitDir = resolve(main, git(main, ["rev-parse", "--git-dir"]).trim());
+    const index = { GIT_INDEX_FILE: join(gitDir, "aidc-index") };
+    try {
+      const head = ok(main, ["rev-parse", "--verify", "-q", "HEAD"]);
+      git(main, head ? ["read-tree", "HEAD"] : ["read-tree", "--empty"], undefined, index);
+      git(main, ["add", "-A", "--", ...mine], undefined, index);
+      git(main, ["commit", "--no-verify", "-q", "-m", `ステップ${step.seq}「${step.title}」の変更`], who, index);
+    } finally {
+      rmSync(index.GIT_INDEX_FILE, { force: true });
+    }
+    // 利用者の索引も、commit したファイルだけ新しい状態に合わせる
+    git(main, ["reset", "-q", "HEAD", "--", ...mine]);
+  }
+  rmSync(file, { force: true });
+  return { committed: mine, skipped };
 }
 
 type StepRow = {
@@ -178,7 +259,13 @@ export function prepareStep(
     if (!ok(main, ["rev-parse", "--verify", "-q", "HEAD"])) {
       git(main, ["commit", "--no-verify", "-q", "--allow-empty", "-m", "AIDC：作業を分ける前の最初の記録"], AIDC_ID);
     }
-    commitPending(main, "AIDC：ステップごとに作業を分ける前の変更をまとめる", AIDC_ID);
+    // commit されていない変更は利用者のものとして残し、写しには入れない（社員の変更は実行のたびに commit している）
+    const pending = Object.keys(dirtyState(main));
+    if (pending.length && !steps.some((x) => x.workdir && x.id !== s.id)) {
+      notices.push(
+        `専用フォルダの commit されていない変更（${pending.slice(0, 5).join("、")}${pending.length > 5 ? ` ほか${pending.length - 5}件` : ""}）は、利用者の変更として残し、ステップごとの写しには入れていません。メンバーに使わせるときは commit してください`,
+      );
+    }
     const runSeq =
       one<{ seq: number }>(
         db,
@@ -238,7 +325,17 @@ function mergeInto(main: string, cwd: string, deps: StepRow[], notices: string[]
         git(cwd, ["fetch", "-q", "origin", `+refs/heads/${d.branch}:refs/remotes/origin/${d.branch}`]);
         ref = `origin/${d.branch}`;
       } else {
-        commitPending(main, "AIDC：ブランチを取り込む前の変更をまとめる", AIDC_ID);
+        // 利用者の commit されていない変更は commit しない。取り込むファイルと重なれば、上書きしないよう取り込まない
+        const pending = Object.keys(dirtyState(main));
+        const incoming = git(main, ["diff", "--name-only", `HEAD...${ref}`])
+          .split("\n")
+          .filter(Boolean);
+        const clash = pending.filter((p) => incoming.includes(p));
+        if (clash.length) {
+          throw new GitError(
+            `commit されていない変更があるファイル（${clash.join("、")}）をこのブランチも変えているため、上書きしないよう取り込みませんでした。CEOが commit するか元に戻してから続けます`,
+          );
+        }
       }
       if (ok(cwd, ["merge-base", "--is-ancestor", ref, "HEAD"])) continue;
       try {
