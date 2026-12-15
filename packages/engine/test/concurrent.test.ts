@@ -579,6 +579,37 @@ describe("コードの作業場所（段階C）", () => {
     ]);
   });
 
+  it("再起動すると、同じ写しと作業用ブランチで続きから行い、写しに書いた途中の変更も残る", async () => {
+    const folder = repo();
+    const t = setup({
+      "misaki-01": { actions: [PLAN] },
+      "misaki-02": { actions: [ask(1), ask(2)] },
+      "ren-01": { actions: [{ write: "src/ui/途中.js", content: "half" }], hang: true },
+      "aoi-01": { hang: true },
+    });
+    const pid = t.start("Webアプリ", folder);
+    await t.until("計画書", () => t.done("misaki-01"));
+    t.approvePlan();
+    await t.until("2人の作業", () => t.running(pid).length === 2);
+    await t.agent.hung;
+    const first = t.agent.requests.find((r) => r.replayKey?.endsWith("/ren-01"))?.cwd ?? "";
+    engines.splice(engines.indexOf(t.engine), 1);
+    const again = setup(
+      { "ren-02": { actions: report("src/ui/a.js") }, "aoi-02": { untilAbort: true }, "misaki-03": { actions: [] } },
+      { store: t.store, dataDir: t.dataDir },
+    );
+    again.engine.kick();
+    await again.until("続きから", () => again.done("ren-02"));
+    const ren2 = again.agent.requests.find((r) => r.replayKey?.endsWith("/ren-02"));
+    expect(ren2?.cwd).toBe(first);
+    expect(ren2?.prompt).toMatch(/作業用ブランチ aidc\/1-step1 で作業します/);
+    // 途中の変更と報告のファイルは、作業用ブランチに commit されて専用フォルダに取り込まれる
+    const files = git(folder, "-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", "aidc/1-step1");
+    expect(files.split("\n")).toEqual(expect.arrayContaining(["src/ui/a.js", "src/ui/途中.js"]));
+    // 保存はまだ終わっていないため、作業用ブランチは写しの中だけにある
+    expect(git(folder, "branch", "--list", "aidc/*").replace(/[ *]/g, "")).toBe("aidc/1-step1");
+  });
+
   it("専用フォルダが git のリポジトリでなければ、これまでどおり専用フォルダで作業する", async () => {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "aidc-plain-")));
     const t = setup({
