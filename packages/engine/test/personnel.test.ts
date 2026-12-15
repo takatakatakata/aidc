@@ -560,4 +560,25 @@ describe("実行記録", () => {
       db.prepare("SELECT role_skill_version AS r, personal_skill_version AS p FROM agent_runs").get(),
     ).toMatchObject({ r: expect.any(Number), p: 1 });
   });
+
+  it("続けた会話の料金は会話の通算で届くため、前の回の分を引いて1回ごとの料金を残す", async () => {
+    const { db, ctx, engine } = setup("sample", {
+      "misaki-01": { result: "受け取りました", costUsd: 0.2 },
+      "misaki-02": { result: "承知しました", costUsd: 0.5 },
+    });
+    const d = org(db).departments[0];
+    if (!d) throw new Error("部署がありません");
+    const p = createProject(ctx, { title: "調査", body: "調べる", goal: "5観点", completionApproval: false });
+    requestProject(ctx, p, d.id, 1);
+    await engine.step();
+    postCeoMessage(ctx, d.id, "対象は新人向けでお願いします");
+    await engine.step();
+    const runs = db.prepare("SELECT session_id, cost_usd FROM agent_runs ORDER BY started_at, rowid").all() as {
+      session_id: string;
+      cost_usd: number;
+    }[];
+    expect(runs).toHaveLength(2);
+    expect(runs[1]?.session_id).toBe(runs[0]?.session_id);
+    expect(runs.map((r) => Math.round(r.cost_usd * 1000) / 1000)).toEqual([0.2, 0.3]);
+  });
 });

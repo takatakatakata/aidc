@@ -20,6 +20,8 @@ export type Turn = {
   limit?: Extract<AgentEvent, { kind: "limit" }>;
   /** 最後の返答 */
   result?: string;
+  /** 終わりに知らせる料金（Claude Code と同じく、続けた会話では会話の通算） */
+  costUsd?: number;
 };
 
 export class TurnConnector implements AgentConnector {
@@ -111,6 +113,7 @@ export class TurnConnector implements AgentConnector {
       kind: "finished",
       ok: true,
       result: turn.result ?? "対応しました",
+      ...(turn.costUsd !== undefined && { costUsd: turn.costUsd }),
       ...(denied.length && { denied }),
     };
   }

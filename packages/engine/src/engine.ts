@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import type { AgentConnector, AgentRunRequest, Effort, FinishReason } from "@aidc/agent";
 import type { AuthorityDraft, AuthorityDraftInput, Capability, HireDraft, HireDraftInput } from "@aidc/shared";
 import type { Store } from "@aidc/store";
@@ -128,6 +129,20 @@ type Running = { ac: AbortController; job: Job };
  * 部長は常駐させず、出来事ごとに同じ会話を再開して短く動かす。状態は AIDC が持つ。
  * 利用枠の上限に達したら新しい作業を始めず、リセット予定を過ぎたら回復を確かめて再開する。
  */
+/**
+ * 1回の実行の料金。Claude Code が知らせる料金（total_cost_usd）は、続けた会話（--resume）では会話の通算になるため、
+ * 同じ会話の前の回に記録した分を引く（M13 段階D で、記録から見つけた。保存済みの記録は移行25で直した）
+ */
+function ownCost(db: DatabaseSync, agentRunId: string, total: number) {
+  const before = one<{ sum: number | null }>(
+    db,
+    `SELECT sum(b.cost_usd) AS sum FROM agent_runs a JOIN agent_runs b ON b.session_id = a.session_id AND b.id != a.id
+      WHERE a.id = ? AND a.session_id IS NOT NULL`,
+    agentRunId,
+  )?.sum;
+  return Math.max(0, total - (before ?? 0));
+}
+
 export class Engine {
   readonly bus: ChangeBus;
   readonly ctx: Ctx;
@@ -1360,6 +1375,7 @@ export class Engine {
     }
     // 上限で止まらずに終わったら、利用枠は回復している
     if (ok) clearLimited(db);
+    if (cost !== undefined) cost = ownCost(db, agentRunId, cost);
     run(
       db,
       "UPDATE agent_runs SET status = ?, reason = ?, result = ?, error = ?, cost_usd = ?, ended_at = ? WHERE id = ?",

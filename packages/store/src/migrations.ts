@@ -929,6 +929,22 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE plan_steps ADD COLUMN workdir TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    version: 25,
+    description: "実行の料金を、続けた会話の通算から1回ごとの料金に直す",
+    sql: `
+      -- Claude Code が知らせる料金は、続けた会話（--resume）では会話の通算だった（M13 段階D で記録から見つけた）。
+      -- 同じ会話の前の回までの通算（料金は増える一方なので、前の回までの最大）を引いて、1回ごとの料金にする
+      WITH c AS (
+        SELECT id, cost_usd - coalesce(max(cost_usd) OVER (
+                 PARTITION BY session_id ORDER BY started_at, rowid
+                 ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS own
+          FROM agent_runs WHERE session_id IS NOT NULL AND cost_usd IS NOT NULL
+      )
+      UPDATE agent_runs SET cost_usd = max(0, (SELECT own FROM c WHERE c.id = agent_runs.id))
+        WHERE id IN (SELECT id FROM c);
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

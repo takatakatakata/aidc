@@ -32,6 +32,33 @@ describe("openStore", () => {
     b.close();
   });
 
+  it("移行25：続けた会話の通算の料金を、1回ごとの料金に直す", () => {
+    const path = tempDb();
+    const before = openStore(
+      path,
+      migrations.filter((m) => m.version < 25),
+    );
+    before.db.exec("PRAGMA foreign_keys = OFF");
+    const add = before.db.prepare(
+      "INSERT INTO agent_runs (id, employee_id, session_id, status, cost_usd, started_at) VALUES (?, 'e', ?, 'completed', ?, ?)",
+    );
+    add.run("a1", "s1", 0.2, "2026-12-15T00:00:01Z");
+    add.run("a2", "s1", null, "2026-12-15T00:00:02Z"); // 止まって料金が分からない回
+    add.run("a3", "s1", 0.5, "2026-12-15T00:00:03Z");
+    add.run("a4", "s1", 0.6, "2026-12-15T00:00:04Z");
+    add.run("b1", "s2", 0.3, "2026-12-15T00:00:02Z");
+    add.run("c1", null, 0.1, "2026-12-15T00:00:02Z");
+    before.close();
+    const after = openStore(path);
+    const cost = Object.fromEntries(
+      (after.db.prepare("SELECT id, cost_usd FROM agent_runs").all() as { id: string; cost_usd: number | null }[]).map(
+        (r) => [r.id, r.cost_usd === null ? null : Math.round(r.cost_usd * 1000) / 1000],
+      ),
+    );
+    expect(cost).toEqual({ a1: 0.2, a2: null, a3: 0.3, a4: 0.1, b1: 0.3, c1: 0.1 });
+    after.close();
+  });
+
   it("設定を上書きできる", () => {
     const store = openStore(":memory:");
     store.setSetting("k", "1");
