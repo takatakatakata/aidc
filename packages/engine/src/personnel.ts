@@ -693,6 +693,12 @@ export function dissolveDepartment(
 }
 
 // ── 役割 ─────────────────────────────
+//
+// 役割は流れ（仕事の進め方）から独立させる（CEOの決定 2026-12-15、docs/proposals/parallel-development.md 3-1・4-6）。
+// - どんな流れで進め、どのステップを誰に任せるかは部長が計画で決める。役割の共通スキルは「その人が何をできるか」だけを表す。
+// - 役割は CEO が編集・削除できる。AIDC の仕組みと指示文は、特定の役割の名前（設計・開発・テストなど）があることを前提にしない。
+//   役割を編集・削除しても流れが壊れず、部長が合う人を選び直すか、CEO に人員を頼むだけで済むようにする。
+// - 安全や AIDC での動き方に関わる決まりは、共通スキルではなく AIDC の仕組みと指示文（prompts.ts）に置く。
 
 function uniqueRoleName(ctx: Ctx, name: string, selfId?: string) {
   const same = one<{ id: string }>(

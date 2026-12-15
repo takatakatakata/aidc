@@ -8,6 +8,10 @@ import { Field } from "./Projects.tsx";
 import { Icon, Notice, Sheet } from "./ui.tsx";
 
 // 人事 › 役割管理：役割ごとに共通スキル（版を管理）と推奨モデルを持つ（要件「役割管理」「共通スキルと個別スキル」）
+//
+// 役割は流れ（仕事の進め方）から独立させる（CEOの決定 2026-12-15、docs/proposals/parallel-development.md 3-1・4-6-4）。
+// 共通スキルには「その人が何をできるか」を書き、どの順番で誰に任せるかは部長が計画で決める。
+// 画面の説明とひな形も、特定の進め方を前提にしない書き方を促す（文言は 4-6-4。M13 で差し替える）。
 
 const SKILL_TEMPLATE = `# 役割「」の共通スキル
 
