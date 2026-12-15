@@ -1,5 +1,6 @@
 import {
   BY,
+  COL_W,
   frac,
   HY,
   hash,
@@ -9,7 +10,9 @@ import {
   LW0,
   NY,
   type Prop,
+  type RoomInfo,
   RW,
+  roomAt,
   type Slot,
   TH,
   TW,
@@ -202,7 +205,7 @@ export class Painter {
           const x = (v + u) / 2;
           const y = (v - u) / 2;
           if (x >= 0 && x < NX && y >= 0 && y < NY) {
-            put(sx, sy, floorCol(x, y));
+            put(sx, sy, floorCol(x, y, roomAt(this.L, x)));
             continue;
           }
           if (px <= OX) {
@@ -212,7 +215,7 @@ export class Painter {
           } else {
             const xx = (px - OX) / TW;
             const z = OY + xx * TH - py;
-            if (xx >= 0 && xx <= NX && z >= 0 && z <= WH) put(sx, sy, rightWall(xx, z / K));
+            if (xx >= 0 && xx <= NX && z >= 0 && z <= WH) put(sx, sy, rightWall(xx, z / K, roomAt(this.L, xx)));
           }
         }
       for (let sy = Math.floor(OY - WH); sy < OY; sy++) put(OX, sy, "#cbbca5");
@@ -222,7 +225,9 @@ export class Painter {
 
   /** 窓から差す光 */
   light(): PaintLayer | null {
-    const { OX, OY, NX, rooms } = this.L;
+    const { OX, OY, NX } = this.L;
+    // 窓の左端（床の x）。広い部屋は窓が増える
+    const windows = this.L.deptRooms.flatMap((rm) => windowsOf(rm).map((t) => rm.x0 + t));
     return layer((put) => {
       const [ax] = this.iso(0, 3.6);
       const [bx] = this.iso(NX, 0);
@@ -235,8 +240,8 @@ export class Painter {
           const x = (v + u) / 2;
           const y = (v - u) / 2;
           if (y < 0 || y > 3.2) continue;
-          for (let r = 0; r < rooms; r++) {
-            const a = r * RW + 4.3 + y * 0.45;
+          for (const w0 of windows) {
+            const a = w0 + 0.2 + y * 0.45;
             if (x >= a && x <= a + 2.6) {
               put(sx, sy, "#fff6dc");
               break;
@@ -622,10 +627,10 @@ function tiles(x: number, y: number, a: string, b: string, grout: string, s: num
   if (fx < 0.05 || fy < 0.05) return grout;
   return (Math.floor(x / s) + Math.floor(y / s)) % 2 ? a : b;
 }
-function floorCol(x: number, y: number): string {
+function floorCol(x: number, y: number, room: RoomInfo): string {
   let c: string;
   if (y < BY) {
-    const r = Math.floor(x / RW) % 3;
+    const r = room.index % 3;
     c =
       r === 0
         ? planks(x, y, PLANK.pr)
@@ -725,15 +730,25 @@ function pinPx(t: number, z: number): string | null {
     }
   return hash(Math.floor(t * 16), Math.floor(z)) > 0.8 ? "#bb935f" : "#c9a26f";
 }
-/** 奥の壁（y = 0）：部署ごとに窓・ホワイトボード・時計 */
-function rightWall(x: number, z: number): string {
-  const r = Math.floor(x / RW);
-  const lx = x - r * RW;
+/**
+ * 部屋の窓の左端（部屋の左端からの床の x）。3列の部屋は1つ。広い部屋は、時計とホワイトボードの間に
+ * 列が増えた分だけ窓を並べる
+ */
+export function windowsOf(room: Pick<RoomInfo, "w">): number[] {
+  const n = 1 + Math.round((room.w - RW) / COL_W);
+  return Array.from({ length: n }, (_, i) => 4.1 + i * COL_W);
+}
+/** 奥の壁（y = 0）：部署ごとに窓・ホワイトボード・時計。ホワイトボードは部屋の右端に寄せる */
+function rightWall(x: number, z: number, room: RoomInfo): string {
+  const lx = x - room.x0;
+  for (const w0 of windowsOf(room)) {
+    const c = windowPx(lx - w0 + 1.3, z);
+    if (c) return c;
+  }
   return (
-    windowPx(lx - 2.8, z) ||
-    boardPx(lx - 1.0, z) ||
+    boardPx(lx - 1.0 - (room.w - RW), z) ||
     clockPx(lx - 3.3, z) ||
-    wallBase(x, z, WALLS[r % 3] as [string, string])
+    wallBase(x, z, WALLS[room.index % 3] as [string, string])
   );
 }
 /** 左の壁（x = 0）：最初の部屋の掲示板、廊下の出入口、CEO室の窓 */

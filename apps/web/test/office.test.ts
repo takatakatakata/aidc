@@ -123,6 +123,52 @@ describe("オフィスの配置", () => {
     }
   });
 
+  it("メンバーの人数に合わせて、その部署の部屋だけを横に広げる（3列・4列・5列）", () => {
+    const L = buildLayout([
+      { id: "d0", name: "部署0", cols: 3 },
+      { id: "d1", name: "部署1", cols: 4 },
+      { id: "d2", name: "部署2", cols: 5 },
+      { id: "d3", name: "部署3" },
+    ]);
+    const base = buildLayout(depts(4));
+    expect(L.deptRooms.map((r) => r.w)).toEqual([10.5, 13.5, 16.5, 10.5]);
+    expect(L.deptRooms.map((r) => r.cols)).toEqual([3, 4, 5, 3]);
+    expect(L.NX).toBe(base.NX + 3 + 6);
+    // 部屋は隙間なく並び、席は自分の部屋の中に収まる。手前の列（CEO室・人事の窓口）は動かない
+    for (const [i, r] of L.deptRooms.entries()) {
+      const prev = L.deptRooms[i - 1];
+      expect(r.x0).toBe(prev ? prev.x0 + prev.w : 0);
+      expect(r.desks).toHaveLength(r.cols * 3);
+      expect(new Set(r.desks.map((d) => `${d.x},${d.y}`)).size).toBe(r.cols * 3);
+      for (const d of [r.boss, ...r.desks]) {
+        expect(d.x).toBeGreaterThan(r.x0);
+        expect(d.x + 2.4).toBeLessThan(r.x0 + r.w);
+      }
+      for (const sp of Object.values(r.spots)) expect(sp[0]).toBeLessThan(r.x0 + r.w);
+    }
+    expect(L.ceoSlot).toEqual(base.ceoSlot);
+    expect(L.hrSpots).toEqual(base.hrSpots);
+    // 空き部屋はいまの広さ
+    expect(buildLayout([{ id: "d0", name: "部署0", cols: 5 }]).deptRooms.map((r) => r.w)).toEqual([16.5, 10.5, 10.5]);
+  });
+
+  it("広い部屋でも、どの席・立ち寄る場所にも入口から歩いて行け、部屋をまたいでも壁を通らない", () => {
+    const L = buildLayout([
+      { id: "d0", name: "部署0", cols: 5 },
+      { id: "d1", name: "部署1", cols: 4 },
+      { id: "d2", name: "部署2", cols: 5 },
+    ]);
+    for (const r of L.deptRooms)
+      for (const g of [r.boss.seat, ...r.desks.map((d) => d.seat), ...Object.values(r.spots)]) {
+        const path = findPath(L, L.door, g);
+        expect(path.at(-1)).toEqual(g);
+        expect(walkable(L, L.door, path), `入口から (${g.join(",")}) へ`).toBe(true);
+      }
+    const a = L.deptRooms[0]?.desks[14]?.seat as Pt;
+    const b = L.deptRooms[2]?.desks[0]?.seat as Pt;
+    expect(walkable(L, a, findPath(L, a, b))).toBe(true);
+  });
+
   it("部屋をまたいで歩くときも壁を通らない", () => {
     const L = buildLayout(depts(4));
     const a = L.deptRooms[0]?.desks[0]?.seat as Pt;

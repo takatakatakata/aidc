@@ -10,6 +10,7 @@ import {
   type OfficePose,
   officeSpritePixels,
   type Position,
+  seatColumns,
 } from "@aidc/shared";
 import {
   areaShape,
@@ -20,7 +21,6 @@ import {
   K,
   type Layout,
   type Pt,
-  RW,
   type Slot,
   TH,
   TW,
@@ -63,6 +63,8 @@ export interface OfficeDept {
   name: string;
   /** 部屋の札に添える状況（例：「ステップ2/4」「待機中」） */
   status: string;
+  /** メンバーの人数（部長を除く）。席の列の数と部屋の幅を決める（M14） */
+  members: number;
 }
 
 /** オフィスの動きにする Message の投稿 */
@@ -347,7 +349,8 @@ export class OfficeEngine {
 
   /** 部署と社員を渡す（変わったところだけ動きを組み直す） */
   setData(depts: OfficeDept[], people: OfficePerson[]) {
-    const key = depts.map((d) => `${d.id}:${d.name}`).join("|");
+    // 席の列の数が変わったら（メンバーが10人・13人を超えた・下回った）部屋の幅が変わるため作り直す
+    const key = depts.map((d) => `${d.id}:${d.name}:${seatColumns(d.members)}`).join("|");
     this.depts = depts;
     if (key !== this.layoutKey) {
       this.layoutKey = key;
@@ -407,7 +410,7 @@ export class OfficeEngine {
   // ---------- 配置 ----------
 
   private rebuild(depts: OfficeDept[]) {
-    this.L = buildLayout(depts);
+    this.L = buildLayout(depts.map((d) => ({ id: d.id, name: d.name, cols: seatColumns(d.members) })));
     this.painter = new Painter(this.L);
     this.bg = this.painter.background();
     this.light = this.painter.light();
@@ -1578,8 +1581,8 @@ export class OfficeEngine {
     const hr = (((d.getHours() % 12) + d.getMinutes() / 60) / 12) * Math.PI * 2;
     const mn = (d.getMinutes() / 60) * Math.PI * 2;
     const pt = (x: number, z: number): Pt => [Math.round(this.L.OX + x * TW), Math.round(this.L.OY + x * TH - z * K)];
-    for (let r = 0; r < this.L.rooms; r++) {
-      const xc = r * RW + 3.3;
+    for (const room of this.L.deptRooms) {
+      const xc = room.x0 + 3.3;
       const hand = (ang: number, len: number, col: string) => {
         gx.fillStyle = col;
         for (let q = 0; q <= len; q += 0.5) {
@@ -1866,9 +1869,9 @@ export class OfficeEngine {
       // 部署の部屋に寄せる（部屋の床と奥の壁が入るように）
       const pts = [
         this.iso(room.x0, 0, WH0),
-        this.iso(room.x0 + RW, 0, WH0),
+        this.iso(room.x0 + room.w, 0, WH0),
         this.iso(room.x0, BY),
-        this.iso(room.x0 + RW, BY),
+        this.iso(room.x0 + room.w, BY),
       ];
       const xs = pts.map((p) => p[0]);
       const ys = pts.map((p) => p[1]);

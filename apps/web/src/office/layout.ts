@@ -1,5 +1,6 @@
 // オフィスの配置（斜め見下ろしのドット絵）。描画に依らない座標・席・家具の置き場所・歩ける場所を決める。
 // 画面のモック（aidc-ui-mock.html）のオフィスを移し、部署の数に合わせて奥の列を右に伸ばせるようにした（要件定義書 v0.62）。
+// 部署の部屋の幅は、メンバーの人数に合う席の列の数で決まる（要件定義書 v0.92「部署の人数と席の配置」）。
 // 床は1マス＝横20ドット。高さ（z）はキャラクター（24×40ドット）に合わせた単位で書き、K倍して描く。
 // 奥の列に部署の部屋、廊下をはさんで手前の列にCEO室・人事の窓口・資料室を置く。
 
@@ -11,8 +12,10 @@ export const WH0 = 84;
 export const WH = WH0 * K;
 /** 低い仕切りの高さ */
 export const LW0 = 20;
-/** 部署の部屋の幅 */
+/** 部署の部屋の幅（メンバーの席が3列のとき）。列が1つ増えるごとに COL_W ずつ広げる */
 export const RW = 10.5;
+/** メンバーの席の列の間隔 */
+export const COL_W = 3;
 /** 部署の部屋と廊下の境目・廊下と手前の部屋の境目 */
 export const BY = 13.5;
 export const HY = 15.5;
@@ -73,6 +76,9 @@ export interface RoomInfo {
   deptId: string | null;
   index: number;
   x0: number;
+  /** 部屋の幅と、メンバーの席の列の数 */
+  w: number;
+  cols: number;
   spots: Spots;
   boss: Slot;
   desks: Slot[];
@@ -132,10 +138,24 @@ export function isoOf(L: Pick<Layout, "OX" | "OY">, x: number, y: number, z = 0)
 
 const MUGS = ["#f4f1ea", "#8fb0d8", "#e0b863", "#c0717a", "#7da77a"];
 
-/** 部署（並び順のとおり奥の列に左から置く）から配置を作る */
-export function buildLayout(depts: { id: string; name: string }[]): Layout {
+/** 部屋の幅（席の列の数から） */
+export const roomWidth = (cols: number) => RW + COL_W * (Math.max(3, cols) - 3);
+
+/** 床の x の位置にある部署の部屋（奥の列の外なら最後の部屋） */
+export function roomAt(L: Pick<Layout, "deptRooms">, x: number): RoomInfo {
+  const rooms = L.deptRooms;
+  return rooms.find((r) => x < r.x0 + r.w) ?? (rooms[rooms.length - 1] as RoomInfo);
+}
+
+/**
+ * 部署（並び順のとおり奥の列に左から置く）から配置を作る。cols はメンバーの席の列の数（省くと3列。
+ * seatColumns でメンバーの人数から決める）
+ */
+export function buildLayout(depts: { id: string; name: string; cols?: number }[]): Layout {
   const rooms = Math.max(MIN_ROOMS, depts.length);
-  const NX = RW * rooms;
+  const widths = Array.from({ length: rooms }, (_, r) => roomWidth(depts[r]?.cols ?? 3));
+  const lefts = widths.map((_, r) => widths.slice(0, r).reduce((a, b) => a + b, 0));
+  const NX = widths.reduce((a, b) => a + b, 0);
   const OX = NY * TW + 8;
   const OY = Math.ceil(WH) + 12;
   const W = Math.ceil(OX + NX * TW) + 8;
@@ -187,12 +207,18 @@ export function buildLayout(depts: { id: string; name: string }[]): Layout {
     blockRect(x - 0.15, a, 0.15, b - a);
   };
 
-  // 部署の部屋：部長の席1つと、メンバーの席3列×3行
+  // 部署の部屋：部長の席1つと、メンバーの席（3行。列の数は人数で変わり、広い部屋は右に伸びる）
   const deptRooms: RoomInfo[] = [];
   for (let r = 0; r < rooms; r++) {
-    const x0 = r * RW;
-    const boss = mkSlot(x0 + 4.0, 2.5, r, true);
-    const desks = [5.5, 8.5, 11.5].flatMap((y) => [1.0, 4.0, 7.0].map((dx) => mkSlot(x0 + dx, y, r)));
+    const x0 = lefts[r] as number;
+    const w = widths[r] as number;
+    const cols = Math.round((w - RW) / COL_W) + 3;
+    /** 右に寄せる家具（ホワイトボード）のずれ */
+    const shift = w - RW;
+    const boss = mkSlot(x0 + w / 2 - 1.25, 2.5, r, true);
+    const desks = [5.5, 8.5, 11.5].flatMap((y) =>
+      Array.from({ length: cols }, (_, c) => mkSlot(x0 + 1.0 + COL_W * c, y, r)),
+    );
     props.push({ kind: "shelf", k: x0 + 1.5 + 0.35, x0: x0 + 0.5, y0: 0, w: 2.0, seed: r * 5 });
     blockRect(x0 + 0.5, 0, 2.0, 0.7);
     props.push({ kind: "coffee", k: x0 + 3.25 + 0.33, x0: x0 + 2.6, y0: 0 });
@@ -202,6 +228,8 @@ export function buildLayout(depts: { id: string; name: string }[]): Layout {
       deptId: depts[r]?.id ?? null,
       index: r,
       x0,
+      w,
+      cols,
       boss,
       desks,
       spots: {
@@ -210,8 +238,8 @@ export function buildLayout(depts: { id: string; name: string }[]): Layout {
         window: [x0 + 5.6, 0.9],
         books2: [x0 + 2.2, 1.55],
         window2: [x0 + 6.3, 1.2],
-        wbM: [x0 + 8.1, 0.95],
-        wbB: [x0 + 9.3, 0.95],
+        wbM: [x0 + shift + 8.1, 0.95],
+        wbB: [x0 + shift + 9.3, 0.95],
       },
     });
   }
@@ -219,10 +247,12 @@ export function buildLayout(depts: { id: string; name: string }[]): Layout {
   const advSlot = mkSlot(6.6, 17.6, -1);
 
   // 仕切り：部署の部屋の間、部署の部屋と廊下の間（部署ごとに出入口）、廊下と手前の部屋の間、手前の部屋の間
-  for (let r = 1; r < rooms; r++) wallAlongY(0, BY, RW * r);
-  const segs: [number, number][] = [[0, 9.4]];
-  for (let r = 1; r < rooms; r++) segs.push([RW * (r - 1) + 10.35, RW * r + 9.4]);
-  segs.push([RW * (rooms - 1) + 10.35, NX]);
+  for (let r = 1; r < rooms; r++) wallAlongY(0, BY, lefts[r] as number);
+  // 出入口は部屋の右端の手前（幅0.95）
+  const doorAt = (r: number) => (lefts[r] as number) + (widths[r] as number) - 1.1;
+  const segs: [number, number][] = [[0, doorAt(0)]];
+  for (let r = 1; r < rooms; r++) segs.push([doorAt(r - 1) + 0.95, doorAt(r)]);
+  segs.push([doorAt(rooms - 1) + 0.95, NX]);
   for (const [a, b] of segs) wallAlongX(a, b, BY);
   for (const [a, b] of [
     [0, 10.4],

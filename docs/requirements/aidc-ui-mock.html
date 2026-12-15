@@ -607,6 +607,16 @@ const people = [
   { id: 'dev-1', handle: 'takumi', name: 'タクミ', role: 'メンバー', duty: '開発', dept: 'dev', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '高' },
   { id: 'dev-2', handle: 'haru', name: 'ハル', role: 'メンバー', duty: '開発', dept: 'dev', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '中' },
   { id: 'dev-3', handle: 'noa', name: 'ノア', role: 'メンバー', duty: 'レビュー', dept: 'dev', desk: null, state: '担当なし', task: 'なし', model: 'Opus', effort: '高' },
+  { id: 'dev-4', handle: 'souta', name: 'ソウタ', role: 'メンバー', duty: '開発', dept: 'dev', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '中' },
+  { id: 'dev-5', handle: 'mei', name: 'メイ', role: 'メンバー', duty: '開発', dept: 'dev', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '中' },
+  { id: 'dev-6', handle: 'riku', name: 'リク', role: 'メンバー', duty: '開発', dept: 'dev', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '中' },
+  { id: 'dev-7', handle: 'nana', name: 'ナナ', role: 'メンバー', duty: '設計', dept: 'dev', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '中' },
+  { id: 'dev-8', handle: 'yuki', name: 'ユキ', role: 'メンバー', duty: '開発', dept: 'dev', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '中' },
+  { id: 'dev-9', handle: 'kou', name: 'コウ', role: 'メンバー', duty: '開発', dept: 'dev', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '中' },
+  { id: 'dev-10', handle: 'hina', name: 'ヒナ', role: 'メンバー', duty: 'レビュー', dept: 'dev', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '中' },
+  { id: 'dev-11', handle: 'taiga', name: 'タイガ', role: 'メンバー', duty: '開発', dept: 'dev', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '中' },
+  { id: 'dev-12', handle: 'saki', name: 'サキ', role: 'メンバー', duty: '設計', dept: 'dev', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '中' },
+  { id: 'dev-13', handle: 'jun', name: 'ジュン', role: 'メンバー', duty: '開発', dept: 'dev', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '中' },
 
   { id: 'res-m', handle: 'shiraishi', name: '白石', role: '部長', duty: 'マネジメント', dept: 'res', desk: null, state: '担当なし', task: 'なし（前のプロジェクトは完了）', model: 'Opus', effort: '高' },
   { id: 'res-1', handle: 'aoi', name: 'アオイ', role: 'メンバー', duty: '調査', dept: 'res', desk: null, state: '担当なし', task: 'なし', model: 'Sonnet', effort: '中' },
@@ -660,6 +670,16 @@ const LOOKS = {
   'dev-1': { gender: '男性', style: 'センター分け', hairColor: '黒', eye: '茶', skin: '標準', outfit: 'パーカー', glasses: 'あり', seed: 14 },
   'dev-2': { gender: '女性', style: 'ツインテール', hairColor: 'ピンク', eye: '赤', skin: '色白', outfit: 'パーカー', glasses: 'なし', seed: 15 },
   'dev-3': { gender: '男性', style: '短髪', hairColor: '金', eye: '青', skin: '小麦', outfit: 'シャツ', glasses: 'なし', seed: 16 },
+  'dev-4': { gender: '男性', style: '短髪', hairColor: '黒', eye: '茶', skin: '標準', outfit: 'シャツ', glasses: 'なし', seed: 40 },
+  'dev-5': { gender: '女性', style: 'ボブ', hairColor: '栗色', eye: '黒', skin: '色白', outfit: 'ブラウス', glasses: 'なし', seed: 41 },
+  'dev-6': { gender: '男性', style: 'マッシュ', hairColor: '黒', eye: '黒', skin: '小麦', outfit: 'パーカー', glasses: 'なし', seed: 42 },
+  'dev-7': { gender: '女性', style: 'ロング', hairColor: '黒', eye: '茶', skin: '標準', outfit: 'カーディガン', glasses: 'あり', seed: 43 },
+  'dev-8': { gender: '女性', style: 'ショート', hairColor: '焦げ茶', eye: '緑', skin: '標準', outfit: 'シャツ', glasses: 'なし', seed: 44 },
+  'dev-9': { gender: '男性', style: 'センター分け', hairColor: '栗色', eye: '茶', skin: '色白', outfit: 'スーツ', glasses: 'あり', seed: 45 },
+  'dev-10': { gender: '女性', style: 'おだんご', hairColor: '黒', eye: '青', skin: '標準', outfit: 'シャツ', glasses: 'なし', seed: 46 },
+  'dev-11': { gender: '男性', style: '短髪', hairColor: '焦げ茶', eye: '黒', skin: '標準', outfit: 'パーカー', glasses: 'なし', seed: 47 },
+  'dev-12': { gender: '女性', style: 'ポニーテール', hairColor: '栗色', eye: '茶', skin: '小麦', outfit: 'ブラウス', glasses: 'なし', seed: 48 },
+  'dev-13': { gender: '男性', style: 'マッシュ', hairColor: '黒', eye: '茶', skin: '標準', outfit: 'カーディガン', glasses: 'あり', seed: 49 },
   'res-m': { gender: '女性', style: 'ロング', hairColor: '銀', eye: '紫', skin: '色白', outfit: 'スーツ', glasses: 'あり', seed: 17 },
   'res-1': { gender: '女性', style: 'おだんご', hairColor: '栗色', eye: '緑', skin: '標準', outfit: 'ブラウス', glasses: 'なし', seed: 18 },
   'res-2': { gender: '男性', style: 'マッシュ', hairColor: '焦げ茶', eye: '茶', skin: '標準', outfit: 'カーディガン', glasses: 'なし', seed: 19 },
@@ -677,7 +697,7 @@ const depts = {
   dev: { name: '開発部', area: '社内向けツールの開発', boss: 'dev-m', project: '社内向け画像検索ツール', status: '計画書の確認待ち', step: 0, steps: 6, queue: [], pid: 'p2', paused: false, staffReq: 'ステップ5「動作テスト」のテスト担当' },
   res: { name: '調査部', area: '市場と競合の調査', boss: 'res-m', project: null, status: '待機中', step: 0, steps: 0, queue: [], pid: null, paused: false },
 };
-// 部署ごとの席（オフィスの描画で作る）。部長の席1つと、メンバーの席3列×3行。空いている席に配属する
+// 部署ごとの席（オフィスの描画で作る）。部長の席1つと、メンバーの席3行（列はメンバーの人数で3〜5列）。空いている席に配属する
 // 進行中は人員を変えない。例外は部長が人員の追加を求めているとき（staffReq）
 function canAdd(id) { const d = depts[id]; return !d.project || !!d.staffReq; }
 const deskSlots = {}, bossSlots = {};
@@ -1036,7 +1056,16 @@ function lookPreview(look) {
 // 床は1マス＝横20ドット。高さ（z）はキャラクター（24×40ドット）に合わせた単位で書き、K倍して描く
 // 奥の列に部署の部屋（宣伝部・開発部・調査部）、廊下をはさんで手前の列にCEO室・人事の窓口・資料室を置く
 const K = 1.25, TW = 20, TH = 10, WH0 = 84, WH = WH0 * K, LW0 = 20;
-const RW = 10.5, BY = 13.5, HY = 15.5, NX = RW * 3, NY = 21.5;
+const RW = 10.5, BY = 13.5, HY = 15.5, NY = 21.5;
+// 部署の部屋の幅はメンバーの席の列の数で決まる（0〜9人は3列、10〜12人は4列、13〜15人は5列）。開発部はメンバーが13人で5列
+const COLS = { pr: 3, dev: 5, res: 3 };
+const roomW = id => RW + 3 * (COLS[id] - 3);
+const roomX = { pr: 0, dev: roomW('pr'), res: roomW('pr') + roomW('dev') };
+const NX = roomX.res + roomW('res');
+/** 床の x の位置にある部屋（0・1・2） */
+const roomAt = x => x < roomX.dev ? 0 : x < roomX.res ? 1 : 2;
+/** 部屋の窓の左端（部屋の左端から）。列が増えた分だけ窓を並べる */
+const windowsOf = id => Array.from({ length: COLS[id] - 2 }, (_, i) => 4.1 + i * 3);
 const OX = NY * TW + 8, OY = Math.ceil(WH) + 12;
 const W = Math.ceil(OX + NX * TW) + 8, H = Math.ceil(OY + (NX + NY) * TH) + 8;
 const iso = (x, y, z = 0) => [OX + (x - y) * TW, OY + (x + y) * TH - z * K];
@@ -1121,7 +1150,7 @@ function tiles(x, y, a, b, grout, s) {
 function floorCol(x, y) {
   let c;
   if (y < BY) {
-    const r = Math.min(2, Math.floor(x / RW));
+    const r = roomAt(x);
     c = r === 0 ? planks(x, y, PLANK.pr) : r === 1 ? tiles(x, y, '#c6cfca', '#bec8c2', '#aab5ae', 1) : tiles(x, y, '#d3cfda', '#cbc6d3', '#b8b2c2', 0.75);
     return (y < 0.22 || x < 0.22) ? shd(c, -0.1) : c;
   }
@@ -1192,8 +1221,9 @@ function pinPx(t, z) {
 }
 // 奥の壁（y = 0）：部署ごとに窓・ホワイトボード・時計
 function rightWall(x, z) {
-  const r = Math.min(2, Math.floor(x / RW)), lx = x - r * RW;
-  return windowPx(lx - 2.8, z) || boardPx(lx - 1.0, z) || clockPx(lx - 3.3, z) || wallBase(x, z, WALLS[DEPT_IDS[r]]);
+  const id = DEPT_IDS[roomAt(x)], lx = x - roomX[id];
+  for (const w0 of windowsOf(id)) { const c = windowPx(lx - w0 + 1.3, z); if (c) return c; }
+  return boardPx(lx - 1.0 - (roomW(id) - RW), z) || clockPx(lx - 3.3, z) || wallBase(x, z, WALLS[id]);
 }
 // 左の壁（x = 0）：宣伝部の掲示板、廊下の出入口、CEO室の窓
 function leftWall(y, z) {
@@ -1217,7 +1247,7 @@ const lightLayer = layer(put => {
   const top = Math.floor(OY), bottom = Math.ceil(iso(NX, 3.6)[1]);
   for (let sy = top; sy <= bottom; sy++) for (let sx = Math.floor(ax); sx <= bx; sx++) {
     const u = (sx + 0.5 - OX) / TW, v = (sy + 0.5 - OY) / TH, x = (v + u) / 2, y = (v - u) / 2;
-    if (y >= 0 && y <= 3.2 && [0, 1, 2].some(r => { const a = r * RW + 4.3 + y * 0.45; return x >= a && x <= a + 2.6; })) put(sx, sy, '#fff6dc');
+    if (y >= 0 && y <= 3.2 && DEPT_IDS.some(id => windowsOf(id).some(w0 => { const a = roomX[id] + w0 + 0.2 + y * 0.45; return x >= a && x <= a + 2.6; }))) put(sx, sy, '#fff6dc');
   }
   const c0 = iso(0, 21.5), c1 = iso(3.4, 16.5);
   for (let sy = Math.floor(iso(0, 16.5)[1]); sy <= Math.ceil(iso(3.4, 21)[1]); sy++) for (let sx = Math.floor(c0[0]); sx <= Math.ceil(c1[0]); sx++) {
@@ -1353,7 +1383,7 @@ function wallAlongY(a, b, x) {
 }
 
 // ---------- 席 ----------
-// 部署は部長の席1つと、メンバーの席3列×3行（最大9人）
+// 部署は部長の席1つと、メンバーの席3行。列の数はメンバーの人数で3〜5列（最大15人）
 const MUGS = ['#f4f1ea', '#8fb0d8', '#e0b863', '#c0717a', '#7da77a'];
 function mkSlot(x, y, dept, boss = false) {
   const n = Math.floor(hash(x * 3.1, y * 1.7) * 100);
@@ -1363,11 +1393,10 @@ function mkSlot(x, y, dept, boss = false) {
   return sl;
 }
 const SLOTS = [];
-const roomX = { pr: 0, dev: RW, res: RW * 2 };
 DEPT_IDS.forEach(id => {
   const x0 = roomX[id];
-  bossSlots[id] = mkSlot(x0 + 4.0, 2.5, id, true);
-  deskSlots[id] = [5.5, 8.5, 11.5].flatMap(y => [1.0, 4.0, 7.0].map(dx => mkSlot(x0 + dx, y, id)));
+  bossSlots[id] = mkSlot(x0 + roomW(id) / 2 - 1.25, 2.5, id, true);
+  deskSlots[id] = [5.5, 8.5, 11.5].flatMap(y => Array.from({ length: COLS[id] }, (_, c) => mkSlot(x0 + 1.0 + 3 * c, y, id)));
   SLOTS.push(bossSlots[id], ...deskSlots[id]);
 });
 const ceoSlots = { ceo: mkSlot(2.0, 17.6, 'ceo', true), adv: mkSlot(6.6, 17.6, 'ceo') };
@@ -1387,12 +1416,14 @@ DEPT_IDS.forEach((id, r) => {
   addProp(shelfLayer(x0 + 0.5, 0, 2.0, r * 5), x0 + 1.5 + 0.35); blockRect(x0 + 0.5, 0, 2.0, 0.7);
   addProp(coffeeLayer(x0 + 2.6, 0), x0 + 3.25 + 0.33); blockRect(x0 + 2.6, 0, 1.3, 0.65);
   addPlant(x0 + 0.2, 3.7, r !== 1);
-  SPOTS[id] = { coffee: [x0 + 3.25, 1.25], books: [x0 + 1.5, 1.25], window: [x0 + 5.6, 0.9], wbM: [x0 + 8.1, 0.95], wbB: [x0 + 9.3, 0.95], busy: {} };
+  SPOTS[id] = { coffee: [x0 + 3.25, 1.25], books: [x0 + 1.5, 1.25], window: [x0 + 5.6, 0.9], wbM: [x0 + roomW(id) - RW + 8.1, 0.95], wbB: [x0 + roomW(id) - RW + 9.3, 0.95], busy: {} };
 });
 const DOOR = [0.6, 14.5]; // 廊下の出入口（左の壁）
 // 仕切り：部署の部屋の間、部署の部屋と廊下の間（部署ごとに出入口）、廊下と手前の部屋の間、手前の部屋の間
-wallAlongY(0, BY, RW); wallAlongY(0, BY, RW * 2);
-[[0, 9.4], [10.35, RW + 9.4], [RW + 10.35, RW * 2 + 9.4], [RW * 2 + 10.35, NX]].forEach(([a, b]) => wallAlongX(a, b, BY));
+wallAlongY(0, BY, roomX.dev); wallAlongY(0, BY, roomX.res);
+// 出入口は部屋の右端の手前
+const doorAt = id => roomX[id] + roomW(id) - 1.1;
+[[0, doorAt('pr')], [doorAt('pr') + 0.95, doorAt('dev')], [doorAt('dev') + 0.95, doorAt('res')], [doorAt('res') + 0.95, NX]].forEach(([a, b]) => wallAlongX(a, b, BY));
 [[0, 10.4], [11.4, 12.6], [13.6, NX]].forEach(([a, b]) => wallAlongX(a, b, HY));
 wallAlongY(HY, NY, 12); wallAlongY(HY, NY, 19);
 // CEO室
@@ -1411,22 +1442,23 @@ addPlant(18.2, 20.7, false);
 const HR_SPOTS = [[14.4, 17.9], [15.6, 17.9], [16.8, 17.9], [14.4, 19.2], [15.6, 19.2], [16.8, 19.2], [18.0, 19.2], [13.2, 19.2]];
 // 資料室
 const libLayers = [];
-[19.4, 22.1, 24.8, 27.5].forEach((x, i) => { libLayers.push(addProp(shelfLayer(x, HY + 0.1, 2.5, i * 3 + 2), x + 1.25 + HY + 0.45)); blockRect(x, HY + 0.1, 2.5, 0.7); });
+Array.from({ length: Math.floor((NX - 1.4 - 19.4 - 2.5) / 2.7) + 1 }, (_, i) => 19.4 + 2.7 * i).forEach((x, i) => { libLayers.push(addProp(shelfLayer(x, HY + 0.1, 2.5, i * 3 + 2), x + 1.25 + HY + 0.45)); blockRect(x, HY + 0.1, 2.5, 0.7); });
 libLayers.push(addProp(layer(put => {
   box(put, { x0: 21.6, y0: 18.6, w: 3.2, d: 1.2, h: 12, ...DESK });
   box(put, { x0: 22.0, y0: 18.85, w: 0.6, d: 0.45, z0: 12, h: 1, top: '#fbfaf6', left: '#dedad2', right: '#d2cdc4' });
   box(put, { x0: 23.4, y0: 18.9, w: 0.55, d: 0.32, z0: 12, h: 2, top: '#7da77a', left: '#6a9468', right: '#5b8059' });
 }), 23.2 + 19.2)); blockRect(21.6, 18.6, 3.2, 1.2);
-libLayers.push(addProp(layer(put => box(put, { x0: 30.3, y0: HY + 0.1, w: 1.0, d: 0.6, h: 30, top: '#a7b0b6', left: '#929ba2', right: '#7f878e',
-  leftFn: (x, z) => (Math.abs(z - 10) < 0.6 || Math.abs(z - 20) < 0.6) ? '#6f777d' : ((Math.abs(z - 15) < 0.8 || Math.abs(z - 25) < 0.8 || Math.abs(z - 5) < 0.8) && Math.abs(x - 30.8) < 0.12 ? '#d6dbde' : null) })), 30.8 + HY + 0.4));
-blockRect(30.3, HY + 0.1, 1.0, 0.6);
+const CAB_X = NX - 1.2;
+libLayers.push(addProp(layer(put => box(put, { x0: CAB_X, y0: HY + 0.1, w: 1.0, d: 0.6, h: 30, top: '#a7b0b6', left: '#929ba2', right: '#7f878e',
+  leftFn: (x, z) => (Math.abs(z - 10) < 0.6 || Math.abs(z - 20) < 0.6) ? '#6f777d' : ((Math.abs(z - 15) < 0.8 || Math.abs(z - 25) < 0.8 || Math.abs(z - 5) < 0.8) && Math.abs(x - CAB_X - 0.5) < 0.12 ? '#d6dbde' : null) })), CAB_X + 0.5 + HY + 0.4));
+blockRect(CAB_X, HY + 0.1, 1.0, 0.6);
 addPlant(20.0, 20.7, true);
 
 // 部屋（名前の札と、押せる場所）
 const rooms = [
   { id: 'pr', name: '宣伝部', dept: true, at: [0.35, 0, WH0 - 4] },
-  { id: 'dev', name: '開発部', dept: true, at: [RW + 0.35, 0, WH0 - 4] },
-  { id: 'res', name: '調査部', dept: true, at: [RW * 2 + 0.35, 0, WH0 - 4] },
+  { id: 'dev', name: '開発部', dept: true, at: [roomX.dev + 0.35, 0, WH0 - 4] },
+  { id: 'res', name: '調査部', dept: true, at: [roomX.res + 0.35, 0, WH0 - 4] },
   { id: 'ceo', name: 'CEO室', at: [0.35, HY, LW0 + 4] },
   { id: 'hr', name: '人事の窓口', at: [12.35, HY, LW0 + 4] },
   { id: 'lib', name: '資料室', at: [19.35, HY, LW0 + 4] },
@@ -2048,8 +2080,8 @@ function drawDeskExtras(sl) {
 function drawClocks() {
   const d = new Date(), hr = (d.getHours() % 12 + d.getMinutes() / 60) / 12 * Math.PI * 2, mn = d.getMinutes() / 60 * Math.PI * 2;
   const pt = (x, z) => [Math.round(OX + x * TW), Math.round(OY + x * TH - z * K)];
-  [0, 1, 2].forEach(r => {
-    const xc = r * RW + 3.3;
+  DEPT_IDS.forEach(id => {
+    const xc = roomX[id] + 3.3;
     const hand = (ang, len, col) => { gx.fillStyle = col; for (let q = 0; q <= len; q += 0.5) { const [sx, sy] = pt(xc + Math.sin(ang) * q / 16, 62 + Math.cos(ang) * q); gx.fillRect(sx, sy, 1, 1); } };
     hand(hr, 3.2, '#3a3440'); hand(mn, 4.8, '#6b5a4c');
   });

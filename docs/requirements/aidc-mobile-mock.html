@@ -488,7 +488,7 @@ const depts = {
   dev: { name: '開発部', area: '社内向けツールの開発', boss: 'dev-m', project: '社内向け画像検索ツール', status: '計画書の確認待ち', step: 0, steps: 6, queue: [], pid: 'p2', paused: false, staffReq: 'ステップ5「動作テスト」のテスト担当' },
   res: { name: '調査部', area: '市場と競合の調査', boss: 'res-m', project: null, status: '待機中', step: 0, steps: 0, queue: [], pid: null, paused: false },
 };
-// 部署ごとの席（オフィスの描画で作る）。部長の席1つと、メンバーの席3列×3行。空いている席に配属する
+// 部署ごとの席（オフィスの描画で作る）。部長の席1つと、メンバーの席3行（列はメンバーの人数で3〜5列。最大15人）。空いている席に配属する
 // 進行中は人員を変えない。例外は部長が人員の追加を求めているとき（staffReq）
 const trashed = new Set(); // ゴミ箱に移した資料（モック）
 function canAdd(id) { const d = depts[id]; return !d.project || !!d.staffReq; }
