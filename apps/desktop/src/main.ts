@@ -341,7 +341,7 @@ function command(c: AppCommand) {
   showWindow().webContents.send("aidc:command");
 }
 
-/** 画面上部のメニュー。「アップデートを確認…」を足し、ほかは Electron の標準の項目を日本語で並べる */
+/** 画面上部のメニュー。「アップデートを確認…」と「ヘルプ › AIDC の使い方」を足し、ほかは Electron の標準の項目を日本語で並べる */
 function buildMenu() {
   const check: Electron.MenuItemConstructorOptions = { label: "アップデートを確認…", click: () => command("update") };
   const mac = process.platform === "darwin";
@@ -399,6 +399,11 @@ function buildMenu() {
           { role: "zoom", label: "拡大／縮小" },
           { role: "close", label: "閉じる" },
         ],
+      },
+      {
+        label: "ヘルプ",
+        role: "help",
+        submenu: [{ label: "AIDC の使い方", click: () => command("guide") }],
       },
     ]),
   );

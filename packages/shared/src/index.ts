@@ -171,8 +171,8 @@ export interface AidcBridge {
   onCommand?(listener: (command: AppCommand) => void): () => void;
 }
 
-/** アプリのメニューから画面に頼む操作。update は「アップデートを確認…」 */
-export type AppCommand = "update";
+/** アプリのメニューから画面に頼む操作。update は「アップデートを確認…」、guide は「ヘルプ › AIDC の使い方」 */
+export type AppCommand = "update" | "guide";
 
 // ── 組織とプロジェクト（M2） ─────────────────────────────
 

@@ -302,6 +302,11 @@ svg.i {
   font-size: 13px;
   white-space: nowrap;
 }
+/* 文字のない道具（使い方）。名前は aria-label と title で示す */
+.tool.icon-only {
+  padding: 0;
+  justify-content: center;
+}
 .tool:hover {
   background: var(--hover);
   color: var(--text);
@@ -4912,4 +4917,95 @@ table.conn-repos td.act {
   padding: 0;
   display: grid;
   gap: 4px;
+}
+
+/* 使い方 › AIDC が動ける範囲（Q116）。止めている操作は点線と薄い文字で示す */
+.scope-figure {
+  margin: 16px 0;
+  /* スマホなど狭い幅では、文字が小さくなりすぎないよう横に送って見る */
+  overflow-x: auto;
+}
+.scope-figure figcaption {
+  margin-top: 8px;
+}
+.scope-diagram {
+  display: block;
+  width: 100%;
+  min-width: 640px;
+  max-width: 820px;
+  height: auto;
+}
+.scope-diagram .sd-mac {
+  fill: none;
+  stroke: var(--line-strong);
+}
+.scope-diagram .sd-fence {
+  fill: var(--accent-weak);
+  stroke: var(--accent);
+  stroke-dasharray: 6 4;
+}
+.scope-diagram .sd-label {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--text-2);
+}
+.scope-diagram .sd-label.accent {
+  fill: var(--accent);
+}
+.scope-diagram .sd-node rect {
+  fill: var(--surface);
+  stroke: var(--line-strong);
+}
+.scope-diagram .sd-title {
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--text);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.scope-diagram .sd-sub {
+  font-size: 12px;
+  fill: var(--text-2);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.scope-diagram .sd-node.off rect {
+  fill: var(--surface-2);
+  stroke-dasharray: 4 3;
+}
+.scope-diagram .sd-node.off .sd-title,
+.scope-diagram .sd-node.off .sd-sub {
+  fill: var(--text-3);
+}
+.scope-diagram .sd-arrows line,
+.scope-diagram .sd-arrows path {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.25;
+  marker-end: url(#sd-arrow);
+}
+.scope-diagram .sd-arrows .off {
+  stroke-dasharray: 4 3;
+  opacity: 0.6;
+}
+.scope-diagram .sd-edge {
+  font-size: 12px;
+  fill: var(--text-3);
+  text-anchor: middle;
+}
+.scope-diagram .sd-edge.end {
+  text-anchor: end;
+}
+.scope-diagram .sd-edge.start {
+  text-anchor: start;
+}
+.table-scroll {
+  overflow-x: auto;
+}
+table.scope-table td:first-child {
+  white-space: nowrap;
+  font-weight: 600;
+}
+table.scope-table td:last-child {
+  min-width: 200px;
 }

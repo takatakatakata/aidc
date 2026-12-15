@@ -88,8 +88,9 @@ export function App({ device }: { device?: Device } = {}) {
     () =>
       window.aidc?.onCommand?.((c) => {
         if (c === "update" && !showing.current) nav.open({ kind: "update" });
+        if (c === "guide") setStack([{ kind: "guide" }]);
       }),
-    [nav],
+    [nav, setStack],
   );
 
   return (
@@ -172,6 +173,15 @@ export function App({ device }: { device?: Device } = {}) {
           <button type="button" className="tool" onClick={() => setStack([{ kind: "settings" }])}>
             <Icon name="settings" />
             <span>設定</span>
+          </button>
+          <button
+            type="button"
+            className="tool icon-only"
+            aria-label="使い方"
+            title="使い方"
+            onClick={() => setStack([{ kind: "guide" }])}
+          >
+            <Icon name="help" />
           </button>
           <span className="sep" />
           <UsageButton usage={usage.data} error={usage.error} />

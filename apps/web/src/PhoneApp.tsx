@@ -311,6 +311,7 @@ const SETTINGS_LINKS: [string, string, SheetState][] = [
   ["資料室", "成果物と参考資料", { kind: "library" }],
   ["業務履歴", "組織と設定の変更の記録", { kind: "history" }],
   ["設定", "AI接続の初期値・実行管理・通知設定・会社情報", { kind: "settings", tab: "run" }],
+  ["使い方", "AIDC が動ける範囲（社員にできること）", { kind: "guide" }],
 ];
 
 function PhoneSettings({ device }: { device: Device }) {

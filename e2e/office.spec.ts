@@ -68,8 +68,10 @@ test("Message は動かし・大きくし・しまえて、ツールバーから
   try {
     const tb = toolbar(win);
     // ツールバーの並び
-    const names = await tb.getByRole("button").evaluateAll((bs) => bs.map((b) => (b.textContent ?? "").trim()));
-    expect(names.slice(0, 8)).toEqual([
+    const names = await tb
+      .getByRole("button")
+      .evaluateAll((bs) => bs.map((b) => (b.textContent ?? "").trim() || (b.getAttribute("aria-label") ?? "")));
+    expect(names.slice(0, 9)).toEqual([
       "プロジェクトを作成",
       "Message",
       "プロジェクト一覧",
@@ -78,8 +80,9 @@ test("Message は動かし・大きくし・しまえて、ツールバーから
       "人事",
       "資料室",
       "設定",
+      "使い方",
     ]);
-    expect(names[8]).toContain("利用枠");
+    expect(names[9]).toContain("利用枠");
 
     await tb.getByRole("button", { name: /^Message/ }).click();
     const msg = win.getByRole("region", { name: "Message" });

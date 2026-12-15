@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import type { LeaveGuard, MessageTarget, Nav, SheetState } from "./context.tsx";
 import { DeptSheet, DissolveSheet } from "./Departments.tsx";
 import { LeaveDialog } from "./FormDraft.tsx";
+import { GuideSheet } from "./Guide.tsx";
 import { HistorySheet } from "./History.tsx";
 import { DocumentSheet, LibrarySheet } from "./Library.tsx";
 import { OverviewSheet } from "./Overview.tsx";
@@ -103,6 +104,8 @@ export function TopSheet({ stack, onBack }: { stack: SheetState[]; onBack?: () =
       return <SetupSheet />;
     case "update":
       return <UpdateSheet onBack={onBack} />;
+    case "guide":
+      return <GuideSheet onBack={onBack} />;
     case "history":
       return <HistorySheet onBack={onBack} />;
     case "hr":
