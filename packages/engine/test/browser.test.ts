@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrations, openStore } from "@aidc/store";
@@ -10,7 +11,9 @@ import {
   chromePath,
   keyInfo,
   normalizeInput,
+  requestAllowed,
   resultText,
+  serveFolder,
 } from "../src/browser.ts";
 import { createProject, Engine, queries, requestProject } from "../src/index.ts";
 import { handleRpc } from "../src/mcp.ts";
@@ -53,6 +56,64 @@ describe("ブラウザでの確認：入力", () => {
     expect(bad({ file: "game/index.html", steps: [{ key: "F13" }] })).toThrow(/1 番目：使えないキー/);
     expect(bad({ file: "game/index.html", steps: [{ screenshot: "a.jpg" }] })).toThrow(/\.png/);
     expect(bad({ file: "game/index.html", steps: [{ jump: 1 }] })).toThrow(/どれか/);
+  });
+
+  it("社員のサーバーは、この Mac の中だけの住所で、その社員のサーバーが待ち受けているポートだけを開ける", () => {
+    const root = workspace();
+    expect(normalizeInput(root, { url: "http://127.0.0.1:5173/" }, [5173])).toMatchObject({
+      file: "",
+      url: "http://127.0.0.1:5173/",
+    });
+    expect(normalizeInput(root, { url: "http://localhost:3000/app?x=1" }, [3000]).url).toBe(
+      "http://localhost:3000/app?x=1",
+    );
+    const bad =
+      (v: Record<string, unknown>, ports = [5173]) =>
+      () =>
+        normalizeInput(root, v, ports);
+    expect(bad({ url: "http://127.0.0.1:9999/" })).toThrow(/見つかりません。いま開けるのは 5173/);
+    expect(bad({ url: "http://127.0.0.1:9999/" }, [])).toThrow(/裏で動かしてから/);
+    expect(bad({ url: "http://192.168.0.2:5173/" })).toThrow(/この Mac の中だけ/);
+    expect(bad({ url: "https://example.com/" })).toThrow(/この Mac の中だけ/);
+    expect(bad({ url: "file:///etc/hosts" })).toThrow(/この Mac の中だけ/);
+    expect(bad({ url: "http://127.0.0.1:5173/", file: "game/index.html" })).toThrow(/どちらか一方/);
+  });
+
+  it("開いてよい通信は、配る住所と社員のサーバーのポート（この Mac の中だけ）と data:・blob: だけ", () => {
+    expect(requestAllowed("http://127.0.0.1:5173/src/main.ts", [5173])).toBe(true);
+    expect(requestAllowed("http://localhost:5173/", [5173])).toBe(true);
+    expect(requestAllowed("http://[::1]:5173/", [5173])).toBe(true);
+    expect(requestAllowed("data:image/png;base64,AA", [])).toBe(true);
+    expect(requestAllowed("http://127.0.0.1:8080/api/settings", [5173])).toBe(false);
+    expect(requestAllowed("https://127.0.0.1:5173/", [5173])).toBe(false);
+    expect(requestAllowed("http://example.com:5173/", [5173])).toBe(false);
+    expect(requestAllowed("http://127.0.0.1/", [5173])).toBe(false);
+  });
+
+  it("作業フォルダを配る仕組みは、作業フォルダの中のファイルだけを返す", async () => {
+    const root = workspace();
+    mkdirSync(join(root, "dist"));
+    writeFileSync(join(root, "dist", "index.html"), "<p>dist</p>");
+    writeFileSync(join(root, "dist", "main.js"), "export const x = 1;");
+    const outside = mkdtempSync(join(tmpdir(), "aidc-outside-"));
+    writeFileSync(join(outside, "secret.txt"), "secret");
+    symlinkSync(join(outside, "secret.txt"), join(root, "link.txt"));
+    const { server, port } = await serveFolder(root);
+    try {
+      const get = async (p: string) => {
+        const r = await fetch(`http://127.0.0.1:${port}${p}`);
+        return { status: r.status, type: r.headers.get("content-type"), text: await r.text() };
+      };
+      expect(await get("/dist/")).toMatchObject({ status: 200, text: "<p>dist</p>" });
+      expect(await get("/dist/main.js")).toMatchObject({ status: 200, type: "text/javascript; charset=utf-8" });
+      expect((await get("/link.txt")).status).toBe(404);
+      expect((await get("/%2e%2e/%2e%2e/etc/hosts")).status).toBe(404);
+      expect((await get("/nothing.html")).status).toBe(404);
+      const post = await fetch(`http://127.0.0.1:${port}/dist/index.html`, { method: "POST" });
+      expect(post.status).toBe(405);
+    } finally {
+      server.close();
+    }
   });
 
   it("キーは矢印・空白・Enter・修飾キー・英数字1文字を扱う", () => {
@@ -254,11 +315,58 @@ setTimeout(() => { throw new Error("boom"); }, 50);
     expect(r.steps.join("\n")).toContain("式の結果：2");
     expect(r.errors.join("\n")).toContain("boom");
     expect(r.console.join("\n")).toContain("hash #debug");
-    expect(r.blocked).toEqual(expect.arrayContaining(["https://example.com/x.png", "file:///etc/hosts"]));
+    expect(r.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/game\/index\.html#debug$/);
+    expect(r.blocked).toEqual(expect.arrayContaining(["https://example.com/x.png"]));
+    expect(r.errors.join("\n")).toContain("file:///etc/hosts");
     expect(r.shots).toEqual(["browser-check/first.png"]);
     const png = readFileSync(join(root, "browser-check", "first.png"));
     expect(png.subarray(1, 4).toString()).toBe("PNG");
     // 使い捨てのプロフィールは消える
     expect(profiles().filter((f) => !before.has(f))).toEqual([]);
+  }, 60_000);
+
+  it('ビルドした結果のフォルダ（<script type="module">）を開ける', async () => {
+    const root = workspace();
+    mkdirSync(join(root, "dist", "assets"), { recursive: true });
+    writeFileSync(
+      join(root, "dist", "index.html"),
+      '<!doctype html><p id="out">-</p><script type="module" src="./assets/main.js"></script>',
+    );
+    writeFileSync(
+      join(root, "dist", "assets", "main.js"),
+      'import { word } from "./word.js"; document.getElementById("out").textContent = word;',
+    );
+    writeFileSync(join(root, "dist", "assets", "word.js"), 'export const word = "module ok";');
+    const r = await checkInBrowser(root, normalizeInput(root, { file: "dist/index.html", steps: [{ text: "#out" }] }));
+    expect(r.errors).toEqual([]);
+    expect(r.steps.join("\n")).toContain("#out の文字：module ok");
+  }, 60_000);
+
+  it("社員のサーバーを開け、ほかのポートとこの Mac の外への通信は止める", async () => {
+    const other = createServer((_q, res) => res.end("other")).listen(0, "127.0.0.1");
+    await new Promise((r) => other.once("listening", r));
+    const otherPort = (other.address() as { port: number }).port;
+    const server = createServer((_q, res) => {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end(
+        `<!doctype html><p id="out">-</p><script>fetch("http://127.0.0.1:${otherPort}/").then(() => out.textContent = "leak", () => out.textContent = "blocked");</script>`,
+      );
+    }).listen(0, "127.0.0.1");
+    await new Promise((r) => server.once("listening", r));
+    const port = (server.address() as { port: number }).port;
+    try {
+      const root = workspace();
+      const input = normalizeInput(
+        root,
+        { url: `http://127.0.0.1:${port}/`, steps: [{ wait: 0.5 }, { text: "#out" }] },
+        [port],
+      );
+      const r = await checkInBrowser(root, input, { ports: [port] });
+      expect(r.steps.join("\n")).toContain("#out の文字：blocked");
+      expect(r.blocked).toEqual([`http://127.0.0.1:${otherPort}/`]);
+    } finally {
+      server.close();
+      other.close();
+    }
   }, 60_000);
 });

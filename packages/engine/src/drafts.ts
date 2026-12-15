@@ -31,6 +31,8 @@ const CAP_TEXT: Record<BasicCapability, string> = {
   web: "Web検索・閲覧",
   command: "コマンド実行（sandbox の中）",
   browser: "ブラウザでの確認（作業フォルダの HTML を Chrome で開いて確かめる）",
+  packages:
+    "ライブラリの取得（コマンドから、選んだ言語のライブラリの置き場にだけ通信し、この Mac の中だけでサーバーを立てる）",
 };
 
 /** 雇用の案を頼む指示文 */
@@ -111,7 +113,7 @@ ${items}
 
 /** 部長の社員の権限に選べるもの（アプリ全体の上限の中で、コマンド実行を除く。部長は作業をメンバーに依頼する） */
 function allowedOf(db: DatabaseSync): Capability[] {
-  return appCapabilities(db).filter((c) => isBasicCapability(c) && c !== "command");
+  return appCapabilities(db).filter((c) => isBasicCapability(c) && c !== "command" && c !== "packages");
 }
 
 /** 返答から JSON を取り出す（コードブロックの印や前置きが付いていても読む） */

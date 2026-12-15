@@ -87,9 +87,11 @@ function excludeAidc(dir: string) {
   const file = join(resolve(dir, git(dir, ["rev-parse", "--git-dir"]).trim()), "info", "exclude");
   mkdirSync(dirname(file), { recursive: true });
   const cur = existsSync(file) ? readFileSync(file, "utf8") : "";
-  if (!cur.split("\n").includes("/.aidc/")) {
-    appendFileSync(file, `${cur && !cur.endsWith("\n") ? "\n" : ""}/.aidc/\n`);
-  }
+  // 社員の道具が作るライブラリと一時ファイル（M15）も、社員の変更として commit しない
+  const add = ["/.aidc/", "/.aidc-cache/", "node_modules/", ".venv/", "__pycache__/"].filter(
+    (x) => !cur.split("\n").includes(x),
+  );
+  if (add.length) appendFileSync(file, `${cur && !cur.endsWith("\n") ? "\n" : ""}${add.join("\n")}\n`);
 }
 
 /** 取り込みの途中でぶつかったままのファイル */

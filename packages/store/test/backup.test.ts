@@ -38,6 +38,10 @@ describe("バックアップ", () => {
     write(join(dir, "libraries", "company", "doc1", "1", "a.md"), "# 資料");
     write(join(dir, "workspaces", "run1", "draft.md"), "途中");
     write(join(dir, "run", "x.mcp.json"), "合言葉を含む");
+    // 社員の道具が作るライブラリと一時ファイル（入れ直せば戻る）
+    write(join(dir, "workspaces", "run1", "node_modules", "left-pad", "index.js"), "x");
+    write(join(dir, "workspaces", "run1", ".aidc-cache", "npm", "x"), "x");
+    write(join(dir, "workspaces", "run1", ".venv", "bin", "python"), "x");
     const b = createBackup({
       dataDir: dir,
       db: store.db,
@@ -62,6 +66,8 @@ describe("バックアップ", () => {
     expect(readFileSync(join(root, "files", "libraries", "company", "doc1", "1", "a.md"), "utf8")).toBe("# 資料");
     // 実行の合言葉などの一時的なファイルは含めない
     expect(existsSync(join(root, "files", "run"))).toBe(false);
+    for (const d of ["node_modules", ".aidc-cache", ".venv"])
+      expect(existsSync(join(root, "files", "workspaces", "run1", d))).toBe(false);
     expect(listBackups(dir).map((x) => x.id)).toEqual([b.id]);
   });
 

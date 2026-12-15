@@ -674,7 +674,7 @@ describe("コードの作業場所（段階C）", () => {
     t.approvePlan();
     await t.until("2人の報告", () => t.done("ren-01") && t.done("aoi-01"));
     expect(t.agent.requests.find((r) => r.replayKey?.endsWith("/ren-01"))?.cwd).toBe(folder);
-    expect(t.agent.requests.find((r) => r.replayKey?.endsWith("/ren-01"))?.env).toBeUndefined();
+    expect(t.agent.requests.find((r) => r.replayKey?.endsWith("/ren-01"))?.env?.GIT_AUTHOR_NAME).toBeUndefined();
     expect(existsSync(join(folder, ".aidc/work"))).toBe(false);
     expect(t.db.prepare("SELECT branch FROM plan_steps WHERE branch != ''").all()).toEqual([]);
   });

@@ -9,7 +9,15 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { SecretItem } from "@aidc/shared";
 import type { Store } from "@aidc/store";
-import { backupsDir, DB_FILE, listBackups, MANAGED_DIRS, openStore, textOf as storeTextOf } from "@aidc/store";
+import {
+  backupsDir,
+  DB_FILE,
+  listBackups,
+  MANAGED_DIRS,
+  openStore,
+  textOf as storeTextOf,
+  TOOL_DIRS,
+} from "@aidc/store";
 import { addHistory, type Ctx, ceoId } from "./ops.ts";
 import { newId, now, OperationError, one, all as rows, run } from "./util.ts";
 
@@ -154,8 +162,9 @@ export function maskTree(dir: string, mask: (t: string) => string): number {
   let n = 0;
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
-    if (e.isDirectory()) n += maskTree(p, mask);
-    else if (e.isFile() && statSync(p).size <= 20 * 1024 * 1024) {
+    if (e.isDirectory()) {
+      if (!TOOL_DIRS.has(e.name)) n += maskTree(p, mask);
+    } else if (e.isFile() && statSync(p).size <= 20 * 1024 * 1024) {
       const text = textOf(readFileSync(p));
       if (text === undefined) continue;
       const masked = mask(text);

@@ -54,6 +54,8 @@ export type Caller = {
   browser?: boolean;
   /** GitHub のリポジトリごとの段階（接続の権限があるときだけ。Q112） */
   github?: Record<string, GithubLevel>;
+  /** その作業で動いている社員のサーバーが待ち受けているポート（この Mac の中だけ。Q117）。ブラウザでの確認で開ける */
+  serverPorts?: () => number[];
 };
 
 export interface ToolDef {
@@ -94,14 +96,20 @@ const COUNT_TOOL: ToolDef = {
 export const BROWSER_TOOL: ToolDef = {
   name: "check_in_browser",
   description:
-    "作業フォルダの HTML を Google Chrome で開き、手順どおりに操作して、ページのエラー・コンソールの出力・指定した文字・式の結果・画面の写しを受け取る。" +
-    "sandbox の中では Chrome を起動できないため、AIDC が代わりに起動する。画面を出さずに開き、音は消す。通信はすべて止め、作業フォルダの外のファイルは読み込ませない。" +
+    "作業フォルダの HTML か、あなたがコマンドで立てたサーバー（http://127.0.0.1:ポート/…）を Google Chrome で開き、手順どおりに操作して、ページのエラー・コンソールの出力・指定した文字・式の結果・画面の写しを受け取る。" +
+    "sandbox の中では Chrome を起動できないため、AIDC が代わりに起動する。作業フォルダの HTML は、AIDC が作業フォルダを http://127.0.0.1:ポート/ で配って開く（ビルドした結果のフォルダの index.html もそのまま開ける）。" +
+    "画面を出さずに開き、音は消す。作業フォルダとあなたのサーバーのほかへの通信はすべて止める。" +
     "毎回新しいプロフィールで開く（保存したデータは1回の確認の中でだけ残る。reload で読み込み直しても残る）。1回は180秒まで。" +
     "画面の写しは作業フォルダの browser-check/ に置かれ、Read で見られる。",
   inputSchema: {
     type: "object",
     properties: {
-      file: { ...str, description: "開く HTML の、作業フォルダの中の場所（例：game/index.html）" },
+      file: { ...str, description: "開く HTML の、作業フォルダの中の場所（例：game/index.html、dist/index.html）" },
+      url: {
+        ...str,
+        description:
+          "file の代わりに開く、あなたのサーバーの住所（例：http://127.0.0.1:5173/）。サーバーは 127.0.0.1 で待ち受け、裏で動かしたまま開く",
+      },
       suffix: { ...str, description: "場所に続ける ?… や #…（例：#debug&t=30）。なければ省く" },
       width: { type: "integer", description: "画面の幅（既定 1280）" },
       height: { type: "integer", description: "画面の高さ（既定 800）" },
@@ -115,7 +123,6 @@ export const BROWSER_TOOL: ToolDef = {
         items: { type: "object" },
       },
     },
-    required: ["file"],
   },
 };
 
@@ -499,12 +506,13 @@ export async function callToolAsync(
     };
   try {
     const root = callerDir(ctx, caller);
-    const opts = normalizeInput(root, input ?? {});
-    const r = await (ctx.checkInBrowser ?? checkInBrowser)(root, opts);
+    const ports = caller.serverPorts?.() ?? [];
+    const opts = normalizeInput(root, input ?? {}, ports);
+    const r = await (ctx.checkInBrowser ?? checkInBrowser)(root, opts, { ports });
     const text = resultText(r);
     addHistory(ctx, {
       kind: `tool:${name}`,
-      summary: `ブラウザで確かめた：${opts.file}（エラー ${r.errors.length}件、画面の写し ${r.shots.length}枚）`,
+      summary: `ブラウザで確かめた：${opts.url ?? opts.file}（エラー ${r.errors.length}件、画面の写し ${r.shots.length}枚）`,
       actorId: caller.employeeId,
       runId: caller.runId,
       taskId: caller.taskId,

@@ -92,6 +92,7 @@ describe("buildArgs", () => {
     expect(JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}")).toMatchObject({
       sandbox: { enabled: true, filesystem: { denyWrite: ["/w/src/store", "/w/README.md"] } },
     });
+    expect(args).not.toContain("--disallowedTools");
     // 場所がなければ、これまでどおり acceptEdits
     const plain = buildArgs({ prompt: "x", cwd: "/w", permissionMode: "acceptEdits" });
     expect(plain[plain.indexOf("--permission-mode") + 1]).toBe("acceptEdits");
@@ -214,5 +215,33 @@ describe("再起動のときに残った claude を止める（T3）", () => {
         } catch {}
       }
     }
+  });
+
+  it("ライブラリの置き場と手元のサーバーを sandbox の通信先に渡し、読ませない場所を道具とコマンドに伝える（M15）", () => {
+    const args = buildArgs({
+      prompt: "x",
+      cwd: "/d/workspaces/r1",
+      tools: ["Bash"],
+      sandbox: true,
+      network: { allowedDomains: ["registry.npmjs.org"], allowLocalBinding: true },
+      denyRead: ["/d"],
+      allowRead: ["/d/workspaces/r1"],
+      denyReadFiles: ["/d/run", "/d/aidc.sqlite"],
+    });
+    expect(JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}")).toEqual({
+      sandbox: {
+        enabled: true,
+        autoAllowBashIfSandboxed: true,
+        allowUnsandboxedCommands: false,
+        filesystem: { denyRead: ["/d"], allowRead: ["/d/workspaces/r1"] },
+        network: { allowedDomains: ["registry.npmjs.org"], allowLocalBinding: true },
+      },
+    });
+    expect(args[args.indexOf("--disallowedTools") + 1]).toBe(
+      "Read(//d/run),Read(//d/run/**),Read(//d/aidc.sqlite),Read(//d/aidc.sqlite/**)",
+    );
+    // 通信先を渡さなければ、これまでどおり外へは出られない（network を書かない）
+    const plain = buildArgs({ prompt: "x", cwd: "/w", tools: ["Bash"], sandbox: true });
+    expect(JSON.parse(plain[plain.indexOf("--settings") + 1] ?? "{}").sandbox.network).toBeUndefined();
   });
 });

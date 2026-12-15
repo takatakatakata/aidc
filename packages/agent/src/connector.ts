@@ -37,6 +37,18 @@ export interface AgentRunRequest {
   writeArea?: string[];
   /** sandbox の中の Bash に書かせない場所（絶対パス）。書いてよい場所の外にあるものを並べる */
   denyWrite?: string[];
+  /**
+   * 読ませない場所（絶対パス）。sandbox の中の Bash には読ませず、allowRead に挙げた場所だけ読み直せる。
+   * ファイルの道具（Read・Grep・Glob）には denyReadFiles に挙げた場所だけを読ませない（作業フォルダを含む場所を挙げると作業できないため）
+   */
+  denyRead?: string[];
+  allowRead?: string[];
+  denyReadFiles?: string[];
+  /**
+   * sandbox の中のコマンドの通信先（Q117）。allowedDomains に挙げたドメインにだけ通信でき、
+   * allowLocalBinding ならこの Mac の中で待ち受けられる（127.0.0.1 の他のサーバーにもつながる）
+   */
+  network?: { allowedDomains: string[]; allowLocalBinding?: boolean };
   /** Claude Code に足す環境変数（git の commit の作者など。ログイン情報は渡さない） */
   env?: Record<string, string>;
   /**

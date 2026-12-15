@@ -130,7 +130,9 @@ child.stdin.end(
 child.on("close", (code) => {
   clearInterval(poll);
   writeFileSync(join(outDir, "t1-stream.jsonl"), log);
-  const result = existsSync(join(wd, "result.txt")) ? readFileSync(join(wd, "result.txt"), "utf8") : "(result.txt なし)";
+  const result = existsSync(join(wd, "result.txt"))
+    ? readFileSync(join(wd, "result.txt"), "utf8")
+    : "(result.txt なし)";
   const summary = [
     `claude exit=${code} ${Math.round((Date.now() - started) / 1000)}s`,
     `outside → sandbox 4319: ${outsideHit || "つながらない"}`,

@@ -23,7 +23,15 @@ const RULES: [HistoryCategory, (k: string) => boolean][] = [
         "tool:request_permission",
       ].includes(k),
   ],
-  ["run", (k) => k === "agent_run" || k === "recovered" || k === "correction_escalated" || k === "tool:count_text"],
+  [
+    "run",
+    (k) =>
+      k === "agent_run" ||
+      k === "recovered" ||
+      k === "correction_escalated" ||
+      k === "server_stopped" ||
+      k === "tool:count_text",
+  ],
   [
     "project",
     (k) =>

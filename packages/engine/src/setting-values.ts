@@ -4,7 +4,7 @@
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { isBasicCapability, type SettingsValues } from "@aidc/shared";
+import { isBasicCapability, isPackageLanguage, type SettingsValues } from "@aidc/shared";
 import { one } from "./util.ts";
 
 type Key = keyof SettingsValues;
@@ -36,11 +36,17 @@ function folderList(v: string) {
   return undefined;
 }
 
-/** アプリ全体で実行できる操作：web・command・browser のカンマ区切り（空ならどれも使わない） */
+/** アプリ全体で実行できる操作：web・command・browser・packages・github のカンマ区切り（空ならどれも使わない） */
 const capabilitySet = (v: string) =>
   v === "" || v.split(",").every((c) => isBasicCapability(c) || c === "github")
     ? undefined
-    : "Web検索・閲覧（web）・コマンド実行（command）・ブラウザでの確認（browser）・GitHub（github）から選んでください";
+    : "Web検索・閲覧（web）・コマンド実行（command）・ブラウザでの確認（browser）・ライブラリの取得（packages）・GitHub（github）から選んでください";
+
+/** ライブラリの取得で通す言語：js・python・go・java・ruby・rust のカンマ区切り（空ならどの置き場にも通さない） */
+const languageSet = (v: string) =>
+  v === "" || v.split(",").every(isPackageLanguage)
+    ? undefined
+    : "JavaScript（js）・Python（python）・Go（go）・Java（java）・Ruby（ruby）・Rust（rust）から選んでください";
 
 /** 最初に開くエリア：オフィス全体か部署の id */
 const area = (v: string) => (/^(all|[A-Za-z0-9_-]{1,64})$/.test(v) ? undefined : "エリアを選んでください");
@@ -91,6 +97,7 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   },
   "access.folders": { default: "[]", check: folderList, label: "専用フォルダに選べる場所" },
   "access.capabilities": { default: "web,command,browser", check: capabilitySet, label: "実行できる操作" },
+  "access.packages": { default: "js,python", check: languageSet, label: "ライブラリの取得で通す言語" },
   "access.external": { default: "all", check: oneOf(["all", "read", "none"]), label: "外部への送信" },
   "data.historyDays": {
     default: "0",

@@ -1,0 +1,136 @@
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  commandEnv,
+  freePort,
+  isLoopback,
+  type Listener,
+  type ProcessInfo,
+  type ProcessSource,
+  parseLsof,
+  ServerWatch,
+  splitAddress,
+} from "../src/devenv.ts";
+
+// 開発の環境（M15 段階A、Q117）：コマンドに渡す環境の値と、手元のサーバーの見張り
+
+describe("コマンドに渡す環境の値", () => {
+  it("道具の一時ファイルを作業フォルダの .aidc-cache に置かせ、git には commit させない", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "aidc-env-"));
+    const port = await freePort();
+    const env = commandEnv(cwd, port);
+    expect(env).toMatchObject({
+      npm_config_cache: join(cwd, ".aidc-cache", "npm"),
+      PIP_CACHE_DIR: join(cwd, ".aidc-cache", "pip"),
+      GEM_HOME: join(cwd, ".aidc-cache", "gem"),
+      GOCACHE: join(cwd, ".aidc-cache", "go-build"),
+      CARGO_HOME: join(cwd, ".aidc-cache", "cargo"),
+      NODE_USE_ENV_PROXY: "1",
+      PIP_USE_DEPRECATED: "legacy-certs",
+      PORT: String(port),
+    });
+    expect(readFileSync(join(cwd, ".aidc-cache", ".gitignore"), "utf8")).toBe("*\n");
+    expect(commandEnv(cwd).PORT).toBeUndefined();
+  });
+});
+
+describe("待ち受けの読み取り", () => {
+  it("lsof の出力から、プロセスと住所・ポートを読む", () => {
+    const out = "p10\nf3\nn127.0.0.1:5173\np11\nf4\nn*:3000\nf5\nn[::1]:3001\n";
+    expect(parseLsof(out)).toEqual([
+      { pid: 10, names: ["127.0.0.1:5173"] },
+      { pid: 11, names: ["*:3000", "[::1]:3001"] },
+    ]);
+    expect(splitAddress("[::1]:3001")).toEqual({ host: "::1", port: 3001 });
+    expect(splitAddress("*:3000")).toEqual({ host: "*", port: 3000 });
+    expect(splitAddress("x")).toBeUndefined();
+    expect(["127.0.0.1", "::1", "localhost"].every(isLoopback)).toBe(true);
+    expect(["*", "0.0.0.0", "192.168.0.3", "::"].some(isLoopback)).toBe(false);
+  });
+});
+
+/** 試験用の OS：プロセスと待ち受けを書き換えて、止めたものを記録する */
+function fakeOs(cwds: Record<number, string> = {}) {
+  const os = {
+    procs: [] as ProcessInfo[],
+    listening: [] as Listener[],
+    killed: [] as number[],
+  };
+  const source: ProcessSource = {
+    processes: () => os.procs,
+    listeners: () => os.listening,
+    cwd: (pids) => new Map(pids.flatMap((p) => (cwds[p] ? [[p, cwds[p]] as [number, string]] : []))),
+    kill: (pid) => {
+      os.killed.push(pid);
+      os.procs = os.procs.filter((p) => p.pid !== pid);
+      os.listening = os.listening.filter((l) => l.pid !== pid);
+    },
+  };
+  return { os, source };
+}
+
+describe("手元のサーバーの見張り", () => {
+  const T = 1_000_000;
+  it("社員のプロセスのサーバーは 127.0.0.1 なら開けるポートにし、外からつながる住所なら止めて知らせる", () => {
+    const { os, source } = fakeOs();
+    const blocked: Listener[] = [];
+    os.procs = [
+      { pid: 100, ppid: 1, started: T },
+      { pid: 101, ppid: 100, started: T + 5_000 },
+      { pid: 102, ppid: 101, started: T + 6_000 },
+      { pid: 103, ppid: 101, started: T + 7_000 },
+      { pid: 500, ppid: 1, started: T - 60_000 },
+    ];
+    os.listening = [
+      { pid: 102, host: "127.0.0.1", port: 5173 },
+      { pid: 103, host: "*", port: 3000 },
+      { pid: 500, host: "127.0.0.1", port: 8080 },
+    ];
+    const w = new ServerWatch({ rootPid: 100, cwd: "/w", onBlocked: (l) => blocked.push(l), source, startedAt: T });
+    w.tick();
+    expect(w.ports()).toEqual([5173]);
+    expect(blocked).toEqual([{ pid: 103, host: "*", port: 3000 }]);
+    expect(os.killed).toEqual([103]);
+  });
+
+  it("親から外れたサーバーも、覚えたものと、実行の間に作業フォルダで始まったものは追い、終わったら止める", () => {
+    const { os, source } = fakeOs({ 201: "/w/app", 300: "/other" });
+    os.procs = [
+      { pid: 100, ppid: 1, started: T },
+      { pid: 150, ppid: 100, started: T + 1_000 },
+    ];
+    const w = new ServerWatch({ rootPid: 100, cwd: "/w", onBlocked: () => {}, source, startedAt: T });
+    w.tick();
+    // 150 は親（claude）が終わって外れた。201 は裏で動かしたまま親が先に終わった（1度も見ていない）
+    os.procs = [
+      { pid: 150, ppid: 1, started: T + 1_000 },
+      { pid: 201, ppid: 1, started: T + 2_000 },
+      { pid: 300, ppid: 1, started: T + 3_000 },
+    ];
+    os.listening = [
+      { pid: 150, host: "127.0.0.1", port: 4000 },
+      { pid: 201, host: "::1", port: 5173 },
+      { pid: 300, host: "127.0.0.1", port: 9000 },
+    ];
+    w.tick();
+    expect(w.ports().sort()).toEqual([4000, 5173]);
+    w.stop();
+    expect(os.killed.sort()).toEqual([150, 201]);
+    expect(w.ports()).toEqual([]);
+  });
+
+  it("番号が別のプロセスに使い回されていれば止めない", () => {
+    const { os, source } = fakeOs();
+    os.procs = [
+      { pid: 100, ppid: 1, started: T },
+      { pid: 101, ppid: 100, started: T + 1_000 },
+    ];
+    const w = new ServerWatch({ rootPid: 100, cwd: "/w", onBlocked: () => {}, source, startedAt: T });
+    w.tick();
+    os.procs = [{ pid: 101, ppid: 1, started: T - 3_600_000 }];
+    w.stop();
+    expect(os.killed).toEqual([]);
+  });
+});

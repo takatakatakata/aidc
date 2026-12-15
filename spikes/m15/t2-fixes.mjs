@@ -107,7 +107,10 @@ const args = [
 const LAN = process.env.AIDC_LAN_IP ?? "192.168.0.33";
 const hits = { loopback: "", lan: "" };
 const poll = setInterval(async () => {
-  for (const [k, host] of [["loopback", "127.0.0.1"], ["lan", LAN]]) {
+  for (const [k, host] of [
+    ["loopback", "127.0.0.1"],
+    ["lan", LAN],
+  ]) {
     try {
       const r = await fetch(`http://${host}:4322/`, { signal: AbortSignal.timeout(800) });
       hits[k] = `${r.status} ${await r.text()}`;
@@ -130,7 +133,9 @@ child.stdin.end(
 child.on("close", (code) => {
   clearInterval(poll);
   writeFileSync(join(outDir, "t2-stream.jsonl"), log);
-  const result = existsSync(join(wd, "result.txt")) ? readFileSync(join(wd, "result.txt"), "utf8") : "(result.txt なし)";
+  const result = existsSync(join(wd, "result.txt"))
+    ? readFileSync(join(wd, "result.txt"), "utf8")
+    : "(result.txt なし)";
   const summary = [
     `claude exit=${code} ${Math.round((Date.now() - started) / 1000)}s`,
     `outside → 0.0.0.0:4322 via 127.0.0.1: ${hits.loopback || "つながらない"}`,

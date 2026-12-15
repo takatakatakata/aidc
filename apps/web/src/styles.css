@@ -4883,6 +4883,39 @@ table.conn-repos td.act {
   line-height: 1.6;
   color: var(--text-3);
 }
+/* ライブラリの取得で通す言語（Q117）：実行できる操作の下に、言語ごとの道具と置き場を並べる */
+.lang-list {
+  margin: 12px 0 0 24px;
+  padding: 0;
+  border: 0;
+}
+.lang-list legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.lang-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.lang-list .cap-row {
+  min-height: 32px;
+}
+.lang-list .cap-name {
+  min-width: 96px;
+}
+.lang-list .cap-row .muted {
+  font-size: 12px;
+}
+@media (pointer: coarse) {
+  .lang-list .cap-row {
+    min-height: 44px;
+  }
+}
 /* 部署の権限・社員の権限：アクセス権限と同じ縦の並びを、入力欄の中で詰めて使う */
 .cap-list.compact {
   border-top: 0;

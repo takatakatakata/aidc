@@ -1,0 +1,260 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { isAbsolute, join, relative } from "node:path";
+
+// 開発の環境（M15 段階A、要件 Q117）：社員のコマンドに渡す環境の値と、手元のサーバーの見張り。
+// コマンドは sandbox の中で動き、作業フォルダの外へは書けない。ライブラリの道具の一時ファイル（キャッシュ）は
+// 既定ではホームフォルダに置かれ書けずに失敗するため、作業フォルダの .aidc-cache に向ける（技術検証 spikes/m15）
+
+/** 道具の一時ファイルを置く場所（作業フォルダからの相対）。資料室・成果物の写し・バックアップには含めない */
+export const CACHE_DIR = ".aidc-cache";
+
+/**
+ * コマンドに渡す環境の値。キャッシュを作業フォルダの中に置かせ、sandbox の中継（HTTPS_PROXY）を通るようにする。
+ * - pip：macOS の証明書の確認が sandbox の中で使えないため、Python 同梱の証明書で確かめる（legacy-certs）
+ * - Node.js の fetch と corepack：中継の環境の値を読ませる（NODE_USE_ENV_PROXY）
+ * - gem：入れる先を作業フォルダに向ける（ホームフォルダの .gem に書けないため）
+ * 作業フォルダが git のリポジトリでも .aidc-cache を commit しないよう、中に「すべて無視」の .gitignore を置く
+ */
+export function commandEnv(cwd: string, port?: number): Record<string, string> {
+  const c = join(cwd, CACHE_DIR);
+  try {
+    mkdirSync(c, { recursive: true });
+    const ignore = join(c, ".gitignore");
+    if (!existsSync(ignore)) writeFileSync(ignore, "*\n");
+  } catch {
+    // 作れなくても、道具がそれぞれ作る
+  }
+  return {
+    npm_config_cache: join(c, "npm"),
+    npm_config_store_dir: join(c, "pnpm-store"),
+    npm_config_update_notifier: "false",
+    YARN_CACHE_FOLDER: join(c, "yarn"),
+    YARN_GLOBAL_FOLDER: join(c, "yarn-global"),
+    YARN_ENABLE_TELEMETRY: "0",
+    BUN_INSTALL_CACHE_DIR: join(c, "bun"),
+    COREPACK_HOME: join(c, "corepack"),
+    COREPACK_ENABLE_DOWNLOAD_PROMPT: "0",
+    NODE_USE_ENV_PROXY: "1",
+    PIP_CACHE_DIR: join(c, "pip"),
+    PIP_USE_DEPRECATED: "legacy-certs",
+    PIP_DISABLE_PIP_VERSION_CHECK: "1",
+    UV_CACHE_DIR: join(c, "uv"),
+    POETRY_CACHE_DIR: join(c, "poetry"),
+    GEM_HOME: join(c, "gem"),
+    GEM_SPEC_CACHE: join(c, "gem-specs"),
+    BUNDLE_USER_HOME: join(c, "bundle"),
+    GOPATH: join(c, "go"),
+    GOMODCACHE: join(c, "go", "pkg", "mod"),
+    GOCACHE: join(c, "go-build"),
+    GOTELEMETRY: "off",
+    CARGO_HOME: join(c, "cargo"),
+    GRADLE_USER_HOME: join(c, "gradle"),
+    MAVEN_OPTS: `-Dmaven.repo.local=${join(c, "m2")}`,
+    ...(port && { PORT: String(port) }),
+  };
+}
+
+/** いま空いているポート（社員のサーバーに使わせる。社員ごとに別にして、並んで動く社員とぶつからないようにする） */
+export function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const s = createServer();
+    s.once("error", reject);
+    s.listen(0, "127.0.0.1", () => {
+      const a = s.address();
+      const port = typeof a === "object" && a ? a.port : 0;
+      s.close(() => resolve(port));
+    });
+  });
+}
+
+/** 待ち受けているソケット */
+export interface Listener {
+  pid: number;
+  host: string;
+  port: number;
+}
+
+export interface ProcessInfo {
+  pid: number;
+  ppid: number;
+  /** 始まった時刻（ミリ秒）。番号が別のプロセスに使い回されたかを見分ける */
+  started: number;
+}
+
+/** OS から、プロセスの一覧・待ち受け・作業フォルダを読む（試験では差し替える） */
+export interface ProcessSource {
+  processes(): ProcessInfo[];
+  listeners(): Listener[];
+  cwd(pids: number[]): Map<number, string>;
+  kill(pid: number, signal: NodeJS.Signals): void;
+}
+
+const run = (cmd: string, args: string[]) => {
+  try {
+    return execFileSync(cmd, args, { encoding: "utf8", timeout: 5_000, stdio: ["ignore", "pipe", "ignore"] });
+  } catch (e) {
+    // lsof は見つからないものがあると 1 で終わるが、見つかった分は出力する
+    return (e as { stdout?: string }).stdout ?? "";
+  }
+};
+
+/** lsof の -F の出力（p<pid> の行に続けて n<名前> の行）を読む */
+export function parseLsof(out: string): { pid: number; names: string[] }[] {
+  const list: { pid: number; names: string[] }[] = [];
+  for (const line of out.split("\n")) {
+    if (line.startsWith("p")) list.push({ pid: Number(line.slice(1)), names: [] });
+    else if (line.startsWith("n")) list.at(-1)?.names.push(line.slice(1));
+  }
+  return list;
+}
+
+/** 「127.0.0.1:3000」「*:3000」「[::1]:3000」を住所とポートに分ける */
+export function splitAddress(name: string): { host: string; port: number } | undefined {
+  const i = name.lastIndexOf(":");
+  if (i < 0) return undefined;
+  const port = Number(name.slice(i + 1));
+  if (!Number.isInteger(port)) return undefined;
+  return { host: name.slice(0, i).replace(/^\[|\]$/g, ""), port };
+}
+
+/** この Mac の中だけの住所か（外の端末からはつながらない） */
+export const isLoopback = (host: string) => host === "127.0.0.1" || host === "::1" || host === "localhost";
+
+export const osProcesses: ProcessSource = {
+  processes() {
+    return run("ps", ["-axo", "pid=,ppid=,lstart="])
+      .split("\n")
+      .flatMap((line) => {
+        const m = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
+        if (!m) return [];
+        const started = Date.parse(m[3] ?? "");
+        return [{ pid: Number(m[1]), ppid: Number(m[2]), started: Number.isNaN(started) ? 0 : started }];
+      });
+  },
+  listeners() {
+    return parseLsof(run("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"])).flatMap((p) =>
+      p.names.flatMap((n) => {
+        const a = splitAddress(n);
+        return a ? [{ pid: p.pid, ...a }] : [];
+      }),
+    );
+  },
+  cwd(pids) {
+    const map = new Map<number, string>();
+    if (!pids.length) return map;
+    for (const p of parseLsof(run("lsof", ["-a", "-d", "cwd", "-p", pids.join(","), "-Fpn"]))) {
+      if (p.names[0]) map.set(p.pid, p.names[0]);
+    }
+    return map;
+  },
+  kill(pid, signal) {
+    try {
+      process.kill(pid, signal);
+    } catch {
+      // すでに終わっている
+    }
+  },
+};
+
+const inside = (dir: string, p: string) => {
+  const r = relative(dir, p);
+  return r === "" || (!r.startsWith("..") && !isAbsolute(r));
+};
+
+/**
+ * 社員の作業で動いているサーバーの見張り（Q117）。
+ * - 社員の実行（claude のプロセス）から生まれたプロセスと、実行の間に作業フォルダで始まったプロセスを、その実行のものとみなす
+ *   （裏で動かしたサーバーは親が終わると親から外れるため、作業フォルダと始まった時刻でも見分ける）
+ * - この Mac の外からつながる住所（0.0.0.0 など）で待ち受けたものは止める（sandbox ではこれを止められないため）
+ * - 実行が終わったら、その実行のプロセスをすべて止める
+ */
+export class ServerWatch {
+  private readonly mine = new Map<number, number>();
+  private readonly loopbackPorts = new Set<number>();
+  private timer?: NodeJS.Timeout;
+  private readonly since: number;
+
+  constructor(
+    private readonly o: {
+      rootPid: number;
+      cwd: string;
+      onBlocked(l: Listener): void;
+      source?: ProcessSource;
+      /** 実行が始まった時刻（ミリ秒）。ps の時刻は秒単位のため、1秒前からを対象にする */
+      startedAt?: number;
+    },
+  ) {
+    this.since = (o.startedAt ?? Date.now()) - 1_000;
+  }
+
+  private get src() {
+    return this.o.source ?? osProcesses;
+  }
+
+  start(intervalMs = 1_000) {
+    this.tick();
+    this.timer = setInterval(() => this.tick(), intervalMs);
+    this.timer.unref();
+    return this;
+  }
+
+  /** この実行のサーバーが待ち受けているこの Mac の中だけのポート（ブラウザでの確認で開いてよいもの） */
+  ports(): number[] {
+    return [...this.loopbackPorts];
+  }
+
+  tick() {
+    const procs = this.src.processes();
+    const byPid = new Map(procs.map((p) => [p.pid, p]));
+    // 生まれたプロセスを覚える（親が終わって親から外れても、覚えたものは追い続ける）
+    for (const p of procs) {
+      if (this.mine.has(p.pid) && this.mine.get(p.pid) !== p.started) this.mine.delete(p.pid);
+      if (this.mine.has(p.pid) || p.started < this.since) continue;
+      for (let q: ProcessInfo | undefined = p, n = 0; q && n < 64; q = byPid.get(q.ppid), n++) {
+        if (q.pid === this.o.rootPid || (q.pid !== p.pid && this.mine.get(q.pid) === q.started)) {
+          this.mine.set(p.pid, p.started);
+          break;
+        }
+        if (q.ppid <= 1) break;
+      }
+    }
+    const listeners = this.src.listeners();
+    // 親から外れたプロセスは、作業フォルダと始まった時刻で見分ける
+    const unknown = [
+      ...new Set(listeners.map((l) => l.pid).filter((pid) => !this.mine.has(pid) && pid !== process.pid)),
+    ].filter((pid) => (byPid.get(pid)?.started ?? 0) >= this.since);
+    for (const [pid, dir] of this.src.cwd(unknown)) {
+      if (inside(this.o.cwd, dir)) this.mine.set(pid, byPid.get(pid)?.started ?? 0);
+    }
+    this.loopbackPorts.clear();
+    for (const l of listeners) {
+      if (!this.mine.has(l.pid) || l.pid === this.o.rootPid) continue;
+      if (isLoopback(l.host)) {
+        this.loopbackPorts.add(l.port);
+      } else {
+        this.src.kill(l.pid, "SIGKILL");
+        this.mine.delete(l.pid);
+        this.o.onBlocked(l);
+      }
+    }
+  }
+
+  /** 見張りをやめ、この実行のプロセスで残っているものを止める（番号が使い回されたものは止めない） */
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = undefined;
+    try {
+      this.tick();
+    } catch {
+      // 読めなくても、覚えているものは止める
+    }
+    const alive = new Map(this.src.processes().map((p) => [p.pid, p.started]));
+    for (const [pid, started] of this.mine) {
+      if (pid !== this.o.rootPid && alive.get(pid) === started) this.src.kill(pid, "SIGKILL");
+    }
+    this.mine.clear();
+    this.loopbackPorts.clear();
+  }
+}

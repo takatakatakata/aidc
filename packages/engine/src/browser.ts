@@ -1,12 +1,25 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer, type Server } from "node:http";
 import { homedir, tmpdir } from "node:os";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // ブラウザでの確認（要件「ブラウザでの確認」）。社員の sandbox の中では Chrome を起動できないため、
 // AIDC が sandbox の外で Chrome を起動し、作業フォルダの HTML を開いて操作し、結果と画面の写しを返す。
-// 守ること：開けるのは作業フォルダの中のファイルだけ。通信はすべて止める。毎回使い捨てのプロフィールで開き、
+// 作業フォルダのファイルは、AIDC がこの Mac の中だけの住所（http://127.0.0.1:ポート）で配って開く
+// （file:// では Chrome が <script type="module"> の読み込みを止めるため。配る仕組みはファイルを返すだけで、コードは動かさない）。
+// 社員が手元のサーバー（Q117）を立てていれば、その住所（127.0.0.1・localhost のそのポート）も開ける。
+// 守ること：開けるのは作業フォルダの中のファイルと社員のサーバーだけ。ほかの通信はすべて止める。毎回使い捨てのプロフィールで開き、
 // 利用者の Chrome の履歴・ログインには触れない。画面を出さず（headless）、音を消し、時間の上限で必ず閉じる。
 // Chrome とは DevTools の仕組み（--remote-debugging-pipe）で直接やり取りし、ほかのライブラリを使わない。
 
@@ -29,8 +42,10 @@ export type BrowserStep =
   | { reload: true };
 
 export interface BrowserCheckInput {
-  /** 作業フォルダの中の HTML（作業フォルダからの相対の場所） */
+  /** 作業フォルダの中の HTML（作業フォルダからの相対の場所）。url を開くときは空 */
   file: string;
+  /** 社員の手元のサーバーの住所（http://127.0.0.1:ポート/…）。file の代わりに開く */
+  url?: string;
   /** 場所に続ける ?… や #…（確認用のモードなど） */
   suffix?: string;
   width?: number;
@@ -64,17 +79,58 @@ const inside = (root: string, p: string) => {
   return r === "" || (!r.startsWith("..") && !isAbsolute(r));
 };
 
-/** 入力を確かめて、決まった形に直す。誤りは BrowserInputError（AIに直してもらう） */
-export function normalizeInput(root: string, v: Record<string, unknown>): BrowserCheckInput & { path: string } {
+/** 社員のサーバーとして開ける住所の名前（この Mac の中だけ） */
+const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/** 社員のサーバーの住所を確かめる。ports は、その社員の作業で動いているサーバーが待ち受けているポート */
+function serverUrl(raw: string, ports: number[]): string {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new BrowserInputError("url は http://127.0.0.1:ポート/… の形で指定してください");
+  }
+  if (u.protocol !== "http:" || !LOCAL_HOSTS.has(u.hostname) || !u.port)
+    throw new BrowserInputError(
+      "開けるサーバーは、この Mac の中だけの住所（http://127.0.0.1:ポート/… か http://localhost:ポート/…）だけです",
+    );
+  if (!ports.includes(Number(u.port)))
+    throw new BrowserInputError(
+      ports.length
+        ? `ポート ${u.port} で待ち受けているあなたのサーバーが見つかりません。いま開けるのは ${ports.join("、")} です`
+        : `ポート ${u.port} で待ち受けているあなたのサーバーが見つかりません。コマンドで、127.0.0.1 で待ち受けるサーバーを裏で動かしてから（終わるまで待たずに）開いてください`,
+    );
+  return u.href;
+}
+
+/**
+ * 入力を確かめて、決まった形に直す。誤りは BrowserInputError（AIに直してもらう）。
+ * ports は、その社員の作業で動いているサーバーが待ち受けているポート（url を開くときに使う）
+ */
+export function normalizeInput(
+  root: string,
+  v: Record<string, unknown>,
+  ports: number[] = [],
+): BrowserCheckInput & { path: string } {
   const file = typeof v.file === "string" ? v.file.trim() : "";
-  if (!file) throw new BrowserInputError("file（開く HTML の、作業フォルダの中の場所）を指定してください");
+  const rawUrl = typeof v.url === "string" ? v.url.trim() : "";
+  if (file && rawUrl) throw new BrowserInputError("file と url のどちらか一方を指定してください");
+  if (!file && !rawUrl)
+    throw new BrowserInputError(
+      "file（開く HTML の、作業フォルダの中の場所）か url（あなたのサーバーの住所）を指定してください",
+    );
   const real = realpathSync(root);
-  const target = resolve(real, file);
-  if (!existsSync(target)) throw new BrowserInputError(`作業フォルダに ${file} がありません`);
-  const path = realpathSync(target);
-  if (!inside(real, path)) throw new BrowserInputError("作業フォルダの外のファイルは開けません");
-  if (!statSync(path).isFile() || !/\.html?$/i.test(path))
-    throw new BrowserInputError("開けるのは作業フォルダの中の HTML ファイル（.html）だけです");
+  let path = "";
+  let url: string | undefined;
+  if (rawUrl) url = serverUrl(rawUrl, ports);
+  else {
+    const target = resolve(real, file);
+    if (!existsSync(target)) throw new BrowserInputError(`作業フォルダに ${file} がありません`);
+    path = realpathSync(target);
+    if (!inside(real, path)) throw new BrowserInputError("作業フォルダの外のファイルは開けません");
+    if (!statSync(path).isFile() || !/\.html?$/i.test(path))
+      throw new BrowserInputError("開けるのは作業フォルダの中の HTML ファイル（.html）だけです");
+  }
   const suffix = typeof v.suffix === "string" ? v.suffix.trim() : "";
   if (suffix && !/^[?#]/.test(suffix)) throw new BrowserInputError("suffix は ? か # で始めてください");
   const size = (x: unknown, d: number) =>
@@ -82,7 +138,108 @@ export function normalizeInput(root: string, v: Record<string, unknown>): Browse
   const raw = Array.isArray(v.steps) ? v.steps : [];
   if (raw.length > MAX_STEPS) throw new BrowserInputError(`steps は ${MAX_STEPS} 個までです`);
   const steps = raw.map((s, i) => stepOf(s, i + 1));
-  return { file, path, suffix, width: size(v.width, 1280), height: size(v.height, 800), steps };
+  return {
+    file,
+    ...(url && { url }),
+    path,
+    suffix,
+    width: size(v.width, 1280),
+    height: size(v.height, 800),
+    steps,
+  };
+}
+
+const MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".htm": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".map": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon",
+  ".wasm": "application/wasm",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".ogg": "audio/ogg",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".txt": "text/plain; charset=utf-8",
+  ".xml": "application/xml",
+};
+
+/**
+ * 作業フォルダのファイルを、この Mac の中だけの住所で配る（確認の間だけ）。読むだけで、作業フォルダのコードは動かさない。
+ * 作業フォルダの外（シンボリックリンクの先を含む）は返さない。フォルダを指すと index.html を返す
+ */
+export function serveFolder(root: string): Promise<{ server: Server; port: number }> {
+  const real = realpathSync(root);
+  const server = createServer((req, res) => {
+    const fail = (code: number) => {
+      res.writeHead(code, { "content-type": "text/plain; charset=utf-8" });
+      res.end(code === 404 ? "見つかりません" : "使えません");
+    };
+    if (req.method !== "GET" && req.method !== "HEAD") return fail(405);
+    let p: string;
+    try {
+      p = decodeURIComponent(new URL(req.url ?? "/", "http://127.0.0.1").pathname);
+    } catch {
+      return fail(400);
+    }
+    let target = resolve(real, `.${sep}${p}`);
+    // ページが指定していなくても Chrome が読みにいくアイコンは、なければ空で返す（エラーに混ぜないため）
+    if (p === "/favicon.ico" && !existsSync(target)) {
+      res.writeHead(204);
+      return res.end();
+    }
+    try {
+      if (!existsSync(target)) return fail(404);
+      target = realpathSync(target);
+      if (!inside(real, target)) return fail(404);
+      if (statSync(target).isDirectory()) target = join(target, "index.html");
+      if (!existsSync(target) || !statSync(target).isFile()) return fail(404);
+      target = realpathSync(target);
+      if (!inside(real, target)) return fail(404);
+    } catch {
+      return fail(404);
+    }
+    res.writeHead(200, {
+      "content-type": MIME[extname(target).toLowerCase()] ?? "application/octet-stream",
+      "cache-control": "no-store",
+    });
+    if (req.method === "HEAD") return res.end();
+    createReadStream(target)
+      .on("error", () => res.destroy())
+      .pipe(res);
+  });
+  return new Promise((ok, ng) => {
+    server.once("error", ng);
+    server.listen(0, "127.0.0.1", () => {
+      const a = server.address();
+      ok({ server, port: typeof a === "object" && a ? a.port : 0 });
+    });
+  });
+}
+
+/** 開いてよい通信か：作業フォルダを配る住所と、社員のサーバーのポート（この Mac の中だけ）、data:・blob: */
+export function requestAllowed(url: string, ports: number[]): boolean {
+  if (url.startsWith("data:") || url.startsWith("blob:")) return true;
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "http:" && u.protocol !== "ws:") return false;
+    return LOCAL_HOSTS.has(u.hostname) && ports.includes(Number(u.port || 80));
+  } catch {
+    return false;
+  }
 }
 
 function stepOf(s: unknown, n: number): BrowserStep {
@@ -247,7 +404,7 @@ function remoteText(a: Record<string, unknown>): string {
 export async function checkInBrowser(
   root: string,
   input: BrowserCheckInput & { path: string },
-  opts: { chrome?: string; limitSeconds?: number } = {},
+  opts: { chrome?: string; limitSeconds?: number; ports?: number[] } = {},
 ): Promise<BrowserCheckResult> {
   const chrome = opts.chrome ?? chromePath();
   if (!chrome)
@@ -255,6 +412,9 @@ export async function checkInBrowser(
       "この Mac に Google Chrome が見つかりません。CEOに Chrome を入れてもらうよう、部長に報告してください",
     );
   const realRoot = realpathSync(root);
+  // 作業フォルダの HTML を開くときは、確認の間だけ作業フォルダを配る
+  const served = input.url ? undefined : await serveFolder(realRoot);
+  const ports = [...(served ? [served.port] : []), ...(opts.ports ?? [])];
   const profile = mkdtempSync(join(tmpdir(), "aidc-chrome-"));
   const proc = spawn(
     chrome,
@@ -271,7 +431,8 @@ export async function checkInBrowser(
       "--disable-default-apps",
       "--disable-features=Translate,MediaRouter,OptimizationHints",
       "--mute-audio",
-      "--host-resolver-rules=MAP * ~NOTFOUND",
+      // 名前の解決をすべて止める（この Mac の中の住所だけは、作業フォルダを配る住所と社員のサーバーのために残す。ポートは Fetch で絞る）
+      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1, EXCLUDE [::1]",
       "about:blank",
     ],
     { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], detached: true },
@@ -317,6 +478,8 @@ export async function checkInBrowser(
     try {
       rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {}
+    served?.server.closeAllConnections();
+    served?.server.close();
   }
   return res;
 
@@ -354,7 +517,7 @@ export async function checkInBrowser(
       } else if (m.method === "Fetch.requestPaused") {
         const req = p.request as { url: string };
         const id = p.requestId as string;
-        let ok = req.url.startsWith("data:") || req.url.startsWith("blob:");
+        let ok = requestAllowed(req.url, ports);
         if (req.url.startsWith("file:")) {
           try {
             const f = fileURLToPath(req.url.replace(/[?#].*$/, ""));
@@ -384,12 +547,15 @@ export async function checkInBrowser(
       for (let t = 0; t < 150 && loaded <= before; t++) await sleep(100);
       if (loaded <= before) res.steps.push("読み込みの完了を15秒待ちましたが、届きませんでした");
     };
-    res.url = `${pathToFileURL(input.path).href}${input.suffix ?? ""}`;
+    const rel = relative(realRoot, input.path).split(sep).map(encodeURIComponent).join("/");
+    res.url = `${input.url ?? `http://127.0.0.1:${served?.port}/${rel}`}${input.suffix ?? ""}`;
     const before = loaded;
     const nav = await s<{ errorText?: string }>("Page.navigate", { url: res.url });
     if (nav.errorText) throw new Error(`開けませんでした：${nav.errorText}`);
     await waitLoad(before);
-    res.steps.push(`開いた：${relative(realRoot, input.path)}${input.suffix ?? ""}（${input.width}×${input.height}）`);
+    res.steps.push(
+      `開いた：${input.url ?? relative(realRoot, input.path)}${input.suffix ?? ""}（${input.width}×${input.height}）`,
+    );
 
     const held = new Set<string>();
     for (const [i, st] of (input.steps ?? []).entries()) {

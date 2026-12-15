@@ -360,9 +360,47 @@ export interface RoleInput {
 /**
  * 権限の単位。部署・社員・プロジェクトの権限をこの単位で扱う（Q110）。
  * web = Web検索・閲覧、command = コマンド実行（sandbox の中）、browser = ブラウザでの確認（作業フォルダの HTML を Chrome で開く）、
+ * packages = ライブラリの取得（コマンドから、選んだ言語のライブラリの置き場にだけ通信し、この Mac の中だけでサーバーを立てる。Q117）、
  * service:<名前> = 利用申請で承認された外部サービスの閲覧、github:<owner/repo>:<段階> = GitHub の接続の権限（Q112）
  */
-export type Capability = "web" | "command" | "browser" | `service:${string}` | `github:${string}`;
+export type Capability = "web" | "command" | "browser" | "packages" | `service:${string}` | `github:${string}`;
+
+/**
+ * ライブラリの取得で選べる言語（Q117）。domains はコマンドから通信してよいライブラリの置き場。
+ * 言語そのもの（Node.js・Python など）はCEOが Mac に入れておく
+ */
+export const PACKAGE_LANGUAGES = [
+  {
+    id: "js",
+    label: "JavaScript",
+    tools: "npm・yarn・pnpm・bun",
+    domains: ["registry.npmjs.org", "registry.yarnpkg.com", "repo.yarnpkg.com"],
+  },
+  { id: "python", label: "Python", tools: "pip・uv・poetry", domains: ["pypi.org", "files.pythonhosted.org"] },
+  { id: "go", label: "Go", tools: "go", domains: ["proxy.golang.org", "sum.golang.org"] },
+  {
+    id: "java",
+    label: "Java",
+    tools: "Maven・Gradle",
+    domains: [
+      "repo.maven.apache.org",
+      "repo1.maven.org",
+      "plugins.gradle.org",
+      "plugins-artifacts.gradle.org",
+      "services.gradle.org",
+      "downloads.gradle.org",
+    ],
+  },
+  { id: "ruby", label: "Ruby", tools: "gem・bundler", domains: ["rubygems.org", "index.rubygems.org"] },
+  { id: "rust", label: "Rust", tools: "cargo", domains: ["crates.io", "index.crates.io", "static.crates.io"] },
+] as const;
+export type PackageLanguage = (typeof PACKAGE_LANGUAGES)[number]["id"];
+export const isPackageLanguage = (v: unknown): v is PackageLanguage => PACKAGE_LANGUAGES.some((l) => l.id === v);
+/** 選んだ言語（カンマ区切りの設定の値）から、ライブラリの置き場を並べる */
+export function packageDomains(languages: string): string[] {
+  const on = languages.split(",");
+  return [...new Set(PACKAGE_LANGUAGES.filter((l) => on.includes(l.id)).flatMap((l) => [...l.domains]))];
+}
 
 /** GitHub の段階（Q112）：read 読む／branch 作業用ブランチ／main main まで／release リリースまで */
 export const GITHUB_LEVELS = ["read", "branch", "main", "release"] as const;
@@ -456,7 +494,7 @@ export interface EffectiveCapability {
 }
 
 /** 部署の許可範囲・部長の決裁範囲で選べる権限（外部サービスは利用申請で別に持つ） */
-export const BASIC_CAPABILITIES = ["web", "command", "browser"] as const;
+export const BASIC_CAPABILITIES = ["web", "command", "browser", "packages"] as const;
 export type BasicCapability = (typeof BASIC_CAPABILITIES)[number];
 export const isBasicCapability = (c: unknown): c is BasicCapability =>
   typeof c === "string" && (BASIC_CAPABILITIES as readonly string[]).includes(c);
@@ -1202,8 +1240,10 @@ export interface SettingsValues {
   "office.listFilter": string;
   /** 専用フォルダに選べる場所（JSON の配列。空なら制限しない） */
   "access.folders": string;
-  /** アプリ全体で実行できる操作（web・command・browser をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
+  /** アプリ全体で実行できる操作（web・command・browser・packages・github をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
   "access.capabilities": string;
+  /** ライブラリの取得で通してよい言語（PACKAGE_LANGUAGES の id をカンマ区切り。Q117） */
+  "access.packages": string;
   /** 外部への送信：all 権限のとおり／read 読むだけにする（書く・送る操作を止める）／none すべて止める */
   "access.external": string;
   /** 業務履歴の保存期間（日）。0 なら消さない */

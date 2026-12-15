@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { AgentConnector, AgentRunRequest, Effort, FinishReason } from "@aidc/agent";
@@ -10,6 +10,7 @@ import { outsideEntries, stepArea } from "./areas.ts";
 import { ChangeBus } from "./bus.ts";
 import { holdRun, pauseForBudget, usedMinutes } from "./commands.ts";
 import { githubLevels } from "./connections.ts";
+import { commandEnv, freePort, type Listener, ServerWatch } from "./devenv.ts";
 import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
 import { githubToolDefs } from "./github.ts";
 import { purgeHistory } from "./history.ts";
@@ -90,6 +91,9 @@ const failed = (tries: number, reason: RunEnd) =>
 export const MANAGER_SESSION_TURNS = 12;
 
 /** 時刻を「15:04」の形にする */
+/** 実際の場所（シンボリックリンクをたどる。sandbox の決まりは実際の場所で比べるため） */
+const realOf = (p: string) => (existsSync(p) ? realpathSync(p) : p);
+
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
 /** ログインしていないときに、もう一度試すまでの待ち時間 */
 const LOGIN_WAIT_MS = 60_000;
@@ -818,6 +822,39 @@ export class Engine {
     });
   }
 
+  /**
+   * 社員のサーバーが、この Mac の外からつながる住所で待ち受けたので止めた（Q117）。
+   * 業務履歴に残し、プロジェクトの作業なら部署の部屋にも知らせる（社員には、作業の指示文で 127.0.0.1 で立てるよう伝えている）
+   */
+  private serverBlocked(
+    a: { runId?: string; taskId?: string; employeeId: string },
+    me: { name: string; handle: string },
+    l: Listener,
+  ) {
+    const db = this.opts.store.db;
+    const where = `${l.host === "*" ? "すべての住所" : l.host}のポート ${l.port}`;
+    const dept = a.runId
+      ? one<{ department_id: string }>(db, "SELECT department_id FROM project_runs WHERE id = ?", a.runId)
+      : undefined;
+    if (dept && a.runId)
+      postMessage(this.ctx, {
+        departmentId: dept.department_id,
+        runId: a.runId,
+        senderId: a.employeeId,
+        kind: "system",
+        taskId: a.taskId,
+        body: `${where}で待ち受けたサーバーを止めました。この Mac の外からつながるためです。サーバーは 127.0.0.1 で立ててください`,
+      });
+    addHistory(this.ctx, {
+      kind: "server_stopped",
+      summary: `${me.name}（@${me.handle}）のサーバーが${where}で待ち受けたため止めた（この Mac の外からつながるため）`,
+      actorId: a.employeeId,
+      runId: a.runId,
+      taskId: a.taskId,
+      data: { host: l.host, port: l.port },
+    });
+  }
+
   /** 中止を締めくくる（すでに中止になっていれば何もしない） */
   private closeCancelled(runId: string, managerId: string, note?: string) {
     const phase = one<{ phase: string }>(
@@ -1297,7 +1334,7 @@ export class Engine {
     const agentRunId = newId("ar");
     const perm = a.runId
       ? toolsFor(db, a.runId, a.capabilities)
-      : { tools: [], allowed: [], sandbox: false, browser: false };
+      : { tools: [], allowed: [], sandbox: false, browser: false, network: undefined };
     const github = a.runId && a.role !== "advisor" ? githubLevels(a.capabilities) : {};
     const githubTools = githubToolDefs(github).map((t) => `mcp__aidc__${t.name}`);
     // 社員ごとのモデルと推論強度がなければ、設定の管理役・実務役の初期値を使う（要件「認証と利用枠」）。相談役は管理役の値
@@ -1364,6 +1401,7 @@ export class Engine {
     let cost: number | undefined;
     let workdir = "";
     const deniedPaths: string[] = [];
+    let watch: ServerWatch | undefined;
     try {
       // 作業フォルダ（専用フォルダが見つからない・登録した場所の外にあるときは、失敗として記録する）
       let cwd = join(this.opts.dataDir, "advisor");
@@ -1377,6 +1415,19 @@ export class Engine {
       const writeArea = area?.paths.map(abs);
       const denyWrite =
         area && perm.sandbox ? [...new Set([...area.others, ...outsideEntries(cwd, area.paths)])].map(abs) : undefined;
+      // AIDC の合言葉（MCP）・保存データ・保存庫を、ファイルの道具にもコマンドにも読ませない（M15。手元のサーバーを許すと、
+      // sandbox の中から 127.0.0.1 の AIDC にもつながるため）。コマンドにはデータ領域ごと読ませず、作業フォルダだけ読み直せる
+      const dataDir = realOf(this.opts.dataDir);
+      const secret = ["run", "vault", "backups", "aidc.sqlite", "aidc.sqlite-wal", "aidc.sqlite-shm"].map((x) =>
+        join(dataDir, x),
+      );
+      const readRoots = [realOf(cwd), ...(a.runId ? [join(dataDir, "workspaces", a.runId)] : [])];
+      // コマンドの環境：道具の一時ファイルを作業フォルダに置かせる。手元のサーバーを許すときは、社員ごとのポートを渡す
+      const port = perm.network?.allowLocalBinding ? await freePort().catch(() => undefined) : undefined;
+      const env = {
+        ...(perm.sandbox && commandEnv(cwd, port)),
+        ...(a.gitAs && isRepo(cwd) && identityEnv(a.gitAs)),
+      };
       for await (const e of this.opts.agent.run({
         prompt: a.prompt,
         cwd,
@@ -1390,14 +1441,29 @@ export class Engine {
         permissionMode: a.permissionMode,
         writeArea,
         denyWrite: denyWrite?.length ? denyWrite : undefined,
-        ...(a.gitAs && isRepo(cwd) && { env: identityEnv(a.gitAs) }),
+        denyReadFiles: secret,
+        ...(perm.sandbox && { denyRead: [dataDir], allowRead: readRoots }),
+        network: perm.network,
+        ...(Object.keys(env).length && { env }),
         ...a.session,
         replayKey: replayKey || undefined,
         recordPath: this.opts.recordDir ? join(this.opts.recordDir, `${turnKey}.jsonl`) : undefined,
         toolHandler: async (name, input) => callToolAsync(this.ctx, caller, name, input),
         signal: ac.signal,
       })) {
-        if (e.kind === "process") run(db, "UPDATE agent_runs SET pid = ? WHERE id = ?", e.pid, agentRunId);
+        if (e.kind === "process") {
+          run(db, "UPDATE agent_runs SET pid = ? WHERE id = ?", e.pid, agentRunId);
+          // 手元のサーバーの見張り：外からつながる住所で待ち受けたものは止め、終わったら残りを止める（Q117）
+          if (perm.network?.allowLocalBinding) {
+            watch?.stop();
+            watch = new ServerWatch({
+              rootPid: e.pid,
+              cwd: realOf(cwd),
+              onBlocked: (l) => this.serverBlocked(a, me, l),
+            }).start();
+            caller.serverPorts = () => watch?.ports() ?? [];
+          }
+        }
         if (e.kind === "started" && e.sessionId) {
           run(db, "UPDATE agent_runs SET session_id = ? WHERE id = ?", e.sessionId, agentRunId);
         }
@@ -1422,6 +1488,7 @@ export class Engine {
     } finally {
       this.callers.delete(token);
       rmSync(mcpFile, { force: true });
+      watch?.stop();
     }
     const timedOut = !ok && ac.signal.aborted && ac.signal.reason === TIMEOUT;
     if (timedOut) {

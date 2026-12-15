@@ -2,6 +2,7 @@ import {
   type AccessDestination,
   GITHUB_LEVEL_LABEL,
   type GithubConnectionView,
+  PACKAGE_LANGUAGES,
   type SafetyDevice,
   splitGithubCapability,
 } from "@aidc/shared";
@@ -21,6 +22,11 @@ const CAPS = [
   ["web", "Web検索・閲覧", "検索サービスで調べ、Webのページを開く"],
   ["command", "コマンド実行（sandbox の中）", "作業フォルダの中でコマンドを実行する"],
   ["browser", "ブラウザでの確認", "作ったページや画面をブラウザで開いて確かめる"],
+  [
+    "packages",
+    "ライブラリの取得",
+    "コマンドから、下で選んだ言語のライブラリの置き場にだけ通信してライブラリを入れ、この Mac の中だけで開くサーバーを立てる。言語そのものはCEOが Mac に入れておく。コマンド実行と合わせて使う",
+  ],
   [
     "github",
     "GitHub",
@@ -49,6 +55,12 @@ export const capabilitiesText = (v: string) => {
         .map(([, label]) => label)
         .join("、")
     : "なし";
+};
+
+export const languagesText = (v: string) => {
+  const on = v.split(",").filter(Boolean);
+  const list = PACKAGE_LANGUAGES.filter((l) => on.includes(l.id)).map((l) => l.label);
+  return list.length ? list.join("、") : "なし";
 };
 
 export function AccessTab({ value, set }: TabProps) {
@@ -149,6 +161,7 @@ function Capabilities({ value, set }: TabProps) {
                 <div>トークンと設定は残しています。選び直すと元どおり使えます。</div>
               )}
             </div>
+            {k === "packages" && on.includes(k) && <Languages value={value} set={set} />}
             {k === "github" && on.includes(k) && <GithubSettings />}
           </li>
         ))}
@@ -157,21 +170,56 @@ function Capabilities({ value, set }: TabProps) {
   );
 }
 
+/** ライブラリの取得で通す言語（Q117）。言語ごとに、通る道具と置き場を示す */
+function Languages({ value, set }: TabProps) {
+  const on = value("access.packages").split(",").filter(Boolean);
+  const toggle = (k: string, checked: boolean) =>
+    set(
+      "access.packages",
+      PACKAGE_LANGUAGES.map((l) => l.id)
+        .filter((c) => (c === k ? checked : on.includes(c)))
+        .join(","),
+    );
+  return (
+    <fieldset className="lang-list">
+      <legend>通す言語</legend>
+      <ul>
+        {PACKAGE_LANGUAGES.map((l) => (
+          <li key={l.id}>
+            <label className="cap-row">
+              <input
+                type="checkbox"
+                className="chk"
+                checked={on.includes(l.id)}
+                onChange={(e) => toggle(l.id, e.target.checked)}
+              />
+              <span className="cap-name">{l.label}</span>
+              <span className="muted">{l.tools}</span>
+            </label>
+            <div className="cap-what mono">{l.domains.join("、")}</div>
+          </li>
+        ))}
+      </ul>
+      {on.length === 0 && <p className="muted">言語を選んでいないため、どの置き場にも通信させません。</p>}
+    </fieldset>
+  );
+}
+
 export const EXTERNAL_LEVELS = [
   [
     "all",
     "権限のとおり",
-    "部署・社員・プロジェクトの権限のとおりに、Web検索・閲覧、外部サービスの閲覧、接続を使わせます。",
+    "部署・社員・プロジェクトの権限のとおりに、Web検索・閲覧、外部サービスの閲覧、ライブラリの取得、接続を使わせます。",
   ],
   [
     "read",
     "読むだけにする",
-    "接続をすべて「読む」の段階に下げ、書く・送る操作を止めます。Web検索・閲覧と外部サービスの閲覧は使えます。",
+    "接続をすべて「読む」の段階に下げ、書く・送る操作を止めます。Web検索・閲覧、外部サービスの閲覧、ライブラリの取得は使えます。",
   ],
   [
     "none",
     "すべて止める",
-    "Web検索・閲覧、外部サービスの閲覧、接続をすべて止めます。作業中の社員は送信の道具が断られ、部長に報告します。",
+    "Web検索・閲覧、外部サービスの閲覧、ライブラリの取得、接続をすべて止めます。作業中の社員は送信の道具が断られ、部長に報告します。",
   ],
 ] as const;
 
@@ -183,6 +231,8 @@ function External({ value, set }: TabProps) {
   const gh = useLive<GithubConnectionView>("/api/connections/github", ["settings", "org"]);
   const web = value("access.capabilities").split(",").includes("web");
   const github = value("access.capabilities").split(",").includes("github");
+  const packages = value("access.capabilities").split(",").includes("packages");
+  const languages = PACKAGE_LANGUAGES.filter((l) => value("access.packages").split(",").includes(l.id));
   const external = value("access.external");
   const cur = EXTERNAL_LEVELS.find(([k]) => k === external);
   return (
@@ -233,6 +283,20 @@ function External({ value, set }: TabProps) {
                   : "使わない（実行できる操作で外しています）"}
             </td>
           </tr>
+          {packages &&
+            languages.map((l) => (
+              <tr key={`pkg-${l.id}`}>
+                <td>
+                  {l.label}のライブラリの置き場<span className="muted">（{l.domains.join("、")}）</span>
+                </td>
+                <td>入れるライブラリの名前と版</td>
+                <td>
+                  {external === "none"
+                    ? "使わない（外部への送信を止めています）"
+                    : "部署・社員・プロジェクトの権限に「ライブラリの取得」と「コマンド実行」がある社員"}
+                </td>
+              </tr>
+            ))}
           {(dest.data ?? []).map((d) => (
             <tr key={`${d.service}-${d.project}`}>
               <td>

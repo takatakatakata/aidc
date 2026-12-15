@@ -47,6 +47,11 @@ export interface BackupManifest {
 export const DB_FILE = "aidc.sqlite";
 /** AIDC が管理するファイルの置き場（データ領域の直下） */
 export const MANAGED_DIRS = ["libraries", "workspaces"] as const;
+/**
+ * 作業フォルダの中で、道具が作る大きなフォルダ（ライブラリと一時ファイル。M15・Q117）。入れ直せば戻るため、
+ * バックアップに写さず、伏せ字の対象にもしない（ライブラリのファイルを書き換えないため）
+ */
+export const TOOL_DIRS: ReadonlySet<string> = new Set([".aidc-cache", "node_modules", ".venv", "__pycache__"]);
 /** 自動で作ったバックアップを残す数 */
 export const KEEP_AUTOMATIC = 7;
 
@@ -245,6 +250,7 @@ function copyTree(src: string, dst: string, mask?: (text: string) => string): { 
     const from = join(src, e.name);
     const to = join(dst, e.name);
     if (e.isDirectory()) {
+      if (TOOL_DIRS.has(e.name)) continue;
       const r = copyTree(from, to, mask);
       files += r.files;
       bytes += r.bytes;

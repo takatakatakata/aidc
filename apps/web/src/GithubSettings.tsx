@@ -9,6 +9,7 @@ import {
   type GithubRepoSetting,
   githubCapability,
   isRepoName,
+  type SettingsResponse,
   splitGithubCapability,
 } from "@aidc/shared";
 import { useEffect, useId, useState } from "react";
@@ -474,6 +475,8 @@ export function CapabilityChecks({
   manager?: boolean;
 }) {
   const view = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
+  const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
+  const appCaps = settings.data?.values["access.capabilities"].split(",");
   const id = useId();
   const repos = view.data?.repos ?? [];
   const enabled = view.data?.enabled ?? false;
@@ -500,7 +503,16 @@ export function CapabilityChecks({
   return (
     <ul className="cap-list compact">
       {BASIC_CAPABILITIES.map((c) => {
-        const off = manager && c === "command";
+        const off = manager && (c === "command" || c === "packages");
+        // ライブラリの取得は新しい権限のため、アプリ全体で選んでいないときは理由を添えて選べなくする（他の操作は従来どおり）
+        const appOff = !off && c === "packages" && appCaps !== undefined && !appCaps.includes(c);
+        const note = off
+          ? `部長は${c === "command" ? "コマンド実行" : "ライブラリの取得"}を使いません`
+          : appOff
+            ? `設定 › アクセス権限でアプリ全体で止めています${value.includes(c) ? "（選んだものは残っています）" : ""}`
+            : c === "packages"
+              ? "コマンド実行と合わせて使います"
+              : undefined;
         return (
           <li key={c}>
             <label className="cap-row">
@@ -508,15 +520,15 @@ export function CapabilityChecks({
                 type="checkbox"
                 className="chk"
                 checked={value.includes(c)}
-                disabled={off && !value.includes(c)}
-                aria-describedby={off ? `${id}-${c}` : undefined}
+                disabled={(off || appOff) && !value.includes(c)}
+                aria-describedby={note ? `${id}-${c}` : undefined}
                 onChange={(e) => onChange(e.target.checked ? [...value, c] : value.filter((x) => x !== c))}
               />
               <span className="cap-name">{capabilityLabel(c)}</span>
             </label>
-            {off && (
+            {note && (
               <div id={`${id}-${c}`} className="cap-what">
-                部長はコマンド実行を使いません
+                {note}
               </div>
             )}
           </li>

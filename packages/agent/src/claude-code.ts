@@ -32,6 +32,12 @@ export function buildArgs(request: AgentRunRequest): string[] {
   });
   const allowed = [...(request.allowedTools ?? []), ...area];
   if (allowed.length) args.push("--allowedTools", allowed.join(","));
+  // ファイルの道具に読ませない場所（AIDC の合言葉や保存データ。M15）
+  const denied = (request.denyReadFiles ?? []).flatMap((p) => {
+    const abs = `/${p.replace(/\/+$/, "")}`;
+    return [`Read(${abs})`, `Read(${abs}/**)`];
+  });
+  if (denied.length) args.push("--disallowedTools", denied.join(","));
   if (request.sessionId) args.push("--resume", request.sessionId);
   else if (request.newSessionId) args.push("--session-id", request.newSessionId);
   if (request.appendSystemPrompt) args.push("--append-system-prompt", request.appendSystemPrompt);
@@ -42,6 +48,12 @@ export function buildArgs(request: AgentRunRequest): string[] {
   if (request.permissionPromptTool) args.push("--permission-prompt-tool", request.permissionPromptTool);
   else args.push("--permission-prompts", "none");
   if (request.sandbox) {
+    const filesystem = {
+      // 書いてよい場所の外を Bash に書かせない（列挙したものだけ。技術検証 c-area）
+      ...(request.denyWrite?.length && { denyWrite: request.denyWrite }),
+      ...(request.denyRead?.length && { denyRead: request.denyRead }),
+      ...(request.allowRead?.length && { allowRead: request.allowRead }),
+    };
     args.push(
       "--settings",
       JSON.stringify({
@@ -49,8 +61,14 @@ export function buildArgs(request: AgentRunRequest): string[] {
           enabled: true,
           autoAllowBashIfSandboxed: true,
           allowUnsandboxedCommands: false,
-          // 書いてよい場所の外を Bash に書かせない（列挙したものだけ。技術検証 c-area）
-          ...(request.denyWrite?.length && { filesystem: { denyWrite: request.denyWrite } }),
+          ...(Object.keys(filesystem).length && { filesystem }),
+          // コマンドの通信先（ライブラリの置き場）と、この Mac の中だけの待ち受け（技術検証 M15 t1）
+          ...(request.network && {
+            network: {
+              allowedDomains: request.network.allowedDomains,
+              ...(request.network.allowLocalBinding && { allowLocalBinding: true }),
+            },
+          }),
         },
       }),
     );

@@ -1,6 +1,6 @@
 import type { AgentStatus, SettingsResponse, SettingsValues } from "@aidc/shared";
 import { useEffect, useId, useState } from "react";
-import { AccessTab, capabilitiesText, ExternalStop, externalText, foldersText } from "./AccessTab.tsx";
+import { AccessTab, capabilitiesText, ExternalStop, externalText, foldersText, languagesText } from "./AccessTab.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { DataTab, historyDaysText } from "./DataTab.tsx";
@@ -86,6 +86,7 @@ export const SETTING_LABELS: Record<Key, string> = {
   "office.listFilter": "プロジェクト一覧の既定の絞り込み",
   "access.folders": "専用フォルダに選べる場所",
   "access.capabilities": "実行できる操作",
+  "access.packages": "ライブラリの取得で通す言語",
   "access.external": "外部への送信",
   "data.historyDays": "業務履歴の保存期間",
   "data.maskPatterns": "APIキーなどの決まった形も伏せる",
@@ -281,6 +282,7 @@ function show(k: Key, v: string) {
   if (k === "office.listFilter") return LIST_FILTER.find(([x]) => x === v)?.[1] ?? v;
   if (k === "access.folders") return foldersText(v);
   if (k === "access.capabilities") return capabilitiesText(v);
+  if (k === "access.packages") return languagesText(v);
   if (k === "access.external") return externalText(v);
   return v;
 }

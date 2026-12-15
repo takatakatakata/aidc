@@ -1,9 +1,13 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import { migrate, migrations, openStore } from "@aidc/store";
 import { describe, expect, it } from "vitest";
 import { createProject, decide, Engine, queries, requestProject } from "../src/index.ts";
+import { judge, toolsFor } from "../src/permissions.ts";
+import { settingValue } from "../src/setting-values.ts";
+import { updateSettings } from "../src/settings.ts";
 import { type Turn, TurnConnector } from "./turns.ts";
 
 // 権限と申請・利用申請（M3③・M12、T2）。実行に渡す道具が部署・社員・プロジェクトの権限どおりになること、
@@ -100,6 +104,83 @@ describe("権限の持ち方と、実行に渡す道具", () => {
     // 部長はコマンド実行を持たせても使わない
     t.db.prepare("UPDATE employees SET capabilities = ? WHERE handle = 'misaki'").run('["command"]');
     expect(t.detail("misaki")?.effective).toEqual([{ capability: "web", from: ["department"] }]);
+  });
+});
+
+describe("ライブラリの取得（Q117）", () => {
+  const setCaps = (db: DatabaseSync, caps: string, extra: Record<string, string> = {}) => {
+    for (const [k, v] of Object.entries({ "access.capabilities": caps, ...extra }))
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, v);
+  };
+
+  it("コマンド実行と合わせて持つと、選んだ言語の置き場だけを通信先にし、手元のサーバーと道具の一時ファイルの置き場を渡す", async () => {
+    const t = await setup(
+      { "misaki-01": { actions: [PLAN] }, "misaki-02": { actions: [req()] }, "ren-01": { actions: REPORT } },
+      { dept: ["web", "command", "packages"] },
+    );
+    setCaps(t.db, "web,command,browser,packages");
+    await t.engine.step();
+    await t.engine.step();
+    const run = t.last("ren-01");
+    expect(run?.sandbox).toBe(true);
+    expect(run?.network).toEqual({
+      allowedDomains: [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "repo.yarnpkg.com",
+        "pypi.org",
+        "files.pythonhosted.org",
+      ],
+      allowLocalBinding: true,
+    });
+    const cache = join(run?.cwd ?? "", ".aidc-cache");
+    expect(run?.env).toMatchObject({ npm_config_cache: join(cache, "npm"), PIP_USE_DEPRECATED: "legacy-certs" });
+    expect(Number(run?.env?.PORT)).toBeGreaterThan(0);
+    expect(readFileSync(join(cache, ".gitignore"), "utf8")).toBe("*\n");
+    // AIDC の合言葉と保存データは、ファイルの道具にもコマンドにも読ませない
+    const dataDir = realpathSync(t.engine.ctx.dataDir);
+    expect(run?.denyReadFiles).toEqual(expect.arrayContaining([join(dataDir, "run"), join(dataDir, "aidc.sqlite")]));
+    expect(run?.denyRead).toEqual([dataDir]);
+    expect(run?.allowRead).toEqual(expect.arrayContaining([realpathSync(run?.cwd ?? "")]));
+    // 部長は使わない
+    expect(t.last("misaki-02")?.network).toBeUndefined();
+    t.db.prepare("UPDATE employees SET capabilities = ? WHERE handle = 'misaki'").run('["packages"]');
+    expect(t.detail("misaki")?.effective.map((c) => c.capability)).not.toContain("packages");
+    expect(t.detail("ren")?.effective.map((c) => c.capability)).toContain("packages");
+  });
+
+  it("言語の選び方・アプリ全体の上限・外部への送信で、通信先が変わる", async () => {
+    const t = await setup({ "misaki-01": { actions: [PLAN] } });
+    const runId = queries.project(t.db, t.pid)?.run?.id ?? "";
+    setCaps(t.db, "web,command,packages", { "access.packages": "go,rust" });
+    expect(toolsFor(t.db, runId, ["command", "packages"]).network?.allowedDomains).toEqual([
+      "proxy.golang.org",
+      "sum.golang.org",
+      "crates.io",
+      "index.crates.io",
+      "static.crates.io",
+    ]);
+    // コマンド実行がなければ通信先は渡さない
+    expect(toolsFor(t.db, runId, ["packages"]).network).toBeUndefined();
+    // 「読むだけにする」では使え、「すべて止める」では使わない
+    setCaps(t.db, "web,command,packages", { "access.external": "read" });
+    expect(toolsFor(t.db, runId, ["command", "packages"]).network).toBeDefined();
+    setCaps(t.db, "web,command,packages", { "access.external": "none" });
+    expect(toolsFor(t.db, runId, ["command", "packages"]).network).toBeUndefined();
+    expect(judge(t.db, runId, "packages")).toEqual({ ok: false, reason: "external" });
+    // アプリ全体で外すと使わない
+    setCaps(t.db, "web,command", { "access.external": "all" });
+    expect(toolsFor(t.db, runId, ["command", "packages"]).network).toBeUndefined();
+    expect(judge(t.db, runId, "packages")).toEqual({ ok: false, reason: "app" });
+    expect(judge(t.db, runId, "packages", { manager: true })).toEqual({ ok: false, reason: "manager" });
+    // 設定の値：初めは JavaScript と Python。知らない言語は断る
+    expect(settingValue(t.db, "access.packages")).toBe("go,rust");
+    expect(() => updateSettings(t.ctx, { values: { "access.packages": "js,cobol" }, version: 99 })).toThrow(
+      /ライブラリの取得で通す言語/,
+    );
+    expect(() => updateSettings(t.ctx, { values: { "access.capabilities": "web,packages" }, version: 99 })).not.toThrow(
+      /実行できる操作/,
+    );
   });
 });
 
