@@ -19,7 +19,6 @@ import {
   saveDocument,
   setPhase,
   settlePermission,
-  workspaceDir,
 } from "./ops.ts";
 import {
   capabilitiesOf,
@@ -34,6 +33,7 @@ import { currentPlan, employeeByHandle, employeeById, employeeRows, projectRow }
 import { settingValue } from "./settings.ts";
 import { describeSteps, nextStepsAdvice, readySteps, syncApprovalPhase } from "./steps.ts";
 import { all, newId, now, one, run, tx } from "./util.ts";
+import { callerDir } from "./workspaces.ts";
 
 const CAPABILITY_HELP =
   "web、command、browser、service:<名前>、github:<owner/repo>:<read・branch・main・release> のいずれか";
@@ -498,7 +498,7 @@ export async function callToolAsync(
       isError: true,
     };
   try {
-    const root = workspaceDir(ctx, caller.runId);
+    const root = callerDir(ctx, caller);
     const opts = normalizeInput(root, input ?? {});
     const r = await (ctx.checkInBrowser ?? checkInBrowser)(root, opts);
     const text = resultText(r);
@@ -550,8 +550,9 @@ function requireAll(fields: [unknown, string][]) {
 }
 
 /** 作業フォルダの中のファイルの場所（外を指す名前は断る） */
-function workspaceFile(ctx: Ctx, runId: string, file: string) {
-  const root = realpathSync(workspaceDir(ctx, runId));
+function workspaceFile(ctx: Ctx, caller: Caller, runId: string, file: string) {
+  // メンバーのステップに作業場所（写し）があれば、その中のファイル（M13 段階C）
+  const root = realpathSync(callerDir(ctx, caller, runId));
   const target = resolve(root, file);
   if (!existsSync(target)) throw new ToolError(`作業フォルダに ${file} がありません`);
   const rel = relative(root, realpathSync(target));
@@ -846,11 +847,12 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         summary,
       );
       resolved.forEach((s, i) => {
+        const stepId = newId("step");
         run(
           ctx.db,
           `INSERT INTO plan_steps (id, plan_id, seq, title, detail, assignee_id, deliverable, check_method, status, return_count, depends_on, area)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          newId("step"),
+          stepId,
           planId,
           i + 1,
           s.title,
@@ -864,6 +866,15 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           // 読み取った形（「、」でつなぐ）で残す。メンバーの実行に渡すときに同じ決まりで読み直す
           s.area.join("、"),
         );
+        // 引き継いだステップは、作業用ブランチと作業場所も引き継ぐ（統合のステップが取り込めるように。M13 段階C）
+        if (s.carried) {
+          run(
+            ctx.db,
+            "UPDATE plan_steps SET (branch, workdir) = (SELECT branch, workdir FROM plan_steps WHERE id = ?) WHERE id = ?",
+            s.carried.id,
+            stepId,
+          );
+        }
       });
       const title = projectRow(ctx.db, r.project_id)?.title ?? "";
       const reqId = createCeoRequest(ctx, {
@@ -1109,7 +1120,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         title,
         kind,
         authorId: caller.employeeId,
-        ...(file ? { file: workspaceFile(ctx, r.id, file) } : { body: text(input.body, "file か body") }),
+        ...(file ? { file: workspaceFile(ctx, caller, r.id, file) } : { body: text(input.body, "file か body") }),
       });
       if (doc.unchanged)
         return `資料室の「${title}」（第${doc.version}版）と同じ内容のため、新しい版は作りませんでした。`;
@@ -1208,7 +1219,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
 
     case "count_text": {
       const file = text(input.file, "file（ファイル名）");
-      const body = readFileSync(workspaceFile(ctx, r.id, file), "utf8");
+      const body = readFileSync(workspaceFile(ctx, caller, r.id, file), "utf8");
       const lines = body.split(/\r?\n/);
       if (lines.at(-1) === "") lines.pop();
       const chars = [...body.replace(/\r?\n/g, "")].length;
@@ -1606,7 +1617,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       if (task?.status !== "running") throw new ToolError("この作業はすでに報告済みか、取り消されています");
       const rawSummary = text(input.summary, "summary（報告の内容）");
       const files = Array.isArray(input.files) ? input.files.filter((f): f is string => typeof f === "string") : [];
-      for (const f of files) workspaceFile(ctx, r.id, f);
+      for (const f of files) workspaceFile(ctx, caller, r.id, f);
       const step = one<{ seq: number; title: string }>(
         ctx.db,
         "SELECT seq, title FROM plan_steps WHERE id = ?",
@@ -1629,7 +1640,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           title: prior?.title ?? `${step?.title ?? "成果物"}（${f}）`,
           kind: "deliverable",
           authorId: caller.employeeId,
-          file: workspaceFile(ctx, r.id, f),
+          file: workspaceFile(ctx, caller, r.id, f),
         });
         run(
           ctx.db,

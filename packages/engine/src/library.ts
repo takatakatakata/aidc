@@ -11,9 +11,10 @@ import type {
   DocumentVersionInfo,
   ProjectRefDoc,
 } from "@aidc/shared";
-import { addHistory, type Ctx, ceoId, projectFolder, safeFileName, saveDocument, workspaceDir } from "./ops.ts";
+import { addHistory, type Ctx, ceoId, projectFolder, safeFileName, saveDocument } from "./ops.ts";
 import { pcOnly } from "./personnel.ts";
 import { all, OperationError, one, run } from "./util.ts";
+import { callerDir } from "./workspaces.ts";
 
 // 資料室（要件「資料室」「資料の閲覧」「部署間の連携」）。
 // 資料は部署ごと（回のない資料は会社の資料室）に版ごとのファイルで持ち、記録は SQLite に置く。
@@ -532,7 +533,7 @@ const MAX_CHARS = 30_000;
  */
 export function readForAgent(
   ctx: Ctx,
-  caller: { runId: string; employeeId: string },
+  caller: { runId: string; employeeId: string; taskId?: string },
   title: string,
   version?: number,
 ): { ok: true; text: string } | { ok: false; text: string } {
@@ -579,7 +580,7 @@ export function readForAgent(
   }
   // 専用フォルダ（利用者が用意したコードのコピーなど）では、中身と混ざらないよう .aidc/参考資料 に置く
   const sub = projectFolder(ctx.db, caller.runId) ? join(".aidc", "参考資料") : "参考資料";
-  const dir = join(workspaceDir(ctx, caller.runId), sub);
+  const dir = join(callerDir(ctx, caller), sub);
   mkdirSync(dir, { recursive: true });
   const name = safeFileName(`${d.title}_第${v}版${extname(path)}`);
   copyFileSync(path, join(dir, name));

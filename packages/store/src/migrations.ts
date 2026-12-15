@@ -918,6 +918,17 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE plan_steps ADD COLUMN area TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    version: 24,
+    description: "部署の中での並列作業：コードの仕事のステップごとの作業場所",
+    sql: `
+      -- 専用フォルダが git のリポジトリで、同時に進みうるステップの作業場所（M13 段階C）。
+      -- branch は作業用ブランチの名前（専用フォルダに取り込む。空は分けていない）、
+      -- workdir は作業場所（専用フォルダからの相対。片付けたあとは空）
+      ALTER TABLE plan_steps ADD COLUMN branch TEXT NOT NULL DEFAULT '';
+      ALTER TABLE plan_steps ADD COLUMN workdir TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

@@ -523,7 +523,22 @@ function withSteps(db: DatabaseSync, p: PlanRow): Plan {
     return_count: number;
     depends_on: string;
     area: string;
+    branch: string;
+    workdir: string;
   }>(db, "SELECT * FROM plan_steps WHERE plan_id = ? ORDER BY seq", p.id);
+  // 書いてよい場所の外への書き込みを止めた記録（業務履歴。M13 段階C）
+  const denied = new Map<string, string[]>();
+  for (const h of all<{ step_id: string; paths: string }>(
+    db,
+    `SELECT json_extract(h.data, '$.stepId') AS step_id, json_extract(h.data, '$.paths') AS paths
+       FROM history h WHERE h.kind = 'area_denied' AND h.run_id = (SELECT run_id FROM plans WHERE id = ?)
+       ORDER BY h.at, h.rowid`,
+    p.id,
+  )) {
+    const list = denied.get(h.step_id) ?? [];
+    for (const f of JSON.parse(h.paths) as string[]) if (!list.includes(f)) list.push(f);
+    denied.set(h.step_id, list);
+  }
   return {
     ...p,
     steps: steps.map((s) => ({
@@ -539,6 +554,9 @@ function withSteps(db: DatabaseSync, p: PlanRow): Plan {
       returnCount: s.return_count,
       after: parseDeps(s.depends_on),
       area: s.area,
+      branch: s.branch,
+      workdir: s.workdir,
+      deniedWrites: denied.get(s.id) ?? [],
     })),
   };
 }

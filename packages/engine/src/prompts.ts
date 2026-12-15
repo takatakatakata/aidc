@@ -162,7 +162,7 @@ export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string
     for (const s of plan.steps) {
       const t = tasks.filter((x) => x.stepId === s.id).at(-1);
       lines.push(
-        `${s.seq}. ${s.title}（${handle(s.assigneeId)}）${STEP_STATUS[s.status] ?? s.status}・${afterLabel(s.after)}${s.area ? `・書いてよい場所：${s.area}` : ""}${s.needsApproval ? "・CEOの承認が必要" : ""}${s.returnCount ? `・差し戻し${s.returnCount}回` : ""}${t ? `／依頼：${TASK_STATUS[t.status]}（${t.attempt}回目）` : ""}`,
+        `${s.seq}. ${s.title}（${handle(s.assigneeId)}）${STEP_STATUS[s.status] ?? s.status}・${afterLabel(s.after)}${s.area ? `・書いてよい場所：${s.area}` : ""}${s.workdir ? `・作業場所：${s.workdir}（作業用ブランチ ${s.branch}。報告のファイルはこのフォルダの中）` : s.branch ? `・作業用ブランチ：${s.branch}` : ""}${s.needsApproval ? "・CEOの承認が必要" : ""}${s.returnCount ? `・差し戻し${s.returnCount}回` : ""}${t ? `／依頼：${TASK_STATUS[t.status]}（${t.attempt}回目）` : ""}`,
       );
     }
     if (plan.status === "approved" && r.phase !== "completed" && r.phase !== "cancelled") {

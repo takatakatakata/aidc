@@ -12,6 +12,7 @@ import { company, currentPlan, employeeRows, latestRun } from "./queries.ts";
 import { afterRunEnded } from "./schedule.ts";
 import { maskText, textOf } from "./secrets.ts";
 import { all, newId, now, one, run } from "./util.ts";
+import { cleanupWorkspaces } from "./workspaces.ts";
 
 /** 書き込みに使う共通の文脈 */
 export interface Ctx {
@@ -333,6 +334,14 @@ export function finishRun(ctx: Ctx, runId: string, status: "completed" | "cancel
     runId,
   );
   run(ctx.db, "UPDATE manager_events SET handled_at = ? WHERE run_id = ? AND handled_at IS NULL", t, runId);
+  // コードの仕事の作業場所（写し）を片付ける。変更は作業用ブランチとして専用フォルダに残す（M13 段階C）
+  try {
+    for (const p of cleanupWorkspaces(ctx.db, workspaceDir(ctx, runId), runId)) {
+      addHistory(ctx, { kind: "workspace_problem", summary: `作業場所の片付けで取り込めなかった変更：${p}`, runId });
+    }
+  } catch {
+    // 専用フォルダが見つからないときは片付けるものがない
+  }
   const recurring = one<{ seq: number }>(
     ctx.db,
     "SELECT r.seq FROM project_runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ? AND p.schedule != ''",

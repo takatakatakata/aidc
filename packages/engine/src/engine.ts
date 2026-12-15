@@ -35,6 +35,7 @@ import { type Caller, callTool, callToolAsync, MANAGER_TOOLS, MEMBER_TOOLS } fro
 import { purgeExpiredTrash } from "./trash.ts";
 import { clearLimited, markLimited, recordLimit } from "./usage.ts";
 import { all, newId, now, OperationError, one, run } from "./util.ts";
+import { collectStep, prepareStep } from "./workspaces.ts";
 
 export interface EngineOptions {
   store: Store;
@@ -676,6 +677,44 @@ export class Engine {
     });
   }
 
+  /** ステップの作業場所を用意する。git の操作に失敗したら部屋に知らせ、専用フォルダで続ける */
+  private prepareWorkspace(runId: string, stepId: string, employeeId: string, say: (body: string) => void) {
+    let main: string;
+    try {
+      main = workspaceDir(this.ctx, runId);
+    } catch {
+      return undefined; // 専用フォルダが見つからないときは、実行の失敗として記録される
+    }
+    const me = employeeById(this.opts.store.db, employeeId);
+    try {
+      const p = prepareStep(this.opts.store.db, main, stepId, { name: me?.name ?? "", handle: me?.handle ?? "" });
+      for (const n of p.notices) say(n);
+      if (p.cwd !== main) this.bus.emit({ topic: "projects" });
+      return p;
+    } catch (e) {
+      say(`作業場所を分けられませんでした：${e instanceof Error ? e.message : String(e)}。専用フォルダで作業します`);
+      return { cwd: main, note: "", notices: [] };
+    }
+  }
+
+  /** 写しの変更を commit し、作業用ブランチを専用フォルダに取り込む（CEOが確かめられるように） */
+  private collectWorkspace(runId: string, stepId: string, say: (body: string) => void) {
+    const db = this.opts.store.db;
+    const s = one<{ seq: number; title: string; branch: string; workdir: string }>(
+      db,
+      "SELECT seq, title, branch, workdir FROM plan_steps WHERE id = ?",
+      stepId,
+    );
+    if (!s?.workdir) return;
+    try {
+      collectStep(workspaceDir(this.ctx, runId), s);
+    } catch (e) {
+      say(
+        `作業用ブランチ ${s.branch} を専用フォルダに取り込めませんでした：${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+  }
+
   /**
    * 書いてよい場所の外への書き込みを止めたことを、部屋と業務履歴に残す（M13 段階C）。
    * メンバーには依頼文で、場所の外を変える必要があれば report_blocker で部長に知らせるよう伝えている
@@ -805,15 +844,28 @@ export class Engine {
       restoredAt(db) ?? "",
     );
     const system = memberSystem(db, t.assignee_id, r.department_id);
+    const say = (body: string) =>
+      postMessage(this.ctx, {
+        departmentId: r.department_id,
+        runId: job.runId,
+        senderId: t.assignee_id,
+        kind: "system",
+        taskId: job.taskId,
+        body,
+      });
+    // コードの仕事で同時に進むステップは、写しの作業用ブランチで作業し、先に終えたステップのブランチを取り込む（M13 段階C）
+    const place = this.prepareWorkspace(job.runId, t.step_id, t.assignee_id, say);
     const result = await this.invoke({
       employeeId: t.assignee_id,
       runId: job.runId,
       role: "member",
       taskId: job.taskId,
+      cwd: place?.cwd,
       prompt:
         (t.interrupted ? INTERRUPTED_MEMBER : "") +
         (t.resume_note ? `${t.resume_note}\n\n` : "") +
-        memberPrompt(db, job.taskId),
+        memberPrompt(db, job.taskId) +
+        (place?.note ? `\n\n${place.note}` : ""),
       system: system.text,
       skillVersion: system.skillVersion,
       personalSkillVersion: system.personalSkillVersion,
@@ -832,6 +884,7 @@ export class Engine {
       ac,
     });
     if (result.denied.length) this.recordDenied(job, t.assignee_id, r.department_id, t.step_id, result.denied);
+    this.collectWorkspace(job.runId, t.step_id, say);
     // 報告の道具を使わずに終えた場合は、最後の返答を報告として扱う
     const still = one<{ status: string }>(db, "SELECT status FROM tasks WHERE id = ?", job.taskId);
     if (still?.status !== "running") return;
@@ -861,14 +914,6 @@ export class Engine {
       return;
     }
     const next = this.afterFailure(result, t.tries);
-    const say = (body: string) =>
-      postMessage(this.ctx, {
-        departmentId: r.department_id,
-        runId: job.runId,
-        senderId: t.assignee_id,
-        kind: "system",
-        body,
-      });
     if (next.kind === "wait" || next.kind === "retry") {
       run(
         db,
@@ -1134,6 +1179,8 @@ export class Engine {
     role: "manager" | "member" | "advisor";
     eventId?: string;
     taskId?: string;
+    /** 動かす場所（省くとプロジェクトの作業フォルダ） */
+    cwd?: string;
     prompt: string;
     system: string;
     skillVersion?: number;
@@ -1247,7 +1294,8 @@ export class Engine {
     try {
       // 作業フォルダ（専用フォルダが見つからない・登録した場所の外にあるときは、失敗として記録する）
       let cwd = join(this.opts.dataDir, "advisor");
-      if (a.runId) cwd = workspaceDir(this.ctx, a.runId);
+      if (a.cwd) cwd = a.cwd;
+      else if (a.runId) cwd = workspaceDir(this.ctx, a.runId);
       else mkdirSync(cwd, { recursive: true, mode: 0o700 });
       workdir = cwd;
       // 書いてよい場所：ファイルの道具は許可の決まりで、sandbox の中の Bash は場所の外にあるものを並べて止める

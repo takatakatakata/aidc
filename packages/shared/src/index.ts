@@ -584,6 +584,12 @@ export interface PlanStep {
   after: number[];
   /** 書いてよい場所（作業フォルダの中の場所。空は指定なし） */
   area: string;
+  /** コードの仕事で作業場所を分けたステップの作業用ブランチ（専用フォルダに残る。空は分けていない。M13 段階C） */
+  branch: string;
+  /** 作業場所（専用フォルダからの相対。片付けたあとは空） */
+  workdir: string;
+  /** 書いてよい場所の外への書き込みを止めたファイル（作業フォルダからの相対。古い順） */
+  deniedWrites: string[];
 }
 
 export interface Plan {

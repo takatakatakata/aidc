@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore, type Store } from "@aidc/store";
@@ -88,8 +89,14 @@ function setup(
       .map((s) => s.id);
     decide(engine.ctx, req.id, { decision: "approve", version: req.version, approvalStepIds: ids });
   };
-  const start = (title = "小さなWebアプリ") => {
-    const pid = createProject(engine.ctx, { title, body: "分けて作る", goal: "動く", completionApproval: false });
+  const start = (title = "小さなWebアプリ", folder?: string) => {
+    const pid = createProject(engine.ctx, {
+      title,
+      body: "分けて作る",
+      goal: "動く",
+      completionApproval: false,
+      ...(folder && { folder }),
+    });
     requestProject(engine.ctx, pid, dept.id, 1);
     return pid;
   };
@@ -437,5 +444,157 @@ describe("書いてよい場所（段階C）", () => {
     expect(hist.map((h) => JSON.parse(h.data).paths)).toEqual([["src/store/x.js", "README.md"]]);
     // 統合（順に進む）は場所がなく、作業フォルダ全体
     expect(t.project(pid)?.run?.plan?.steps.map((s) => s.area)).toEqual(["src/ui/", "src/store/、data.json", ""]);
+  });
+});
+
+describe("コードの作業場所（段階C）", () => {
+  const TEST_ID = {
+    GIT_AUTHOR_NAME: "試験",
+    GIT_AUTHOR_EMAIL: "test@example.invalid",
+    GIT_COMMITTER_NAME: "試験",
+    GIT_COMMITTER_EMAIL: "test@example.invalid",
+  };
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, ...TEST_ID } }).trim();
+  /** 小さな Web アプリのリポジトリ（commit していない変更を1つ残す） */
+  function repo() {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "aidc-repo-")));
+    git(dir, "init", "-q", "-b", "main");
+    writeFileSync(join(dir, "index.html"), "<p>top</p>\n");
+    writeFileSync(join(dir, "app.js"), "export const app = 1;\n");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "最初");
+    writeFileSync(join(dir, "design.md"), "# 設計\n");
+    return dir;
+  }
+  const PLAN = {
+    tool: "submit_plan",
+    input: {
+      summary: "画面と保存を同時に作り、統合します。",
+      steps: [
+        step("画面", "@ren", { after: [], area: "src/ui/" }),
+        step("保存", "@aoi", { after: [], area: "src/store/" }),
+        step("統合", "@ren", { after: [1, 2] }),
+      ],
+    },
+  };
+  // 届いた順によらず同じ台本で、終わったステップを確かめ、両方そろったら統合を頼む
+  const both: Action[] = [...accept(1), ...accept(2), ask(3)];
+
+  it("同時に進むステップは写しの作業用ブランチで作業し、統合の前に AIDC が取り込み、完了で写しを片付ける", async () => {
+    const folder = repo();
+    const g = gate();
+    const t = setup({
+      "misaki-01": { actions: [PLAN] },
+      "misaki-02": { actions: [ask(1), ask(2)] },
+      "ren-01": { actions: report("src/ui/a.js") },
+      "aoi-01": { hold: g.p, actions: report("src/store/b.js") },
+      "misaki-03": { actions: both },
+      "misaki-04": { actions: both },
+      "ren-02": { actions: report("index.html") },
+      "misaki-05": {
+        actions: [
+          ...accept(3),
+          { tool: "report_completion", input: { summary: "完成", assessment: "動く：満たす", record: "# 実績書" } },
+        ],
+      },
+    });
+    const pid = t.start("Webアプリ", folder);
+    await t.until("計画の確認依頼", () => t.done("misaki-01"));
+    t.approvePlan();
+    await t.until("画面の報告", () => t.done("ren-01") && t.ran("aoi-01"));
+    g.open();
+    await t.until("完了", () => t.project(pid)?.status === "completed");
+    const req = (key: string) => t.agent.requests.find((r) => r.replayKey?.endsWith(`/${key}`));
+    const [s1, s2] = t.db.prepare("SELECT id, branch FROM plan_steps ORDER BY seq").all() as {
+      id: string;
+      branch: string;
+    }[];
+    // 写しは専用フォルダの .aidc/work/<ステップ> に置き、作業用ブランチで作業する
+    expect(req("ren-01")?.cwd).toBe(join(folder, ".aidc/work", s1?.id ?? ""));
+    expect(req("aoi-01")?.cwd).toBe(join(folder, ".aidc/work", s2?.id ?? ""));
+    expect([s1?.branch, s2?.branch]).toEqual(["aidc/1-step1", "aidc/1-step2"]);
+    expect(req("ren-01")?.writeArea).toEqual([join(folder, ".aidc/work", s1?.id ?? "", "src/ui")]);
+    expect(req("ren-01")?.prompt).toMatch(/作業用ブランチ aidc\/1-step1 で作業します/);
+    // 分ける前の変更（design.md）は AIDC が commit してから写す
+    expect(git(folder, "log", "--format=%an <%ae> %s", "main").split("\n")).toContain(
+      "AIDC <aidc@aidc.invalid> AIDC：ステップごとに作業を分ける前の変更をまとめる",
+    );
+    // 統合は専用フォルダで行い、2つのブランチを取り込んだ状態から始める
+    expect(req("ren-02")?.cwd).toBe(folder);
+    expect(req("ren-02")?.prompt).toMatch(
+      /【取り込んだブランチ】ステップ1・2の作業用ブランチ（aidc\/1-step1、aidc\/1-step2）を、この作業場所に取り込みました。/,
+    );
+    expect(readFileSync(join(folder, "src/ui/a.js"), "utf8")).toContain("src/ui/a.js");
+    expect(readFileSync(join(folder, "src/store/b.js"), "utf8")).toContain("src/store/b.js");
+    // メンバーの commit は社員の名前と個人を指さないアドレス
+    const ren = queries.org(t.db).employees.find((e) => e.handle === "ren");
+    expect(git(folder, "log", "-1", "--format=%an <%ae>", "aidc/1-step1")).toBe(`${ren?.name} <ren@aidc.invalid>`);
+    expect(git(folder, "log", "--format=%ae", "main")).not.toMatch(/@(?!aidc\.invalid|example\.invalid)/);
+    // 完了で写しを片付け、ブランチは専用フォルダに残す
+    expect(existsSync(join(folder, ".aidc/work"))).toBe(false);
+    expect(git(folder, "branch", "--list", "aidc/*").replace(/[ *]/g, "").split("\n")).toEqual([
+      "aidc/1-step1",
+      "aidc/1-step2",
+    ]);
+    // .aidc/ は手元の除外に入れ、利用者の変更の一覧に出さない（専用フォルダで行った統合の変更だけが残る）
+    expect(git(folder, "status", "--porcelain")).toBe("M index.html");
+  });
+
+  it("同じファイルを両方のブランチで変えたときは、ぶつかったファイルを統合の担当に示し、中止で写しを片付ける", async () => {
+    const folder = repo();
+    const g = gate();
+    const t = setup({
+      "misaki-01": { actions: [PLAN] },
+      "misaki-02": { actions: [ask(1), ask(2)] },
+      "ren-01": { hold: g.p, actions: report("src/ui/a.js") },
+      "aoi-01": { hold: g.p, actions: report("src/store/b.js") },
+      "misaki-03": { actions: both },
+      "misaki-04": { actions: both },
+      "ren-02": { actions: [] },
+    });
+    const pid = t.start("Webアプリ", folder);
+    await t.until("計画の確認依頼", () => t.done("misaki-01"));
+    t.approvePlan();
+    await t.until("2人の作業", () => t.ran("ren-01") && t.ran("aoi-01"));
+    // 2人とも、場所の外の app.js をコマンドなどで変えた（ファイルの道具でなければ場所では止まらない）
+    for (const key of ["ren-01", "aoi-01"]) {
+      const cwd = t.agent.requests.find((r) => r.replayKey?.endsWith(`/${key}`))?.cwd ?? "";
+      writeFileSync(join(cwd, "app.js"), `export const app = "${key}";\n`);
+    }
+    g.open();
+    await t.until("統合の開始", () => t.done("ren-02"));
+    const prompt = t.agent.requests.find((r) => r.replayKey?.endsWith("/ren-02"))?.prompt ?? "";
+    expect(prompt).toMatch(/【取り込んだブランチ】ステップ1の作業用ブランチ（aidc\/1-step1）/);
+    expect(prompt).toMatch(
+      /【取り込みでぶつかったファイル】ステップ2のブランチ aidc\/1-step2 を取り込むと、次のファイルがぶつかりました：app\.js。/,
+    );
+    expect(readFileSync(join(folder, "app.js"), "utf8")).toMatch(/<<<<<<<[\s\S]*>>>>>>>/);
+    cancelProject(t.engine.ctx, pid, t.project(pid)?.version, "方針が変わった");
+    await t.until("中止", () => t.project(pid)?.status === "cancelled");
+    expect(existsSync(join(folder, ".aidc/work"))).toBe(false);
+    expect(git(folder, "branch", "--list", "aidc/*").replace(/[ *]/g, "").split("\n")).toEqual([
+      "aidc/1-step1",
+      "aidc/1-step2",
+    ]);
+  });
+
+  it("専用フォルダが git のリポジトリでなければ、これまでどおり専用フォルダで作業する", async () => {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), "aidc-plain-")));
+    const t = setup({
+      "misaki-01": { actions: [PLAN] },
+      "misaki-02": { actions: [ask(1), ask(2)] },
+      "ren-01": { actions: report("src/ui/a.js") },
+      "aoi-01": { actions: report("src/store/b.js") },
+      "misaki-03": { actions: [] },
+      "misaki-04": { actions: [] },
+    });
+    t.start("Webアプリ", folder);
+    await t.until("計画の確認依頼", () => t.done("misaki-01"));
+    t.approvePlan();
+    await t.until("2人の報告", () => t.done("ren-01") && t.done("aoi-01"));
+    expect(t.agent.requests.find((r) => r.replayKey?.endsWith("/ren-01"))?.cwd).toBe(folder);
+    expect(existsSync(join(folder, ".aidc/work"))).toBe(false);
+    expect(t.db.prepare("SELECT branch FROM plan_steps WHERE branch != ''").all()).toEqual([]);
   });
 });
