@@ -27,6 +27,7 @@ import {
   updateRole,
 } from "../src/index.ts";
 import { createCeoRequest } from "../src/ops.ts";
+import { managerSystem, memberSystem } from "../src/prompts.ts";
 import { syncBuiltinSkills } from "../src/seed.ts";
 import { type Turn, TurnConnector } from "./turns.ts";
 
@@ -505,7 +506,43 @@ describe("役割管理", () => {
     const after = queries.role(db, "role_management");
     expect(after?.skillVersion).toBe(before + 1);
     expect(after?.skill).toContain("両立しないもの");
-    expect(after?.skill).toContain("そのまま完了を報告しません");
+    expect(after?.skill).toContain("完了を報告する前に");
+  });
+
+  it("組み込みの共通スキルは道具の使い方を持たず、AIDCでの動き方は共通スキルを消しても指示文で伝わる（M13 段階D）", () => {
+    const { db } = setup("sample");
+    const tools =
+      /submit_report|report_blocker|request_permission|request_work|submit_plan|carry_over|review_work|complete_step/;
+    for (const r of db.prepare("SELECT body FROM role_skills").all() as { body: string }[]) {
+      expect(r.body).not.toMatch(tools);
+    }
+    const ids = (h: string) =>
+      db.prepare("SELECT id, department_id FROM employees WHERE handle = ?").get(h) as {
+        id: string;
+        department_id: string;
+      };
+    // 共通スキルを空にしても、指示文だけで報告・申請・手詰まりの報告と、計画・依頼・確認ができる
+    db.prepare("UPDATE role_skills SET body = ''").run();
+    const ren = ids("ren");
+    const member = memberSystem(db, ren.id, ren.department_id).text;
+    for (const t of ["submit_report", "report_blocker", "request_permission", "read_document", "取り決め"]) {
+      expect(member).toContain(t);
+    }
+    const misaki = ids("misaki");
+    const manager = managerSystem(db, misaki.id, misaki.department_id).text;
+    for (const t of [
+      "submit_plan",
+      "carry_over",
+      "request_work",
+      "review_work",
+      "complete_step",
+      "request_staff",
+      "request_decision",
+      "report_completion",
+      "report_cancellation",
+    ]) {
+      expect(manager).toContain(t);
+    }
   });
 });
 

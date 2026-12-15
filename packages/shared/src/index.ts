@@ -8,6 +8,7 @@ export * from "./look.ts";
 export * from "./look-paint.ts";
 export * from "./office-sprite.ts";
 export * from "./plan-flow.ts";
+export * from "./roles.ts";
 
 /** AIの接続方式。試験では記録済みの応答を再生し、実際の利用ではインストール済みのClaude Codeを起動する（Q010） */
 export type AgentMode = "replay" | "claude-code";

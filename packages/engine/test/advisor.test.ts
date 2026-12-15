@@ -573,8 +573,8 @@ describe("相談役の編集の案", () => {
               kind: "edit_role",
               name: "調査",
               skill_edits: [
-                { find: "## 目的\n", replace: "## 目的\n一次情報を先に当たる。\n" },
-                { find: "## 報告", replace: "## 報告（部長へ）" },
+                { find: "## できること\n", replace: "## できること\n一次情報を先に当たる。\n" },
+                { find: "## 成果の確かめ方", replace: "## 成果の確かめ方（提出前）" },
               ],
             },
             { kind: "edit_department", name: "企画部", new_name: "企画室" },
@@ -582,7 +582,7 @@ describe("相談役の編集の案", () => {
           propose([{ kind: "edit_role", role: "調査", skill_edits: [{ find: "存在しない文", replace: "x" }] }]),
           propose([{ kind: "edit_role", role: "調査", skill_edits: [{ find: "## ", replace: "" }] }]),
           propose([{ kind: "edit_role", role: "調査", skill: "x", skill_edits: [{ find: "#", replace: "" }] }]),
-          propose([{ kind: "edit_role", role: "調査", skill_edits: [{ find: "## 目的" }] }]),
+          propose([{ kind: "edit_role", role: "調査", skill_edits: [{ find: "## できること" }] }]),
         ],
       },
     });
@@ -602,8 +602,8 @@ describe("相談役の編集の案", () => {
     expect(role).toMatchObject({ kind: "edit_role", name: "調査" });
     // 案には替えた後の全文を残す（確認の画面で行ごとの違いを示す）
     const after = before.body
-      .replace("## 目的\n", "## 目的\n一次情報を先に当たる。\n")
-      .replace("## 報告", "## 報告（部長へ）");
+      .replace("## できること\n", "## できること\n一次情報を先に当たる。\n")
+      .replace("## 成果の確かめ方", "## 成果の確かめ方（提出前）");
     expect(role?.changes).toEqual([{ label: "共通スキル", before: before.body, after, long: true }]);
     expect(dept?.changes).toEqual([{ label: "部署名", before: "企画部", after: "企画室" }]);
     executeProposal(ctx, p.id, p.version);

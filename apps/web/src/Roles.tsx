@@ -1,4 +1,4 @@
-import type { Role, RoleDetail } from "@aidc/shared";
+import { ROLE_SKILL_GUIDE, ROLE_SKILL_TEMPLATE, type Role, type RoleDetail } from "@aidc/shared";
 import { useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
@@ -11,19 +11,7 @@ import { Icon, Notice, Sheet } from "./ui.tsx";
 //
 // 役割は流れ（仕事の進め方）から独立させる（CEOの決定 2026-12-15、docs/proposals/parallel-development.md 3-1・4-6-4）。
 // 共通スキルには「その人が何をできるか」を書き、どの順番で誰に任せるかは部長が計画で決める。
-// 画面の説明とひな形も、特定の進め方を前提にしない書き方を促す（文言は 4-6-4。M13 で差し替える）。
-
-const SKILL_TEMPLATE = `# 役割「」の共通スキル
-
-## 目的
--
-
-## 進め方
--
-
-## 報告
-- 作業が終わったら、成果物と確認したことを部長に報告する。
-`;
+// 画面の説明とひな形も、特定の進め方を前提にしない書き方を促す（文言は @aidc/shared の roles.ts。相談役の案と共有する）。
 
 export function RolesSheet({ id, onBack }: { id?: string; onBack?: () => void }) {
   const { nav } = useApp();
@@ -206,7 +194,7 @@ export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
     form ??
     (id
       ? role && { name: role.name, model: role.model ?? "", effort: role.effort ?? "", skill: role.skill }
-      : { name: "", model: "sonnet", effort: "medium", skill: SKILL_TEMPLATE });
+      : { name: "", model: "sonnet", effort: "medium", skill: ROLE_SKILL_TEMPLATE });
   const set = (k: "name" | "model" | "effort" | "skill", val: string) => v && setForm({ ...v, [k]: val });
   const save = async () => {
     if (!v) return;
@@ -309,12 +297,7 @@ export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
               <div className="help-in">新規雇用でこの役割を選んだときの初期値です。</div>
             </div>
           </div>
-          <Field
-            label="共通スキル"
-            id="ro-skill"
-            required
-            help="この役割の全員に共通する目的・進め方・報告のしかたを書きます。社員ごとの違いは個別スキルに書きます。"
-          >
+          <Field label="共通スキル" id="ro-skill" required help={ROLE_SKILL_GUIDE}>
             <textarea
               id="ro-skill"
               className="mono tall"
