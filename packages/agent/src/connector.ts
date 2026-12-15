@@ -37,6 +37,8 @@ export interface AgentRunRequest {
   writeArea?: string[];
   /** sandbox の中の Bash に書かせない場所（絶対パス）。書いてよい場所の外にあるものを並べる */
   denyWrite?: string[];
+  /** Claude Code に足す環境変数（git の commit の作者など。ログイン情報は渡さない） */
+  env?: Record<string, string>;
   /**
    * 試験用の応答を再生するときに、AIが呼んだ AIDC の道具（mcp__aidc__*）を実際の処理に通す。
    * 実際の Claude Code では道具は MCP で呼ばれるため使わない。

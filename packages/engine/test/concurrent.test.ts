@@ -522,6 +522,12 @@ describe("コードの作業場所（段階C）", () => {
     );
     // 統合は専用フォルダで行い、2つのブランチを取り込んだ状態から始める
     expect(req("ren-02")?.cwd).toBe(folder);
+    // 専用フォルダで行うステップでも、メンバーの commit の作者は社員（このPCの利用者の名前にしない）
+    expect(req("ren-02")?.env).toMatchObject({
+      GIT_AUTHOR_EMAIL: "ren@aidc.invalid",
+      GIT_COMMITTER_EMAIL: "ren@aidc.invalid",
+    });
+    expect(req("aoi-01")?.env?.GIT_AUTHOR_EMAIL).toBe("aoi@aidc.invalid");
     expect(req("ren-02")?.prompt).toMatch(
       /【取り込んだブランチ】ステップ1・2の作業用ブランチ（aidc\/1-step1、aidc\/1-step2）を、この作業場所に取り込みました。/,
     );
@@ -625,6 +631,7 @@ describe("コードの作業場所（段階C）", () => {
     t.approvePlan();
     await t.until("2人の報告", () => t.done("ren-01") && t.done("aoi-01"));
     expect(t.agent.requests.find((r) => r.replayKey?.endsWith("/ren-01"))?.cwd).toBe(folder);
+    expect(t.agent.requests.find((r) => r.replayKey?.endsWith("/ren-01"))?.env).toBeUndefined();
     expect(existsSync(join(folder, ".aidc/work"))).toBe(false);
     expect(t.db.prepare("SELECT branch FROM plan_steps WHERE branch != ''").all()).toEqual([]);
   });

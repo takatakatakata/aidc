@@ -35,7 +35,7 @@ import { type Caller, callTool, callToolAsync, MANAGER_TOOLS, MEMBER_TOOLS } fro
 import { purgeExpiredTrash } from "./trash.ts";
 import { clearLimited, markLimited, recordLimit } from "./usage.ts";
 import { all, newId, now, OperationError, one, run } from "./util.ts";
-import { collectStep, prepareStep } from "./workspaces.ts";
+import { collectStep, identityEnv, isRepo, prepareStep } from "./workspaces.ts";
 
 export interface EngineOptions {
   store: Store;
@@ -861,6 +861,7 @@ export class Engine {
       role: "member",
       taskId: job.taskId,
       cwd: place?.cwd,
+      gitAs: employeeById(db, t.assignee_id) ?? undefined,
       prompt:
         (t.interrupted ? INTERRUPTED_MEMBER : "") +
         (t.resume_note ? `${t.resume_note}\n\n` : "") +
@@ -1181,6 +1182,8 @@ export class Engine {
     taskId?: string;
     /** 動かす場所（省くとプロジェクトの作業フォルダ） */
     cwd?: string;
+    /** git のリポジトリで動かすメンバーの commit の作者 */
+    gitAs?: { name: string; handle: string };
     prompt: string;
     system: string;
     skillVersion?: number;
@@ -1317,6 +1320,7 @@ export class Engine {
         permissionMode: a.permissionMode,
         writeArea,
         denyWrite: denyWrite?.length ? denyWrite : undefined,
+        ...(a.gitAs && isRepo(cwd) && { env: identityEnv(a.gitAs) }),
         ...a.session,
         replayKey: replayKey || undefined,
         recordPath: this.opts.recordDir ? join(this.opts.recordDir, `${turnKey}.jsonl`) : undefined,

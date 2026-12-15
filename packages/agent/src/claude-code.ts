@@ -187,6 +187,7 @@ export class ClaudeCodeConnector implements AgentConnector {
     // 新しいプロセスのグループで起動し、止めるときはグループごと止める（T3）
     const child = spawn(command, buildArgs(request), {
       cwd: request.cwd,
+      ...(request.env && { env: { ...process.env, ...request.env } }),
       stdio: ["pipe", "pipe", "pipe"],
       detached: true,
     });

@@ -64,6 +64,20 @@ export const memberIdentity = (e: { name: string; handle: string }): Who => ({
   email: `${e.handle}@aidc.invalid`,
 });
 
+/**
+ * メンバーの実行に渡す git の作者（環境変数）。専用フォルダで順に進むステップでも、メンバーの commit が
+ * このPCの利用者の名前にならないようにする（利用者の git の設定は変えない。M13 段階C）
+ */
+export function identityEnv(e: { name: string; handle: string }): Record<string, string> {
+  const who = memberIdentity(e);
+  return {
+    GIT_AUTHOR_NAME: who.name,
+    GIT_AUTHOR_EMAIL: who.email,
+    GIT_COMMITTER_NAME: who.name,
+    GIT_COMMITTER_EMAIL: who.email,
+  };
+}
+
 /** .aidc/ を git に含めない（リポジトリの .gitignore は変えず、手元だけの除外に足す） */
 function excludeAidc(dir: string) {
   const file = join(resolve(dir, git(dir, ["rev-parse", "--git-dir"]).trim()), "info", "exclude");
