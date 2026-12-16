@@ -122,6 +122,26 @@ describe("手元のサーバーの見張り", () => {
     expect(w.ports()).toEqual([]);
   });
 
+  it("ポートを指定して、この実行のサーバーだけを止められる", () => {
+    const { os, source } = fakeOs();
+    os.procs = [
+      { pid: 100, ppid: 1, started: T },
+      { pid: 101, ppid: 100, started: T + 1_000 },
+      { pid: 500, ppid: 1, started: T - 60_000 },
+    ];
+    os.listening = [
+      { pid: 101, host: "127.0.0.1", port: 8081 },
+      { pid: 500, host: "127.0.0.1", port: 8080 },
+    ];
+    const w = new ServerWatch({ rootPid: 100, cwd: "/w", onBlocked: () => {}, source, startedAt: T });
+    expect(w.stopPort(8080)).toBe(false);
+    expect(w.stopPort(9999)).toBe(false);
+    expect(os.killed).toEqual([]);
+    expect(w.stopPort(8081)).toBe(true);
+    expect(os.killed).toEqual([101]);
+    expect(w.ports()).toEqual([]);
+  });
+
   it("番号が別のプロセスに使い回されていれば止めない", () => {
     const { os, source } = fakeOs();
     os.procs = [

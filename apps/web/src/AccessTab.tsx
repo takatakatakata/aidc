@@ -9,7 +9,8 @@ import {
 import { useId, useState } from "react";
 import { useLive } from "./api.ts";
 import { GithubSettings } from "./GithubSettings.tsx";
-import { when } from "./labels.ts";
+import { IosSetup } from "./IosSetup.tsx";
+import { capabilityLabel, when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import type { TabProps } from "./Settings.tsx";
 import { Notice } from "./ui.tsx";
@@ -26,6 +27,11 @@ const CAPS = [
     "packages",
     "ライブラリの取得",
     "コマンドから、下で選んだ言語のライブラリの置き場にだけ通信してライブラリを入れ、この Mac の中だけで開くサーバーを立てる。言語そのものはCEOが Mac に入れておく。コマンド実行と合わせて使う",
+  ],
+  [
+    "ios",
+    "iOS での確認",
+    "社員が Expo で作った iPhone・iPad のアプリを、AIDC が iOS シミュレーターで開いて確かめる。端末は毎回使い捨てで、別の柵で閉じ込め、その社員のサーバーだけを開く。コマンド実行・ライブラリの取得と合わせて使う",
   ],
   [
     "github",
@@ -162,6 +168,9 @@ function Capabilities({ value, set }: TabProps) {
               )}
             </div>
             {k === "packages" && on.includes(k) && <Languages value={value} set={set} />}
+            {k === "ios" && on.includes(k) && (
+              <IosSetup needs={["command", "packages"].filter((c) => !on.includes(c)).map(capabilityLabel)} />
+            )}
             {k === "github" && on.includes(k) && <GithubSettings />}
           </li>
         ))}
@@ -243,7 +252,7 @@ export const EXTERNAL_LEVELS = [
   [
     "none",
     "すべて止める",
-    "Web検索・閲覧、外部サービスの閲覧、ライブラリの取得、接続をすべて止めます。作業中の社員は送信の道具が断られ、部長に報告します。",
+    "Web検索・閲覧、外部サービスの閲覧、ライブラリの取得（合わせて使う iOS での確認も）、接続をすべて止めます。作業中の社員は送信の道具が断られ、部長に報告します。",
   ],
 ] as const;
 

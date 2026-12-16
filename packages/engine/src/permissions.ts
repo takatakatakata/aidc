@@ -9,8 +9,10 @@ import {
   GITHUB_LEVEL_LABEL,
   githubCapability,
   isBasicCapability,
+  isMemberOnly,
   packageDomains,
   splitGithubCapability,
+  stopsWithExternal,
 } from "@aidc/shared";
 import { capGithub, githubEnabled, repoSetting } from "./connections.ts";
 import { settingValue } from "./setting-values.ts";
@@ -51,6 +53,7 @@ export function capabilityLabel(c: string) {
   if (c === "command") return "コマンド実行（sandbox の中）";
   if (c === "browser") return "ブラウザでの確認";
   if (c === "packages") return "ライブラリの取得";
+  if (c === "ios") return "iOS での確認";
   if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」の閲覧`;
   const g = splitGithubCapability(c);
   if (g) return `GitHub「${g.repo}」：${GITHUB_LEVEL_LABEL[g.level]}`;
@@ -183,9 +186,9 @@ export function effectiveCapabilities(
   for (const [c, from] of found) {
     let use: Capability | undefined = c;
     if (splitGithubCapability(c)) use = capGithub(db, c, mode);
-    else if (o.manager && (c === "command" || c === "packages")) use = undefined;
+    else if (o.manager && isMemberOnly(c)) use = undefined;
     else if (c.startsWith("service:")) use = mode !== "none" ? c : undefined;
-    else if (!app.includes(c) || ((c === "web" || c === "packages") && mode === "none")) use = undefined;
+    else if (!app.includes(c) || (stopsWithExternal(c) && mode === "none")) use = undefined;
     if (!use) continue;
     const set = capped.get(use) ?? new Set();
     for (const f of from) set.add(f);
@@ -229,9 +232,9 @@ export function judge(
       ? { ok: true }
       : { ok: false, reason: "application" };
   }
-  if (o.manager && (c === "command" || c === "packages")) return { ok: false, reason: "manager" };
+  if (o.manager && isMemberOnly(c)) return { ok: false, reason: "manager" };
   if (!appCapabilities(db).includes(c)) return { ok: false, reason: "app" };
-  if ((c === "web" || c === "packages") && !externalAllowed(db)) return { ok: false, reason: "external" };
+  if (stopsWithExternal(c) && !externalAllowed(db)) return { ok: false, reason: "external" };
   return { ok: true };
 }
 
@@ -246,7 +249,7 @@ export function judgeText(r: JudgeReason) {
     external: "設定 › アクセス権限で、外部への送信を止めています（CEOが設定を変えない限り使えません）",
     application: "利用申請が承認されていません（submit_application でCEOに申請します）",
     manager:
-      "部長はコマンド実行を使いません（ライブラリの取得も使いません）。コマンドが要る作業はメンバーに依頼してください",
+      "部長はコマンド実行を使いません（ライブラリの取得と iOS での確認も使いません）。コマンドが要る作業はメンバーに依頼してください",
   }[r];
 }
 
@@ -254,7 +257,8 @@ export function judgeText(r: JudgeReason) {
  * 権限から、Claude Code に渡す道具・許可する道具・sandbox の要否・ブラウザでの確認の可否・コマンドの通信先を組み立てる。
  * ライブラリの取得（Q117）は、コマンド実行と合わせて持つときだけ、sandbox の通信先に選んだ言語のライブラリの置き場を渡し、
  * この Mac の中だけの待ち受け（手元のサーバー）を許す。待ち受けを許すと sandbox の中から 127.0.0.1 の他のサーバーにも
- * つながるため、手元のサーバーはライブラリの取得を持つ社員に限る（仮置き。開発計画の判断記録）
+ * つながるため、手元のサーバーはライブラリの取得を持つ社員に限る（仮置き。開発計画の判断記録）。
+ * iOS での確認（Q119）は、その社員の手元のサーバーを開くため、手元のサーバーを許すときだけ渡す
  */
 export function toolsFor(db: DatabaseSync, runId: string, caps: Capability[]) {
   const tools = new Set<string>();
@@ -262,6 +266,7 @@ export function toolsFor(db: DatabaseSync, runId: string, caps: Capability[]) {
   let sandbox = false;
   let browser = false;
   let packages = false;
+  let ios = false;
   // どこから持たせた権限でも、アプリ全体で止めているものは渡さない（設定 › アクセス権限）
   const app = appCapabilities(db);
   const external = externalAllowed(db);
@@ -282,6 +287,9 @@ export function toolsFor(db: DatabaseSync, runId: string, caps: Capability[]) {
       browser = true;
     } else if (c === "packages") {
       if (external) packages = true;
+    } else if (c === "ios") {
+      // シミュレーターは sandbox の中では動かせないため、AIDC の道具（check_on_ios）が、別の柵で閉じ込めて動かす
+      ios = true;
     } else {
       const app = approvedServices(db, runId).find((a) => serviceKey(a.service) === serviceKey(c.slice(8)));
       for (const d of app?.domains ?? []) {
@@ -291,5 +299,5 @@ export function toolsFor(db: DatabaseSync, runId: string, caps: Capability[]) {
     }
   }
   const network = sandbox && packages ? { allowedDomains: packageHosts(db), allowLocalBinding: true } : undefined;
-  return { tools: [...tools], allowed: [...allowed], sandbox, browser, network };
+  return { tools: [...tools], allowed: [...allowed], sandbox, browser, ios: ios && !!network, network };
 }

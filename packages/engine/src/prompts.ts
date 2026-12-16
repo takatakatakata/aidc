@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { afterLabel, concurrentWith, describeSchedule, PACKAGE_LANGUAGES, stepList } from "@aidc/shared";
 import { githubConnection, githubEnabled } from "./connections.ts";
+import { EXPO_GO } from "./ios.ts";
 import { projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
 import { approvedServices, capabilitiesOf, capabilityLabel, capabilityList, deptAllowed } from "./permissions.ts";
@@ -58,6 +59,7 @@ const MANAGER_RULES = [
   "- 成果物の形式は仕事に合わせて選びます。文章はMarkdown（.md）が基本です。配色や形など見た目に関わる成果は、Markdownの説明に見本の図（.svg）を添えるよう依頼すると、CEOが資料室で見て確かめられます。",
   "- HTMLで動く成果（ゲームやWebページ）を確かめる作業（試験・表示の確認など）では、request_work で権限 browser（ブラウザでの確認）を渡します。メンバーは AIDC の道具 check_in_browser で Chrome で開き、操作して、エラーと画面の写しを確かめられます。sandbox の中のコマンドでは Chrome を起動できません。",
   "- ライブラリを入れる作業（npm install・pip install など）や、開発用のサーバーを立てて確かめる作業は、権限「ライブラリの取得」と「コマンド実行」を持つメンバーに依頼します。通せるのは、CEOが設定 › アクセス権限で選んだ言語のライブラリの置き場と、足した置き場だけです。",
+  "- iPhone・iPad のアプリは Expo で作り、権限「iOS での確認」を持つメンバーが、AIDC の道具で iOS シミュレーターの Expo Go に開いて確かめます（コマンド実行とライブラリの取得も要ります）。作れるのは Expo Go で開ける範囲で、実機、ストアへの提出、アプリのビルド、自分で作ったネイティブの部品は対象外です。計画の段階で、できることとできないことをCEOに伝えます。要る Xcode・iOS のシミュレーター・AXe がこの Mac に無いと報告が届いたら、submit_application の type=install で申請します（確かめるコマンドの名前は、Xcode は xcodebuild、iOS のシミュレーターは simctl、AXe は axe）。Expo Go だけが無いときは、設定 › アクセス権限 の「iOS での確認」で取ってもらうよう message_ceo で伝えます。",
   "- 言語や道具（Go・Java・ffmpeg など）がこの Mac に入っていないとメンバーから報告が届いたら、submit_application の type=install で導入を申請します。確かめるコマンドの名前（command）と、CEOが迷わず入れられる手順（how）を書きます。計画の時点で要ると分かっていれば、計画書とともに出します。入っているかは AIDC が確かめるので、迷ったら申請してかまいません。",
   "- 置き場で止まったとメンバーから報告が届いたら、別のやり方（別のライブラリ、部品の要らない使い方）で足りないかを先に考え、どうしても要るなら submit_application の type=registry で申請します。選ばれていない言語なら language、部品の取得先なら、エラーに出た場所だけを domains に書きます。",
   "- どちらも、CEOの対応は出来事として届きます。届いたら、待っていたステップを request_work で同じメンバーに依頼し直します（前の作業の続きから進みます）。差し戻されたら、使わずに進める方法を考えます。",
@@ -125,9 +127,35 @@ function devBlock(db: DatabaseSync, caps: string[]): string[] {
     "- 道具の一時ファイル（npm・pip などのキャッシュ）は、AIDC が作業フォルダの .aidc-cache に向けています。変えないでください。ライブラリは作業フォルダの中（node_modules、.venv など）に入れます（pip は python3 -m venv .venv で作った .venv に入れます）。",
     "- 置き場で止まったとき（選ばれていない言語、別の場所から部品を取るライブラリ）は、別の方法を試すか、report_blocker で部長に知らせます。エラーに出た場所の名前（例：storage.googleapis.com）をそのまま書きます（部長がCEOに追加を申請できます）。別の場所を経由したり、sandbox の設定を変えたりして通そうとしないでください。",
     "- 開発用のサーバーは、この Mac の中だけの住所 127.0.0.1 で、環境変数 PORT のポートで待ち受けます（例：npm run dev -- --host 127.0.0.1 --port $PORT）。0.0.0.0 など外からつながる住所で待ち受けたサーバーは AIDC が止めます。",
-    "- サーバーは Bash の run_in_background で裏で動かし、終わるのを待たずに check_in_browser の url（http://127.0.0.1:ポート/。ポートは echo $PORT で確かめます）で開いて確かめます。サーバーは作業の終わりに AIDC が止めるので、自分で止める必要はありません（sandbox の中では pkill などは動きません）。",
+    "- サーバーは Bash の run_in_background で裏で動かし、終わるのを待たずに check_in_browser の url（http://127.0.0.1:ポート/。ポートは echo $PORT で確かめます）で開いて確かめます。サーバーは作業の終わりに AIDC が止めます。書き換えのあとに立て直すときは、AIDC の道具 stop_server でポートを指定して止めてから、もう一度立てます（sandbox の中では pkill などは動きません）。",
     "- 画面用と API 用のようにサーバーを2つ以上立てるときは、ブラウザで開くほう（画面）だけが PORT を使い、ほかは別の名前（例：API_PORT）と決まった番号を設定ファイルやコードに書きます（どちらも PORT を読むと番号がぶつかります）。",
     "- ビルドした結果（dist/index.html など）は、サーバーを立てずに check_in_browser の file で開けます。",
+  ];
+}
+
+/** iOS での確認の使い方（Q119）。手元のサーバーを許した社員（コマンド実行とライブラリの取得を持つ）にだけ伝える */
+function iosBlock(caps: string[]): string[] {
+  if (!caps.includes("ios")) return [];
+  if (!caps.includes("command") || !caps.includes("packages"))
+    return [
+      "",
+      "【iOS での確認】",
+      "- この権限は、コマンド実行とライブラリの取得と合わせて持つときだけ使えます。足りないものを request_permission で申請してください。",
+    ];
+  return [
+    "",
+    "【iPhone・iPad のアプリ（Expo）と iOS での確認】",
+    `- iPhone・iPad のアプリは Expo（React Native）で作ります。Expo の SDK は ${EXPO_GO.sdk} に決まっています（確かめに使う Expo Go がこの版だけを開けるため）。`,
+    `- 新しく作る：npx --yes create-expo-app@latest <フォルダ> --template blank-typescript@sdk-${EXPO_GO.sdk} --no-install --yes のあと、そのフォルダで npm install。ライブラリは npx expo install <名前> で足します（SDK に合う版が入ります）。型は npx tsc --noEmit で確かめます。1つのアプリで約700MB を使います。`,
+    "- 開発用サーバー（Metro）：アプリのフォルダで CI=1 npx expo start --localhost --port $PORT を、Bash の run_in_background で裏で動かします。CI=1 と --localhost は必ず付けます（sandbox の中ではファイルの見張りが使えず、付けないと止まるため）。",
+    "- コードを直したら、stop_server で Metro を止めて立て直します（見張りがないため、直しは立て直すまで反映されません）。",
+    "- 確かめる：check_on_ios（mcp__aidc__check_on_ios）で、あなたの Metro のアプリを iPhone か iPad のシミュレーターで開き、操作と画面の写しで確かめます。始めるまでに約1分かかるので、操作はまとめて書きます。押す相手は画面の文字か accessibilityLabel か testID で指します（付けておくと確かめやすくなります）。画面の写しは Read で見て、文字の切れ・重なり・はみ出しがないかを確かめます。",
+    '- 文字の欄がある画面の ScrollView・FlatList には keyboardShouldPersistTaps="handled" を付けます。付けないと、文字を入れた直後の1回目のタップがキーボードを閉じるだけに使われ、ボタンが効きません（iPad で起きやすい）。',
+    "- 横向きを使うアプリは app.json の orientation を default に、暗い表示に合わせるアプリは userInterfaceStyle を automatic にします。",
+    "- 故障ではない表示：Metro の記録の「React Native DevTools」を入れられない、「Unable to resolve manifest assets」、「Unable to run simctl」。シミュレーターでは絵文字が「?」になります（実機では出ます）。sandbox の中でシミュレーターや Xcode を自分で動かそうとしないでください（動きません）。",
+    "- 対象外：自分で作ったネイティブの部品、Expo Go に入っていないネイティブの部品、ios・android フォルダを作るビルド、実機、ストアへの提出、通知・カメラなど。要るときは report_blocker で部長に知らせます。",
+    "- 端末からは、あなたの Metro のほかへは通信できません。外のサービスや別のサーバーを使うアプリは、つながらないときの表示までを確かめ、その先は確かめていないことを報告に書きます。",
+    "- 報告には、確かめた端末・向き・明暗、操作と結果、画面の写し（ios-check/）、確かめていないことを書きます。",
   ];
 }
 
@@ -473,8 +501,9 @@ export function memberPrompt(db: DatabaseSync, taskId: string) {
     "",
     "【使える権限】",
     `作業フォルダのファイルの読み書き${caps.map((c) => `、${capabilityLabel(c)}`).join("")}`,
-    "ほかの道具が要るときは、request_permission で部長に申請します（web、command、browser、packages、service:<名前>）。",
+    "ほかの道具が要るときは、request_permission で部長に申請します（web、command、browser、packages、ios、service:<名前>）。",
     ...devBlock(db, caps),
+    ...iosBlock(caps),
     "",
     "【プロジェクト】",
     r ? projectBlock(db, r.project_id) : "",

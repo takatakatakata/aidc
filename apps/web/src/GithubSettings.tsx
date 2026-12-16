@@ -8,6 +8,7 @@ import {
   type GithubLevel,
   type GithubRepoSetting,
   githubCapability,
+  isMemberOnly,
   isRepoName,
   type SettingsResponse,
   splitGithubCapability,
@@ -503,16 +504,18 @@ export function CapabilityChecks({
   return (
     <ul className="cap-list compact">
       {BASIC_CAPABILITIES.map((c) => {
-        const off = manager && (c === "command" || c === "packages");
-        // ライブラリの取得は新しい権限のため、アプリ全体で選んでいないときは理由を添えて選べなくする（他の操作は従来どおり）
-        const appOff = !off && c === "packages" && appCaps !== undefined && !appCaps.includes(c);
+        const off = manager && isMemberOnly(c);
+        // ライブラリの取得と iOS での確認は新しい権限のため、アプリ全体で選んでいないときは理由を添えて選べなくする（他の操作は従来どおり）
+        const appOff = !off && (c === "packages" || c === "ios") && appCaps !== undefined && !appCaps.includes(c);
         const note = off
-          ? `部長は${c === "command" ? "コマンド実行" : "ライブラリの取得"}を使いません`
+          ? `部長は${c === "command" ? "コマンド実行" : capabilityLabel(c)}を使いません`
           : appOff
             ? `設定 › アクセス権限でアプリ全体で止めています${value.includes(c) ? "（選んだものは残っています）" : ""}`
             : c === "packages"
               ? "コマンド実行と合わせて使います"
-              : undefined;
+              : c === "ios"
+                ? "コマンド実行・ライブラリの取得と合わせて使います"
+                : undefined;
         return (
           <li key={c}>
             <label className="cap-row">

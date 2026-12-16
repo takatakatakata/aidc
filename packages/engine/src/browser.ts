@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import {
   createReadStream,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -78,6 +79,20 @@ const inside = (root: string, p: string) => {
   const r = relative(root, p);
   return r === "" || (!r.startsWith("..") && !isAbsolute(r));
 };
+
+/**
+ * 画面の写しを書く場所。AIDC は sandbox の外で書くため、社員が置いたリンクをたどって
+ * 作業フォルダの外に書かないことを確かめる
+ */
+export function shotFile(root: string, dir: string, name: string): { path: string; rel: string } {
+  const real = realpathSync(root);
+  mkdirSync(join(real, dir), { recursive: true });
+  const at = realpathSync(join(real, dir));
+  const path = join(at, name);
+  if (!inside(real, at) || lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink())
+    throw new Error(`${dir}/ が作業フォルダの外を指しているため、画面の写しを置けません`);
+  return { path, rel: `${dir}/${name}` };
+}
 
 /** 社員のサーバーとして開ける住所の名前（この Mac の中だけ） */
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -594,10 +609,8 @@ export async function checkInBrowser(
         res.steps.push(`${n} (${x}, ${y}) を押した`);
       } else if ("screenshot" in st) {
         const { data } = await s<{ data: string }>("Page.captureScreenshot", { format: "png" });
-        const dir = join(realRoot, SHOT_DIR);
-        mkdirSync(dir, { recursive: true });
-        writeFileSync(join(dir, st.screenshot), Buffer.from(data, "base64"));
-        const rel = `${SHOT_DIR}/${st.screenshot}`;
+        const { path, rel } = shotFile(realRoot, SHOT_DIR, st.screenshot);
+        writeFileSync(path, Buffer.from(data, "base64"));
         res.shots.push(rel);
         res.steps.push(`${n} 画面の写しを ${rel} に置いた`);
       } else if ("text" in st) {

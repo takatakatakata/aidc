@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { accessSync, constants, statSync } from "node:fs";
+import { accessSync, constants, existsSync, readdirSync, statSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
 
@@ -104,9 +104,94 @@ const VERSION_ARGS: Record<string, string[]> = {
   dotnet: ["--version"],
   swift: ["--version"],
   xcodebuild: ["-version"],
+  axe: ["--version"],
   ffmpeg: ["-version"],
   git: ["--version"],
 };
+
+/**
+ * Xcode の中の開発の道具の場所。選ばれているのが Command Line Tools でも、入っている Xcode を探して使う
+ * （xcode-select は変えない。管理者のパスワードが要り、ほかの仕事にも影響するため）
+ */
+export async function xcodeDeveloperDir(): Promise<string | undefined> {
+  const selected = await new Promise<string>((done) => {
+    execFile("/usr/bin/xcode-select", ["-p"], { timeout: 10_000 }, (_e, out) => done(String(out).trim()));
+  });
+  let apps: string[] = [];
+  try {
+    apps = readdirSync("/Applications")
+      .filter((f) => /^Xcode.*\.app$/.test(f))
+      .sort((a, b) => (a === "Xcode.app" ? -1 : b === "Xcode.app" ? 1 : b.localeCompare(a)))
+      .map((f) => join("/Applications", f, "Contents", "Developer"));
+  } catch {
+    // 読めなければ、選ばれているものだけを見る
+  }
+  return [...(/\.app\/Contents\/Developer$/.test(selected) ? [selected] : []), ...apps].find((d) =>
+    existsSync(join(d, "usr", "bin")),
+  );
+}
+
+/** iOS のシミュレーター（simctl list runtimes -j の1つ） */
+export interface IosRuntime {
+  identifier: string;
+  version: string;
+  isAvailable: boolean;
+  supportedDeviceTypes?: { identifier: string; name: string; productFamily: string }[];
+}
+
+/** 入っている iOS のシミュレーターのうち、最も新しいもの */
+export function latestIosRuntime(json: string): IosRuntime | undefined {
+  const order = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
+  try {
+    const { runtimes } = JSON.parse(json) as { runtimes: IosRuntime[] };
+    return runtimes
+      .filter((r) => r.isAvailable && /SimRuntime\.iOS-/.test(r.identifier))
+      .sort((a, b) => order(b.version, a.version))[0];
+  } catch {
+    return undefined;
+  }
+}
+
+/** Xcode（xcodebuild）と iOS のシミュレーター（simctl）は、xcode-select を変えなくても使えるかを見る（Q119） */
+async function checkXcode(command: "xcodebuild" | "simctl"): Promise<ToolCheck> {
+  const dir = await xcodeDeveloperDir();
+  if (!dir)
+    return {
+      found: false,
+      problem:
+        "Xcode が見つかりません（「アプリケーション」フォルダを探しました）。入れ終わっているかを確かめてください。",
+    };
+  const args = command === "simctl" ? ["simctl", "list", "runtimes", "-j"] : ["xcodebuild", "-version"];
+  return new Promise((done) => {
+    execFile(
+      "/usr/bin/xcrun",
+      args,
+      { timeout: 60_000, env: { ...process.env, DEVELOPER_DIR: dir } },
+      (e, out, err) => {
+        if (e)
+          done({
+            found: false,
+            path: dir,
+            problem: `Xcode はありますが動きません。一度開いて、使用許諾と初めの準備を済ませてください：${String(err || e.message).slice(0, 200)}`,
+          });
+        else if (command === "xcodebuild") done({ found: true, path: dir, version: String(out).split("\n")[0] });
+        else {
+          const r = latestIosRuntime(String(out));
+          done(
+            r
+              ? { found: true, path: dir, version: `iOS ${r.version} のシミュレーター` }
+              : {
+                  found: false,
+                  path: dir,
+                  problem:
+                    "iOS のシミュレーターが見つかりません。Xcode の設定の「Components」で、iOS を入れてください。",
+                },
+          );
+        }
+      },
+    );
+  });
+}
 
 export const TOOL_NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,39}$/;
 
@@ -123,6 +208,7 @@ export interface ToolCheck {
 /** 道具が入っているかを確かめる */
 export async function checkTool(command: string, path?: string): Promise<ToolCheck> {
   if (!TOOL_NAME.test(command)) return { found: false, problem: "コマンドの名前が正しくありません" };
+  if (path === undefined && (command === "xcodebuild" || command === "simctl")) return checkXcode(command);
   const dirs = (path ?? (await userPath(true))).split(delimiter).filter(Boolean);
   const file = dirs.map((d) => join(d, command)).find(isExecutable);
   if (!file)

@@ -7,13 +7,16 @@ export function scopeState(values: SettingsValues, gh?: GithubConnectionView) {
   const caps = values["access.capabilities"].split(",").filter(Boolean);
   const external = values["access.external"];
   const sendOff = external === "none";
+  // ライブラリの取得（Q117）はコマンド実行と合わせて使い、外部への送信を止めると使わない
+  const packages = caps.includes("packages") && caps.includes("command") && !sendOff;
   return {
     external,
     command: caps.includes("command"),
     web: caps.includes("web") && !sendOff,
     browser: caps.includes("browser"),
-    // ライブラリの取得（Q117）はコマンド実行と合わせて使い、外部への送信を止めると使わない
-    packages: caps.includes("packages") && caps.includes("command") && !sendOff,
+    packages,
+    // iOS での確認（Q119）は、手元のサーバー（ライブラリの取得）と合わせて使う
+    ios: caps.includes("ios") && packages,
     languages: PACKAGE_LANGUAGES.filter((l) => (values["access.packages"] ?? "").split(",").includes(l.id)).map(
       (l) => l.label,
     ),

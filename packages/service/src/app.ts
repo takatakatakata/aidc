@@ -753,6 +753,25 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
+  // 設定 › アクセス権限の iOS での確認（Q119）：要るものの状態。Expo Go は、CEOがPCでボタンを押したときだけ取る
+  const ios = (c: Context<Env>) => {
+    const host = ctx(c).ios;
+    if (!host) throw new OperationError("iOS での確認を使えません", 404);
+    return host;
+  };
+  app.get("/api/ios", async (c) => c.json(await ios(c).status(c.req.query("fresh") === "1")));
+  app.post("/api/ios/expo-go", async (c) => {
+    pcOnlyRoute(c, "Expo Go の取り込み");
+    const s = await ios(c).download();
+    engine().recordData(
+      "ios_expo_go",
+      `Expo Go ${s.expoGoVersion} を Expo の配布元から取り始めました`,
+      { version: s.expoGoVersion, source: s.expoGoSource },
+      deviceName(c.get("client")),
+    );
+    return c.json(s);
+  });
+
   // 設定 › データ管理：機密値の登録（値そのものは保存しない）、業務履歴の出力と削除、診断ログ
   app.get("/api/data/secrets", (c) => c.json(secretsOf(db())));
   app.post("/api/data/secrets", async (c) => {

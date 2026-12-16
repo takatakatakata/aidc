@@ -66,3 +66,52 @@ test("使い方を開くと、AIDC が動ける範囲といまの状態が設定
     await app.close();
   }
 });
+
+// iOS での確認（Q119）：設定で選ぶと要るものの状態が開き、Expo Go を取るとそろう。使い方の表と図、部署の権限にも出る
+test("iOS での確認を選び、Expo Go を取り、使い方に状態が出る", async () => {
+  test.setTimeout(60_000);
+  const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-ios-"));
+  const app = await electron.launch({
+    args: [appDir],
+    env: {
+      ...process.env,
+      AIDC_DATA_DIR: dataDir,
+      AIDC_AGENT: "replay",
+      AIDC_SEED: "sample",
+      AIDC_VAULT: "memory",
+      AIDC_IOS: "fake",
+    },
+  });
+  try {
+    const win = await app.firstWindow();
+    await win.getByRole("button", { name: "使い方", exact: true }).click();
+    const sheet = win.getByRole("dialog", { name: "使い方" });
+    const row = sheet.getByRole("row").filter({ has: win.getByRole("cell", { name: "iOS での確認", exact: true }) });
+    const off = sheet.locator(".sd-node.off", { hasText: "iOS シミュレーター" });
+    await expect(row).toContainText("止めています");
+    await expect(off).toHaveCount(1);
+
+    await sheet.getByRole("button", { name: "設定 › アクセス権限を開く" }).click();
+    await win.getByLabel("iOS での確認", { exact: true }).check();
+    const parts = win.getByRole("region", { name: "iOS での確認に要るもの" });
+    await expect(parts).toContainText("ライブラリの取得も選ぶと使えます");
+    await win.getByLabel("ライブラリの取得", { exact: true }).check();
+    await expect(parts).not.toContainText("も選ぶと使えます");
+    await expect(parts).toContainText("あります（26.3）");
+    await expect(parts).toContainText("足りないものがあります");
+    await win.getByRole("button", { name: "保存する" }).click();
+    await expect(win.getByText(/保存しました/)).toBeVisible();
+    await win.getByRole("button", { name: "戻る" }).click();
+    await expect(row).toContainText("準備が足りません");
+    await expect(off).toHaveCount(0);
+
+    await sheet.getByRole("button", { name: "設定 › アクセス権限を開く" }).click();
+    await parts.getByRole("button", { name: "Expo Go を取る" }).click();
+    await expect(parts).toContainText("必要なものはすべてそろっています");
+    await expect(parts.getByRole("button")).toHaveCount(0);
+    await win.getByRole("button", { name: "戻る" }).click();
+    await expect(row).toContainText("使えます（権限を持つ社員）");
+  } finally {
+    await app.close();
+  }
+});

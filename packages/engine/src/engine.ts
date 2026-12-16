@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { AgentConnector, AgentRunRequest, Effort, FinishReason } from "@aidc/agent";
@@ -14,6 +15,7 @@ import { commandEnv, freePort, type Listener, ServerWatch } from "./devenv.ts";
 import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
 import { githubToolDefs } from "./github.ts";
 import { purgeHistory } from "./history.ts";
+import { IosSimulators } from "./ios.ts";
 import { CLEAN_ENV, userPath } from "./mac-tools.ts";
 import { handleRpc } from "./mcp.ts";
 import { tokenizeLegacy } from "./names.ts";
@@ -55,6 +57,8 @@ export interface EngineOptions {
   dataDir: string;
   /** ブラウザでの確認の代わり（試験用。なければ Chrome を起動する） */
   checkInBrowser?: Ctx["checkInBrowser"];
+  /** iOS での確認の代わり（試験用。なければ iOS シミュレーターを使う） */
+  ios?: Ctx["ios"];
   /** 道具が入っているかの確かめ（試験用） */
   checkTool?: Ctx["checkTool"];
   /** 接続の認証情報の保存庫（Mac のキーチェーン。Q112） */
@@ -186,6 +190,7 @@ export class Engine {
       },
       checkInBrowser: opts.checkInBrowser,
       checkTool: opts.checkTool,
+      ios: opts.ios ?? this.simulators(),
       vault: opts.vault,
       github: opts.github,
     };
@@ -201,6 +206,17 @@ export class Engine {
       this.minuteTimer = setInterval(() => this.onMinute(), 60_000);
       this.minuteTimer.unref?.();
     }
+  }
+
+  /** iOS での確認（Q119）。前に動いていた AIDC が端末を残していれば、裏で片付ける */
+  private simulators() {
+    const ios = new IosSimulators({
+      dataDir: this.opts.dataDir,
+      onChange: () => this.bus.emit({ topic: "settings" }),
+    });
+    if (!this.opts.manual)
+      void ios.cleanLeftovers().catch((e) => console.error("[engine] 残ったシミュレーターを片付けられませんでした", e));
+    return ios;
   }
 
   /** 1分ごとの確認。ゴミ箱の自動削除は1時間に1回 */
@@ -432,6 +448,7 @@ export class Engine {
     if (this.minuteTimer) clearInterval(this.minuteTimer);
     for (const r of this.running.values()) r.ac.abort();
     while (this.running.size > 0) await new Promise((r) => setTimeout(r, 50));
+    await this.ctx.ios?.stop();
   }
 
   /** 空きがあるだけ、次の仕事を始める（同じ回の仕事は重ねない） */
@@ -1342,7 +1359,7 @@ export class Engine {
     const agentRunId = newId("ar");
     const perm = a.runId
       ? toolsFor(db, a.runId, a.capabilities)
-      : { tools: [], allowed: [], sandbox: false, browser: false, network: undefined };
+      : { tools: [], allowed: [], sandbox: false, browser: false, ios: false, network: undefined };
     const github = a.runId && a.role !== "advisor" ? githubLevels(a.capabilities) : {};
     const githubTools = githubToolDefs(github).map((t) => `mcp__aidc__${t.name}`);
     // 社員ごとのモデルと推論強度がなければ、設定の管理役・実務役の初期値を使う（要件「認証と利用枠」）。相談役は管理役の値
@@ -1380,6 +1397,10 @@ export class Engine {
       taskId: a.taskId,
       threadId: a.threadId,
       browser: perm.browser && a.role !== "advisor",
+      // 手元のサーバーを許した社員だけが使う道具（サーバーを止める、iOS での確認。Q117・Q119）
+      servers: !!perm.network && a.role === "member",
+      ios: perm.ios && a.role === "member",
+      signal: a.ac.signal,
       // GitHub の接続の権限（リポジトリごとの段階）。道具は AIDC が sandbox の外で動かす（Q112）
       github: Object.keys(github).length ? github : undefined,
     };
@@ -1429,6 +1450,8 @@ export class Engine {
       const secret = ["run", "vault", "backups", "aidc.sqlite", "aidc.sqlite-wal", "aidc.sqlite-shm"].map((x) =>
         join(dataDir, x),
       );
+      // Expo にログインしていると、ホームフォルダの .expo にその情報が残る（Q119）
+      const expoHome = join(homedir(), ".expo");
       const readRoots = [realOf(cwd), ...(a.runId ? [join(dataDir, "workspaces", a.runId)] : [])];
       // コマンドの環境：道具の一時ファイルを作業フォルダに置かせる。手元のサーバーを許すときは、社員ごとのポートを渡す
       const port = perm.network?.allowLocalBinding ? await freePort().catch(() => undefined) : undefined;
@@ -1450,8 +1473,8 @@ export class Engine {
         permissionMode: a.permissionMode,
         writeArea,
         denyWrite: denyWrite?.length ? denyWrite : undefined,
-        denyReadFiles: secret,
-        ...(perm.sandbox && { denyRead: [dataDir], allowRead: readRoots }),
+        denyReadFiles: [...secret, expoHome],
+        ...(perm.sandbox && { denyRead: [dataDir, expoHome], allowRead: readRoots }),
         network: perm.network,
         ...(Object.keys(env).length && { env }),
         ...a.session,
@@ -1471,6 +1494,7 @@ export class Engine {
               onBlocked: (l) => this.serverBlocked(a, me, l),
             }).start();
             caller.serverPorts = () => watch?.ports() ?? [];
+            caller.stopServer = (port) => watch?.stopPort(port) ?? false;
           }
         }
         if (e.kind === "started" && e.sessionId) {

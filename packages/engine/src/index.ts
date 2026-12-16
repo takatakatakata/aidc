@@ -83,6 +83,8 @@ export {
   purgeHistory,
   searchHistory,
 } from "./history.ts";
+export { EXPO_GO, type IosHost, IosSimulators } from "./ios.ts";
+export { fakeIos } from "./ios-fake.ts";
 export {
   addDocument,
   applicationsIn,

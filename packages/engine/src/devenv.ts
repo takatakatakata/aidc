@@ -15,6 +15,7 @@ export const CACHE_DIR = ".aidc-cache";
  * - pip：macOS の証明書の確認が sandbox の中で使えないため、Python 同梱の証明書で確かめる（legacy-certs）
  * - Node.js の fetch と corepack：中継の環境の値を読ませる（NODE_USE_ENV_PROXY）
  * - gem：入れる先を作業フォルダに向ける（ホームフォルダの .gem に書けないため）
+ * - Expo：設定の置き場をホームフォルダの .expo から移し、Expo への通信（版の確かめ・利用の統計）を止める（Q119）
  * 作業フォルダが git のリポジトリでも .aidc-cache を commit しないよう、中に「すべて無視」の .gitignore を置く
  */
 export function commandEnv(cwd: string, port?: number): Record<string, string> {
@@ -52,6 +53,9 @@ export function commandEnv(cwd: string, port?: number): Record<string, string> {
     GOTELEMETRY: "off",
     CARGO_HOME: join(c, "cargo"),
     GRADLE_USER_HOME: join(c, "gradle"),
+    __UNSAFE_EXPO_HOME_DIRECTORY: join(c, "expo"),
+    EXPO_OFFLINE: "1",
+    EXPO_NO_TELEMETRY: "1",
     MAVEN_OPTS: `-Dmaven.repo.local=${join(c, "m2")}`,
     ...(port && { PORT: String(port) }),
   };
@@ -204,6 +208,21 @@ export class ServerWatch {
   /** この実行のサーバーが待ち受けているこの Mac の中だけのポート（ブラウザでの確認で開いてよいもの） */
   ports(): number[] {
     return [...this.loopbackPorts];
+  }
+
+  /** この実行のサーバーのうち、そのポートで待ち受けているものを止める（止めたら true） */
+  stopPort(port: number): boolean {
+    this.tick();
+    if (!this.loopbackPorts.has(port)) return false;
+    const pids = new Set(
+      this.src
+        .listeners()
+        .filter((l) => l.port === port && l.pid !== this.o.rootPid && this.mine.has(l.pid))
+        .map((l) => l.pid),
+    );
+    for (const pid of pids) this.src.kill(pid, "SIGKILL");
+    this.loopbackPorts.delete(port);
+    return pids.size > 0;
   }
 
   tick() {

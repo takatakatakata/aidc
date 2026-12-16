@@ -1,5 +1,5 @@
 import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { migrate, migrations, openStore } from "@aidc/store";
@@ -115,6 +115,32 @@ describe("ライブラリの取得（Q117）", () => {
       db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, v);
   };
 
+  it("iOS での確認（Q119）は、作り方と確かめ方を、手元のサーバーを許した社員にだけ伝える", async () => {
+    const turns = () => ({
+      "misaki-01": { actions: [PLAN] },
+      "misaki-02": { actions: [req()] },
+      "ren-01": { actions: REPORT },
+    });
+    const prompt = async (dept: string[]) => {
+      const t = await setup(turns(), { dept });
+      setCaps(t.db, "web,command,browser,packages,ios");
+      await t.engine.step();
+      await t.engine.step();
+      return t.last("ren-01");
+    };
+    const run = await prompt(["command", "packages", "ios"]);
+    expect(run?.prompt).toContain("iOS での確認");
+    expect(run?.prompt).toContain("blank-typescript@sdk-58");
+    expect(run?.prompt).toContain("CI=1 npx expo start --localhost --port $PORT");
+    expect(run?.allowedTools).toEqual(expect.arrayContaining(["mcp__aidc__check_on_ios", "mcp__aidc__stop_server"]));
+    expect(run?.env).toMatchObject({ EXPO_OFFLINE: "1", EXPO_NO_TELEMETRY: "1" });
+    expect(run?.env?.__UNSAFE_EXPO_HOME_DIRECTORY).toBe(join(run?.cwd ?? "", ".aidc-cache", "expo"));
+    const alone = (await prompt(["command", "ios"]))?.prompt ?? "";
+    expect(alone).toContain("コマンド実行とライブラリの取得と合わせて持つときだけ使えます");
+    expect(alone).not.toContain("create-expo-app");
+    expect((await prompt(["command", "packages"]))?.prompt).not.toContain("create-expo-app");
+  });
+
   it("コマンド実行と合わせて持つと、選んだ言語の置き場だけを通信先にし、手元のサーバーと道具の一時ファイルの置き場を渡す", async () => {
     const t = await setup(
       { "misaki-01": { actions: [PLAN] }, "misaki-02": { actions: [req()] }, "ren-01": { actions: REPORT } },
@@ -146,7 +172,7 @@ describe("ライブラリの取得（Q117）", () => {
     // AIDC の合言葉と保存データは、ファイルの道具にもコマンドにも読ませない
     const dataDir = realpathSync(t.engine.ctx.dataDir);
     expect(run?.denyReadFiles).toEqual(expect.arrayContaining([join(dataDir, "run"), join(dataDir, "aidc.sqlite")]));
-    expect(run?.denyRead).toEqual([dataDir]);
+    expect(run?.denyRead).toEqual([dataDir, join(homedir(), ".expo")]);
     expect(run?.allowRead).toEqual(expect.arrayContaining([realpathSync(run?.cwd ?? "")]));
     // 部長は使わない
     expect(t.last("misaki-02")?.network).toBeUndefined();

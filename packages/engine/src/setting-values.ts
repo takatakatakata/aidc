@@ -36,11 +36,11 @@ function folderList(v: string) {
   return undefined;
 }
 
-/** アプリ全体で実行できる操作：web・command・browser・packages・github のカンマ区切り（空ならどれも使わない） */
+/** アプリ全体で実行できる操作：web・command・browser・packages・ios・github のカンマ区切り（空ならどれも使わない） */
 const capabilitySet = (v: string) =>
   v === "" || v.split(",").every((c) => isBasicCapability(c) || c === "github")
     ? undefined
-    : "Web検索・閲覧（web）・コマンド実行（command）・ブラウザでの確認（browser）・ライブラリの取得（packages）・GitHub（github）から選んでください";
+    : "Web検索・閲覧（web）・コマンド実行（command）・ブラウザでの確認（browser）・ライブラリの取得（packages）・iOS での確認（ios）・GitHub（github）から選んでください";
 
 /** ライブラリの取得で通す言語：js・python・go・java・ruby・rust のカンマ区切り（空ならどの置き場にも通さない） */
 const languageSet = (v: string) =>

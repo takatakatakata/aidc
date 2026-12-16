@@ -93,6 +93,7 @@ export function capabilityLabel(c: string) {
   if (c === "command") return "コマンド実行（sandbox の中）";
   if (c === "browser") return "ブラウザでの確認";
   if (c === "packages") return "ライブラリの取得";
+  if (c === "ios") return "iOS での確認";
   if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」`;
   const g = splitGithubCapability(c);
   if (g) return `GitHub「${g.repo}」：${GITHUB_LEVEL_LABEL[g.level]}`;

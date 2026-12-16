@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { ClaudeCodeConnector, ReplayConnector } from "@aidc/agent";
-import { settingValue } from "@aidc/engine";
+import { fakeIos, settingValue } from "@aidc/engine";
 import {
   fakeTailscale,
   fixedLatest,
@@ -103,6 +103,8 @@ async function boot() {
       seed: process.env.AIDC_SEED === "sample" ? "sample" : "empty",
       // 接続の認証情報（GitHub のトークンなど）は、キーチェーンで暗号化して保存する（Q112）
       vault: keychainVault(dataDir),
+      // 画面の試験では、iOS シミュレーターを使わずに流れだけをたどる（Q119）
+      ...(process.env.AIDC_IOS === "fake" ? { ios: fakeIos() } : {}),
       // スマホに配る画面（ウィンドウと同じビルド）。e2e では Tailscale を使わない
       webDir: join(__dirname, "renderer"),
       ...(process.env.AIDC_TAILSCALE === "off" ? { tailscale: false as const } : {}),

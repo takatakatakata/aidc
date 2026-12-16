@@ -4971,6 +4971,30 @@ table.conn-repos td.act {
 .cap-detail > .muted:first-child {
   margin-top: 0;
 }
+/* iOS での確認に要るもの（Q119） */
+.ios-parts {
+  list-style: none;
+  margin: 8px 0 16px;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.ios-part {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 14px;
+}
+.ios-part .cap-name {
+  min-width: 160px;
+}
+.ios-missing {
+  font-weight: 600;
+  color: var(--text);
+}
+.ios-parts .cap-what {
+  margin: 4px 0 8px;
+}
 /* 書いてよい場所の外への書き込みを止めたファイル（ステップの詳細） */
 .pflow-denied {
   list-style: none;

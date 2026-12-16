@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ReplayConnector } from "@aidc/agent";
-import { afterRestore, Engine } from "@aidc/engine";
+import { afterRestore, Engine, fakeIos } from "@aidc/engine";
 import type { Device, DevicePairing, MobileStatus, Org, SettingsResponse } from "@aidc/shared";
 import { openStore } from "@aidc/store";
 import { afterAll, describe, expect, it } from "vitest";
@@ -20,7 +20,7 @@ function setup() {
   const dir = mkdtempSync(join(tmpdir(), "aidc-devices-"));
   const store = openStore(":memory:");
   const agent = new ReplayConnector(fixtures);
-  const engine = new Engine({ seed: "sample", store, agent, dataDir: dir, manual: true });
+  const engine = new Engine({ seed: "sample", store, agent, dataDir: dir, manual: true, ios: fakeIos() });
   const app = createApp({
     store,
     agent,
@@ -185,6 +185,11 @@ describe("スマホからの操作の入口", () => {
       "業務履歴の削除はPCで行います",
     );
     expect(await refused("POST", "/api/data/secrets", { label: "x", value: "y" })).toBe("機密値の登録はPCで行います");
+    // Expo Go を取るのは PC だけ（Q119）。状態は見られる
+    expect(await refused("POST", "/api/ios/expo-go")).toBe("Expo Go の取り込みはPCで行います");
+    expect(await (await t.phone("GET", "/api/ios")).json()).toMatchObject({ sdk: 58, expoGo: { ok: false } });
+    expect(await (await t.pc("POST", "/api/ios/expo-go")).json()).toMatchObject({ expoGo: { ok: true } });
+    expect(t.store.db.prepare("SELECT summary FROM history WHERE kind LIKE '%ios_expo_go'").all()).toHaveLength(1);
     expect(await refused("GET", "/api/setup")).toBe("初回の案内はPCで行います");
     expect(await refused("POST", "/api/setup/done")).toBe("初回の案内はPCで行います");
     expect(await refused("GET", "/api/update/status")).toBe("アップデートはPCで行います");

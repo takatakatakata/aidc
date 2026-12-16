@@ -361,9 +361,10 @@ export interface RoleInput {
  * 権限の単位。部署・社員・プロジェクトの権限をこの単位で扱う（Q110）。
  * web = Web検索・閲覧、command = コマンド実行（sandbox の中）、browser = ブラウザでの確認（作業フォルダの HTML を Chrome で開く）、
  * packages = ライブラリの取得（コマンドから、選んだ言語のライブラリの置き場にだけ通信し、この Mac の中だけでサーバーを立てる。Q117）、
+ * ios = iOS での確認（その社員が立てた Expo のサーバーを、柵をかけたシミュレーターの Expo Go で開く。command・packages と合わせて使う。Q119）、
  * service:<名前> = 利用申請で承認された外部サービスの閲覧、github:<owner/repo>:<段階> = GitHub の接続の権限（Q112）
  */
-export type Capability = "web" | "command" | "browser" | "packages" | `service:${string}` | `github:${string}`;
+export type Capability = "web" | "command" | "browser" | "packages" | "ios" | `service:${string}` | `github:${string}`;
 
 /**
  * ライブラリの取得で選べる言語（Q117）。domains はコマンドから通信してよいライブラリの置き場。
@@ -532,10 +533,43 @@ export interface EffectiveCapability {
 }
 
 /** 部署の許可範囲・部長の決裁範囲で選べる権限（外部サービスは利用申請で別に持つ） */
-export const BASIC_CAPABILITIES = ["web", "command", "browser", "packages"] as const;
+export const BASIC_CAPABILITIES = ["web", "command", "browser", "packages", "ios"] as const;
 export type BasicCapability = (typeof BASIC_CAPABILITIES)[number];
 export const isBasicCapability = (c: unknown): c is BasicCapability =>
   typeof c === "string" && (BASIC_CAPABILITIES as readonly string[]).includes(c);
+
+/** 部長が使わない権限（作業はメンバーに依頼する。Q110） */
+export const isMemberOnly = (c: string) => c === "command" || c === "packages" || c === "ios";
+/** 外部への送信を「すべて止める」にすると使えない基本の権限（Q114。iOS での確認はライブラリの取得と合わせて使うため） */
+export const stopsWithExternal = (c: string) => c === "web" || c === "packages" || c === "ios";
+
+/** iOS での確認に要るもの1つの状態（Q119） */
+export interface IosPart {
+  ok: boolean;
+  version?: string;
+  /** 足りないとき、CEO に示す説明と入れ方 */
+  problem?: string;
+}
+
+/** iOS での確認に要るものの状態（設定 › アクセス権限。Q119） */
+export interface IosStatus {
+  xcode: IosPart;
+  simulator: IosPart;
+  axe: IosPart;
+  expoGo: IosPart;
+  /** すべてそろっているか */
+  ready: boolean;
+  /** 使える Expo の SDK の版 */
+  sdk: number;
+  /** AIDC が取る Expo Go（CEOがボタンを押したときだけ取る） */
+  expoGoVersion: string;
+  expoGoBytes: number;
+  expoGoSource: string;
+  /** 取っている途中なら、進み（0〜1） */
+  downloading?: number;
+  /** 取れなかった理由 */
+  downloadError?: string;
+}
 
 export interface Department {
   id: string;
@@ -1294,7 +1328,7 @@ export interface SettingsValues {
   "office.listFilter": string;
   /** 専用フォルダに選べる場所（JSON の配列。空なら制限しない） */
   "access.folders": string;
-  /** アプリ全体で実行できる操作（web・command・browser・packages・github をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
+  /** アプリ全体で実行できる操作（web・command・browser・packages・ios・github をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
   "access.capabilities": string;
   /** ライブラリの取得で通してよい言語（PACKAGE_LANGUAGES の id をカンマ区切り。Q117） */
   "access.packages": string;

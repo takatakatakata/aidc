@@ -2,6 +2,7 @@ import {
   type AccessDestination,
   GITHUB_LEVEL_LABEL,
   type GithubConnectionView,
+  type IosStatus,
   type SettingsResponse,
 } from "@aidc/shared";
 import { useLive } from "./api.ts";
@@ -29,6 +30,7 @@ function Scope() {
   const dest = useLive<AccessDestination[]>("/api/access/destinations", ["inbox", "projects"]);
   const values = settings.data?.values;
   const st = values ? scopeState(values, gh.data) : undefined;
+  const ios = useLive<IosStatus>(st?.ios ? "/api/ios" : null, ["settings"]);
   return (
     <section className="section" aria-labelledby="guide-scope">
       <h3 id="guide-scope">AIDC が動ける範囲</h3>
@@ -110,6 +112,22 @@ function Scope() {
               <td>{st && (st.browser ? "使えます（権限を持つ社員）" : "止めています")}</td>
             </tr>
             <tr>
+              <td>iOS での確認</td>
+              <td>
+                AIDC が sandbox の外で、この Mac の iOS シミュレーターを動かし、社員が Expo
+                で作ったアプリを開きます。端末は毎回作って消し、起動のときから別の柵で閉じ込めます。端末からは、あなたのファイルと
+                AIDC のデータを読めず、つながるのはその社員のサーバーだけです。実機とストアへの提出は扱いません。
+              </td>
+              <td>
+                {st &&
+                  (!st.ios
+                    ? "止めています"
+                    : ios.data && !ios.data.ready
+                      ? "準備が足りません（設定 › アクセス権限で確かめられます）"
+                      : "使えます（権限を持つ社員）")}
+              </td>
+            </tr>
+            <tr>
               <td>GitHub</td>
               <td>
                 AIDC が sandbox
@@ -174,25 +192,26 @@ function Node({ x, y, w = 160, h = 56, title, sub, off }: Box) {
 
 /** 社員が動ける範囲の図。止めている操作は点線で示す */
 export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; githubRegistered?: boolean }) {
-  const off = (k: "command" | "web" | "browser" | "github" | "packages") => (state ? !state[k] : false);
+  const off = (k: "command" | "web" | "browser" | "github" | "packages" | "ios") => (state ? !state[k] : false);
   // GitHub は、登録していないときと止めているときで書き分ける
   const ghOff = off("github") && (githubRegistered === false ? "登録していない" : true);
   return (
     <figure className="scope-figure">
-      <svg viewBox="0 0 820 460" role="img" aria-labelledby="scope-title scope-desc" className="scope-diagram">
+      <svg viewBox="0 0 820 520" role="img" aria-labelledby="scope-title scope-desc" className="scope-diagram">
         <title id="scope-title">AIDC が動ける範囲の図</title>
         <desc id="scope-desc">
           この Mac の上で、社員（Claude Code）がファイルを読み書きし、sandbox
-          の柵の中でコマンドを動かす。コマンドから外へは、ライブラリの置き場にだけつながる。ブラウザでの確認と GitHub
-          の操作は AIDC が柵の外で代わりに行い、Chrome
-          は作業フォルダと社員のサーバーだけを開く。外へは、Anthropic、Web、 ライブラリの置き場、GitHub にだけつながる。
+          の柵の中でコマンドを動かす。コマンドから外へは、ライブラリの置き場にだけつながる。ブラウザでの確認、iOS
+          での確認、GitHub の操作は AIDC が柵の外で代わりに行い、Chrome
+          は作業フォルダと社員のサーバーだけを、別の柵で閉じ込めた iOS
+          シミュレーターは社員のサーバーだけを開く。外へは、Anthropic、Web、 ライブラリの置き場、GitHub にだけつながる。
         </desc>
         <defs>
           <marker id="sd-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
             <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" strokeWidth="1.5" />
           </marker>
         </defs>
-        <rect x={16} y={16} width={590} height={420} rx={12} className="sd-mac" />
+        <rect x={16} y={16} width={590} height={484} rx={12} className="sd-mac" />
         <text x={32} y={38} className="sd-label">
           この Mac
         </text>
@@ -226,8 +245,9 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
         <Node x={36} y={344} title="AIDC" sub="道具を代わりに行う" />
         <Node x={644} y={240} title="ライブラリの置き場" sub="選んだ言語だけ" off={off("packages")} />
         <Node x={236} y={344} title="Chrome" sub="この Mac の中だけ開く" off={off("browser")} />
-        <Node x={426} y={344} title="GitHub の道具" sub="トークンはAIに見せない" off={ghOff} />
-        <Node x={644} y={344} title="GitHub" sub="許したリポジトリだけ" off={ghOff} />
+        <Node x={426} y={344} title="iOS シミュレーター" sub="別の柵で閉じ込める" off={off("ios")} />
+        <Node x={426} y={432} title="GitHub の道具" sub="トークンはAIに見せない" off={ghOff} />
+        <Node x={644} y={432} title="GitHub" sub="許したリポジトリだけ" off={ghOff} />
 
         <g className="sd-arrows">
           <line x1={196} y1={76} x2={641} y2={76} />
@@ -237,10 +257,12 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
           <line x1={396} y1={268} x2={423} y2={268} className={off("command") ? "off" : undefined} />
           <line x1={76} y1={192} x2={76} y2={341} />
           <line x1={196} y1={372} x2={233} y2={372} className={off("browser") ? "off" : undefined} />
-          <path d="M346 296 L346 326 L620 326 L620 268 L641 268" className={off("packages") ? "off" : undefined} />
+          <path d="M376 296 L376 318 L620 318 L620 268 L641 268" className={off("packages") ? "off" : undefined} />
           <line x1={286} y1={341} x2={286} y2={299} className={off("browser") || off("packages") ? "off" : undefined} />
-          <path d="M116 400 L116 418 L506 418 L506 403" className={off("github") ? "off" : undefined} />
-          <line x1={586} y1={372} x2={641} y2={372} className={off("github") ? "off" : undefined} />
+          <path d="M136 400 L136 416 L506 416 L506 403" className={off("ios") ? "off" : undefined} />
+          <path d="M466 344 L466 332 L326 332 L326 299" className={off("ios") ? "off" : undefined} />
+          <path d="M96 400 L96 460 L423 460" className={off("github") ? "off" : undefined} />
+          <line x1={586} y1={460} x2={641} y2={460} className={off("github") ? "off" : undefined} />
         </g>
         <text x={420} y={68} className="sd-edge">
           指示と作業の内容
@@ -254,7 +276,7 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
         <text x={84} y={300} className="sd-edge start">
           AIDC の道具
         </text>
-        <text x={614} y={320} className="sd-edge end">
+        <text x={614} y={333} className="sd-edge end">
           ライブラリの取得
         </text>
         <text x={280} y={324} className="sd-edge end">
