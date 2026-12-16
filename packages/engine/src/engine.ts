@@ -8,6 +8,7 @@ import type { AuthorityDraft, AuthorityDraftInput, Capability, HireDraft, HireDr
 import type { Store } from "@aidc/store";
 import { ADVISOR_TOOLS, advisorHandover, advisorOf, advisorPrompt, advisorSystem, ensureThread } from "./advisor.ts";
 import { outsideEntries, stepArea } from "./areas.ts";
+import { BROWSER_LIMIT_SECONDS } from "./browser.ts";
 import { ChangeBus } from "./bus.ts";
 import { holdRun, pauseForBudget, usedMinutes } from "./commands.ts";
 import { githubLevels } from "./connections.ts";
@@ -15,7 +16,7 @@ import { commandEnv, freePort, type Listener, ServerWatch } from "./devenv.ts";
 import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
 import { githubToolDefs } from "./github.ts";
 import { purgeHistory } from "./history.ts";
-import { IosSimulators } from "./ios.ts";
+import { IOS_LIMIT_SECONDS, IOS_WAIT_SECONDS, IosSimulators } from "./ios.ts";
 import { CLEAN_ENV, userPath } from "./mac-tools.ts";
 import { handleRpc } from "./mcp.ts";
 import { tokenizeLegacy } from "./names.ts";
@@ -84,6 +85,12 @@ export interface EngineOptions {
 }
 
 /** 終わり方。時間の上限で止めたものは timeout にする */
+/**
+ * AIDC の道具の返事を Claude Code が待つ時間。書かないと60秒で打ち切られる（2.1.337 で確かめた）ため、
+ * いちばん長い iOS での確認（順番待ち＋確認＋端末の片付け）とブラウザでの確認より長くする
+ */
+export const TOOL_TIMEOUT_MS = (Math.max(IOS_WAIT_SECONDS + IOS_LIMIT_SECONDS, BROWSER_LIMIT_SECONDS) + 90) * 1000;
+
 type RunEnd = FinishReason | "timeout";
 /** 時間の上限で止めたときの合図（AbortController の reason） */
 const TIMEOUT = "aidc-timeout";
@@ -1417,6 +1424,7 @@ export class Engine {
             type: "http",
             url: this.mcpUrl ?? "http://127.0.0.1:0/mcp",
             headers: { Authorization: `Bearer ${token}` },
+            timeout: TOOL_TIMEOUT_MS,
           },
         },
       }),

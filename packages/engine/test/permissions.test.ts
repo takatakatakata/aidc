@@ -121,11 +121,13 @@ describe("ライブラリの取得（Q117）", () => {
       "misaki-02": { actions: [req()] },
       "ren-01": { actions: REPORT },
     });
+    let timeout: number | undefined;
     const prompt = async (dept: string[]) => {
       const t = await setup(turns(), { dept });
       setCaps(t.db, "web,command,browser,packages,ios");
       await t.engine.step();
       await t.engine.step();
+      timeout = t.agent.toolTimeout;
       return t.last("ren-01");
     };
     const run = await prompt(["command", "packages", "ios"]);
@@ -134,6 +136,8 @@ describe("ライブラリの取得（Q117）", () => {
     expect(run?.prompt).toContain("CI=1 npx expo start --localhost --port $PORT");
     expect(run?.allowedTools).toEqual(expect.arrayContaining(["mcp__aidc__check_on_ios", "mcp__aidc__stop_server"]));
     expect(run?.env).toMatchObject({ EXPO_OFFLINE: "1", EXPO_NO_TELEMETRY: "1" });
+    // 書かないと Claude Code が60秒で打ち切る。順番待ち（90秒）と確認（180秒）より長くする
+    expect(timeout).toBeGreaterThan(270_000);
     expect(run?.env?.__UNSAFE_EXPO_HOME_DIRECTORY).toBe(join(run?.cwd ?? "", ".aidc-cache", "expo"));
     const alone = (await prompt(["command", "ios"]))?.prompt ?? "";
     expect(alone).toContain("コマンド実行とライブラリの取得と合わせて持つときだけ使えます");

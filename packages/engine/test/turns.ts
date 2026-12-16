@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AgentConnector, AgentEvent, AgentRunRequest, FinishReason } from "@aidc/agent";
 
@@ -31,6 +31,8 @@ export class TurnConnector implements AgentConnector {
   readonly requests: AgentRunRequest[] = [];
   readonly results: Record<string, string[]> = {};
   readonly stopped: number[] = [];
+  /** AIDC の道具の返事を待つ時間（接続の設定は実行が終わると消えるため、始まりに控える） */
+  toolTimeout?: number;
   /** 終わった回（@ID-01 など。実行管理が結果を受け取り終えたところ） */
   readonly ended = new Set<string>();
   /** 待っている実行が道具を呼び終えたら解決する */
@@ -59,6 +61,7 @@ export class TurnConnector implements AgentConnector {
 
   private async *play(req: AgentRunRequest, key: string): AsyncIterable<AgentEvent> {
     this.requests.push(req);
+    if (req.mcpConfig) this.toolTimeout = JSON.parse(readFileSync(req.mcpConfig, "utf8")).mcpServers.aidc.timeout;
     const turn = this.turns[key];
     if (!turn) throw new Error(`台本がありません: ${key}`);
     if (turn.limit) yield turn.limit;
