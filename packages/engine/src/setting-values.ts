@@ -4,7 +4,7 @@
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { isBasicCapability, isPackageLanguage, type SettingsValues } from "@aidc/shared";
+import { isBasicCapability, isPackageLanguage, registryHost, type SettingsValues } from "@aidc/shared";
 import { one } from "./util.ts";
 
 type Key = keyof SettingsValues;
@@ -47,6 +47,15 @@ const languageSet = (v: string) =>
   v === "" || v.split(",").every(isPackageLanguage)
     ? undefined
     : "JavaScript（js）・Python（python）・Go（go）・Java（java）・Ruby（ruby）・Rust（rust）から選んでください";
+
+/** 足した置き場（Q118）：ドメインのカンマ区切り。まとめての指定（*）や IP アドレスは受け付けない */
+const hostList = (v: string) => {
+  if (v === "") return undefined;
+  const hosts = v.split(",");
+  if (hosts.length > 50) return "足せる置き場は50か所までです";
+  const bad = hosts.find((h) => registryHost(h) !== h);
+  return bad === undefined ? undefined : `場所の名前が正しくありません：${bad}`;
+};
 
 /** 最初に開くエリア：オフィス全体か部署の id */
 const area = (v: string) => (/^(all|[A-Za-z0-9_-]{1,64})$/.test(v) ? undefined : "エリアを選んでください");
@@ -98,6 +107,7 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   "access.folders": { default: "[]", check: folderList, label: "専用フォルダに選べる場所" },
   "access.capabilities": { default: "web,command,browser", check: capabilitySet, label: "実行できる操作" },
   "access.packages": { default: "js,python", check: languageSet, label: "ライブラリの取得で通す言語" },
+  "access.packageHosts": { default: "", check: hostList, label: "足した置き場" },
   "access.external": { default: "all", check: oneOf(["all", "read", "none"]), label: "外部への送信" },
   "data.historyDays": {
     default: "0",

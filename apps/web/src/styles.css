@@ -728,6 +728,13 @@ table.people td:nth-child(3) {
 }
 .ask-head b {
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ask-head .kind {
+  flex: none;
+}
+.ask .notice {
+  overflow-wrap: anywhere;
 }
 .ask-body {
   margin: 8px 0 0;
@@ -4902,8 +4909,25 @@ table.conn-repos td.act {
   display: grid;
   gap: 8px;
 }
-.lang-list .cap-row {
+.lang-list .cap-row,
+.lang-list .host-row {
   min-height: 32px;
+}
+.lang-list .lang-sub {
+  margin: 16px 0 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+.lang-list .host-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 480px;
+}
+.lang-list .host-row .mono {
+  overflow-wrap: anywhere;
 }
 .lang-list .cap-name {
   min-width: 96px;
@@ -4911,8 +4935,12 @@ table.conn-repos td.act {
 .lang-list .cap-row .muted {
   font-size: 12px;
 }
+.ask-fields .pre {
+  white-space: pre-wrap;
+}
 @media (pointer: coarse) {
-  .lang-list .cap-row {
+  .lang-list .cap-row,
+  .lang-list .host-row {
     min-height: 44px;
   }
 }

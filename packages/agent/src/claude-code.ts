@@ -30,7 +30,10 @@ export function buildArgs(request: AgentRunRequest): string[] {
     const abs = `/${p.replace(/\/+$/, "")}`;
     return [`Edit(${abs})`, `Edit(${abs}/**)`];
   });
-  const allowed = [...(request.allowedTools ?? []), ...area];
+  // sandbox の中のコマンドは、確認なしで通す設定（autoAllowBashIfSandboxed）だけでは、変数・波かっこ・ヒアドキュメント・
+  // 複数の操作をつないだものなどが「承認が要る」と断られる。Bash をまとめて許し、守りは sandbox に任せる。外への書き込み・
+  // 合言葉の読み取り・置き場以外への通信・sandbox を外す指定は止まるまま（技術検証 M15 t5）
+  const allowed = [...(request.allowedTools ?? []), ...(request.sandbox ? ["Bash"] : []), ...area];
   if (allowed.length) args.push("--allowedTools", allowed.join(","));
   // ファイルの道具に読ませない場所（AIDC の合言葉や保存データ。M15）
   const denied = (request.denyReadFiles ?? []).flatMap((p) => {
@@ -61,6 +64,8 @@ export function buildArgs(request: AgentRunRequest): string[] {
           enabled: true,
           autoAllowBashIfSandboxed: true,
           allowUnsandboxedCommands: false,
+          // sandbox を起動できないときは、柵なしで動かさずに始めない
+          failIfUnavailable: true,
           ...(Object.keys(filesystem).length && { filesystem }),
           // コマンドの通信先（ライブラリの置き場）と、この Mac の中だけの待ち受け（技術検証 M15 t1）
           ...(request.network && {

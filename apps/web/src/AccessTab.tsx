@@ -173,6 +173,7 @@ function Capabilities({ value, set }: TabProps) {
 /** ライブラリの取得で通す言語（Q117）。言語ごとに、通る道具と置き場を示す */
 function Languages({ value, set }: TabProps) {
   const on = value("access.packages").split(",").filter(Boolean);
+  const hosts = value("access.packageHosts").split(",").filter(Boolean);
   const toggle = (k: string, checked: boolean) =>
     set(
       "access.packages",
@@ -200,7 +201,30 @@ function Languages({ value, set }: TabProps) {
           </li>
         ))}
       </ul>
-      {on.length === 0 && <p className="muted">言語を選んでいないため、どの置き場にも通信させません。</p>}
+      {hosts.length > 0 && (
+        <>
+          <h5 className="lang-sub">足した置き場</h5>
+          <ul>
+            {hosts.map((h) => (
+              <li key={h} className="host-row">
+                <span className="mono">{h}</span>
+                <button
+                  type="button"
+                  className="btn sm"
+                  aria-label={`${h} を外す`}
+                  onClick={() => set("access.packageHosts", hosts.filter((x) => x !== h).join(","))}
+                >
+                  外す
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {on.length === 0 && hosts.length === 0 && (
+        <p className="muted">言語を選んでいないため、どの置き場にも通信させません。</p>
+      )}
+      <p className="muted">ほかの場所が要るときは、部長が置き場の追加を申請します。承認するとここに並びます。</p>
     </fieldset>
   );
 }
@@ -233,6 +257,7 @@ function External({ value, set }: TabProps) {
   const github = value("access.capabilities").split(",").includes("github");
   const packages = value("access.capabilities").split(",").includes("packages");
   const languages = PACKAGE_LANGUAGES.filter((l) => value("access.packages").split(",").includes(l.id));
+  const hosts = value("access.packageHosts").split(",").filter(Boolean);
   const external = value("access.external");
   const cur = EXTERNAL_LEVELS.find(([k]) => k === external);
   return (
@@ -297,6 +322,19 @@ function External({ value, set }: TabProps) {
                 </td>
               </tr>
             ))}
+          {packages && hosts.length > 0 && (
+            <tr>
+              <td>
+                足した置き場<span className="muted">（{hosts.join("、")}）</span>
+              </td>
+              <td>ライブラリが取りにいく部品の名前と版</td>
+              <td>
+                {external === "none"
+                  ? "使わない（外部への送信を止めています）"
+                  : "部署・社員・プロジェクトの権限に「ライブラリの取得」と「コマンド実行」がある社員"}
+              </td>
+            </tr>
+          )}
           {(dest.data ?? []).map((d) => (
             <tr key={`${d.service}-${d.project}`}>
               <td>

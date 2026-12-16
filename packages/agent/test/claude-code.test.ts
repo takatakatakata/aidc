@@ -87,7 +87,7 @@ describe("buildArgs", () => {
     });
     expect(args).not.toContain("--permission-mode");
     expect(args[args.indexOf("--allowedTools") + 1]).toBe(
-      "mcp__aidc__submit_report,Edit(//w/src/ui),Edit(//w/src/ui/**),Edit(//w/index.html),Edit(//w/index.html/**)",
+      "mcp__aidc__submit_report,Bash,Edit(//w/src/ui),Edit(//w/src/ui/**),Edit(//w/index.html),Edit(//w/index.html/**)",
     );
     expect(JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}")).toMatchObject({
       sandbox: { enabled: true, filesystem: { denyWrite: ["/w/src/store", "/w/README.md"] } },
@@ -233,6 +233,7 @@ describe("再起動のときに残った claude を止める（T3）", () => {
         enabled: true,
         autoAllowBashIfSandboxed: true,
         allowUnsandboxedCommands: false,
+        failIfUnavailable: true,
         filesystem: { denyRead: ["/d"], allowRead: ["/d/workspaces/r1"] },
         network: { allowedDomains: ["registry.npmjs.org"], allowLocalBinding: true },
       },

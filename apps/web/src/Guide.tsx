@@ -75,6 +75,16 @@ function Scope() {
               <td>{st && packagesText(st)}</td>
             </tr>
             <tr>
+              <td>道具や置き場が足りないとき</td>
+              <td>
+                言語や道具がこの Mac に無いときは、部長が「この Mac
+                への導入」を申請します。あなたが入れて「入れた」を押すと、AIDC が確かめて作業が続きから進みます。AIDC
+                と社員は Mac
+                に何も入れません。ライブラリの置き場で止まったときは、部長が「置き場の追加」を申請し、PCで承認すると通信できるようになります。
+              </td>
+              <td>{st && (st.hosts ? `足した置き場 ${st.hosts}か所` : "足した置き場はありません")}</td>
+            </tr>
+            <tr>
               <td>Web検索・閲覧</td>
               <td>社員が自分で、検索サービスと Web のページにつなぎます。</td>
               <td>{st && (st.web ? "使えます（権限を持つ社員）" : "止めています")}</td>
@@ -132,7 +142,8 @@ function Scope() {
 
 function packagesText(st: ScopeState) {
   if (!st.packages) return st.external === "none" ? "止めています（外部への送信）" : "止めています";
-  return st.languages.length ? `使えます（${st.languages.join("、")}。権限を持つ社員）` : "言語を選んでいません";
+  const list = [...st.languages, ...(st.hosts ? [`足した置き場 ${st.hosts}か所`] : [])];
+  return list.length ? `使えます（${list.join("、")}。権限を持つ社員）` : "言語を選んでいません";
 }
 
 function githubText(st: ScopeState, gh?: GithubConnectionView) {

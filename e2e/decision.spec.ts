@@ -94,3 +94,84 @@ test("決裁依頼で選択肢を選び、無料の利用申請は承認範囲�
     rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test("この Mac への導入は「入れた」で確かめ、置き場の追加は承認すると設定に並び、外せる", async () => {
+  test.setTimeout(60_000);
+  const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-applications-"));
+  const app = await electron.launch({
+    args: [appDir],
+    env: {
+      ...process.env,
+      AIDC_DATA_DIR: dataDir,
+      AIDC_AGENT: "replay",
+      AIDC_SEED: "sample",
+      AIDC_VAULT: "memory",
+      AIDC_REPLAY_SCENARIO: "m15-applications",
+    },
+  });
+  try {
+    const win = await app.firstWindow();
+    await expect(win.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
+    const settings = await api<{ version: number }>(win, "GET", "/api/settings");
+    await api(win, "POST", "/api/settings", {
+      values: { "access.capabilities": "web,command,browser,packages" },
+      version: settings.version,
+    });
+    const org = await api<{ departments: { id: string }[] }>(win, "GET", "/api/org");
+    const p = await api<{ id: string; version: number }>(win, "POST", "/api/projects", {
+      title: "集計の道具",
+      body: "集計の道具を作る",
+      goal: "動く",
+      completionApproval: false,
+    });
+    await api(win, "POST", `/api/projects/${p.id}/request`, {
+      departmentId: org.departments[0]?.id,
+      version: p.version,
+    });
+    const inbox = () => api<Req[]>(win, "GET", "/api/inbox");
+    const status = async (title: string) => (await inbox()).find((r) => r.title.includes(title))?.status;
+    await expect
+      .poll(async () => (await inbox()).filter((r) => r.status === "open").length, { timeout: 20_000 })
+      .toBe(4);
+    await openInbox(win);
+    const card = (title: RegExp) => win.getByRole("article", { name: title }).first();
+
+    // まだ入っていないものは、理由を示して申請を開いたままにする
+    const missing = card(/集計用の道具/);
+    await expect(missing.getByText("公式サイトの手順で入れる")).toBeVisible();
+    await missing.getByRole("button", { name: "入れた" }).click();
+    await expect(missing.getByText(/「aidc-missing-tool」が見つかりません/)).toBeVisible({ timeout: 15_000 });
+    expect(await status("集計用の道具")).toBe("open");
+
+    // 入っていれば、AIDC が確かめて承認済みになる
+    await card(/新しい版の sh/)
+      .getByRole("button", { name: "入れた" })
+      .click();
+    await expect.poll(() => status("新しい版の sh"), { timeout: 15_000 }).toBe("approved");
+
+    // 置き場の追加：だれでもファイルを置ける場所であることを示す。承認すると設定に足される
+    const host = card(/storage\.googleapis\.com/);
+    await expect(host.getByText(/だれでもファイルを置ける場所です/)).toBeVisible();
+    await host.getByRole("button", { name: "置き場に足す" }).click();
+    await expect.poll(() => status("storage.googleapis.com")).toBe("approved");
+
+    await win.getByRole("button", { name: "使い方", exact: true }).click();
+    const sheet = win.getByRole("dialog", { name: "使い方" });
+    const row = sheet
+      .getByRole("row")
+      .filter({ has: win.getByRole("cell", { name: "道具や置き場が足りないとき", exact: true }) });
+    await expect(row).toContainText("足した置き場 1か所");
+    await sheet.getByRole("button", { name: "設定 › アクセス権限を開く" }).click();
+    const langs = win.getByRole("group", { name: "通す言語" });
+    await expect(langs).toContainText("storage.googleapis.com");
+    await langs.getByRole("button", { name: "storage.googleapis.com を外す" }).click();
+    await expect(langs).not.toContainText("storage.googleapis.com");
+    await win.getByRole("button", { name: "保存する" }).click();
+    await expect(win.getByText(/保存しました/)).toBeVisible();
+    const after = await api<{ values: Record<string, string> }>(win, "GET", "/api/settings");
+    expect(after.values["access.packageHosts"]).toBe("");
+  } finally {
+    await app.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});

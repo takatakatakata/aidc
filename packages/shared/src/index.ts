@@ -402,6 +402,44 @@ export function packageDomains(languages: string): string[] {
   return [...new Set(PACKAGE_LANGUAGES.filter((l) => on.includes(l.id)).flatMap((l) => [...l.domains]))];
 }
 
+/**
+ * 足した置き場（Q118）の場所の名前を整える。1つの場所だけを受け付け、まとめての指定・IP アドレス・この Mac は受け付けない。
+ * 正しくなければ undefined
+ */
+export function registryHost(v: string): string | undefined {
+  const host = v
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "");
+  return host.length <= 253 &&
+    /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(host) &&
+    !/\.(local|localhost|internal)$/.test(host)
+    ? host
+    : undefined;
+}
+
+/** だれでもファイルを置ける場所（データを外へ出す先にもなりうる）。置き場の追加の申請で、CEOに示す */
+const OPEN_HOSTS = [
+  "github.com",
+  "githubusercontent.com",
+  "githubassets.com",
+  "gitlab.com",
+  "bitbucket.org",
+  "googleapis.com",
+  "amazonaws.com",
+  "cloudfront.net",
+  "windows.net",
+  "r2.dev",
+  "workers.dev",
+  "vercel.app",
+  "netlify.app",
+  "huggingface.co",
+  "sourceforge.net",
+  "dropboxusercontent.com",
+];
+export const isOpenHost = (host: string) => OPEN_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+
 /** GitHub の段階（Q112）：read 読む／branch 作業用ブランチ／main main まで／release リリースまで */
 export const GITHUB_LEVELS = ["read", "branch", "main", "release"] as const;
 export type GithubLevel = (typeof GITHUB_LEVELS)[number];
@@ -775,6 +813,7 @@ export interface TrashItem {
 
 /** 資料室 › 利用申請書。承認はプロジェクトの回の間だけ有効 */
 export interface ApplicationSummary {
+  type: ApplicationType;
   requestId: string;
   service: string;
   purpose: string;
@@ -925,7 +964,6 @@ export interface DecisionOption {
   impact: string;
 }
 
-/** 利用申請の内容（部長の目線で書く） */
 /** 安全装置（設定 › アクセス権限。Q113）。内容といまの状態 */
 export interface SafetyDevice {
   key: "irreversible" | "secret-scan" | "tested-merge" | "notice" | "rate-limit";
@@ -946,7 +984,23 @@ export interface AccessDestination {
   approvedAt: string;
 }
 
+/** 利用申請の種類：外部サービスの閲覧、この Mac への導入、ライブラリの置き場の追加（Q118） */
+export type ApplicationType = "service" | "install" | "registry";
+export const APPLICATION_TYPE_LABEL: Record<ApplicationType, string> = {
+  service: "利用申請",
+  install: "この Mac への導入",
+  registry: "置き場の追加",
+};
+export const applicationType = (a: { type?: ApplicationType }): ApplicationType => a.type ?? "service";
+
+/** 利用申請の内容（部長の目線で書く） */
 export interface ApplicationData {
+  /** 種類。前の版の申請には無く、外部サービスの閲覧として扱う */
+  type?: ApplicationType;
+  /** この Mac への導入：確かめるコマンドの名前、入れ方の案内、AIDC が確かめた場所と版 */
+  install?: { command: string; how: string; path?: string; version?: string };
+  /** 置き場の追加：言語で足すとき（場所で足すときは domains に入れる） */
+  language?: PackageLanguage;
   /** 使うツール・サービス */
   service: string;
   purpose: string;
@@ -1244,6 +1298,8 @@ export interface SettingsValues {
   "access.capabilities": string;
   /** ライブラリの取得で通してよい言語（PACKAGE_LANGUAGES の id をカンマ区切り。Q117） */
   "access.packages": string;
+  /** 足した置き場（ドメイン。カンマ区切り。Q118） */
+  "access.packageHosts": string;
   /** 外部への送信：all 権限のとおり／read 読むだけにする（書く・送る操作を止める）／none すべて止める */
   "access.external": string;
   /** 業務履歴の保存期間（日）。0 なら消さない */

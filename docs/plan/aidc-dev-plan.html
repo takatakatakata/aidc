@@ -1023,6 +1023,20 @@
     <li><strong>試験</strong>：申請・承認・差し戻し・見つからないとき・外したときの単体試験と、画面の e2e。</li>
     <li><strong>段階の終わり</strong>：実際のAIで、この Mac に無い Go を使う仕事を依頼し、部長が申請し、CEO の対応のあとに続きから進むことを1回確かめる（Go を実際に入れるかは、その前にCEOに聞く）。</li>
   </ol>
+  <h3>技術検証の結果（段階B、2026年12月16日）</h3>
+  <ul>
+    <li>(a) 断られるコマンド（<code>spikes/m15/t5-bash-allow.mjs</code>）：いまの起動のしかたでは、ふつうのコマンド6つのうち5つ（<code>curl -w '%{http_code}'</code>、<code>echo "exit=$?"</code> を含むつなげたコマンド、<code>$PORT</code> を使う for、波かっこと引用符を含むヒアドキュメントなど）が断られた。<code>--allowedTools</code> に <code>Bash</code> を足すと6つとも動き、作業フォルダの外への書き込み、合言葉の読み取り、許していない場所への通信、<code>.claude/settings.json</code>・<code>.git/hooks</code> への書き込み、sandbox を外す指定は止まったままだった。公式の資料によると、sandbox を使えないときは既定で外で動かすため、<code>failIfUnavailable</code> を必ず合わせて渡す。</li>
+    <li>(b) 別の場所から部品を取るライブラリ（<code>t6-parts.mjs</code>・<code>t7-blocked.mjs</code>）：sharp・Prisma・Electron・esbuild は npm の置き場だけで入った。Puppeteer のブラウザは止まり、失敗の文に場所の名前（<code>storage.googleapis.com:443</code>）が出た。その場所を足すと取れた。</li>
+    <li>(c) あとから入れた道具：Finder から開いたアプリの <code>PATH</code> は <code>/usr/bin:/bin:/usr/sbin:/sbin</code> だけで、Homebrew や Volta で入れた Node.js も社員のコマンドから見えなかった。段階Aの終わりの確認はターミナルから起動したため気づかなかった。利用者のシェルの <code>PATH</code> を読み、よくある置き場所を足して渡すように直した。あわせて、Volta から起動したときに引き継ぐ目印（<code>_VOLTA_TOOL_RECURSION</code>）を渡さないようにした。</li>
+  </ul>
+  <h3>進み具合（段階B）</h3>
+  <p>作業リストの1〜9を終えた。作業の中で次のとおり決めた（判断記録「sandbox の中のコマンドを確認なしで通す」「社員のコマンドに渡す PATH」「導入と置き場の追加の申請」）。</p>
+  <ul>
+    <li>申請の種類は <code>submit_application</code> の <code>type</code>（<code>service</code>・<code>install</code>・<code>registry</code>）で持つ。種類のない前からの申請は <code>service</code> として扱う。</li>
+    <li>導入の申請は、出す前にも AIDC が確かめ、すでに入っていれば部長に版と場所を返してCEOに届けない。版が古いときだけ、部長が <code>upgrade</code> を付けて申請できる。</li>
+    <li>置き場の追加の承認は PC でだけ行う。差し戻しはスマホ・タブレットからもできる。</li>
+    <li>足した置き場は、外部サービスの閲覧（WebFetch）の許可にはしない。コマンドの通信先にだけ足す。</li>
+  </ul>
   <h3>見通し（段階C）</h3>
   <p>段階Bを終えたら、細かい作業リストを作ってCEOに見せる。</p>
   <ul>
@@ -1116,6 +1130,9 @@
     <tr><th scope="row">外部への送信の3段とスマホからの停止</th><td>決定（v0.1.15 の後）</td><td>外部への送信を「権限のとおり」「読むだけにする」「すべて止める」の3段にし、止める・下げる操作はスマホ・タブレットからも行えるようにする（要件定義書 v0.86）。外出先で異変に気づいたときにすぐ止めるためで、止める方向の操作は乗っ取られても被害が広がらない。広げる操作はPCでだけ行う。</td></tr>
     <tr><th scope="row">接続をアクセス権限にまとめる</th><td>決定（v0.1.15 の後）</td><td>CEOの指摘で、設定の「接続」のタブをなくし、アクセス権限の「アプリ全体で使える操作」に GitHub を Web検索・閲覧・コマンド実行・ブラウザでの確認と縦に並べた。選ぶとトークン・リポジトリごとの段階の上限・リリースの扱い・回数の上限を開く。接続のタブにはリポジトリごとの段階の上限など、AIに何をさせてよいかの上限が入っており、アクセス権限と同じ性質のものが2か所に分かれていたため。外すと GitHub の操作をすべて止め、トークンと設定は残す（ほかの操作と同じく、戻せば元どおり使える）。値は <code>access.capabilities</code> に <code>github</code> として持ち、設定の版と変更の記録に残す。すでに接続を登録しているデータは、移行で <code>github</code> を足して、これまでどおり使えるようにした（要件定義書 v0.87、<a href="../requirements/aidc-requirements.html#Q112">接続</a>）。</td></tr>
     <tr><th scope="row">使い方と、AIDC が動ける範囲の図</th><td>決定（v0.1.19 の後）</td><td>CEOの依頼で、ツールバーとスマホの設定の一覧から開く「使い方」を足し、初めの項目「AIDC が動ける範囲」に、社員がどこで何をできるかの図と、操作ごとのいまの状態の表を置く（要件定義書 v0.93、Q116）。図は画面の部品（SVG）で描き、状態は設定 › アクセス権限と同じ値から出す。仕組みを広げたときは図と表を合わせて直す。</td></tr>
+    <tr><th scope="row">sandbox の中のコマンドを確認なしで通す</th><td>決定（M15 段階B）</td><td>コマンド実行を持つ社員の起動に、<code>--allowedTools</code> の <code>Bash</code> と sandbox の <code>failIfUnavailable</code> をいつも合わせて渡す。前の起動のしかたでは、AIDC が確認を出さないため、変数やつなげたコマンドの多くが断られていた。守りは sandbox と AIDC の仕組みに置いており、通すようにしても止まる範囲は変わらないことを確かめた。sandbox を使えないときは、外で動かさずに起動しない。</td></tr>
+    <tr><th scope="row">社員のコマンドに渡す PATH</th><td>決定（M15 段階B）</td><td>利用者のシェル（zsh・bash）を対話の形で起動して <code>PATH</code> だけを読み、Homebrew・Go・Rust・Volta などのよくある置き場所を足して渡す。Finder から開いたアプリの <code>PATH</code> は短く、入れてある道具が社員から見えなかったため。読み取りは5秒で打ち切り、読めなければよくある置き場所だけを使う。</td></tr>
+    <tr><th scope="row">導入と置き場の追加の申請</th><td>決定（M15 段階B）</td><td>この Mac への導入は、AIDC も社員も行わず、CEO が入れて AIDC が確かめる。確かめで動かすのは AIDC が持つ一覧のコマンドだけで、一覧に無い道具は実行ファイルがあるかだけを見る（申請にはAIの書いた文字が入るため）。置き場の追加は通信できる範囲を広げるため、承認は PC でだけ行い、場所は1つずつ書かせて <code>*</code> を受け付けない。足した置き場はアプリ全体に効き、設定 › アクセス権限で外せる（要件定義書 v0.96、<a href="../requirements/aidc-requirements.html#Q118">Q118</a>）。</td></tr>
     <tr><th scope="row">手元のサーバーを許す社員</th><td>決定（M15 段階A）</td><td>Claude Code の sandbox で待ち受け（<code>allowLocalBinding</code>）を許すと、柵の中から 127.0.0.1 のどのポートへも接続できる（技術検証と sandbox の決まりで確かめた）。AIDC 自身のサービスと MCP は合言葉で守り、合言葉・保存データは社員に読ませないが、利用者がこの Mac で動かしているほかのサーバー（データベースなど）にもつながりうる。そのため、手元のサーバーはコマンド実行とライブラリの取得を両方持つ社員にだけ許す。コマンド実行だけの社員には許さない（2026年12月16日にCEOが決めた。推奨どおり）。</td></tr>
     <tr><th scope="row">開発の環境を広げる</th><td>決定（v0.1.19 の後）</td><td>社員が Node.js・Python などで Web アプリを作り、ライブラリを入れ、動かし、画面で確かめられるようにする（<code>docs/proposals/dev-environment.md</code>、<a href="#m15">M15</a>）。段階A：sandbox の通信先にライブラリの置き場だけを許す、この Mac の中だけの待ち受けを許す、ブラウザでの確認で <code>http://127.0.0.1</code> を開く。段階B：利用申請に「この Mac への導入」と「置き場の追加」を足す。段階C：Expo Go を iOS シミュレーターで確かめる。2026年12月15日にCEOが決めた：ライブラリの取得は新しい権限にする。選べる言語は JavaScript・Python・Go・Java・Ruby・Rust の6つで、初めは JavaScript と Python にチェックを付け、ほかの4つは外しておく。段階Cは Expo Go に絞る。シミュレーターを使ってよい外部への送信の段は、段階Cの技術検証のあとに決める。各段階で使い方の図と表を合わせて直す。いまは <code>file://</code> で開くと Chrome が <code>&lt;script type="module"&gt;</code> を止めるため、React などのビルド結果をブラウザでの確認で開けないことを実物で確かめた。</td></tr>
     <tr><th scope="row">GitHub のトークンの渡し方</th><td>決定（M12 段階B）</td><td>トークンは Electron の safeStorage（鍵はキーチェーン）で暗号化してデータ領域の vault/ に置き、保存データとバックアップには含めない。API には AIDC が直接渡す。git には環境変数やコマンドの引数で渡さず、引き継いだパイプ（fd 3）から資格情報の補助に読ませる（同じ利用者のほかのプロセスから見えないように）。トークンを使う git は専用フォルダの中では動かさず、AIDC が作った空の bare リポジトリに写してから、そこで送る変更を調べて push する（専用フォルダの git の設定はAIが書き換えられ、フックやプロキシの設定でトークンが漏れうるため）。検証済み：fd 3 の補助で git credential fill が値を受け取ること、専用フォルダに仕掛けたフックが動かないこと（単体試験）。</td></tr>

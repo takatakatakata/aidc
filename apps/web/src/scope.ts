@@ -17,6 +17,8 @@ export function scopeState(values: SettingsValues, gh?: GithubConnectionView) {
     languages: PACKAGE_LANGUAGES.filter((l) => (values["access.packages"] ?? "").split(",").includes(l.id)).map(
       (l) => l.label,
     ),
+    /** 足した置き場の数（Q118） */
+    hosts: (values["access.packageHosts"] ?? "").split(",").filter(Boolean).length,
     github: !!gh?.registered && caps.includes("github") && !sendOff,
     services: !sendOff,
   };

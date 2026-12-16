@@ -10,9 +10,17 @@ import type {
   ProjectInput,
   Schedule,
 } from "@aidc/shared";
-import { checkSchedule, normalizeSchedule, REQUEST_STATUS_LABEL } from "@aidc/shared";
+import {
+  APPLICATION_TYPE_LABEL,
+  applicationType,
+  checkSchedule,
+  normalizeSchedule,
+  PACKAGE_LANGUAGES,
+  REQUEST_STATUS_LABEL,
+} from "@aidc/shared";
 import { operationDecisionText } from "./github.ts";
 import { setProjectRefs } from "./library.ts";
+import { checkTool, type ToolCheck } from "./mac-tools.ts";
 import {
   addHistory,
   addManagerEvent,
@@ -34,6 +42,7 @@ import { pcOnly } from "./personnel.ts";
 import { ACTIVE_PHASES, activeRun, currentPlan, employeeById, projectRow, requests } from "./queries.ts";
 import { nextSlot, startRound, startWaiting, stopSchedule } from "./schedule.ts";
 import { settingValue } from "./setting-values.ts";
+import { applySetting } from "./settings.ts";
 import { nextStepsAdvice, syncApprovalPhase } from "./steps.ts";
 import { moveToTrash, projectDocuments } from "./trash.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
@@ -308,7 +317,21 @@ function alreadyDone(req: CeoRequest) {
 }
 
 /** CEOへの依頼（受信箱）に答える：承認・差し戻し・回答・確認済み */
-export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
+/**
+ * CEOの判断を受け付ける（画面からの入口）。この Mac への導入の申請で「入れた」が押されたら、AIDC が先に確かめてから反映する。
+ * 見つからなければ理由を返し、申請は開いたままにする（Q118）
+ */
+export async function decideRequest(ctx: Ctx, requestId: string, input: DecisionInput) {
+  const req = requests(ctx.db, { id: requestId })[0];
+  const command =
+    req?.status === "open" && req.application && applicationType(req.application) === "install"
+      ? req.application.install?.command
+      : undefined;
+  if (!command || input?.decision !== "approve") return decide(ctx, requestId, input);
+  return decide(ctx, requestId, input, await (ctx.checkTool ?? checkTool)(command));
+}
+
+export function decide(ctx: Ctx, requestId: string, input: DecisionInput, checked?: ToolCheck) {
   let cancelledRun: string | undefined;
   const result = tx(ctx.db, () => {
     const req = requests(ctx.db, { id: requestId })[0];
@@ -581,7 +604,8 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
       case "application": {
         const app = req.application;
         if (!app) throw new OperationError("申請の内容が見つかりません", 404);
-        if (input.decision !== "return" && !externalAllowed(ctx.db))
+        const type = applicationType(app);
+        if (type !== "install" && input.decision !== "return" && !externalAllowed(ctx.db))
           throw new OperationError(
             "設定 › アクセス権限で外部サービスへの送信を止めているため承認できません。差し戻すか、設定を変えてください",
             409,
@@ -589,13 +613,81 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput) {
         if (input.decision === "return") {
           needComment();
           close("returned");
-          say(`${at} 利用申請「${app.service}」を差し戻します。${comment}`);
+          say(`${at} ${APPLICATION_TYPE_LABEL[type]}の申請「${app.service}」を差し戻します。${comment}`);
           addManagerEvent(
             ctx,
             r.id,
             "application_returned",
-            `CEOが利用申請「${app.service}」を差し戻しました。指摘：${comment}\n指摘を反映して submit_application で出し直すか、使わずに進める計画にしてください。`,
+            `CEOが${APPLICATION_TYPE_LABEL[type]}の申請「${app.service}」を差し戻しました。指摘：${comment}\n指摘を反映して submit_application で出し直すか、使わずに進める計画にしてください。`,
           );
+          break;
+        }
+        if (type !== "service") {
+          if (input.decision !== "approve") throw new OperationError("承認か差し戻しを選んでください");
+          const approved: ApplicationData = { ...app };
+          let told: string;
+          if (type === "install") {
+            // 入ったかは AIDC が確かめる（decideRequest）。確かめずにここへ来たものは受け付けない
+            if (!checked?.found || !app.install)
+              throw new OperationError(checked?.problem ?? "入ったことを確かめられませんでした", 409);
+            const where = [checked.version, checked.path].filter(Boolean).join("、");
+            approved.install = { ...app.install, path: checked.path, version: checked.version };
+            approved.approvedScope = `この Mac に入っていることを確かめました（${where}）`;
+            told = `「${app.service}」がこの Mac に入り、AIDC が確かめました（${where}）。メンバーのコマンドから「${app.install.command}」で使えます。`;
+          } else {
+            // 通信できる範囲を広げる操作のため、PC でだけ承認する（Q118・Q114）
+            pcOnly(ctx, "置き場の追加の承認");
+            if (app.language) {
+              const on = settingValue(ctx.db, "access.packages").split(",");
+              applySetting(
+                ctx,
+                "access.packages",
+                PACKAGE_LANGUAGES.map((l) => l.id as string)
+                  .filter((l) => l === app.language || on.includes(l))
+                  .join(","),
+              );
+            } else {
+              const on = settingValue(ctx.db, "access.packageHosts").split(",").filter(Boolean);
+              applySetting(ctx, "access.packageHosts", [...new Set([...on, ...app.domains])].join(","));
+            }
+            approved.approvedScope = "アプリ全体のライブラリの取得の置き場に足しました。設定 › アクセス権限で外せます";
+            told = `「${app.service}」をライブラリの取得の置き場に足しました。ライブラリの取得とコマンド実行の権限を持つメンバーの、次の作業から通信できます。`;
+            ctx.bus.emit({ topic: "settings" });
+          }
+          run(
+            ctx.db,
+            "UPDATE ceo_requests SET status = 'approved', decided_device = ?, comment = ?, data = ?, decided_at = ?, version = version + 1 WHERE id = ?",
+            ctx.device ?? null,
+            comment,
+            JSON.stringify(approved),
+            now(),
+            requestId,
+          );
+          const label = APPLICATION_TYPE_LABEL[type];
+          const doc = saveDocument(ctx, {
+            departmentId: r.department_id,
+            runId: r.id,
+            title: `利用申請書：${app.service}`,
+            kind: "application",
+            authorId: req.fromId,
+            body: applicationRecord(approved, manager?.name ?? "", now()),
+          });
+          say(`${at} ${told}${comment ? `\n${comment}` : ""}`);
+          addManagerEvent(
+            ctx,
+            r.id,
+            "application_approved",
+            `CEOが${label}の申請「${app.service}」に対応しました。${told}${comment ? `CEOのコメント：${comment}。` : ""}\nこれを待っていたステップがあれば、request_work で同じメンバーに依頼し直してください（前の作業の続きから進みます）。`,
+          );
+          addHistory(ctx, {
+            kind: "application_approved",
+            summary: `${label}「${app.service}」を承認（${approved.approvedScope}）`,
+            actorId: ceo,
+            departmentId: r.department_id,
+            projectId: r.project_id,
+            runId: r.id,
+            data: { requestId, documentId: doc.id },
+          });
           break;
         }
         if (!app.paid) {
@@ -762,14 +854,19 @@ function applicationRecord(a: ApplicationData, managerName: string, at: string) 
     `- 承認日：${at.slice(0, 10)}`,
     "",
     "## 申請の内容",
-    `- ツール・サービス：${a.service}`,
-    `- 用途：${a.purpose}`,
-    `- 利用量の見込み：${a.usage}`,
-    `- 期間：${a.period}`,
-    `- 費用：${a.paid ? "有料" : "無料"}`,
+    ...(applicationType(a) === "service"
+      ? [
+          `- ツール・サービス：${a.service}`,
+          `- 用途：${a.purpose}`,
+          `- 利用量の見込み：${a.usage}`,
+          `- 期間：${a.period}`,
+          `- 費用：${a.paid ? "有料" : "無料"}`,
+        ]
+      : [`- 種類：${APPLICATION_TYPE_LABEL[applicationType(a)]}`, `- 対象：${a.service}`, `- 理由：${a.purpose}`]),
+    ...(a.install ? [`- 入れ方：${a.install.how}`, `- 確かめるコマンド：${a.install.command}`] : []),
     ...(a.domains.length ? [`- 使う場所：${a.domains.join("、")}`] : []),
     "",
-    "## 承認範囲（CEO）",
+    applicationType(a) === "service" ? "## 承認範囲（CEO）" : "## 結果",
     a.approvedScope ?? "",
     "",
   ].join("\n");

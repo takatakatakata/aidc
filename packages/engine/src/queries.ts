@@ -908,6 +908,7 @@ export function accessDestinations(db: DatabaseSync): AccessDestination[] {
        FROM ceo_requests q JOIN project_runs r ON r.id = q.run_id JOIN projects p ON p.id = r.project_id
        JOIN departments d ON d.id = r.department_id
       WHERE q.kind = 'application' AND q.status = 'approved' AND r.phase IN ${activeIn}
+        AND coalesce(json_extract(q.data, '$.type'), 'service') = 'service'
       ORDER BY q.decided_at DESC`,
   ).map((q) => {
     const a = JSON.parse(q.data) as ApplicationData;

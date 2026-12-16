@@ -1,5 +1,6 @@
-import type { CeoRequest, DecisionInput } from "@aidc/shared";
+import { applicationType, type CeoRequest, type DecisionInput } from "@aidc/shared";
 import { useState } from "react";
+import { ToolApplicationActions, ToolApplicationFields } from "./ApplicationCard.tsx";
 import { ApiError, call, errorText } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { personName, REQUEST_KIND, REQUEST_STATUS, when } from "./labels.ts";
@@ -37,6 +38,9 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
   const [discarding, setDiscarding] = useState(false);
   const [choice, setChoice] = useState<number>();
   const open = request.status === "open";
+  // この Mac への導入と、置き場の追加（Q118）
+  const toolApp =
+    request.application && applicationType(request.application) !== "service" ? request.application : null;
   const label = `${REQUEST_KIND[request.kind]}：${request.title}`;
 
   return (
@@ -62,7 +66,7 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
         </ul>
       )}
 
-      {!compact && request.body && <p className="ask-body">{request.body}</p>}
+      {!compact && !toolApp && request.body && <p className="ask-body">{request.body}</p>}
       {open && request.kind === "plan_review" && (
         <div className="btns">
           <button
@@ -207,7 +211,12 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
         </>
       )}
 
-      {request.kind === "application" && request.application && (
+      {toolApp && <ToolApplicationFields a={toolApp} />}
+      {open && toolApp && (
+        <ToolApplicationActions a={toolApp} busy={busy} comment={comment} setComment={setComment} decide={decide} />
+      )}
+
+      {request.kind === "application" && request.application && !toolApp && (
         <dl className="ask-fields">
           <dt>ツール・サービス</dt>
           <dd>
@@ -241,7 +250,7 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
         </dl>
       )}
 
-      {open && request.kind === "application" && !request.application?.paid && (
+      {open && request.kind === "application" && !toolApp && !request.application?.paid && (
         <>
           <textarea
             className="ask-input"

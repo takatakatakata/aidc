@@ -6,6 +6,7 @@ import type {
   TrashCheck,
   TrashItem,
 } from "@aidc/shared";
+import { APPLICATION_TYPE_LABEL } from "@aidc/shared";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -318,16 +319,21 @@ function ApplicationTable({ rows }: { rows: ApplicationSummary[] }) {
             onClick={() => open(a)}
             onKeyDown={(e) => e.key === "Enter" && open(a)}
           >
-            <td className="nowrap">{a.service}</td>
+            <td className="nowrap">
+              {a.type !== "service" && `${APPLICATION_TYPE_LABEL[a.type]}：`}
+              {a.service}
+            </td>
             <td>{a.scope || "—"}</td>
-            <td>{a.period}</td>
+            <td>{a.period || "—"}</td>
             <td>
               {a.projectTitle}
               {a.runSeq > 1 && `第${a.runSeq}回`}
             </td>
-            <td className="num">{a.uses}件の作業</td>
+            <td className="num">{a.type === "service" ? `${a.uses}件の作業` : "—"}</td>
             <td className="nowrap">
-              <span className={a.expired ? "kind" : "kind ceo"}>{a.expired ? "期限切れ" : "有効"}</span>
+              <span className={a.expired ? "kind" : "kind ceo"}>
+                {a.expired ? "期限切れ" : a.type === "service" ? "有効" : "対応済み"}
+              </span>
             </td>
           </tr>
         ))}

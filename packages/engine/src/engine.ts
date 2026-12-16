@@ -14,6 +14,7 @@ import { commandEnv, freePort, type Listener, ServerWatch } from "./devenv.ts";
 import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
 import { githubToolDefs } from "./github.ts";
 import { purgeHistory } from "./history.ts";
+import { CLEAN_ENV, userPath } from "./mac-tools.ts";
 import { handleRpc } from "./mcp.ts";
 import { tokenizeLegacy } from "./names.ts";
 import {
@@ -54,6 +55,8 @@ export interface EngineOptions {
   dataDir: string;
   /** ブラウザでの確認の代わり（試験用。なければ Chrome を起動する） */
   checkInBrowser?: Ctx["checkInBrowser"];
+  /** 道具が入っているかの確かめ（試験用） */
+  checkTool?: Ctx["checkTool"];
   /** 接続の認証情報の保存庫（Mac のキーチェーン。Q112） */
   vault?: Ctx["vault"];
   /** GitHub の API と git（試験用） */
@@ -182,6 +185,7 @@ export class Engine {
         for (const r of this.running.values()) if (r.job.runId === runId) r.ac.abort();
       },
       checkInBrowser: opts.checkInBrowser,
+      checkTool: opts.checkTool,
       vault: opts.vault,
       github: opts.github,
     };
@@ -1429,7 +1433,8 @@ export class Engine {
       // コマンドの環境：道具の一時ファイルを作業フォルダに置かせる。手元のサーバーを許すときは、社員ごとのポートを渡す
       const port = perm.network?.allowLocalBinding ? await freePort().catch(() => undefined) : undefined;
       const env = {
-        ...(perm.sandbox && commandEnv(cwd, port)),
+        // Finder から開いたアプリは PATH が短いため、利用者のシェルと同じ場所から道具を探せるようにする
+        ...(perm.sandbox && { ...commandEnv(cwd, port), ...CLEAN_ENV, PATH: await userPath() }),
         ...(a.gitAs && isRepo(cwd) && identityEnv(a.gitAs)),
       };
       for await (const e of this.opts.agent.run({

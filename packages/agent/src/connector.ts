@@ -50,7 +50,7 @@ export interface AgentRunRequest {
    */
   network?: { allowedDomains: string[]; allowLocalBinding?: boolean };
   /** Claude Code に足す環境変数（git の commit の作者など。ログイン情報は渡さない） */
-  env?: Record<string, string>;
+  env?: Record<string, string | undefined>;
   /**
    * 試験用の応答を再生するときに、AIが呼んだ AIDC の道具（mcp__aidc__*）を実際の処理に通す。
    * 実際の Claude Code では道具は MCP で呼ばれるため使わない。

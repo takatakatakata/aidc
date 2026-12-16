@@ -3,6 +3,7 @@ import { isAbsolute, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
   type ApplicationData,
+  applicationType,
   type Capability,
   type EffectiveCapability,
   GITHUB_LEVEL_LABEL,
@@ -130,7 +131,15 @@ export function approvedServices(db: DatabaseSync, runId: string): ApplicationDa
     db,
     "SELECT data FROM ceo_requests WHERE run_id = ? AND kind = 'application' AND status = 'approved' ORDER BY created_at",
     runId,
-  ).map((r) => JSON.parse(r.data) as ApplicationData);
+  )
+    .map((r) => JSON.parse(r.data) as ApplicationData)
+    .filter((a) => applicationType(a) === "service");
+}
+
+/** ライブラリの取得で通す場所：選んだ言語の置き場と、足した置き場（Q117・Q118） */
+export function packageHosts(db: DatabaseSync): string[] {
+  const added = settingValue(db, "access.packageHosts").split(",").filter(Boolean);
+  return [...new Set([...packageDomains(settingValue(db, "access.packages")), ...added])];
 }
 
 const serviceKey = (name: string) => name.trim().toLowerCase();
@@ -281,9 +290,6 @@ export function toolsFor(db: DatabaseSync, runId: string, caps: Capability[]) {
       }
     }
   }
-  const network =
-    sandbox && packages
-      ? { allowedDomains: packageDomains(settingValue(db, "access.packages")), allowLocalBinding: true }
-      : undefined;
+  const network = sandbox && packages ? { allowedDomains: packageHosts(db), allowLocalBinding: true } : undefined;
   return { tools: [...tools], allowed: [...allowed], sandbox, browser, network };
 }

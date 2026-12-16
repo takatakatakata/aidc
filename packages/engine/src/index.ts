@@ -20,6 +20,7 @@ export {
   cancelProject,
   createProject,
   decide,
+  decideRequest,
   deleteProject,
   pauseProject,
   postCeoMessage,

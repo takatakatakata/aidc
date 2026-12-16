@@ -51,6 +51,55 @@ export function settingsOf(db: DatabaseSync): SettingsResponse {
   return { version: settingsVersion(db), values, history };
 }
 
+type Change = { key: Key; value: string; previous: string };
+
+/** 変わった項目を書き、変更の記録と業務履歴に残す（呼ぶ側の取引の中で動かす） */
+function writeChanges(ctx: Ctx, changes: Change[], who: { actorId: string | null; device: string | null }) {
+  const db = ctx.db;
+  const version = settingsVersion(db) + 1;
+  const at = now();
+  for (const c of changes) {
+    run(
+      db,
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      c.key,
+      c.value,
+      at,
+    );
+    run(
+      db,
+      "INSERT INTO settings_history (version, key, value, previous, changed_at, actor_id, device) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      version,
+      c.key,
+      c.value,
+      c.previous,
+      at,
+      who.actorId,
+      who.device,
+    );
+  }
+  addHistory(ctx, {
+    kind: "settings_changed",
+    summary: `設定を変更（版${version}）：${changes.map((c) => `${SETTINGS[c.key].label} ${show(c.previous)} → ${show(c.value)}`).join("、")}`,
+    actorId: who.actorId,
+    device: who.device,
+    data: { version, changes },
+  });
+}
+
+/**
+ * 依頼の承認にともなって設定を変える（置き場の追加。Q118）。承認の取引の中で呼ぶ。
+ * 値の確かめは同じものを使い、PC からの操作かは呼ぶ側で確かめる
+ */
+export function applySetting(ctx: Ctx, key: Key, value: string) {
+  const bad = SETTINGS[key].check(value);
+  if (bad) throw new OperationError(`${SETTINGS[key].label}：${bad}`, 400);
+  const previous = settingValue(ctx.db, key);
+  if (previous === value) return;
+  writeChanges(ctx, [{ key, value, previous }], { actorId: ceoId(ctx), device: ctx.device ?? null });
+}
+
 /**
  * 設定を保存する。PCとスマホから同時に変えられるため、版が古ければ断る。
  * 実際に変わった項目だけを記録し、何も変わらなければ版を上げない
@@ -63,7 +112,7 @@ export function updateSettings(
   const db = ctx.db;
   const actorId = who.actorId === undefined ? ceoId(ctx) : who.actorId;
   const values = input.values ?? {};
-  const changes: { key: Key; value: string; previous: string }[] = [];
+  const changes: Change[] = [];
   for (const [k, raw] of Object.entries(values)) {
     if (!(k in SETTINGS)) throw new OperationError(`設定の項目「${k}」はありません`, 400);
     const key = k as Key;
@@ -90,38 +139,7 @@ export function updateSettings(
     if (input.version !== current) {
       throw new OperationError("設定がほかの画面で変更されています。最新の状態を読み直してください", 409, true);
     }
-    if (changes.length > 0) {
-      const version = current + 1;
-      const at = now();
-      for (const c of changes) {
-        run(
-          db,
-          `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-          c.key,
-          c.value,
-          at,
-        );
-        run(
-          db,
-          "INSERT INTO settings_history (version, key, value, previous, changed_at, actor_id, device) VALUES (?, ?, ?, ?, ?, ?, ?)",
-          version,
-          c.key,
-          c.value,
-          c.previous,
-          at,
-          actorId,
-          who.device ?? ctx.device ?? null,
-        );
-      }
-      addHistory(ctx, {
-        kind: "settings_changed",
-        summary: `設定を変更（版${version}）：${changes.map((c) => `${SETTINGS[c.key].label} ${show(c.previous)} → ${show(c.value)}`).join("、")}`,
-        actorId,
-        device: who.device ?? ctx.device ?? null,
-        data: { version, changes },
-      });
-    }
+    if (changes.length > 0) writeChanges(ctx, changes, { actorId, device: who.device ?? ctx.device ?? null });
     db.exec("COMMIT");
   } catch (e) {
     db.exec("ROLLBACK");

@@ -20,7 +20,7 @@ import {
   createProject,
   createRole,
   createThread,
-  decide,
+  decideRequest,
   deleteForever,
   deleteFormDraft,
   deleteGithub,
@@ -822,7 +822,7 @@ export function createApp(deps: AppDeps) {
   // CEOへの依頼（受信箱）
   app.get("/api/inbox", (c) => c.json(queries.requests(db())));
   app.post("/api/requests/:id/decide", async (c) => {
-    decide(ctx(c), c.req.param("id"), (await json(c)) as never);
+    await decideRequest(ctx(c), c.req.param("id"), (await json(c)) as never);
     return c.json(queries.requests(db(), { id: c.req.param("id") })[0]);
   });
 

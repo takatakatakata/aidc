@@ -11,6 +11,7 @@ import type {
   DocumentVersionInfo,
   ProjectRefDoc,
 } from "@aidc/shared";
+import { applicationType } from "@aidc/shared";
 import { addHistory, type Ctx, ceoId, projectFolder, safeFileName, saveDocument } from "./ops.ts";
 import { pcOnly } from "./personnel.ts";
 import { all, OperationError, one, run } from "./util.ts";
@@ -303,6 +304,7 @@ export function applicationsIn(db: DatabaseSync, departmentId: string): Applicat
     );
     return {
       requestId: q.id,
+      type: applicationType(a),
       service: a.service,
       purpose: a.purpose,
       scope: a.approvedScope ?? "",
@@ -311,7 +313,8 @@ export function applicationsIn(db: DatabaseSync, departmentId: string): Applicat
       projectId: q.project_id,
       projectTitle: q.title,
       runSeq: q.seq,
-      expired: q.phase === "completed" || q.phase === "cancelled",
+      // この Mac への導入と置き場の追加は、プロジェクトが終わっても続く
+      expired: applicationType(a) === "service" && (q.phase === "completed" || q.phase === "cancelled"),
       uses: used?.n ?? 0,
       documentId: doc?.id ?? null,
     };
