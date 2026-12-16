@@ -148,6 +148,44 @@ const PLAN4 = {
   },
 };
 
+describe("裏で動かしたサーバーが残ったとき（M15 段階A）", () => {
+  it("報告を出し終えた作業は、裏のコマンドが終わるのを待たずに切り上げ、成功として残す", async () => {
+    const t = setup({
+      "misaki-01": {
+        actions: [{ tool: "submit_plan", input: { summary: "1つで作ります。", steps: [step("画面", "@ren")] } }],
+      },
+      "misaki-02": { actions: [ask(1)] },
+      "ren-01": { actions: report("ui.md"), linger: true, result: "できました" },
+      "misaki-03": { actions: accept(1) },
+    });
+    const pid = t.start();
+    await t.until("計画書", () => t.done("misaki-01"));
+    t.approvePlan();
+    await t.until("部長が報告を確かめる", () => t.done("misaki-03"));
+    expect(t.running(pid)).toEqual([]);
+    expect(t.db.prepare("SELECT status, reason, result FROM agent_runs WHERE task_id IS NOT NULL").all()).toMatchObject(
+      [{ status: "completed", reason: "completed", result: "できました" }],
+    );
+  });
+
+  it("まだ報告していないときは、裏のコマンド（長い試験など）の続きがありうるので待つ", async () => {
+    const t = setup({
+      "misaki-01": {
+        actions: [{ tool: "submit_plan", input: { summary: "1つで作ります。", steps: [step("画面", "@ren")] } }],
+      },
+      "misaki-02": { actions: [ask(1)] },
+      "ren-01": { actions: [], linger: true },
+    });
+    const pid = t.start();
+    await t.until("計画書", () => t.done("misaki-01"));
+    t.approvePlan();
+    await t.agent.hung;
+    await new Promise((r) => setTimeout(r, 50));
+    expect(t.done("ren-01")).toBe(false);
+    expect(t.running(pid)).toEqual(["ren"]);
+  });
+});
+
 describe("同じプロジェクトで同時に動かす（段階B）", () => {
   it("3件が同時に作業中になり、部長はその間に届いた報告を確かめ、統合して完了する", async () => {
     const [g1, g2, g3] = [gate(), gate(), gate()];

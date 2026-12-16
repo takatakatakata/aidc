@@ -1277,6 +1277,10 @@ export class Engine {
     return text;
   }
 
+  private taskRunning(taskId: string): boolean {
+    return one<{ status: string }>(this.ctx.db, "SELECT status FROM tasks WHERE id = ?", taskId)?.status === "running";
+  }
+
   /** AIを1回動かし、実行記録を残す */
   private async invoke(a: {
     employeeId: string;
@@ -1479,6 +1483,10 @@ export class Engine {
           cost = e.costUsd;
           if (e.result) text = e.result;
           for (const d of e.denied ?? []) if (FILE_TOOLS.has(d.tool) && d.target) deniedPaths.push(d.target);
+          // Claude Code は、裏で動かしたコマンド（手元のサーバーなど）が残っていると、最後の返答のあとも終わるのを
+          // 10分ほど待つ。報告を出し終えた作業では待たずに切り上げる（読むのをやめると接続がグループごと止め、
+          // 残ったサーバーは下の見張りが止める）。まだ報告していないときは、裏の試験などの続きがありうるので待つ
+          if (e.ok && a.taskId && !this.taskRunning(a.taskId)) break;
         }
       }
     } catch (e) {

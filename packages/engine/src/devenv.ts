@@ -28,7 +28,8 @@ export function commandEnv(cwd: string, port?: number): Record<string, string> {
   }
   return {
     npm_config_cache: join(c, "npm"),
-    npm_config_store_dir: join(c, "pnpm-store"),
+    // pnpm の置き場。npm_config_store_dir で渡すと、npm が「知らない設定」と毎回知らせる
+    PNPM_HOME: join(c, "pnpm"),
     npm_config_update_notifier: "false",
     YARN_CACHE_FOLDER: join(c, "yarn"),
     YARN_GLOBAL_FOLDER: join(c, "yarn-global"),

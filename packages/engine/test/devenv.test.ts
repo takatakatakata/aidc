@@ -23,6 +23,7 @@ describe("コマンドに渡す環境の値", () => {
     const env = commandEnv(cwd, port);
     expect(env).toMatchObject({
       npm_config_cache: join(cwd, ".aidc-cache", "npm"),
+      PNPM_HOME: join(cwd, ".aidc-cache", "pnpm"),
       PIP_CACHE_DIR: join(cwd, ".aidc-cache", "pip"),
       GEM_HOME: join(cwd, ".aidc-cache", "gem"),
       GOCACHE: join(cwd, ".aidc-cache", "go-build"),

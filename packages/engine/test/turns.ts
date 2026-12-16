@@ -18,6 +18,8 @@ export type Turn = {
   fail?: FinishReason;
   /** 実行中に届く利用枠の状態 */
   limit?: Extract<AgentEvent, { kind: "limit" }>;
+  /** 最後の返答のあとも、裏で動かしたコマンドを待って終わらない（実際の Claude Code と同じ）。読むのをやめると終わる */
+  linger?: boolean;
   /** 最後の返答 */
   result?: string;
   /** 終わりに知らせる料金（Claude Code と同じく、続けた会話では会話の通算） */
@@ -116,5 +118,9 @@ export class TurnConnector implements AgentConnector {
       ...(turn.costUsd !== undefined && { costUsd: turn.costUsd }),
       ...(denied.length && { denied }),
     };
+    if (turn.linger) {
+      this.onHung?.();
+      await new Promise<void>((r) => req.signal?.addEventListener("abort", () => r(), { once: true }));
+    }
   }
 }

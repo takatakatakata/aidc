@@ -120,7 +120,9 @@ function devBlock(db: DatabaseSync, caps: string[]): string[] {
     "- 道具の一時ファイル（npm・pip などのキャッシュ）は、AIDC が作業フォルダの .aidc-cache に向けています。変えないでください。ライブラリは作業フォルダの中（node_modules、.venv など）に入れます（pip は python3 -m venv .venv で作った .venv に入れます）。",
     "- 置き場で止まったとき（選ばれていない言語、別の場所から部品を取るライブラリ）は、別の方法を試すか、report_blocker で部長に知らせます。sandbox の設定を変えて通そうとしないでください。",
     "- 開発用のサーバーは、この Mac の中だけの住所 127.0.0.1 で、環境変数 PORT のポートで待ち受けます（例：npm run dev -- --host 127.0.0.1 --port $PORT）。0.0.0.0 など外からつながる住所で待ち受けたサーバーは AIDC が止めます。",
-    "- サーバーは Bash の run_in_background で裏で動かし、終わるのを待たずに check_in_browser の url（http://127.0.0.1:ポート/。ポートは echo $PORT で確かめます）で開いて確かめます。サーバーは作業の終わりに AIDC が止めます。",
+    "- サーバーは Bash の run_in_background で裏で動かし、終わるのを待たずに check_in_browser の url（http://127.0.0.1:ポート/。ポートは echo $PORT で確かめます）で開いて確かめます。サーバーは作業の終わりに AIDC が止めるので、自分で止める必要はありません（sandbox の中では pkill などは動きません）。",
+    "- 画面用と API 用のようにサーバーを2つ以上立てるときは、ブラウザで開くほう（画面）だけが PORT を使い、ほかは別の名前（例：API_PORT）と決まった番号を設定ファイルやコードに書きます（どちらも PORT を読むと番号がぶつかります）。「PORT=3001 npm run …」のようにコマンドの前に値を付ける書き方は断られます。",
+    "- 変数（$PORT など）や for をつないだ長いコマンドは、確かめられないとして断られることがあります。短いコマンドに分け、ポートは数字で書いてください。",
     "- ビルドした結果（dist/index.html など）は、サーバーを立てずに check_in_browser の file で開けます。",
   ];
 }
