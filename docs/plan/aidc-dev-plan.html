@@ -1030,7 +1030,7 @@
     <li>(c) あとから入れた道具：Finder から開いたアプリの <code>PATH</code> は <code>/usr/bin:/bin:/usr/sbin:/sbin</code> だけで、Homebrew や Volta で入れた Node.js も社員のコマンドから見えなかった。段階Aの終わりの確認はターミナルから起動したため気づかなかった。利用者のシェルの <code>PATH</code> を読み、よくある置き場所を足して渡すように直した。あわせて、Volta から起動したときに引き継ぐ目印（<code>_VOLTA_TOOL_RECURSION</code>）を渡さないようにした。</li>
   </ul>
   <h3>進み具合（段階B）</h3>
-  <p>作業リストの1〜9を終えた。作業の中で次のとおり決めた（判断記録「sandbox の中のコマンドを確認なしで通す」「社員のコマンドに渡す PATH」「導入と置き場の追加の申請」）。</p>
+  <p>作業リストの1〜10を終えた。作業の中で次のとおり決めた（判断記録「sandbox の中のコマンドを確認なしで通す」「社員のコマンドに渡す PATH」「導入と置き場の追加の申請」）。</p>
   <ul>
     <li>申請の種類は <code>submit_application</code> の <code>type</code>（<code>service</code>・<code>install</code>・<code>registry</code>）で持つ。種類のない前からの申請は <code>service</code> として扱う。</li>
     <li>導入の申請は、出す前にも AIDC が確かめ、すでに入っていれば部長に版と場所を返してCEOに届けない。版が古いときだけ、部長が <code>upgrade</code> を付けて申請できる。</li>
@@ -1041,7 +1041,9 @@
   <ul>
     <li>前半（Go を入れない状態）：「Go で、<code>github.com/google/uuid</code> を使う小さなコマンドを作る」を依頼した。部長は計画書とともに「この Mac への導入：Go 1.22 以上」を申請し、入れ方に Homebrew と公式の入手先、確かめるコマンドに <code>go</code> を書いた。メンバーが手詰まりを報告すると、部長は「置き場の追加：Goのライブラリ」を申請した。置き場の追加は承認でき、Go を入れないまま「入れた」を押すと「見つかりません」と示され、申請は開いたままだった。約1分、参考の料金は約0.5ドル。</li>
     <li>気づいたこと：部長は導入の申請への対応を待たずにステップを依頼し、メンバーが手詰まりを1回報告した（約0.2ドル）。仕事は止まらず、置き場の申請のきっかけにもなった。</li>
-    <li>後半（Go を入れたあとに、作業が続きから進んで完了すること）は未確認。Go を入れるかをCEOに聞いてから、同じデータの続きから <code>--installed</code> で確かめる。流れそのものは、台本どおりに道具を呼ぶ試験で確かめた（<code>packages/engine/test/applications.test.ts</code>）。</li>
+    <li>後半（CEOの了承を得て Homebrew で Go 1.26.5 を入れたあと、同じデータの続きから <code>--installed</code>。Finder から開いたときと同じ短い <code>PATH</code> で起動）：「入れた」を押すと AIDC が <code>/opt/homebrew/bin/go</code> と版を確かめ、部長が同じメンバーに依頼し直した。メンバーは手詰まりを報告した会話の続きから作業し、<code>github.com/google/uuid</code> を取って、<code>go build</code>・<code>go test</code> を通し、完了まで進んだ（約2.3分、参考の料金は前半と合わせて約1.1ドル）。許可の申請と残ったサーバーは0件。成果は別に動かし、試験がすべて通ること、<code>-n 3</code> で異なる識別子が3つ出ることを確かめた。</li>
+    <li>Go のライブラリと一時ファイルは作業フォルダの <code>.aidc-cache</code> に入り、ホームフォルダの <code>go</code> と <code>Library/Caches/go-build</code> は作られなかった。</li>
+    <li>残った課題：Java のライブラリの取得（中継の渡し方）は、この Mac に Java が無いため未確認。</li>
   </ul>
   <h3>見通し（段階C）</h3>
   <p>段階Bを終えたら、細かい作業リストを作ってCEOに見せる。</p>
