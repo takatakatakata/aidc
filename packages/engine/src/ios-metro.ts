@@ -30,6 +30,13 @@ export async function metroPort(wanted: number | undefined, ports: number[], sig
   );
 }
 
+/** Metro が止まっているか（つなごうとして断られたときだけ。忙しくて返事が遅いのは止まったとみなさない） */
+export const metroGone = (port: number, signal: AbortSignal): Promise<boolean> =>
+  metroFetch(port, "/status", AbortSignal.any([signal, AbortSignal.timeout(5_000)])).then(
+    () => false,
+    (e) => (e as { cause?: { code?: string } }).cause?.code === "ECONNREFUSED",
+  );
+
 /** アプリのコードをまとめさせておく（初めは5〜10秒かかる）。問題があれば、端末を起動する前に返す */
 export async function prepareBundle(port: number, sdk: number, signal: AbortSignal): Promise<string | undefined> {
   const limited = AbortSignal.any([signal, AbortSignal.timeout(100_000)]);

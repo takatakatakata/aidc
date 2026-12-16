@@ -127,7 +127,7 @@ function devBlock(db: DatabaseSync, caps: string[]): string[] {
     "- 道具の一時ファイル（npm・pip などのキャッシュ）は、AIDC が作業フォルダの .aidc-cache に向けています。変えないでください。ライブラリは作業フォルダの中（node_modules、.venv など）に入れます（pip は python3 -m venv .venv で作った .venv に入れます）。",
     "- 置き場で止まったとき（選ばれていない言語、別の場所から部品を取るライブラリ）は、別の方法を試すか、report_blocker で部長に知らせます。エラーに出た場所の名前（例：storage.googleapis.com）をそのまま書きます（部長がCEOに追加を申請できます）。別の場所を経由したり、sandbox の設定を変えたりして通そうとしないでください。",
     "- 開発用のサーバーは、この Mac の中だけの住所 127.0.0.1 で、環境変数 PORT のポートで待ち受けます（例：npm run dev -- --host 127.0.0.1 --port $PORT）。0.0.0.0 など外からつながる住所で待ち受けたサーバーは AIDC が止めます。",
-    "- サーバーは Bash の run_in_background で裏で動かし、終わるのを待たずに check_in_browser の url（http://127.0.0.1:ポート/。ポートは echo $PORT で確かめます）で開いて確かめます。サーバーは作業の終わりに AIDC が止めます。書き換えのあとに立て直すときは、AIDC の道具 stop_server でポートを指定して止めてから、もう一度立てます（sandbox の中では pkill などは動きません）。",
+    "- サーバーは Bash の run_in_background で裏で動かし、timeout: 7200000 を付けます（付けないと、Claude Code が10分で止めます）。終わるのを待たずに check_in_browser の url（http://127.0.0.1:ポート/。ポートは echo $PORT で確かめます）で開いて確かめます。サーバーは作業の終わりに AIDC が止めます。書き換えのあとに立て直すときは、AIDC の道具 stop_server でポートを指定して止めてから、もう一度立てます（sandbox の中では pkill などは動きません）。",
     "- 画面用と API 用のようにサーバーを2つ以上立てるときは、ブラウザで開くほう（画面）だけが PORT を使い、ほかは別の名前（例：API_PORT）と決まった番号を設定ファイルやコードに書きます（どちらも PORT を読むと番号がぶつかります）。",
     "- ビルドした結果（dist/index.html など）は、サーバーを立てずに check_in_browser の file で開けます。",
   ];
@@ -147,7 +147,7 @@ function iosBlock(caps: string[]): string[] {
     "【iPhone・iPad のアプリ（Expo）と iOS での確認】",
     `- iPhone・iPad のアプリは Expo（React Native）で作ります。Expo の SDK は ${EXPO_GO.sdk} に決まっています（確かめに使う Expo Go がこの版だけを開けるため）。`,
     `- 新しく作る：npx --yes create-expo-app@latest <フォルダ> --template blank-typescript@sdk-${EXPO_GO.sdk} --no-install --yes のあと、そのフォルダで npm install。ライブラリは npx expo install <名前> で足します（SDK に合う版が入ります）。型は npx tsc --noEmit で確かめます。1つのアプリで約700MB を使います。`,
-    "- 開発用サーバー（Metro）：アプリのフォルダで CI=1 npx expo start --localhost --port $PORT を、Bash の run_in_background で裏で動かします。CI=1 と --localhost は必ず付けます（sandbox の中ではファイルの見張りが使えず、付けないと止まるため）。",
+    "- 開発用サーバー（Metro）：アプリのフォルダで CI=1 npx expo start --localhost --port $PORT を、Bash の run_in_background（timeout: 7200000 を付ける）で裏で動かします。CI=1 と --localhost は必ず付けます（sandbox の中ではファイルの見張りが使えず、付けないと止まるため）。",
     "- コードを直したら、stop_server で Metro を止めて立て直します（見張りがないため、直しは立て直すまで反映されません）。",
     "- 確かめる：check_on_ios（mcp__aidc__check_on_ios）で、あなたの Metro のアプリを iPhone か iPad のシミュレーターで開き、操作と画面の写しで確かめます。始めるまでに約1分かかるので、操作はまとめて書きます。押す相手は画面の文字か accessibilityLabel か testID で指します（付けておくと確かめやすくなります）。画面の写しは Read で見て、文字の切れ・重なり・はみ出しがないかを確かめます。",
     '- 文字の欄がある画面の ScrollView・FlatList には keyboardShouldPersistTaps="handled" を付けます。付けないと、文字を入れた直後の1回目のタップがキーボードを閉じるだけに使われ、ボタンが効きません（iPad で起きやすい）。',

@@ -20,7 +20,7 @@ import { basename, delimiter, dirname, join } from "node:path";
 import type { IosPart, IosStatus } from "@aidc/shared";
 import { shotFile } from "./browser.ts";
 import { CHECK_C, COMPILE_C, GUARD_C, guardKey, guardProfile } from "./ios-guard.ts";
-import { IosInputError, MetroLogs, metroPort, prepareBundle } from "./ios-metro.ts";
+import { IosInputError, MetroLogs, metroGone, metroPort, prepareBundle } from "./ios-metro.ts";
 import {
   findElement,
   GuardedSim,
@@ -643,6 +643,11 @@ export class IosSimulators implements IosHost {
         res.opened = true;
         break;
       }
+      // 止まったまま操作を続けても何も確かめられないので、ここでやめて立て直してもらう
+      if (await metroGone(port, signal))
+        throw new IosInputError(
+          "確認の途中で、あなたの Metro が止まりました。Bash の run_in_background に timeout: 7200000 を付けて立て直し（付けないと10分で止められます）、もう一度呼んでください",
+        );
       await sleep(700, signal);
     }
     if (signal.aborted) return;

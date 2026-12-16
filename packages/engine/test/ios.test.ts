@@ -193,11 +193,12 @@ async function metro(o: { sdk?: string; bundle?: [number, string]; asset?: strin
     res.end(o.bundle?.[1] ?? "code");
   }).listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
-  closers.push(() => {
+  const close = () => {
     server.closeAllConnections();
     server.close();
-  });
-  return { port: (server.address() as { port: number }).port, seen };
+  };
+  closers.push(close);
+  return { close, port: (server.address() as { port: number }).port, seen };
 }
 
 function simulators(
@@ -443,6 +444,21 @@ describe("シミュレーターでの確認", () => {
     expect(r.opened).toBe(false);
     expect(r.steps.join("\n")).toContain("柵のかかっていないプロセスがある");
     expect(mac.calls.some((c) => c.includes("openurl") || c.includes(" install "))).toBe(false);
+    expect(s.sets()).toEqual([]);
+  }, 20_000);
+
+  it("確認の途中で Metro が止まったら、操作を続けずに、立て直し方を返す", async () => {
+    const mac = fakeMac();
+    const m = await metro();
+    const s = simulators(mac, {
+      run: async (c, a, o) => {
+        if (a.includes("openurl")) m.close();
+        return mac.run(c, a, o);
+      },
+    });
+    const r = s.ios.check(s.root, normalizeIosInput({ steps: [{ tap: "足す" }] }), { ports: [m.port] });
+    await expect(r).rejects.toThrow(/Metro が止まりました。.*timeout: 7200000/);
+    expect(mac.calls.some((c) => c.startsWith("axe tap -x 201"))).toBe(false);
     expect(s.sets()).toEqual([]);
   }, 20_000);
 
