@@ -36,6 +36,7 @@ import { isPhone } from "./phone.ts";
 import { stepView } from "./plan-flow-state.ts";
 import { RequestCard } from "./RequestCard.tsx";
 import { ScheduleEditor } from "./Schedule.tsx";
+import { TrySection } from "./TryApp.tsx";
 import { Icon, Notice, Sheet } from "./ui.tsx";
 
 type Back = { onBack?: () => void };
@@ -677,6 +678,8 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
               ))}
             </section>
           )}
+
+          {run && <TrySection projectId={p.id} />}
 
           {plan && run && (
             <section className="pd-sec">

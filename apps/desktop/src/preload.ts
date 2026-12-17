@@ -6,6 +6,7 @@ const bridge: AidcBridge = {
   pickFile: () => ipcRenderer.invoke("aidc:pickFile"),
   pickFolder: () => ipcRenderer.invoke("aidc:pickFolder"),
   saveText: (fileName, text) => ipcRenderer.invoke("aidc:saveText", { fileName, text }),
+  tryWindow: (a) => ipcRenderer.invoke("aidc:tryWindow", a),
   onChange: (listener) => {
     const fn = (_e: IpcRendererEvent, events: ChangeEvent[]) => listener(events);
     ipcRenderer.on("aidc:change", fn);

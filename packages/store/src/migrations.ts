@@ -1030,6 +1030,14 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE manager_events ADD COLUMN task_id TEXT;
     `,
   },
+  {
+    version: 28,
+    description: "動かしてみる：部長が添えた動かし方と、プロジェクトごとの住所の番号（Q122）",
+    sql: `
+      ALTER TABLE project_runs ADD COLUMN launches TEXT NOT NULL DEFAULT '';
+      ALTER TABLE projects ADD COLUMN try_port INTEGER;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

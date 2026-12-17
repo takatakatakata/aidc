@@ -196,7 +196,11 @@ const MIME: Record<string, string> = {
  * 作業フォルダのファイルを、この Mac の中だけの住所で配る（確認の間だけ）。読むだけで、作業フォルダのコードは動かさない。
  * 作業フォルダの外（シンボリックリンクの先を含む）は返さない。フォルダを指すと index.html を返す
  */
-export function serveFolder(root: string): Promise<{ server: Server; port: number }> {
+export function serveFolder(
+  root: string,
+  /** port：決めた番号で配る。app：アプリとして配る（中で住所が変わるページにも index.html を返す。Q122） */
+  o: { port?: number; app?: boolean } = {},
+): Promise<{ server: Server; port: number }> {
   const real = realpathSync(root);
   const server = createServer((req, res) => {
     const fail = (code: number) => {
@@ -211,6 +215,8 @@ export function serveFolder(root: string): Promise<{ server: Server; port: numbe
       return fail(400);
     }
     let target = resolve(real, `.${sep}${p}`);
+    if (o.app && !existsSync(target) && !extname(p) && req.headers.accept?.includes("text/html"))
+      target = join(real, "index.html");
     // ページが指定していなくても Chrome が読みにいくアイコンは、なければ空で返す（エラーに混ぜないため）
     if (p === "/favicon.ico" && !existsSync(target)) {
       res.writeHead(204);
@@ -227,10 +233,38 @@ export function serveFolder(root: string): Promise<{ server: Server; port: numbe
     } catch {
       return fail(404);
     }
-    res.writeHead(200, {
+    const size = statSync(target).size;
+    const head = {
       "content-type": MIME[extname(target).toLowerCase()] ?? "application/octet-stream",
       "cache-control": "no-store",
-    });
+      "accept-ranges": "bytes",
+      // 窓の側でも断るが、ページが求めた時点で断り、macOS の許可の求めまで進ませない（Q122）
+      ...(o.app && {
+        "permissions-policy":
+          "camera=(), microphone=(), geolocation=(), display-capture=(), usb=(), hid=(), serial=(), bluetooth=()",
+      }),
+    };
+    // 音や動画の途中から読む求め（1つの範囲だけ）
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
+    if (range && (range[1] || range[2])) {
+      const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+      const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+      if (start > end) {
+        res.writeHead(416, { "content-range": `bytes */${size}` });
+        return res.end();
+      }
+      res.writeHead(206, {
+        ...head,
+        "content-range": `bytes ${start}-${end}/${size}`,
+        "content-length": end - start + 1,
+      });
+      if (req.method === "HEAD") return res.end();
+      createReadStream(target, { start, end })
+        .on("error", () => res.destroy())
+        .pipe(res);
+      return;
+    }
+    res.writeHead(200, { ...head, "content-length": size });
     if (req.method === "HEAD") return res.end();
     createReadStream(target)
       .on("error", () => res.destroy())
@@ -238,7 +272,7 @@ export function serveFolder(root: string): Promise<{ server: Server; port: numbe
   });
   return new Promise((ok, ng) => {
     server.once("error", ng);
-    server.listen(0, "127.0.0.1", () => {
+    server.listen(o.port ?? 0, "127.0.0.1", () => {
       const a = server.address();
       ok({ server, port: typeof a === "object" && a ? a.port : 0 });
     });

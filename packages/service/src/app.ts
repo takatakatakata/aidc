@@ -39,6 +39,7 @@ import {
   type Engine,
   editEmployee,
   emptyTrash,
+  endTry,
   executeProposal,
   exportHistory,
   githubView,
@@ -74,6 +75,7 @@ import {
   saveGithub,
   searchHistory,
   secretsOf,
+  sendTryNote,
   setDepartmentCapabilities,
   setPasskey,
   setPush,
@@ -82,10 +84,12 @@ import {
   settingValue,
   startPairing,
   startRestoreProposal,
+  startTry,
   threadDetail,
   threads,
   trashCheck,
   trashItems,
+  tryInfo,
   unassign,
   updateCompany,
   updateDepartment,
@@ -502,6 +506,19 @@ export function createApp(deps: AppDeps) {
     requestProject(ctx(c), c.req.param("id"), b.departmentId, b.version);
     return c.json(queries.project(db(), c.req.param("id")));
   });
+
+  // 動かしてみる（Q122）。始める・終える・部長に送るのは PC だけ
+  app.get("/api/projects/:id/try", (c) => c.json(tryInfo(ctx(c), c.req.param("id"))));
+  app.post("/api/projects/:id/try", async (c) =>
+    c.json(startTry(ctx(c), c.req.param("id"), (await json(c)).index), 201),
+  );
+  app.delete("/api/projects/:id/try", async (c) => {
+    pcOnlyRoute(c, "動かしてみる操作");
+    return c.json(await endTry(ctx(c), c.req.param("id")));
+  });
+  app.post("/api/projects/:id/try/note", async (c) =>
+    c.json({ id: sendTryNote(ctx(c), c.req.param("id"), await json(c)) }, 201),
+  );
 
   // 中断・再開・中止（PCとスマホから同時に操作されうるため、プロジェクトの版を確かめる）
   app.post("/api/projects/:id/pause", async (c) => {

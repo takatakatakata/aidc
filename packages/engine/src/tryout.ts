@@ -1,0 +1,559 @@
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statfsSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { rm } from "node:fs/promises";
+import type { Server } from "node:http";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import type { Launch, LaunchDevice, TryInfo, TrySession } from "@aidc/shared";
+import { serveFolder } from "./browser.ts";
+import { postCeoMessage } from "./commands.ts";
+import { killInside, realNode, runFenced } from "./fence.ts";
+import { addHistory, type Ctx, ceoId, workspaceDir } from "./ops.ts";
+import { pcOnly } from "./personnel.ts";
+import { ACTIVE_PHASES, latestRun, projectRow } from "./queries.ts";
+import { all, newId, OperationError, one, run } from "./util.ts";
+
+// 動かしてみる（Q122）。CEO が、社員の作ったアプリをプロジェクトの画面から動かして触る。
+// 成果の写しを作り、AIDC がかける柵（fence.ts）の中で組み立て、できたファイルだけをこの Mac の中だけの住所で配る。
+// 開くのは apps/desktop の分けた窓。組み立てのあとは、社員の作ったコードは窓の中だけで動く
+
+/** 置き場（AIDC のデータ領域の中。バックアップには入れない。残っていれば次の起動で消す） */
+export const TRYOUT_DIR = "tryout";
+/** 触らないときに止めるまで */
+export const TRY_IDLE_MS = 30 * 60_000;
+/** 組み立ての時間の上限（道具の返事を待つ時間の中に収める） */
+export const TRY_BUILD_MS = 4 * 60_000;
+/** 部長が添えた動かし方をまとめて確かめる時間の上限（engine の TOOL_TIMEOUT_MS より短くする） */
+const CHECK_MS = 5 * 60_000;
+/** 始めるのに要る空き容量 */
+const FREE_BYTES = 1_000_000_000;
+/** CEO が送った画面の写しの置き場（作業場所からの相対） */
+export const CEO_SHOT_DIR = join(".aidc", "CEOの写し");
+/** 見分けるときに中を見ないフォルダ */
+const SKIP = new Set(["node_modules", "dist", "build", "out", "browser-check", "ios-check", "参考資料", "Pods"]);
+/** 写しに含めない、一番上のもの（AIDC と git の持ち物） */
+const LEAVE = new Set([".git", ".aidc", ".aidc-cache"]);
+const DEVICES: LaunchDevice[] = ["iphone", "ipad", "pc"];
+
+/** 動かせない理由（AIと画面に、そのまま示せる文） */
+export class TryError extends Error {
+  constructor(
+    message: string,
+    /** 組み立ての出力の終わりの部分 */
+    readonly log = "",
+  ) {
+    super(message);
+  }
+}
+
+const inside = (root: string, p: string) => {
+  const r = relative(root, p);
+  return r === "" || (!r.startsWith("..") && !isAbsolute(r));
+};
+
+/** 動かし方の入力を確かめ、そろえる */
+export function normalizeLaunch(v: unknown): Launch {
+  const o = (v ?? {}) as Record<string, unknown>;
+  const s = (k: string) => (typeof o[k] === "string" ? (o[k] as string).trim() : "");
+  const rel = (k: string) => {
+    const p = s(k) || ".";
+    if (isAbsolute(p) || p.split(/[/\\]/).includes(".."))
+      throw new TryError(`${k} は、作業フォルダからの相対の場所で書いてください：${p}`);
+    return p.replace(/^\.\//, "").replace(/\/+$/, "") || ".";
+  };
+  const title = s("title");
+  if (!title) throw new TryError("title（アプリの名前）を書いてください");
+  const command = s("command");
+  if (command.length > 500 || /[\n\r]/.test(command)) throw new TryError("command は1行で書いてください");
+  const output = rel("output");
+  if (command && output === ".")
+    throw new TryError("output（組み立てたものが入るフォルダ。例：dist）を、folder からの相対で書いてください");
+  const device = DEVICES.includes(o.device as LaunchDevice) ? (o.device as LaunchDevice) : "pc";
+  return { title: title.slice(0, 80), folder: rel("folder"), command, output, device, from: "manager" };
+}
+
+const readJson = (p: string): Record<string, unknown> => {
+  try {
+    const v = JSON.parse(readFileSync(p, "utf8")) as unknown;
+    return v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+};
+const names = (v: unknown) => (v && typeof v === "object" ? Object.keys(v) : []);
+
+/** 成果から動かし方を見分ける。見分けられなければ理由（note） */
+export function findLaunches(root: string): { launches: Launch[]; note: string | null } {
+  const built: Launch[] = [];
+  const pages: (Launch & { depth: number })[] = [];
+  let note: string | null = null;
+  const visit = (dir: string, depth: number) => {
+    let entries: string[];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+        .filter((e) => !e.isSymbolicLink())
+        .map((e) => (e.isDirectory() ? `${e.name}/` : e.name));
+    } catch {
+      return;
+    }
+    const folder = relative(root, dir) || ".";
+    if (entries.includes("package.json")) {
+      const pkg = readJson(join(dir, "package.json"));
+      const deps = new Set([...names(pkg.dependencies), ...names(pkg.devDependencies)]);
+      const scripts = new Set(names(pkg.scripts));
+      const title = typeof pkg.name === "string" && pkg.name ? pkg.name : basename(dir);
+      const base = { folder, from: "found" as const };
+      if (deps.has("expo")) {
+        const expo = readJson(join(dir, "app.json")).expo as { name?: unknown } | undefined;
+        const name = typeof expo?.name === "string" && expo.name ? expo.name : title;
+        if (deps.has("react-native-web") && deps.has("react-dom"))
+          built.push({
+            ...base,
+            title: name,
+            command: "npx expo export --platform web --output-dir dist",
+            output: "dist",
+            device: "iphone",
+          });
+        else
+          note = `「${name}」は Expo のアプリですが、Web 版の部品（react-native-web と react-dom）が入っていないため、ここでは動かせません`;
+        return;
+      }
+      const server = ["next", "express", "fastify", "hono", "koa", "@nestjs/core"].find((d) => deps.has(d));
+      if (scripts.has("build") && (deps.has("vite") || deps.has("react-scripts"))) {
+        built.push({
+          ...base,
+          title,
+          command: "npm run build",
+          output: deps.has("vite") ? "dist" : "build",
+          device: "pc",
+        });
+        return;
+      }
+      if (server) note ??= `「${title}」はサーバーが要るアプリ（${server}）のようです。いまは動かせません`;
+    }
+    if (entries.includes("index.html")) {
+      const html = readFileSync(join(dir, "index.html"), "utf8").slice(0, 20_000);
+      const title = /<title>([^<]{1,80})<\/title>/i.exec(html)?.[1]?.trim() || basename(dir);
+      pages.push({ title, folder, command: "", output: ".", device: "pc", from: "found", depth });
+      return;
+    }
+    if (depth >= 3) return;
+    for (const e of entries.sort()) {
+      const name = e.slice(0, -1);
+      if (e.endsWith("/") && !name.startsWith(".") && !SKIP.has(name)) visit(join(dir, name), depth + 1);
+    }
+  };
+  visit(root, 0);
+  const launches: Launch[] = [
+    ...built,
+    ...pages.sort((a, b) => a.depth - b.depth).map(({ depth: _d, ...l }) => l),
+  ].slice(0, 8);
+  return { launches, note: launches.length ? null : note };
+}
+
+const copy = (from: string, to: string, signal?: AbortSignal) =>
+  new Promise<void>((done, fail) => {
+    // -c：macOS の複製（同じ中身は場所を取らない）。-R はシンボリックリンクをたどらず、そのまま写す
+    execFile("/bin/cp", ["-cR", from, to], { timeout: 3 * 60_000, signal }, (e) => (e ? fail(e) : done()));
+  });
+
+/** 住所の番号を決める。保存したもの（スコアなど）が次も残るよう、プロジェクトごとに同じ番号を使う */
+async function serveFor(db: DatabaseSync, projectId: string, site: string) {
+  const at = one<{ try_port: number | null }>(db, "SELECT try_port FROM projects WHERE id = ?", projectId)?.try_port;
+  if (at) {
+    try {
+      return await serveFolder(site, { port: at, app: true });
+    } catch {
+      // ほかのプログラムが使っている。新しい番号にする
+    }
+  }
+  for (;;) {
+    const s = await serveFolder(site, { app: true });
+    const used = one(db, "SELECT 1 AS x FROM projects WHERE try_port = ? AND id <> ?", s.port, projectId);
+    if (used) {
+      s.server.close();
+      continue;
+    }
+    run(db, "UPDATE projects SET try_port = ? WHERE id = ?", s.port, projectId);
+    return s;
+  }
+}
+
+/** 窓の保存場所の名前（プロジェクトごと。大文字と小文字を区別しないディスクでも重ならないようにする） */
+export const tryPartition = (projectId: string) =>
+  `try-${createHash("sha256").update(projectId).digest("hex").slice(0, 20)}`;
+
+export interface TryoutOptions {
+  dataDir: string;
+  onChange(projectId: string): void;
+  /** 出力の秘密の値を伏せる */
+  mask?(text: string): string;
+  /** 試験用 */
+  node?: () => Promise<string | undefined>;
+  idleMs?: number;
+  buildMs?: number;
+}
+
+type Live = TrySession & { server?: Server; work: string; ac: AbortController; done: Promise<void> };
+
+export class Tryouts {
+  private live?: Live;
+  private readonly root: string;
+  private idle?: NodeJS.Timeout;
+  private checking: Promise<unknown> = Promise.resolve();
+  private readonly stopper = new AbortController();
+
+  constructor(private readonly o: TryoutOptions) {
+    this.root = join(realpathSync(o.dataDir), TRYOUT_DIR);
+  }
+
+  session(): TrySession | undefined {
+    if (!this.live) return undefined;
+    const { server: _s, work: _w, ac: _a, done: _d, ...s } = this.live;
+    return s;
+  }
+
+  /** 前に動いていた AIDC が残した写しと、その中で動いているものを片付ける */
+  async cleanLeftovers() {
+    if (!existsSync(this.root)) return;
+    for (const name of readdirSync(this.root)) {
+      const dir = join(this.root, name);
+      if (this.live?.work === dir) continue;
+      killInside(dir);
+      await rm(dir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  }
+
+  private newWork() {
+    const work = join(this.root, newId("try"));
+    mkdirSync(work, { recursive: true, mode: 0o700 });
+    return work;
+  }
+
+  /** 写しを作り、柵の中で組み立て、できたものだけを work/site に残す */
+  private async prepare(
+    source: string,
+    l: Launch,
+    work: string,
+    signal: AbortSignal,
+    onBuild?: () => void,
+  ): Promise<string> {
+    const root = realpathSync(source);
+    const at = resolve(root, l.folder);
+    if (!existsSync(at) || !statSync(at).isDirectory()) throw new TryError(`フォルダがありません：${l.folder}`);
+    const from = realpathSync(at);
+    if (!inside(root, from)) throw new TryError("作業フォルダの外のフォルダは動かせません");
+    const { bavail, bsize } = statfsSync(work);
+    if (bavail * bsize < FREE_BYTES) throw new TryError("この Mac の空き容量が足りません（1GB 以上が要ります）");
+    const site = join(work, "site");
+    if (!l.command) {
+      const page = realpathSync(existsSync(join(from, l.output)) ? join(from, l.output) : from);
+      if (!inside(root, page) || !existsSync(join(page, "index.html")))
+        throw new TryError(`index.html がありません：${join(l.folder, l.output)}`);
+      await this.copyTop(page, site, signal);
+      return site;
+    }
+    if (!existsSync(join(from, "package.json"))) throw new TryError(`package.json がありません：${l.folder}`);
+    if (!existsSync(join(from, "node_modules")))
+      throw new TryError(
+        `ライブラリ（node_modules）が入っていません：${l.folder}。ライブラリを入れたフォルダを folder にしてください`,
+      );
+    const node = await (this.o.node ?? realNode)();
+    if (!node) throw new TryError("この Mac に node が見つかりません");
+    const app = join(work, "app");
+    await this.copyTop(from, app, signal);
+    // 前の組み立ての結果が残っていると、失敗に気づけない
+    rmSync(join(app, l.output), { recursive: true, force: true });
+    onBuild?.();
+    const limit = this.o.buildMs ?? TRY_BUILD_MS;
+    const r = await runFenced({
+      work,
+      cwd: app,
+      command: l.command,
+      node,
+      timeoutMs: limit,
+      signal,
+      env: {
+        EXPO_OFFLINE: "1",
+        EXPO_NO_TELEMETRY: "1",
+        __UNSAFE_EXPO_HOME_DIRECTORY: join(work, "home", "expo"),
+        npm_config_cache: join(work, "tmp", "npm"),
+      },
+    });
+    signal.throwIfAborted();
+    const log = this.o.mask?.(r.output) ?? r.output;
+    if (r.timedOut) throw new TryError(`組み立てが${Math.round(limit / 60_000)}分で終わりませんでした`, log);
+    if (r.code !== 0) throw new TryError("組み立てに失敗しました", log);
+    const out = join(app, l.output);
+    // 組み立ての結果が、ほかの場所を指すリンクになっていないことを確かめてから移す
+    if (!existsSync(out) || !lstatSync(out).isDirectory() || !inside(app, realpathSync(out)))
+      throw new TryError(`組み立てたもの（${l.output}）が見つかりません`, log);
+    if (!existsSync(join(out, "index.html"))) throw new TryError(`${l.output} に index.html がありません`, log);
+    renameSync(out, site);
+    return site;
+  }
+
+  private async copyTop(from: string, to: string, signal: AbortSignal) {
+    mkdirSync(to, { recursive: true });
+    for (const name of readdirSync(from)) {
+      signal.throwIfAborted();
+      if (!LEAVE.has(name)) await copy(join(from, name), join(to, name), signal);
+    }
+  }
+
+  /** 部長が添えた動かし方で、本当に組み立てられるかを確かめる（開かない）。1つずつ行う */
+  check(source: string, l: Launch, signal?: AbortSignal): Promise<void> {
+    const next = this.checking.then(async () => {
+      const s = AbortSignal.any([this.stopper.signal, ...(signal ? [signal] : [])]);
+      s.throwIfAborted();
+      const work = this.newWork();
+      try {
+        await this.prepare(source, l, work, s);
+      } finally {
+        await rm(work, { recursive: true, force: true, maxRetries: 3 });
+      }
+    });
+    this.checking = next.catch(() => {});
+    return next;
+  }
+
+  /** 動かし始める（準備は裏で進み、知らせで画面に伝える）。同時に動かすのは1つ */
+  start(db: DatabaseSync, p: { projectId: string; projectTitle: string; source: string; launch: Launch }): TrySession {
+    if (this.stopper.signal.aborted) throw new OperationError("AIDC を終了しています", 409);
+    if (this.live && this.live.state !== "failed")
+      throw new OperationError(
+        `「${this.live.projectTitle}」を動かしています。終えてから、もう一度押してください`,
+        409,
+      );
+    const old = this.live;
+    const ac = new AbortController();
+    const live: Live = {
+      id: newId("try"),
+      projectId: p.projectId,
+      projectTitle: p.projectTitle,
+      launch: p.launch,
+      state: "copying",
+      url: null,
+      error: null,
+      log: "",
+      startedAt: new Date().toISOString(),
+      partition: tryPartition(p.projectId),
+      work: this.newWork(),
+      ac,
+      done: Promise.resolve(),
+    };
+    this.live = live;
+    if (old && old.projectId !== p.projectId) this.o.onChange(old.projectId);
+    const set = (v: Partial<Live>) => {
+      if (this.live !== live) return;
+      Object.assign(live, v);
+      this.o.onChange(live.projectId);
+    };
+    live.done = (async () => {
+      try {
+        const site = await this.prepare(p.source, p.launch, live.work, ac.signal, () => set({ state: "building" }));
+        // 写しは消し、組み立てたものだけを残す
+        for (const d of ["app", "home", "tmp"])
+          await rm(join(live.work, d), { recursive: true, force: true, maxRetries: 3 });
+        ac.signal.throwIfAborted();
+        const { server, port } = await serveFor(db, p.projectId, site);
+        live.server = server;
+        if (ac.signal.aborted) return;
+        this.touch();
+        set({ state: "ready", url: `http://127.0.0.1:${port}/` });
+      } catch (e) {
+        if (ac.signal.aborted) return;
+        await rm(live.work, { recursive: true, force: true, maxRetries: 3 });
+        if (!(e instanceof TryError)) console.error("[tryout]", e);
+        set({
+          state: "failed",
+          error: e instanceof TryError ? e.message : "動かす準備の途中で問題が起きました",
+          log: e instanceof TryError ? e.log : String(e).slice(0, 500),
+        });
+      }
+    })();
+    this.o.onChange(p.projectId);
+    return this.session() as TrySession;
+  }
+
+  /** 触ったことを知らせる（触らないまま30分たつと止める） */
+  touch() {
+    if (this.idle) clearTimeout(this.idle);
+    this.idle = setTimeout(() => void this.end(), this.o.idleMs ?? TRY_IDLE_MS);
+    this.idle.unref();
+  }
+
+  /** 終える。組み立て・配る住所・写しを残さない */
+  async end(projectId?: string) {
+    const live = this.live;
+    if (!live || (projectId && live.projectId !== projectId)) return;
+    this.live = undefined;
+    if (this.idle) clearTimeout(this.idle);
+    live.ac.abort();
+    this.o.onChange(live.projectId);
+    await live.done;
+    live.server?.closeAllConnections();
+    live.server?.close();
+    await rm(live.work, { recursive: true, force: true, maxRetries: 3 });
+  }
+
+  async stop() {
+    this.stopper.abort();
+    await this.end();
+    await this.checking;
+  }
+}
+
+// ---------- プロジェクトの操作 ----------
+
+const activePhase = (phase: string) => (ACTIVE_PHASES as string[]).includes(phase);
+
+const launchesOf = (text: string): Launch[] => {
+  try {
+    const v = JSON.parse(text || "[]") as unknown;
+    return Array.isArray(v) ? (v as Launch[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+function projectRun(ctx: Ctx, projectId: string) {
+  const p = projectRow(ctx.db, projectId);
+  if (!p || p.deleted_at) throw new OperationError("プロジェクトが見つかりません", 404);
+  return { p, r: latestRun(ctx.db, projectId) };
+}
+
+const host = (ctx: Ctx) => {
+  if (!ctx.tryouts) throw new OperationError("この AIDC では動かせません", 404);
+  return ctx.tryouts;
+};
+
+/** プロジェクトの動かし方と、いまの状態 */
+export function tryInfo(ctx: Ctx, projectId: string): TryInfo {
+  const { r } = projectRun(ctx, projectId);
+  const s = ctx.tryouts?.session();
+  const info: TryInfo = {
+    launches: [],
+    note: null,
+    session: s?.projectId === projectId ? s : null,
+    other: s && s.projectId !== projectId && s.state !== "failed" ? s.projectTitle : null,
+    canSend: Boolean(r && activePhase(r.phase)),
+  };
+  if (!r) return info;
+  let root: string;
+  try {
+    root = workspaceDir(ctx, r.id);
+  } catch {
+    return { ...info, note: "作業フォルダが見つからないため、動かせません" };
+  }
+  const given = launchesOf(
+    one<{ launches: string }>(ctx.db, "SELECT launches FROM project_runs WHERE id = ?", r.id)?.launches ?? "",
+  );
+  if (given.length) return { ...info, launches: given };
+  // 作りかけの成果は見分けない（完了の承認待ちと、終わったものだけ）
+  if (activePhase(r.phase) && r.phase !== "completion_review") return info;
+  return { ...info, ...findLaunches(root) };
+}
+
+/** 動かし始める。どの動かし方かは、示した一覧の番号で選ぶ */
+export function startTry(ctx: Ctx, projectId: string, index: unknown): TryInfo {
+  pcOnly(ctx, "動かしてみる操作");
+  const { p, r } = projectRun(ctx, projectId);
+  const launch = tryInfo(ctx, projectId).launches[typeof index === "number" ? index : 0];
+  if (!r || !launch) throw new OperationError("動かし方が見つかりません", 409, true);
+  host(ctx).start(ctx.db, { projectId, projectTitle: p.title, source: workspaceDir(ctx, r.id), launch });
+  addHistory(ctx, {
+    kind: "project_tried",
+    summary: `「${launch.title}」を動かしてみた`,
+    actorId: ceoId(ctx),
+    departmentId: r.department_id,
+    projectId,
+    runId: r.id,
+    data: { launch },
+  });
+  return tryInfo(ctx, projectId);
+}
+
+export async function endTry(ctx: Ctx, projectId: string): Promise<TryInfo> {
+  await host(ctx).end(projectId);
+  return tryInfo(ctx, projectId);
+}
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+
+/** 触って気づいたことを、画面の写しを添えて部長に送る（進行中のプロジェクトだけ） */
+export function sendTryNote(ctx: Ctx, projectId: string, input: { text?: unknown; shot?: unknown }) {
+  pcOnly(ctx, "動かしてみる操作");
+  const { r } = projectRun(ctx, projectId);
+  if (!r || !activePhase(r.phase))
+    throw new OperationError(
+      "このプロジェクトは終わっているため、部長は受け取れません。直しは新しいプロジェクトで依頼してください",
+      409,
+    );
+  const body = typeof input.text === "string" ? input.text.trim() : "";
+  if (!body) throw new OperationError("気づいたことを書いてください");
+  let shot = "";
+  if (typeof input.shot === "string" && input.shot) {
+    const png = Buffer.from(input.shot, "base64");
+    if (png.length > 20_000_000 || !png.subarray(0, 4).equals(PNG))
+      throw new OperationError("画面の写しを読めませんでした");
+    const root = workspaceDir(ctx, r.id);
+    const dir = join(root, CEO_SHOT_DIR);
+    mkdirSync(dir, { recursive: true });
+    // 社員が置いたリンクをたどって、作業場所の外に書かない
+    if (!inside(realpathSync(root), realpathSync(dir))) throw new OperationError("画面の写しを置けませんでした");
+    const name = `${new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15)}.png`;
+    writeFileSync(join(dir, name), png, { flag: "wx" });
+    shot = `${CEO_SHOT_DIR}${sep}${name}`;
+  }
+  return postCeoMessage(
+    ctx,
+    r.department_id,
+    `「動かしてみる」で気づいたこと：${body}${shot ? `\n画面の写し：${shot}` : ""}`,
+  );
+}
+
+/** 部長が添えた動かし方を確かめて記録する（道具 set_launch） */
+export async function setLaunches(ctx: Ctx, runId: string, items: unknown, signal?: AbortSignal): Promise<Launch[]> {
+  if (!Array.isArray(items) || items.length < 1 || items.length > 3)
+    throw new TryError("items に、動かし方を1〜3件書いてください");
+  const launches = items.map(normalizeLaunch);
+  if (!ctx.tryouts) throw new TryError("この AIDC では動かし方を確かめられません");
+  const root = workspaceDir(ctx, runId);
+  const deadline = AbortSignal.timeout(CHECK_MS);
+  for (const l of launches) {
+    try {
+      await ctx.tryouts.check(root, l, signal ? AbortSignal.any([signal, deadline]) : deadline);
+    } catch (e) {
+      if (deadline.aborted)
+        throw new TryError(`「${l.title}」：${CHECK_MS / 60_000}分のうちに確かめ終わりませんでした`);
+      if (e instanceof TryError) throw new TryError(`「${l.title}」：${e.message}`, e.log);
+      throw e;
+    }
+  }
+  run(ctx.db, "UPDATE project_runs SET launches = ? WHERE id = ?", JSON.stringify(launches), runId);
+  const projectId = one<{ project_id: string }>(
+    ctx.db,
+    "SELECT project_id FROM project_runs WHERE id = ?",
+    runId,
+  )?.project_id;
+  ctx.bus.emit({ topic: "projects", projectId });
+  return launches;
+}
+
+/** 残っているプロジェクトの、窓の保存場所の名前（なくなったプロジェクトの保存場所を消すため） */
+export const tryPartitions = (db: DatabaseSync) =>
+  all<{ id: string }>(db, "SELECT id FROM projects WHERE deleted_at IS NULL").map((p) => tryPartition(p.id));

@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { ClaudeCodeConnector, ReplayConnector } from "@aidc/agent";
-import { fakeIos, settingValue } from "@aidc/engine";
+import { fakeIos, settingValue, tryPartitions } from "@aidc/engine";
 import {
   fakeTailscale,
   fixedLatest,
@@ -10,7 +10,7 @@ import {
   type RunningService,
   startService,
 } from "@aidc/service";
-import type { ApiResult, AppCommand } from "@aidc/shared";
+import type { ApiResult, AppCommand, TryWindowAction } from "@aidc/shared";
 import {
   app,
   BrowserWindow,
@@ -26,6 +26,7 @@ import {
 import { isAllowedApiPath, resolveAgentMode, resolveDataDir } from "./paths.ts";
 import { shouldBlockSleep, statusLine, trayBitmap } from "./resident.ts";
 import { runInTerminal } from "./restore-cli.ts";
+import { cleanPartitions, TryWindow } from "./try-window.ts";
 import { fakeInstaller, macInstaller } from "./updater.ts";
 import { keychainVault } from "./vault.ts";
 
@@ -34,6 +35,15 @@ let service: RunningService | undefined;
 let quitting = false;
 let tray: Tray | undefined;
 let sleepBlocker: number | undefined;
+/** AIDC の画面のウィンドウ（動かしてみる窓と区別する） */
+let mainWindow: BrowserWindow | undefined;
+/** 動かしてみる窓（Q122） */
+const tryWindow = new TryWindow({
+  preload: join(__dirname, "preload.cjs"),
+  load: (win, projectId) => loadRenderer(win, { try: projectId }),
+  touch: () => service?.engine.ctx.tryouts?.touch(),
+  closed: (projectId) => void service?.engine.ctx.tryouts?.end(projectId),
+});
 /** メニューで選ばれ、画面がまだ受け取っていない操作 */
 let pendingCommand: AppCommand | undefined;
 
@@ -193,6 +203,18 @@ async function boot() {
     return path;
   });
 
+  // 動かしてみる窓（Q122）。開くのは実行サービスが準備したものだけで、住所は画面から受け取らない
+  cleanPartitions(app.getPath("userData"), tryPartitions(service.store.db));
+  ipcMain.handle("aidc:tryWindow", async (event, a: TryWindowAction) => {
+    if (!isTrustedSender(event.senderFrame?.url) || !a || typeof a !== "object") return undefined;
+    if (a.action === "open") {
+      const s = service?.engine.ctx.tryouts?.session();
+      if (s?.state === "ready" && s.projectId === a.projectId) await tryWindow.open(s);
+      return undefined;
+    }
+    return tryWindow.owns(event.sender.id) ? tryWindow.act(a) : undefined;
+  });
+
   // メニューで選ばれた操作を、画面が受け取る（1回だけ）
   ipcMain.handle("aidc:takeCommand", (event) => {
     if (!isTrustedSender(event.senderFrame?.url)) return undefined;
@@ -231,7 +253,8 @@ async function boot() {
   void relayChanges();
   // 常駐の表示とスリープの抑止を、実行管理の動きと設定に合わせる
   let pending = false;
-  service.engine.bus.subscribe(() => {
+  service.engine.bus.subscribe((e) => {
+    if (e.topic === "tryout") tryWindow.sync(service?.engine.ctx.tryouts?.session());
     if (pending) return;
     pending = true;
     setTimeout(() => {
@@ -414,8 +437,8 @@ function buildMenu() {
 function showWindow(): BrowserWindow {
   // 常駐中にウィンドウを閉じたときは Dock から隠しているので、開くときに戻す
   void app.dock?.show();
-  const existing = BrowserWindow.getAllWindows()[0];
-  if (existing) {
+  const existing = mainWindow;
+  if (existing && !existing.isDestroyed()) {
     if (existing.isMinimized()) existing.restore();
     existing.focus();
     return existing;
@@ -435,6 +458,10 @@ function showWindow(): BrowserWindow {
       nodeIntegration: false,
     },
   });
+  mainWindow = win;
+  win.on("closed", () => {
+    if (mainWindow === win) mainWindow = undefined;
+  });
   win.once("ready-to-show", () => win.show());
   // 画面の中で別のページへ移らない。外部リンクは既定のブラウザで開く
   win.webContents.on("will-navigate", (e) => e.preventDefault());
@@ -442,10 +469,17 @@ function showWindow(): BrowserWindow {
     if (url.startsWith("https://")) void shell.openExternal(url);
     return { action: "deny" };
   });
-  const dev = process.env.VITE_DEV_URL;
-  if (dev) void win.loadURL(dev);
-  else void win.loadFile(join(__dirname, "renderer", "index.html"));
+  void loadRenderer(win);
   return win;
+}
+
+/** AIDC の画面を読み込む。query で、動かしてみる窓の操作の帯などを選ぶ */
+function loadRenderer(win: BrowserWindow, query: Record<string, string> = {}): Promise<void> {
+  const dev = process.env.VITE_DEV_URL;
+  if (!dev) return win.loadFile(join(__dirname, "renderer", "index.html"), { query });
+  const url = new URL(dev);
+  for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
+  return win.loadURL(url.href);
 }
 
 function fail(e: unknown) {
@@ -473,6 +507,7 @@ app.on("before-quit", (e) => {
   if (quitting || !service) return;
   e.preventDefault();
   quitting = true;
+  tryWindow.dispose();
   if (sleepBlocker !== undefined) powerSaveBlocker.stop(sleepBlocker);
   tray?.destroy();
   const s = service;

@@ -167,6 +167,8 @@ export interface AidcBridge {
   pickFolder?(): Promise<string | undefined>;
   /** 文字のファイルを、保存先を選んで保存する（業務履歴の出力・診断ログ。PCだけ）。保存した場所を返す */
   saveText?(fileName: string, text: string): Promise<string | undefined>;
+  /** 動かしてみる窓への操作（PCだけ）。capture は画面の写し（PNG の base64）を返す */
+  tryWindow?(a: TryWindowAction): Promise<string | undefined>;
   /** メニューで選んだ操作を受け取る（PCだけ）。戻り値の関数で受け取りをやめる */
   onCommand?(listener: (command: AppCommand) => void): () => void;
 }
@@ -948,6 +950,61 @@ export interface ProjectDetail extends ProjectSummary {
   folder: string;
 }
 
+// ── 動かしてみる（Q122） ─────────────────────────────
+
+/** 開く窓の大きさ */
+export type LaunchDevice = "iphone" | "ipad" | "pc";
+
+/** アプリの動かし方 */
+export interface Launch {
+  title: string;
+  /** 作業場所からの相対 */
+  folder: string;
+  /** 組み立てのコマンド（空なら、そのまま開けるページ） */
+  command: string;
+  /** 組み立てたものが入るフォルダ（folder からの相対） */
+  output: string;
+  device: LaunchDevice;
+  /** 部長が添えたものか、AIDC が成果から見分けたものか */
+  from: "manager" | "found";
+}
+
+export interface TrySession {
+  id: string;
+  projectId: string;
+  projectTitle: string;
+  launch: Launch;
+  state: "copying" | "building" | "ready" | "failed";
+  /** 開く住所（この Mac の中だけ） */
+  url: string | null;
+  error: string | null;
+  /** 組み立ての出力の終わりの部分（失敗したとき） */
+  log: string;
+  startedAt: string;
+  /** 窓の保存場所の名前（プロジェクトごと） */
+  partition: string;
+}
+
+export interface TryInfo {
+  launches: Launch[];
+  /** 動かせない理由 */
+  note: string | null;
+  session: TrySession | null;
+  /** いま動かしている、ほかのプロジェクトの名前 */
+  other: string | null;
+  /** 気づいたことを部長に送れるか（進行中のプロジェクトだけ） */
+  canSend: boolean;
+}
+
+/** 動かしてみる窓への操作（PCだけ）。写しは PNG（base64） */
+export type TryWindowAction =
+  | { action: "open"; projectId: string }
+  | { action: "device"; device: LaunchDevice }
+  | { action: "rotate" }
+  | { action: "reload" }
+  | { action: "panel"; open: boolean }
+  | { action: "capture" };
+
 /** 定期プロジェクトの回 */
 export interface RoundSummary {
   id: string;
@@ -1484,7 +1541,8 @@ export interface ChangeEvent {
     | "data"
     | "drafts"
     | "devices"
-    | "update";
+    | "update"
+    | "tryout";
   departmentId?: string;
   projectId?: string;
 }

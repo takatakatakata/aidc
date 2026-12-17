@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { chooseLayout } from "./phone.ts";
 import { RemoteApp } from "./Remote.tsx";
+import { TryWindow } from "./TryApp.tsx";
 import { webBridge } from "./web-bridge.ts";
 import "./styles.css";
 
@@ -16,7 +17,12 @@ if (remote) {
 }
 chooseLayout();
 
+// 動かしてみる窓（Q122）の操作の帯。Electron のメインが ?try=<プロジェクト> を付けて開く
+const tried = remote ? null : new URLSearchParams(location.search).get("try");
+
 const root = document.getElementById("root");
 if (root) {
-  createRoot(root).render(<StrictMode>{remote ? <RemoteApp /> : <App />}</StrictMode>);
+  createRoot(root).render(
+    <StrictMode>{remote ? <RemoteApp /> : tried ? <TryWindow projectId={tried} /> : <App />}</StrictMode>,
+  );
 }

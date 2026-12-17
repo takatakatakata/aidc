@@ -165,5 +165,13 @@ export {
   trashCheck,
   trashItems,
 } from "./trash.ts";
+export {
+  endTry,
+  sendTryNote,
+  startTry,
+  Tryouts,
+  tryInfo,
+  tryPartitions,
+} from "./tryout.ts";
 export { usageOf } from "./usage.ts";
 export { OperationError, STALE_MESSAGE } from "./util.ts";

@@ -47,6 +47,7 @@ import {
 import { currentPlan, employeeByHandle, employeeById, employeeRows, projectRow } from "./queries.ts";
 import { settingValue } from "./settings.ts";
 import { describeSteps, nextStepsAdvice, readySteps, syncApprovalPhase } from "./steps.ts";
+import { setLaunches, TryError } from "./tryout.ts";
 import { all, newId, now, one, run, tx } from "./util.ts";
 import { callerDir } from "./workspaces.ts";
 
@@ -193,6 +194,47 @@ export const IOS_TOOL: ToolDef = {
 /** 担当がまだいないステップの assignee に書く言葉 */
 const STAFF_WAIT = new Set(["人員待ち", "未定"]);
 
+/** 動かしてみる（Q122）の動かし方を添える。AIDC が実際に組み立てて確かめるため、時間がかかる */
+const LAUNCH_TOOL: ToolDef = {
+  name: "set_launch",
+  description:
+    "CEOが「動かしてみる」で開けるように、アプリの動かし方を成果に添える。AIDC が外への通信のない柵の中で実際に組み立てて確かめ、できなければ理由を返す。出し直すと置き換わる。サーバーが要るアプリは対象外。",
+  inputSchema: {
+    type: "object",
+    properties: {
+      items: {
+        type: "array",
+        minItems: 1,
+        maxItems: 3,
+        description: "動かせるアプリ（ふつうは1件）",
+        items: {
+          type: "object",
+          properties: {
+            title: { ...str, description: "アプリの名前" },
+            folder: {
+              ...str,
+              description:
+                "アプリのフォルダ（作業フォルダからの相対）。組み立てるなら package.json と node_modules がある所",
+            },
+            command: {
+              ...str,
+              description:
+                "組み立てのコマンド。Vite は npm run build、Expo は npx expo export --platform web --output-dir dist。そのまま開ける HTML なら省略する",
+            },
+            output: {
+              ...str,
+              description: "組み立てたものが入り、index.html があるフォルダ（folder からの相対。例：dist）",
+            },
+            device: { type: "string", enum: ["iphone", "ipad", "pc"], description: "合う大きさ" },
+          },
+          required: ["title", "folder", "device"],
+        },
+      },
+    },
+    required: ["items"],
+  },
+};
+
 export const MANAGER_TOOLS: ToolDef[] = [
   {
     name: "submit_plan",
@@ -320,6 +362,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
       required: ["body"],
     },
   },
+  LAUNCH_TOOL,
   {
     name: "report_completion",
     description:
@@ -598,6 +641,7 @@ export async function callToolAsync(
         isError: true,
       };
   }
+  if (name === LAUNCH_TOOL.name && caller.role === "manager") return attachLaunch(ctx, caller, input ?? {});
   if (name === IOS_TOOL.name && caller.role !== "advisor") return checkOnIos(ctx, caller, input ?? {});
   if (name !== BROWSER_TOOL.name || caller.role === "advisor") return callTool(ctx, caller, name, input);
   if (!caller.browser)
@@ -631,6 +675,28 @@ const askFor = (caller: Caller, c: string) =>
   caller.role === "manager"
     ? `要るときは request_decision の capability に ${c} を入れてCEOに依頼してください`
     : `要るときは request_permission で ${c} を申請してください`;
+
+/** 動かし方を添える（Q122） */
+async function attachLaunch(ctx: Ctx, caller: Caller, input: Record<string, unknown>): Promise<ToolResult> {
+  try {
+    const list = await setLaunches(ctx, caller.runId, input.items, caller.signal);
+    const titles = list.map((l) => `「${l.title}」`).join("、");
+    addHistory(ctx, {
+      kind: `tool:${LAUNCH_TOOL.name}`,
+      summary: `動かし方を添えた：${titles}`,
+      actorId: caller.employeeId,
+      runId: caller.runId,
+      data: { input },
+    });
+    return {
+      text: `${titles}の動かし方を添えました。AIDC が組み立てられることを確かめました。CEOは、プロジェクトの詳細の「動かしてみる」で開けます。`,
+    };
+  } catch (e) {
+    if (!(e instanceof TryError)) throw e;
+    const log = e.log ? `\n出力の終わりの部分：\n${e.log.slice(-3_000)}` : "";
+    return { text: `動かし方を添えられませんでした。${e.message}${log}`, isError: true };
+  }
+}
 
 /** iOS での確認（Q119）。開けるのは、その社員の作業で動いている Metro だけ */
 async function checkOnIos(ctx: Ctx, caller: Caller, input: Record<string, unknown>): Promise<ToolResult> {
@@ -705,7 +771,9 @@ function workspaceFile(ctx: Ctx, caller: Caller, runId: string, file: string) {
 
 export function callTool(ctx: Ctx, caller: Caller, name: string, input: Record<string, unknown>): ToolResult {
   if (caller.role === "advisor") return callAdvisorTool(ctx, caller, name, input);
-  const allowed = toolsOf(caller).some((t) => t.name === name && t !== BROWSER_TOOL && t !== IOS_TOOL);
+  const allowed = toolsOf(caller).some(
+    (t) => t.name === name && t !== BROWSER_TOOL && t !== IOS_TOOL && t !== LAUNCH_TOOL,
+  );
   if (!allowed) return { text: `この道具は使えません：${name}`, isError: true };
   try {
     const res = tx(ctx.db, () => dispatch(ctx, caller, name, input ?? {}));

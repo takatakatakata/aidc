@@ -34,11 +34,12 @@ import { managerHandover, managerPrompt, managerSystem, memberPrompt, memberSyst
 import { ACTIVE_PHASES, company, employeeById, limitedUntil } from "./queries.ts";
 import { restoredAt } from "./restore.ts";
 import { tickSchedules } from "./schedule.ts";
-import { installMasker } from "./secrets.ts";
+import { installMasker, maskText } from "./secrets.ts";
 import { backfillAppearance, seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
 import { settingsVersion, settingValue } from "./settings.ts";
 import { type Caller, callTool, callToolAsync, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
 import { purgeExpiredTrash } from "./trash.ts";
+import { Tryouts } from "./tryout.ts";
 import { clearLimited, markLimited, recordLimit } from "./usage.ts";
 import { all, newId, now, OperationError, one, run } from "./util.ts";
 import {
@@ -198,6 +199,7 @@ export class Engine {
       checkInBrowser: opts.checkInBrowser,
       checkTool: opts.checkTool,
       ios: opts.ios ?? this.simulators(),
+      tryouts: this.tryouts(),
       vault: opts.vault,
       github: opts.github,
     };
@@ -224,6 +226,17 @@ export class Engine {
     if (!this.opts.manual)
       void ios.cleanLeftovers().catch((e) => console.error("[engine] 残ったシミュレーターを片付けられませんでした", e));
     return ios;
+  }
+
+  /** 動かしてみる（Q122）。前に動いていた AIDC が写しを残していれば、裏で片付ける */
+  private tryouts() {
+    const t = new Tryouts({
+      dataDir: this.opts.dataDir,
+      onChange: (projectId) => this.bus.emit({ topic: "tryout", projectId }),
+      mask: (text) => maskText(this.opts.store.db, text),
+    });
+    void t.cleanLeftovers().catch((e) => console.error("[engine] 動かしてみるの写しを片付けられませんでした", e));
+    return t;
   }
 
   /** 1分ごとの確認。ゴミ箱の自動削除は1時間に1回 */
@@ -455,7 +468,7 @@ export class Engine {
     if (this.minuteTimer) clearInterval(this.minuteTimer);
     for (const r of this.running.values()) r.ac.abort();
     while (this.running.size > 0) await new Promise((r) => setTimeout(r, 50));
-    await this.ctx.ios?.stop();
+    await Promise.all([this.ctx.ios?.stop(), this.ctx.tryouts?.stop()]);
   }
 
   /** 空きがあるだけ、次の仕事を始める（同じ回の仕事は重ねない） */

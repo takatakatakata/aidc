@@ -5304,3 +5304,127 @@ html.phone .cap-lack {
   flex-direction: column;
   align-items: flex-start;
 }
+
+/* ── 動かしてみる（Q122） ── */
+.try p {
+  margin: 0 0 12px;
+}
+.try .sub {
+  display: block;
+}
+.try-list {
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+.try-list legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+.try-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+.try-item input {
+  margin: 4px 0 0;
+  accent-color: var(--accent);
+}
+.try-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.try-failed {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+.try-failed p:last-child {
+  margin: 0;
+}
+.try-failed pre {
+  max-height: 200px;
+  margin: 8px 0 0;
+  overflow: auto;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* 窓の帯の高さ（56px）と送る欄の幅（360px）は apps/desktop/src/try-layout.ts と合わせる */
+.tryw {
+  position: relative;
+  height: 100%;
+}
+.tryw-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.tryw-bar .seg {
+  margin: 0 8px 0 0;
+}
+.tryw-bar .btn.on {
+  background: var(--accent-weak);
+}
+.tryw-space {
+  flex: 1;
+}
+.tryw-panel {
+  position: absolute;
+  top: 56px;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  width: 360px;
+  padding: 16px;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  overflow: auto;
+}
+.tryw-panel h2,
+.tryw-panel p {
+  margin: 0;
+}
+.tryw-panel h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.tryw-panel img {
+  max-width: 100%;
+  max-height: 280px;
+  border: 1px solid var(--line);
+}
+.tryw-text {
+  align-self: stretch;
+}
+.tryw-text textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  resize: vertical;
+}
+.tryw-note {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  margin: 0;
+  padding: 0 8px;
+  line-height: 24px;
+}

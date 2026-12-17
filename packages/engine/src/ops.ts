@@ -19,6 +19,7 @@ import { capabilityLabel, folderAllowed, ownCapabilities } from "./permissions.t
 import { company, currentPlan, employeeRows, latestRun } from "./queries.ts";
 import { afterRunEnded } from "./schedule.ts";
 import { maskText, textOf } from "./secrets.ts";
+import type { Tryouts } from "./tryout.ts";
 import { all, newId, now, one, run } from "./util.ts";
 import { cleanupWorkspaces } from "./workspaces.ts";
 
@@ -38,6 +39,8 @@ export interface Ctx {
   checkInBrowser?: typeof checkInBrowser;
   /** iOS での確認（Q119） */
   ios?: IosHost;
+  /** 動かしてみる（Q122） */
+  tryouts?: Tryouts;
   /** 道具がこの Mac に入っているかの確かめ（試験では差し替える。Q118） */
   checkTool?: (command: string) => Promise<ToolCheck>;
   /** 接続の認証情報の保存庫（Mac のキーチェーン。なければ接続を登録できない。Q112） */
