@@ -102,8 +102,8 @@ function setup(
     return pid;
   };
   /** 条件が満たされるまで待つ（実行管理は裏で動いている） */
-  const until = async (what: string, ok: () => boolean) => {
-    for (let i = 0; i < 300; i++) {
+  const until = async (what: string, ok: () => boolean, limitMs = 3_000) => {
+    for (let i = 0; i < limitMs / 10; i++) {
       if (ok()) return;
       await new Promise((r) => setTimeout(r, 10));
     }
@@ -186,7 +186,7 @@ describe("裏で動かしたサーバーが残ったとき（M15 段階A）", ()
       people: [{ id: boss.id, version: boss.version, capabilities: ["command", "packages"] }],
     });
     t.start();
-    await t.until("部長の実行が終わる", () => t.done("misaki-01"));
+    await t.until("部長の実行が終わる", () => t.done("misaki-01"), 15_000);
     await t.until(
       "記録",
       () => (t.db.prepare("SELECT status FROM agent_runs").get() as { status: string }).status !== "running",
@@ -196,7 +196,7 @@ describe("裏で動かしたサーバーが残ったとき（M15 段階A）", ()
     ]);
     const server = t.agent.servers["misaki-01"];
     await t.until("サーバーが止まる", () => server?.exitCode !== null || server?.signalCode !== null);
-  });
+  }, 30_000);
 
   it("まだ報告していないときは、裏のコマンド（長い試験など）の続きがありうるので待つ", async () => {
     const t = setup({

@@ -84,8 +84,11 @@ export class TurnConnector implements AgentConnector {
       const code = `require("node:http").createServer().listen(0, "127.0.0.1", () => console.log("ok"))`;
       const child = spawn("/bin/sh", ["-c", `"${process.execPath}" -e '${code}' & wait`], { cwd: req.cwd });
       this.servers[key] = child;
-      await once(child.stdout, "data");
+      const ready = once(child.stdout, "data");
       yield { kind: "process", pid: child.pid as number };
+      // 見張り（1秒ごと）が、立ったサーバーを見つけるまで待つ
+      await ready;
+      await new Promise((r) => setTimeout(r, 2_500));
     } else yield { kind: "process", pid: 424242 };
     yield { kind: "started", sessionId: req.sessionId ?? req.newSessionId };
     if (turn.hold) await turn.hold;
