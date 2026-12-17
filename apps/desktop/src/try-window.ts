@@ -137,10 +137,10 @@ export class TryWindow {
     win.show();
   }
 
-  /** 実行サービスの状態に合わせる。準備ができたら開き、終わったら閉じる */
+  /** 実行サービスの状態に合わせる。準備ができたら開き（スマホから始めたものは開かない）、終わったら閉じる */
   sync(s: TrySession | undefined) {
     if (this.current && this.current.id !== s?.id) this.dispose();
-    if (s?.state === "ready" && this.current?.id !== s.id)
+    if (s?.state === "ready" && !s.by && this.current?.id !== s.id)
       void this.open(s).catch((e) => {
         console.error("[try] 窓を開けませんでした", e);
         this.dispose();

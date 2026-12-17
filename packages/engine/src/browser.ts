@@ -5,12 +5,13 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -199,7 +200,17 @@ const MIME: Record<string, string> = {
 export function serveFolder(
   root: string,
   /** port：決めた番号で配る。app：アプリとして配る（中で住所が変わるページにも index.html を返す。Q122） */
-  o: { port?: number; app?: boolean } = {},
+  o: {
+    port?: number;
+    app?: boolean;
+    /** スマホ・タブレットに配る（try-remote.ts）。受け付ける住所、返してよい求めか、ページに差し込むもの、付ける守り */
+    remote?: {
+      host(): string;
+      allow(req: IncomingMessage): boolean;
+      page(html: string): string;
+      headers(page: boolean): Record<string, string>;
+    };
+  } = {},
 ): Promise<{ server: Server; port: number }> {
   const real = realpathSync(root);
   const server = createServer((req, res) => {
@@ -209,7 +220,9 @@ export function serveFolder(
     };
     if (req.method !== "GET" && req.method !== "HEAD") return fail(405);
     // ほかの名前の住所（外のページが 127.0.0.1 を指させたもの）からは読ませない
-    if (o.app && req.headers.host !== `127.0.0.1:${req.socket.localPort}`) return fail(403);
+    if (o.app && req.headers.host !== (o.remote ? o.remote.host() : `127.0.0.1:${req.socket.localPort}`))
+      return fail(403);
+    if (o.remote && !o.remote.allow(req)) return fail(403);
     let p: string;
     try {
       p = decodeURIComponent(new URL(req.url ?? "/", "http://127.0.0.1").pathname);
@@ -235,9 +248,21 @@ export function serveFolder(
     } catch {
       return fail(404);
     }
+    const type = MIME[extname(target).toLowerCase()] ?? "application/octet-stream";
+    const isPage = type.startsWith("text/html");
+    if (o.remote && isPage) {
+      const body = Buffer.from(o.remote.page(readFileSync(target, "utf8")));
+      res.writeHead(200, {
+        "content-type": type,
+        "cache-control": "no-store",
+        "content-length": body.length,
+        ...o.remote.headers(true),
+      });
+      return res.end(req.method === "HEAD" ? undefined : body);
+    }
     const size = statSync(target).size;
     const head = {
-      "content-type": MIME[extname(target).toLowerCase()] ?? "application/octet-stream",
+      "content-type": type,
       "cache-control": "no-store",
       "accept-ranges": "bytes",
       // 窓の側でも断るが、ページが求めた時点で断り、macOS の許可の求めまで進ませない（Q122）
@@ -245,6 +270,7 @@ export function serveFolder(
         "permissions-policy":
           "camera=(), microphone=(), geolocation=(), display-capture=(), usb=(), hid=(), serial=(), bluetooth=()",
       }),
+      ...o.remote?.headers(false),
     };
     // 音や動画の途中から読む求め（1つの範囲だけ）
     const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");

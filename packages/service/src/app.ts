@@ -53,6 +53,7 @@ import {
   maskEverywhere,
   moveToTrash,
   OperationError,
+  openTry,
   pairingStatus,
   passkeyOf,
   pauseProject,
@@ -85,8 +86,10 @@ import {
   startPairing,
   startRestoreProposal,
   startTry,
+  type TryRelay,
   threadDetail,
   threads,
+  touchTry,
   trashCheck,
   trashItems,
   tryInfo,
@@ -146,13 +149,14 @@ const deviceName = (c: Client) => (c.kind === "desktop" ? "PC" : `${DEVICE_KIND_
 export const DEVICE_COOKIE = "aidc_device";
 const COOKIE_MAX_AGE = 400 * 24 * 60 * 60;
 
-const cookieOf = (c: Context, name: string) => {
-  for (const part of (c.req.header("cookie") ?? "").split(";")) {
+const cookieIn = (header: string | undefined, name: string) => {
+  for (const part of (header ?? "").split(";")) {
     const [k, ...v] = part.trim().split("=");
     if (k === name) return decodeURIComponent(v.join("="));
   }
   return "";
 };
+const cookieOf = (c: Context, name: string) => cookieIn(c.req.header("cookie"), name);
 
 /** スマホからつなげない理由（PCの画面に出す） */
 const mobileProblem = (s: MobileStatus) =>
@@ -212,7 +216,14 @@ export interface AppDeps {
   /** スマホへの通知の送り手の公開鍵（画面がブラウザに渡す） */
   push?: { publicKey: string };
   /** スマホからの接続の準備（Tailscale の状態と中継）。省略すると QRコードに URL を入れない（試験） */
-  mobile?: { status(): Promise<MobileStatus>; prepare(): Promise<MobileStatus>; stop(): Promise<MobileStatus> };
+  mobile?: {
+    status(): Promise<MobileStatus>;
+    prepare(): Promise<MobileStatus>;
+    stop(): Promise<MobileStatus>;
+    /** 動かしてみる（Q122）のアプリをスマホに中継する口と、その住所の候補 */
+    tryRelay?: TryRelay;
+    tryOrigins?(host: string): string[];
+  };
   /** スマホに配る画面（ビルドした apps/web の dist）。スマホの Host への /api 以外の GET で返す */
   webDir?: string;
   startedAt?: Date;
@@ -284,6 +295,7 @@ export function createApp(deps: AppDeps) {
     /^\/api\/projects\/[^/]+\/approvals$/,
     /^\/api\/projects\/[^/]+\/cancel$/,
     /^\/api\/proposals\/[^/]+\/execute$/,
+    /^\/api\/projects\/[^/]+\/try\/return$/,
   ];
   const needsVerify = (c: Context) => c.req.method === "POST" && VERIFY_ROUTES.some((r) => r.test(c.req.path));
   /** 端末ごとの、いま有効な確認の問い（使ったら消す） */
@@ -507,17 +519,51 @@ export function createApp(deps: AppDeps) {
     return c.json(queries.project(db(), c.req.param("id")));
   });
 
-  // 動かしてみる（Q122）。始める・終える・部長に送るのは PC だけ
+  // 動かしてみる（Q122）。PCでは分けた窓で、スマホ・タブレットでは画面の枠の中で開く
   app.get("/api/projects/:id/try", (c) => c.json(tryInfo(ctx(c), c.req.param("id"))));
   app.post("/api/projects/:id/try", async (c) =>
     c.json(startTry(ctx(c), c.req.param("id"), (await json(c)).index), 201),
   );
   app.delete("/api/projects/:id/try", async (c) => {
-    pcOnlyRoute(c, "動かしてみる操作");
     return c.json(await endTry(ctx(c), c.req.param("id")));
   });
+  // スマホ・タブレットで開く住所。配る口は、開いた間だけ作り、登録した端末にだけ返す
+  app.post("/api/projects/:id/try/open", async (c) => {
+    const relay = deps.mobile?.tryRelay;
+    if (c.get("client").kind !== "phone" || !relay)
+      throw new OperationError("スマホ・タブレットから開いてください", 404);
+    const enabled = (id: string | undefined) => (id && mobileEnabled() && deviceActive(db(), id) ? id : undefined);
+    try {
+      const url = await openTry(ctx(c), c.req.param("id"), {
+        relay,
+        aidc: phoneOrigin(c),
+        cookieOf: (req) => cookieIn(req.headers.cookie, DEVICE_COOKIE),
+        gate: {
+          device: (cookie) => enabled(cookie ? authenticateDevice(db(), cookie)?.id : undefined),
+          active: (id) => Boolean(enabled(id)),
+        },
+      });
+      return c.json({ url });
+    } catch (e) {
+      if (e instanceof OperationError) throw e;
+      console.error("[service] 動かしてみるを中継できませんでした", e);
+      throw new OperationError(`スマホで開く準備ができませんでした：${(e as Error).message}`, 409);
+    }
+  });
+  app.post("/api/projects/:id/try/touch", (c) => {
+    touchTry(ctx(c), c.req.param("id"));
+    return c.json({ ok: true });
+  });
   app.post("/api/projects/:id/try/note", async (c) => {
-    sendTryNote(ctx(c), c.req.param("id"), await json(c));
+    const { text, shot } = await json(c);
+    sendTryNote(ctx(c), c.req.param("id"), { text, shot });
+    return c.json({ ok: true }, 201);
+  });
+  // 完了の承認を差し戻す指摘として送る（完了の承認と同じく、スマホでは本人確認を求める）
+  app.post("/api/projects/:id/try/return", async (c) => {
+    const { text, shot, approval } = await json(c);
+    if (!approval || typeof approval !== "object") throw new OperationError("差し戻す承認が指定されていません");
+    sendTryNote(ctx(c), c.req.param("id"), { text, shot, approval });
     return c.json({ ok: true }, 201);
   });
 
@@ -1023,7 +1069,13 @@ export function createApp(deps: AppDeps) {
     }
     const name = basename(file);
     const fresh = name === "index.html" || name === "sw.js" || name.endsWith(".webmanifest");
-    return c.body(readFileSync(file), 200, {
+    // 画面は枠を使わない指定（frame-src 'none'）で作ってある。スマホに配るときだけ、動かしてみる（Q122）の住所を許す。
+    // 枠の中のアプリは、この指定により、ほかの住所へ移れない
+    const frames = name === "index.html" ? deps.mobile?.tryOrigins?.(c.req.header("host") ?? "").join(" ") : "";
+    const body = frames
+      ? readFileSync(file, "utf8").replace(/frame-src (?:'|&#39;)none(?:'|&#39;)/, `frame-src ${frames}`)
+      : readFileSync(file);
+    return c.body(body, 200, {
       "content-type": CONTENT_TYPES[extname(file)] ?? "application/octet-stream",
       "cache-control": fresh
         ? "no-cache"
@@ -1031,6 +1083,7 @@ export function createApp(deps: AppDeps) {
           ? "public, max-age=31536000, immutable"
           : "public, max-age=3600",
       "x-content-type-options": "nosniff",
+      ...(name === "index.html" && { "content-security-policy": "frame-ancestors 'none'" }),
       ...(name === "sw.js" ? { "service-worker-allowed": "/" } : {}),
     });
   });

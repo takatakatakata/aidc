@@ -47,6 +47,8 @@ function fakeTs(initial?: string) {
       state.proxy = undefined;
       return status(port);
     },
+    tryRelay: { open: () => Promise.reject(new Error("使わない")) },
+    tryOrigins: () => [],
   };
   return { ts, state };
 }

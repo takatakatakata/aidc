@@ -1,6 +1,7 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import type { TryRelay } from "@aidc/engine";
 import type { MobileStatus } from "@aidc/shared";
 
 // スマホからの接続（要件「スマホからの操作」、方式A）。自分のPCの Tailscale の tailscale serve で、
@@ -50,6 +51,92 @@ export interface Tailscale {
   serve(port: number, ownedBefore: boolean): Promise<MobileStatus>;
   /** この実行サービスへの中継をやめる（ほかの用途の中継には触れない） */
   unserve(port: number): Promise<MobileStatus>;
+  /** 動かしてみる（Q122）のアプリを、開いている間だけ別のポートに中継する */
+  tryRelay: TryRelay;
+  /** そのアプリを AIDC の画面の枠で開いてよい住所（画面の守りの指定に書く） */
+  tryOrigins(host: string): string[];
+}
+
+/** 動かしてみるのアプリを中継するポートの候補。ほかの用途で使っていないものを使う */
+export const TRY_PORTS = [8443, 8444, 8445, 8446];
+
+/** tailscale serve の設定から、使っているポートを読む（前で動かしているものも含む） */
+export function usedPorts(serveJson: unknown): Set<number> {
+  type Conf = { TCP?: Record<string, unknown>; Foreground?: Record<string, Conf> };
+  const conf = (serveJson ?? {}) as Conf;
+  return new Set([conf, ...Object.values(conf.Foreground ?? {})].flatMap((c) => Object.keys(c.TCP ?? {}).map(Number)));
+}
+
+// AIDC が落ちても中継を残さないための見張り。AIDC とつながる入力（3番）が閉じたら、中継を止める
+const WATCHED = `exec 3<&0
+"$0" "$@" </dev/null 3<&- &
+p=$!
+( while read -r _ <&3; do :; done; kill "$p" 2>/dev/null ) &
+wait "$p"
+code=$?
+kill $! 2>/dev/null
+exit $code`;
+
+/** 前で動かす tailscale serve。設定としては残らず、止めると消える */
+async function relayTo(cli: string, localPort: number) {
+  const json = async (args: string[]) => JSON.parse((await exec(cli, args)) || "{}") as unknown;
+  const s = (await json(["status", "--json"])) as {
+    BackendState?: string;
+    Self?: { DNSName?: string };
+    Peer?: Record<string, { TailscaleIPs?: string[] }>;
+  };
+  const host = (s.Self?.DNSName ?? "").replace(/\.$/, "");
+  if (s.BackendState !== "Running" || !host) throw new Error("Tailscale が動いていません");
+  const used = usedPorts(await json(["serve", "status", "--json"]));
+  const port = TRY_PORTS.find((p) => !used.has(p));
+  if (!port) throw new Error(`Tailscale の中継のポート（${TRY_PORTS.join("・")}）がすべて使われています`);
+  const proc = spawn("/bin/sh", ["-c", WATCHED, cli, "serve", `--https=${port}`, `http://127.0.0.1:${localPort}`], {
+    stdio: ["pipe", "pipe", "pipe"],
+    env: { ...process.env, TAILSCALE_BE_CLI: "1" },
+  });
+  proc.stdin.on("error", () => {});
+  let closed = false;
+  const listeners: (() => void)[] = [];
+  const gone = new Promise<void>((ok) =>
+    proc.once("close", () => {
+      closed = true;
+      for (const l of listeners) l();
+      ok();
+    }),
+  );
+  let out = "";
+  const ready = new Promise<void>((ok, ng) => {
+    const read = (d: Buffer) => {
+      out = (out + d).slice(-2000);
+      if (out.includes(`:${port}`) && /proxy/.test(out)) ok();
+    };
+    proc.stdout.on("data", read);
+    proc.stderr.on("data", read);
+    proc.once("error", ng);
+    void gone.then(() => ng(new Error(out.trim() || "Tailscale の中継が終わりました")));
+    setTimeout(() => ng(new Error("Tailscale の中継を始められませんでした")), 20_000).unref();
+  });
+  const close = async () => {
+    proc.stdin.end();
+    await Promise.race([gone, new Promise((ok) => setTimeout(ok, 3000).unref())]);
+    if (!closed) proc.kill("SIGKILL");
+  };
+  try {
+    await ready;
+  } catch (e) {
+    await close();
+    throw e;
+  }
+  const peers = Object.values(s.Peer ?? {}).map((p) => p.TailscaleIPs ?? []);
+  return {
+    url: `https://${host}:${port}/`,
+    addresses: (ip: string) => peers.find((ips) => ips.includes(ip)) ?? [],
+    onClose: (fn: () => void) => {
+      if (closed) fn();
+      else listeners.push(fn);
+    },
+    close,
+  };
 }
 
 export function tailscale(cli = findTailscale()): Tailscale {
@@ -83,6 +170,13 @@ export function tailscale(cli = findTailscale()): Tailscale {
   };
   return {
     status,
+    tryRelay: {
+      open: (port) => {
+        if (!cli) return Promise.reject(new Error("Tailscale が入っていません"));
+        return relayTo(cli, port);
+      },
+    },
+    tryOrigins: (host) => TRY_PORTS.map((p) => `https://${host}:${p}`),
     async serve(port, ownedBefore) {
       const s = await status(port);
       if (s.tailscale !== "running" || !cli) return s;
@@ -124,6 +218,15 @@ export function fakeTailscale(): Tailscale {
   };
   return {
     status,
+    tryRelay: {
+      open: async (port) => ({
+        url: `http://aidc-phone.localhost:${port}/`,
+        addresses: () => [],
+        onClose: () => {},
+        close: async () => {},
+      }),
+    },
+    tryOrigins: () => ["http://aidc-phone.localhost:*"],
     async serve(port) {
       served = true;
       return status(port);

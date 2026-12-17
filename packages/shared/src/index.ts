@@ -983,6 +983,8 @@ export interface TrySession {
   startedAt: string;
   /** 窓の保存場所の名前（プロジェクトごと） */
   partition: string;
+  /** スマホ・タブレットから始めたときの、その端末の名前（PCから始めたら null。PCに窓を出さない） */
+  by: string | null;
 }
 
 export interface TryInfo {

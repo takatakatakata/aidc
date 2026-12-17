@@ -228,11 +228,16 @@ describe("動かしてみる：プロジェクトで動かす", () => {
     expect(left()).toEqual([]);
   });
 
-  it("スマホ・タブレットからは動かせない", () => {
+  it("スマホ・タブレットからも始められ、どの端末からかを残す", async () => {
     const s = setup();
     put(s.root, { "index.html": "x" });
     s.phase("completed");
-    expect(() => startTry({ ...s.engine.ctx, device: "iPhone" }, s.id, 0)).toThrow(/PCで行います/);
+    const info = startTry({ ...s.engine.ctx, device: "スマホ（iPhone）" }, s.id, 0);
+    expect(info.session?.by).toBe("スマホ（iPhone）");
+    await s.until(["ready"]);
+    expect(s.store.db.prepare("SELECT device FROM history WHERE kind = 'project_tried'").get()).toMatchObject({
+      device: "スマホ（iPhone）",
+    });
   });
 
   const built = (root: string, js: string) =>

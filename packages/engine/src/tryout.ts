@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { rm } from "node:fs/promises";
-import type { Server } from "node:http";
+import type { IncomingMessage, Server } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -25,8 +25,8 @@ import { decide, postCeoMessage } from "./commands.ts";
 import { killInside, realNode, runFenced } from "./fence.ts";
 import { pidAlive } from "./ios.ts";
 import { addHistory, type Ctx, ceoId, workspaceDir } from "./ops.ts";
-import { pcOnly } from "./personnel.ts";
 import { ACTIVE_PHASES, latestRun, projectRow } from "./queries.ts";
+import { openShelf, type RemoteShelf, type TryGate, type TryRelay } from "./try-remote.ts";
 import { all, newId, OperationError, one, run, STALE_MESSAGE } from "./util.ts";
 
 // 動かしてみる（Q122）。CEO が、社員の作ったアプリをプロジェクトの画面から動かして触る。
@@ -203,6 +203,14 @@ async function serveFor(db: DatabaseSync, projectId: string, site: string) {
 export const tryPartition = (projectId: string) =>
   `try-${createHash("sha256").update(projectId).digest("hex").slice(0, 20)}`;
 
+export interface RemoteOptions {
+  relay: TryRelay;
+  gate: TryGate;
+  /** AIDC の画面の住所（スマホから見たもの） */
+  aidc: string;
+  cookieOf(req: IncomingMessage): string | undefined;
+}
+
 export interface TryoutOptions {
   /** 写しを置く場所（なければ Mac の一時フォルダ） */
   tmp?: string;
@@ -215,7 +223,14 @@ export interface TryoutOptions {
   buildMs?: number;
 }
 
-type Live = TrySession & { server?: Server; work: string; ac: AbortController; done: Promise<void> };
+type Live = TrySession & {
+  server?: Server;
+  site?: string;
+  remote?: Promise<RemoteShelf>;
+  work: string;
+  ac: AbortController;
+  done: Promise<void>;
+};
 
 export class Tryouts {
   private live?: Live;
@@ -230,7 +245,7 @@ export class Tryouts {
 
   session(): TrySession | undefined {
     if (!this.live) return undefined;
-    const { server: _s, work: _w, ac: _a, done: _d, ...s } = this.live;
+    const { server: _s, site: _t, remote: _r, work: _w, ac: _a, done: _d, ...s } = this.live;
     return s;
   }
 
@@ -337,7 +352,10 @@ export class Tryouts {
   }
 
   /** 動かし始める（準備は裏で進み、知らせで画面に伝える）。同時に動かすのは1つ */
-  start(db: DatabaseSync, p: { projectId: string; projectTitle: string; source: string; launch: Launch }): TrySession {
+  start(
+    db: DatabaseSync,
+    p: { projectId: string; projectTitle: string; source: string; launch: Launch; by?: string },
+  ): TrySession {
     if (this.stopper.signal.aborted) throw new OperationError("AIDC を終了しています", 409);
     if (this.live && this.live.state !== "failed")
       throw new OperationError(
@@ -357,6 +375,7 @@ export class Tryouts {
       log: "",
       startedAt: new Date().toISOString(),
       partition: tryPartition(p.projectId),
+      by: p.by ?? null,
       work: this.newWork(),
       ac,
       done: Promise.resolve(),
@@ -377,6 +396,7 @@ export class Tryouts {
         ac.signal.throwIfAborted();
         const { server, port } = await serveFor(db, p.projectId, site);
         live.server = server;
+        live.site = site;
         if (ac.signal.aborted) return;
         this.touch();
         set({ state: "ready", url: `http://127.0.0.1:${port}/` });
@@ -393,6 +413,34 @@ export class Tryouts {
     })();
     this.o.onChange(p.projectId);
     return this.session() as TrySession;
+  }
+
+  /**
+   * スマホ・タブレットに配る口を開き、開く住所を返す（動かしている間に何度呼んでもよい）。
+   * 中継が切れていれば開き直す
+   */
+  async openRemote(projectId: string, o: RemoteOptions): Promise<string> {
+    const live = this.live;
+    if (!live?.site || live.projectId !== projectId || live.state !== "ready")
+      throw new OperationError("動かしていません。「動かしてみる」を押してください", 409, true);
+    if (!live.remote) {
+      const opening = openShelf({
+        ...o,
+        site: live.site,
+        onUse: () => this.live === live && this.touch(),
+        onClose: () => {
+          if (live.remote === opening) live.remote = undefined;
+        },
+      });
+      live.remote = opening;
+      opening.catch(() => {
+        if (live.remote === opening) live.remote = undefined;
+      });
+    }
+    const { url } = await live.remote;
+    if (this.live !== live) throw new OperationError("動かしていたものは終わりました", 409, true);
+    this.touch();
+    return url;
   }
 
   /** 触ったことを知らせる（触らないまま30分たつと止める） */
@@ -413,6 +461,8 @@ export class Tryouts {
     await live.done;
     live.server?.closeAllConnections();
     live.server?.close();
+    const remote = await live.remote?.catch(() => undefined);
+    await remote?.close();
     await rm(live.work, { recursive: true, force: true, maxRetries: 3 });
   }
 
@@ -482,13 +532,21 @@ export function tryInfo(ctx: Ctx, projectId: string): TryInfo {
   return { ...info, ...findLaunches(root) };
 }
 
+/** スマホ・タブレットからの操作なら、その端末の名前 */
+const remoteDevice = (ctx: Ctx) => (ctx.device && ctx.device !== "PC" ? ctx.device : undefined);
+
 /** 動かし始める。どの動かし方かは、示した一覧の番号で選ぶ */
 export function startTry(ctx: Ctx, projectId: string, index: unknown): TryInfo {
-  pcOnly(ctx, "動かしてみる操作");
   const { p, r } = projectRun(ctx, projectId);
   const launch = tryInfo(ctx, projectId).launches[typeof index === "number" ? index : 0];
   if (!r || !launch) throw new OperationError("動かし方が見つかりません", 409, true);
-  host(ctx).start(ctx.db, { projectId, projectTitle: p.title, source: workspaceDir(ctx, r.id), launch });
+  host(ctx).start(ctx.db, {
+    projectId,
+    projectTitle: p.title,
+    source: workspaceDir(ctx, r.id),
+    launch,
+    by: remoteDevice(ctx),
+  });
   addHistory(ctx, {
     kind: "project_tried",
     summary: `「${launch.title}」を動かしてみた`,
@@ -499,6 +557,15 @@ export function startTry(ctx: Ctx, projectId: string, index: unknown): TryInfo {
     data: { launch },
   });
   return tryInfo(ctx, projectId);
+}
+
+/** スマホ・タブレットで開く住所を用意する */
+export const openTry = (ctx: Ctx, projectId: string, o: RemoteOptions) => host(ctx).openRemote(projectId, o);
+
+/** 触っている間、止めないようにする */
+export function touchTry(ctx: Ctx, projectId: string) {
+  const t = host(ctx);
+  if (t.session()?.projectId === projectId) t.touch();
 }
 
 export async function endTry(ctx: Ctx, projectId: string): Promise<TryInfo> {
@@ -517,7 +584,6 @@ export function sendTryNote(
   projectId: string,
   input: { text?: unknown; shot?: unknown; approval?: { id?: unknown; version?: unknown } },
 ) {
-  pcOnly(ctx, "動かしてみる操作");
   const { r } = projectRun(ctx, projectId);
   if (!r || !activePhase(r.phase))
     throw new OperationError(

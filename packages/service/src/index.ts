@@ -37,7 +37,7 @@ import { type AppInstaller, createUpdater, type Updater } from "./updater.ts";
 
 export { AGENT_CHECK_KEY, agentCheckOf, CLAUDE_VERSION_KEY } from "./agent-check.ts";
 export { type AppDeps, type Client, createApp, type DataHost, DEVICE_COOKIE } from "./app.ts";
-export { fakeTailscale, findTailscale, proxyOf, type Tailscale, tailscale } from "./tailscale.ts";
+export { fakeTailscale, findTailscale, proxyOf, type Tailscale, tailscale, usedPorts } from "./tailscale.ts";
 export {
   changesOf,
   fixedLatest,
@@ -311,6 +311,8 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       if (s.served) writeFileSync(servedMark, JSON.stringify({ port, host: s.host, at: new Date().toISOString() }));
       return s;
     },
+    tryRelay: ts.tryRelay,
+    tryOrigins: ts.tryOrigins,
   };
   // スマホへの通知（CEOへの依頼とメンション）
   const pushKeys = vapidKeys(opts.dataDir);

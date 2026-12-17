@@ -1,6 +1,7 @@
 import type { Launch, LaunchDevice, TryInfo } from "@aidc/shared";
 import { useEffect, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
+import { sendNote, TryRemote } from "./TryRemote.tsx";
 import { Icon, Notice } from "./ui.tsx";
 
 // 動かしてみる（Q122）。プロジェクトの詳細の項目と、別の窓（アプリを重ねて示す窓）の操作の帯
@@ -21,7 +22,14 @@ export function TrySection({ projectId }: { projectId: string }) {
   const [chosen, setChosen] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  /** スマホ・タブレット：アプリを画面いっぱいに出しているか。この画面で押して始めたときは、できしだい出す */
+  const [view, setView] = useState<"off" | "waiting" | "on">("off");
   const info = res.data;
+  const state = info?.session?.state;
+  useEffect(() => {
+    if (view === "waiting" && state === "ready") setView("on");
+    if (view === "waiting" && state === "failed") setView("off");
+  }, [view, state]);
   if (!info) return null;
   const { launches, session, note, other } = info;
   if (!launches.length && !session && !note) return null;
@@ -40,8 +48,15 @@ export function TrySection({ projectId }: { projectId: string }) {
     await res.reload();
     setBusy(false);
   };
-  const start = () => act(() => call("POST", `/api/projects/${projectId}/try`, { index }));
-  const end = () => act(() => call("DELETE", `/api/projects/${projectId}/try`));
+  const start = () =>
+    act(async () => {
+      await call("POST", `/api/projects/${projectId}/try`, { index });
+      if (!pc) setView("waiting");
+    });
+  const end = () => {
+    setView("off");
+    return act(() => call("DELETE", `/api/projects/${projectId}/try`));
+  };
   const live = session && session.state !== "failed" ? session : null;
 
   return (
@@ -56,13 +71,7 @@ export function TrySection({ projectId }: { projectId: string }) {
               <legend className="muted small">動かすものを選んでください</legend>
               {launches.map((l, i) => (
                 <label key={`${l.folder}/${l.output}/${l.title}`} className="try-item">
-                  <input
-                    type="radio"
-                    name={`try-${projectId}`}
-                    checked={i === index}
-                    onChange={() => setChosen(i)}
-                    disabled={!pc}
-                  />
+                  <input type="radio" name={`try-${projectId}`} checked={i === index} onChange={() => setChosen(i)} />
                   <span>
                     {l.title}
                     <span className="sub">{how(l)}</span>
@@ -89,21 +98,24 @@ export function TrySection({ projectId }: { projectId: string }) {
               )}
             </div>
           )}
+          <div className="try-acts">
+            <button type="button" className="btn" onClick={start} disabled={busy || Boolean(other)}>
+              <Icon name="play" />
+              動かしてみる
+            </button>
+            {other && <span className="muted small">「{other}」を動かしています。終えると使えます。</span>}
+          </div>
           {pc ? (
-            <>
-              <div className="try-acts">
-                <button type="button" className="btn" onClick={start} disabled={busy || Boolean(other)}>
-                  <Icon name="play" />
-                  動かしてみる
-                </button>
-                {other && <span className="muted small">「{other}」を動かしています。終えると使えます。</span>}
-              </div>
-              <p className="muted small">
-                写しを作って別の窓で開きます。成果のファイルは変わりません。アプリから外への通信はできません。
-              </p>
-            </>
+            <p className="muted small">
+              写しを作って別の窓で開きます。成果のファイルは変わりません。アプリから外への通信はできません。
+            </p>
           ) : (
-            <p className="muted small">この Mac の AIDC（PC）で動かせます。</p>
+            <p className="small">
+              {launch.device === "pc" && "PC向けの大きさで作られたアプリです。指では操作できないことがあります。"}
+              PCで組み立てて、この画面で開きます。
+              <strong>アプリに、個人情報やパスワードを入力しないでください</strong>
+              （短い文字が外へ出る道を、ブラウザの作りのため完全には止められません）。
+            </p>
           )}
         </>
       )}
@@ -113,23 +125,28 @@ export function TrySection({ projectId }: { projectId: string }) {
             {live.state === "copying" && `「${live.launch.title}」の写しを作っています`}
             {live.state === "building" &&
               `「${live.launch.title}」を組み立てています（大きなアプリでは数分かかることがあります）`}
-            {live.state === "ready" && `「${live.launch.title}」を別の窓で動かしています`}
+            {live.state === "ready" &&
+              (live.by
+                ? `「${live.launch.title}」を${live.by}から動かしています`
+                : `「${live.launch.title}」を${pc ? "" : "PCの"}別の窓で動かしています`)}
           </p>
-          {pc && (
-            <div className="try-acts">
-              {live.state === "ready" && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => void window.aidc?.tryWindow?.({ action: "open", projectId })}
-                >
-                  窓を前に出す
-                </button>
-              )}
-              <button type="button" className="btn" onClick={end} disabled={busy}>
-                {live.state === "ready" ? "終える" : "やめる"}
+          <div className="try-acts">
+            {live.state === "ready" && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => (pc ? void window.aidc?.tryWindow?.({ action: "open", projectId }) : setView("on"))}
+              >
+                {!pc ? "この画面で開く" : live.by ? "別の窓で開く" : "窓を前に出す"}
               </button>
-            </div>
+            )}
+            <button type="button" className="btn" onClick={end} disabled={busy}>
+              {live.state === "ready" ? "終える" : "やめる"}
+            </button>
+          </div>
+          {!pc && <p className="small">アプリに、個人情報やパスワードを入力しないでください。</p>}
+          {!pc && view === "on" && live.state === "ready" && (
+            <TryRemote info={info} session={live} onBack={() => setView("off")} onEnd={() => void end()} />
           )}
         </>
       )}
@@ -169,7 +186,7 @@ export function TryWindow({ projectId }: { projectId: string }) {
     setBusy(true);
     setError(undefined);
     try {
-      await call("POST", `/api/projects/${projectId}/try/note`, { text, shot, approval: info?.approval ?? undefined });
+      await sendNote(projectId, { text, shot, approval: info?.approval ?? undefined });
       setText("");
       setSent(true);
     } catch (e) {

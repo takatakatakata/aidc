@@ -1,11 +1,12 @@
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { get, type IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ReplayConnector } from "@aidc/agent";
-import { afterRestore, Engine, fakeIos } from "@aidc/engine";
-import type { Device, DevicePairing, MobileStatus, Org, SettingsResponse } from "@aidc/shared";
+import { afterRestore, createProject, Engine, fakeIos, queries, requestProject, type TryRelay } from "@aidc/engine";
+import type { Device, DevicePairing, MobileStatus, Org, SettingsResponse, TryInfo } from "@aidc/shared";
 import { openStore } from "@aidc/store";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp, DEVICE_COOKIE, proxyOf } from "../src/index.ts";
@@ -16,7 +17,15 @@ const fixtures = fileURLToPath(new URL("../../agent/fixtures", import.meta.url))
 const PHONE = "pc.tail1234.ts.net";
 const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)";
 
-function setup() {
+const served = async (): Promise<MobileStatus> => ({
+  tailscale: "running",
+  host: PHONE,
+  https: true,
+  served: true,
+  url: `https://${PHONE}/`,
+});
+
+function setup(tryRelay?: TryRelay) {
   const dir = mkdtempSync(join(tmpdir(), "aidc-devices-"));
   const store = openStore(":memory:");
   const agent = new ReplayConnector(fixtures);
@@ -29,7 +38,23 @@ function setup() {
     token: "secret",
     allowedHosts: () => ["127.0.0.1:1"],
     phoneHosts: () => [PHONE],
+    ...(tryRelay && { mobile: { status: served, prepare: served, stop: served, tryRelay } }),
   });
+  const root = mkdtempSync(join(tmpdir(), "aidc-devices-game-"));
+  /** 依頼したプロジェクトと、その作業場所 */
+  const project = (phase = "completed") => {
+    const id = createProject(engine.ctx, {
+      title: "ゲーム",
+      body: "作る",
+      goal: "遊べる",
+      completionApproval: false,
+      folder: root,
+    });
+    requestProject(engine.ctx, id, queries.org(store.db).departments[0]?.id, 1);
+    const run = queries.project(store.db, id)?.run?.id ?? "";
+    store.db.prepare("UPDATE project_runs SET phase = ? WHERE id = ?").run(phase, run);
+    return { id, root };
+  };
   const send = (method: string, path: string, body: unknown, headers: Record<string, string>, host: string) =>
     app.request(`http://${host}${path}`, {
       method,
@@ -59,8 +84,12 @@ function setup() {
     phone,
     pair,
     approve,
+    project,
+    cookie: () => cookie,
     setCookie: (c: string) => (cookie = c),
-    done: () => rmSync(dir, { recursive: true, force: true }),
+    done: () => {
+      for (const d of [dir, root]) rmSync(d, { recursive: true, force: true });
+    },
   };
 }
 
@@ -242,6 +271,132 @@ describe("スマホからの操作の入口", () => {
   });
 });
 
+describe("動かしてみるをスマホから開く（Q122）", () => {
+  const html = `<!DOCTYPE html><html><head><link rel="preconnect" href="https://x.example"><title>くらげ</title></head><body>本文</body></html>`;
+  /** アプリの口への求め（Tailscale の中継を通って届いたように見せる） */
+  const ask = (url: string, path: string, headers: Record<string, string> = {}) => {
+    const u = new URL(url);
+    return new Promise<{ status: number; headers: IncomingHttpHeaders; text: string }>((ok, ng) =>
+      get({ host: "127.0.0.1", port: u.port, path, headers: { host: u.host, ...headers } }, (res) => {
+        let text = "";
+        res.setEncoding("utf8");
+        res.on("data", (d) => (text += d));
+        res.on("end", () => ok({ status: res.statusCode ?? 0, headers: res.headers, text }));
+      }).on("error", ng),
+    );
+  };
+
+  it("登録した端末にだけ、守りを付けて配る。登録を解くと返さず、終えると口も中継も残さない", async () => {
+    let open = 0;
+    let lost = () => {};
+    const t = setup({
+      open: async (port) => {
+        open++;
+        return {
+          url: `http://phone.test:${port}/`,
+          addresses: (ip) => (ip === "100.1.1.1" ? ["100.1.1.1", "fd7a::1"] : []),
+          onClose: (fn) => (lost = fn),
+          close: async () => void open--,
+        };
+      },
+    });
+    try {
+      const { device } = await t.pair();
+      const cookie = t.cookie();
+      await t.approve(device);
+      const { id, root } = t.project();
+      mkdirSync(join(root, "js"));
+      writeFileSync(join(root, "index.html"), html);
+      writeFileSync(join(root, "js", "a.js"), "1");
+      writeFileSync(join(root, "a.svg"), "<svg xmlns='http://www.w3.org/2000/svg'><script>1</script></svg>");
+      const path = `/api/projects/${id}/try`;
+      expect((await t.phone("POST", `${path}/open`)).status).toBe(409);
+      expect((await t.phone("POST", path, { index: 0 })).status).toBe(201);
+      for (let i = 0; i < 100; i++) {
+        const r = (await (await t.phone("GET", path)).json()) as TryInfo;
+        if (r.session?.state === "ready") break;
+        await new Promise((ok) => setTimeout(ok, 50));
+      }
+      expect((await t.pc("POST", `${path}/open`)).status).toBe(404);
+      const at = async () => ((await (await t.phone("POST", `${path}/open`)).json()) as { url: string }).url;
+      const url = await at();
+      expect(await at()).toBe(url);
+      expect(open).toBe(1);
+
+      const from = { "x-forwarded-for": "100.1.1.1" };
+      const inPage = { ...from, referer: url };
+      // 合言葉のない端末、枠の外で開くもの、ほかの名前で来たものには返さない
+      expect((await ask(url, "/", inPage)).status).toBe(403);
+      expect((await ask(url, "/", { cookie: `${DEVICE_COOKIE}=x`, ...from })).status).toBe(403);
+      expect((await ask(url, "/", { cookie, ...from, "sec-fetch-dest": "document" })).status).toBe(403);
+      expect((await ask(url, "/", { cookie, ...from, host: "example.com" })).status).toBe(403);
+
+      const page = await ask(url, "/", { cookie, ...from, "sec-fetch-dest": "iframe" });
+      expect(page.status).toBe(200);
+      const csp = String(page.headers["content-security-policy"]);
+      expect(csp).toContain("sandbox allow-scripts allow-forms;");
+      expect(csp).not.toContain("allow-same-origin");
+      // この形では 'self' が同じ名前の別のポート（AIDC の口）にも当たる
+      expect(csp).not.toContain("'self'");
+      expect(csp).toContain(`default-src ${new URL(url).origin} `);
+      expect(page.text.startsWith("<!doctype html><script>")).toBe(true);
+      expect(page.text).toContain("本文");
+      expect(page.text).not.toContain("x.example");
+
+      // 以後の部品は、合言葉が付かなくても、同じ端末（IPv6 でも）のこのアプリのページからなら返す
+      expect((await ask(url, "/js/a.js", inPage)).text).toBe("1");
+      expect((await ask(url, "/js/a.js", { ...inPage, "x-forwarded-for": "fd7a::1" })).status).toBe(200);
+      expect((await ask(url, "/js/a.js", { ...inPage, "x-forwarded-for": "100.1.1.2" })).status).toBe(403);
+      // 端末が付けた偽の番地は、Tailscale が後ろに足した番地に勝てない
+      expect((await ask(url, "/js/a.js", { ...inPage, "x-forwarded-for": "100.1.1.1, 100.1.1.2" })).status).toBe(403);
+      expect((await ask(url, "/js/a.js", { ...from, origin: "null" })).status).toBe(200);
+      expect((await ask(url, "/js/a.js", { ...from, origin: "https://evil.example" })).status).toBe(403);
+      expect((await ask(url, "/js/a.js", { ...from, referer: "https://evil.example/" })).status).toBe(403);
+      // それだけで開いた SVG のスクリプトは動かさない
+      expect((await ask(url, "/a.svg", inPage)).headers["content-security-policy"]).toMatch(
+        /^sandbox; default-src 'none'/,
+      );
+
+      // 中継が切れたら、次に開くときに作り直す
+      lost();
+      const again = await at();
+      expect(again).not.toBe(url);
+      const mine = { cookie, ...from };
+      expect((await ask(again, "/", mine)).status).toBe(200);
+
+      const me = (await (await t.phone("GET", "/api/devices/me")).json()) as Device;
+      await t.pc("POST", `/api/devices/${me.id}/revoke`, { version: me.version });
+      expect((await ask(again, "/", mine)).status).toBe(403);
+      expect((await ask(again, "/js/a.js", { ...from, referer: again })).status).toBe(403);
+
+      open = 1;
+      await t.pc("DELETE", path);
+      expect(open).toBe(0);
+      await expect(ask(again, "/")).rejects.toThrow();
+    } finally {
+      await t.engine.stop();
+      t.done();
+    }
+  });
+
+  it("差し戻して送るときだけ、スマホでは本人確認を求める", async () => {
+    const t = setup();
+    try {
+      const { device } = await t.pair();
+      await t.approve(device);
+      const { id } = t.project("running");
+      const path = `/api/projects/${id}/try`;
+      expect((await t.phone("POST", `${path}/note`, { text: "題を大きく" })).status).toBe(201);
+      const back = await t.phone("POST", `${path}/return`, { text: "x", approval: { id: "r", version: 1 } });
+      expect(back.status).toBe(401);
+      expect(await back.json()).toMatchObject({ verify: "register" });
+      expect((await t.pc("POST", `${path}/return`, { text: "x" })).status).toBe(400);
+    } finally {
+      t.done();
+    }
+  });
+});
+
 describe("復元と端末の登録", () => {
   it("復元の直前の登録を引き継ぐ。分からなければ（ターミナルからの復元）すべて解除する", async () => {
     const t = setup();
@@ -281,7 +436,10 @@ describe("復元と端末の登録", () => {
 describe("スマホへの画面の配信と接続の準備", () => {
   const web = mkdtempSync(join(tmpdir(), "aidc-web-"));
   afterAll(() => rmSync(web, { recursive: true, force: true }));
-  writeFileSync(join(web, "index.html"), "<!doctype html><title>AIDC</title>");
+  writeFileSync(
+    join(web, "index.html"),
+    `<!doctype html><meta content="default-src &#39;self&#39;; frame-src &#39;none&#39;"><title>AIDC</title>`,
+  );
   writeFileSync(join(web, "sw.js"), "self;");
   mkdirSync(join(web, "assets"));
   writeFileSync(join(web, "assets", "a-123.js"), "export {};");
@@ -301,6 +459,7 @@ describe("スマホへの画面の配信と接続の準備", () => {
     mobile: {
       status: async () => status,
       prepare: async () => status,
+      tryOrigins: (host) => [`https://${host}:8443`],
       stop: async () => {
         status = { ...status, served: false };
         return status;
@@ -314,6 +473,8 @@ describe("スマホへの画面の配信と接続の準備", () => {
     expect(top.status).toBe(200);
     expect(top.headers.get("content-type")).toContain("text/html");
     expect(top.headers.get("cache-control")).toBe("no-cache");
+    // 動かしてみるの枠が、ほかの住所へ移らないようにする
+    expect(await top.clone().text()).toContain(`default-src &#39;self&#39;; frame-src https://${PHONE}:8443"`);
     expect(await (await get(PHONE, "/pair")).text()).toContain("<title>AIDC</title>");
     expect((await get(PHONE, "/sw.js")).headers.get("cache-control")).toBe("no-cache");
     expect((await get(PHONE, "/assets/a-123.js")).headers.get("cache-control")).toContain("immutable");

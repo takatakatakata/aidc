@@ -19,7 +19,7 @@ const csp: Plugin = {
       attrs: {
         "http-equiv": "Content-Security-Policy",
         content:
-          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: aidc-file:; media-src 'self' aidc-file:; connect-src 'self' aidc-file:; worker-src 'self' blob:; font-src 'self' data: blob:; manifest-src 'self'",
+          "default-src 'self'; frame-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: aidc-file:; media-src 'self' aidc-file:; connect-src 'self' aidc-file:; worker-src 'self' blob:; font-src 'self' data: blob:; manifest-src 'self'",
       },
       injectTo: "head-prepend",
     },

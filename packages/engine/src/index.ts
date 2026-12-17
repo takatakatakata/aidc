@@ -165,11 +165,14 @@ export {
   trashCheck,
   trashItems,
 } from "./trash.ts";
+export { guardPage, type OpenRelay, pagePolicy, remoteAccess, type TryGate, type TryRelay } from "./try-remote.ts";
 export {
   endTry,
+  openTry,
   sendTryNote,
   startTry,
   Tryouts,
+  touchTry,
   tryInfo,
   tryPartitions,
 } from "./tryout.ts";
