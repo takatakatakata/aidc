@@ -180,6 +180,8 @@ export class ServerWatch {
   private readonly loopbackPorts = new Set<number>();
   private timer?: NodeJS.Timeout;
   private readonly since: number;
+  /** いま見張っているもの（同じフォルダで同時に動くほかの社員のサーバーを、自分のものと取り違えないため） */
+  private static readonly active = new Set<ServerWatch>();
 
   constructor(
     private readonly o: {
@@ -198,7 +200,20 @@ export class ServerWatch {
     return this.o.source ?? osProcesses;
   }
 
+  /** ほかの社員の実行から生まれたプロセスか（覚えているものか、親をたどるとその実行に着くもの） */
+  private others(pid: number, byPid: Map<number, ProcessInfo>): boolean {
+    for (const w of ServerWatch.active) {
+      if (w === this) continue;
+      for (let q = byPid.get(pid), n = 0; q && n < 64; q = byPid.get(q.ppid), n++) {
+        if (q.pid === w.o.rootPid || w.mine.get(q.pid) === q.started) return true;
+        if (q.ppid <= 1) break;
+      }
+    }
+    return false;
+  }
+
   start(intervalMs = 1_000) {
+    ServerWatch.active.add(this);
     this.tick();
     this.timer = setInterval(() => this.tick(), intervalMs);
     this.timer.unref();
@@ -244,7 +259,7 @@ export class ServerWatch {
     // 親から外れたプロセスは、作業フォルダと始まった時刻で見分ける
     const unknown = [
       ...new Set(listeners.map((l) => l.pid).filter((pid) => !this.mine.has(pid) && pid !== process.pid)),
-    ].filter((pid) => (byPid.get(pid)?.started ?? 0) >= this.since);
+    ].filter((pid) => (byPid.get(pid)?.started ?? 0) >= this.since && !this.others(pid, byPid));
     for (const [pid, dir] of this.src.cwd(unknown)) {
       if (inside(this.o.cwd, dir)) this.mine.set(pid, byPid.get(pid)?.started ?? 0);
     }
@@ -265,6 +280,7 @@ export class ServerWatch {
   stop() {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
+    ServerWatch.active.delete(this);
     try {
       this.tick();
     } catch {

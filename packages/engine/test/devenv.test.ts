@@ -122,6 +122,29 @@ describe("手元のサーバーの見張り", () => {
     expect(w.ports()).toEqual([]);
   });
 
+  it("同じフォルダで同時に動くほかの社員のサーバーは、自分のものとして止めない", () => {
+    const { os, source } = fakeOs({ 101: "/w/app", 201: "/w/app" });
+    const watch = (rootPid: number) =>
+      new ServerWatch({ rootPid, cwd: "/w", onBlocked: () => {}, source, startedAt: T }).start(60_000);
+    os.procs = [
+      { pid: 100, ppid: 1, started: T },
+      { pid: 200, ppid: 1, started: T },
+    ];
+    const [a, b] = [watch(100), watch(200)];
+    os.procs.push({ pid: 101, ppid: 100, started: T + 1_000 }, { pid: 201, ppid: 200, started: T + 1_000 });
+    os.listening = [
+      { pid: 101, host: "127.0.0.1", port: 4000 },
+      { pid: 201, host: "127.0.0.1", port: 5000 },
+    ];
+    a.tick();
+    b.tick();
+    expect([a.ports(), b.ports()]).toEqual([[4000], [5000]]);
+    a.stop();
+    expect(os.killed).toEqual([101]);
+    b.stop();
+    expect(os.killed).toEqual([101, 201]);
+  });
+
   it("ポートを指定して、この実行のサーバーだけを止められる", () => {
     const { os, source } = fakeOs();
     os.procs = [
