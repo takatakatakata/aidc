@@ -8,7 +8,7 @@ import { findLaunches, Tryouts } from "../../packages/engine/src/tryout.ts";
 
 const db = new DatabaseSync(":memory:");
 db.exec("CREATE TABLE projects (id TEXT, try_port INTEGER)");
-const dataDir = mkdtempSync(join(tmpdir(), "aidc-t3-"));
+const tmp = mkdtempSync(join(tmpdir(), "aidc-t3-"));
 for (const [n, source] of process.argv.slice(2).entries()) {
   const { launches, note } = findLaunches(source);
   console.log(JSON.stringify({ launches, note }, null, 1));
@@ -16,7 +16,7 @@ for (const [n, source] of process.argv.slice(2).entries()) {
   if (!launch) continue;
   const id = `p${n}`;
   db.prepare("INSERT INTO projects VALUES (?, NULL)").run(id);
-  const t = new Tryouts({ dataDir, onChange: () => {} });
+  const t = new Tryouts({ tmp, onChange: () => {} });
   const t0 = Date.now();
   t.start(db, { projectId: id, projectTitle: launch.title, source, launch });
   for (;;) {
@@ -30,5 +30,5 @@ for (const [n, source] of process.argv.slice(2).entries()) {
   }
   const t1 = Date.now();
   await t.stop();
-  console.log("終える", `${((Date.now() - t1) / 1000).toFixed(1)}秒`, "残り", readdirSync(join(dataDir, "tryout")));
+  console.log("終える", `${((Date.now() - t1) / 1000).toFixed(1)}秒`, "残り", readdirSync(tmp));
 }

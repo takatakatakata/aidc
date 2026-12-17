@@ -11,7 +11,7 @@ const DEVICES: LaunchDevice[] = ["iphone", "ipad", "pc"];
 const how = (l: Launch) =>
   [
     `${DEVICE[l.device]}の大きさ`,
-    l.command ? "組み立ててから開く" : "そのまま開く",
+    l.command ? `組み立てのコマンド：${l.command}` : "そのまま開く",
     l.folder === "." ? "作業場所の一番上" : l.folder,
   ].join("・");
 
@@ -139,7 +139,7 @@ export function TrySection({ projectId }: { projectId: string }) {
 
 /** 動かしてみる窓の操作の帯と、気づいたことを送る欄。アプリは Electron のメインがこの上に重ねる */
 export function TryWindow({ projectId }: { projectId: string }) {
-  const res = useLive<TryInfo>(`/api/projects/${projectId}/try`, ["tryout", "projects"]);
+  const res = useLive<TryInfo>(`/api/projects/${projectId}/try`, ["tryout", "projects", "inbox"]);
   const [device, setDevice] = useState<LaunchDevice>();
   const [panel, setPanel] = useState(false);
   const [shot, setShot] = useState("");
@@ -169,7 +169,7 @@ export function TryWindow({ projectId }: { projectId: string }) {
     setBusy(true);
     setError(undefined);
     try {
-      await call("POST", `/api/projects/${projectId}/try/note`, { text, shot });
+      await call("POST", `/api/projects/${projectId}/try/note`, { text, shot, approval: info?.approval ?? undefined });
       setText("");
       setSent(true);
     } catch (e) {
@@ -245,7 +245,7 @@ export function TryWindow({ projectId }: { projectId: string }) {
             </p>
           ) : sent ? (
             <>
-              <p role="status">部署の部屋に送りました。部長が読んで、直す担当と内容を決めます。</p>
+              <p role="status">部長に送りました。読んで、直す担当と内容を決めます。</p>
               <div className="try-acts">
                 <button
                   type="button"
@@ -273,8 +273,13 @@ export function TryWindow({ projectId }: { projectId: string }) {
                 <span>どこが、どうなっていてほしいか</span>
                 <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} />
               </label>
+              {info.approval && (
+                <p className="muted small">
+                  いまは完了の承認待ちです。送ると、完了の承認を差し戻し、部長が直しを始めます。
+                </p>
+              )}
               <button type="button" className="btn primary" disabled={busy || !text.trim()} onClick={() => void send()}>
-                部長に送る
+                {info.approval ? "差し戻して送る" : "部長に送る"}
               </button>
             </>
           )}

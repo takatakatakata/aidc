@@ -1,4 +1,4 @@
-import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
@@ -16,9 +16,22 @@ const quote = (p: string) => {
   return `"${p}"`;
 };
 
+/** OS の部品と、Homebrew の道具 */
+const SYSTEM = `(literal "/") (literal "/var") (literal "/tmp") (literal "/etc") (subpath "/usr") (subpath "/bin")
+  (subpath "/sbin") (subpath "/System") (subpath "/Library/Apple") (subpath "/opt/homebrew") (subpath "/private/etc")
+  (subpath "/private/var/db/timezone") (subpath "/private/var/select") (subpath "/dev")`;
+
+/** 上のフォルダ（自分は含まない） */
+const ancestors = (p: string): string[] => {
+  const up = dirname(p);
+  return up === p ? [] : [up, ...ancestors(up)];
+};
+
 /** 柵の決まり。書けるのは work の中だけ、読めるのはそれと OS の部品・道具の置き場（readable）だけ。通信はすべて断る */
 export function fenceProfile(o: { work: string; readable: string[] }): string {
   const work = quote(o.work);
+  // 場所をたどるため、上のフォルダは有ることだけを見せる
+  const above = [...new Set([o.work, ...o.readable].flatMap(ancestors))].map((p) => `(literal ${quote(p)})`).join(" ");
   return `(version 1)
 (deny default)
 (allow process-fork)
@@ -29,10 +42,10 @@ export function fenceProfile(o: { work: string; readable: string[] }): string {
 (allow system-socket (socket-domain AF_UNIX))
 (allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo") (global-name "com.apple.system.logger"))
 (allow ipc-posix-shm ipc-posix-sem)
-(allow file-read-metadata)
-(allow file-read* (literal "/") (subpath "/usr") (subpath "/bin") (subpath "/sbin") (subpath "/System") (subpath "/Library/Apple")
-  (subpath "/opt/homebrew") (subpath "/private/etc") (subpath "/private/var/db/timezone") (subpath "/private/var/select") (subpath "/dev"))
-${o.readable.map((p) => `(allow file-read* (subpath ${quote(p)}))\n`).join("")}(allow file-read* file-write* (subpath ${work}))
+(allow file-read-metadata ${above})
+(allow file-read* ${SYSTEM}
+  ${o.readable.map((p) => `(subpath ${quote(p)})`).join(" ")})
+(allow file-read* file-write* (subpath ${work}))
 (allow file-write* (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
 (allow file-ioctl (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
 (allow network* (local unix (subpath ${work})) (remote unix (subpath ${work})))
@@ -143,8 +156,8 @@ export async function runFenced(o: {
       clearTimeout(timer);
       o.signal?.removeEventListener("abort", kill);
       kill();
-      killInside(o.work);
-      done({ code: timedOut || o.signal?.aborted ? null : code, output: output.trim(), timedOut });
+      const r = { code: timedOut || o.signal?.aborted ? null : code, output: output.trim(), timedOut };
+      void killInside(o.work).then(() => done(r));
     };
     child.on("error", (e) => {
       clearTimeout(timer);
@@ -156,28 +169,26 @@ export async function runFenced(o: {
 }
 
 /** その場所を作業フォルダにしているプロセスを止める（組み立てが裏に残したもの。親から外れても場所で見分けられる） */
-export function killInside(dir: string) {
-  let out = "";
-  try {
-    out = execFileSync("/usr/sbin/lsof", ["-a", "-d", "cwd", "-u", String(process.getuid?.() ?? ""), "-Fpn"], {
-      encoding: "utf8",
-      timeout: 5_000,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-  } catch (e) {
-    out = (e as { stdout?: string }).stdout ?? "";
-  }
+export async function killInside(dir: string) {
+  const out = await new Promise<string>((done) =>
+    execFile(
+      "/usr/sbin/lsof",
+      ["-a", "-d", "cwd", "-u", String(process.getuid?.() ?? ""), "-Fpn"],
+      { timeout: 10_000, maxBuffer: 10_000_000 },
+      // 見えないプロセスがあると失敗の番号で終わるが、出力は使える
+      (_e, text) => done(text ?? ""),
+    ),
+  );
   let pid = 0;
   for (const line of out.split("\n")) {
     if (line.startsWith("p")) pid = Number(line.slice(1));
     else if (line.startsWith("n") && pid && pid !== process.pid) {
       const at = line.slice(1);
-      if (at === dir || at.startsWith(`${dir}/`)) {
-        try {
-          process.kill(pid, "SIGKILL");
-        } catch {
-          // すでに終わっている
-        }
+      if (at !== dir && !at.startsWith(`${dir}/`)) continue;
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // すでに終わっている
       }
     }
   }

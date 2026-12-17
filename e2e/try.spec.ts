@@ -69,6 +69,9 @@ window.R = R;
           ?.executeJavaScript(code),
       js,
     ) as Promise<T>;
+  /** 残っている写し */
+  const pid = app.process().pid;
+  const left = () => readdirSync(tmpdir()).filter((f) => f.startsWith(`aidc-try-${pid}-`));
   try {
     const win = await app.firstWindow();
     await expect(win.getByRole("heading", { name: "AIDC" })).toBeVisible();
@@ -132,14 +135,14 @@ window.R = R;
     await panel.getByLabel("どこが、どうなっていてほしいか").fill("題を大きくしてほしい");
     await shot(tw, "try-2-panel.png");
     await panel.getByRole("button", { name: "部長に送る" }).click();
-    await expect(panel).toContainText("部署の部屋に送りました");
+    await expect(panel).toContainText("部長に送りました");
     expect(readdirSync(join(folder, ".aidc", "CEOの写し"))).toHaveLength(1);
 
     // 窓から終える。「離れますか」で止められず、写しは残らない
     await tw.getByRole("button", { name: "終える" }).click();
     await expect.poll(() => app.windows().length).toBe(1);
     await expect(sec.getByRole("button", { name: "動かしてみる" })).toBeEnabled();
-    await expect.poll(() => readdirSync(join(dataDir, "tryout"))).toEqual([]);
+    await expect.poll(() => left()).toEqual([]);
 
     // もう一度開くと、アプリが保存したものが残っている。終わったプロジェクトでは部長に送れない
     phase("completed", "completed");
@@ -156,7 +159,7 @@ window.R = R;
         ?.close(),
     );
     await expect(sec.getByRole("button", { name: "動かしてみる" })).toBeEnabled();
-    await expect.poll(() => readdirSync(join(dataDir, "tryout"))).toEqual([]);
+    await expect.poll(() => left()).toEqual([]);
     expect(existsSync(join(folder, "game", "index.html"))).toBe(true);
     expect(hits).toEqual([]);
     db.close();

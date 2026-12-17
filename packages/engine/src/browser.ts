@@ -208,6 +208,8 @@ export function serveFolder(
       res.end(code === 404 ? "見つかりません" : "使えません");
     };
     if (req.method !== "GET" && req.method !== "HEAD") return fail(405);
+    // ほかの名前の住所（外のページが 127.0.0.1 を指させたもの）からは読ませない
+    if (o.app && req.headers.host !== `127.0.0.1:${req.socket.localPort}`) return fail(403);
     let p: string;
     try {
       p = decodeURIComponent(new URL(req.url ?? "/", "http://127.0.0.1").pathname);

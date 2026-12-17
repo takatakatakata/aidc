@@ -231,7 +231,6 @@ export class Engine {
   /** 動かしてみる（Q122）。前に動いていた AIDC が写しを残していれば、裏で片付ける */
   private tryouts() {
     const t = new Tryouts({
-      dataDir: this.opts.dataDir,
       onChange: (projectId) => this.bus.emit({ topic: "tryout", projectId }),
       mask: (text) => maskText(this.opts.store.db, text),
     });

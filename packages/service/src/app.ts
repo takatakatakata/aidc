@@ -516,9 +516,10 @@ export function createApp(deps: AppDeps) {
     pcOnlyRoute(c, "動かしてみる操作");
     return c.json(await endTry(ctx(c), c.req.param("id")));
   });
-  app.post("/api/projects/:id/try/note", async (c) =>
-    c.json({ id: sendTryNote(ctx(c), c.req.param("id"), await json(c)) }, 201),
-  );
+  app.post("/api/projects/:id/try/note", async (c) => {
+    sendTryNote(ctx(c), c.req.param("id"), await json(c));
+    return c.json({ ok: true }, 201);
+  });
 
   // 中断・再開・中止（PCとスマホから同時に操作されうるため、プロジェクトの版を確かめる）
   app.post("/api/projects/:id/pause", async (c) => {

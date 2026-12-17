@@ -4,6 +4,7 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -15,23 +16,29 @@ import {
 } from "node:fs";
 import { rm } from "node:fs/promises";
 import type { Server } from "node:http";
+import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Launch, LaunchDevice, TryInfo, TrySession } from "@aidc/shared";
 import { serveFolder } from "./browser.ts";
-import { postCeoMessage } from "./commands.ts";
+import { decide, postCeoMessage } from "./commands.ts";
 import { killInside, realNode, runFenced } from "./fence.ts";
+import { pidAlive } from "./ios.ts";
 import { addHistory, type Ctx, ceoId, workspaceDir } from "./ops.ts";
 import { pcOnly } from "./personnel.ts";
 import { ACTIVE_PHASES, latestRun, projectRow } from "./queries.ts";
-import { all, newId, OperationError, one, run } from "./util.ts";
+import { all, newId, OperationError, one, run, STALE_MESSAGE } from "./util.ts";
 
 // 動かしてみる（Q122）。CEO が、社員の作ったアプリをプロジェクトの画面から動かして触る。
 // 成果の写しを作り、AIDC がかける柵（fence.ts）の中で組み立て、できたファイルだけをこの Mac の中だけの住所で配る。
 // 開くのは apps/desktop の分けた窓。組み立てのあとは、社員の作ったコードは窓の中だけで動く
 
-/** 置き場（AIDC のデータ領域の中。バックアップには入れない。残っていれば次の起動で消す） */
-export const TRYOUT_DIR = "tryout";
+/**
+ * 写しの置き場の名前（Mac の一時フォルダの中。後ろに AIDC のプロセスの番号が付く。残っていれば次の起動で消す）。
+ * 利用者のフォルダの下には置かない。Vite や Expo は設定ファイルを上のフォルダへたどって探し、有るのに柵で読めない
+ * ファイル（ホームフォルダの package.json など）に当たると、組み立てをやめてしまう（段階Aの終わりの確認で見つけた）
+ */
+export const TRYOUT_PREFIX = "aidc-try-";
 /** 触らないときに止めるまで */
 export const TRY_IDLE_MS = 30 * 60_000;
 /** 組み立ての時間の上限（道具の返事を待つ時間の中に収める） */
@@ -197,7 +204,8 @@ export const tryPartition = (projectId: string) =>
   `try-${createHash("sha256").update(projectId).digest("hex").slice(0, 20)}`;
 
 export interface TryoutOptions {
-  dataDir: string;
+  /** 写しを置く場所（なければ Mac の一時フォルダ） */
+  tmp?: string;
   onChange(projectId: string): void;
   /** 出力の秘密の値を伏せる */
   mask?(text: string): string;
@@ -217,7 +225,7 @@ export class Tryouts {
   private readonly stopper = new AbortController();
 
   constructor(private readonly o: TryoutOptions) {
-    this.root = join(realpathSync(o.dataDir), TRYOUT_DIR);
+    this.root = realpathSync(o.tmp ?? tmpdir());
   }
 
   session(): TrySession | undefined {
@@ -226,21 +234,19 @@ export class Tryouts {
     return s;
   }
 
-  /** 前に動いていた AIDC が残した写しと、その中で動いているものを片付ける */
-  async cleanLeftovers() {
-    if (!existsSync(this.root)) return;
+  /** 前に動いていた AIDC が残した写しと、その中で動いているものを片付ける（動いている AIDC のものには触れない） */
+  async cleanLeftovers(alive: (pid: number) => boolean = pidAlive) {
     for (const name of readdirSync(this.root)) {
+      const pid = Number(new RegExp(`^${TRYOUT_PREFIX}(\\d+)-`).exec(name)?.[1]);
+      if (!pid || alive(pid)) continue;
       const dir = join(this.root, name);
-      if (this.live?.work === dir) continue;
-      killInside(dir);
+      await killInside(dir);
       await rm(dir, { recursive: true, force: true, maxRetries: 3 });
     }
   }
 
   private newWork() {
-    const work = join(this.root, newId("try"));
-    mkdirSync(work, { recursive: true, mode: 0o700 });
-    return work;
+    return mkdtempSync(join(this.root, `${TRYOUT_PREFIX}${process.pid}-`));
   }
 
   /** 写しを作り、柵の中で組み立て、できたものだけを work/site に残す */
@@ -441,6 +447,13 @@ const host = (ctx: Ctx) => {
   return ctx.tryouts;
 };
 
+const openApproval = (ctx: Ctx, runId: string) =>
+  one<{ id: string; version: number }>(
+    ctx.db,
+    "SELECT id, version FROM ceo_requests WHERE run_id = ? AND kind = 'completion_approval' AND status = 'open'",
+    runId,
+  ) ?? null;
+
 /** プロジェクトの動かし方と、いまの状態 */
 export function tryInfo(ctx: Ctx, projectId: string): TryInfo {
   const { r } = projectRun(ctx, projectId);
@@ -451,6 +464,7 @@ export function tryInfo(ctx: Ctx, projectId: string): TryInfo {
     session: s?.projectId === projectId ? s : null,
     other: s && s.projectId !== projectId && s.state !== "failed" ? s.projectTitle : null,
     canSend: Boolean(r && activePhase(r.phase)),
+    approval: r ? openApproval(ctx, r.id) : null,
   };
   if (!r) return info;
   let root: string;
@@ -494,8 +508,15 @@ export async function endTry(ctx: Ctx, projectId: string): Promise<TryInfo> {
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 
-/** 触って気づいたことを、画面の写しを添えて部長に送る（進行中のプロジェクトだけ） */
-export function sendTryNote(ctx: Ctx, projectId: string, input: { text?: unknown; shot?: unknown }) {
+/**
+ * 触って気づいたことを、画面の写しを添えて部長に送る（進行中のプロジェクトだけ）。
+ * approval（画面に示した完了の承認）があれば、それを差し戻す指摘として送る
+ */
+export function sendTryNote(
+  ctx: Ctx,
+  projectId: string,
+  input: { text?: unknown; shot?: unknown; approval?: { id?: unknown; version?: unknown } },
+) {
   pcOnly(ctx, "動かしてみる操作");
   const { r } = projectRun(ctx, projectId);
   if (!r || !activePhase(r.phase))
@@ -519,11 +540,14 @@ export function sendTryNote(ctx: Ctx, projectId: string, input: { text?: unknown
     writeFileSync(join(dir, name), png, { flag: "wx" });
     shot = `${CEO_SHOT_DIR}${sep}${name}`;
   }
-  return postCeoMessage(
-    ctx,
-    r.department_id,
-    `「動かしてみる」で気づいたこと：${body}${shot ? `\n画面の写し：${shot}` : ""}`,
-  );
+  const note = `「動かしてみる」で気づいたこと：${body}${shot ? `\n画面の写し：${shot}` : ""}`;
+  if (input.approval) {
+    const { id, version } = input.approval;
+    if (id !== openApproval(ctx, r.id)?.id) throw new OperationError(STALE_MESSAGE, 409, true);
+    decide(ctx, String(id), { decision: "return", comment: note, version: Number(version) });
+    return;
+  }
+  postCeoMessage(ctx, r.department_id, note);
 }
 
 /** 部長が添えた動かし方を確かめて記録する（道具 set_launch） */

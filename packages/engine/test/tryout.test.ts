@@ -9,7 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, get } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,9 +17,9 @@ import { openStore } from "@aidc/store";
 import { afterEach, describe, expect, it } from "vitest";
 import { fenceProfile, nodeReadable, realNode, runFenced } from "../src/fence.ts";
 import { createProject, Engine, queries, requestProject } from "../src/index.ts";
-import { workspaceDir } from "../src/ops.ts";
+import { createCeoRequest, workspaceDir } from "../src/ops.ts";
 import { type Caller, callToolAsync } from "../src/tools.ts";
-import { endTry, findLaunches, normalizeLaunch, sendTryNote, startTry, tryInfo } from "../src/tryout.ts";
+import { endTry, findLaunches, normalizeLaunch, sendTryNote, startTry, Tryouts, tryInfo } from "../src/tryout.ts";
 import { TurnConnector } from "./turns.ts";
 
 // 動かしてみる（要件 Q122）：成果の写しを柵の中で組み立て、できたものだけをこの Mac の中だけで配る
@@ -66,6 +66,7 @@ describe("動かしてみる：柵", () => {
       say("中に書く", () => fs.writeFileSync("ok.txt", "1"));
       say("外に書く", () => fs.writeFileSync(${JSON.stringify(join(other, "x"))}, "1"));
       say("外を読む", () => fs.readFileSync(${JSON.stringify(join(other, "secret.txt"))}));
+      say("外にあるか", () => fs.statSync(${JSON.stringify(join(other, "secret.txt"))}));
       say("ホーム", () => fs.readdirSync(${JSON.stringify(homedir())}));
       console.log("値:" + (process.env.AIDC_TEST_SECRET ?? "無い"));
       fetch("http://127.0.0.1:${port}/").then(() => console.log("通信:できた"), (e) => console.log("通信:" + e.cause.code));`;
@@ -76,6 +77,7 @@ describe("動かしてみる：柵", () => {
       expect(r.output).toContain("中に書く:できた");
       expect(r.output).toContain("外に書く:EPERM");
       expect(r.output).toContain("外を読む:EPERM");
+      expect(r.output).toContain("外にあるか:EPERM");
       expect(r.output).toContain("ホーム:EPERM");
       expect(r.output).toContain("値:無い");
       expect(r.output).toContain("通信:EPERM");
@@ -189,7 +191,7 @@ describe("動かしてみる：プロジェクトで動かす", () => {
     };
     return { store, engine, dataDir, make, manager, phase, until, ...p };
   }
-  const left = (dataDir: string) => readdirSync(join(dataDir, "tryout"));
+  const left = () => readdirSync(tmpdir()).filter((f) => f.startsWith(`aidc-try-${process.pid}-`));
 
   it("終わったプロジェクトのページを配り、終えると写しも住所も残さない。次も同じ番号で配る", async () => {
     const s = setup();
@@ -203,7 +205,7 @@ describe("動かしてみる：プロジェクトで動かす", () => {
     expect(a.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
     expect(await (await fetch(`${a.url}js/a.js`)).text()).toBe("1");
     await endTry(s.engine.ctx, s.id);
-    expect(left(s.dataDir)).toEqual([]);
+    expect(left()).toEqual([]);
     await expect(fetch(String(a.url))).rejects.toThrow();
     startTry(s.engine.ctx, s.id, 0);
     expect((await s.until(["ready"])).url).toBe(a.url);
@@ -223,7 +225,7 @@ describe("動かしてみる：プロジェクトで動かす", () => {
     expect(tryInfo(s.engine.ctx, q.id).other).toBe("ゲーム");
     expect(() => startTry(s.engine.ctx, q.id, 0)).toThrow(/「ゲーム」を動かしています/);
     await s.engine.stop();
-    expect(left(s.dataDir)).toEqual([]);
+    expect(left()).toEqual([]);
   });
 
   it("スマホ・タブレットからは動かせない", () => {
@@ -246,11 +248,18 @@ describe("動かしてみる：プロジェクトで動かす", () => {
     const s = setup();
     built(
       s.root,
-      `const fs=require("node:fs"); fs.mkdirSync("dist",{recursive:true}); fs.writeFileSync("dist/index.html", "<p>"+require("lib")+"</p>");`,
+      // 設定ファイルを上にたどって探す道具（Vite や Expo）が、利用者のフォルダのファイルに当たって止まらない
+      `const fs=require("node:fs"), path=require("node:path");
+      for (let d=process.cwd(); d !== path.dirname(d); d=path.dirname(d)) {
+        const f = path.join(d, "package.json");
+        if (fs.existsSync(f)) fs.readFileSync(f);
+      }
+      fs.mkdirSync("dist",{recursive:true}); fs.writeFileSync("dist/index.html", "<p>"+require("lib")+"</p>");`,
     );
+    put(s.dataDir, { "package.json": "{}" });
     const r = await callToolAsync(s.engine.ctx, s.manager, "set_launch", { items: [item] });
     expect(r.text).toContain("「アプリ」の動かし方を添えました");
-    expect(left(s.dataDir)).toEqual([]);
+    expect(left()).toEqual([]);
     expect(tryInfo(s.engine.ctx, s.id).launches).toMatchObject([{ title: "アプリ", from: "manager" }]);
     startTry(s.engine.ctx, s.id, 0);
     const t = await s.until(["ready", "failed"]);
@@ -260,10 +269,19 @@ describe("動かしてみる：プロジェクトで動かす", () => {
     const page = await fetch(`${t.url}detail/1`, { headers: { accept: "text/html" } });
     expect(await page.text()).toBe("<p>ライブラリ</p>");
     expect((await fetch(`${t.url}none.js`)).status).toBe(404);
+    // ほかの名前で来た求め（外のページがこの Mac を指させたもの）には返さない
+    const port = new URL(String(t.url)).port;
+    const other = await new Promise((ok, ng) =>
+      get({ port, host: "127.0.0.1", headers: { host: `example.com:${port}` } }, (res) => ok(res.statusCode)).on(
+        "error",
+        ng,
+      ),
+    );
+    expect(other).toBe(403);
     // 成果は変わらず、写し（node_modules を含む）は組み立てのあと残らない
     expect(readFileSync(join(s.root, "app/dist/index.html"), "utf8")).toBe("前の組み立ての残り");
-    const [work] = left(s.dataDir);
-    expect(readdirSync(join(s.dataDir, "tryout", String(work)))).toEqual(["site"]);
+    const [work] = left();
+    expect(readdirSync(join(tmpdir(), String(work)))).toEqual(["site"]);
   }, 30_000);
 
   it("組み立てられない動かし方は、理由と出力を返し、記録しない", async () => {
@@ -284,7 +302,7 @@ describe("動かしてみる：プロジェクトで動かす", () => {
     symlinkSync(temp("outside"), join(s.root, "out-link"));
     expect((await call({ ...item, folder: "out-link" })).text).toContain("外のフォルダ");
     expect(tryInfo(s.engine.ctx, s.id).launches).toEqual([]);
-    expect(left(s.dataDir)).toEqual([]);
+    expect(left()).toEqual([]);
     const member = { ...s.manager, role: "member" as const };
     expect((await callToolAsync(s.engine.ctx, member, "set_launch", { items: [item] })).isError).toBe(true);
   }, 60_000);
@@ -303,10 +321,33 @@ describe("動かしてみる：プロジェクトで動かす", () => {
     expect(() => sendTryNote(s.engine.ctx, s.id, { text: "a" })).toThrow(/新しいプロジェクト/);
   });
 
-  it("前の AIDC が残した写しは、次の起動で片付ける", async () => {
+  it("完了の承認を待っている間は、差し戻す指摘として送る。先に対応されていれば受け付けない", () => {
     const s = setup();
-    put(s.dataDir, { "tryout/try_old/app/x": "1" });
-    await s.engine.ctx.tryouts?.cleanLeftovers();
-    expect(left(s.dataDir)).toEqual([]);
+    const id = createCeoRequest(s.engine.ctx, {
+      runId: s.runId,
+      departmentId: queries.org(s.store.db).departments[0]?.id ?? "",
+      fromId: s.manager.employeeId,
+      kind: "completion_approval",
+      title: "完了の承認",
+      body: "できました",
+    });
+    s.phase("completion_review");
+    const approval = tryInfo(s.engine.ctx, s.id).approval;
+    expect(approval?.id).toBe(id);
+    sendTryNote(s.engine.ctx, s.id, { text: "題を大きく", approval: approval ?? undefined });
+    expect(queries.requests(s.store.db, { id })[0]).toMatchObject({ status: "returned" });
+    expect(queries.project(s.store.db, s.id)?.run?.phase).toBe("running");
+    expect(tryInfo(s.engine.ctx, s.id).approval).toBeNull();
+    expect(() => sendTryNote(s.engine.ctx, s.id, { text: "題を大きく", approval: approval ?? undefined })).toThrow(
+      /対応済み/,
+    );
+  });
+
+  it("前の AIDC が残した写しは、次の起動で片付ける。動いている AIDC のものには触れない", async () => {
+    const tmp = temp("try-left");
+    put(tmp, { "aidc-try-111-a/app/x": "1", "aidc-try-222-b/app/x": "1", "other/x": "1" });
+    const t = new Tryouts({ tmp, onChange: () => {} });
+    await t.cleanLeftovers((pid) => pid === 222);
+    expect(readdirSync(tmp).sort()).toEqual(["aidc-try-222-b", "other"]);
   });
 });

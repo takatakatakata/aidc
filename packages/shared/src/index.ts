@@ -994,6 +994,8 @@ export interface TryInfo {
   other: string | null;
   /** 気づいたことを部長に送れるか（進行中のプロジェクトだけ） */
   canSend: boolean;
+  /** CEOの対応を待っている完了の承認。この間に送るときは、差し戻して送る（部長は、差し戻されるまで直せない） */
+  approval: { id: string; version: number } | null;
 }
 
 /** 動かしてみる窓への操作（PCだけ）。写しは PNG（base64） */
