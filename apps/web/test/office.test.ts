@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { type BubbleBox, MAX_LIFT, overlap, placeBubbles } from "../src/office/bubble.ts";
 import {
   areaShape,
   buildLayout,
@@ -16,9 +17,12 @@ import {
   canChat,
   chatBeats,
   chatKind,
+  MESSAGE_WAIT,
   type MotionPerson,
   messageMotion,
+  queueStep,
   showsWorking,
+  VISIT_WAIT,
 } from "../src/office/motion.ts";
 
 const depts = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `d${i}`, name: `部署${i}` }));
@@ -306,5 +310,69 @@ describe("Message の投稿とオフィスの動き", () => {
     );
     expect(mo).toMatchObject({ from: "boss", how: "celebrate", crowd: ["m1", "m2"], cheer: false });
     expect(mo?.text).toBe(body.replace("@m1 @m2 ", ""));
+  });
+});
+
+describe("吹き出しの置き場所", () => {
+  const W = 1400;
+  const at = (x: number, y: number, w = 240): BubbleBox => ({ x, y, w, h: 26 });
+  /** 全体を表示したときの、3列の席の6人の頭の位置 */
+  const seats = [at(512, 203), at(587, 240), at(662, 278), at(437, 240), at(512, 278), at(587, 315)];
+
+  it("重ならなければ、話している社員の真上から動かさない", () => {
+    for (const p of placeBubbles([at(300, 300), at(800, 300)], W))
+      expect(p).toMatchObject({ dx: 0, lift: 0, tail: 120 });
+  });
+
+  it("6人が同時に話しても重ならず、しっぽは話している社員を指し、大きく離れない", () => {
+    const places = placeBubbles(seats, W);
+    places.forEach((p, i) => {
+      const q = seats[i] as BubbleBox;
+      expect(p.x - q.w / 2 + p.tail).toBeCloseTo(q.x);
+      expect(p.lift).toBeLessThanOrEqual(MAX_LIFT);
+      for (const [j, o] of places.entries())
+        if (j < i) expect(overlap({ ...p, w: 240, h: 26 }, { ...o, w: 240, h: 26 })).toBe(0);
+    });
+  });
+
+  it("あとから出た吹き出しに押されて、先に出た吹き出しが動かない", () => {
+    expect(placeBubbles(seats, W).slice(0, 3)).toEqual(placeBubbles(seats.slice(0, 3), W));
+  });
+
+  it("オフィスの端でははみ出さず、しっぽだけを話している社員に寄せる", () => {
+    const [p] = placeBubbles([at(40, 300)], W);
+    expect(p?.x).toBe(124);
+    expect(p?.tail).toBe(36);
+  });
+
+  it("前の置き場所でまだ重ならなければ、わずかに良い場所があっても動かさない", () => {
+    const prev = { dx: -80, lift: 0 };
+    expect(placeBubbles([{ ...at(600, 300), prev }], W)[0]).toMatchObject(prev);
+  });
+});
+
+describe("待っている動きの順番", () => {
+  const seated = { busy: false, away: false, speaking: false, visits: false };
+  const free = { busy: false };
+
+  it("席を離れている間は、残っている相手を先に回り、紙飛行機は古くしないで待たせる", () => {
+    const out = { ...seated, away: true, visits: true };
+    expect(queueStep("face", 5, out, free)).toBe("start");
+    expect(queueStep("msg", 5, out, free)).toBe("hold");
+    expect(queueStep("msg", 5, { ...out, busy: true }, free)).toBe("hold");
+    expect(queueStep("msg", 5, { ...out, visits: false }, free)).toBe("start");
+  });
+
+  it("大勢への依頼は、最後の人の番まで捨てない", () => {
+    expect(queueStep("face", MESSAGE_WAIT + 30, seated, free)).toBe("start");
+    expect(queueStep("face", VISIT_WAIT + 1, seated, free)).toBe("drop");
+    expect(queueStep("msg", MESSAGE_WAIT + 1, seated, free)).toBe("drop");
+  });
+
+  it("どちらかが動きの途中か、自分の吹き出しが出ている間は歩き出さない", () => {
+    expect(queueStep("face", 0, { ...seated, busy: true }, free)).toBe("wait");
+    expect(queueStep("board", 0, seated, { busy: true })).toBe("wait");
+    expect(queueStep("face", 0, { ...seated, speaking: true }, free)).toBe("wait");
+    expect(queueStep("msg", 0, { ...seated, speaking: true }, { busy: true })).toBe("start");
   });
 });

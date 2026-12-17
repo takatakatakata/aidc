@@ -151,3 +151,56 @@ test("名前の札は、設定で「マウスを当てたとき」にすると�
     await done();
   }
 });
+
+test("部長が続けて依頼すると、1人ごとに席へ戻らず順に回り、吹き出しのしっぽは話している社員を指す", async () => {
+  const { win, done } = await launch("office-visits");
+  try {
+    const seen = await win.evaluate(async () => {
+      type Actor = {
+        p: { id: string; name: string; position: string; departmentId: string | null };
+        sitting: boolean;
+        doing: string;
+        screen: { x: number } | null;
+        bub: HTMLElement;
+      };
+      const office = (window as unknown as { __aidcOffice: unknown }).__aidcOffice as {
+        actors: Map<string, Actor>;
+        scale: number;
+        setMessages(dept: string, list: unknown[]): void;
+      };
+      const all = [...office.actors.values()];
+      const boss = all.find((a) => a.p.name === "高橋 美咲") as Actor;
+      const members = all.filter((a) => a.p.position === "member" && a.p.departmentId === boss.p.departmentId);
+      const dept = boss.p.departmentId as string;
+      office.setMessages(dept, []);
+      const body = "画面と保存の手順を分けて作り、終わったら報告してください";
+      const posts = members.slice(0, 2).map((m, i) => ({
+        id: `visit-${i}`,
+        senderId: boss.p.id,
+        kind: "request",
+        body: `@x ${body}`,
+        mentions: [m.p.id],
+      }));
+      office.setMessages(dept, posts);
+      const talked: string[] = [];
+      let satBetween = false;
+      let tailOff = 0;
+      const end = performance.now() + 45_000;
+      while (talked.length < 2 && performance.now() < end) {
+        await new Promise((r) => requestAnimationFrame(r));
+        if (talked.length === 1 && boss.sitting) satBetween = true;
+        if (!boss.doing.includes("直接話している")) continue;
+        if (!talked.includes(boss.doing)) talked.push(boss.doing);
+        if (boss.bub.style.display !== "block" || !boss.screen) continue;
+        const left = Number.parseFloat(boss.bub.style.left) - boss.bub.offsetWidth / 2;
+        const tail = left + Number.parseFloat(boss.bub.style.getPropertyValue("--tail"));
+        tailOff = Math.max(tailOff, Math.abs(tail - boss.screen.x * office.scale));
+      }
+      return { members: posts.length, talked: talked.length, satBetween, tailOff };
+    });
+    expect(seen).toMatchObject({ members: 2, talked: 2, satBetween: false });
+    expect(seen.tailOff).toBeLessThan(2);
+  } finally {
+    await done();
+  }
+});

@@ -67,6 +67,48 @@ export function messageMotion(m: MotionMessage, people: MotionPerson[], given: S
   return { from: from.id, to: to.id, how, text, cheer: m.kind === "report", crowd: [] };
 }
 
+/** 紙飛行機のやり取りを待てる秒数（古くなったものは見せない。記録は Message に残る） */
+export const MESSAGE_WAIT = 30;
+/** 直接話しに行く動きを待てる秒数（部長が大勢に続けて依頼すると、最後の人まで1分以上かかる） */
+export const VISIT_WAIT = 150;
+
+/** 相手のところへ歩いて話す動きか */
+export const isVisit = (how: MotionHow) => how === "face" || how === "board";
+
+/** 待っている動きを始めてよいか決めるための、送り手の様子 */
+export interface SenderState {
+  /** ほかの動きの途中 */
+  busy: boolean;
+  /** 席を離れている */
+  away: boolean;
+  /** 自分の吹き出しをまだ出している */
+  speaking: boolean;
+  /** 直接話しに行く用がほかにも残っている */
+  visits: boolean;
+}
+
+/**
+ * 待っている動き（紙飛行機・直接話す）をどうするか。
+ * start：始める、wait：あとで見直す、hold：待つ間は古くなったと数えない、drop：捨てる。
+ * 席を離れている間は、残っている相手のところを先に回り、紙飛行機は席に戻ってから送る
+ * （1人と話すごとに席へ戻って送り、また出かける動きにしない）。
+ */
+export function queueStep(
+  how: MotionHow,
+  waited: number,
+  from: SenderState,
+  target: { busy: boolean },
+): "start" | "wait" | "hold" | "drop" {
+  if (isVisit(how)) {
+    if (waited > VISIT_WAIT) return "drop";
+    // 席で出した吹き出しを付けたまま歩き出さない
+    return from.busy || target.busy || from.speaking ? "wait" : "start";
+  }
+  if (from.away && from.visits) return "hold";
+  if (waited > MESSAGE_WAIT) return "drop";
+  return from.busy ? "wait" : "start";
+}
+
 /** 状態ごとの行動の種類（要件「状態ごとの行動」） */
 export type Behavior =
   /** 中断中：ドアから部屋を出ていく */

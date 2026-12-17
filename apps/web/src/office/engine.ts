@@ -12,6 +12,7 @@ import {
   type Position,
   seatColumns,
 } from "@aidc/shared";
+import { type Box, placeBubbles, type Shift } from "./bubble.ts";
 import {
   areaShape,
   BY,
@@ -34,9 +35,11 @@ import {
   canChat,
   chatBeats,
   chatKind,
+  isVisit,
   type MotionHow,
   messageMotion,
   PASS_CHANCE,
+  queueStep,
   showsWorking,
 } from "./motion.ts";
 import { Painter, type PaintLayer, toRgb } from "./paint.ts";
@@ -127,6 +130,8 @@ interface Actor {
   idleIdx: number;
   walkDist: number;
   bubble: { text: string; kind: BubbleKind; start: number; until: number; wrap?: boolean } | null;
+  /** 吹き出しを本来の場所からどれだけずらしたか（出ている間はなるべく動かさない） */
+  bubShift: Shift | null;
   /** 手の空いた社員どうしで笑い合っているときの相手 */
   chat: Chat | null;
   doing: string;
@@ -593,6 +598,7 @@ export class OfficeEngine {
       idleIdx: i,
       walkDist: 0,
       bubble: null,
+      bubShift: null,
       chat: null,
       doing: "",
       alertUntil: 0,
@@ -908,13 +914,20 @@ export class OfficeEngine {
     this.queue.push({ ...mo, at: this.T });
   }
 
+  /** 直接話しに行く用が残っているか */
+  private hasVisit(a: Actor) {
+    return this.queue.some((e) => e.from === a.p.id && isVisit(e.how));
+  }
+
   private runQueue() {
+    // 先に待っている動きがある送り手（あとの投稿が追い越さないようにする）
+    const waiting = new Set<Actor>();
     for (let i = 0; i < this.queue.length; i++) {
       const e = this.queue[i];
       if (!e) continue;
       const f = this.actors.get(e.from);
       const t = this.actors.get(e.to);
-      if (!f || !t || this.T - e.at > 30 || f.hidden || !f.desk) {
+      if (!f || !t || f.hidden || !f.desk || (e.how === "celebrate" && this.T - e.at > 30)) {
         this.queue.splice(i--, 1);
         continue;
       }
@@ -929,8 +942,22 @@ export class OfficeEngine {
         continue;
       }
       if (e.how !== "msg" && (t.hidden || !t.desk)) e.how = "msg";
-      if (f.lock || (e.how !== "msg" && t.lock)) continue;
+      const step = queueStep(
+        e.how,
+        this.T - e.at,
+        {
+          busy: f.lock || (waiting.has(f) && !isVisit(e.how)),
+          away: this.motion && !this.atHome(f),
+          speaking: this.motion && Boolean(f.bubble && this.T < f.bubble.until),
+          visits: this.hasVisit(f),
+        },
+        { busy: t.lock },
+      );
+      if (step === "hold") e.at = this.T;
+      if (step === "wait") waiting.add(f);
+      if (step === "hold" || step === "wait") continue;
       this.queue.splice(i--, 1);
+      if (step === "drop") continue;
       if (!this.motion) {
         this.say(f, e.text, 3.2, e.how === "msg" ? "msg" : "face");
         t.alertUntil = this.T + 1.6;
@@ -952,6 +979,23 @@ export class OfficeEngine {
     a.lock = false;
     a.plan = [];
     a.cur = null;
+  }
+  /**
+   * 直接話し終えたあと：もう次の動きを始めてよいことにして、席に戻る。
+   * 次に話す相手がいれば、席に戻らずそのまま向かう（runQueue がこの予定を置き換える）。
+   * 相手の手が空くのを待つ間と、まだ作業中で続けて依頼しそうなときは、少しその場にとどまる
+   */
+  private leaveTalk(a: Actor, act: OfficeAct): Step[] {
+    const stay = () => (this.hasVisit(a) ? 6 : a.p.position === "manager" && WORK.includes(a.p.state) ? 3 : 0.3);
+    return [
+      {
+        call: () => {
+          a.lock = false;
+        },
+      },
+      { act, back: false, side: -1, until: () => a.t >= stay(), doing: "次の用件を確かめている" },
+      ...this.toSeatAfter(a),
+    ];
   }
   private head(a: Actor): Pt {
     if (a.screen && !a.hidden) return [a.screen.x, a.screen.top + 6];
@@ -1065,8 +1109,7 @@ export class OfficeEngine {
       { act: "talk", side: -1, dur: 3.2, say: text, sayDur: 3.4, doing: `${to.p.name}さんと直接話している` },
       { call: () => (ev.stage = 2) },
       { act: "stand", side: -1, until: () => ev.stage >= 3 },
-      ...this.toSeatAfter(from),
-      { call: () => this.unlock(from) },
+      ...this.leaveTalk(from, hold),
     ];
   }
 
@@ -1094,8 +1137,7 @@ export class OfficeEngine {
       { act: "talk", back: false, side: -1, dur: 3.4, say: text, sayDur: 3.6, doing: "差し戻している" },
       { call: () => (ev.stage = 2) },
       { act: "stand", back: false, side: -1, until: () => ev.stage >= 3 },
-      ...this.toSeatAfter(from),
-      { call: () => this.unlock(from) },
+      ...this.leaveTalk(from, "stand"),
     ];
   }
 
@@ -1687,7 +1729,9 @@ export class OfficeEngine {
       el.style.width = `${r.w * s}px`;
       el.style.height = `${r.h * s}px`;
     }
-    const vis: { el: HTMLDivElement; x: number; y: number; w: number; h: number; id: string }[] = [];
+    const vis: { a: Actor; start: number; x: number; y: number; w: number; h: number }[] = [];
+    // 社員の顔の範囲（吹き出しはなるべくこれを隠さない）
+    const faces: (Box & { a: Actor })[] = [];
     // 名前の札の範囲（吹き出しはこれも避ける。x は中央、y は下端）
     const tags: { id: string; x: number; y: number; w: number; h: number; el: HTMLDivElement; keep: number }[] = [];
     for (const a of this.actors.values()) {
@@ -1696,6 +1740,7 @@ export class OfficeEngine {
       // 押せる場所
       if (a.screen && !a.hidden) {
         const h = a.screen.hit;
+        faces.push({ a, x: a.screen.x * s, y: (a.screen.top + 20) * s, w: 22 * s, h: 20 * s });
         a.hit.style.display = "";
         a.hit.style.left = `${h.x * s}px`;
         a.hit.style.top = `${h.y * s}px`;
@@ -1765,13 +1810,15 @@ export class OfficeEngine {
         if (a.bub.dataset.k !== k) {
           a.bub.dataset.k = k;
           a.bub.className = `of-bub${b.kind === "msg" ? " mail" : b.kind === "st" ? " st" : ""}${b.wrap ? " wrap" : ""}`;
-          a.bub.innerHTML =
+          a.bub.innerHTML = `<span class="tx">${
             (b.kind === "msg" ? MAIL : "") +
-            esc(b.text).replace(/@[A-Za-z0-9._-]+/g, (m) => `<span class="mention">${m}</span>`);
+            esc(b.text).replace(/@[A-Za-z0-9._-]+/g, (m) => `<span class="mention">${m}</span>`)
+          }</span>`;
+          a.bubShift = null;
         }
         vis.push({
-          id: p.id,
-          el: a.bub,
+          a,
+          start: b.start,
           x: ax * s,
           y: ay * s - (showName ? 22 : 6),
           w: a.bub.offsetWidth,
@@ -1790,29 +1837,30 @@ export class OfficeEngine {
     }
     tags.length = 0;
     tags.push(...shown);
-    // 吹き出しは部屋の端からはみ出さないようにし、重なったら上にずらす
-    for (const q of vis) q.x = Math.max(q.w / 2 + 4, Math.min(ow - q.w / 2 - 4, q.x));
-    const hits = (
-      a: { x: number; y: number; w: number; h: number },
-      c: { x: number; y: number; w: number; h: number },
-    ) => Math.abs(a.x - c.x) < (a.w + c.w) / 2 + 4 && a.y > c.y - c.h - 6 && a.y - a.h < c.y + 6;
-    for (const q of vis)
-      for (let n = 0; n < 4; n++) {
-        const t = tags.find((t) => t.id !== q.id && hits(q, t));
-        if (!t) break;
-        q.y = t.y - t.h - 8;
-      }
-    vis.sort((a, c) => c.y - a.y);
-    for (let i = 0; i < vis.length; i++)
-      for (let j = 0; j < i; j++) {
-        const a = vis[i] as (typeof vis)[number];
-        const c = vis[j] as (typeof vis)[number];
-        if (hits(a, c)) a.y = c.y - c.h - 8;
-      }
-    for (const q of vis) {
-      q.el.style.left = `${q.x}px`;
-      q.el.style.top = `${Math.max(q.h + 4, q.y)}px`;
-    }
+    // 吹き出しは先に出たものから置く。しっぽで話している社員を指したまま、重ならない近い場所を選ぶ
+    vis.sort((a, c) => a.start - c.start);
+    const places = placeBubbles(
+      vis.map((q) => ({ x: q.x, y: q.y, w: q.w, h: q.h, prev: q.a.bubShift })),
+      ow,
+      (i) => {
+        const self = vis[i]?.a;
+        return [
+          ...faces.filter((f) => f.a !== self).map((f) => ({ ...f, weight: 0.2 })),
+          ...tags.filter((t) => t.id !== self?.p.id).map((t) => ({ ...t, weight: 0.05 })),
+        ];
+      },
+    );
+    places.forEach((b, i) => {
+      const a = vis[i]?.a;
+      if (!a) return;
+      a.bubShift = { dx: b.dx, lift: b.lift };
+      a.bub.style.left = `${b.x}px`;
+      a.bub.style.top = `${b.y}px`;
+      // 上げた吹き出しは奥に重ねる（伸ばしたしっぽが、ほかの吹き出しの文字にかからないように）
+      a.bub.style.zIndex = `${Math.max(0, 100 - b.lift)}`;
+      a.bub.style.setProperty("--tail", `${b.tail}px`);
+      a.bub.style.setProperty("--lift", `${b.lift}px`);
+    });
     this.placePop();
   }
 

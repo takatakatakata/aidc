@@ -3290,10 +3290,9 @@ ul.refs li {
   --bgc: #fffdf8;
   position: absolute;
   transform: translate(-50%, -100%);
-  transform-origin: 50% 100%;
+  transform-origin: var(--tail, 50%) 100%;
+  width: max-content;
   max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   background: var(--bgc);
   border: 2px solid var(--bd);
   border-radius: 10px;
@@ -3306,10 +3305,27 @@ ul.refs li {
   box-shadow: 2px 3px 0 #ddd7cc;
   animation: of-pop 0.22s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
+/* 長い文面はここで切る（外側で切ると、しっぽまで切れて見えなくなる） */
+.of-bub .tx {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 上にずらしたときに、話している社員までしっぽを伸ばす線 */
+.of-bub::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--tail, 50%) - 2px);
+  top: 100%;
+  width: 2px;
+  height: var(--lift, 0px);
+  background: var(--bd);
+  transform: translateX(-50%);
+}
 .of-bub::after {
   content: "";
   position: absolute;
-  left: 50%;
+  left: calc(var(--tail, 50%) - 2px);
   bottom: -6px;
   width: 8px;
   height: 8px;
@@ -3321,8 +3337,6 @@ ul.refs li {
 }
 /* 完了の労い：長い文面を折り返して全文を出す */
 .of-bub.wrap {
-  width: max-content;
-  max-width: 240px;
   white-space: normal;
 }
 .of-bub .mention {
@@ -3351,7 +3365,6 @@ ul.refs li {
   color: var(--text-2);
   box-shadow: none;
   animation: none;
-  overflow: visible;
 }
 .of-bub.st::after {
   border-width: 0 1px 1px 0;
