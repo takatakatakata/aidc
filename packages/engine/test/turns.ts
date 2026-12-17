@@ -1,3 +1,5 @@
+import { type ChildProcess, spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AgentConnector, AgentEvent, AgentRunRequest, FinishReason } from "@aidc/agent";
@@ -20,6 +22,8 @@ export type Turn = {
   limit?: Extract<AgentEvent, { kind: "limit" }>;
   /** 最後の返答のあとも、裏で動かしたコマンドを待って終わらない（実際の Claude Code と同じ）。読むのをやめると終わる */
   linger?: boolean;
+  /** 作業フォルダで、手元のサーバー（本物の node）を裏で立てたままにする */
+  server?: boolean;
   /** 最後の返答 */
   result?: string;
   /** 終わりに知らせる料金（Claude Code と同じく、続けた会話では会話の通算） */
@@ -35,6 +39,8 @@ export class TurnConnector implements AgentConnector {
   toolTimeout?: number;
   /** 終わった回（@ID-01 など。実行管理が結果を受け取り終えたところ） */
   readonly ended = new Set<string>();
+  /** 立てたサーバー（@ID-01 など） */
+  readonly servers: Record<string, ChildProcess> = {};
   /** 待っている実行が道具を呼び終えたら解決する */
   readonly hung: Promise<void>;
   private onHung?: () => void;
@@ -74,7 +80,13 @@ export class TurnConnector implements AgentConnector {
       };
       return;
     }
-    yield { kind: "process", pid: 424242 };
+    if (turn.server) {
+      const code = `require("node:http").createServer().listen(0, "127.0.0.1", () => console.log("ok"))`;
+      const child = spawn("/bin/sh", ["-c", `"${process.execPath}" -e '${code}' & wait`], { cwd: req.cwd });
+      this.servers[key] = child;
+      await once(child.stdout, "data");
+      yield { kind: "process", pid: child.pid as number };
+    } else yield { kind: "process", pid: 424242 };
     yield { kind: "started", sessionId: req.sessionId ?? req.newSessionId };
     if (turn.hold) await turn.hold;
     const out: string[] = [];

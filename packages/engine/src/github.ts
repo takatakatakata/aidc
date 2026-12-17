@@ -283,7 +283,7 @@ export function saveGithub(ctx: Ctx, input: Partial<GithubConnectionInput>, regi
   return githubView(ctx);
 }
 
-/** 接続を消す。トークンを保存庫から消す。社員・部署の権限の設定は残す（使えなくなる） */
+/** 接続を消す。トークンを保存庫から消す。社員の権限の設定は残す（使えなくなる） */
 export function deleteGithub(ctx: Ctx) {
   if (!githubConnection(ctx.db)) throw new OperationError("接続は登録していません", 404);
   ctx.vault?.delete(GITHUB_TOKEN_KEY);

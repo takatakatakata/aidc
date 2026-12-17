@@ -12,6 +12,7 @@ import {
   pauseProject,
   queries,
   requestProject,
+  setDepartmentCapabilities,
   updateSettings,
 } from "../src/index.ts";
 import { type Action, type Turn, TurnConnector } from "./turns.ts";
@@ -166,6 +167,35 @@ describe("裏で動かしたサーバーが残ったとき（M15 段階A）", ()
     expect(t.db.prepare("SELECT status, reason, result FROM agent_runs WHERE task_id IS NOT NULL").all()).toMatchObject(
       [{ status: "completed", reason: "completed", result: "できました" }],
     );
+  });
+
+  it("部長は、自分で立てたサーバーだけが残っていれば、待たずに切り上げて成功として残し、サーバーを止める（Q120）", async () => {
+    const t = setup(
+      {
+        "misaki-01": {
+          actions: [{ tool: "submit_plan", input: { summary: "1つで作ります。", steps: [step("画面", "@ren")] } }],
+          server: true,
+          linger: true,
+        },
+      },
+      { settings: { "access.capabilities": "web,command,browser,packages" } },
+    );
+    const boss = queries.org(t.db).employees.find((e) => e.handle === "misaki");
+    if (!boss) throw new Error("部長がいません");
+    setDepartmentCapabilities(t.engine.ctx, t.dept.id, {
+      people: [{ id: boss.id, version: boss.version, capabilities: ["command", "packages"] }],
+    });
+    t.start();
+    await t.until("部長の実行が終わる", () => t.done("misaki-01"));
+    await t.until(
+      "記録",
+      () => (t.db.prepare("SELECT status FROM agent_runs").get() as { status: string }).status !== "running",
+    );
+    expect(t.db.prepare("SELECT status, reason FROM agent_runs").all()).toMatchObject([
+      { status: "completed", reason: "completed" },
+    ]);
+    const server = t.agent.servers["misaki-01"];
+    await t.until("サーバーが止まる", () => server?.exitCode !== null || server?.signalCode !== null);
   });
 
   it("まだ報告していないときは、裏のコマンド（長い試験など）の続きがありうるので待つ", async () => {
