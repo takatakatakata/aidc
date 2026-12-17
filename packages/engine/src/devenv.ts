@@ -171,7 +171,8 @@ const inside = (dir: string, p: string) => {
 /**
  * 社員の作業で動いているサーバーの見張り（Q117）。
  * - 社員の実行（claude のプロセス）から生まれたプロセスと、実行の間に作業フォルダで始まったプロセスを、その実行のものとみなす
- *   （裏で動かしたサーバーは親が終わると親から外れるため、作業フォルダと始まった時刻でも見分ける）
+ *   （裏で動かしたサーバーは親が終わると親から外れるため、作業フォルダと始まった時刻でも見分ける）。
+ *   同じフォルダで動いているほかの社員の実行と、そこから生まれたプロセスは除く
  * - この Mac の外からつながる住所（0.0.0.0 など）で待ち受けたものは止める（sandbox ではこれを止められないため）
  * - 実行が終わったら、その実行のプロセスをすべて止める
  */
@@ -182,6 +183,19 @@ export class ServerWatch {
   private readonly since: number;
   /** いま見張っているもの（同じフォルダで同時に動くほかの社員のサーバーを、自分のものと取り違えないため） */
   private static readonly active = new Set<ServerWatch>();
+  /** いま動いている社員の実行（見張りの付かないものも含む）。Claude Code 自身も、sandbox の通信の中継で待ち受けるため */
+  private static readonly runs = new Map<number, number>();
+
+  /** 社員の実行が始まったことを知らせる。終わったら返した関数を呼ぶ */
+  static running(pid: number): () => void {
+    const { runs } = ServerWatch;
+    runs.set(pid, (runs.get(pid) ?? 0) + 1);
+    return () => {
+      const n = (runs.get(pid) ?? 0) - 1;
+      if (n > 0) runs.set(pid, n);
+      else runs.delete(pid);
+    };
+  }
 
   constructor(
     private readonly o: {
@@ -202,12 +216,12 @@ export class ServerWatch {
 
   /** ほかの社員の実行から生まれたプロセスか（覚えているものか、親をたどるとその実行に着くもの） */
   private others(pid: number, byPid: Map<number, ProcessInfo>): boolean {
-    for (const w of ServerWatch.active) {
-      if (w === this) continue;
-      for (let q = byPid.get(pid), n = 0; q && n < 64; q = byPid.get(q.ppid), n++) {
-        if (q.pid === w.o.rootPid || w.mine.get(q.pid) === q.started) return true;
-        if (q.ppid <= 1) break;
-      }
+    const rest = [...ServerWatch.active].filter((w) => w !== this);
+    for (let q = byPid.get(pid), n = 0; q && n < 64; q = byPid.get(q.ppid), n++) {
+      const { pid: id, started } = q;
+      if (id !== this.o.rootPid && ServerWatch.runs.has(id)) return true;
+      if (rest.some((w) => w.o.rootPid === id || w.mine.get(id) === started)) return true;
+      if (q.ppid <= 1) break;
     }
     return false;
   }

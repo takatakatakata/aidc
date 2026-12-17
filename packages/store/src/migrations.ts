@@ -1023,6 +1023,13 @@ export const migrations: readonly Migration[] = [
         WHERE kind = 'hire' AND json_valid(data) AND json_array_length(data, '$.form.capabilities') = 0;
     `,
   },
+  {
+    version: 27,
+    description: "部長への出来事に、報告の届いた作業をひも付ける（確かめている最中の表示。Q078）",
+    sql: `
+      ALTER TABLE manager_events ADD COLUMN task_id TEXT;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

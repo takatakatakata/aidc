@@ -15,6 +15,7 @@ import { Icon } from "./ui.tsx";
 const SUMMARY: { label: string; states: FlowState[] }[] = [
   { label: "いま作業中", states: ["working", "queued"] },
   { label: "依頼待ち", states: ["ready"] },
+  { label: "部長が確認中", states: ["reviewing"] },
   { label: "部長の確認待ち", states: ["review"] },
   { label: "CEOの承認待ち", states: ["approval"] },
 ];
@@ -136,7 +137,9 @@ export function PlanFlow({
     const el = box.current;
     if (!el || opened.current || !tasks) return;
     opened.current = true;
-    const card = el.querySelector<HTMLElement>('[data-state="working"], [data-state="review"], [data-state="ready"]');
+    const card = el.querySelector<HTMLElement>(
+      '[data-state="working"], [data-state="reviewing"], [data-state="review"], [data-state="ready"]',
+    );
     if (card && el.scrollWidth > el.clientWidth) {
       el.scrollLeft = Math.max(0, card.offsetLeft - el.clientWidth / 2 + card.offsetWidth / 2);
     }

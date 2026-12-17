@@ -5,11 +5,12 @@ import { when } from "./labels.ts";
 
 type Step = Plan["steps"][number];
 
-/** 札の状態。working 作業中、queued 着手待ち、review 部長の確認待ち、ready 依頼待ち、waiting 前のステップ待ち、
+/** 札の状態。working 作業中、queued 着手待ち、reviewing 部長が確認中、review 部長の確認待ち、ready 依頼待ち、waiting 前のステップ待ち、
  * approval CEOの承認待ち、attention 手詰まり・失敗・確認待ち、staffing 人員待ち、done 完了、stopped 中断中・中止、planned 計画（状態なし） */
 export type FlowState =
   | "working"
   | "queued"
+  | "reviewing"
   | "review"
   | "ready"
   | "waiting"
@@ -58,6 +59,10 @@ export function stepView(
   if (!task) return v("ready", "依頼待ち", "部長の依頼待ち");
   if (task.status === "failed") return v("attention", "失敗", task.stateReason ?? "");
   if (task.blocker && task.status !== "running") return v("attention", "手詰まり", "部長の対応待ち");
+  // 部長が自分で起動して確かめると数分かかるため、待っているだけの状態と分けて示す
+  if (task.reviewingSince) {
+    return v("reviewing", "部長が確認中", elapsed(minutes(task.reviewingSince, opts.now)));
+  }
   // 報告が届いたステップは、実行管理の状態でも「確認待ち（部長）」になる。部長の確認待ちとして示す
   if (task.status === "reported") return v("review", "部長の確認待ち", `報告 ${when(task.updatedAt)}`);
   if (task.status === "accepted") return v("review", "部長の確認待ち", "受理済み・完了の処理待ち");

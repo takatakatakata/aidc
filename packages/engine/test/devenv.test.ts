@@ -145,6 +145,28 @@ describe("手元のサーバーの見張り", () => {
     expect(os.killed).toEqual([101, 201]);
   });
 
+  it("見張りの付かない社員の実行（Claude Code が通信の中継で待ち受ける）と、その子も、自分のものとして止めない", () => {
+    const { os, source } = fakeOs({ 200: "/w", 201: "/w/app", 300: "/w" });
+    os.procs = [
+      { pid: 100, ppid: 1, started: T },
+      { pid: 200, ppid: 1, started: T + 1_000 },
+      { pid: 201, ppid: 200, started: T + 2_000 },
+      { pid: 300, ppid: 1, started: T + 2_000 },
+    ];
+    os.listening = [
+      { pid: 200, host: "127.0.0.1", port: 4000 },
+      { pid: 201, host: "127.0.0.1", port: 5000 },
+      { pid: 300, host: "127.0.0.1", port: 6000 },
+    ];
+    const done = ServerWatch.running(200);
+    const w = new ServerWatch({ rootPid: 100, cwd: "/w", onBlocked: () => {}, source, startedAt: T });
+    w.tick();
+    expect(w.ports()).toEqual([6000]);
+    w.stop();
+    expect(os.killed).toEqual([300]);
+    done();
+  });
+
   it("ポートを指定して、この実行のサーバーだけを止められる", () => {
     const { os, source } = fakeOs();
     os.procs = [

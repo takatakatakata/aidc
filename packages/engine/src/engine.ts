@@ -1436,6 +1436,7 @@ export class Engine {
     let workdir = "";
     const deniedPaths: string[] = [];
     let watch: ServerWatch | undefined;
+    let runEnded: (() => void) | undefined;
     try {
       // 作業フォルダ（専用フォルダが見つからない・登録した場所の外にあるときは、失敗として記録する）
       let cwd = join(this.opts.dataDir, "advisor");
@@ -1494,6 +1495,9 @@ export class Engine {
       })) {
         if (e.kind === "process") {
           run(db, "UPDATE agent_runs SET pid = ? WHERE id = ?", e.pid, agentRunId);
+          // 同じフォルダで動くほかの社員の見張りに、この実行を止めさせない（見張りの付かない実行も知らせる）
+          runEnded?.();
+          runEnded = ServerWatch.running(e.pid);
           // 手元のサーバーの見張り：外からつながる住所で待ち受けたものは止め、終わったら残りを止める（Q117）
           if (perm.network?.allowLocalBinding) {
             watch?.stop();
@@ -1537,6 +1541,7 @@ export class Engine {
       this.callers.delete(token);
       rmSync(mcpFile, { force: true });
       watch?.stop();
+      runEnded?.();
     }
     const timedOut = !ok && ac.signal.aborted && ac.signal.reason === TIMEOUT;
     if (timedOut) {

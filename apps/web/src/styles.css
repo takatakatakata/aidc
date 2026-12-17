@@ -1465,12 +1465,14 @@ html:is(.phone, .tablet) .ask-docs .file {
 .pflow-marks .mark {
   margin-left: 0;
 }
-/* 作業中：枠をアクセント色で太く */
-.pflow-card.working {
+/* 作業中・部長が確認中：枠をアクセント色で太く */
+.pflow-card.working,
+.pflow-card.reviewing {
   border: 2px solid var(--accent);
   padding: 7px 11px;
 }
-.pflow-card.working .pflow-badge {
+.pflow-card.working .pflow-badge,
+.pflow-card.reviewing .pflow-badge {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;

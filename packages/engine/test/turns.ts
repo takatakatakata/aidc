@@ -24,6 +24,8 @@ export type Turn = {
   linger?: boolean;
   /** 作業フォルダで、手元のサーバー（本物の node）を裏で立てたままにする */
   server?: boolean;
+  /** 実行のプロセス自身が、作業フォルダで待ち受ける（Claude Code が sandbox の通信の中継を立てるのと同じ。本物の node） */
+  proxy?: boolean;
   /** 最後の返答 */
   result?: string;
   /** 終わりに知らせる料金（Claude Code と同じく、続けた会話では会話の通算） */
@@ -80,8 +82,16 @@ export class TurnConnector implements AgentConnector {
       };
       return;
     }
-    if (turn.server) {
-      const code = `require("node:http").createServer().listen(0, "127.0.0.1", () => console.log("ok"))`;
+    const code = `require("node:http").createServer().listen(0, "127.0.0.1", () => console.log("ok"))`;
+    if (turn.proxy) {
+      const child = spawn(process.execPath, ["-e", code], { cwd: req.cwd });
+      this.servers[key] = child;
+      const ready = once(child.stdout, "data");
+      yield { kind: "process", pid: child.pid as number };
+      await ready;
+      // 終わったら自分で片付ける（中継は Claude Code と一緒に終わる）
+      req.signal?.addEventListener("abort", () => child.kill("SIGKILL"), { once: true });
+    } else if (turn.server) {
       const child = spawn("/bin/sh", ["-c", `"${process.execPath}" -e '${code}' & wait`], { cwd: req.cwd });
       this.servers[key] = child;
       const ready = once(child.stdout, "data");

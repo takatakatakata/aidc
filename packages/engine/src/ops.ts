@@ -134,15 +134,16 @@ export function addHistory(
   );
 }
 
-/** 部長に出来事を届ける。部長は出来事ごとに短く動く（実行管理が拾う） */
-export function addManagerEvent(ctx: Ctx, runId: string, kind: string, body: string) {
+/** 部長に出来事を届ける。部長は出来事ごとに短く動く（実行管理が拾う）。taskId は、報告の届いた作業 */
+export function addManagerEvent(ctx: Ctx, runId: string, kind: string, body: string, taskId?: string) {
   run(
     ctx.db,
-    "INSERT INTO manager_events (id, run_id, kind, body, created_at) VALUES (?, ?, ?, ?, ?)",
+    "INSERT INTO manager_events (id, run_id, kind, body, task_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
     newId("evt"),
     runId,
     kind,
     body,
+    taskId ?? null,
     now(),
   );
   ctx.kick();

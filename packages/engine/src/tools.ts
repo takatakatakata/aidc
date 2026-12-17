@@ -1928,6 +1928,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         r.id,
         "task_reported",
         `@${me?.handle} からステップ${step?.seq}「${step?.title}」の報告が届きました。\n${report}\n成果物を読んで確認し、review_work で受理するか差し戻してください。`,
+        task.id,
       );
       ctx.bus.emit({ topic: "projects", projectId: r.project_id }, { topic: "org" });
       return "部長に報告しました。作業はここで終えてください。";

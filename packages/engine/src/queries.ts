@@ -631,6 +631,13 @@ export function taskState(t: TaskRow, limited?: string): Pick<Task, "state" | "s
 
 export function tasksOf(db: DatabaseSync, runId: string): Task[] {
   const limited = limitedUntil(db);
+  // 部長がいま扱っている報告（部長は届いた出来事を1件ずつ扱う）
+  const reviewing = one<{ task_id: string | null; started_at: string }>(
+    db,
+    `SELECT e.task_id, a.started_at FROM agent_runs a JOIN manager_events e ON e.id = a.event_id
+      WHERE a.run_id = ? AND a.status = 'running' AND e.task_id IS NOT NULL LIMIT 1`,
+    runId,
+  );
   return all<TaskRow>(db, "SELECT * FROM tasks WHERE run_id = ? ORDER BY created_at", runId).map((t) => ({
     id: t.id,
     stepId: t.step_id,
@@ -639,6 +646,8 @@ export function tasksOf(db: DatabaseSync, runId: string): Task[] {
     instruction: t.instruction,
     status: t.status,
     ...taskState(t, limited),
+    ...(reviewing?.task_id === t.id &&
+      (t.status === "reported" || t.status === "accepted") && { reviewingSince: reviewing.started_at }),
     tries: t.tries,
     waitReason: t.wait_reason,
     blocker: t.blocker,

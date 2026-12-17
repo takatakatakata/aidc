@@ -198,6 +198,44 @@ describe("裏で動かしたサーバーが残ったとき（M15 段階A）", ()
     await t.until("サーバーが止まる", () => server?.exitCode !== null || server?.signalCode !== null);
   }, 30_000);
 
+  it("部長の実行が終わっても、同時に動いているメンバーの実行（見張りを持たないもの）は止めない", async () => {
+    const [end, work] = [gate(), gate()];
+    const t = setup(
+      {
+        "misaki-01": {
+          actions: [{ tool: "submit_plan", input: { summary: "1つで作ります。", steps: [step("画面", "@ren")] } }],
+        },
+        "misaki-02": { actions: [ask(1)], gate: end.p },
+        "ren-01": { proxy: true, hold: work.p, actions: report("ui.md") },
+        "misaki-03": { actions: accept(1) },
+      },
+      { settings: { "access.capabilities": "web,command,browser,packages" } },
+    );
+    // 部長だけが「ライブラリの取得」を持ち、サーバーの見張りが付く。メンバーはコマンド実行だけ
+    const people = queries.org(t.db).employees.filter((e) => e.handle === "misaki" || e.handle === "ren");
+    setDepartmentCapabilities(t.engine.ctx, t.dept.id, {
+      people: people.map((e) => ({
+        id: e.id,
+        version: e.version,
+        capabilities: e.handle === "misaki" ? ["command", "packages"] : ["command"],
+      })),
+    });
+    t.start();
+    await t.until("計画書", () => t.done("misaki-01"));
+    t.approvePlan();
+    await t.until("メンバーの開始", () => Boolean(t.agent.servers["ren-01"]), 10_000);
+    const claude = t.agent.servers["ren-01"];
+    // 部長の見張り（1秒ごと）が、メンバーの待ち受けを見つけるまで待ってから、部長を終える
+    await new Promise((r) => setTimeout(r, 3_500));
+    end.open();
+    await t.until("部長の実行が終わる", () => t.done("misaki-02"), 10_000);
+    await new Promise((r) => setTimeout(r, 1_500));
+    expect([claude?.exitCode, claude?.signalCode]).toEqual([null, null]);
+    work.open();
+    await t.until("メンバーの報告", () => t.done("ren-01"));
+    claude?.kill("SIGKILL");
+  }, 40_000);
+
   it("まだ報告していないときは、裏のコマンド（長い試験など）の続きがありうるので待つ", async () => {
     const t = setup({
       "misaki-01": {
@@ -217,6 +255,33 @@ describe("裏で動かしたサーバーが残ったとき（M15 段階A）", ()
 });
 
 describe("同じプロジェクトで同時に動かす（段階B）", () => {
+  it("部長が確かめている報告だけを確認中にし、まだ順番の来ていない報告は確認待ちのままにする（Q078）", async () => {
+    const [g1, g2] = [gate(), gate()];
+    const t = setup({
+      "misaki-01": { actions: [PLAN4] },
+      "misaki-02": { actions: [ask(1), ask(2)] },
+      "ren-01": { actions: report("ui.md") },
+      "aoi-01": { actions: report("store.md"), hold: g1.p },
+      "misaki-03": { hold: g2.p, actions: accept(1) },
+      "misaki-04": { actions: [] },
+    });
+    const pid = t.start();
+    await t.until("計画書", () => t.done("misaki-01"));
+    t.approvePlan();
+    await t.until("部長が1件目を確かめ始める", () => t.ran("misaki-03"));
+    g1.open();
+    await t.until("2件目の報告", () => t.done("aoi-01"));
+    const shown = () => t.tasks(pid).map((x) => [x.status, Boolean(x.reviewingSince)]);
+    expect(shown()).toEqual([
+      ["reported", true],
+      ["reported", false],
+    ]);
+    g2.open();
+    await t.until("部長が2件目を見終える", () => t.done("misaki-04"));
+    await t.until("確認中が消える", () => shown().every(([, on]) => !on));
+    expect(shown().map(([s]) => s)).toEqual(["accepted", "reported"]);
+  });
+
   it("3件が同時に作業中になり、部長はその間に届いた報告を確かめ、統合して完了する", async () => {
     const [g1, g2, g3] = [gate(), gate(), gate()];
     const t = setup({

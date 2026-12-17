@@ -77,6 +77,16 @@ describe("フロー図の札の状態（Q078）", () => {
     expect(view(10)).toMatchObject({ state: "attention", label: "手詰まり" });
   });
 
+  it("部長が確かめている最中のステップは、確認待ちと分けて、確かめ始めてからの時間を示す", () => {
+    const at = { reviewingSince: "2026-12-15T00:09:00.000Z" };
+    const of = (t: Task) => stepView(steps[2] as Step, steps, [t], { now });
+    const shown = { state: "reviewing", label: "部長が確認中", note: "3分" };
+    expect(of(task("s3", { status: "reported", state: "確認待ち", ...at }))).toMatchObject(shown);
+    // 受理してから、ステップを終えるまで
+    expect(of(task("s3", { status: "accepted", state: "完了", ...at }))).toMatchObject(shown);
+    expect(of(task("s3", { status: "accepted", state: "完了" }))).toMatchObject({ state: "review" });
+  });
+
   it("中断中は終わっていないステップを止まった表示にし、完了はそのまま", () => {
     expect(view(2, "中断中")).toMatchObject({ state: "stopped", label: "中断中" });
     expect(view(1, "中断中")).toMatchObject({ state: "done" });

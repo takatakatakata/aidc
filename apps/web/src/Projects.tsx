@@ -454,7 +454,7 @@ function phaseSteps(completionApproval: boolean) {
 
 export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
   const { org, nav } = useApp();
-  const res = useLive<ProjectDetail>(`/api/projects/${id}`, ["projects", "inbox"]);
+  const res = useLive<ProjectDetail>(`/api/projects/${id}`, ["projects", "inbox", "runs"]);
   const p = res.data;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<{ text: string; stale: boolean }>();
@@ -730,7 +730,8 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
                                 {(t.state === "確認待ち" || t.state === "失敗" || t.tries > 0) && t.stateReason && (
                                   <div className="sub">
                                     {t.state}
-                                    {t.stateOwner ? `（${t.stateOwner}）` : ""}：{t.stateReason}
+                                    {t.stateOwner ? `（${t.stateOwner}）` : ""}：
+                                    {t.reviewingSince ? "部長が成果を確かめています" : t.stateReason}
                                   </div>
                                 )}
                               </>

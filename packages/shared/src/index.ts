@@ -774,6 +774,8 @@ export interface Task {
   stateReason?: string;
   /** 確認待ちを判断する役職 */
   stateOwner?: "メンバー" | "部長" | "CEO";
+  /** 部長がこの報告を確かめている最中なら、確かめ始めた時刻 */
+  reviewingSince?: string;
   /** 一時的な失敗のあとにやり直した回数 */
   tries: number;
   /** 待っている理由（limit = 利用枠待ち、login = ログイン待ち、retry = やり直し待ち） */
