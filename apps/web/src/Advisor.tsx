@@ -395,6 +395,8 @@ function OpView({ op }: { op: ProposalOp }) {
             <dd>{op.goal}</dd>
             <dt>完了承認</dt>
             <dd>{op.completionApproval ? "必要" : "不要"}</dd>
+            <dt>成果物の置き場所</dt>
+            <dd>AIDC の作業フォルダ（決めた場所に置くときは、作成したあと編集で専用フォルダを選びます）</dd>
           </dl>
           <p className="from">部署への依頼は、作成したプロジェクトを確かめてからあなたが行います。</p>
         </>

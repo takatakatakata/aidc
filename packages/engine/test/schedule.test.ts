@@ -20,6 +20,7 @@ import {
   updateProject,
 } from "../src/index.ts";
 import { finishRun, workspaceDir } from "../src/ops.ts";
+import { projectBlock } from "../src/prompts.ts";
 import { TurnConnector } from "./turns.ts";
 
 // 定期プロジェクト（M5⑤〜⑦）：設定の保存、予定回の検知、待機、2回目以降の計画の流用
@@ -318,6 +319,22 @@ describe("専用フォルダ", () => {
     const r = callTool(s.ctx, manager, "read_document", { title: "図.png" });
     expect(r.text).toContain(join(".aidc", "参考資料"));
     expect(existsSync(join(folder, ".aidc", "参考資料", "図.png_第1版.png"))).toBe(true);
+  });
+
+  it("部長には、作業場所と、その外に置けない理由（権限の不足ではない）を伝える", () => {
+    const s = setup();
+    const base = { body: "作る", goal: "動く", completionApproval: false };
+    const folder = mkdtempSync(join(tmpdir(), "aidc-own-"));
+    const prompt = (title: string, f?: string) => {
+      const id = createProject(s.ctx, { ...base, title, ...(f ? { folder: f } : {}) });
+      return projectBlock(s.db, id);
+    };
+    const none = prompt("指定なし");
+    expect(none).toContain("作業場所：AIDC が用意した、この回の作業フォルダ");
+    expect(none).toContain("書き込みの許可ではありません");
+    const own = prompt("指定あり", folder);
+    expect(own).toContain(`作業場所：CEOが選んだ専用フォルダ（${realpathSync(folder)}）`);
+    expect(own).toContain("作業場所の外に置くよう頼まれたとき");
   });
 
   it("フォルダでない・データ領域・ホームフォルダは指定できず、スマホからは指定できない", () => {

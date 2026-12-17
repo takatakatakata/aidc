@@ -331,7 +331,7 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
           label="専用フォルダ"
           id="pf-folder"
           optional
-          help="既存のコードなどを使うときに、コピーを入れたフォルダを選びます。各回はこのフォルダで作業し、AIDCによる書き込みはこのフォルダの中に限ります。選ばなければ回ごとの作業フォルダで作業します"
+          help="成果物を置く場所を決めたいときや、既存のコードなどを使うとき（コピーを入れておく）に選びます。各回はこのフォルダで作業し、AIDCによる書き込みはこのフォルダの中に限ります。選ばなければ AIDC の回ごとの作業フォルダに置きます。部署に依頼したあとは変えられません"
         >
           <FolderPicker
             value={folder}
@@ -379,6 +379,32 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
       </form>
       <Notice text={error} />
     </Sheet>
+  );
+}
+
+/** 依頼の前に、成果物がどこに置かれるかを示す（依頼したあとは変えられないため） */
+function OutputPlace({ project }: { project: Pick<ProjectDetail, "id" | "folder"> }) {
+  const { nav } = useApp();
+  return (
+    <section className="out-place" aria-label="成果物の置き場所">
+      <h3>成果物の置き場所</h3>
+      <p>
+        {project.folder ? <span className="path">{project.folder}</span> : "AIDC の作業フォルダ（回ごとに用意します）"}
+      </p>
+      <p className="muted">
+        {project.folder
+          ? "社員が書き込めるのは、このフォルダの中だけです。"
+          : "決めた場所に置きたいときは、依頼する前に専用フォルダを選んでください。"}
+        依頼したあとは変えられません。
+        {!window.aidc?.pickFolder && "専用フォルダはPCで選びます。"}
+      </p>
+      {window.aidc?.pickFolder && (
+        <button type="button" className="btn" onClick={() => nav.open({ kind: "form", id: project.id })}>
+          <Icon name="folder" />
+          {project.folder ? "編集で変える" : "編集で専用フォルダを選ぶ"}
+        </button>
+      )}
+    </section>
   );
 }
 
@@ -1032,6 +1058,7 @@ export function RequestProjectTo({ departmentId, onBack }: { departmentId: strin
   const busyDept = Boolean(d?.activeProjectId) || (d?.waitingProjectIds.length ?? 0) > 0;
   const drafts = (list.data ?? []).filter((p) => p.status === "draft");
   const chosen = drafts.find((p) => p.id === pick);
+  const detail = useLive<ProjectDetail>(chosen ? `/api/projects/${chosen.id}` : null, ["projects"]);
 
   const submit = async () => {
     if (!chosen) return;
@@ -1103,6 +1130,7 @@ export function RequestProjectTo({ departmentId, onBack }: { departmentId: strin
           })}
         </fieldset>
       )}
+      {chosen && detail.data?.id === chosen.id && <OutputPlace project={detail.data} />}
       <Notice text={list.error ?? error} />
     </Sheet>
   );
@@ -1179,6 +1207,7 @@ export function RequestToDepartment({ id, onBack }: { id: string } & Back) {
           );
         })}
       </fieldset>
+      {res.data && <OutputPlace project={res.data} />}
       <Notice text={error} />
     </Sheet>
   );

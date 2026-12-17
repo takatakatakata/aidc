@@ -59,6 +59,11 @@ test("部署の側から未依頼のプロジェクトを依頼でき、業務�
     await win.getByRole("dialog", { name: "部署の管理" }).getByRole("button", { name: "プロジェクトを依頼" }).click();
     const sheet = win.getByRole("dialog", { name: "プロジェクトを依頼" });
     await sheet.getByRole("radio", { name: /議事録の手引き/ }).check();
+    // 依頼したあとは変えられないため、成果物の置き場所を先に示す
+    const place = sheet.getByRole("region", { name: "成果物の置き場所" });
+    await expect(place).toContainText("AIDC の作業フォルダ");
+    await expect(place.getByRole("button", { name: "編集で専用フォルダを選ぶ" })).toBeVisible();
+    if (process.env.AIDC_SHOTS) await win.screenshot({ path: join(process.env.AIDC_SHOTS, "request-place.png") });
     await sheet.getByRole("button", { name: "依頼する" }).click();
     await expect(win.getByRole("dialog", { name: "議事録の手引き" })).toBeVisible();
     await expect(win.getByRole("button", { name: "部署に依頼" })).toHaveCount(0);

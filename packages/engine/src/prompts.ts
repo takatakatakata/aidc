@@ -156,6 +156,7 @@ function iosBlock(caps: string[]): string[] {
     "- 故障ではない表示：Metro の記録の「React Native DevTools」を入れられない、「Unable to resolve manifest assets」、「Unable to run simctl」。シミュレーターでは絵文字が「?」になります（実機では出ます）。sandbox の中でシミュレーターや Xcode を自分で動かそうとしないでください（動きません）。",
     "- 対象外：自分で作ったネイティブの部品、Expo Go に入っていないネイティブの部品、ios・android フォルダを作るビルド、実機、ストアへの提出、通知・カメラなど。要るときは report_blocker で部長に知らせます。",
     "- 端末からは、あなたの Metro のほかへは通信できません。外のサービスや別のサーバーを使うアプリは、つながらないときの表示までを確かめ、その先は確かめていないことを報告に書きます。",
+    `- README には、CEO が自分の iPhone で開く手順も書きます：①アプリのフォルダで npm install ②iPhone の App Store で Expo Go を入れる（SDK ${EXPO_GO.sdk} に対応する版） ③Mac で npx expo login、iPhone の Expo Go でも同じ Expo アカウントでログインする（実機だけに要る。シミュレーターと Web には要らない） ④Mac と iPhone を同じ Wi-Fi につなぎ、npx expo start を動かして（CI=1・--localhost・--offline は付けない）、出てきた QR コードを読む。あなたは Expo にログインせず、実機で確かめていないことを報告に書きます。`,
     "- 報告には、確かめた端末・向き・明暗、操作と結果、画面の写し（ios-check/）、確かめていないことを書きます。",
   ];
 }
@@ -253,7 +254,11 @@ function refDocsBlock(db: DatabaseSync, projectId: string) {
   ].join("\n");
 }
 
-function projectBlock(db: DatabaseSync, projectId: string) {
+/** 作業場所の外に置くよう頼まれたときの答え方。設定の場所の登録を「書ける権限」と取り違えて、CEOに設定を探させないため */
+const OUTSIDE =
+  "作業場所の外に置くよう頼まれたとき：権限や設定の不足ではなく、AIDC の決まりで書けません。設定 › アクセス権限の「専用フォルダに選べる場所」は選べる候補の登録で、書き込みの許可ではありません。依頼済みのプロジェクトの作業場所は変えられないため、CEOにコピーを頼みます（メンバーは部長に伝える。作業場所のフォルダと、node_modules など作り直せるものを除くコピーのコマンドを示す）。次からは、依頼の前にプロジェクトの編集で専用フォルダを選べば、初めからその場所に置けることも伝えます";
+
+export function projectBlock(db: DatabaseSync, projectId: string) {
   const p = projectRow(db, projectId);
   if (!p) return "";
   return [
@@ -263,8 +268,10 @@ function projectBlock(db: DatabaseSync, projectId: string) {
     `完了承認：${p.completion_approval ? "必要（CEOの承認で完了）" : "不要（部長の報告で完了）"}`,
     p.schedule &&
       `定期プロジェクト：${describeSchedule(JSON.parse(p.schedule))}に同じ内容で新しい回を行います。前回までの回の成果物と実績書は資料室（list_documents）で読めます`,
-    p.folder &&
-      "作業場所：CEOが用意した専用フォルダ（いまのフォルダ）。既存のファイルが入っており、各回で同じフォルダを使います。依頼された範囲だけを変更します",
+    p.folder
+      ? `作業場所：CEOが選んだ専用フォルダ（${p.folder}）。既存のファイルが入っていることがあり、各回で同じフォルダを使います。依頼された範囲だけを変更します。書けるのはこのフォルダの中だけです`
+      : "作業場所：AIDC が用意した、この回の作業フォルダ（いまのフォルダ）。書けるのはこのフォルダの中だけです",
+    OUTSIDE,
     p.refs && `参考資料：${p.refs}`,
     refDocsBlock(db, projectId),
     p.notes && `補足：${p.notes}`,

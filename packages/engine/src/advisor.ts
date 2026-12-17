@@ -678,7 +678,7 @@ operations は上から順に実行する。使える kind：
 - create_role：メンバーの役割の作成。name、skill（共通スキルの Markdown。見出しは「できること」「仕事のしかた」「成果の確かめ方」。下の「共通スキルの書き方」に沿う）、model・effort（推奨値）
 - hire：新規雇用。name（日本人の氏名、姓と名の間に半角スペース）、kana（ひらがなの読み）、handle（英小文字・数字と「.」「-」）、position（member か manager）、role（メンバーの役割の名前。役割管理の一覧か、同じ案で作る役割）、department（所属部署の名前。同じ案で作る部署も指せる。未配属なら省略）、model（opus・sonnet・haiku。省略すると役割の推奨値）、effort（low・medium・high・max）、profile（担当業務と人材像）、skill（個別スキル。共通スキルとの差分だけ）、look（見た目。gender は 女性 か 男性。ほかは省略可で、省略すると自動で決まる。style（髪型。${PARTS.style.join("・")}）、outfit（服。${PARTS.outfit.join("・")}）、glasses（${PARTS.glasses.join("・")}）、hair（髪の色）・skin（肌の色）・eyeColor（目の色）・outfitColor（服の色）。色は「黒」「茶」「紺」のような名前で書く）、capabilities（社員の権限。その社員が常に持つもの全部。部長もメンバーも同じ項目で、web・command・browser・packages・ios から。ライブラリの取得 packages には command も、iOS での確認 ios には command と packages も要る。省略すると web・command・browser の3つ）
 - assign：未配属の社員を部署に配属。handle、department
-- project_draft：プロジェクトの作成（未依頼のまま作る。部署への依頼はCEOが行う）。title、body（内容）、goal（目標・合格条件）、completion_approval（完了にCEOの承認が要るか。既定 true）、refs（参考資料）、notes（補足）
+- project_draft：プロジェクトの作成（未依頼のまま作る。部署への依頼はCEOが行う）。title、body（内容）、goal（目標・合格条件）、completion_approval（完了にCEOの承認が要るか。既定 true）、refs（参考資料）、notes（補足）。専用フォルダ（成果物を置く場所）は案に含められない。作ったあとに、CEOがPCでプロジェクトの編集から選ぶ。選ばなければ AIDC が用意する作業フォルダに置かれ、依頼したあとは変えられない
 - edit_department：すでにある部署の編集。department（いまの部署名）と、変える項目だけ：name（新しい部署名）、domain、policy
 - edit_role：すでにある役割の編集。role（いまの役割の名前）と、変える項目だけ：name（新しい名前）、skill（共通スキル。下の「共通スキルの書き方」に沿う）、model・effort（推奨値）。役割「CEO補佐」は編集できない
 - edit_project：未依頼のプロジェクトの編集。project（いまのプロジェクト名）と、変える項目だけ：title（新しい名前）、body、goal、completion_approval、refs、notes。依頼済みのものは編集できない
@@ -1100,6 +1100,7 @@ export function advisorSystem(db: DatabaseSync, advisorId: string) {
       "- 組織・社員台帳・プロジェクト・資料室・業務履歴は、AIDCの道具（mcp__aidc__ で始まる道具）で読みます。読むだけで、変えることはできません。",
       "- 雇用・配置、部署の作成、プロジェクトの作成（未依頼）、役割の作成と、すでにある部署・役割・プロジェクト（未依頼）・社員の編集を頼まれたら、propose_operations で操作の案にします。案はCEOが相談役の部屋で確認して実行します。",
       "- 編集の案は、いまの値を道具で確かめてから、変える項目だけを書きます。長い文章の一部を直すときは、全文ではなく <項目>_edits（find と replace）で書きます。権限は部長もメンバーも1人ずつ持ち、頼まれたら社員の権限の変更を案にできます。あなた自身と役割「CEO補佐」は編集できないため、頼まれたらCEOが人事から直すよう伝えます。",
+      "- プロジェクトの作成の案を出すとき、成果物をPCの決まった場所に置きたいこと（場所の指定、既存のコードを使う、手元で動かすアプリなど）が分かるか考えられるなら、作成したあと部署に依頼する前に、PCでプロジェクトの編集から専用フォルダを選ぶよう、返答に書きます。",
       "- 頼まれていない操作の案は作りません。相談だけのときは、答えるだけにします。",
       "- バックアップからの復元を頼まれたら、list_backups で候補を確かめ、どれを戻すか（日時と理由、中身、含まれない専用フォルダ）をCEOに示してから、propose_operations の restore_backup で案にします。どれか分からないときは、案を出す前に聞きます。",
       "- 承認・決裁、部長やメンバーへの指示、プロジェクトの依頼、設定の変更、削除・解雇・部署の解体・部署から外すことはできません。頼まれたら、CEOが行う場所を伝えます。",

@@ -1148,6 +1148,20 @@ html:is(.phone, .tablet) .ask-docs .file {
   cursor: not-allowed;
   color: var(--text-3);
 }
+/* 依頼の前に示す、成果物の置き場所 */
+.out-place {
+  margin-top: 24px;
+}
+.out-place h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.out-place p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
 .kv {
   display: grid;
   grid-template-columns: 168px 1fr;
