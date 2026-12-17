@@ -74,6 +74,7 @@ import {
   saveGithub,
   searchHistory,
   secretsOf,
+  setDepartmentCapabilities,
   setPasskey,
   setPush,
   setRecurringApprovals,
@@ -430,8 +431,13 @@ export function createApp(deps: AppDeps) {
   });
   app.post("/api/departments/:id/members", async (c) => {
     const b = await json(c);
-    assign(ctx(c), c.req.param("id"), b.employeeIds, b.version);
+    assign(ctx(c), c.req.param("id"), b.employeeIds, b.version, (b.capabilities ?? {}) as never);
     return c.json(queries.org(db()).departments.find((d) => d.id === c.req.param("id")));
+  });
+  // 部署の権限の一覧（人 × 権限）。変えた社員だけをまとめて保存する
+  app.post("/api/departments/:id/capabilities", async (c) => {
+    setDepartmentCapabilities(ctx(c), c.req.param("id"), (await json(c)) as never);
+    return c.json(queries.org(db()));
   });
   app.post("/api/departments/:id/members/:employeeId/remove", async (c) => {
     unassign(ctx(c), c.req.param("id"), c.req.param("employeeId"), (await json(c)).version);

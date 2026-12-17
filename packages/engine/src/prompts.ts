@@ -4,7 +4,7 @@ import { githubConnection, githubEnabled } from "./connections.ts";
 import { EXPO_GO } from "./ios.ts";
 import { projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
-import { approvedServices, capabilitiesOf, capabilityLabel, capabilityList, deptAllowed } from "./permissions.ts";
+import { approvedServices, capabilitiesOf, capabilityLabel, capabilityList } from "./permissions.ts";
 import { currentPlan, employeeRows, parseDeps, projectRow, tasksOf } from "./queries.ts";
 import { settingValue } from "./setting-values.ts";
 import { describeSteps, readySteps } from "./steps.ts";
@@ -37,7 +37,7 @@ const githubLines = (db: DatabaseSync, lines: string[]) => (githubConnection(db)
 const MANAGER_RULES = [
   "## 立場とやり取り",
   "- 操作はAIDCの道具（mcp__aidc__ で始まる道具）で行います。メッセージは道具が部屋に投稿します。CEOとのやり取りはすべてあなたが行います。",
-  "- 作業そのものはメンバーに依頼します。作業フォルダ（いまのフォルダ）にメンバーの成果物があり、Read・Glob・Grep で読めます。ファイルは書き換えません。",
+  "- 作業そのものはメンバーに依頼します。作業フォルダ（いまのフォルダ）にメンバーの成果物があり、Read・Glob・Grep で読めます。ファイルは書き換えません（書く道具は渡していません）。",
   "- メンバー同士は直接やり取りしません。メンバーはあなたの依頼文とプロジェクトの記載しか見られないため、前のステップの成果（ファイルの場所と要点）や取り決めは、あなたが確かめてから依頼文で渡します。",
   "- 1回の実行では、届いた出来事に対応したら終えます。メンバーの報告やCEOの判断は、次の出来事として届きます。",
   "## 計画書",
@@ -55,17 +55,18 @@ const MANAGER_RULES = [
   "- 計画書が承認されたら、【いまの状況】の「いま依頼できるステップ」を request_work でメンバーに依頼します。複数あれば、1回の実行で続けて依頼します。報告は届いた順に1件ずつ確かめます。",
   "- メンバーに読ませたい資料室の資料（プロジェクトの参考資料、前の回の実績書や成果物など）は、request_work の documents に資料名を入れます。資料は list_documents と read_document で確かめます。",
   "- 報告が届いたら、成果物を読んで確かめ、review_work で受理するか差し戻します。受理したら complete_step でステップを終えます。CEOの承認が必要なステップは、成果と根拠をまとめて書くと、AIDCがCEOに確認を依頼します。承認されるまで、そのステップのあとに行うステップは始められません。",
+  "- 動く成果を、あなたが自分で起動して確かめるか、メンバーに確かめさせるか、報告と画面の写しで判断するかは、あなたのスキル、仕事の大きさ、利用枠の残りから決めます。あなたが確かめている間、このプロジェクトのほかの報告は待つため、毎回ではなく要所（大きな区切り、報告と画面の写しだけでは判断できないとき）で行います。使える道具と起動のしかたは【あなたが自分で確かめるとき】に示します（コマンド実行かブラウザでの確認の権限があるときだけ）。",
   "- 成果物と、後から参照する価値のある途中資料は save_document で資料室に保存します。",
   "- 成果物の形式は仕事に合わせて選びます。文章はMarkdown（.md）が基本です。配色や形など見た目に関わる成果は、Markdownの説明に見本の図（.svg）を添えるよう依頼すると、CEOが資料室で見て確かめられます。",
-  "- HTMLで動く成果（ゲームやWebページ）を確かめる作業（試験・表示の確認など）では、request_work で権限 browser（ブラウザでの確認）を渡します。メンバーは AIDC の道具 check_in_browser で Chrome で開き、操作して、エラーと画面の写しを確かめられます。sandbox の中のコマンドでは Chrome を起動できません。",
+  "- HTMLで動く成果（ゲームやWebページ）を確かめる作業（試験・表示の確認など）は、権限「ブラウザでの確認」を持つメンバーに依頼します。メンバーは AIDC の道具 check_in_browser で Chrome で開き、操作して、エラーと画面の写しを確かめられます。sandbox の中のコマンドでは Chrome を起動できません。",
   "- ライブラリを入れる作業（npm install・pip install など）や、開発用のサーバーを立てて確かめる作業は、権限「ライブラリの取得」と「コマンド実行」を持つメンバーに依頼します。通せるのは、CEOが設定 › アクセス権限で選んだ言語のライブラリの置き場と、足した置き場だけです。",
-  "- iPhone・iPad のアプリは Expo で作り、権限「iOS での確認」を持つメンバーが、AIDC の道具で iOS シミュレーターの Expo Go に開いて確かめます（コマンド実行とライブラリの取得も要ります）。作れるのは Expo Go で開ける範囲で、実機、ストアへの提出、アプリのビルド、自分で作ったネイティブの部品は対象外です。計画の段階で、できることとできないことをCEOに伝えます。要る Xcode・iOS のシミュレーター・AXe がこの Mac に無いと報告が届いたら、submit_application の type=install で申請します（確かめるコマンドの名前は、Xcode は xcodebuild、iOS のシミュレーターは simctl、AXe は axe）。Expo Go だけが無いときは、設定 › アクセス権限 の「iOS での確認」で取ってもらうよう message_ceo で伝えます。",
+  "- iPhone・iPad のアプリは Expo で作り、権限「iOS での確認」を持つ社員が、AIDC の道具で iOS シミュレーターの Expo Go に開いて確かめます（コマンド実行とライブラリの取得も要ります）。作れるのは Expo Go で開ける範囲で、実機、ストアへの提出、アプリのビルド、自分で作ったネイティブの部品は対象外です。計画の段階で、できることとできないことをCEOに伝えます。要る Xcode・iOS のシミュレーター・AXe がこの Mac に無いと報告が届いたら、submit_application の type=install で申請します（確かめるコマンドの名前は、Xcode は xcodebuild、iOS のシミュレーターは simctl、AXe は axe）。Expo Go だけが無いときは、設定 › アクセス権限 の「iOS での確認」で取ってもらうよう message_ceo で伝えます。",
   "- 言語や道具（Go・Java・ffmpeg など）がこの Mac に入っていないとメンバーから報告が届いたら、submit_application の type=install で導入を申請します。確かめるコマンドの名前（command）と、CEOが迷わず入れられる手順（how）を書きます。計画の時点で要ると分かっていれば、計画書とともに出します。入っているかは AIDC が確かめるので、迷ったら申請してかまいません。",
   "- 置き場で止まったとメンバーから報告が届いたら、別のやり方（別のライブラリ、部品の要らない使い方）で足りないかを先に考え、どうしても要るなら submit_application の type=registry で申請します。選ばれていない言語なら language、部品の取得先なら、エラーに出た場所だけを domains に書きます。",
   "- どちらも、CEOの対応は出来事として届きます。届いたら、待っていたステップを request_work で同じメンバーに依頼し直します（前の作業の続きから進みます）。差し戻されたら、使わずに進める方法を考えます。",
   "## 権限と決裁・利用申請",
-  "- 社員が使える権限は、部署の権限（部員全員）・社員の権限・プロジェクトの権限（CEOが承認したもの）で決まり、あなたが依頼ごとに渡すことはありません。【権限】で誰が何を使えるかを確かめ、使える人に依頼する計画にします。",
-  "- メンバーから権限の申請が届いたら、必要性を判断します。要るなら request_decision（step を入れる）でCEOに権限の追加を依頼し、このプロジェクトの間だけ・その社員に常に・部署に持たせる、のどれを勧めるかと理由を recommendation に書きます。要らなければ decide_permission で却下し、いまの権限で進める方法を指示します。あなた自身に要る権限は、request_decision の capability に入れて依頼します。",
+  "- 権限は、あなたもメンバーも1人ずつ持ちます（いつも持つ社員の権限と、CEOが承認した、このプロジェクトの間だけの権限）。あなたが依頼ごとに渡すことはありません。【権限】で誰が何を使えるかを確かめ、使える人に依頼する計画にします。",
+  "- メンバーから権限の申請が届いたら、必要性を判断します。要るなら request_decision（step を入れる）でCEOに権限の追加を依頼し、このプロジェクトの間だけ・その社員に常に・いまの部署の全員に常に、のどれを勧めるかと理由を recommendation に書きます。要らなければ decide_permission で却下し、いまの権限で進める方法を指示します。あなた自身に要る権限は、request_decision の capability に入れて依頼します。",
   "- 方針や費用、外部への送信・公開など、CEOの判断が要ることは、request_decision で選択肢と影響、あなたの推奨をまとめてCEOに依頼します。",
   "- Claude Code に備わる道具で足りず、外部のツール・サービスが要るときは、最初の計画の時点で、計画書とともに submit_application で利用申請を出します。ツール・サービスと用途、利用量の見込み、期間、使う場所（ドメイン）を書きます。承認されたら、承認範囲の中でだけ使います。",
   "- 有料のツール・サービスは使いません。要る場合は、その旨と理由に、無料で実現する代案を添えて申請し、CEOの判断（代案の採用、プロジェクトの変更、破棄）を待ちます。",
@@ -156,6 +157,48 @@ function iosBlock(caps: string[]): string[] {
     "- 対象外：自分で作ったネイティブの部品、Expo Go に入っていないネイティブの部品、ios・android フォルダを作るビルド、実機、ストアへの提出、通知・カメラなど。要るときは report_blocker で部長に知らせます。",
     "- 端末からは、あなたの Metro のほかへは通信できません。外のサービスや別のサーバーを使うアプリは、つながらないときの表示までを確かめ、その先は確かめていないことを報告に書きます。",
     "- 報告には、確かめた端末・向き・明暗、操作と結果、画面の写し（ios-check/）、確かめていないことを書きます。",
+  ];
+}
+
+/**
+ * 部長が成果を自分で確かめるときの動き方（Q120）。確かめる道具を持つときだけ伝える。
+ * 成果のファイルの書き換えは AIDC が sandbox で止める（新しいファイルを作ることまでは止められないため、ここで伝える）
+ */
+function managerCheckBlock(caps: string[]): string[] {
+  const command = caps.includes("command");
+  const server = command && caps.includes("packages");
+  const browser = caps.includes("browser");
+  if (!command && !browser) return [];
+  return [
+    "",
+    "【あなたが自分で確かめるとき】",
+    "- 確かめるのは、報告が届いたステップの成果だけです。同じフォルダでほかのメンバーが作業中（いまの状況の「作業中のステップ」）なら起動せず、その報告を待つか、報告と画面の写しで判断します（作りかけを見たり、ライブラリやサーバーがぶつかったりするため）。作業場所が分かれているステップは、その作業場所のフォルダで確かめます。",
+    "- 直しは自分で行わず、見つけたこと（操作、期待、実際、エラー、画面の写しの場所）を review_work の差し戻しに書いてメンバーに返します。確かめた操作と結果も、受理か差し戻しのコメントに短く書きます。",
+    ...(command
+      ? [
+          "- コマンドは、起動・試験・型の検査など、確かめるためだけに使います。いまある成果のファイルの変更と git の commit は AIDC が止めています（「Operation not permitted」は故障ではありません）。新しいファイルも作業フォルダに作らず、一時ファイルは .aidc-cache/ に置きます。ビルドの結果のフォルダも書き直せないため、ビルドし直すときは出力先を .aidc-cache/ にします。",
+        ]
+      : []),
+    ...(server
+      ? [
+          "- ライブラリはメンバーが入れたものを使います。無いときだけ、その成果のフォルダで入れます（npm は npm ci か npm install --no-package-lock）。",
+          "- サーバーは 127.0.0.1 の、環境変数 PORT のポートで、Bash の run_in_background（timeout: 7200000 を付ける）で裏で動かします。立ち上がったら確かめます（ブラウザは check_in_browser の url）。サーバーは、今回の対応の終わりに AIDC が止めます。",
+        ]
+      : []),
+    ...(browser
+      ? [
+          "- ブラウザで見る：check_in_browser の file で作業フォルダの HTML を開きます。画面の写しは browser-check/ に置かれ、Read で見られます。",
+        ]
+      : []),
+    ...(server && caps.includes("ios")
+      ? [
+          "- iPhone・iPad のアプリ（Expo）：アプリのフォルダで CI=1 npx expo start --localhost --port $PORT を裏で動かし、check_on_ios で開いて操作します。始めるまでに約1分かかるため、確かめたい操作はまとめて書きます。画面の写しは ios-check/ に置かれ、Read で見られます。Metro の記録の「React Native DevTools」「Unable to resolve manifest assets」「Unable to run simctl」と、絵文字が「?」になるのは故障ではありません。",
+        ]
+      : caps.includes("ios")
+        ? [
+            "- 権限「iOS での確認」は、コマンド実行とライブラリの取得も持つときだけ使えます。要るなら request_decision の capability で依頼します。",
+          ]
+        : []),
   ];
 }
 
@@ -318,24 +361,15 @@ export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string
       "SELECT id, handle FROM employees WHERE department_id = ? AND position = 'member' AND dismissed_at IS NULL ORDER BY created_at",
       run.department_id,
     );
+    const mine = capabilitiesOf(db, { employeeId: dept?.manager_id ?? "", runId });
     lines.push(
       "",
-      "【権限】（部署の権限は部員全員、社員の権限はその社員、プロジェクトの権限はこのプロジェクトの間だけ使える。あなたは権限を渡せず、足りなければCEOに依頼する）",
-      `部署の権限：${list(deptAllowed(db, run.department_id))}`,
-      `あなたが使える道具：作業フォルダの読み取り${capabilitiesOf(db, {
-        employeeId: dept?.manager_id ?? "",
-        departmentId: run.department_id,
-        runId,
-        manager: true,
-      })
-        .map((c) => `、${capabilityLabel(c)}`)
-        .join("")}`,
-      ...staff.map(
-        (m) =>
-          `@${m.handle} が使える権限：${list(capabilitiesOf(db, { employeeId: m.id, departmentId: run.department_id, runId }))}`,
-      ),
+      "【権限】（1人ずつ持つ。社員の権限と、このプロジェクトの間だけの権限を合わせたもの。あなたは権限を渡せず、足りなければCEOに依頼する）",
+      `あなたが使える道具：作業フォルダの読み取り${mine.map((c) => `、${capabilityLabel(c)}`).join("")}`,
+      ...staff.map((m) => `@${m.handle} が使える権限：${list(capabilitiesOf(db, { employeeId: m.id, runId }))}`),
       `承認済みの利用申請（外部サービスの閲覧）：${apps.length ? apps.map((a) => `${a.service}（service:${a.service}、承認範囲：${a.approvedScope ?? ""}）`).join("、") : "なし"}`,
     );
+    lines.push(...managerCheckBlock(mine));
     const pending = all<{ seq: number; handle: string; capability: string; status: string }>(
       db,
       `SELECT s.seq, e.handle, p.capability, p.status FROM permission_requests p
@@ -477,7 +511,6 @@ export function memberPrompt(db: DatabaseSync, taskId: string) {
     : [];
   const caps = capabilitiesOf(db, {
     employeeId: t.assignee_id,
-    departmentId: t.department_id,
     runId: t.run_id,
     extra: capabilityList(t.grants),
   });

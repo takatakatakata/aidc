@@ -106,9 +106,22 @@ test("実行管理・オフィス表示・アクセス権限を変えると、�
     await expect(gh.locator("option")).toHaveText(["なし", "読む", "作業用ブランチ", "main まで"]);
     await gh.selectOption({ label: "作業用ブランチ" });
     await win.getByRole("button", { name: "保存する" }).click();
-    await expect(win.getByText("GitHub「acme/app」：作業用ブランチ", { exact: true })).toBeVisible();
+    await expect(win.getByText(/、GitHub「acme\/app」：作業用ブランチ$/)).toBeVisible();
     // 外部への送信を「すべて止める」にしているため、実際に使える権限には入らない（設定は残る）
     await expect(win.getByRole("listitem").filter({ hasText: "GitHub" })).toHaveCount(0);
+    // 部署の一覧では、リポジトリごとに段階を選ぶ。main までを選ぶと、危なさと安全装置を示す（Q121）
+    await win.getByRole("button", { name: "部署の管理" }).click();
+    const caps = win.getByRole("region", { name: "部長とメンバーの権限" });
+    await expect(caps.getByLabel("小林 蓮：GitHub「acme/app」")).toHaveValue("branch");
+    await expect(caps.getByLabel("全員：GitHub「acme/app」")).toHaveValue("mixed");
+    await expect(caps.getByText("停止中", { exact: true }).first()).toBeVisible();
+    await caps.getByLabel("中村 葵：GitHub「acme/app」").selectOption({ label: "main まで" });
+    await expect(caps.getByText("危なさ", { exact: true })).toBeVisible();
+    if (process.env.AIDC_SHOTS) {
+      await caps.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await win.screenshot({ path: join(process.env.AIDC_SHOTS, "caps-github.png") });
+    }
+    await caps.getByRole("button", { name: "やめる" }).click();
     await win.getByRole("button", { name: "閉じる" }).click();
 
     // 画面への反映：部署の札は部署名だけ、利用枠に料金を出さない、プロジェクト一覧は依頼済みで開く

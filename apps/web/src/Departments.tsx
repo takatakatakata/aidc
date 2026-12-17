@@ -1,18 +1,29 @@
-import type { Capability, Department, Employee, EmployeeDetail, ProjectSummary } from "@aidc/shared";
-import { useState } from "react";
+import type { Capability, Department, Employee, ProjectSummary } from "@aidc/shared";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
+import { AssignCapabilities, DeptCapabilities } from "./Capabilities.tsx";
 import { useApp } from "./context.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
-import { CapabilityChecks } from "./GithubSettings.tsx";
-import { capabilityLabel, POSITION, projectState } from "./labels.ts";
-import { AddMembers, NameWithAvatar, OwnCapabilities } from "./Personnel.tsx";
+import { POSITION, projectState } from "./labels.ts";
+import { AddMembers, NameWithAvatar } from "./Personnel.tsx";
 import { Field } from "./Projects.tsx";
 import { isPhone } from "./phone.ts";
 import { Icon, Notice, Sheet } from "./ui.tsx";
 
-// 人事 › 部署の管理：作成・詳細・メンバーの追加と外す・部署の権限と部長の権限・解体（要件「部署の作成」「部署の解体」、Q110）
+// 人事 › 部署の管理：作成・詳細・メンバーの追加と外す・部長とメンバーの権限・解体（要件「部署の作成」「部署の解体」、Q110・Q121）
 
-export function DeptSheet({ id, chart, onBack }: { id?: string; chart?: boolean; onBack?: () => void }) {
+export function DeptSheet({
+  id,
+  chart,
+  caps,
+  onBack,
+}: {
+  id?: string;
+  chart?: boolean;
+  /** 権限の一覧を見せて開く（設定 › アクセス権限から） */
+  caps?: boolean;
+  onBack?: () => void;
+}) {
   const { org, nav, leave } = useApp();
   const depts = (org?.departments ?? []).filter((d) => !d.dissolved);
   // ツールバーの「部署」から開いたときは組織図から
@@ -60,7 +71,7 @@ export function DeptSheet({ id, chart, onBack }: { id?: string; chart?: boolean;
           {showChart ? (
             <OrgChart onDept={setSel} />
           ) : current && !showNew ? (
-            <DeptDetail key={current.id} d={current} />
+            <DeptDetail key={current.id} d={current} caps={caps} />
           ) : (
             <DeptCreate onCreated={setSelNow} />
           )}
@@ -127,6 +138,8 @@ interface DeptDraftData {
   domain: string;
   policy: string;
   boss: string;
+  /** 任命する部長の権限を、この画面で変えたとき */
+  bossCaps?: Capability[];
 }
 
 function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
@@ -134,7 +147,12 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
   const [name, setName] = useState("");
   const [domain, setDomain] = useState("");
   const [policy, setPolicy] = useState("");
-  const [boss, setBoss] = useState("later");
+  const [boss, setBossNow] = useState("later");
+  const [bossCaps, setBossCaps] = useState<Capability[]>();
+  const setBoss = (v: string) => {
+    setBossNow(v);
+    setBossCaps(undefined);
+  };
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const freeManagers = (org?.employees ?? []).filter(
@@ -147,7 +165,7 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
   const draft = useFormDraft<DeptDraftData>("department", {
     title: name,
     empty: !(name.trim() || domain.trim() || policy.trim() || boss !== "later"),
-    data: () => ({ name, domain, policy, boss }),
+    data: () => ({ name, domain, policy, boss, bossCaps }),
     load: (d) => {
       const notes: string[] = [];
       setName(d.name ?? "");
@@ -162,9 +180,11 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
         b = "later";
       }
       setBoss(b);
+      if (b === d.boss) setBossCaps(d.bossCaps);
       return notes;
     },
   });
+  const appointee = freeManagers.find((e) => `emp:${e.id}` === boss);
   const create = async () => {
     setBusy(true);
     setError(undefined);
@@ -174,6 +194,7 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
         domain,
         policy,
         managerId: boss.startsWith("emp:") ? boss.slice(4) : null,
+        ...(bossCaps && { managerCapabilities: bossCaps }),
         draftId: draft.id,
       });
       draft.finish();
@@ -218,6 +239,14 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
             </option>
           ))}
         </select>
+        {appointee && (
+          <AssignCapabilities
+            key={appointee.id}
+            e={appointee}
+            value={bossCaps ?? appointee.capabilities}
+            onChange={setBossCaps}
+          />
+        )}
       </Field>
       <p className="muted small">作成すると、Messageに部署の部屋ができます。</p>
       <div className="row-end">
@@ -238,12 +267,16 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
   );
 }
 
-function DeptDetail({ d }: { d: Department }) {
+function DeptDetail({ d, caps }: { d: Department; caps?: boolean }) {
   const { org, nav } = useApp();
   const projects = useLive<ProjectSummary[]>("/api/projects", ["projects"]);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string>();
   const [stale, setStale] = useState(false);
+  const capsRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (caps) capsRef.current?.scrollIntoView({ block: "start" });
+  }, [caps]);
   const members = (org?.employees ?? []).filter((e) => e.departmentId === d.id && !e.dismissed);
   members.sort((a, b) => (a.position === "manager" ? -1 : b.position === "manager" ? 1 : 0));
   const boss = members.find((e) => e.id === d.managerId);
@@ -305,11 +338,6 @@ function DeptDetail({ d }: { d: Department }) {
             <dd className="pre">{d.domain || "—"}</dd>
             <dt>方針</dt>
             <dd className="pre">{d.policy || <span className="muted">なし</span>}</dd>
-            <dt>部署の権限</dt>
-            <dd>
-              {d.allowed.length ? d.allowed.map(capabilityLabel).join("、") : "なし"}
-              <div className="muted small">部長とメンバーの全員が常に使えます（部長はコマンド実行を使いません）。</div>
-            </dd>
             <dt>部長</dt>
             <dd>
               {boss ? (
@@ -356,30 +384,26 @@ function DeptDetail({ d }: { d: Department }) {
         )}
       </section>
 
-      <section className="section">
-        <h3>部長と権限</h3>
-        {boss ? (
-          <BossAuthority boss={boss} />
-        ) : (
-          <>
-            <p>部長がいません。次のどれかで用意します。</p>
-            <div className="row-start">
-              <button
-                type="button"
-                className="btn"
-                disabled={Boolean(d.addBlock)}
-                onClick={() => nav.open({ kind: "hire", departmentId: d.id, position: "manager" })}
-              >
-                部長を雇用する
-              </button>
-              <AddMembers dept={d} label="未配属の部長を任命" />
-            </div>
-            <p className="muted small">
-              雇用の画面では、何をしてよいかを文章で書くか、権限の項目を直接選びます。同じ権限の部長が要るときは、既存の部長の詳細から「同じ設定で雇用」します。
-            </p>
-          </>
-        )}
-      </section>
+      {!boss && (
+        <section className="section">
+          <h3>部長</h3>
+          <p>部長がいません。次のどれかで用意します。</p>
+          <div className="row-start">
+            <button
+              type="button"
+              className="btn"
+              disabled={Boolean(d.addBlock)}
+              onClick={() => nav.open({ kind: "hire", departmentId: d.id, position: "manager" })}
+            >
+              部長を雇用する
+            </button>
+            <AddMembers dept={d} label="未配属の部長を任命" />
+          </div>
+          <p className="muted small">
+            権限は部長ごとに持ちます。前の部長がいた部署では、新しい部長の権限を前の部長にそろえることもできます。
+          </p>
+        </section>
+      )}
 
       <section className="section">
         <div className="mhead">
@@ -443,6 +467,14 @@ function DeptDetail({ d }: { d: Department }) {
         </p>
       </section>
 
+      <section className="section" ref={capsRef} aria-labelledby="dept-caps-h">
+        <h3 id="dept-caps-h">部長とメンバーの権限</h3>
+        <p className="muted small">
+          権限は社員が1人ずつ持ち、別の部署に移ってもついていきます。「全員」の行では、いまこの部署にいる社員をまとめて変えます。プロジェクトの間だけの権限は、申請を承認したときに別に足されます。
+        </p>
+        <DeptCapabilities d={d} members={members} />
+      </section>
+
       <section className="section dd-zone">
         <div>
           <b>部署を解体</b>
@@ -474,12 +506,11 @@ function DeptEdit({ d, onDone, onError }: { d: Department; onDone(): void; onErr
   const [name, setName] = useState(d.name);
   const [domain, setDomain] = useState(d.domain);
   const [policy, setPolicy] = useState(d.policy);
-  const [allowed, setAllowed] = useState<Capability[]>(d.allowed);
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
     try {
-      await call("PATCH", `/api/departments/${d.id}`, { name, domain, policy, allowed, version: d.version });
+      await call("PATCH", `/api/departments/${d.id}`, { name, domain, policy, version: d.version });
       onDone();
     } catch (e) {
       onError(e);
@@ -498,15 +529,6 @@ function DeptEdit({ d, onDone, onError }: { d: Department; onDone(): void; onErr
       <Field label="方針" id="de-policy" optional>
         <textarea id="de-policy" value={policy} onChange={(e) => setPolicy(e.target.value)} />
       </Field>
-      <div className="field">
-        <span className="lab">部署の権限</span>
-        <div>
-          <CapabilityChecks value={allowed} onChange={setAllowed} />
-          <div className="help-in">
-            部長とメンバーの全員が常に使える権限です。社員ごとに足すときは、人事の社員の詳細で「社員の権限」を設定します。
-          </div>
-        </div>
-      </div>
       <div className="row-end">
         <button type="button" className="btn" onClick={onDone}>
           やめる
@@ -516,22 +538,6 @@ function DeptEdit({ d, onDone, onError }: { d: Department; onDone(): void; onErr
         </button>
       </div>
     </div>
-  );
-}
-
-/** 部長の社員の権限と、実際に使える権限。配属中でも変えられる（Q110） */
-function BossAuthority({ boss }: { boss: Employee }) {
-  const detail = useLive<EmployeeDetail>(`/api/employees/${boss.id}`, ["org"]);
-  const cur = detail.data;
-  if (!cur) return <Notice text={detail.error} />;
-  return (
-    <dl className="kv">
-      <dt>部長</dt>
-      <dd>
-        {boss.name} <span className="handle">@{boss.handle}</span>
-      </dd>
-      <OwnCapabilities e={cur} />
-    </dl>
   );
 }
 

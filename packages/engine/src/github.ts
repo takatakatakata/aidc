@@ -195,12 +195,6 @@ const depsOf = (ctx: Ctx) => ctx.github ?? defaultGithubDeps();
 
 function holders(ctx: Ctx): GithubConnectionView["holders"] {
   const out: GithubConnectionView["holders"] = [];
-  for (const d of rows<{ name: string; allowed: string | null }>(
-    ctx.db,
-    "SELECT name, allowed FROM departments WHERE dissolved_at IS NULL",
-  ))
-    for (const c of JSON.parse(d.allowed ?? "[]") as string[])
-      if (splitGithubCapability(c)) out.push({ name: `部署「${d.name}」`, capability: c as `github:${string}` });
   for (const e of rows<{ name: string; handle: string; capabilities: string }>(
     ctx.db,
     "SELECT name, handle, capabilities FROM employees WHERE status = 'active'",

@@ -66,7 +66,7 @@ async function setup(turns: Record<string, Turn>, o: { caps?: string; checks?: T
   updateSettings(ctx, { values: { "access.capabilities": o.caps ?? "web,command,browser,packages" }, version: 0 });
   const dept = queries.org(db).departments[0];
   if (!dept) throw new Error("部署がありません");
-  db.prepare("UPDATE departments SET allowed = ? WHERE id = ?").run(
+  db.prepare("UPDATE employees SET capabilities = ? WHERE department_id = ?").run(
     JSON.stringify(["web", "command", "packages"]),
     dept.id,
   );

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { type Appearance, generateLook, hashSeed, type LookSpec } from "@aidc/shared";
+import { type Appearance, DEFAULT_CAPABILITIES, generateLook, hashSeed, type LookSpec } from "@aidc/shared";
 import { DEFAULT_ROLES } from "./skills.ts";
 import { all, newId, one, run, tx } from "./util.ts";
 
@@ -139,8 +139,8 @@ export function seedIfEmpty(db: DatabaseSync, kind: "empty" | "sample" = "empty"
       const role = DEFAULT_ROLES.find((r) => r.key === roleKey);
       run(
         db,
-        `INSERT INTO employees (id, handle, name, kana, position, role_id, department_id, model, effort, skill, appearance)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO employees (id, handle, name, kana, position, role_id, department_id, model, effort, skill, appearance, capabilities)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         id,
         handle,
         name,
@@ -152,6 +152,8 @@ export function seedIfEmpty(db: DatabaseSync, kind: "empty" | "sample" = "empty"
         role && "effort" in role ? role.effort : null,
         skill,
         JSON.stringify(SEED_LOOKS[handle] ?? defaultLook(handle)),
+        // 雇用のときに初めから選んでおく3つ（Q121）。CEOと相談役は権限を持たない
+        JSON.stringify(position === "manager" || position === "member" ? DEFAULT_CAPABILITIES : []),
       );
       run(db, "INSERT INTO employee_skills (employee_id, version, body) VALUES (?, 1, ?)", id, skill);
       if (departmentId)

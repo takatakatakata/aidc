@@ -26,7 +26,7 @@ import type {
 import { describeSchedule, readAppearance } from "@aidc/shared";
 import { documentsOfRun, projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
-import { capabilityList, deptAllowed, effectiveCapabilities } from "./permissions.ts";
+import { capabilityList, effectiveCapabilities } from "./permissions.ts";
 import {
   addBlock,
   dismissBlock,
@@ -241,6 +241,7 @@ function parseAppearance(json: string | null): Appearance | null {
 }
 
 function toEmployee(db: DatabaseSync, e: EmployeeRow): Employee {
+  const worker = e.position === "manager" || e.position === "member";
   const s = e.status === "active" ? employeeState(db, e) : { state: "担当なし" as EmployeeState };
   return {
     id: e.id,
@@ -259,6 +260,14 @@ function toEmployee(db: DatabaseSync, e: EmployeeRow): Employee {
     appearance: parseAppearance(e.appearance),
     state: s.state,
     ...(s.detail && { stateDetail: s.detail }),
+    capabilities: worker ? capabilityList(e.capabilities) : [],
+    effective:
+      worker && e.status === "active"
+        ? effectiveCapabilities(db, {
+            employeeId: e.id,
+            runId: e.department_id ? (activeRun(db, e.department_id)?.id ?? null) : null,
+          })
+        : [],
     version: e.version,
   };
 }
@@ -283,6 +292,15 @@ export function org(db: DatabaseSync): Org {
     const add = addBlock(c, d.id);
     const remove = removeBlock(c, d.id);
     const dissolve = dissolveBlock(c, d.id);
+    // 部長がいない部署の、前の部長（任命のときに、その権限に合わせるかを選べる。Q121）
+    const previous =
+      !d.manager_id && d.status === "active"
+        ? one<{ employee_id: string }>(
+            db,
+            "SELECT employee_id FROM assignments WHERE department_id = ? AND position = 'manager' ORDER BY started_at DESC, id DESC LIMIT 1",
+            d.id,
+          )?.employee_id
+        : undefined;
     return {
       id: d.id,
       name: d.name,
@@ -304,7 +322,7 @@ export function org(db: DatabaseSync): Org {
       ...(add && { addBlock: add }),
       ...(remove && { removeBlock: remove }),
       ...(dissolve && { dissolveBlock: dissolve }),
-      allowed: deptAllowed(db, d.id),
+      ...(previous && { previousManagerId: previous }),
       version: d.version,
     };
   });
@@ -363,13 +381,6 @@ export function employeeDetail(db: DatabaseSync, id: string): EmployeeDetail | u
     skillVersion: e.skill_version,
     roleSkillVersion: roleVersion,
     profile: e.profile,
-    capabilities: capabilityList(e.capabilities),
-    effective: effectiveCapabilities(db, {
-      employeeId: e.id,
-      departmentId: e.department_id,
-      runId: e.department_id ? (activeRun(db, e.department_id)?.id ?? null) : null,
-      manager: e.position === "manager",
-    }),
     authorityNote: e.authority_note,
     work,
     assignments,

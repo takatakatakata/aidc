@@ -8,6 +8,7 @@ import {
 } from "@aidc/shared";
 import { useId, useState } from "react";
 import { useLive } from "./api.ts";
+import { useApp } from "./context.tsx";
 import { GithubSettings } from "./GithubSettings.tsx";
 import { IosSetup } from "./IosSetup.tsx";
 import { capabilityLabel, when } from "./labels.ts";
@@ -16,7 +17,7 @@ import type { TabProps } from "./Settings.tsx";
 import { Notice } from "./ui.tsx";
 
 // 設定 › アクセス権限（要件「設定 › アクセス権限」）：専用フォルダに選べる場所、アプリ全体で実行できる操作、
-// 外部への送信と送信先（Q114）、安全装置（Q113）。部署の権限は人事 › 部署の管理、社員の権限は社員の詳細で扱う（Q110）
+// 外部への送信と送信先（Q114）、安全装置（Q113）。社員の権限は人事 › 部署の管理と社員の詳細で扱う（Q110・Q121）
 
 // アプリ全体で使える操作。GitHub は接続した外部ツール（Q112）で、選ぶとその下に接続の設定を開く
 const CAPS = [
@@ -135,6 +136,14 @@ function Capabilities({ value, set }: TabProps) {
   const on = value("access.capabilities").split(",").filter(Boolean);
   const id = useId();
   const gh = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
+  const { org, nav } = useApp();
+  // ここで選んだだけではだれも使えないため、持っている人数を示す（Q121）
+  const staff = (org?.employees ?? []).filter(
+    (e) => !e.dismissed && (e.position === "manager" || e.position === "member"),
+  );
+  const holders = (k: string) =>
+    staff.filter((e) => e.capabilities.some((c) => (k === "github" ? splitGithubCapability(c) : c === k))).length;
+  const hasDept = org?.departments.some((d) => !d.dissolved);
   const toggle = (k: string, checked: boolean) =>
     set(
       "access.capabilities",
@@ -146,8 +155,16 @@ function Capabilities({ value, set }: TabProps) {
     <section className="section">
       <h3>実行できる操作</h3>
       <p className="muted">
-        アプリ全体で使える操作です。外した操作は、部署・社員・プロジェクトの権限にあっても使わせず、権限の追加の依頼も受け付けません。権限の設定は書き換えないため、ここで戻せば元どおり使えます。
+        アプリ全体で使える操作です。外した操作は、社員・プロジェクトの権限にあっても使わせず、権限の追加の依頼も受け付けません。権限の設定は書き換えないため、ここで戻せば元どおり使えます。
       </p>
+      <div className="cap-hand">
+        <p>ここで選んだだけでは、だれも使えません。使う社員にも持たせます。</p>
+        {hasDept && (
+          <button type="button" className="btn sm" onClick={() => nav.open({ kind: "dept", caps: true })}>
+            部長とメンバーの権限を開く
+          </button>
+        )}
+      </div>
       <ul className="cap-list">
         {CAPS.map(([k, label, what]) => (
           <li key={k}>
@@ -161,6 +178,11 @@ function Capabilities({ value, set }: TabProps) {
               />
               <span className="cap-name">{label}</span>
             </label>
+            {on.includes(k) && org && (
+              <span className={holders(k) ? "cap-holders" : "cap-holders none"}>
+                {holders(k) ? `${holders(k)}名が持っています` : "持っている社員はいません"}
+              </span>
+            )}
             <div id={`${id}-${k}`} className="cap-what">
               {what}
               {k === "github" && !on.includes(k) && gh.data?.registered && (
@@ -242,7 +264,7 @@ export const EXTERNAL_LEVELS = [
   [
     "all",
     "権限のとおり",
-    "部署・社員・プロジェクトの権限のとおりに、Web検索・閲覧、外部サービスの閲覧、ライブラリの取得、接続を使わせます。",
+    "社員・プロジェクトの権限のとおりに、Web検索・閲覧、外部サービスの閲覧、ライブラリの取得、接続を使わせます。",
   ],
   [
     "read",
@@ -313,7 +335,7 @@ function External({ value, set }: TabProps) {
               {external === "none"
                 ? "使わない（外部への送信を止めています）"
                 : web
-                  ? "部署・社員・プロジェクトの権限に「Web検索・閲覧」がある社員"
+                  ? "社員・プロジェクトの権限に「Web検索・閲覧」がある社員"
                   : "使わない（実行できる操作で外しています）"}
             </td>
           </tr>
@@ -327,7 +349,7 @@ function External({ value, set }: TabProps) {
                 <td>
                   {external === "none"
                     ? "使わない（外部への送信を止めています）"
-                    : "部署・社員・プロジェクトの権限に「ライブラリの取得」と「コマンド実行」がある社員"}
+                    : "社員・プロジェクトの権限に「ライブラリの取得」と「コマンド実行」がある社員"}
                 </td>
               </tr>
             ))}
@@ -340,7 +362,7 @@ function External({ value, set }: TabProps) {
               <td>
                 {external === "none"
                   ? "使わない（外部への送信を止めています）"
-                  : "部署・社員・プロジェクトの権限に「ライブラリの取得」と「コマンド実行」がある社員"}
+                  : "社員・プロジェクトの権限に「ライブラリの取得」と「コマンド実行」がある社員"}
               </td>
             </tr>
           )}
@@ -380,7 +402,7 @@ function External({ value, set }: TabProps) {
                       ? "使わない（実行できる操作で外しています）"
                       : holders.length
                         ? `${holders.join("、")}。上限は「${GITHUB_LEVEL_LABEL[r.max]}」${external === "read" ? "（いまは読むだけ）" : ""}`
-                        : "権限を持つ部署・社員はいません"}
+                        : "権限を持つ社員はいません"}
                 </td>
               </tr>
             );

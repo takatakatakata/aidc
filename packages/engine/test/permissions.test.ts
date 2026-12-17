@@ -1,16 +1,17 @@
-import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import type { AgentRunRequest } from "@aidc/agent";
 import { migrate, migrations, openStore } from "@aidc/store";
 import { describe, expect, it } from "vitest";
-import { createProject, decide, Engine, queries, requestProject } from "../src/index.ts";
+import { createProject, decide, Engine, hire, queries, requestProject } from "../src/index.ts";
 import { judge, toolsFor } from "../src/permissions.ts";
 import { settingValue } from "../src/setting-values.ts";
 import { updateSettings } from "../src/settings.ts";
 import { type Turn, TurnConnector } from "./turns.ts";
 
-// 権限と申請・利用申請（M3③・M12、T2）。実行に渡す道具が部署・社員・プロジェクトの権限どおりになること、
+// 権限と申請・利用申請（M3③・M12、T2）。実行に渡す道具が社員とプロジェクトの権限どおりになること、
 // 申請が部長に届き、要るものは部長が持たせる先の選択肢つきでCEOに依頼し、CEOの選んだ先に持たせることを、台本の接続先で確かめる。
 
 const PLAN = {
@@ -29,8 +30,8 @@ const REPORT = [
   { tool: "submit_report", input: { summary: "まとめました", files: ["r.md"] } },
 ];
 
-/** dept：部署の権限を変える（既定は Web・コマンド・ブラウザでの確認の3つ） */
-async function setup(turns: Record<string, Turn>, o: { dept?: string[] } = {}) {
+/** caps：部長とメンバー全員の社員の権限を変える（既定は Web・コマンド・ブラウザでの確認の3つ） */
+async function setup(turns: Record<string, Turn>, o: { caps?: string[] } = {}) {
   const store = openStore(":memory:");
   const agent = new TurnConnector(turns);
   const engine = new Engine({
@@ -45,7 +46,8 @@ async function setup(turns: Record<string, Turn>, o: { dept?: string[] } = {}) {
   const ctx = engine.ctx;
   const first = queries.org(db).departments[0];
   if (!first) throw new Error("部署がありません");
-  if (o.dept) db.prepare("UPDATE departments SET allowed = ? WHERE id = ?").run(JSON.stringify(o.dept), first.id);
+  if (o.caps)
+    db.prepare("UPDATE employees SET capabilities = ? WHERE department_id = ?").run(JSON.stringify(o.caps), first.id);
   const dept = queries.org(db).departments[0] ?? first;
   const pid = createProject(ctx, { title: "調査", body: "調べる", goal: "まとまる", completionApproval: false });
   requestProject(ctx, pid, dept.id, 1);
@@ -61,23 +63,26 @@ async function setup(turns: Record<string, Turn>, o: { dept?: string[] } = {}) {
 }
 
 describe("権限の持ち方と、実行に渡す道具", () => {
-  it("部署の権限は部員全員が持つ。部長はコマンド実行を使わず、依頼ごとに権限を渡すこともない", async () => {
+  it("部長もメンバーも1人ずつ持つ。部長もコマンドを使えるが、ファイルを書く道具は持たず、依頼ごとに権限を渡すこともない", async () => {
     const t = await setup({
       "misaki-01": { actions: [PLAN] },
       "misaki-02": { actions: [req(["command"])] },
       "ren-01": { actions: REPORT },
     });
-    expect(t.dept.allowed).toEqual(["web", "command", "browser"]);
     const m = t.last("misaki-01");
-    expect(m?.tools).toEqual(expect.arrayContaining(["Read", "Glob", "Grep", "WebSearch", "WebFetch"]));
-    expect(m?.tools).not.toContain("Bash");
+    expect(m?.tools).toEqual(expect.arrayContaining(["Read", "Glob", "Grep", "WebSearch", "WebFetch", "Bash"]));
     expect(m?.tools).not.toContain("Write");
-    expect(m?.prompt).toMatch(/部署の権限：Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認/);
-    expect(m?.prompt).toMatch(/あなたが使える道具：作業フォルダの読み取り、Web検索・閲覧、ブラウザでの確認\n/);
+    expect(m?.tools).not.toContain("Edit");
+    expect(m?.sandbox).toBe(true);
+    expect(m?.prompt).not.toContain("部署の権限");
+    expect(m?.prompt).toMatch(
+      /あなたが使える道具：作業フォルダの読み取り、Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認\n/,
+    );
+    expect(m?.prompt).toContain("【あなたが自分で確かめるとき】");
     expect(m?.prompt).toMatch(/@ren が使える権限：Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認/);
     await t.engine.step();
     expect(t.agent.results["misaki-02"]?.[0]).toMatch(
-      /^OK .*@ren が使える権限：Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認。権限は部署・社員の設定で決まるため、grant は使いません/,
+      /^OK .*@ren が使える権限：Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認。権限は社員の権限で決まるため、grant は使いません/,
     );
     await t.engine.step();
     const run = t.last("ren-01");
@@ -95,17 +100,43 @@ describe("権限の持ち方と、実行に渡す道具", () => {
   });
 
   it("社員の権限はその社員だけが持ち、社員の詳細に出どころとともに示す", async () => {
-    const t = await setup({ "misaki-01": { actions: [PLAN] } }, { dept: ["web"] });
+    const t = await setup({ "misaki-01": { actions: [PLAN] } }, { caps: ["web"] });
     t.db.prepare("UPDATE employees SET capabilities = ? WHERE handle = 'ren'").run('["command","web"]');
     expect(t.detail("ren")?.capabilities).toEqual(["command", "web"]);
     expect(t.detail("ren")?.effective).toEqual([
-      { capability: "web", from: ["department", "employee"] },
       { capability: "command", from: ["employee"] },
+      { capability: "web", from: ["employee"] },
     ]);
-    expect(t.detail("aoi")?.effective).toEqual([{ capability: "web", from: ["department"] }]);
-    // 部長はコマンド実行を持たせても使わない
+    expect(t.detail("aoi")?.effective).toEqual([{ capability: "web", from: ["employee"] }]);
+    // 部長も同じ。役職による例外はない
     t.db.prepare("UPDATE employees SET capabilities = ? WHERE handle = 'misaki'").run('["command"]');
-    expect(t.detail("misaki")?.effective).toEqual([{ capability: "web", from: ["department"] }]);
+    expect(t.detail("misaki")?.effective).toEqual([{ capability: "command", from: ["employee"] }]);
+    // 組織の一覧（部署の権限の一覧）にも同じものを示す
+    const aoi = queries.org(t.db).employees.find((e) => e.handle === "aoi");
+    expect(aoi).toMatchObject({ capabilities: ["web"], effective: [{ capability: "web", from: ["employee"] }] });
+  });
+
+  it("部長のコマンドには、いまある成果のファイルを書かせない。ライブラリと一時ファイルの場所は書ける（Q120）", async () => {
+    const t = await setup({
+      "misaki-01": { actions: [PLAN] },
+      "misaki-02": { actions: [req()] },
+      "ren-01": {
+        actions: [{ write: "package.json", content: "{}" }, { write: "src/app.js", content: "1" }, ...REPORT],
+      },
+      "misaki-03": { actions: [] },
+    });
+    await t.engine.step();
+    await t.engine.step();
+    const cwd = t.last("ren-01")?.cwd ?? "";
+    mkdirSync(join(cwd, "node_modules", "x"), { recursive: true });
+    expect(t.last("ren-01")?.denyWrite).toBeUndefined();
+    await t.engine.step();
+    const m = t.last("misaki-03");
+    expect(m?.sandbox).toBe(true);
+    expect(m?.denyWrite?.map((p) => relative(cwd, p)).sort()).toEqual(["package.json", "r.md", "src"]);
+    // コマンドを持たない部長には sandbox を使わない
+    t.db.prepare("UPDATE employees SET capabilities = '[]' WHERE handle = 'misaki'").run();
+    expect(t.detail("misaki")?.effective).toEqual([]);
   });
 });
 
@@ -122,12 +153,14 @@ describe("ライブラリの取得（Q117）", () => {
       "ren-01": { actions: REPORT },
     });
     let timeout: number | undefined;
-    const prompt = async (dept: string[]) => {
-      const t = await setup(turns(), { dept });
+    let manager: AgentRunRequest | undefined;
+    const prompt = async (caps: string[]) => {
+      const t = await setup(turns(), { caps });
       setCaps(t.db, "web,command,browser,packages,ios");
       await t.engine.step();
       await t.engine.step();
       timeout = t.agent.toolTimeout;
+      manager = t.last("misaki-02");
       return t.last("ren-01");
     };
     const run = await prompt(["command", "packages", "ios"]);
@@ -139,6 +172,14 @@ describe("ライブラリの取得（Q117）", () => {
     // 書かないと Claude Code が60秒で打ち切る。順番待ち（90秒）と確認（180秒）より長くする
     expect(timeout).toBeGreaterThan(270_000);
     expect(run?.env?.__UNSAFE_EXPO_HOME_DIRECTORY).toBe(join(run?.cwd ?? "", ".aidc-cache", "expo"));
+    // 部長も同じ権限を持てば、自分で起動して開ける（作り方ではなく、確かめ方を伝える）
+    expect(manager?.allowedTools).toEqual(
+      expect.arrayContaining(["mcp__aidc__check_on_ios", "mcp__aidc__stop_server"]),
+    );
+    expect(manager?.prompt).toContain("CI=1 npx expo start --localhost --port $PORT");
+    expect(manager?.prompt).not.toContain("create-expo-app");
+    expect(manager?.network?.allowLocalBinding).toBe(true);
+    expect(Number(manager?.env?.PORT)).toBeGreaterThan(0);
     const alone = (await prompt(["command", "ios"]))?.prompt ?? "";
     expect(alone).toContain("コマンド実行とライブラリの取得と合わせて持つときだけ使えます");
     expect(alone).not.toContain("create-expo-app");
@@ -148,7 +189,7 @@ describe("ライブラリの取得（Q117）", () => {
   it("コマンド実行と合わせて持つと、選んだ言語の置き場だけを通信先にし、手元のサーバーと道具の一時ファイルの置き場を渡す", async () => {
     const t = await setup(
       { "misaki-01": { actions: [PLAN] }, "misaki-02": { actions: [req()] }, "ren-01": { actions: REPORT } },
-      { dept: ["web", "command", "packages"] },
+      { caps: ["web", "command", "packages"] },
     );
     setCaps(t.db, "web,command,browser,packages");
     await t.engine.step();
@@ -178,10 +219,7 @@ describe("ライブラリの取得（Q117）", () => {
     expect(run?.denyReadFiles).toEqual(expect.arrayContaining([join(dataDir, "run"), join(dataDir, "aidc.sqlite")]));
     expect(run?.denyRead).toEqual([dataDir, join(homedir(), ".expo")]);
     expect(run?.allowRead).toEqual(expect.arrayContaining([realpathSync(run?.cwd ?? "")]));
-    // 部長は使わない
-    expect(t.last("misaki-02")?.network).toBeUndefined();
-    t.db.prepare("UPDATE employees SET capabilities = ? WHERE handle = 'misaki'").run('["packages"]');
-    expect(t.detail("misaki")?.effective.map((c) => c.capability)).not.toContain("packages");
+    expect(t.last("misaki-02")?.network).toEqual(run?.network);
     expect(t.detail("ren")?.effective.map((c) => c.capability)).toContain("packages");
   });
 
@@ -208,7 +246,6 @@ describe("ライブラリの取得（Q117）", () => {
     setCaps(t.db, "web,command", { "access.external": "all" });
     expect(toolsFor(t.db, runId, ["command", "packages"]).network).toBeUndefined();
     expect(judge(t.db, runId, "packages")).toEqual({ ok: false, reason: "app" });
-    expect(judge(t.db, runId, "packages", { manager: true })).toEqual({ ok: false, reason: "manager" });
     // 設定の値：初めは JavaScript と Python。知らない言語は断る
     expect(settingValue(t.db, "access.packages")).toBe("go,rust");
     expect(() => updateSettings(t.ctx, { values: { "access.packages": "js,cobol" }, version: 99 })).toThrow(
@@ -246,7 +283,7 @@ describe("権限が足りないとき", () => {
         "misaki-04": { actions: [] },
         "ren-02": { actions: REPORT },
       },
-      { dept: [] },
+      { caps: [] },
     ).then(async (t) => {
       await t.engine.step();
       await t.engine.step();
@@ -263,7 +300,7 @@ describe("権限が足りないとき", () => {
       expect(d.options.map((o) => o.label)).toEqual([
         "このプロジェクトの間だけ持たせる",
         "この社員に常に持たせる",
-        "部署に持たせる（部員全員）",
+        "いまの部署の全員に常に持たせる",
         "許可しない",
       ]);
       expect(t.task()).toMatchObject({ state: "確認待ち", stateOwner: "CEO" });
@@ -293,10 +330,23 @@ describe("権限が足りないとき", () => {
     expect(t.detail("aoi")?.effective).toEqual([]);
   });
 
-  it("部署に持たせる：部署の権限に足し、部員全員が使える", async () => {
+  it("いまの部署の全員に常に：承認した時点の部長とメンバーの1人ずつに持たせ、後から入る社員には持たせない", async () => {
     const t = await flow(2);
-    expect(queries.org(t.db).departments[0]?.allowed).toEqual(["web"]);
-    expect(t.detail("aoi")?.effective).toEqual([{ capability: "web", from: ["department"] }]);
+    expect(t.last("ren-02")?.prompt).toMatch(/いまの部署の全員の社員の権限として常に使えるようにしました/);
+    for (const h of ["misaki", "ren", "aoi", "yamato"]) expect(t.detail(h)?.capabilities).toEqual(["web"]);
+    const later = hire(t.ctx, {
+      departmentId: null,
+      name: "後藤 新",
+      handle: "arata",
+      position: "member",
+      roleId: "role_research",
+      model: null,
+      effort: null,
+      skill: "",
+      appearance: queries.org(t.db).employees.find((e) => e.handle === "ren")?.appearance ?? null,
+      capabilities: [],
+    });
+    expect(queries.employeeDetail(t.db, later)?.capabilities).toEqual([]);
   });
 
   it("許可しない：道具は増えず、却下の理由を伝えて再開する", async () => {
@@ -307,7 +357,7 @@ describe("権限が足りないとき", () => {
     expect(t.detail("ren")?.effective).toEqual([]);
   });
 
-  it("部長自身に要る権限も依頼でき、コマンド実行と止めている権限は依頼を受け付けない", async () => {
+  it("部長自身に要る権限も、メンバーと同じ項目から依頼できる。止めている権限は依頼を受け付けない", async () => {
     const t = await setup(
       {
         "misaki-01": { actions: [PLAN] },
@@ -315,7 +365,7 @@ describe("権限が足りないとき", () => {
           actions: [
             {
               tool: "request_decision",
-              input: { title: "コマンド", situation: "s", recommendation: "r", capability: "command" },
+              input: { title: "コマンド", situation: "s", recommendation: "r", capability: "packages" },
             },
             {
               tool: "request_decision",
@@ -325,11 +375,11 @@ describe("権限が足りないとき", () => {
         },
         "misaki-03": { actions: [] },
       },
-      { dept: [] },
+      { caps: [] },
     );
     await t.engine.step();
     const out = t.agent.results["misaki-02"] ?? [];
-    expect(out[0]).toMatch(/^NG .*部長はコマンド実行を使いません/);
+    expect(out[0]).toMatch(/^NG .*アプリ全体で止めている操作/);
     expect(out[1]).toMatch(/^OK/);
     const d = t.open("decision");
     if (!d) throw new Error("決裁依頼がありません");
@@ -353,7 +403,7 @@ describe("権限が足りないとき", () => {
           ],
         },
       },
-      { dept: [] },
+      { caps: [] },
     );
     t2.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('access.capabilities', 'web')").run();
     await t2.engine.step();
@@ -416,7 +466,7 @@ describe("利用申請", () => {
         "misaki-03": { actions: [] },
         "ren-01": { actions: REPORT },
       },
-      { dept: [] },
+      { caps: [] },
     );
     const a = t.open("application");
     if (!a) throw new Error("利用申請がありません");

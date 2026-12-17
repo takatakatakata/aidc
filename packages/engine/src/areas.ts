@@ -6,6 +6,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { concurrentWith, parseArea } from "@aidc/shared";
+import { CACHE_DIR } from "./devenv.ts";
 import { parseDeps } from "./queries.ts";
 import { all, one } from "./util.ts";
 
@@ -55,4 +56,67 @@ export function outsideEntries(cwd: string, paths: string[], dir = ""): string[]
     else out.push(rel);
   }
   return out;
+}
+
+/** 道具がコマンドの実行中に作るフォルダ（ライブラリ・一時ファイル）。成果ではないため、部長のコマンドにも書かせる */
+const TOOL_DIRS = new Set([
+  CACHE_DIR,
+  "node_modules",
+  ".venv",
+  ".expo",
+  ".next",
+  ".vite",
+  ".turbo",
+  ".gradle",
+  "target",
+  "__pycache__",
+  ".pytest_cache",
+]);
+const MAX_ENTRIES = 1_000;
+/** ライブラリを入れる場所の目印になるファイル */
+const MANIFESTS = new Set([
+  "package.json",
+  "pyproject.toml",
+  "requirements.txt",
+  "go.mod",
+  "Cargo.toml",
+  "pom.xml",
+  "build.gradle",
+  "build.gradle.kts",
+  "Gemfile",
+]);
+
+/**
+ * 部長のコマンドに書かせないもの（作業フォルダにいまある成果。Q120）の相対パス。部長はコマンドを確かめるためだけに使い、
+ * 直しはメンバーに差し戻す。ライブラリと一時ファイルのフォルダだけを除き、それらを置く場所（アプリのフォルダ）は中のものを1つずつ並べる。
+ * .git も止める（commit や、過去の版への書き戻しをさせない）。新しく作るファイルまでは止められない
+ */
+export function resultEntries(cwd: string): string[] {
+  const list = (dir: string) => {
+    try {
+      return readdirSync(join(cwd, dir), { withFileTypes: true });
+    } catch {
+      return [];
+    }
+  };
+  // 中にライブラリを置く場所があれば、並べたもの（すべて止めるもの）。なければ undefined（フォルダごと止める）
+  const walk = (dir: string, depth: number): string[] | undefined => {
+    const entries = list(dir);
+    let open = entries.some((e) => (e.isDirectory() ? TOOL_DIRS.has(e.name) : MANIFESTS.has(e.name)));
+    const out: string[] = [];
+    for (const e of entries) {
+      const rel = dir ? `${dir}/${e.name}` : e.name;
+      if (e.isDirectory() && TOOL_DIRS.has(e.name)) continue;
+      const inner = e.isDirectory() && e.name !== ".git" && depth < 6 ? walk(rel, depth + 1) : undefined;
+      if (inner) {
+        open = true;
+        out.push(...inner);
+      } else out.push(rel);
+    }
+    return open ? out : undefined;
+  };
+  const out = walk("", 0);
+  // 並べるものが多すぎるとき（起動の引数の長さに上限がある）は、成果を守るほうを優先し、上の階層ごと止める
+  if (out && out.length <= MAX_ENTRIES) return out;
+  return list("").flatMap((e) => (e.isDirectory() && TOOL_DIRS.has(e.name) ? [] : [e.name]));
 }

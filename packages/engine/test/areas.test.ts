@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { outsideEntries } from "../src/areas.ts";
+import { outsideEntries, resultEntries } from "../src/areas.ts";
 
 // sandbox の中の Bash に書かせない場所（M13 段階C）。場所に向かう途中のフォルダは中を見て、場所の外にあるものを並べる。
 
@@ -35,5 +35,28 @@ describe("書いてよい場所の外にあるもの", () => {
       "src/store",
       "src/ui",
     ]);
+  });
+});
+
+describe("部長のコマンドに書かせないもの（Q120）", () => {
+  it("成果を並べ、ライブラリと一時ファイルの場所だけを除く。それらを置くアプリのフォルダは中のものを並べる", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "aidc-results-"));
+    for (const d of ["app/src", "app/node_modules/x", "docs/img", "lib", ".git", ".aidc-cache/npm"])
+      mkdirSync(join(cwd, d), { recursive: true });
+    for (const f of ["README.md", "app/package.json", "app/src/a.ts", "docs/spec.md", "lib/package.json", "lib/a.js"])
+      writeFileSync(join(cwd, f), "x");
+    expect(resultEntries(cwd).sort()).toEqual([
+      ".git",
+      "README.md",
+      "app/package.json",
+      "app/src",
+      "docs",
+      "lib/a.js",
+      "lib/package.json",
+    ]);
+    // 多すぎるときは、上の階層ごと止める
+    for (let i = 0; i < 1_001; i++) writeFileSync(join(cwd, "lib", `f${i}.txt`), "");
+    expect(resultEntries(cwd).sort()).toEqual([".git", "README.md", "app", "docs", "lib"]);
+    expect(resultEntries(mkdtempSync(join(tmpdir(), "aidc-empty-")))).toEqual([]);
   });
 });

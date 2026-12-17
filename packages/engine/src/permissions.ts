@@ -5,11 +5,11 @@ import {
   type ApplicationData,
   applicationType,
   type Capability,
+  DEFAULT_CAPABILITIES,
   type EffectiveCapability,
   GITHUB_LEVEL_LABEL,
   githubCapability,
   isBasicCapability,
-  isMemberOnly,
   packageDomains,
   splitGithubCapability,
   stopsWithExternal,
@@ -19,8 +19,9 @@ import { settingValue } from "./setting-values.ts";
 import { all, one } from "./util.ts";
 
 // 権限（要件 Q110「権限の持ち方」・Q111「権限が足りないとき」・Q114「外部への送信」、T2）。
-// 社員が使える権限は、部署の権限（部員全員）・社員の権限・プロジェクトの権限（申請で足した、その回の間だけ）を合わせたもので、
-// アプリ全体の上限（設定 › アクセス権限）と外部への送信のスイッチを越えない。部長は権限を渡さず、足りないときはCEOに依頼する。
+// 権限は部長もメンバーも1人ずつ持ち、部署には持たせない（v0.98）。役職による例外もない。社員が使える権限は、社員の権限と
+// プロジェクトの権限（申請で足した、その回の間だけ）を合わせたもので、アプリ全体の上限（設定 › アクセス権限）と
+// 外部への送信のスイッチを越えない。部長は権限を渡さず、足りないときはCEOに依頼する。
 // 実行に渡す Claude Code の道具は、ここで決めた権限からだけ組み立てる（渡していない道具は使えない）。
 
 /** 専用フォルダに選べる場所（設定 › アクセス権限）。登録がなければ空 */
@@ -45,9 +46,6 @@ export function folderAllowed(db: DatabaseSync, folder: string): boolean {
   });
 }
 
-/** 部署の権限の既定（部員全員が持つ。値がない部署はこれを使う） */
-export const DEFAULT_DEPT_ALLOWED: Capability[] = ["web", "command", "browser"];
-
 export function capabilityLabel(c: string) {
   if (c === "web") return "Web検索・閲覧";
   if (c === "command") return "コマンド実行（sandbox の中）";
@@ -71,19 +69,16 @@ export function parseCapability(v: unknown): Capability | undefined {
   return undefined;
 }
 
-function parseList(json: string | null | undefined, fallback: Capability[]): Capability[] {
-  if (json == null) return fallback;
+export function capabilityList(json: string | null | undefined): Capability[] {
   try {
-    const v = JSON.parse(json) as unknown;
-    return Array.isArray(v) ? [...new Set(v.flatMap((x) => parseCapability(x) ?? []))] : fallback;
+    const v = JSON.parse(json ?? "[]") as unknown;
+    return Array.isArray(v) ? [...new Set(v.flatMap((x) => parseCapability(x) ?? []))] : [];
   } catch {
-    return fallback;
+    return [];
   }
 }
 
-export const capabilityList = (json: string | null | undefined) => parseList(json, []);
-
-/** アプリ全体で実行できる操作（設定 › アクセス権限）。部署・社員・プロジェクトの権限の上限 */
+/** アプリ全体で実行できる操作（設定 › アクセス権限）。社員・プロジェクトの権限の上限 */
 export function appCapabilities(db: DatabaseSync): Capability[] {
   return settingValue(db, "access.capabilities")
     .split(",")
@@ -102,13 +97,13 @@ export function externalAllowed(db: DatabaseSync): boolean {
   return externalMode(db) !== "none";
 }
 
-/** 部署の権限（部員全員が常に持つ） */
-export function deptAllowed(db: DatabaseSync, departmentId: string): Capability[] {
-  const d = one<{ allowed: string | null }>(db, "SELECT allowed FROM departments WHERE id = ?", departmentId);
-  return parseList(d?.allowed, DEFAULT_DEPT_ALLOWED);
+/** 雇用のときに初めから持たせる権限（アプリ全体で止めているものを除く。Q121） */
+export function defaultCapabilities(db: DatabaseSync): Capability[] {
+  const app = appCapabilities(db);
+  return DEFAULT_CAPABILITIES.filter((c) => app.includes(c));
 }
 
-/** 社員の権限（その社員だけが常に持つ。異動してもついていく） */
+/** 社員の権限（その社員が常に持つ。異動してもついていく） */
 export function ownCapabilities(db: DatabaseSync, employeeId: string): Capability[] {
   const e = one<{ capabilities: string }>(db, "SELECT capabilities FROM employees WHERE id = ?", employeeId);
   return capabilityList(e?.capabilities);
@@ -151,16 +146,14 @@ export type CapabilitySource = EffectiveCapability["from"][number];
 
 /**
  * 社員が実際に使える権限と、それぞれの出どころ。
- * 部長はコマンド実行を使わない（作業はメンバーに依頼する）。アプリ全体の上限と外部への送信のスイッチで止めているものは除く。
+ * アプリ全体の上限と外部への送信のスイッチで止めているものは除く。
  * extra は、いまの仕組みに移る前に部長が作業ごとに渡した権限（その作業が終わるまでプロジェクトの権限として扱う）
  */
 export function effectiveCapabilities(
   db: DatabaseSync,
   o: {
     employeeId: string;
-    departmentId: string | null;
     runId?: string | null;
-    manager?: boolean;
     extra?: Capability[];
   },
 ): EffectiveCapability[] {
@@ -168,7 +161,6 @@ export function effectiveCapabilities(
   const add = (list: Capability[], from: CapabilitySource) => {
     for (const c of list) found.set(c, (found.get(c) ?? new Set()).add(from));
   };
-  if (o.departmentId) add(deptAllowed(db, o.departmentId), "department");
   add(ownCapabilities(db, o.employeeId), "employee");
   if (o.runId) {
     add(runGrants(db, o.runId, o.employeeId), "project");
@@ -180,13 +172,12 @@ export function effectiveCapabilities(
   add(o.extra ?? [], "project");
   const app = appCapabilities(db);
   const mode = externalMode(db);
-  const order: CapabilitySource[] = ["department", "employee", "project"];
+  const order: CapabilitySource[] = ["employee", "project"];
   // 接続の権限は、設定 › アクセス権限の GitHub の設定と外部への送信のスイッチで抑える（読むだけにするなら「読む」に下げる）
   const capped = new Map<Capability, Set<CapabilitySource>>();
   for (const [c, from] of found) {
     let use: Capability | undefined = c;
     if (splitGithubCapability(c)) use = capGithub(db, c, mode);
-    else if (o.manager && isMemberOnly(c)) use = undefined;
     else if (c.startsWith("service:")) use = mode !== "none" ? c : undefined;
     else if (!app.includes(c) || (stopsWithExternal(c) && mode === "none")) use = undefined;
     if (!use) continue;
@@ -200,11 +191,6 @@ export function effectiveCapabilities(
 export const capabilitiesOf = (...a: Parameters<typeof effectiveCapabilities>): Capability[] =>
   effectiveCapabilities(...a).map((c) => c.capability);
 
-/** 部門の部長か */
-export function isManager(db: DatabaseSync, employeeId: string): boolean {
-  return !!one(db, "SELECT 1 FROM departments WHERE manager_id = ?", employeeId);
-}
-
 /**
  * 権限の追加をCEOに依頼できるか。アプリ全体で止めている・外部への送信を止めている・利用申請が承認されていない、
  * のどれかなら依頼を受け付けない（CEOが設定を変えるか、利用申請を承認するまで使えない）
@@ -213,7 +199,6 @@ export function judge(
   db: DatabaseSync,
   runId: string,
   c: Capability,
-  o: { manager?: boolean } = {},
 ): { ok: true } | { ok: false; reason: JudgeReason } {
   const g = splitGithubCapability(c);
   if (g) {
@@ -232,13 +217,12 @@ export function judge(
       ? { ok: true }
       : { ok: false, reason: "application" };
   }
-  if (o.manager && isMemberOnly(c)) return { ok: false, reason: "manager" };
   if (!appCapabilities(db).includes(c)) return { ok: false, reason: "app" };
   if (stopsWithExternal(c) && !externalAllowed(db)) return { ok: false, reason: "external" };
   return { ok: true };
 }
 
-export type JudgeReason = "app" | "external" | "application" | "manager" | "connection";
+export type JudgeReason = "app" | "external" | "application" | "connection";
 const GITHUB_LEVELS_ORDER = ["read", "branch", "main", "release"];
 
 export function judgeText(r: JudgeReason) {
@@ -248,8 +232,6 @@ export function judgeText(r: JudgeReason) {
     app: "設定 › アクセス権限で、アプリ全体で止めている操作です（CEOが設定を変えない限り使えません）",
     external: "設定 › アクセス権限で、外部への送信を止めています（CEOが設定を変えない限り使えません）",
     application: "利用申請が承認されていません（submit_application でCEOに申請します）",
-    manager:
-      "部長はコマンド実行を使いません（ライブラリの取得と iOS での確認も使いません）。コマンドが要る作業はメンバーに依頼してください",
   }[r];
 }
 

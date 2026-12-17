@@ -14,7 +14,7 @@ import { Avatar } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { Composer, Sender, SenderLabel } from "./Chat.tsx";
 import { useApp } from "./context.tsx";
-import { capabilityLabel, modelText, personName, when } from "./labels.ts";
+import { capabilitiesLabel, modelText, personName, when } from "./labels.ts";
 import { Icon, Mentions, Notice } from "./ui.tsx";
 
 // Message › 相談役の部屋（要件「相談役」「相談役が行える操作」「相談役のスレッドの削除」）。
@@ -311,9 +311,6 @@ function ProposalCard({
   );
 }
 
-const caps = (c: string[] | null) =>
-  c === null ? "既定（Web検索・閲覧、コマンド実行）" : c.map(capabilityLabel).join("、") || "なし";
-
 function OpView({ op }: { op: ProposalOp }) {
   switch (op.kind) {
     case "create_department":
@@ -329,8 +326,6 @@ function OpView({ op }: { op: ProposalOp }) {
                 <dd>{op.policy}</dd>
               </>
             )}
-            <dt>部署の権限</dt>
-            <dd>{caps(op.allowed)}</dd>
           </dl>
         </>
       );
@@ -365,12 +360,8 @@ function OpView({ op }: { op: ProposalOp }) {
             <dd>{op.department ?? "未配属（人事の窓口で配属を待つ）"}</dd>
             <dt>モデル</dt>
             <dd>{modelText(op)}</dd>
-            {op.capabilities.length > 0 && (
-              <>
-                <dt>社員の権限</dt>
-                <dd>{op.capabilities.map(capabilityLabel).join("、")}</dd>
-              </>
-            )}
+            <dt>社員の権限</dt>
+            <dd>{capabilitiesLabel(op.capabilities)}</dd>
             {op.profile && (
               <>
                 <dt>担当業務と人材像</dt>

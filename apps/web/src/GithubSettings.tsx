@@ -8,14 +8,14 @@ import {
   type GithubLevel,
   type GithubRepoSetting,
   githubCapability,
-  isMemberOnly,
   isRepoName,
+  missingCapabilities,
   type SettingsResponse,
   splitGithubCapability,
 } from "@aidc/shared";
 import { useEffect, useId, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
-import { capabilityLabel, when } from "./labels.ts";
+import { capabilityLabel, missingReason, when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import { Notice } from "./ui.tsx";
 
@@ -422,7 +422,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
 }
 
 /** 段階の危なさと効く安全装置（2行に分けて示す） */
-function LevelNote({ level }: { level: GithubLevel }) {
+export function LevelNote({ level }: { level: GithubLevel }) {
   const n = LEVEL_NOTES[level];
   return (
     <div className="level-note">
@@ -461,20 +461,12 @@ export function LevelGuide() {
 }
 
 /**
- * 部署の権限・社員の権限の選択。Web検索・閲覧、コマンド実行、ブラウザでの確認、GitHub を縦に並べる（アクセス権限と同じ形）。
+ * 社員の権限の選択。Web検索・閲覧、コマンド実行、ブラウザでの確認、GitHub などを縦に並べる（アクセス権限と同じ形）。
+ * 合わせて要る権限が足りないときは、示して一緒に選べるようにする（Q121）。
  * GitHub を選ぶと、登録したリポジトリごとに段階を選ぶ（上限まで。付けたときは「読む」から）。
  * main まで・リリースまでは、危なさと効く安全装置を示す（Q110・Q112）
  */
-export function CapabilityChecks({
-  value,
-  onChange,
-  manager,
-}: {
-  value: Capability[];
-  onChange(next: Capability[]): void;
-  /** 部長の権限のとき（部長はコマンド実行を使わない） */
-  manager?: boolean;
-}) {
+export function CapabilityChecks({ value, onChange }: { value: Capability[]; onChange(next: Capability[]): void }) {
   const view = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
   const appCaps = settings.data?.values["access.capabilities"].split(",");
@@ -502,89 +494,96 @@ export function CapabilityChecks({
         : undefined;
   const ghDisabled = !ghOn && (!view.data || !repos.length || !enabled);
   return (
-    <ul className="cap-list compact">
-      {BASIC_CAPABILITIES.map((c) => {
-        const off = manager && isMemberOnly(c);
-        // ライブラリの取得と iOS での確認は新しい権限のため、アプリ全体で選んでいないときは理由を添えて選べなくする（他の操作は従来どおり）
-        const appOff = !off && (c === "packages" || c === "ios") && appCaps !== undefined && !appCaps.includes(c);
-        const note = off
-          ? `部長は${c === "command" ? "コマンド実行" : capabilityLabel(c)}を使いません`
-          : appOff
+    <>
+      <ul className="cap-list compact">
+        {BASIC_CAPABILITIES.map((c) => {
+          // アプリ全体で止めているものは、理由を添えて新しくは選べなくする
+          const appOff = appCaps !== undefined && !appCaps.includes(c);
+          const note = appOff
             ? `設定 › アクセス権限でアプリ全体で止めています${value.includes(c) ? "（選んだものは残っています）" : ""}`
             : c === "packages"
               ? "コマンド実行と合わせて使います"
               : c === "ios"
                 ? "コマンド実行・ライブラリの取得と合わせて使います"
                 : undefined;
-        return (
-          <li key={c}>
-            <label className="cap-row">
-              <input
-                type="checkbox"
-                className="chk"
-                checked={value.includes(c)}
-                disabled={(off || appOff) && !value.includes(c)}
-                aria-describedby={note ? `${id}-${c}` : undefined}
-                onChange={(e) => onChange(e.target.checked ? [...value, c] : value.filter((x) => x !== c))}
-              />
-              <span className="cap-name">{capabilityLabel(c)}</span>
-            </label>
-            {note && (
-              <div id={`${id}-${c}`} className="cap-what">
-                {note}
-              </div>
-            )}
-          </li>
-        );
-      })}
-      <li>
-        <label className="cap-row">
-          <input
-            type="checkbox"
-            className="chk"
-            checked={ghOn}
-            disabled={ghDisabled}
-            aria-describedby={ghNote ? `${id}-github` : undefined}
-            onChange={(e) =>
-              onChange(
-                e.target.checked
-                  ? [...value, ...repos.map((r) => githubCapability(r.repo, "read"))]
-                  : value.filter((c) => !splitGithubCapability(c)),
-              )
-            }
-          />
-          <span className="cap-name">GitHub</span>
-        </label>
-        {ghNote && (
-          <div id={`${id}-github`} className="cap-what">
-            {ghNote}
-          </div>
-        )}
-        {ghOn && repos.length > 0 && (
-          <div className="gh-caps">
-            {repos.map((r) => {
-              const cur = levelOf(r.repo);
-              return (
-                <div key={r.repo}>
-                  <label className="gh-cap">
-                    <span className="mono">{r.repo}</span>
-                    <select value={cur ?? ""} onChange={(e) => setLevel(r.repo, e.target.value as GithubLevel | "")}>
-                      <option value="">なし</option>
-                      {GITHUB_LEVELS.slice(0, GITHUB_LEVELS.indexOf(r.max) + 1).map((l) => (
-                        <option key={l} value={l}>
-                          {GITHUB_LEVEL_LABEL[l]}
-                          {l === "release" ? (r.release === "auto" ? "（任せる）" : "（毎回承認）") : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {cur && LEVEL_NOTES[cur].risk && <LevelNote level={cur} />}
+          return (
+            <li key={c}>
+              <label className="cap-row">
+                <input
+                  type="checkbox"
+                  className="chk"
+                  checked={value.includes(c)}
+                  disabled={appOff && !value.includes(c)}
+                  aria-describedby={note ? `${id}-${c}` : undefined}
+                  onChange={(e) => onChange(e.target.checked ? [...value, c] : value.filter((x) => x !== c))}
+                />
+                <span className="cap-name">{capabilityLabel(c)}</span>
+              </label>
+              {note && (
+                <div id={`${id}-${c}`} className="cap-what">
+                  {note}
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </li>
-    </ul>
+              )}
+            </li>
+          );
+        })}
+        <li>
+          <label className="cap-row">
+            <input
+              type="checkbox"
+              className="chk"
+              checked={ghOn}
+              disabled={ghDisabled}
+              aria-describedby={ghNote ? `${id}-github` : undefined}
+              onChange={(e) =>
+                onChange(
+                  e.target.checked
+                    ? [...value, ...repos.map((r) => githubCapability(r.repo, "read"))]
+                    : value.filter((c) => !splitGithubCapability(c)),
+                )
+              }
+            />
+            <span className="cap-name">GitHub</span>
+          </label>
+          {ghNote && (
+            <div id={`${id}-github`} className="cap-what">
+              {ghNote}
+            </div>
+          )}
+          {ghOn && repos.length > 0 && (
+            <div className="gh-caps">
+              {repos.map((r) => {
+                const cur = levelOf(r.repo);
+                return (
+                  <div key={r.repo}>
+                    <label className="gh-cap">
+                      <span className="mono">{r.repo}</span>
+                      <select value={cur ?? ""} onChange={(e) => setLevel(r.repo, e.target.value as GithubLevel | "")}>
+                        <option value="">なし</option>
+                        {GITHUB_LEVELS.slice(0, GITHUB_LEVELS.indexOf(r.max) + 1).map((l) => (
+                          <option key={l} value={l}>
+                            {GITHUB_LEVEL_LABEL[l]}
+                            {l === "release" ? (r.release === "auto" ? "（任せる）" : "（毎回承認）") : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {cur && LEVEL_NOTES[cur].risk && <LevelNote level={cur} />}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </li>
+      </ul>
+      {missingCapabilities(value).length > 0 && (
+        <div className="cap-lack" role="status">
+          <div>{missingReason(value)}</div>
+          <button type="button" className="btn sm" onClick={() => onChange([...value, ...missingCapabilities(value)])}>
+            足りない権限も選ぶ
+          </button>
+        </div>
+      )}
+    </>
   );
 }

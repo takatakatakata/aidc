@@ -7,7 +7,15 @@ import { type ElectronApplication, _electron as electron, expect, type Page, tes
 
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
 
-type Emp = { id: string; name: string; handle: string; departmentId: string | null; dismissed: boolean };
+type Emp = {
+  id: string;
+  name: string;
+  handle: string;
+  departmentId: string | null;
+  dismissed: boolean;
+  capabilities: string[];
+  version: number;
+};
 type Org = {
   departments: {
     id: string;
@@ -15,7 +23,6 @@ type Org = {
     domain: string;
     memberIds: string[];
     dissolved: boolean;
-    allowed: string[];
   }[];
   employees: Emp[];
 };
@@ -94,6 +101,69 @@ test("新規雇用した社員は人事の窓口で待ち、部署の管理か�
     await win.getByRole("button", { name: "企画部", exact: true }).click();
     await win.getByLabel("メッセージ").fill("@se");
     await expect(win.getByRole("listbox", { name: "メンションの候補" }).getByText("北村 セナ")).toBeVisible();
+  } finally {
+    await done();
+  }
+});
+
+test("部長とメンバーの権限を、部署の一覧からまとめて変える。配属の画面では、その人の権限を確かめて変える", async () => {
+  test.setTimeout(90_000);
+  const { win, done } = await launch("capabilities");
+  const shot = async (name: string) => {
+    if (process.env.AIDC_SHOTS) await win.screenshot({ path: join(process.env.AIDC_SHOTS, `${name}.png`) });
+  };
+  const capsOf = async (handle: string) =>
+    (await api<Org>(win, "GET", "/api/org")).employees.find((e) => e.handle === handle)?.capabilities;
+  try {
+    // ライブラリの取得と iOS での確認は、アプリ全体で選んでから持たせる。選んだだけではだれも使えないことを示す
+    await dock(win).getByRole("button", { name: "設定", exact: true }).click();
+    await win.getByRole("button", { name: "アクセス権限" }).click();
+    await win.getByLabel("ライブラリの取得").check();
+    await win.getByLabel("iOS での確認").check();
+    await expect(win.getByText("持っている社員はいません")).toHaveCount(2);
+    await expect(win.getByText(/名が持っています/).first()).toBeVisible();
+    await shot("caps-settings");
+    await win.getByRole("button", { name: "保存する" }).click();
+    await win.getByRole("button", { name: "部長とメンバーの権限を開く" }).click();
+
+    const region = win.getByRole("region", { name: "部長とメンバーの権限" });
+    const box = (name: string) => region.getByRole("checkbox", { name });
+    const save = region.getByRole("button", { name: "保存する" });
+    await expect(save).toBeDisabled();
+    // 部長も、メンバーと同じ項目から選べる。足りない権限を示し、一緒に選べる
+    await box("高橋 美咲：コマンド実行").uncheck();
+    await box("高橋 美咲：iOS での確認").check();
+    await expect(region.getByText(/iOS での確認を使うには、コマンド実行、ライブラリの取得も要ります/)).toBeVisible();
+    await shot("caps-missing");
+    await region.getByRole("button", { name: "足りない権限も選ぶ" }).click();
+    await expect(box("高橋 美咲：コマンド実行")).toBeChecked();
+    // 全員にまとめて付ける
+    await box("全員：ライブラリの取得").check();
+    await shot("caps-table");
+    await save.click();
+    await expect(save).toBeDisabled();
+    expect([...((await capsOf("misaki")) ?? [])].sort()).toEqual(["browser", "command", "ios", "packages", "web"]);
+    expect(await capsOf("ren")).toContain("packages");
+    expect(await capsOf("ren")).not.toContain("ios");
+
+    // 雇用では3つを初めから選び、配属の画面でその人の権限を変えられる
+    await win.getByRole("button", { name: "閉じる" }).click();
+    await hireFromForm(win, "北村 セナ", "sena");
+    await expect(win.getByRole("dialog").getByText("@sena").first()).toBeVisible();
+    expect(await capsOf("sena")).toEqual(["web", "command", "browser"]);
+    await win.getByRole("button", { name: "閉じる" }).click();
+    await dock(win).getByRole("button", { name: "人事", exact: true }).click();
+    await win.getByRole("button", { name: "部署の管理" }).click();
+    await win.getByRole("button", { name: "メンバーを追加" }).first().click();
+    const add = win.getByRole("dialog", { name: "企画部に追加する社員" });
+    await add.getByRole("checkbox", { name: /北村 セナ/ }).check();
+    await add.getByRole("button", { name: "権限を変える" }).click();
+    await add.getByRole("checkbox", { name: "ブラウザでの確認" }).uncheck();
+    await shot("caps-assign");
+    await add.getByRole("button", { name: "追加する" }).click();
+    await expect(box("北村 セナ：Web検索・閲覧")).toBeChecked();
+    await expect(box("北村 セナ：ブラウザでの確認")).not.toBeChecked();
+    expect(await capsOf("sena")).toEqual(["web", "command"]);
   } finally {
     await done();
   }
@@ -191,13 +261,13 @@ test("相談役に相談し、操作の案を確認して実行する。スレ�
 
     // すでにある部署と役割の編集を頼む。変わる項目だけを変更前と変更後で示し、権限の変更は目立たせる
     await box.fill(
-      "企画部の担当領域に「社外向けの提案書」も加えて、部署の権限はWeb検索・閲覧だけにしてください。それと、役割「レビュー」の共通スキルに、数字と固有名詞は必ず出典と照らして確かめる、という一文を足してください。",
+      "企画部の担当領域に「社外向けの提案書」も加えて、部長の高橋 美咲の権限はWeb検索・閲覧だけにしてください。それと、役割「レビュー」の共通スキルに、数字と固有名詞は必ず出典と照らして確かめる、という一文を足してください。",
     );
     await win.getByRole("button", { name: "送信" }).click();
     const edit = win.getByRole("article", { name: /操作の案/ }).last();
     await expect(edit.getByRole("button", { name: "確認して実行" })).toBeVisible({ timeout: 20_000 });
     await expect(edit.getByText("部署「企画部」を編集")).toBeVisible();
-    await expect(edit.getByText(/権限（部署の権限）が変わります/)).toBeVisible();
+    await expect(edit.getByText(/権限（社員の権限）が変わります/)).toBeVisible();
     await expect(edit.getByText("役割「レビュー」を編集")).toBeVisible();
     await expect(edit.locator(".diff .dl.add").first()).toContainText("出典");
     if (process.env.AIDC_SHOTS) {
@@ -209,8 +279,9 @@ test("相談役に相談し、操作の案を確認して実行する。スレ�
     }
     await edit.getByRole("button", { name: "確認して実行" }).click();
     await expect(edit.getByText(/に実行しました/)).toBeVisible();
-    const kikaku = (await api<Org>(win, "GET", "/api/org")).departments.find((d) => d.name === "企画部");
-    expect(kikaku?.allowed).toEqual(["web"]);
+    const after = await api<Org>(win, "GET", "/api/org");
+    const kikaku = after.departments.find((d) => d.name === "企画部");
+    expect(after.employees.find((e) => e.handle === "misaki")?.capabilities).toEqual(["web"]);
     expect(kikaku?.domain).toContain("社外向けの提案書");
 
     // スレッドを削除する（実行した操作は残る）。最後のスレッドなら空のスレッドができる

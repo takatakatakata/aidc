@@ -216,6 +216,10 @@ export interface Employee {
   state: EmployeeState;
   /** 状態の補足（例：「ステップ2の作業」） */
   stateDetail?: string;
+  /** 社員の権限（その社員が常に持つ。部長もメンバーも1人ずつ持つ。Q110）。CEOと相談役は空 */
+  capabilities: Capability[];
+  /** 実際に使える権限と出どころ（アプリ全体の上限で抑えたもの） */
+  effective: EffectiveCapability[];
   /** 状態の版（編集・配置・解雇で上がる） */
   version: number;
 }
@@ -239,11 +243,8 @@ export interface EmployeeDetail extends Employee {
   roleSkillVersion: number;
   /** 担当業務と人材像（雇用のときに書いたもの） */
   profile: string;
-  /** 社員の権限（その社員だけが常に持つ）と、部長の権限を書いた文章 */
-  capabilities: Capability[];
+  /** 部長の権限を書いた文章 */
   authorityNote: string;
-  /** 実際に使える権限と出どころ（部署・社員・プロジェクト。Q110） */
-  effective: EffectiveCapability[];
   /** 担当中の作業 */
   work: { projectId: string; projectTitle: string; what: string }[];
   assignments: Assignment[];
@@ -272,7 +273,7 @@ export interface HireInput {
   appearance: Appearance | null;
   /** 担当業務と人材像 */
   profile?: string;
-  /** 社員の権限（その社員だけが常に持つ） */
+  /** 社員の権限（その社員が常に持つ）。省略すると、初めから選んでおく3つ（DEFAULT_CAPABILITIES） */
   capabilities?: Capability[];
   /** 部長の権限を書いた文章（AIが権限の案を作るときに使ったもの） */
   authorityNote?: string;
@@ -524,22 +525,50 @@ export interface PermissionAsk {
   /** メンバーの申請から上げたときの申請 */
   permissionId?: string;
 }
-/** 権限を持たせる先：run このプロジェクトの間だけ／employee 社員に常に／department 部署に（部員全員） */
+/**
+ * 権限を持たせる先：run このプロジェクトの間だけ／employee 社員に常に／department いまの部署の全員に常に
+ * （承認した時点で部署にいる部長とメンバーの1人ずつ。後から入る社員には持たせない。Q111）
+ */
 export type PermissionScope = "run" | "employee" | "department";
-/** 社員が実際に使える権限と出どころ（department 部署・employee 社員・project プロジェクト） */
+/** 社員が実際に使える権限と出どころ（employee 社員・project プロジェクト） */
 export interface EffectiveCapability {
   capability: Capability;
-  from: ("department" | "employee" | "project")[];
+  from: ("employee" | "project")[];
 }
 
-/** 部署の許可範囲・部長の決裁範囲で選べる権限（外部サービスは利用申請で別に持つ） */
+/** 社員の権限で選べる基本の権限（部長もメンバーも同じ。外部サービスは利用申請で別に持つ） */
 export const BASIC_CAPABILITIES = ["web", "command", "browser", "packages", "ios"] as const;
 export type BasicCapability = (typeof BASIC_CAPABILITIES)[number];
 export const isBasicCapability = (c: unknown): c is BasicCapability =>
   typeof c === "string" && (BASIC_CAPABILITIES as readonly string[]).includes(c);
 
-/** 部長が使わない権限（作業はメンバーに依頼する。Q110） */
-export const isMemberOnly = (c: string) => c === "command" || c === "packages" || c === "ios";
+/** 雇用のときに初めから選んでおく権限（部長もメンバーも同じ。アプリ全体で止めているものは除いて使う。Q121） */
+export const DEFAULT_CAPABILITIES: readonly Capability[] = ["web", "command", "browser"];
+
+/** 合わせて要る権限（ライブラリの取得はコマンド実行、iOS での確認はその両方。Q121） */
+const NEEDS: Partial<Record<Capability, readonly Capability[]>> = {
+  packages: ["command"],
+  ios: ["command", "packages"],
+};
+/** 選んでいる権限のために、足りない権限 */
+export const missingCapabilities = (list: readonly Capability[]): Capability[] =>
+  [...new Set(list.flatMap((c) => NEEDS[c] ?? []))].filter((c) => !list.includes(c));
+/** その権限だけを持たせるときに、合わせて要る権限 */
+export const neededFor = (c: Capability): readonly Capability[] => NEEDS[c] ?? [];
+
+/**
+ * 権限の一覧に1つ足す。GitHub はリポジトリごとに1つだけ持ち、高いほうの段階を残す
+ */
+export function addCapability(list: readonly Capability[], c: Capability): Capability[] {
+  const g = splitGithubCapability(c);
+  if (!g) return list.includes(c) ? [...list] : [...list, c];
+  const rank = (x: GithubLevel) => GITHUB_LEVELS.indexOf(x);
+  const same = list.find((x) => splitGithubCapability(x)?.repo === g.repo);
+  const have = same && splitGithubCapability(same);
+  if (have && rank(have.level) >= rank(g.level)) return [...list];
+  return [...list.filter((x) => x !== same), c];
+}
+
 /** 外部への送信を「すべて止める」にすると使えない基本の権限（Q114。iOS での確認はライブラリの取得と合わせて使うため） */
 export const stopsWithExternal = (c: string) => c === "web" || c === "packages" || c === "ios";
 
@@ -593,8 +622,13 @@ export interface Department {
   /** 解体できないときの理由 */
   dissolveBlock?: string;
   version: number;
-  /** 部署の権限（部員全員が常に持つ。Q110） */
-  allowed: Capability[];
+  /** 部長がいない部署の、前の部長（任命のときに、その権限に合わせるかを選べる。Q121） */
+  previousManagerId?: string;
+}
+
+/** 部署の権限の一覧（人 × 権限）の保存（POST /api/departments/:id/capabilities）。変えた社員だけを渡す */
+export interface DepartmentCapabilitiesInput {
+  people: { id: string; version: number; capabilities: Capability[] }[];
 }
 
 /** 部署の作成・編集 */
@@ -602,10 +636,10 @@ export interface DepartmentInput {
   name: string;
   domain: string;
   policy?: string;
-  /** 部署の許可範囲（作成のときは省略すると既定） */
-  allowed?: Capability[];
   /** 部長に任命する未配属の部長（作成のとき） */
   managerId?: string | null;
+  /** 任命と合わせて変える、部長の社員の権限（省略すると変えない） */
+  managerCapabilities?: Capability[];
 }
 
 /** 会社情報（設定 › 会社情報） */
@@ -1130,7 +1164,7 @@ export interface Message {
 
 /** 相談役が用意する操作（要件「相談役が行える操作」）。上から順に実行する */
 export type ProposalOp =
-  | { kind: "create_department"; name: string; domain: string; policy: string; allowed: Capability[] | null }
+  | { kind: "create_department"; name: string; domain: string; policy: string }
   | { kind: "create_role"; name: string; skill: string; model: string | null; effort: string | null }
   | {
       kind: "hire";
@@ -1171,7 +1205,7 @@ export interface EditChange {
   after: string;
   /** 長い文章（行ごとの違いを示す） */
   long?: boolean;
-  /** 権限（部署の許可範囲・部長の決裁範囲）が変わる */
+  /** 権限（社員の権限）が変わる */
   authority?: boolean;
 }
 

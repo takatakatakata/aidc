@@ -50,7 +50,7 @@ const SNS_PLAN = {
   title: "海外SNS部の立ち上げ",
   summary: "部署を作り、部長と翻訳担当を雇います。翻訳の役割は新しく作ります。",
   operations: [
-    { kind: "create_department", name: "海外SNS部", domain: "英語圏向けSNSの運用", allowed: ["web"] },
+    { kind: "create_department", name: "海外SNS部", domain: "英語圏向けSNSの運用" },
     {
       kind: "create_role",
       name: "翻訳",
@@ -67,7 +67,7 @@ const SNS_PLAN = {
       department: "海外SNS部",
       profile: "SNS運用の進行管理",
       look: { gender: "男性", glasses: "あり" },
-      decision_range: ["web", "command"],
+      capabilities: ["web", "command", "packages"],
     },
     {
       kind: "hire",
@@ -152,7 +152,7 @@ describe("相談役の部屋", () => {
     expect(p.ops.map((o) => o.kind)).toEqual(["create_department", "create_role", "hire", "hire", "project_draft"]);
     // 推奨値と見た目は案の時点で決める（画面で確認できるように）
     expect(p.ops[3]).toMatchObject({ model: "sonnet", effort: "low", position: "member", role: "翻訳" });
-    expect(p.ops[2]).toMatchObject({ position: "manager", role: "マネジメント", capabilities: ["web", "command"] });
+    expect(p.ops[2]).toMatchObject({ position: "manager", role: "マネジメント" });
     const hireOp = p.ops[3];
     expect(hireOp?.kind === "hire" && hireOp.appearance.parts.hair).toBe("#d8b05e");
     expect(d.openProposals).toBe(1);
@@ -173,7 +173,10 @@ describe("相談役の部屋", () => {
       "プロジェクト「英語版アカウントの開設準備」を作成（未依頼）",
     ]);
     const sns = queries.org(db).departments.find((x) => x.name === "海外SNS部");
-    expect(sns?.allowed).toEqual(["web"]);
+    // 権限は1人ずつ持つ。案に書かれていなければ、初めから選んでおく3つ
+    const caps = (h: string) => queries.org(db).employees.find((e) => e.handle === h)?.capabilities;
+    expect(caps("kenta")).toEqual(["web", "command", "packages"]);
+    expect(caps("emma")).toEqual(["web", "command", "browser"]);
     const kenta = queries.org(db).employees.find((e) => e.handle === "kenta");
     expect(sns?.managerId).toBe(kenta?.id);
     expect(sns?.memberIds).toHaveLength(1);
@@ -425,7 +428,6 @@ describe("相談役の編集の案", () => {
               department: "企画部",
               name: "企画部",
               domain: "社内向けの資料の調査・作成",
-              allowed: ["web"],
             },
             {
               kind: "edit_role",
@@ -472,12 +474,6 @@ describe("相談役の編集の案", () => {
           before: "社内向けの資料や企画書の調査・作成・レビュー",
           after: "社内向けの資料の調査・作成",
         },
-        {
-          label: "部署の権限",
-          before: "Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認",
-          after: "Web検索・閲覧",
-          authority: true,
-        },
       ],
     });
     expect(ops[1]?.changes.map((c) => c.label)).toEqual(["推奨モデル", "共通スキル"]);
@@ -491,7 +487,7 @@ describe("相談役の編集の案", () => {
     expect(ops[4]?.changes).toEqual([
       {
         label: "社員の権限",
-        before: "なし",
+        before: "Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認",
         after: "Web検索・閲覧、コマンド実行（sandbox の中）",
         authority: true,
       },
@@ -515,7 +511,6 @@ describe("相談役の編集の案", () => {
     ]);
     const d = queries.org(db).departments[0];
     expect(d).toMatchObject({ name: "企画部", domain: "社内向けの資料の調査・作成", policy: dept.policy });
-    expect(d?.allowed).toEqual(["web"]);
     const role = db.prepare("SELECT model, effort, skill_version FROM roles WHERE id = 'role_research'").get();
     expect(role).toMatchObject({ model: "sonnet", effort: "low", skill_version: 2 });
     const pj = queries.project(db, prj);
@@ -548,6 +543,7 @@ describe("相談役の編集の案", () => {
           ]),
           propose([{ kind: "edit_project", project: "ない計画", goal: "x" }]),
           propose([{ kind: "edit_role", role: "調査", skill: "x".repeat(20_001) }]),
+          propose([{ kind: "edit_department", department: "企画部", allowed: ["web"] }]),
         ],
       },
     });
@@ -557,12 +553,13 @@ describe("相談役の編集の案", () => {
     const out = agent.results["advisor-01"] ?? [];
     expect(out[0]).toMatch(/^NG .*相談役自身は、相談役からは編集できません/);
     expect(out[1]).toMatch(/^NG .*役割「CEO補佐」は相談役自身の役割/);
-    expect(out[2]).toMatch(/^NG .*部署に配属中の社員は編集できません/);
+    expect(out[2]).toMatch(/^NG .*部署に配属中の社員は、権限のほかは編集できません/);
     expect(out[3]).toMatch(/^NG .*CEOは名前・ID・見た目だけ/);
     expect(out[4]).toMatch(/^NG .*いまと違う値がありません/);
     expect(out[5]).toMatch(/^NG .*同じ対象の編集は、1つの操作にまとめて/);
     expect(out[6]).toMatch(/^NG .*プロジェクト「ない計画」はありません/);
     expect(out[7]).toMatch(/^NG .*長すぎます（20000文字まで/);
+    expect(out[8]).toMatch(/^NG .*部署は権限を持ちません.*edit_employee の capabilities/);
     expect(detail(db, th).proposals).toHaveLength(0);
   });
 

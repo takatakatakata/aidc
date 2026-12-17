@@ -1,4 +1,5 @@
 import type {
+  Capability,
   CeoRequest,
   CeoRequestKind,
   CeoRequestStatus,
@@ -11,7 +12,14 @@ import type {
   StepStatus,
   TaskStatus,
 } from "@aidc/shared";
-import { GITHUB_LEVEL_LABEL, REQUEST_KIND_LABEL, REQUEST_STATUS_LABEL, splitGithubCapability } from "@aidc/shared";
+import {
+  GITHUB_LEVEL_LABEL,
+  missingCapabilities,
+  neededFor,
+  REQUEST_KIND_LABEL,
+  REQUEST_STATUS_LABEL,
+  splitGithubCapability,
+} from "@aidc/shared";
 
 // 画面の用語は要件定義書に合わせる
 
@@ -98,6 +106,20 @@ export function capabilityLabel(c: string) {
   const g = splitGithubCapability(c);
   if (g) return `GitHub「${g.repo}」：${GITHUB_LEVEL_LABEL[g.level]}`;
   return c;
+}
+
+/** 権限の短い呼び名（一覧の見出しや、並べて書くとき） */
+export const shortCapability = (c: string) => capabilityLabel(c).replace("（sandbox の中）", "");
+
+/** 持っている権限を並べた文 */
+export const capabilitiesLabel = (list: readonly string[]) =>
+  list.length ? list.map(shortCapability).join("、") : "なし（ファイルの読み書きだけ）";
+
+/** 合わせて要る権限が足りないときの理由（Q121）。「iOS での確認を使うには、コマンド実行、ライブラリの取得も要ります」 */
+export function missingReason(list: readonly Capability[]) {
+  const lack = missingCapabilities(list);
+  const who = list.filter((c) => neededFor(c).some((x) => lack.includes(x)));
+  return `${who.map(shortCapability).join("、")}を使うには、${lack.map(shortCapability).join("、")}も要ります`;
 }
 
 export const MESSAGE_KIND: Partial<Record<MessageKind, string>> = {

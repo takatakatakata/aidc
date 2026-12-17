@@ -227,6 +227,19 @@ test("スマホでも見た目を選べる（横にはみ出さず、押せる�
     await pick.getByRole("button", { name: "この見た目にする" }).click();
     await expect(phone.getByRole("img", { name: "できあがりの見た目" })).toBeVisible();
     await shot(phone, "phone-done");
+    // 部署の権限の一覧は、社員ごとに権限を縦に並べる（Q121）。横にはみ出さず、押せる場所は44px以上
+    await phone.reload();
+    await phone.waitForLoadState();
+    await tabs.getByRole("button", { name: "人事" }).click({ timeout: 30_000 });
+    await phone.getByRole("button", { name: "部署の管理" }).first().click();
+    const caps = phone.getByRole("region", { name: "部長とメンバーの権限" });
+    await caps.scrollIntoViewIfNeeded();
+    await expect(caps.getByRole("checkbox", { name: "高橋 美咲：コマンド実行" })).toBeChecked();
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    const cells = await caps.locator("label").evaluateAll((list) => list.map((l) => l.getBoundingClientRect().height));
+    expect(Math.min(...cells)).toBeGreaterThanOrEqual(44);
+    await caps.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await shot(phone, "phone-caps");
   } finally {
     await done();
   }

@@ -5,6 +5,7 @@
 import type {
   Capability,
   CompanyInput,
+  DepartmentCapabilitiesInput,
   DepartmentInput,
   EmployeeEditInput,
   HandleCheck,
@@ -12,10 +13,10 @@ import type {
   Position,
   RoleInput,
 } from "@aidc/shared";
-import { isBasicCapability, MAX_MEMBERS, readAppearance, splitGithubCapability } from "@aidc/shared";
+import { addCapability, isBasicCapability, MAX_MEMBERS, readAppearance, splitGithubCapability } from "@aidc/shared";
 import { handleProblem, reassignedHandle, who } from "./names.ts";
 import { addHistory, addManagerEvent, type Ctx, ceoId, postMessage } from "./ops.ts";
-import { DEFAULT_DEPT_ALLOWED, parseCapability } from "./permissions.ts";
+import { capabilityLabel, capabilityList, defaultCapabilities, parseCapability } from "./permissions.ts";
 import { activeRun, employeeById } from "./queries.ts";
 import { moveToTrash } from "./trash.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
@@ -56,12 +57,35 @@ function effort(v: unknown): string | null {
     throw new OperationError("推論強度は 低・中・高・最大 から選んでください");
   return v;
 }
-/** 部署・社員に持たせられる権限：基本の権限と、接続の権限（外部サービスの閲覧は利用申請でプロジェクトごとに持つ） */
+/** 社員に持たせられる権限：基本の権限と、接続の権限（外部サービスの閲覧は利用申請でプロジェクトごとに持つ） */
 function capsOf(v: unknown): Capability[] {
   if (!Array.isArray(v)) return [];
-  return [...new Set(v.flatMap((x) => parseCapability(x) ?? []))].filter(
-    (c) => isBasicCapability(c) || splitGithubCapability(c) !== undefined,
+  return v
+    .flatMap((x) => parseCapability(x) ?? [])
+    .filter((c) => isBasicCapability(c) || splitGithubCapability(c) !== undefined)
+    .reduce<Capability[]>((list, c) => addCapability(list, c), []);
+}
+
+/** 権限の変更を、足したものと外したもので示す（業務履歴） */
+function capsChange(before: Capability[], after: Capability[]): string {
+  const names = (list: Capability[]) => list.map(capabilityLabel).join("、");
+  const added = after.filter((c) => !before.includes(c));
+  const removed = before.filter((c) => !after.includes(c));
+  return [added.length && `追加 ${names(added)}`, removed.length && `外す ${names(removed)}`]
+    .filter(Boolean)
+    .join("／");
+}
+
+/** 社員の権限を保存する。変わらなければ何もしない（変わったら、業務履歴に書く文を返す） */
+function saveCaps(ctx: Ctx, id: string, v: unknown): string {
+  const before = capabilityList(
+    one<{ capabilities: string }>(ctx.db, "SELECT capabilities FROM employees WHERE id = ?", id)?.capabilities,
   );
+  const after = capsOf(v);
+  const change = capsChange(before, after);
+  if (change)
+    run(ctx.db, "UPDATE employees SET capabilities = ?, version = version + 1 WHERE id = ?", JSON.stringify(after), id);
+  return change;
 }
 
 interface EmpRow {
@@ -306,7 +330,8 @@ export function hire(ctx: Ctx, input: HireInput): string {
       skill,
       JSON.stringify(appearance),
       opt(input.profile),
-      JSON.stringify(capsOf(input.capabilities)),
+      // 書かれていなければ、初めから選んでおく3つを持たせる（Q121）
+      JSON.stringify(input.capabilities === undefined ? defaultCapabilities(ctx.db) : capsOf(input.capabilities)),
       position === "manager" ? opt(input.authorityNote) : "",
       now(),
     );
@@ -334,7 +359,7 @@ export function hire(ctx: Ctx, input: HireInput): string {
 export function editBlock(e: { position: Position; department_id: string | null; status: string }) {
   if (e.status !== "active") return "解雇済みの社員は編集できません";
   if ((e.position === "manager" || e.position === "member") && e.department_id)
-    return "部署に配属中の社員は編集できません。先に部署から外してください";
+    return "部署に配属中の社員は、権限のほかは編集できません。名前・役割・モデル・スキルなどを変えるときは、先に部署から外してください";
   return undefined;
 }
 
@@ -345,7 +370,14 @@ export function editBlock(e: { position: Position; department_id: string | null;
 export function editEmployee(ctx: Ctx, id: string, input: EmployeeEditInput) {
   tx(ctx.db, () => {
     const e = one<
-      EmpRow & { kana: string; model: string | null; effort: string | null; appearance: string | null; profile: string }
+      EmpRow & {
+        kana: string;
+        model: string | null;
+        effort: string | null;
+        appearance: string | null;
+        profile: string;
+        capabilities: string;
+      }
     >(ctx.db, "SELECT * FROM employees WHERE id = ?", id);
     if (!e) throw new OperationError("社員が見つかりません", 404);
     checkVersion(e.version, input.version);
@@ -417,8 +449,12 @@ export function editEmployee(ctx: Ctx, id: string, input: EmployeeEditInput) {
       }
       if (e.position === "manager" || e.position === "member") {
         if (input.capabilities !== undefined) {
-          set.capabilities = JSON.stringify(capsOf(input.capabilities));
-          changes.push("社員の権限");
+          const after = capsOf(input.capabilities);
+          const change = capsChange(capabilityList(e.capabilities), after);
+          if (change) {
+            set.capabilities = JSON.stringify(after);
+            changes.push(`社員の権限（${change}）`);
+          }
         }
         if (input.authorityNote !== undefined && e.position === "manager")
           set.authority_note = opt(input.authorityNote);
@@ -480,8 +516,17 @@ export function dismiss(ctx: Ctx, id: string, version: unknown) {
 
 // ── 配置 ─────────────────────────────
 
-/** 部署にメンバーを追加する（未配属の社員を複数選べる）。部長を任命するときにも使う */
-export function assign(ctx: Ctx, deptId: string, employeeIds: unknown, version: unknown) {
+/**
+ * 部署にメンバーを追加する（未配属の社員を複数選べる）。部長を任命するときにも使う。
+ * capabilities は、配属と合わせて変える社員の権限（社員の id ごと。書かれていない社員は今のまま。Q121）
+ */
+export function assign(
+  ctx: Ctx,
+  deptId: string,
+  employeeIds: unknown,
+  version: unknown,
+  capabilities: Record<string, unknown> = {},
+) {
   tx(ctx.db, () => {
     const dept = deptRow(ctx, deptId);
     if (dept?.status !== "active") throw new OperationError("部署が見つかりません", 404);
@@ -493,6 +538,40 @@ export function assign(ctx: Ctx, deptId: string, employeeIds: unknown, version: 
       const d = deptRow(ctx, deptId);
       if (!e || !d) throw new OperationError("社員が見つかりません", 404);
       placeInto(ctx, e, d, "配置");
+      if (Array.isArray(capabilities[id])) changeCaps(ctx, id, capabilities[id]);
+    }
+  });
+  ctx.bus.emit({ topic: "org" });
+}
+
+/** 社員の権限を変えて、業務履歴に残す */
+function changeCaps(ctx: Ctx, id: string, v: unknown) {
+  const change = saveCaps(ctx, id, v);
+  if (change)
+    addHistory(ctx, {
+      kind: "employee_updated",
+      summary: `${who(id)}の社員の権限を変更（${change}）`,
+      actorId: ceoId(ctx),
+      data: { employeeId: id },
+    });
+}
+
+/**
+ * 部署の権限の一覧（人 × 権限）の保存。変えた社員だけを受け取り、まとめて保存する（配属中でも変えられる。Q121）。
+ * ほかの場所で先に変えられていた社員がいれば、全員分を保存しない
+ */
+export function setDepartmentCapabilities(ctx: Ctx, deptId: string, input: DepartmentCapabilitiesInput) {
+  tx(ctx.db, () => {
+    const dept = deptRow(ctx, deptId);
+    if (dept?.status !== "active") throw new OperationError("部署が見つかりません", 404);
+    const people = Array.isArray(input?.people) ? input.people : [];
+    for (const p of people) {
+      const e = empRow(ctx, String(p?.id));
+      if (!e || e.department_id !== deptId || e.status !== "active")
+        throw new OperationError("この部署の社員ではありません。開き直してください", 409);
+      checkVersion(e.version, p.version);
+      if (!Array.isArray(p.capabilities)) throw new OperationError("権限を選んでください");
+      changeCaps(ctx, e.id, p.capabilities);
     }
   });
   ctx.bus.emit({ topic: "org" });
@@ -544,12 +623,11 @@ export function createDepartment(ctx: Ctx, input: DepartmentInput): string {
     const sort = (one<{ n: number }>(ctx.db, "SELECT coalesce(max(sort), 0) + 1 AS n FROM departments")?.n ?? 0) | 0;
     run(
       ctx.db,
-      "INSERT INTO departments (id, name, domain, policy, allowed, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO departments (id, name, domain, policy, sort, created_at) VALUES (?, ?, ?, ?, ?, ?)",
       id,
       name,
       text(input.domain, "担当領域", 400),
       opt(input.policy),
-      JSON.stringify(input.allowed ? capsOf(input.allowed) : DEFAULT_DEPT_ALLOWED),
       sort,
       now(),
     );
@@ -571,41 +649,35 @@ export function createDepartment(ctx: Ctx, input: DepartmentInput): string {
       if (!e || !d) throw new OperationError("部長が見つかりません", 404);
       if (e.position !== "manager") throw new OperationError("部長には役職が部長の社員を選んでください");
       placeInto(ctx, e, d, "部長に任命");
+      if (Array.isArray(input.managerCapabilities)) changeCaps(ctx, e.id, input.managerCapabilities);
     }
     ctx.bus.emit({ topic: "org" });
     return id;
   });
 }
 
-/** 部署名・担当領域・方針・部署の権限の変更（部署の権限の変更は次の実行から使う） */
+/** 部署名・担当領域・方針の変更 */
 export function updateDepartment(ctx: Ctx, id: string, input: DepartmentInput & { version: number }) {
   tx(ctx.db, () => {
-    const d = one<DeptRow & { domain: string; policy: string; allowed: string | null }>(
-      ctx.db,
-      "SELECT * FROM departments WHERE id = ?",
-      id,
-    );
+    const d = one<DeptRow & { domain: string; policy: string }>(ctx.db, "SELECT * FROM departments WHERE id = ?", id);
     if (d?.status !== "active") throw new OperationError("部署が見つかりません", 404);
     checkVersion(d.version, input.version);
     const name = text(input.name, "部署名", 30);
     uniqueDeptName(ctx, name, id);
-    const allowed = input.allowed ? JSON.stringify(capsOf(input.allowed)) : d.allowed;
     const domain = text(input.domain, "担当領域", 400);
     const policy = opt(input.policy);
     const changes = [
       name !== d.name && `部署名 ${d.name} → ${name}`,
       domain !== d.domain && "担当領域",
       policy !== d.policy && "方針",
-      allowed !== d.allowed && "部署の権限",
     ].filter(Boolean);
     if (changes.length === 0) return;
     run(
       ctx.db,
-      "UPDATE departments SET name = ?, domain = ?, policy = ?, allowed = ?, version = version + 1 WHERE id = ?",
+      "UPDATE departments SET name = ?, domain = ?, policy = ?, version = version + 1 WHERE id = ?",
       name,
       domain,
       policy,
-      allowed,
       id,
     );
     addHistory(ctx, {

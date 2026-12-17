@@ -184,6 +184,88 @@ describe("openStore", () => {
     store.close();
   });
 
+  it("部署の権限を、部長とメンバーが実際に使えていたものだけ、1人ずつの権限に写す（版26）", () => {
+    const path = tempDb();
+    const before = openStore(
+      path,
+      migrations.filter((m) => m.version < 26),
+    );
+    const db = before.db;
+    db.exec(`
+      INSERT INTO roles (id, name, position) VALUES ('r', '役割', 'member');
+      INSERT INTO departments (id, name, domain, policy, allowed) VALUES
+        ('d1', '既定のまま', '', '', NULL),
+        ('d2', '開発部', '', '', '["web","command","packages","github:o/r:branch","github:o/x:read"]');
+      INSERT INTO departments (id, name, domain, policy, allowed, status) VALUES ('d3', '解体', '', '', '["web"]', 'dissolved');
+    `);
+    const add = db.prepare(
+      "INSERT INTO employees (id, handle, name, position, role_id, department_id, capabilities, status) VALUES (?, ?, ?, ?, 'r', ?, ?, ?)",
+    );
+    const person = (id: string, position: string, dept: string | null, caps: string, status = "active") =>
+      add.run(id, id, id, position, dept, caps, status);
+    person("ceo", "ceo", null, "[]");
+    person("b1", "manager", "d1", "[]");
+    person("m1", "member", "d1", "[]");
+    person("b2", "manager", "d2", '["ios","browser"]');
+    person("m2", "member", "d2", '["github:o/r:main","github:o/x:read","web"]');
+    person("free", "member", null, '["ios"]');
+    person("gone", "member", null, "[]", "dismissed");
+    const option = (label: string) => ({
+      label,
+      impact: "部署の全員が、ほかのプロジェクトでも「Web検索・閲覧」を使えます",
+    });
+    const request = db.prepare(
+      "INSERT INTO ceo_requests (id, from_id, kind, title, options, status) VALUES (?, 'b1', 'decision', 't', ?, ?)",
+    );
+    request.run("q1", JSON.stringify([option("部署に持たせる（部員全員）")]), "open");
+    request.run("q2", JSON.stringify([option("部署に持たせる（部員全員）")]), "decided");
+    const ops = [
+      { kind: "create_department", name: "新", allowed: ["web"], n: null, ok: true },
+      { kind: "hire", name: "a", capabilities: ["packages"], department: null, appearance: { parts: { a: "b" } } },
+      { kind: "assign", handle: "free" },
+    ];
+    db.prepare("INSERT INTO proposals (id, title, ops, status) VALUES ('p', 't', ?, 'open')").run(JSON.stringify(ops));
+    const draft = db.prepare("INSERT INTO form_drafts (id, kind, data) VALUES (?, 'hire', ?)");
+    draft.run("f1", JSON.stringify({ form: { name: "x", capabilities: [] } }));
+    draft.run("f2", JSON.stringify({ form: { name: "y", capabilities: ["ios"] } }));
+    before.close();
+
+    const s = openStore(path).db;
+    const people = s.prepare("SELECT id, capabilities, version FROM employees").all() as {
+      id: string;
+      capabilities: string;
+      version: number;
+    }[];
+    expect(Object.fromEntries(people.map((e) => [e.id, [JSON.parse(e.capabilities), e.version]]))).toEqual({
+      ceo: [[], 1],
+      b1: [["web", "browser"], 2],
+      m1: [["web", "command", "browser"], 2],
+      b2: [["web", "browser", "github:o/r:branch", "github:o/x:read"], 2],
+      m2: [["web", "command", "packages", "github:o/r:main", "github:o/x:read"], 2],
+      free: [["ios"], 1],
+      gone: [[], 1],
+    });
+    const options = (id: string) =>
+      JSON.parse((s.prepare("SELECT options FROM ceo_requests WHERE id = ?").get(id) as { options: string }).options);
+    expect(options("q1")).toEqual([
+      {
+        label: "いまの部署の全員に常に持たせる",
+        impact: "いま部署にいる部長とメンバーの全員が、ほかのプロジェクトでも「Web検索・閲覧」を使えます",
+      },
+    ]);
+    expect(options("q2")[0].label).toBe("部署に持たせる（部員全員）");
+    const after = JSON.parse((s.prepare("SELECT ops FROM proposals").get() as { ops: string }).ops);
+    expect(after[0]).toEqual({ kind: "create_department", name: "新", n: null, ok: true });
+    expect(after[1].capabilities.sort()).toEqual(["browser", "command", "packages", "web"]);
+    expect(after[1]).toMatchObject({ department: null, appearance: { parts: { a: "b" } } });
+    expect(after[2]).toEqual(ops[2]);
+    const form = (id: string) =>
+      JSON.parse((s.prepare("SELECT data FROM form_drafts WHERE id = ?").get(id) as { data: string }).data).form;
+    expect(form("f1").capabilities).toEqual(["web", "command", "browser"]);
+    expect(form("f2").capabilities).toEqual(["ios"]);
+    s.close();
+  });
+
   it("アプリより新しい版のデータは開かない", () => {
     const path = tempDb();
     openStore(path, [

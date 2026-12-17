@@ -351,7 +351,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
   {
     name: "request_decision",
     description:
-      "CEOの判断が要るときに、選択肢と影響をまとめて決裁を依頼する。権限の追加を依頼するときは、メンバーの申請なら step を、あなた自身に要るなら capability を入れる（選択肢は AIDC が「このプロジェクトの間だけ／常に／部署に持たせる／許可しない」にする。recommendation でどれを勧めるか示す）。",
+      "CEOの判断が要るときに、選択肢と影響をまとめて決裁を依頼する。権限の追加を依頼するときは、メンバーの申請なら step を、あなた自身に要るなら capability を入れる（選択肢は AIDC が「このプロジェクトの間だけ／常に／いまの部署の全員に常に／許可しない」にする。recommendation でどれを勧めるか示す）。",
     inputSchema: {
       type: "object",
       properties: {
@@ -370,7 +370,8 @@ export const MANAGER_TOOLS: ToolDef[] = [
         step: { ...stepNo, description: "メンバーの権限の申請をCEOに上げるときの、ステップの番号" },
         capability: {
           ...str,
-          description: "あなた自身に要る権限をCEOに依頼するときの権限（web・browser・service:<名前>）",
+          description:
+            "あなた自身に要る権限をCEOに依頼するときの権限（web・command・browser・packages・ios・service:<名前>）",
         },
       },
       required: ["title", "situation", "recommendation"],
@@ -538,7 +539,7 @@ export const MEMBER_TOOLS: ToolDef[] = [
 ];
 
 // 資料室を読む道具は部長とメンバーの両方に渡す
-MANAGER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL);
+MANAGER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL, STOP_SERVER_TOOL, IOS_TOOL);
 MEMBER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL, STOP_SERVER_TOOL, IOS_TOOL);
 
 /** その実行に見せる道具（ブラウザでの確認・サーバーを止める・iOS での確認は、権限があるときだけ） */
@@ -601,7 +602,7 @@ export async function callToolAsync(
   if (name !== BROWSER_TOOL.name || caller.role === "advisor") return callTool(ctx, caller, name, input);
   if (!caller.browser)
     return {
-      text: "この作業では「ブラウザでの確認」の権限が渡されていません。要るときは request_permission で browser を申請してください",
+      text: `この作業では「ブラウザでの確認」の権限が渡されていません。${askFor(caller, "browser")}`,
       isError: true,
     };
   try {
@@ -625,11 +626,17 @@ export async function callToolAsync(
   }
 }
 
+/** 足りない権限の頼み方（メンバーは部長に申請し、部長はCEOに依頼する。Q111） */
+const askFor = (caller: Caller, c: string) =>
+  caller.role === "manager"
+    ? `要るときは request_decision の capability に ${c} を入れてCEOに依頼してください`
+    : `要るときは request_permission で ${c} を申請してください`;
+
 /** iOS での確認（Q119）。開けるのは、その社員の作業で動いている Metro だけ */
 async function checkOnIos(ctx: Ctx, caller: Caller, input: Record<string, unknown>): Promise<ToolResult> {
   if (!caller.ios)
     return {
-      text: "この作業では「iOS での確認」の権限が渡されていません。要るときは request_permission で ios を申請してください（command と packages も要ります）",
+      text: `この作業では「iOS での確認」の権限が渡されていません。${askFor(caller, "ios")}（command と packages も要ります）`,
       isError: true,
     };
   try {
@@ -1189,10 +1196,10 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       });
       ctx.bus.emit({ topic: "projects", projectId: r.project_id }, { topic: "org" });
       ctx.kick();
-      // 権限は部署・社員・プロジェクトの設定で決まる（Q110）。部長が依頼ごとに渡す仕組みはない
-      const caps = capabilitiesOf(ctx.db, { employeeId: assignee.id, departmentId: r.department_id, runId: r.id });
+      // 権限は社員とプロジェクトの権限で決まる（Q110）。部長が依頼ごとに渡す仕組みはない
+      const caps = capabilitiesOf(ctx.db, { employeeId: assignee.id, runId: r.id });
       const others = readySteps(p).ready.filter((s) => s.id !== step.id);
-      return `ステップ${step.seq}を @${assignee.handle} に依頼しました（${attempt}回目、@${assignee.handle} が使える権限：${caps.length ? caps.map(capabilityLabel).join("、") : "ファイルの読み書きだけ"}${input.grant !== undefined ? "。権限は部署・社員の設定で決まるため、grant は使いません" : ""}）。${earlier ? `@${assignee.handle} はステップ${earlier.seq}の作業が終わってから、このステップを始めます。` : ""}${
+      return `ステップ${step.seq}を @${assignee.handle} に依頼しました（${attempt}回目、@${assignee.handle} が使える権限：${caps.length ? caps.map(capabilityLabel).join("、") : "ファイルの読み書きだけ"}${input.grant !== undefined ? "。権限は社員の権限で決まるため、grant は使いません" : ""}）。${earlier ? `@${assignee.handle} はステップ${earlier.seq}の作業が終わってから、このステップを始めます。` : ""}${
         others.length
           ? `ほかに依頼できるステップ（${describeSteps(ctx.db, others)}）があります。続けて request_work で依頼してください。報告はあとで届きます。`
           : "報告が届いたらお知らせします。今回の作業はここで終えてください。"
@@ -1454,7 +1461,6 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         throw new ToolError(`「${String(input.capability)}」は申請できる権限ではありません（${CAPABILITY_HELP}）`);
       const have = capabilitiesOf(ctx.db, {
         employeeId: caller.employeeId,
-        departmentId: r.department_id,
         runId: r.id,
         extra: capabilityList(task.grants),
       });
@@ -1505,7 +1511,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         "permission_requested",
         `@${me?.handle} からステップ${step?.seq}「${step?.title}」の作業で「${label}」（${c}）を使う申請が届きました。\n理由：${reason}\n${
           j.ok
-            ? `要るなら request_decision（step: ${step?.seq}）でCEOに権限の追加を依頼し、このプロジェクトの間だけ・常に・部署に持たせる、のどれを勧めるかを recommendation に書いてください。要らなければ decide_permission で却下し、いまの権限で進める方法を指示してください。`
+            ? `要るなら request_decision（step: ${step?.seq}）でCEOに権限の追加を依頼し、このプロジェクトの間だけ・この社員に常に・いまの部署の全員に常に、のどれを勧めるかを recommendation に書いてください。要らなければ decide_permission で却下し、いまの権限で進める方法を指示してください。`
             : `${judgeText(j.reason)}。${j.reason === "application" ? "要るなら submit_application でCEOに利用申請を出し、要らなければ decide_permission で却下してください。" : "decide_permission で却下し、使わずに進める方法を指示してください。どうしても要るなら message_ceo でCEOに相談してください。"}`
         }`,
       );
@@ -1564,7 +1570,10 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           label: `${self ? "部長" : "この社員"}に常に持たせる`,
           impact: `${who}が、ほかのプロジェクトでも「${label}」を使えます（異動してもついていきます）`,
         },
-        { label: "部署に持たせる（部員全員）", impact: `部署の全員が、ほかのプロジェクトでも「${label}」を使えます` },
+        {
+          label: "いまの部署の全員に常に持たせる",
+          impact: `いま部署にいる部長とメンバーの全員が、ほかのプロジェクトでも「${label}」を使えます（後から入る社員には持たせません）`,
+        },
         { label: "許可しない", impact: "いま使える権限で進めます。進められなければ部長が計画を見直します" },
       ];
       if (input.step !== undefined && input.step !== null) {
@@ -1600,12 +1609,10 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           throw new ToolError(`「${String(input.capability)}」は依頼できる権限ではありません（${CAPABILITY_HELP}）`);
         const have = capabilitiesOf(ctx.db, {
           employeeId: caller.employeeId,
-          departmentId: r.department_id,
           runId: r.id,
-          manager: true,
         });
         if (have.includes(c)) throw new ToolError(`「${capabilityLabel(c)}」はすでに使えます`);
-        const j = judge(ctx.db, r.id, c, { manager: true });
+        const j = judge(ctx.db, r.id, c);
         if (!j.ok) throw new ToolError(`「${capabilityLabel(c)}」は依頼できません：${judgeText(j.reason)}`);
         options = scopeOptions(`部長（@${me?.handle}）`, capabilityLabel(c), true);
         permission = { employeeId: caller.employeeId, capability: c };

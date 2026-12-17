@@ -7,7 +7,7 @@ import type { AgentConnector, AgentRunRequest, Effort, FinishReason } from "@aid
 import type { AuthorityDraft, AuthorityDraftInput, Capability, HireDraft, HireDraftInput } from "@aidc/shared";
 import type { Store } from "@aidc/store";
 import { ADVISOR_TOOLS, advisorHandover, advisorOf, advisorPrompt, advisorSystem, ensureThread } from "./advisor.ts";
-import { outsideEntries, stepArea } from "./areas.ts";
+import { outsideEntries, resultEntries, stepArea } from "./areas.ts";
 import { BROWSER_LIMIT_SECONDS } from "./browser.ts";
 import { ChangeBus } from "./bus.ts";
 import { holdRun, pauseForBudget, usedMinutes } from "./commands.ts";
@@ -643,9 +643,7 @@ export class Engine {
       toolNames: MANAGER_TOOLS.map((t) => t.name),
       capabilities: capabilitiesOf(db, {
         employeeId: dept.manager_id,
-        departmentId: r.department_id,
         runId: job.runId,
-        manager: true,
       }),
       session: fresh ? { newSessionId: session } : { sessionId: session },
       ac,
@@ -1010,7 +1008,6 @@ export class Engine {
       // 部署・社員・プロジェクトの権限（Q110）。いまの仕組みに移る前に部長が渡した権限は、この作業の間だけ足す
       capabilities: capabilitiesOf(db, {
         employeeId: t.assignee_id,
-        departmentId: r.department_id,
         runId: job.runId,
         extra: capabilityList(t.grants),
       }),
@@ -1329,7 +1326,7 @@ export class Engine {
     personalSkillVersion?: number;
     builtinTools: string[];
     toolNames: string[];
-    /** この実行に使わせる権限（部署・社員・プロジェクトの権限で決まったもの。Q110） */
+    /** この実行に使わせる権限（社員とプロジェクトの権限で決まったもの。Q110） */
     capabilities: Capability[];
     session: { sessionId?: string; newSessionId?: string };
     permissionMode?: AgentRunRequest["permissionMode"];
@@ -1404,9 +1401,9 @@ export class Engine {
       taskId: a.taskId,
       threadId: a.threadId,
       browser: perm.browser && a.role !== "advisor",
-      // 手元のサーバーを許した社員だけが使う道具（サーバーを止める、iOS での確認。Q117・Q119）
-      servers: !!perm.network && a.role === "member",
-      ios: perm.ios && a.role === "member",
+      // 手元のサーバーを許した社員（部長もメンバーも）が使う道具（サーバーを止める、iOS での確認。Q117・Q119）
+      servers: !!perm.network && a.role !== "advisor",
+      ios: perm.ios && a.role !== "advisor",
       signal: a.ac.signal,
       // GitHub の接続の権限（リポジトリごとの段階）。道具は AIDC が sandbox の外で動かす（Q112）
       github: Object.keys(github).length ? github : undefined,
@@ -1450,8 +1447,12 @@ export class Engine {
       const area = a.area?.paths.length ? a.area : undefined;
       const abs = (p: string) => join(cwd, p).replace(/\/+$/, "");
       const writeArea = area?.paths.map(abs);
-      const denyWrite =
-        area && perm.sandbox ? [...new Set([...area.others, ...outsideEntries(cwd, area.paths)])].map(abs) : undefined;
+      // 部長のコマンドは確かめるためだけに使う。いまある成果のファイルは書かせない（直しはメンバーに差し戻す。Q120、技術検証 t18）
+      const denyWrite = !perm.sandbox
+        ? undefined
+        : a.role === "manager"
+          ? resultEntries(cwd).map(abs)
+          : area && [...new Set([...area.others, ...outsideEntries(cwd, area.paths)])].map(abs);
       // AIDC の合言葉（MCP）・保存データ・保存庫を、ファイルの道具にもコマンドにも読ませない（M15。手元のサーバーを許すと、
       // sandbox の中から 127.0.0.1 の AIDC にもつながるため）。コマンドにはデータ領域ごと読ませず、作業フォルダだけ読み直せる
       const dataDir = realOf(this.opts.dataDir);
@@ -1524,6 +1525,8 @@ export class Engine {
           // 10分ほど待つ。報告を出し終えた作業では待たずに切り上げる（読むのをやめると接続がグループごと止め、
           // 残ったサーバーは下の見張りが止める）。まだ報告していないときは、裏の試験などの続きがありうるので待つ
           if (e.ok && a.taskId && !this.taskRunning(a.taskId)) break;
+          // 部長は、自分で立てたサーバーだけが残っていれば待たずに切り上げる（ほかの報告を待たせないため。Q120）
+          if (e.ok && a.role === "manager" && watch?.ports().length) break;
         }
       }
     } catch (e) {

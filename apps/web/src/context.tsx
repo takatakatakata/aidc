@@ -32,7 +32,7 @@ export type SheetState =
       roleId?: string;
       profile?: string;
     }
-  | { kind: "dept"; id?: string; chart?: boolean }
+  | { kind: "dept"; id?: string; chart?: boolean; caps?: boolean }
   | { kind: "overview" }
   | { kind: "dissolve"; id: string }
   | { kind: "roles"; id?: string }

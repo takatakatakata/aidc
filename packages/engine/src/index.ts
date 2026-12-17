@@ -118,6 +118,7 @@ export {
   dissolveDepartment,
   editEmployee,
   hire,
+  setDepartmentCapabilities,
   unassign,
   updateCompany,
   updateDepartment,

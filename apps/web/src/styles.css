@@ -4944,7 +4944,7 @@ table.conn-repos td.act {
     min-height: 44px;
   }
 }
-/* 部署の権限・社員の権限：アクセス権限と同じ縦の並びを、入力欄の中で詰めて使う */
+/* 社員の権限：アクセス権限と同じ縦の並びを、入力欄の中で詰めて使う */
 .cap-list.compact {
   border-top: 0;
 }
@@ -5093,4 +5093,185 @@ table.scope-table td:first-child {
 }
 table.scope-table td:last-child {
   min-width: 200px;
+}
+
+/* 社員の権限（Q121）：部署の管理に置く「社員 × 権限」の一覧。スマホでは社員ごとに権限を縦に並べる */
+table.caps-t th,
+table.caps-t td {
+  text-align: center;
+}
+table.caps-t thead th {
+  white-space: normal;
+  word-break: auto-phrase;
+  vertical-align: bottom;
+  line-height: 1.4;
+}
+table.caps-t tr > th:first-child {
+  text-align: left;
+  white-space: nowrap;
+}
+table.caps-t tbody th {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+}
+table.caps-t tr.all th {
+  font-weight: 600;
+}
+table.caps-t tr.all th,
+table.caps-t tr.all td {
+  border-bottom: 1px solid var(--line-strong);
+}
+table.caps-t small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+table.caps-t thead small {
+  overflow-wrap: anywhere;
+}
+table.caps-t tr.changed > th:first-child {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.cap-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 32px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.cap-cell-t {
+  display: none;
+}
+.cap-cell select {
+  height: 32px;
+  max-width: 160px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  background: var(--surface);
+}
+.cap-lack {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 12px;
+  padding: 8px 0 8px 12px;
+  border-left: 2px solid var(--danger);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.cap-lack .btn {
+  flex: none;
+}
+.cap-risk {
+  margin-top: 16px;
+  font-size: 13px;
+}
+.cap-risk .level-note {
+  margin-top: 8px;
+}
+/* 設定 › アクセス権限：持っている人数と、持たせる画面への入口 */
+.cap-hand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 16px 0;
+  font-size: 13px;
+}
+.cap-hand p {
+  margin: 0;
+}
+.cap-hand .btn {
+  flex: none;
+}
+.cap-holders {
+  vertical-align: middle;
+  margin-left: 12px;
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.cap-holders.none {
+  color: var(--danger);
+}
+/* 配属・任命の画面で、その人の権限を確かめて変える */
+.assign-caps {
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.field .assign-caps {
+  margin-top: 12px;
+}
+.assign-caps .k {
+  margin-right: 8px;
+  color: var(--text-3);
+}
+.assign-strong {
+  margin: 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--accent);
+  font-weight: 600;
+}
+.assign-act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.madd-person + .madd-person {
+  border-top: 1px solid var(--line);
+}
+.madd-person .assign-caps {
+  padding: 0 16px 12px 40px;
+}
+@media (pointer: coarse) {
+  .cap-cell {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .cap-cell select {
+    height: 44px;
+  }
+}
+html.phone table.caps-t,
+html.phone table.caps-t tbody,
+html.phone table.caps-t tr,
+html.phone table.caps-t tbody th,
+html.phone table.caps-t td {
+  display: block;
+  text-align: left;
+}
+html.phone table.caps-t thead {
+  display: none;
+}
+html.phone table.caps-t tbody tr {
+  padding: 16px 0 8px;
+  border-bottom: 1px solid var(--line-strong);
+}
+html.phone table.caps-t tbody tr > th:first-child,
+html.phone table.caps-t tbody tr > td {
+  padding: 0 0 0 8px;
+  border-bottom: 0;
+}
+html.phone .cap-cell {
+  display: flex;
+  justify-content: flex-start;
+  min-height: 44px;
+}
+html.phone .cap-cell-t {
+  display: inline;
+}
+html.phone .cap-hand,
+html.phone .cap-lack {
+  flex-direction: column;
+  align-items: flex-start;
 }

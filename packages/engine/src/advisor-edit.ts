@@ -48,7 +48,7 @@ const TARGET: Record<EditOp["kind"], string> = {
 export const editTarget = (op: Pick<EditOp, "kind" | "name">) =>
   op.kind === "edit_employee" ? `${op.name}` : `${TARGET[op.kind]}「${op.name}」`;
 
-/** 案の短い説明（例：部署「広報部」を編集（担当領域、部署の権限）） */
+/** 案の短い説明（例：部署「広報部」を編集（担当領域、方針）） */
 export const editTitle = (op: EditOp) => `${editTarget(op)}を編集（${op.changes.map((c) => c.label).join("、")}）`;
 
 const capsText = (c: readonly string[]) => c.map(capabilityLabel).join("、") || "なし";
@@ -199,15 +199,10 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
       if (domain !== undefined) put("domain", domain, { label: "担当領域", before: d.domain, after: domain });
       const policy = long("policy", 4000, "方針", d.policy);
       if (policy !== undefined) put("policy", policy, { label: "方針", before: d.policy, after: policy, long: true });
-      if (o.allowed !== undefined) {
-        const allowed = readCaps(o.allowed, "allowed", label);
-        put("allowed", allowed, {
-          label: "部署の権限",
-          before: capsText(d.allowed),
-          after: capsText(allowed),
-          authority: true,
-        });
-      }
+      if (o.allowed !== undefined)
+        throw new AdvisorToolError(
+          "部署は権限を持ちません。権限は1人ずつ持つため、部員ごとに edit_employee の capabilities で書いてください",
+        );
       return done({ id: d.id, version: d.version, name: d.name });
     }
     case "edit_role": {
@@ -384,6 +379,12 @@ export function applyEdit(ctx: Ctx, op: EditOp): { label: string; id: string } {
     case "edit_department": {
       const cur = org(db).departments.find((d) => d.id === op.id && !d.dissolved);
       if (!cur) throw new OperationError("部署が見つかりません", 404);
+      // 権限を1人ずつ持つ形にする前（v0.98 より前）に用意した案
+      if (p.allowed !== undefined)
+        throw new OperationError(
+          "部署の権限はなくなり、社員が1人ずつ持つ形になりました。相談役に案を出し直してもらってください",
+          409,
+        );
       updateDepartment(ctx, op.id, {
         name: cur.name,
         domain: cur.domain,

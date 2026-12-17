@@ -567,14 +567,13 @@ describe("権限と道具", () => {
     return { db, engine, ctx: engine.ctx, set };
   }
 
-  it("初めは使えず、コマンド実行とライブラリの取得も持つメンバーだけが使える", () => {
+  it("初めは使えず、コマンド実行とライブラリの取得も持つ社員だけが使える", () => {
     const { db, set } = company();
     const caps = ["command", "packages", "ios"] as const;
     expect(judge(db, "", "ios")).toEqual({ ok: false, reason: "app" });
     expect(toolsFor(db, "", [...caps]).ios).toBe(false);
     set("access.capabilities", "web,command,browser,packages,ios");
     expect(judge(db, "", "ios")).toEqual({ ok: true });
-    expect(judge(db, "", "ios", { manager: true })).toEqual({ ok: false, reason: "manager" });
     expect(toolsFor(db, "", [...caps]).ios).toBe(true);
     expect(toolsFor(db, "", ["command", "ios"]).ios).toBe(false);
     expect(toolsFor(db, "", ["packages", "ios"]).ios).toBe(false);
@@ -584,13 +583,9 @@ describe("権限と道具", () => {
     set("access.external", "none");
     expect(toolsFor(db, "", [...caps]).ios).toBe(false);
     expect(judge(db, "", "ios")).toEqual({ ok: false, reason: "external" });
-    const dept = queries.org(db).departments[0];
     const ren = queries.org(db).employees.find((e) => e.handle === "ren");
     db.prepare("UPDATE employees SET capabilities = ? WHERE handle = 'ren'").run('["ios"]');
-    const has = () =>
-      effectiveCapabilities(db, { employeeId: ren?.id ?? "", departmentId: dept?.id ?? null }).some(
-        (c) => c.capability === "ios",
-      );
+    const has = () => effectiveCapabilities(db, { employeeId: ren?.id ?? "" }).some((c) => c.capability === "ios");
     expect(has()).toBe(false);
     set("access.external", "all");
     expect(has()).toBe(true);
@@ -614,7 +609,11 @@ describe("権限と道具", () => {
     expect(names(caller)).toEqual(expect.arrayContaining(["check_on_ios", "stop_server"]));
     expect(names({ ...caller, ios: false, servers: false })).not.toEqual(expect.arrayContaining(["check_on_ios"]));
     expect(names({ ...caller, ios: false, servers: false })).not.toContain("stop_server");
-    expect(names({ ...caller, role: "manager" })).not.toContain("check_on_ios");
+    // 部長も権限があれば使える（Q120）。足りないときの頼み先は役職で違う
+    expect(names({ ...caller, role: "manager" })).toEqual(expect.arrayContaining(["check_on_ios", "stop_server"]));
+    expect(names({ ...caller, role: "manager", ios: false, servers: false })).not.toContain("check_on_ios");
+    const ask = await callToolAsync(ctx, { ...caller, role: "manager", ios: false }, "check_on_ios", {});
+    expect(ask.text).toContain("request_decision の capability に ios を入れてCEOに依頼");
     expect(await callToolAsync(ctx, { ...caller, ios: false }, "check_on_ios", {})).toMatchObject({ isError: true });
 
     const id = createProject(ctx, { title: "アプリ", body: "作る", goal: "動く", completionApproval: false });

@@ -285,7 +285,7 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
       </svg>
       <figcaption className="muted">
         点線は、いまの設定（設定 ›
-        アクセス権限）で止めている操作です。社員ごとに使えるのは、部署・社員・プロジェクトの権限で持たせたものだけです。
+        アクセス権限）で止めている操作です。社員ごとに使えるのは、その社員の権限か、承認したプロジェクトの権限で持たせたものだけです。
       </figcaption>
     </figure>
   );

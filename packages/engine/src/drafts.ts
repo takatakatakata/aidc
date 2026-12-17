@@ -11,14 +11,13 @@ import {
   type HireDraft,
   type HireDraftInput,
   isBasicCapability,
-  isMemberOnly,
   PART_KEYS,
   PART_LABEL,
   PARTS,
   parseLookSpec,
 } from "@aidc/shared";
 import { handleProblem } from "./names.ts";
-import { appCapabilities, deptAllowed } from "./permissions.ts";
+import { appCapabilities } from "./permissions.ts";
 import { all, OperationError, one } from "./util.ts";
 
 // AIの案（M4④）：新規雇用の案（名前・読み・ID・個別スキル・見た目の条件）と、部長の権限の案。
@@ -94,10 +93,8 @@ export function authorityPrompt(db: DatabaseSync, input: AuthorityDraftInput): s
   const text = String(input.text ?? "").trim();
   if (!text) throw new OperationError("部長に何をしてよいかを文章で書いてください");
   const allowed = allowedOf(db);
-  const dept = input.departmentId ? deptAllowed(db, input.departmentId) : [];
   const items = BASIC_CAPABILITIES.map(
-    (c) =>
-      `- ${c}：${CAP_TEXT[c]}${!allowed.includes(c) ? "（選べない）" : dept.includes(c) ? "（部署の権限で部員全員が持っている）" : ""}`,
+    (c) => `- ${c}：${CAP_TEXT[c]}${allowed.includes(c) ? "" : "（選べない）"}`,
   ).join("\n");
   return `CEOが部長の権限を文章で書きました。AIDC が実行時に確かめられる権限の項目に置き換えてください。
 
@@ -107,15 +104,15 @@ ${text}
 ## 権限の項目（社員の権限：その部長がいつでも使ってよいもの。部長は権限をメンバーに渡さない）
 ${items}
 
-文章から読み取れるものだけを選んでください。書かれていないものや、CEOに確認すると書かれているものは選びません。
+文章から読み取れるものだけを選んでください。書かれていないものや、CEOに確認すると書かれているものは選びません。ライブラリの取得（packages）を選ぶならコマンド実行（command）も、iOS での確認（ios）を選ぶならその両方も選びます。部長は自分で確かめるために使い、成果の作成や直しはメンバーに依頼します。
 
 ## 返す形（この JSON だけ）
 {"capabilities":["web"],"reason":"選んだ理由と、選ばなかったものの理由を1〜2文で"}`;
 }
 
-/** 部長の社員の権限に選べるもの（アプリ全体の上限の中で、コマンド実行を除く。部長は作業をメンバーに依頼する） */
+/** 部長の社員の権限に選べるもの（アプリ全体の上限の中。メンバーと同じ） */
 function allowedOf(db: DatabaseSync): Capability[] {
-  return appCapabilities(db).filter((c) => isBasicCapability(c) && !isMemberOnly(c));
+  return appCapabilities(db).filter((c) => isBasicCapability(c));
 }
 
 /** 返答から JSON を取り出す（コードブロックの印や前置きが付いていても読む） */

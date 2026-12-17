@@ -945,6 +945,84 @@ export const migrations: readonly Migration[] = [
         WHERE id IN (SELECT id FROM c);
     `,
   },
+  {
+    version: 26,
+    description: "権限を1人ずつ持つ：部署の権限を、部長とメンバーの社員の権限に写す",
+    sql: `
+      -- 部署の権限（departments.allowed。値がなければ既定の3つ）をなくし、社員の権限だけにする（要件 v0.98 の Q110）。
+      -- 配属中の部長とメンバーに、これまで実際に使えていたものだけを写す。部長は、これまで使えなかったコマンド実行・
+      -- ライブラリの取得・iOS での確認を写さない（移行で知らないうちに増やさないため。CEOが後から持たせられる）。
+      -- 未配属の社員は変えない。GitHub は、同じリポジトリの高いほうの段階だけを残す。departments.allowed は使わなくなる
+      CREATE TEMP TABLE m26_caps AS
+        WITH src AS (
+          SELECT e.id AS eid, e.position, j.value AS cap, 0 AS src, j.key AS k
+            FROM employees e JOIN departments d ON d.id = e.department_id AND d.status = 'active',
+                 json_each(CASE WHEN json_valid(e.capabilities) THEN e.capabilities ELSE '[]' END) j
+            WHERE e.status = 'active' AND e.position IN ('manager', 'member')
+          UNION ALL
+          SELECT e.id, e.position, j.value, 1, j.key
+            FROM employees e JOIN departments d ON d.id = e.department_id AND d.status = 'active',
+                 json_each(CASE WHEN d.allowed IS NOT NULL AND json_valid(d.allowed) THEN d.allowed
+                                ELSE '["web","command","browser"]' END) j
+            WHERE e.status = 'active' AND e.position IN ('manager', 'member')
+        ), leveled AS (
+          SELECT eid, cap, src, k,
+                 CASE WHEN cap LIKE 'github:%:read' THEN 1 WHEN cap LIKE 'github:%:branch' THEN 2
+                      WHEN cap LIKE 'github:%:main' THEN 3 WHEN cap LIKE 'github:%:release' THEN 4 ELSE 0 END AS level
+            FROM src
+            WHERE NOT (position = 'manager' AND cap IN ('command', 'packages', 'ios'))
+        ), ranked AS (
+          SELECT eid, cap, src, k,
+                 row_number() OVER (
+                   PARTITION BY eid, CASE level WHEN 1 THEN substr(cap, 1, length(cap) - 5)
+                                                WHEN 2 THEN substr(cap, 1, length(cap) - 7)
+                                                WHEN 3 THEN substr(cap, 1, length(cap) - 5)
+                                                WHEN 4 THEN substr(cap, 1, length(cap) - 8) ELSE cap END
+                   ORDER BY level DESC, src, k) AS n,
+                 CASE cap WHEN 'web' THEN 0 WHEN 'command' THEN 1 WHEN 'browser' THEN 2
+                          WHEN 'packages' THEN 3 WHEN 'ios' THEN 4 ELSE 5 END AS ord
+            FROM leveled
+        )
+        SELECT e.id AS eid,
+               (SELECT json_group_array(cap) FROM
+                 (SELECT cap FROM ranked WHERE ranked.eid = e.id AND n = 1 ORDER BY ord, src, k)) AS caps
+          FROM employees e JOIN departments d ON d.id = e.department_id AND d.status = 'active'
+          WHERE e.status = 'active' AND e.position IN ('manager', 'member');
+      -- 版を上げて、前の権限をもとに用意した編集の案が、写した権限を上書きしないようにする
+      UPDATE employees
+        SET capabilities = (SELECT caps FROM m26_caps WHERE eid = employees.id), version = version + 1
+        WHERE id IN (SELECT eid FROM m26_caps WHERE caps IS NOT employees.capabilities);
+      DROP TABLE m26_caps;
+
+      -- CEOの答えを待っている権限の依頼：「部署に持たせる」を「いまの部署の全員に常に」と読み替える（Q111）
+      UPDATE ceo_requests
+        SET options = replace(replace(options,
+              '部署に持たせる（部員全員）', 'いまの部署の全員に常に持たせる'),
+              '部署の全員が、ほかのプロジェクトでも', 'いま部署にいる部長とメンバーの全員が、ほかのプロジェクトでも')
+        WHERE status = 'open' AND kind = 'decision' AND options LIKE '%部署に持たせる（部員全員）%';
+
+      -- まだ実行していない操作の案：雇用の案は部署の権限を前提に「足りない分だけ」を書いていたため、既定の3つを足す
+      UPDATE proposals
+        SET ops = (
+          SELECT json_group_array(json(
+                   CASE json_extract(o.value, '$.kind')
+                     WHEN 'create_department' THEN json_remove(o.value, '$.allowed')
+                     WHEN 'hire' THEN json_set(o.value, '$.capabilities', json((
+                       SELECT json_group_array(c) FROM (
+                         SELECT 'web' AS c UNION SELECT 'command' UNION SELECT 'browser'
+                         UNION SELECT value FROM json_each(o.value, '$.capabilities')))))
+                     ELSE o.value END))
+            FROM json_each(proposals.ops) o)
+        WHERE status = 'open' AND json_valid(ops)
+          AND EXISTS (SELECT 1 FROM json_each(proposals.ops) x
+                        WHERE json_extract(x.value, '$.kind') IN ('create_department', 'hire'));
+
+      -- 雇用の下書きも同じ（何も選んでいない下書きだけ）
+      UPDATE form_drafts
+        SET data = json_set(data, '$.form.capabilities', json('["web","command","browser"]'))
+        WHERE kind = 'hire' AND json_valid(data) AND json_array_length(data, '$.form.capabilities') = 0;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

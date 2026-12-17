@@ -22,9 +22,11 @@ import {
   queries,
   requestProject,
   searchHistory,
+  setDepartmentCapabilities,
   unassign,
   updateCompany,
   updateRole,
+  updateSettings,
 } from "../src/index.ts";
 import { createCeoRequest } from "../src/ops.ts";
 import { managerSystem, memberSystem } from "../src/prompts.ts";
@@ -319,7 +321,6 @@ describe("編集と解雇、IDの再利用", () => {
     const mem = hire(ctx, member({ departmentId: d, handle: "mem" }));
     editEmployee(ctx, mem, { capabilities: ["command", "x" as Capability], version: emp(db, mem).version });
     expect(emp(db, mem).capabilities).toEqual(["command"]);
-    expect(dept(db, d).allowed).toEqual(["web", "command", "browser"]);
     expect(() => editEmployee(ctx, m, { capabilities: [], name: "別の名前", version: emp(db, m).version })).toThrow(
       "配属中",
     );
@@ -580,5 +581,80 @@ describe("実行記録", () => {
     expect(runs).toHaveLength(2);
     expect(runs[1]?.session_id).toBe(runs[0]?.session_id);
     expect(runs.map((r) => Math.round(r.cost_usd * 1000) / 1000)).toEqual([0.2, 0.3]);
+  });
+});
+
+describe("権限の付け方（Q121）", () => {
+  it("雇用のとき、書かれていなければ3つを持たせる。アプリ全体で止めているものは除く。GitHub は同じリポジトリで高いほうだけ", () => {
+    const { db, ctx } = setup();
+    const boss = hire(ctx, member({ handle: "boss", position: "manager", roleId: "role_management" }));
+    expect(emp(db, boss).capabilities).toEqual(["web", "command", "browser"]);
+    updateSettings(ctx, { values: { "access.capabilities": "web,browser" }, version: 0 });
+    expect(emp(db, hire(ctx, member({ handle: "a" }))).capabilities).toEqual(["web", "browser"]);
+    const b = hire(ctx, member({ handle: "b", capabilities: ["github:o/r:read", "web", "github:o/r:main"] }));
+    expect(emp(db, b).capabilities).toEqual(["web", "github:o/r:main"]);
+    expect(emp(db, hire(ctx, member({ handle: "c", capabilities: [] }))).capabilities).toEqual([]);
+  });
+
+  it("部署の一覧からまとめて変える。ほかの場所で先に変えられていれば、だれの分も保存しない", () => {
+    const { db, ctx } = setup();
+    const d = createDepartment(ctx, { name: "開発部", domain: "開発" });
+    const boss = hire(ctx, member({ departmentId: d, handle: "boss", position: "manager", roleId: "role_management" }));
+    const mem = hire(ctx, member({ departmentId: d, handle: "mem" }));
+    const out = hire(ctx, member({ handle: "out" }));
+    const all: Capability[] = ["web", "command", "browser", "packages", "ios"];
+    const people = () => [boss, mem].map((id) => ({ id, version: emp(db, id).version, capabilities: all }));
+    const old = people();
+    setDepartmentCapabilities(ctx, d, { people: old });
+    expect([boss, mem].map((id) => emp(db, id).capabilities)).toEqual([all, all]);
+    expect(searchHistory(db, { q: "社員の権限を変更（追加 ライブラリの取得、iOS での確認）" }).items).toHaveLength(2);
+    // 変わらなければ版も履歴も増やさない
+    const same = emp(db, boss).version;
+    setDepartmentCapabilities(ctx, d, { people: people() });
+    expect(emp(db, boss).version).toBe(same);
+    editEmployee(ctx, mem, { capabilities: ["web"], version: emp(db, mem).version });
+    const mixed = [
+      { id: boss, version: emp(db, boss).version, capabilities: [] },
+      { id: mem, version: old[1]?.version ?? 0, capabilities: all },
+    ];
+    expect(() => setDepartmentCapabilities(ctx, d, { people: mixed })).toThrow();
+    expect([boss, mem].map((id) => emp(db, id).capabilities)).toEqual([all, ["web"]]);
+    expect(() =>
+      setDepartmentCapabilities(ctx, d, { people: [{ id: out, version: emp(db, out).version, capabilities: all }] }),
+    ).toThrow("この部署の社員ではありません");
+  });
+
+  it("権限は社員についていく。配属と合わせて変えられ、部長がいない部署には前の部長を示す", () => {
+    const { db, ctx } = setup();
+    const d = createDepartment(ctx, { name: "開発部", domain: "開発" });
+    expect(dept(db, d).previousManagerId).toBeUndefined();
+    const boss = hire(
+      ctx,
+      member({
+        departmentId: d,
+        handle: "boss",
+        position: "manager",
+        roleId: "role_management",
+        capabilities: ["web", "ios", "command", "packages"],
+      }),
+    );
+    const mem = hire(ctx, member({ handle: "mem", capabilities: ["web"] }));
+    expect(dept(db, d).previousManagerId).toBeUndefined();
+    unassign(ctx, d, boss, emp(db, boss).version);
+    expect(dept(db, d).previousManagerId).toBe(boss);
+    expect(emp(db, boss).capabilities).toEqual(["web", "ios", "command", "packages"]);
+    const next = hire(ctx, member({ handle: "next", position: "manager", roleId: "role_management" }));
+    assign(ctx, d, [next, mem], dept(db, d).version, { [next]: emp(db, boss).capabilities });
+    expect(emp(db, next).capabilities).toEqual(["web", "ios", "command", "packages"]);
+    expect(emp(db, mem).capabilities).toEqual(["web"]);
+    expect(dept(db, d).previousManagerId).toBeUndefined();
+    const other = createDepartment(ctx, {
+      name: "新規部",
+      domain: "新規",
+      managerId: boss,
+      managerCapabilities: ["web"],
+    });
+    expect(dept(db, other).managerId).toBe(boss);
+    expect(emp(db, boss).capabilities).toEqual(["web"]);
   });
 });

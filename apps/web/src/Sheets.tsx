@@ -129,7 +129,7 @@ export function TopSheet({ stack, onBack }: { stack: SheetState[]; onBack?: () =
     case "overview":
       return <OverviewSheet onBack={onBack} />;
     case "dept":
-      return <DeptSheet key={top.id ?? "dept"} id={top.id} chart={top.chart} onBack={onBack} />;
+      return <DeptSheet key={top.id ?? "dept"} id={top.id} chart={top.chart} caps={top.caps} onBack={onBack} />;
     case "dissolve":
       return <DissolveSheet key={top.id} id={top.id} onBack={onBack} />;
     case "roles":

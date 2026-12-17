@@ -14,16 +14,18 @@ import type {
   Org,
   Position,
   Role,
+  SettingsResponse,
 } from "@aidc/shared";
-import { lookSummary, MAX_MEMBERS, parseLookSpec, readAppearance } from "@aidc/shared";
+import { DEFAULT_CAPABILITIES, lookSummary, MAX_MEMBERS, parseLookSpec, readAppearance } from "@aidc/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, Figure } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
+import { AssignCapabilities, MatchPrevious } from "./Capabilities.tsx";
 import { useApp } from "./context.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
 import { CapabilityChecks } from "./GithubSettings.tsx";
 import { LookPanel, LookPicker } from "./LookPicker.tsx";
-import { capabilityLabel, EFFORT_LABEL, MODEL_LABEL, modelText, POSITION, when } from "./labels.ts";
+import { capabilitiesLabel, capabilityLabel, EFFORT_LABEL, MODEL_LABEL, modelText, POSITION, when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import { isPhone } from "./phone.ts";
 import { Icon, Notice, Sheet } from "./ui.tsx";
@@ -244,6 +246,8 @@ export function AddMembers({ dept, label = "メンバーを追加" }: { dept: De
   const { org, nav } = useApp();
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
+  // 配属と合わせて変える権限（変えた人だけ）
+  const [caps, setCaps] = useState<Record<string, Capability[]>>({});
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -270,8 +274,13 @@ export function AddMembers({ dept, label = "メンバーを追加" }: { dept: De
     setBusy(true);
     setError(undefined);
     try {
-      await call("POST", `/api/departments/${dept.id}/members`, { employeeIds: picked, version: dept.version });
+      await call("POST", `/api/departments/${dept.id}/members`, {
+        employeeIds: picked,
+        version: dept.version,
+        capabilities: Object.fromEntries(picked.flatMap((id) => (caps[id] ? [[id, caps[id]]] : []))),
+      });
       setPicked([]);
+      setCaps({});
       setOpen(false);
     } catch (e) {
       setError(errorText(e));
@@ -317,24 +326,34 @@ export function AddMembers({ dept, label = "メンバーを追加" }: { dept: De
               {free.map((e) => {
                 const block = why(e);
                 return (
-                  <label key={e.id} className={block ? "madd-row off" : "madd-row"} title={block}>
-                    <input
-                      type="checkbox"
-                      disabled={Boolean(block)}
-                      checked={picked.includes(e.id)}
-                      onChange={(ev) =>
-                        setPicked((p) => (ev.target.checked ? [...p, e.id] : p.filter((x) => x !== e.id)))
-                      }
-                    />
-                    <Avatar look={e.appearance} position={e.position} size={28} />
-                    <span>
-                      {e.name} <span className="handle">@{e.handle}</span>
-                      <small>
-                        {POSITION[e.position]}・{e.roleName}
-                        {block ? `（${block}）` : ""}
-                      </small>
-                    </span>
-                  </label>
+                  <div key={e.id} className="madd-person">
+                    <label className={block ? "madd-row off" : "madd-row"} title={block}>
+                      <input
+                        type="checkbox"
+                        disabled={Boolean(block)}
+                        checked={picked.includes(e.id)}
+                        onChange={(ev) =>
+                          setPicked((p) => (ev.target.checked ? [...p, e.id] : p.filter((x) => x !== e.id)))
+                        }
+                      />
+                      <Avatar look={e.appearance} position={e.position} size={28} />
+                      <span>
+                        {e.name} <span className="handle">@{e.handle}</span>
+                        <small>
+                          {POSITION[e.position]}・{e.roleName}
+                          {block ? `（${block}）` : ""}
+                        </small>
+                      </span>
+                    </label>
+                    {picked.includes(e.id) && (
+                      <AssignCapabilities
+                        e={e}
+                        value={caps[e.id] ?? e.capabilities}
+                        onChange={(next) => setCaps((c) => ({ ...c, [e.id]: next }))}
+                        previousId={e.position === "manager" ? dept.previousManagerId : undefined}
+                      />
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -705,6 +724,18 @@ export function PersonForm({
     profile: initialProfile ?? "",
   }));
   const [ready, setReady] = useState(!id && !from);
+  // 下書きを開いたか、権限を自分で変えたか（初めから選ぶ権限で上書きしない）
+  const capsTouched = useRef(false);
+  // 新規雇用で初めから選んでおく権限。アプリ全体で止めているものは除く（Q121）
+  const settings = useLive<SettingsResponse>(!id && !from ? "/api/settings" : null, ["settings"]);
+  const appCaps = settings.data?.values["access.capabilities"];
+  const [defaults, setDefaults] = useState<Capability[]>();
+  useEffect(() => {
+    if (id || from || appCaps === undefined || defaults) return;
+    const list = DEFAULT_CAPABILITIES.filter((c) => appCaps.split(",").includes(c));
+    setDefaults(list);
+    if (!capsTouched.current) setForm((f) => ({ ...f, capabilities: list }));
+  }, [id, from, appCaps, defaults]);
   const [hints, setHints] = useState<LookSpec>();
   // 見た目を選ぶ画面を開いているとき、その始まりの見た目
   const [picking, setPicking] = useState<Appearance>();
@@ -775,7 +806,7 @@ export function PersonForm({
       form.profile.trim() ||
       form.appearance ||
       form.authorityNote.trim() ||
-      form.capabilities.length
+      (capsTouched.current && form.capabilities.join() !== (defaults ?? []).join())
     ),
     data: () => ({ form, hints, drafted }),
     load: (d) => {
@@ -794,6 +825,7 @@ export function PersonForm({
       // 前の版で残した下書きの見た目も読めるようにする
       next.appearance = readAppearance(next.appearance);
       seeded.current = true;
+      capsTouched.current = true;
       setForm(next);
       setHints(d.hints && parseLookSpec(d.hints));
       setDrafted(Boolean(d.drafted));
@@ -1196,10 +1228,13 @@ export function PersonForm({
                   <AuthorityFields
                     manager={pos === "manager"}
                     departmentId={form.departmentId}
-                    allowed={dept?.allowed}
+                    previousId={edit ? undefined : dept?.previousManagerId}
                     value={form.capabilities}
                     note={form.authorityNote}
-                    onChange={(capabilities, authorityNote) => setForm((f) => ({ ...f, capabilities, authorityNote }))}
+                    onChange={(capabilities, authorityNote) => {
+                      capsTouched.current = true;
+                      setForm((f) => ({ ...f, capabilities, authorityNote }));
+                    }}
                   />
                 )}
               </>
@@ -1211,7 +1246,7 @@ export function PersonForm({
   );
 }
 
-const SOURCE_LABEL = { department: "部署", employee: "社員", project: "プロジェクト" } as const;
+const SOURCE_LABEL = { employee: "社員", project: "プロジェクト" } as const;
 
 /** 実際に使える権限と出どころの一覧（Q110） */
 export function EffectiveList({ list }: { list: EffectiveCapability[] }) {
@@ -1230,11 +1265,9 @@ export function EffectiveList({ list }: { list: EffectiveCapability[] }) {
 
 /** 社員の権限と、実際に使える権限。配属中でも社員の権限は変えられる（Q110） */
 export function OwnCapabilities({ e }: { e: EmployeeDetail }) {
-  const { org } = useApp();
   const [draft, setDraft] = useState<{ range: Capability[]; note: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const dept = org?.departments.find((d) => d.id === e.departmentId);
   const save = async () => {
     if (!draft) return;
     setBusy(true);
@@ -1262,7 +1295,6 @@ export function OwnCapabilities({ e }: { e: EmployeeDetail }) {
               inline
               manager={e.position === "manager"}
               departmentId={e.departmentId}
-              allowed={dept?.allowed}
               value={draft.range}
               note={draft.note}
               onChange={(range, note) => setDraft({ range, note })}
@@ -1279,7 +1311,7 @@ export function OwnCapabilities({ e }: { e: EmployeeDetail }) {
           </div>
         ) : (
           <>
-            <div>{e.capabilities.length ? e.capabilities.map(capabilityLabel).join("、") : "なし"}</div>
+            <div>{capabilitiesLabel(e.capabilities)}</div>
             {e.authorityNote && <div className="muted small pre">{e.authorityNote}</div>}
             {!e.dismissed && (
               <div>
@@ -1299,8 +1331,7 @@ export function OwnCapabilities({ e }: { e: EmployeeDetail }) {
       <dd>
         <EffectiveList list={e.effective} />
         <div className="muted small">
-          部署の権限（部員全員）・社員の権限・プロジェクトの権限（申請で足したもの）を合わせたものです。
-          {e.position === "manager" && "部長はコマンド実行を使いません。"}
+          社員の権限とプロジェクトの権限（申請で足したもの）を合わせ、アプリ全体で止めているものを除いたものです。
         </div>
       </dd>
     </>
@@ -1312,7 +1343,7 @@ export function AuthorityFields({
   inline,
   manager,
   departmentId,
-  allowed,
+  previousId,
   value,
   note,
   onChange,
@@ -1321,7 +1352,8 @@ export function AuthorityFields({
   inline?: boolean;
   manager: boolean;
   departmentId?: string | null;
-  allowed?: Capability[];
+  /** 部長がいない部署に部長を雇用するときの、前の部長 */
+  previousId?: string;
   value: Capability[];
   note: string;
   onChange(range: Capability[], note: string): void;
@@ -1345,16 +1377,11 @@ export function AuthorityFields({
   };
   const checks = (
     <>
-      <CapabilityChecks value={value} manager={manager} onChange={(next) => onChange(next, note)} />
+      <CapabilityChecks value={value} onChange={(next) => onChange(next, note)} />
       <div className="help-in">
-        この社員だけが常に使える権限です。部署の権限（部員全員）で足りない分だけ選びます。異動してもついていきます。
-        {allowed && (
-          <>
-            <br />
-            部署の権限：{allowed.length ? allowed.map(capabilityLabel).join("、") : "なし"}
-          </>
-        )}
+        この社員が、どの部署・どのプロジェクトでも使える権限です。異動してもついていきます。
       </div>
+      {manager && <MatchPrevious previousId={previousId} value={value} onChange={(next) => onChange(next, note)} />}
     </>
   );
   return (

@@ -268,7 +268,7 @@ describe("設定 › 接続", () => {
     t.db
       .prepare("UPDATE employees SET capabilities = ? WHERE id = ?")
       .run(JSON.stringify(["github:acme/app:release", "github:other/x:read"]), t.ren);
-    const caps = () => capabilitiesOf(t.db, { employeeId: t.ren, departmentId: t.dept.id, runId: t.runId });
+    const caps = () => capabilitiesOf(t.db, { employeeId: t.ren, runId: t.runId });
     expect(caps()).toContain("github:acme/app:branch");
     expect(caps().filter((c) => c.startsWith("github:"))).toEqual(["github:acme/app:branch"]);
     expect(judge(t.db, t.runId, "github:acme/app:main")).toEqual({ ok: false, reason: "connection" });
@@ -311,10 +311,7 @@ describe("設定 › 接続", () => {
     t.db
       .prepare("UPDATE employees SET capabilities = ? WHERE id = ?")
       .run(JSON.stringify(["github:acme/app:branch"]), t.ren);
-    const has = () =>
-      capabilitiesOf(t.db, { employeeId: t.ren, departmentId: t.dept.id, runId: t.runId }).includes(
-        "github:acme/app:branch",
-      );
+    const has = () => capabilitiesOf(t.db, { employeeId: t.ren, runId: t.runId }).includes("github:acme/app:branch");
     expect(has()).toBe(true);
     updateSettings(t.ctx, { values: { "access.capabilities": "web,command,browser" }, version: version() });
     expect(has()).toBe(false);

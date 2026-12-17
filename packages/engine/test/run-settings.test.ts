@@ -177,7 +177,10 @@ describe("実行管理：中断と起動", () => {
 });
 
 describe("アクセス権限", () => {
-  it("アプリ全体で止めた操作は、部署の権限にあっても渡さず、権限の追加も依頼できない", async () => {
+  const own = (t: ReturnType<typeof setup>) =>
+    queries.org(t.db).employees.find((e) => e.handle === "ren")?.capabilities;
+
+  it("アプリ全体で止めた操作は、社員の権限にあっても渡さず、権限の追加も依頼できない", async () => {
     const t = setup({ "misaki-01": { actions: [PLAN] } });
     const p = await started(t);
     expect(appCapabilities(t.db)).toEqual(["web", "command", "browser"]);
@@ -186,8 +189,8 @@ describe("アクセス権限", () => {
     expect(toolsFor(t.db, p.runId, ["web", "command"])).toMatchObject({ sandbox: false });
     expect(toolsFor(t.db, p.runId, ["web", "command"]).tools).not.toContain("Bash");
     expect(judge(t.db, p.runId, "command")).toEqual({ ok: false, reason: "app" });
-    // 部署の権限の設定は書き換えない（アプリ全体で戻せば、元どおり使える）
-    expect(queries.org(t.db).departments[0]?.allowed).toEqual(["web", "command", "browser"]);
+    // 社員の権限の設定は書き換えない（アプリ全体で戻せば、元どおり使える）
+    expect(own(t)).toEqual(["web", "command", "browser"]);
   });
 
   it("外部への送信を止めると、Web検索・閲覧と承認済みの利用申請も使わせない。権限の設定は残る", async () => {
@@ -195,7 +198,7 @@ describe("アクセス権限", () => {
     const p = await started(t);
     expect(externalAllowed(t.db)).toBe(true);
     const ren = queries.org(t.db).employees.find((e) => e.handle === "ren")?.id ?? "";
-    const caps = () => capabilitiesOf(t.db, { employeeId: ren, departmentId: t.dept.id, runId: p.runId });
+    const caps = () => capabilitiesOf(t.db, { employeeId: ren, runId: p.runId });
     expect(caps()).toEqual(["web", "command", "browser"]);
     t.set({ "access.external": "read" });
     expect(externalAllowed(t.db)).toBe(true);
@@ -206,7 +209,7 @@ describe("アクセス権限", () => {
     expect(toolsFor(t.db, p.runId, ["web"]).tools).not.toContain("WebSearch");
     expect(judge(t.db, p.runId, "service:Figma")).toEqual({ ok: false, reason: "external" });
     expect(judge(t.db, p.runId, "web")).toEqual({ ok: false, reason: "external" });
-    expect(queries.org(t.db).departments[0]?.allowed).toEqual(["web", "command", "browser"]);
+    expect(own(t)).toEqual(["web", "command", "browser"]);
   });
 
   it("専用フォルダに選べる場所を登録すると、その中のフォルダだけを選べ、外のものは実行の時点でも止める", () => {

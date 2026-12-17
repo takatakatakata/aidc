@@ -1,7 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { Capability, CeoRequestKind, MessageKind, PermissionScope } from "@aidc/shared";
+import {
+  addCapability,
+  type Capability,
+  type CeoRequestKind,
+  type MessageKind,
+  type PermissionScope,
+} from "@aidc/shared";
 import type { checkInBrowser } from "./browser.ts";
 import type { ChangeBus } from "./bus.ts";
 import type { SecretVault } from "./connections.ts";
@@ -9,7 +15,7 @@ import type { GithubDeps } from "./github.ts";
 import type { IosHost } from "./ios.ts";
 import type { ToolCheck } from "./mac-tools.ts";
 import { tokenize } from "./names.ts";
-import { capabilityLabel, deptAllowed, folderAllowed, ownCapabilities } from "./permissions.ts";
+import { capabilityLabel, folderAllowed, ownCapabilities } from "./permissions.ts";
 import { company, currentPlan, employeeRows, latestRun } from "./queries.ts";
 import { afterRunEnded } from "./schedule.ts";
 import { maskText, textOf } from "./secrets.ts";
@@ -483,7 +489,7 @@ export const scopeLabel = (scope: PermissionScope) =>
     ? "このプロジェクトの間"
     : scope === "employee"
       ? "社員の権限として常に"
-      : "部署の権限として部員全員に";
+      : "いまの部署の全員の社員の権限として常に";
 
 /** 権限を持たせる（CEOが権限の追加の依頼を承認したとき。Q111） */
 export function grantCapability(
@@ -508,30 +514,33 @@ export function grantCapability(
       g.permissionId ?? null,
       now(),
     );
-  } else if (g.scope === "employee") {
-    const own = ownCapabilities(ctx.db, g.employeeId);
-    if (!own.includes(g.capability))
-      run(
-        ctx.db,
-        "UPDATE employees SET capabilities = ?, version = version + 1 WHERE id = ?",
-        JSON.stringify([...own, g.capability]),
-        g.employeeId,
-      );
   } else {
-    const dept = deptAllowed(ctx.db, g.departmentId);
-    if (!dept.includes(g.capability))
-      run(
-        ctx.db,
-        "UPDATE departments SET allowed = ?, version = version + 1 WHERE id = ?",
-        JSON.stringify([...dept, g.capability]),
-        g.departmentId,
-      );
+    // いまの部署の全員：承認した時点で部署にいる部長とメンバーの1人ずつに持たせる（後から入る社員には持たせない）
+    const people =
+      g.scope === "employee"
+        ? [g.employeeId]
+        : all<{ id: string }>(
+            ctx.db,
+            "SELECT id FROM employees WHERE department_id = ? AND status = 'active'",
+            g.departmentId,
+          ).map((x) => x.id);
+    for (const id of new Set([...people, g.employeeId])) {
+      const own = ownCapabilities(ctx.db, id);
+      const next = addCapability(own, g.capability);
+      if (JSON.stringify(next) !== JSON.stringify(own))
+        run(
+          ctx.db,
+          "UPDATE employees SET capabilities = ?, version = version + 1 WHERE id = ?",
+          JSON.stringify(next),
+          id,
+        );
+    }
   }
 }
 
 /**
  * メンバーの権限の申請に結論を出す（部長の却下、またはCEOが権限の追加の依頼に答えたとき）。
- * 承認なら選んだ先（プロジェクト・社員・部署）に権限を持たせ、どちらでも作業を再開させる（同じ会話の続きで、結果を伝える）
+ * 承認なら選んだ先（プロジェクト・社員・いまの部署の全員）に権限を持たせ、どちらでも作業を再開させる（同じ会話の続きで、結果を伝える）
  */
 export function settlePermission(
   ctx: Ctx,
