@@ -1038,6 +1038,25 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE projects ADD COLUMN try_port INTEGER;
     `,
   },
+  {
+    version: 29,
+    description:
+      "Expo Go に届ける：Expo の接続（トークンはキーチェーン）と、プロジェクトごとに届けたもの（Q122・Q112）",
+    sql: `
+      CREATE TABLE expo_account (
+        id         INTEGER PRIMARY KEY CHECK (id = 1),
+        account    TEXT NOT NULL DEFAULT '',
+        token_hint TEXT NOT NULL DEFAULT '',
+        status     TEXT NOT NULL DEFAULT '{}',
+        version    INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ) STRICT;
+      -- Expo の側のプロジェクト（作ったら残す）と、いま届けているもの（JSON。やめたら空）
+      ALTER TABLE projects ADD COLUMN expo_project TEXT NOT NULL DEFAULT '';
+      ALTER TABLE projects ADD COLUMN expo_published TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

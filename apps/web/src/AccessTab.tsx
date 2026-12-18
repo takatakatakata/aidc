@@ -1,5 +1,6 @@
 import {
   type AccessDestination,
+  type ExpoAccountView,
   GITHUB_LEVEL_LABEL,
   type GithubConnectionView,
   PACKAGE_LANGUAGES,
@@ -9,6 +10,7 @@ import {
 import { useId, useState } from "react";
 import { useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
+import { ExpoSettings } from "./ExpoGo.tsx";
 import { GithubSettings } from "./GithubSettings.tsx";
 import { IosSetup } from "./IosSetup.tsx";
 import { capabilityLabel, when } from "./labels.ts";
@@ -75,6 +77,7 @@ export function AccessTab({ value, set }: TabProps) {
     <>
       <Folders value={value} set={set} />
       <Capabilities value={value} set={set} />
+      <ExpoSettings />
       <External value={value} set={set} />
       <Safety />
     </>
@@ -284,6 +287,7 @@ function External({ value, set }: TabProps) {
   const id = useId();
   const dest = useLive<AccessDestination[]>("/api/access/destinations", ["inbox", "projects"]);
   const gh = useLive<GithubConnectionView>("/api/connections/github", ["settings", "org"]);
+  const expo = useLive<ExpoAccountView>("/api/connections/expo", ["settings"]);
   const web = value("access.capabilities").split(",").includes("web");
   const github = value("access.capabilities").split(",").includes("github");
   const packages = value("access.capabilities").split(",").includes("packages");
@@ -328,6 +332,19 @@ function External({ value, set }: TabProps) {
             <td>AIへの指示、作業に使う資料・作業フォルダの内容、コマンドの結果</td>
             <td>AIを動かすとき（常に）</td>
           </tr>
+          {expo.data?.registered && (
+            <tr>
+              <td>
+                Expo<span className="muted">（アカウント：{expo.data.account}）</span>
+              </td>
+              <td>iPhone 用に組み立てたアプリ（プロジェクトの詳細の「iPhone に届ける」）</td>
+              <td>
+                {external === "all"
+                  ? "CEOが届けるときだけ（毎回、送るものを示して承認を求める）。社員は使えない"
+                  : "使わない（外部への送信を止めています）。公開をやめることはできる"}
+              </td>
+            </tr>
+          )}
           <tr>
             <td>検索サービスとWebのページ</td>
             <td>検索の言葉、開くページのアドレス</td>

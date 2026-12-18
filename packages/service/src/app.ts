@@ -12,6 +12,7 @@ import {
   cancelAllPairings,
   cancelPairing,
   cancelProject,
+  checkExpoAccount,
   checkGithub,
   checkHandle,
   claimPairing,
@@ -21,6 +22,7 @@ import {
   createRole,
   createThread,
   decideRequest,
+  deleteExpoAccount,
   deleteForever,
   deleteFormDraft,
   deleteGithub,
@@ -36,11 +38,14 @@ import {
   dissolveDepartment,
   documentDetail,
   documentsIn,
+  dropExpo,
   type Engine,
   editEmployee,
   emptyTrash,
   endTry,
   executeProposal,
+  expoAccountView,
+  expoInfo,
   exportHistory,
   githubView,
   hire,
@@ -59,8 +64,10 @@ import {
   pauseProject,
   postCeoMessage,
   postToAdvisor,
+  prepareExpo,
   projectDocuments,
   proposalOf,
+  publishExpo,
   queries,
   registerSecret,
   registerTokenSecret,
@@ -72,6 +79,7 @@ import {
   retryThread,
   revokeDevice,
   safetyDevices,
+  saveExpoAccount,
   saveFormDraft,
   saveGithub,
   searchHistory,
@@ -86,6 +94,7 @@ import {
   startPairing,
   startRestoreProposal,
   startTry,
+  stopExpo,
   type TryRelay,
   threadDetail,
   threads,
@@ -296,6 +305,8 @@ export function createApp(deps: AppDeps) {
     /^\/api\/projects\/[^/]+\/cancel$/,
     /^\/api\/proposals\/[^/]+\/execute$/,
     /^\/api\/projects\/[^/]+\/try\/return$/,
+    // Expo に公開する（外の会社に預ける）。公開をやめるのは減らす操作のため求めない
+    /^\/api\/projects\/[^/]+\/expo\/publish$/,
   ];
   const needsVerify = (c: Context) => c.req.method === "POST" && VERIFY_ROUTES.some((r) => r.test(c.req.path));
   /** 端末ごとの、いま有効な確認の問い（使ったら消す） */
@@ -567,6 +578,15 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true }, 201);
   });
 
+  // Expo Go に届ける（Q122 (8)）。組み立てて送るものを示し、CEO が承認すると公開する
+  app.get("/api/projects/:id/expo", (c) => c.json(expoInfo(ctx(c), c.req.param("id"))));
+  app.post("/api/projects/:id/expo/prepare", (c) => c.json(prepareExpo(ctx(c), c.req.param("id")), 201));
+  app.post("/api/projects/:id/expo/publish", async (c) =>
+    c.json(publishExpo(ctx(c), c.req.param("id"), (await json(c)).preview)),
+  );
+  app.delete("/api/projects/:id/expo/job", async (c) => c.json(await dropExpo(ctx(c), c.req.param("id"))));
+  app.delete("/api/projects/:id/expo", async (c) => c.json(await stopExpo(ctx(c), c.req.param("id"))));
+
   // 中断・再開・中止（PCとスマホから同時に操作されうるため、プロジェクトの版を確かめる）
   app.post("/api/projects/:id/pause", async (c) => {
     pauseProject(ctx(c), c.req.param("id"), (await json(c)).version);
@@ -820,6 +840,31 @@ export function createApp(deps: AppDeps) {
   app.delete("/api/connections/github", (c) => {
     pcOnlyRoute(c, "接続の設定");
     deleteGithub(ctx(c));
+    return c.json({ ok: true });
+  });
+
+  // 設定 › アクセス権限の Expo（PCでだけ。Q112）。社員には使わせない。トークンは保存庫に置き、前後の数文字だけを返す
+  app.get("/api/connections/expo", (c) => c.json(expoAccountView(ctx(c))));
+  app.post("/api/connections/expo", async (c) => {
+    pcOnlyRoute(c, "接続の設定");
+    const x = ctx(c);
+    return c.json(
+      await saveExpoAccount(x, await json(c), (token) => {
+        try {
+          registerSecret(x, deps.store, { name: "Expo のトークン", value: token });
+        } catch (e) {
+          if (!(e instanceof OperationError) || !/すでに登録/.test(e.message)) throw e;
+        }
+      }),
+    );
+  });
+  app.post("/api/connections/expo/check", async (c) => {
+    pcOnlyRoute(c, "接続の設定");
+    return c.json(await checkExpoAccount(ctx(c)));
+  });
+  app.delete("/api/connections/expo", (c) => {
+    pcOnlyRoute(c, "接続の設定");
+    deleteExpoAccount(ctx(c));
     return c.json({ ok: true });
   });
 

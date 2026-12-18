@@ -7,6 +7,7 @@ import {
   afterRestore,
   ChangeBus,
   Engine,
+  type ExpoTool,
   type GithubDeps,
   type IosHost,
   type SecretVault,
@@ -81,6 +82,8 @@ export interface StartOptions {
   vault?: SecretVault;
   /** iOS での確認の差し替え（試験用） */
   ios?: IosHost;
+  /** Expo に公開する道具（試験では偽物。false なら届けない） */
+  expo?: ExpoTool | false;
   /** GitHub の API と git の差し替え（試験用） */
   github?: GithubDeps;
 }
@@ -158,6 +161,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       vault: opts.vault,
       github: opts.github,
       ios: opts.ios,
+      expo: opts.expo,
     });
   let engine = newEngine(store);
   if (updateBackup) {

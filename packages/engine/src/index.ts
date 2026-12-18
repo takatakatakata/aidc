@@ -61,6 +61,21 @@ export {
   startPairing,
 } from "./devices.ts";
 export { Engine, type EngineOptions } from "./engine.ts";
+export {
+  checkExpoAccount,
+  deleteExpoAccount,
+  dropExpo,
+  EAS_CLI,
+  EXPO_GO_SDK,
+  type ExpoTool,
+  expoAccountView,
+  expoInfo,
+  fakeExpoTool,
+  prepareExpo,
+  publishExpo,
+  saveExpoAccount,
+  stopExpo,
+} from "./expo-go.ts";
 export { createFromDraft, deleteFormDraft, formDraft, listFormDrafts, saveFormDraft } from "./form-drafts.ts";
 export {
   checkGithub,

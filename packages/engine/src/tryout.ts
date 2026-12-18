@@ -54,6 +54,8 @@ const SKIP = new Set(["node_modules", "dist", "build", "out", "browser-check", "
 /** 写しに含めない、一番上のもの（AIDC と git の持ち物） */
 const LEAVE = new Set([".git", ".aidc", ".aidc-cache"]);
 const DEVICES: LaunchDevice[] = ["iphone", "ipad", "pc"];
+/** iPhone 用に組み立てたものを置くフォルダの名前（写しの中） */
+const IOS_OUT = "aidc-ios";
 
 /** 動かせない理由（AIと画面に、そのまま示せる文） */
 export class TryError extends Error {
@@ -260,7 +262,8 @@ export class Tryouts {
     }
   }
 
-  private newWork() {
+  /** 作業場所を作る（Mac の一時フォルダの中。AIDC が落ちて残れば、次の起動で消す） */
+  newWork() {
     return mkdtempSync(join(this.root, `${TRYOUT_PREFIX}${process.pid}-`));
   }
 
@@ -271,6 +274,8 @@ export class Tryouts {
     work: string,
     signal: AbortSignal,
     onBuild?: () => void,
+    /** 組み立てたものに要るファイル（Web 版は index.html、iPhone 用は metadata.json） */
+    need = "index.html",
   ): Promise<string> {
     const root = realpathSync(source);
     const at = resolve(root, l.folder);
@@ -322,7 +327,7 @@ export class Tryouts {
     // 組み立ての結果が、ほかの場所を指すリンクになっていないことを確かめてから移す
     if (!existsSync(out) || !lstatSync(out).isDirectory() || !inside(app, realpathSync(out)))
       throw new TryError(`組み立てたもの（${l.output}）が見つかりません`, log);
-    if (!existsSync(join(out, "index.html"))) throw new TryError(`${l.output} に index.html がありません`, log);
+    if (!existsSync(join(out, need))) throw new TryError(`${l.output} に ${need} がありません`, log);
     renameSync(out, site);
     return site;
   }
@@ -332,6 +337,31 @@ export class Tryouts {
     for (const name of readdirSync(from)) {
       signal.throwIfAborted();
       if (!LEAVE.has(name)) await copy(join(from, name), join(to, name), signal);
+    }
+  }
+
+  /**
+   * Expo のアプリを、同じ柵の中で iPhone 用に組み立てる（Expo Go に届ける。Q122 (8)）。
+   * 写しは消し、組み立てたもの（dist）だけを残した作業場所を返す。作業場所は呼んだ側が消す
+   */
+  async buildIos(source: string, folder: string, signal: AbortSignal): Promise<{ work: string; dist: string }> {
+    const work = this.newWork();
+    try {
+      const l: Launch = {
+        title: "",
+        folder,
+        command: `npx expo export --platform ios --output-dir ${IOS_OUT}`,
+        output: IOS_OUT,
+        device: "iphone",
+        from: "found",
+      };
+      const s = AbortSignal.any([signal, this.stopper.signal]);
+      const dist = await this.prepare(source, l, work, s, undefined, "metadata.json");
+      for (const d of ["app", "home", "tmp"]) await rm(join(work, d), { recursive: true, force: true, maxRetries: 3 });
+      return { work, dist };
+    } catch (e) {
+      await rm(work, { recursive: true, force: true, maxRetries: 3 });
+      throw e;
     }
   }
 

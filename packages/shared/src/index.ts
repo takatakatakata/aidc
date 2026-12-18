@@ -987,6 +987,68 @@ export interface TrySession {
   by: string | null;
 }
 
+/** 設定 › アクセス権限の Expo（Q112）。トークンは返さない */
+export interface ExpoAccountView {
+  registered: boolean;
+  /** このPCで認証情報を安全に保存できるか */
+  vaultAvailable: boolean;
+  /** トークンのアカウント */
+  account: string;
+  /** トークンの前後の数文字 */
+  tokenHint: string;
+  status: { ok?: boolean; error?: string; checkedAt?: string };
+  version: number;
+  /** 公開の道具（eas-cli）が入っているか */
+  toolInstalled: boolean;
+}
+
+/** Expo Go に届ける前に示すもの（Q122 (8)）。承認すると、この中身を送る */
+export interface ExpoPreview {
+  id: string;
+  /** アプリの名前 */
+  title: string;
+  files: number;
+  bytes: number;
+  account: string;
+  /** Expo の側のプロジェクトの名前（Expo Go の PROJECTS に出る） */
+  slug: string;
+  /** Expo の側にプロジェクトを作るか（初めて届けるとき） */
+  create: boolean;
+  /** 公開の道具を入れるか（初めて届けるとき） */
+  install: { version: string; mb: number } | null;
+  /** 前に届けたものを消すか */
+  replaces: boolean;
+}
+
+export interface ExpoPublished {
+  title: string;
+  slug: string;
+  account: string;
+  /** Expo Go で開くリンク（exp://…） */
+  link: string;
+  files: number;
+  bytes: number;
+  publishedAt: string;
+  /** 届けた端末（PCなら null） */
+  by: string | null;
+}
+
+export type ExpoJobState = "building" | "ready" | "publishing" | "stopping" | "failed";
+
+/** プロジェクトの「iPhone に届ける」 */
+export interface ExpoInfo {
+  /** 届けられる Expo のアプリ（なければ null。このときは画面に出さない） */
+  app: { title: string; folder: string } | null;
+  /** いま届けられない理由（押せないときに示す） */
+  blocked: string | null;
+  /** 登録した Expo のアカウント */
+  account: string | null;
+  job: { state: ExpoJobState; preview: ExpoPreview | null; error: string | null; log: string } | null;
+  published: ExpoPublished | null;
+  /** App Store の Expo Go が対応する SDK の版 */
+  sdk: number;
+}
+
 export interface TryInfo {
   launches: Launch[];
   /** 動かせない理由 */

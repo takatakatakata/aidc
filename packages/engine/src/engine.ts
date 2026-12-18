@@ -14,6 +14,7 @@ import { holdRun, pauseForBudget, usedMinutes } from "./commands.ts";
 import { githubLevels } from "./connections.ts";
 import { commandEnv, freePort, type Listener, ServerWatch } from "./devenv.ts";
 import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
+import { ExpoDeliveries, type ExpoTool, easTool } from "./expo-go.ts";
 import { githubToolDefs } from "./github.ts";
 import { purgeHistory } from "./history.ts";
 import { IOS_LIMIT_SECONDS, IOS_WAIT_SECONDS, IosSimulators } from "./ios.ts";
@@ -61,6 +62,8 @@ export interface EngineOptions {
   checkInBrowser?: Ctx["checkInBrowser"];
   /** iOS での確認の代わり（試験用。なければ iOS シミュレーターを使う） */
   ios?: Ctx["ios"];
+  /** Expo に公開する道具（試験では偽物。false なら届けない。なければ実際の eas-cli を使う） */
+  expo?: ExpoTool | false;
   /** 道具が入っているかの確かめ（試験用） */
   checkTool?: Ctx["checkTool"];
   /** 接続の認証情報の保存庫（Mac のキーチェーン。Q112） */
@@ -187,7 +190,18 @@ export class Engine {
 
   constructor(private readonly opts: EngineOptions) {
     this.bus = opts.bus ?? new ChangeBus();
+    const tryouts = this.tryouts();
     this.ctx = {
+      tryouts,
+      expo:
+        opts.expo === false
+          ? undefined
+          : new ExpoDeliveries({
+              tool: opts.expo ?? easTool(opts.dataDir),
+              tryouts,
+              onChange: (projectId) => this.bus.emit({ topic: "tryout", projectId }),
+              mask: (text) => maskText(opts.store.db, text),
+            }),
       db: opts.store.db,
       bus: this.bus,
       dataDir: opts.dataDir,
@@ -199,7 +213,6 @@ export class Engine {
       checkInBrowser: opts.checkInBrowser,
       checkTool: opts.checkTool,
       ios: opts.ios ?? this.simulators(),
-      tryouts: this.tryouts(),
       vault: opts.vault,
       github: opts.github,
     };
@@ -467,7 +480,7 @@ export class Engine {
     if (this.minuteTimer) clearInterval(this.minuteTimer);
     for (const r of this.running.values()) r.ac.abort();
     while (this.running.size > 0) await new Promise((r) => setTimeout(r, 50));
-    await Promise.all([this.ctx.ios?.stop(), this.ctx.tryouts?.stop()]);
+    await Promise.all([this.ctx.ios?.stop(), this.ctx.expo?.close(), this.ctx.tryouts?.stop()]);
   }
 
   /** 空きがあるだけ、次の仕事を始める（同じ回の仕事は重ねない） */

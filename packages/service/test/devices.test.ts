@@ -397,6 +397,27 @@ describe("動かしてみるをスマホから開く（Q122）", () => {
   });
 });
 
+describe("Expo Go に届ける（Q122 (8)）", () => {
+  it("スマホから公開するときは本人確認を求める。公開をやめるのと、Expo の接続の設定は、それぞれ求めない・PCでだけ", async () => {
+    const t = setup();
+    try {
+      const { device } = await t.pair();
+      await t.approve(device);
+      const { id } = t.project("running");
+      const pub = await t.phone("POST", `/api/projects/${id}/expo/publish`, { preview: "x" });
+      expect(pub.status).toBe(401);
+      expect(await pub.json()).toMatchObject({ verify: "register" });
+      // 公開をやめる（減らす操作）は本人確認なしで届く（ここでは届けていないので 409）
+      expect((await t.phone("DELETE", `/api/projects/${id}/expo`)).status).toBe(409);
+      const reg = await t.phone("POST", "/api/connections/expo", { token: "expo_0123456789abcdefghij", version: 0 });
+      expect(reg.status).toBe(403);
+      expect((await t.phone("GET", "/api/connections/expo")).status).toBe(200);
+    } finally {
+      t.done();
+    }
+  });
+});
+
 describe("復元と端末の登録", () => {
   it("復元の直前の登録を引き継ぐ。分からなければ（ターミナルからの復元）すべて解除する", async () => {
     const t = setup();
