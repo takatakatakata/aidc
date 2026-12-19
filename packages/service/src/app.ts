@@ -326,7 +326,7 @@ export function createApp(deps: AppDeps) {
     /^\/api\/projects\/[^/]+\/try\/return$/,
     // Expo に公開する（外の会社に預ける）。公開をやめるのは減らす操作のため求めない
     /^\/api\/projects\/[^/]+\/expo\/publish$/,
-    // 柵の外で動く操作を許す（Q123 (4)）。却下と柵の中の操作は求めない
+    // 柵の外で動く操作と、通信先を足す操作を許す（Q123 (4)）。却下と柵の中の操作は求めない
     /^\/api\/op-confirms\/[^/]+\/allow-outside$/,
   ];
   const needsVerify = (c: Context) => c.req.method === "POST" && VERIFY_ROUTES.some((r) => r.test(c.req.path));
@@ -987,8 +987,8 @@ export function createApp(deps: AppDeps) {
     const view = opConfirmView(db(), id);
     if (!view) throw new OperationError("確認が見つかりません", 404);
     // 柵の外で動く操作を許すときは、スマホでは本人確認を求める（本人確認の付いた入口だけで受け付ける）
-    if (allow && view.unsandboxed && !outside && c.get("client").kind !== "desktop")
-      throw new OperationError("柵の外で動く操作の許可は、本人確認をしてから行います", 403);
+    if (allow && (view.unsandboxed || view.domains.length > 0) && !outside && c.get("client").kind !== "desktop")
+      throw new OperationError("柵の外で動く操作と、通信先を足す操作の許可は、本人確認をしてから行います", 403);
     return c.json(
       answerOpConfirm(ctx(c), id, {
         version: Number(b.version),

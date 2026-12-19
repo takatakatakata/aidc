@@ -192,6 +192,33 @@ describe("確認の道具", () => {
     expect(opConfirms(db)[0]?.status).toBe("withdrawn");
   });
 
+  it("通信先を足す指定は確認に回し、外部への送信を止めているときは確認を出さずに断る", async () => {
+    const { db, ctx, pid, caller } = await setup();
+    const input = { command: "curl -s https://example.com/", allowed_domains: ["example.com"] };
+    const op = opOf("Bash", input);
+    expect(op).toMatchObject({ label: "許していない通信先に通信するコマンドを実行する", domains: ["example.com"] });
+    expect(op.key).not.toBe(opOf("Bash", { command: input.command }).key);
+    const p = permissionPrompt(ctx, caller(), { tool_name: "Bash", input });
+    await until(() => opConfirms(db).length > 0);
+    const c = opConfirms(db)[0];
+    expect(c?.domains).toEqual(["example.com"]);
+    if (!c) throw new Error();
+    answerOpConfirm(ctx, c.id, { version: c.version, allow: true, scope: "project" });
+    expect(parse(await p).behavior).toBe("allow");
+    // 決まりがあっても、フックでは通さない（確認の道具で照らし合わせる）
+    expect(hookDecision(ctx, caller(), { tool_name: "Bash", tool_input: input })).toEqual({});
+    expect(parse(await permissionPrompt(ctx, caller(), { tool_name: "Bash", input })).behavior).toBe("allow");
+    // 外部への送信を止めると、決まりがあっても断る
+    updateSettings(ctx, { values: { "access.external": "none" }, version: settingsOf(db).version });
+    const r = parse(await permissionPrompt(ctx, caller(), { tool_name: "Bash", input }));
+    expect(r.message).toMatch(/外部への送信を止めて/);
+    const out = { command: "ls", dangerouslyDisableSandbox: true };
+    expect(parse(await permissionPrompt(ctx, caller(), { tool_name: "Bash", input: out })).message).toMatch(
+      /外部への送信を止めて/,
+    );
+    expect(opConfirms(db, { projectId: pid })).toHaveLength(1);
+  });
+
   it("相談役と確認のない実行は確認に回さない", async () => {
     const { db, ctx, caller } = await setup();
     const r = await permissionPrompt(ctx, caller({ role: "advisor" }), { tool_name: "Bash", input: { command: "ls" } });

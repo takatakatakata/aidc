@@ -982,6 +982,8 @@ export interface OpConfirm {
   reason: string;
   /** 柵の外で動く */
   unsandboxed: boolean;
+  /** そのコマンドだけに足す通信先（Bash の allowed_domains） */
+  domains: string[];
   status: "open" | "paused" | "allowed" | "denied" | "withdrawn";
   scope: OpScope | "";
   comment: string;

@@ -31,6 +31,8 @@ export interface Op {
   detail: string;
   reason: string;
   unsandboxed: boolean;
+  /** そのコマンドだけに足す通信先 */
+  domains: string[];
   /** ファイルの道具の対象（絶対パス） */
   path?: string;
 }
@@ -43,13 +45,21 @@ export function opOf(tool: string, input: Record<string, unknown>, cwd?: string)
   let label: string;
   let detail: string;
   let unsandboxed = false;
+  let domains: string[] = [];
   let path: string | undefined;
   const reason = s(input.description).slice(0, 500);
   if (tool === "Bash") {
     detail = s(input.command);
     unsandboxed = input.dangerouslyDisableSandbox === true;
-    label = unsandboxed ? "柵の外でコマンドを実行する" : "コマンドを実行する";
-    target = `${detail}${unsandboxed ? "\n[unsandboxed]" : ""}`;
+    domains = Array.isArray(input.allowed_domains)
+      ? [...new Set(input.allowed_domains.filter((d): d is string => typeof d === "string" && d !== ""))].sort()
+      : [];
+    label = unsandboxed
+      ? "柵の外でコマンドを実行する"
+      : domains.length
+        ? "許していない通信先に通信するコマンドを実行する"
+        : "コマンドを実行する";
+    target = `${detail}${unsandboxed ? "\n[unsandboxed]" : ""}${domains.length ? `\n[domains:${domains.join(",")}]` : ""}`;
   } else if (FILE_WRITE.has(tool) || FILE_READ.has(tool)) {
     const raw = s(input.file_path) || s(input.notebook_path) || s(input.path) || s(input.pattern);
     path = raw && cwd && !isAbsolute(raw) ? resolve(cwd, raw) : raw;
@@ -74,7 +84,7 @@ export function opOf(tool: string, input: Record<string, unknown>, cwd?: string)
     target = JSON.stringify(input ?? {});
   }
   const key = createHash("sha256").update(`${tool}\0${target}`).digest("hex");
-  return { tool, key, label, detail, reason, unsandboxed, path };
+  return { tool, key, label, detail, reason, unsandboxed, domains, path };
 }
 
 /** その回の許可のモード（プロジェクトの上書きがなければ会社全体の既定） */
@@ -107,6 +117,12 @@ function outsideArea(caller: Caller, op: Op): boolean {
   };
   return inside(caller.cwd, op.path) && !caller.writeArea.some((a) => inside(a, op.path as string));
 }
+
+/** 柵を外す・通信先を足す（外へ届く範囲を広げる）操作か */
+const widens = (op: Op) => op.unsandboxed || op.domains.length > 0;
+
+const EXTERNAL_OFF =
+  "CEOが外部への送信を止めているため、柵の外での実行と、通信先を足す指定はできません。柵の中で進めるか、進められなければ報告してください。";
 
 const AREA_MESSAGE =
   "書いてよい場所の外です（同時に進むほかのステップの場所を守るため、書き込めません）。書いてよい場所の中で作業し、ほかの場所の変更が要るなら報告してください。";
@@ -171,8 +187,8 @@ export function hookDecision(ctx: Ctx, caller: Caller, event: Record<string, unk
     hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: decision, permissionDecisionReason: reason },
   });
   if (outsideArea(caller, op)) return out("deny", AREA_MESSAGE);
-  // 柵の外で動かす指定は、決まりに当たっても別のフック（grep）が確認に回す。確認の道具で決まりを照らし合わせる
-  if (!op.unsandboxed && allowRule(ctx, caller, op)) return out("allow", "CEOが許した操作です");
+  // 柵の外で動かす指定と通信先を足す指定は、決まりに当たっても別のフック（grep）が確認に回す。確認の道具で決まりを照らし合わせる
+  if (!widens(op) && allowRule(ctx, caller, op)) return out("allow", "CEOが許した操作です");
   return {};
 }
 
@@ -199,6 +215,8 @@ export async function permissionPrompt(
   if (tool.endsWith(PROMPT_TOOL)) return deny("この操作はできません");
   const op = opOf(tool, input, caller.cwd);
   if (outsideArea(caller, op)) return deny(AREA_MESSAGE);
+  // 外部への送信を「すべて止める」にしているときは、外へ届きうる操作を確認に回さずに断る（Q114 が優先）
+  if (widens(op) && settingValue(ctx.db, "access.external") === "none") return deny(EXTERNAL_OFF);
   if (allowRule(ctx, caller, op)) return allow();
   const r = one<{ project_id: string; department_id: string }>(
     ctx.db,
@@ -209,8 +227,8 @@ export async function permissionPrompt(
   const id = newId("op");
   run(
     ctx.db,
-    `INSERT INTO op_confirms (id, run_id, agent_run_id, employee_id, task_id, role, tool, op_key, label, detail, reason, unsandboxed, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO op_confirms (id, run_id, agent_run_id, employee_id, task_id, role, tool, op_key, label, detail, reason, unsandboxed, domains, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     caller.runId,
     caller.agentRunId,
@@ -223,6 +241,7 @@ export async function permissionPrompt(
     op.detail,
     op.reason,
     op.unsandboxed ? 1 : 0,
+    op.domains.join(","),
     now(),
   );
   addHistory(ctx, {
@@ -231,7 +250,7 @@ export async function permissionPrompt(
     actorId: caller.employeeId,
     runId: caller.runId,
     taskId: caller.taskId,
-    data: { confirmId: id, tool: op.tool, unsandboxed: op.unsandboxed },
+    data: { confirmId: id, tool: op.tool, unsandboxed: op.unsandboxed, domains: op.domains },
   });
   changed(ctx, r.project_id);
   const waitMs = ctx.opWaitMs ?? OP_WAIT_MS;
@@ -454,6 +473,7 @@ interface ConfirmRow {
   detail: string;
   reason: string;
   unsandboxed: number;
+  domains: string;
   status: OpConfirm["status"];
   scope: OpScope | "";
   comment: string;
@@ -464,7 +484,7 @@ interface ConfirmRow {
 
 const CONFIRM_SELECT = `
   SELECT c.id, c.run_id, r.project_id, p.title AS project_title, r.department_id, c.employee_id, c.role, c.task_id,
-         s.seq AS step_seq, c.tool, c.label, c.detail, c.reason, c.unsandboxed, c.status, c.scope, c.comment, c.version,
+         s.seq AS step_seq, c.tool, c.label, c.detail, c.reason, c.unsandboxed, c.domains, c.status, c.scope, c.comment, c.version,
          c.created_at, c.decided_at
     FROM op_confirms c
     JOIN project_runs r ON r.id = c.run_id
@@ -488,6 +508,7 @@ function toView(r: ConfirmRow, waitMs = OP_WAIT_MS): OpConfirm {
     detail: r.detail,
     reason: r.reason,
     unsandboxed: r.unsandboxed === 1,
+    domains: r.domains ? r.domains.split(",") : [],
     status: r.status,
     scope: r.scope,
     comment: r.comment,

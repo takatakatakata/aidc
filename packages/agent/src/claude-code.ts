@@ -9,13 +9,16 @@ import { locateClaude } from "./locate.ts";
 /** 道具を指定しないときに渡すもの。Bash は渡さない（作業フォルダの外に書けてしまうため。T2） */
 export const DEFAULT_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep"];
 
-/** 柵の外で動かす指定（dangerouslyDisableSandbox）を、許可のモードによらず確認に回すフック（Q123） */
-export const ASK_UNSANDBOXED_HOOK = `/usr/bin/grep -Eq '"dangerouslyDisableSandbox"[[:space:]]*:[[:space:]]*true' && printf '%s' '${JSON.stringify(
+/**
+ * 柵の外で動かす指定（dangerouslyDisableSandbox）と、そのコマンドだけ通信先を足す指定（allowed_domains）を、
+ * 許可のモードによらず確認に回すフック（Q123。足す指定は自動の審査の判定役が通してしまう。M18 段階Aの終わりの確認）
+ */
+export const ASK_UNSANDBOXED_HOOK = `/usr/bin/grep -Eq '"dangerouslyDisableSandbox"[[:space:]]*:[[:space:]]*true|"allowed_domains"[[:space:]]*:[[:space:]]*\\[[[:space:]]*"' && printf '%s' '${JSON.stringify(
   {
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
       permissionDecision: "ask",
-      permissionDecisionReason: "柵の外での実行はCEOの確認が要ります",
+      permissionDecisionReason: "柵の外での実行と、通信先を足す指定はCEOの確認が要ります",
     },
   },
 )}'; exit 0`;

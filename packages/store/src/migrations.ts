@@ -1114,6 +1114,14 @@ export const migrations: readonly Migration[] = [
       BEGIN UPDATE op_rules SET label = aidc_mask(label) WHERE rowid = NEW.rowid; END;
     `,
   },
+  {
+    version: 31,
+    description: "操作の確認：コマンドだけに足す通信先（Bash の allowed_domains）を示す（Q123）",
+    sql: `
+      -- そのコマンドだけに足す通信先（カンマ区切り）。外部への送信を広げる操作として、柵の外と同じく確認に回す
+      ALTER TABLE op_confirms ADD COLUMN domains TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

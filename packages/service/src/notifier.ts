@@ -89,16 +89,16 @@ export function startNotifier(deps: NotifierDeps) {
     // 社員の範囲外の操作の確認（Q123）。社員が返事を待っているので、ほかの依頼と同じく知らせる
     const ops = db
       .prepare(
-        `SELECT c.id, r.department_id, c.unsandboxed FROM op_confirms c JOIN project_runs r ON r.id = c.run_id
+        `SELECT c.id, r.department_id, c.unsandboxed, c.domains FROM op_confirms c JOIN project_runs r ON r.id = c.run_id
           WHERE c.created_at >= ? AND c.status = 'open' ORDER BY c.created_at`,
       )
-      .all(from) as { id: string; department_id: string; unsandboxed: number }[];
+      .all(from) as { id: string; department_id: string; unsandboxed: number; domains: string }[];
     for (const o of ops) {
       if (done.has(o.id)) continue;
       done.add(o.id);
       out.push({
         title: "AIDC",
-        body: `${deptName(o.department_id)}・操作の確認${o.unsandboxed ? "（柵の外）" : ""}`,
+        body: `${deptName(o.department_id)}・操作の確認${o.unsandboxed ? "（柵の外）" : o.domains ? "（通信先を足す）" : ""}`,
         tag: o.id,
         url: `/#inbox=${o.id}`,
       });

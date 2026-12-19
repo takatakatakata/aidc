@@ -39,7 +39,7 @@ export function OpConfirmCard({ confirm: c }: { confirm: OpConfirm }) {
     setError(undefined);
     try {
       // 柵の外で動く操作を許すときは、スマホでは本人確認を求める入口を通す
-      const path = allow && c.unsandboxed ? "allow-outside" : "answer";
+      const path = allow && (c.unsandboxed || c.domains.length > 0) ? "allow-outside" : "answer";
       await call("POST", `/api/op-confirms/${c.id}/${path}`, { version: c.version, allow, scope, comment });
       setComment("");
       reloadOps();
@@ -77,6 +77,12 @@ export function OpConfirmCard({ confirm: c }: { confirm: OpConfirm }) {
         )}
       </dl>
       {c.detail && <pre className="op-detail">{c.detail}</pre>}
+      {c.domains.length > 0 && (
+        <p className={open ? "op-warn" : "from"}>
+          このコマンドだけ、許していない通信先（{c.domains.join("、")}
+          ）に通信します。外へデータを送れるため、通信先と中身を確かめてから許可してください。
+        </p>
+      )}
       {open && c.unsandboxed && (
         <p className="op-warn">
           柵の外で動きます。この Mac のファイルと通信に、制限なく届きます。中身を確かめてから許可してください。
