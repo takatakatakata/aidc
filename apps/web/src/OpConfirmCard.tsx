@@ -1,0 +1,125 @@
+import type { OpConfirm, OpScope } from "@aidc/shared";
+import { useState } from "react";
+import { ApiError, call, errorText } from "./api.ts";
+import { useApp } from "./context.tsx";
+import { personName, when } from "./labels.ts";
+import { Notice } from "./ui.tsx";
+
+/** 操作の確認（Q123）：社員が範囲の外の操作をしようとしている。答えるまで社員は待つ（30分を過ぎたら作業を区切る） */
+
+export const SCOPES: [OpScope, string, string][] = [
+  ["once", "この1回", "いまの操作だけを許します"],
+  ["task", "この作業の間", "この社員が、いまの作業の間に同じ操作をしたら通します"],
+  [
+    "project",
+    "このプロジェクトでは今後も",
+    "このプロジェクトの社員が同じ操作をしたら通します。プロジェクトの詳細で取り消せます",
+  ],
+];
+const SCOPE_LABEL = Object.fromEntries(SCOPES.map(([k, l]) => [k, l])) as Record<OpScope, string>;
+
+export const isOpenOp = (c: OpConfirm) => c.status === "open" || c.status === "paused";
+
+function doneText(c: OpConfirm) {
+  if (c.status === "allowed") return `${when(c.decidedAt)} に許可しました（${c.scope ? SCOPE_LABEL[c.scope] : ""}）`;
+  if (c.status === "denied") return `${when(c.decidedAt)} に却下しました${c.comment ? `：${c.comment}` : ""}`;
+  return "作業が止まったため、取り下げました";
+}
+
+export function OpConfirmCard({ confirm: c }: { confirm: OpConfirm }) {
+  const { org, nav, reloadOps } = useApp();
+  const [scope, setScope] = useState<OpScope>("once");
+  const [comment, setComment] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ text: string; stale: boolean }>();
+  const open = isOpenOp(c);
+  const who = personName(org, c.employeeId);
+  const answer = async (allow: boolean) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      // 柵の外で動く操作を許すときは、スマホでは本人確認を求める入口を通す
+      const path = allow && c.unsandboxed ? "allow-outside" : "answer";
+      await call("POST", `/api/op-confirms/${c.id}/${path}`, { version: c.version, allow, scope, comment });
+      setComment("");
+      reloadOps();
+    } catch (e) {
+      setError({ text: errorText(e), stale: e instanceof ApiError && e.stale });
+      if (e instanceof ApiError && e.stale) reloadOps();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <article className={open ? "ask open" : "ask"} aria-label={`操作の確認：${c.label}`}>
+      <div className="ask-head">
+        <span className="kind ceo">操作の確認</span>
+        <b>{c.label}</b>
+      </div>
+      <dl className="ask-fields">
+        <dt>社員</dt>
+        <dd>
+          {who}（{c.role === "manager" ? "部長" : "メンバー"}）
+        </dd>
+        <dt>プロジェクト</dt>
+        <dd>
+          <button type="button" className="link" onClick={() => nav.open({ kind: "project", id: c.projectId })}>
+            {c.projectTitle}
+          </button>
+          {c.stepSeq !== null && `・ステップ${c.stepSeq}`}
+        </dd>
+        {c.reason && (
+          <>
+            <dt>理由</dt>
+            <dd>{c.reason}</dd>
+          </>
+        )}
+      </dl>
+      {c.detail && <pre className="op-detail">{c.detail}</pre>}
+      {open && c.unsandboxed && (
+        <p className="op-warn">
+          柵の外で動きます。この Mac のファイルと通信に、制限なく届きます。中身を確かめてから許可してください。
+        </p>
+      )}
+      {c.status === "open" && c.waitUntil && (
+        <p className="from">
+          {when(c.waitUntil)} まで社員が返事を待ちます。過ぎたら作業を区切り、答えると続きから再開します。
+        </p>
+      )}
+      {c.status === "paused" && (
+        <p className="from">返事を待つ時間を過ぎたため、作業を区切っています。答えると続きから再開します。</p>
+      )}
+      {open && (
+        <>
+          <fieldset className="ask-options" aria-label="許可の範囲">
+            {SCOPES.map(([k, label, note]) => (
+              <label key={k} className={scope === k ? "opt on" : "opt"}>
+                <input type="radio" name={`scope-${c.id}`} checked={scope === k} onChange={() => setScope(k)} />
+                <span>{label}</span>
+                <span className="impact">{note}</span>
+              </label>
+            ))}
+          </fieldset>
+          <textarea
+            className="ask-input"
+            aria-label="却下の理由"
+            placeholder="却下するときは理由を書きます（社員に伝わります）"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+          />
+          <div className="btns">
+            <button type="button" className="btn primary" disabled={busy} onClick={() => void answer(true)}>
+              許可する
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => void answer(false)}>
+              却下する
+            </button>
+          </div>
+        </>
+      )}
+      {!open && <p className="done">{doneText(c)}</p>}
+      <Notice text={error?.text} onRetry={error?.stale ? reloadOps : undefined} />
+    </article>
+  );
+}

@@ -1,10 +1,11 @@
-import type { CeoRequest, Device, Org, SetupResponse } from "@aidc/shared";
+import type { CeoRequest, Device, OpConfirm, Org, SetupResponse } from "@aidc/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLive } from "./api.ts";
 import { AppContext, type AppData } from "./context.tsx";
 import { isOpen } from "./labels.ts";
 import { MessagePanel, type MessageTarget } from "./MessagePanel.tsx";
 import { Office } from "./Office.tsx";
+import { isOpenOp } from "./OpConfirmCard.tsx";
 import { setSwitchGuard } from "./phone.ts";
 import { OfflineBar, type OpenLink, useOpenLinks } from "./RemoteParts.tsx";
 import { TopSheet, useSheetStack } from "./Sheets.tsx";
@@ -23,6 +24,7 @@ export function App({ device }: { device?: Device } = {}) {
   const remote = device !== undefined;
   const org = useLive<Org>("/api/org", ["org"]);
   const inbox = useLive<CeoRequest[]>("/api/inbox", ["inbox"]);
+  const ops = useLive<OpConfirm[]>("/api/op-confirms", ["inbox"]);
   const health = useHealth();
   const usage = useUsage();
   // Message は一度開いたら、しまっても部屋と位置を覚えておく
@@ -52,11 +54,13 @@ export function App({ device }: { device?: Device } = {}) {
     org: org.data,
     inbox: inbox.data,
     reloadInbox: () => void inbox.reload(),
+    ops: ops.data,
+    reloadOps: () => void ops.reload(),
     nav,
     setGuard,
     leave,
   };
-  const openCount = (inbox.data ?? []).filter(isOpen).length;
+  const openCount = (inbox.data ?? []).filter(isOpen).length + (ops.data ?? []).filter(isOpenOp).length;
   const ceo = org.data?.employees.find((e) => e.id === org.data?.company.ceoId);
   const onBack = stack.length > 1 ? nav.back : undefined;
   const dock = useDock();

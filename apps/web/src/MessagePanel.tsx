@@ -5,6 +5,7 @@ import { call, useLive } from "./api.ts";
 import { Composer, Sender, SenderLabel } from "./Chat.tsx";
 import { type MessageTarget, useApp } from "./context.tsx";
 import { isOpen, MESSAGE_KIND, personName, projectState, when } from "./labels.ts";
+import { isOpenOp, OpConfirmCard } from "./OpConfirmCard.tsx";
 import { ProjectControls } from "./ProjectControls.tsx";
 import { isPhone } from "./phone.ts";
 import { RequestCard } from "./RequestCard.tsx";
@@ -165,8 +166,8 @@ export function MessagePanel({
   const geom = usePanelGeom();
   const panelRef = useRef<HTMLElement>(null);
   const kbd = useKeyboardFit(panelRef);
-  const { org, inbox } = useApp();
-  const openCount = (inbox ?? []).filter(isOpen).length;
+  const { org, inbox, ops } = useApp();
+  const openCount = (inbox ?? []).filter(isOpen).length + (ops ?? []).filter(isOpenOp).length;
   // 部署の部屋ごとの、CEOへの対応待ちの件数（受信箱と同じ依頼を、出した部署の部屋にも数える）
   const openIn = (departmentId: string) =>
     (inbox ?? []).filter((r) => isOpen(r) && r.departmentId === departmentId).length;
@@ -294,15 +295,16 @@ export function MessagePanel({
 }
 
 function Inbox({ focusId }: { focusId?: string }) {
-  const { inbox } = useApp();
+  const { inbox, ops } = useApp();
   const [all, setAll] = useState(false);
   const visible = useShownOpen(inbox);
   const list = (inbox ?? []).filter((r) => all || visible(r) || r.id === focusId);
+  const opList = (ops ?? []).filter((c) => all || isOpenOp(c) || c.id === focusId);
   return (
     <>
       <div className="room-head">
         <h2>受信箱</h2>
-        <p>部長からCEOへの依頼（計画書の確認・承認・質問・報告）</p>
+        <p>部長からCEOへの依頼（計画書の確認・承認・質問・報告）と、社員の操作の確認</p>
         <div className="threads">
           <button
             type="button"
@@ -323,7 +325,12 @@ function Inbox({ focusId }: { focusId?: string }) {
         </div>
       </div>
       <div className="timeline inbox-list">
-        {list.length === 0 && <p className="empty">対応待ちの依頼はありません。</p>}
+        {list.length === 0 && opList.length === 0 && <p className="empty">対応待ちの依頼はありません。</p>}
+        {opList.map((c) => (
+          <div key={c.id} className={c.id === focusId ? "inbox-entry focus" : "inbox-entry"}>
+            <OpConfirmCard confirm={c} />
+          </div>
+        ))}
         {list.map((r) => (
           <div key={r.id} className={r.id === focusId ? "inbox-entry focus" : "inbox-entry"}>
             <RequestCard request={r} />

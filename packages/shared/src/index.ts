@@ -720,6 +720,8 @@ export interface ProjectSummary {
   nextRunAt: string | null;
   /** 待機中の回がある（部署で別のプロジェクトが進行中、または前の回が終わっていない） */
   waiting: boolean;
+  /** いま効いている許可のモード（プロジェクトの上書きか会社全体の既定。Q123） */
+  permissionModeEffective: PermissionMode;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -950,8 +952,6 @@ export interface ProjectDetail extends ProjectSummary {
   folder: string;
   /** 許可のモードの上書き（空なら会社全体の既定。Q123） */
   permissionMode: PermissionMode | "";
-  /** いま効いている許可のモード */
-  permissionModeEffective: PermissionMode;
 }
 
 // ── 操作の確認と許可のモード（Q123） ─────────────────────
@@ -1601,7 +1601,8 @@ export type HistoryCategory =
   | "project"
   | "settings"
   | "personnel"
-  | "data";
+  | "data"
+  | "operation";
 
 export interface HistoryItem {
   id: number;

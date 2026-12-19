@@ -1,4 +1,4 @@
-import type { CeoRequest, Org } from "@aidc/shared";
+import type { CeoRequest, OpConfirm, Org } from "@aidc/shared";
 import { createContext, useContext } from "react";
 
 /** 重ねて開くシート */
@@ -69,6 +69,9 @@ export interface AppData {
   org?: Org;
   inbox?: CeoRequest[];
   reloadInbox(): void;
+  /** 社員の範囲外の操作の確認（Q123）。答えを待つものと最近答えたもの */
+  ops?: OpConfirm[];
+  reloadOps(): void;
   nav: Nav;
   /** いま開いている作成画面の守り。画面を閉じるときに外す */
   setGuard(g: LeaveGuard | null): void;

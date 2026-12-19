@@ -687,6 +687,8 @@ function summary(db: DatabaseSync, p: ProjectRow): ProjectSummary {
     recurring: sched ? describeSchedule(sched) : "",
     nextRunAt: p.status === "completed" || p.status === "cancelled" ? null : p.next_slot_at,
     waiting: Boolean(one<{ id: string }>(db, "SELECT id FROM waiting_rounds WHERE project_id = ?", p.id)),
+    permissionModeEffective:
+      (p.permission_mode || settingValue(db, "access.permissionMode")) === "ask" ? "ask" : "auto",
     version: p.version,
     createdAt: p.created_at,
     updatedAt: p.updated_at,
@@ -758,8 +760,6 @@ export function project(db: DatabaseSync, id: string): ProjectDetail | undefined
     approvalSteps: p.approval_steps ? (JSON.parse(p.approval_steps) as number[]) : null,
     folder: p.folder,
     permissionMode: p.permission_mode === "ask" || p.permission_mode === "auto" ? p.permission_mode : "",
-    permissionModeEffective:
-      (p.permission_mode || settingValue(db, "access.permissionMode")) === "ask" ? "ask" : "auto",
   };
 }
 

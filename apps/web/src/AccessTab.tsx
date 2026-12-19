@@ -75,12 +75,100 @@ export const languagesText = (v: string) => {
 export function AccessTab({ value, set }: TabProps) {
   return (
     <>
+      <PermissionMode value={value} set={set} />
       <Folders value={value} set={set} />
       <Capabilities value={value} set={set} />
       <ExpoSettings />
       <External value={value} set={set} />
       <Safety />
     </>
+  );
+}
+
+/** 許可のモード（Q123）：社員が範囲の外の操作をしようとしたときに、だれが判断するか */
+export const PERMISSION_MODES = [
+  [
+    "auto",
+    "自動の審査",
+    "Claude Code の判定役が操作を1つずつ判断し、危ないものだけを止めます。続けて止められた操作と、柵の外で動かす操作はCEOに確認します。判定役の分の利用枠を使います。",
+  ],
+  ["ask", "毎回CEOに聞く", "範囲の外の操作は、すべてCEOに確認します。"],
+] as const;
+
+export const permissionModeText = (v: string) => PERMISSION_MODES.find(([k]) => k === v)?.[1] ?? v;
+
+function PermissionMode({ value, set }: TabProps) {
+  const id = useId();
+  const policyId = useId();
+  const mode = value("access.permissionMode");
+  const cur = PERMISSION_MODES.find(([k]) => k === mode);
+  return (
+    <section className="section">
+      <h3>操作の確認</h3>
+      <p className="muted">
+        部長とメンバーが、許されていない操作（作業フォルダの外への書き込み、柵の外でのコマンドなど）をしようとしたときの扱いです。断らずに受信箱へ確認を出し、社員は返事を30分まで待ちます。過ぎたら作業を区切り、答えると続きから再開します。プロジェクトごとに変えられます。
+      </p>
+      <Field label="許可のモード" id={id} help={cur?.[2]}>
+        <div className="seg">
+          {PERMISSION_MODES.map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              className={mode === v ? "active" : ""}
+              aria-pressed={mode === v}
+              onClick={() => set("access.permissionMode", v)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </Field>
+      <Field
+        label="CEOの方針"
+        id={policyId}
+        help="自動の審査で、判定役に必ず止めさせることを1行に1つ書きます（例：本番のデータベースに触らない）。止めた操作は社員に返り、続けば確認が届きます。"
+      >
+        <textarea
+          id={policyId}
+          className="wide-input"
+          value={value("access.policy")}
+          onChange={(e) => set("access.policy", e.target.value)}
+          placeholder="外部のサービスにデータを送らない"
+        />
+      </Field>
+    </section>
+  );
+}
+
+/** スマホ・タブレット：許可のモードを「毎回CEOに聞く」に狭めることだけできる */
+export function PermissionStop({ value, set }: TabProps) {
+  const id = useId();
+  const mode = value("access.permissionMode");
+  return (
+    <section className="section">
+      <h3>操作の確認</h3>
+      <Field
+        label="許可のモード"
+        id={id}
+        help="異変に気づいたときは、毎回CEOに聞く形にできます。自動の審査に戻すのはPCで行います。"
+      >
+        <div className="seg">
+          {PERMISSION_MODES.map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              className={mode === v ? "active" : ""}
+              aria-pressed={mode === v}
+              disabled={v !== "ask" && mode !== v}
+              title={v !== "ask" && mode !== v ? "自動の審査に戻すのはPCで行います" : undefined}
+              onClick={() => set("access.permissionMode", v)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </Field>
+    </section>
   );
 }
 

@@ -1,0 +1,124 @@
+import type { HistoryResponse, OpRule, ProjectDetail } from "@aidc/shared";
+import { useId, useState } from "react";
+import { PERMISSION_MODES } from "./AccessTab.tsx";
+import { ApiError, call, errorText, useLive } from "./api.ts";
+import { useApp } from "./context.tsx";
+import { personName, when } from "./labels.ts";
+import { SCOPES } from "./OpConfirmCard.tsx";
+import { Field } from "./Projects.tsx";
+import { Notice } from "./ui.tsx";
+
+// 操作の確認（Q123）：プロジェクトの許可のモードと「今後も許可」の決まり、社員の操作の記録
+
+const SCOPE_LABEL = Object.fromEntries(SCOPES.map(([k, l]) => [k, l]));
+
+/** プロジェクトの許可のモード（会社全体の既定を上書きする）と、CEOが許した操作の決まり */
+export function ProjectPermission({ project: p }: { project: ProjectDetail }) {
+  const { org } = useApp();
+  const id = useId();
+  const rules = useLive<OpRule[]>(`/api/projects/${p.id}/op-rules`, ["projects", "inbox"]);
+  const [error, setError] = useState<{ text: string; stale: boolean }>();
+  const [busy, setBusy] = useState(false);
+  const act = async (f: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await f();
+      void rules.reload();
+    } catch (e) {
+      setError({ text: errorText(e), stale: e instanceof ApiError && e.stale });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const company = PERMISSION_MODES.find(([k]) => k === (p.permissionMode ? "" : p.permissionModeEffective))?.[1];
+  const options: [string, string][] = [
+    ["", p.permissionMode ? "会社全体の既定" : `会社全体の既定（${company ?? ""}）`],
+    ...PERMISSION_MODES.map(([k, l]) => [k, l] as [string, string]),
+  ];
+  const list = rules.data ?? [];
+  return (
+    <section className="pd-sec" aria-labelledby={`${id}-h`}>
+      <h3 id={`${id}-h`}>操作の確認</h3>
+      <Field
+        label="許可のモード"
+        id={`${id}-mode`}
+        help={`${PERMISSION_MODES.find(([k]) => k === p.permissionModeEffective)?.[2] ?? ""}変えたものは、次に社員が動くときから使います。`}
+      >
+        <div className="seg" id={`${id}-mode`}>
+          {options.map(([v, label]) => (
+            <button
+              key={v || "default"}
+              type="button"
+              className={p.permissionMode === v ? "active" : ""}
+              aria-pressed={p.permissionMode === v}
+              disabled={busy}
+              onClick={() => void act(() => call("PUT", `/api/projects/${p.id}/permission-mode`, { mode: v }))}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </Field>
+      <h4 className="sub-h">CEOが許した操作</h4>
+      {list.length === 0 ? (
+        <p className="muted">「この作業の間」「このプロジェクトでは今後も」で許した操作はありません。</p>
+      ) : (
+        <ul className="plain-list">
+          {list.map((r) => (
+            <li key={r.id}>
+              <span className="op-rule">
+                <span>{r.label}</span>
+                <span className="sub">
+                  {SCOPE_LABEL[r.scope]}
+                  {r.employeeId && `・${personName(org, r.employeeId)}`}・{when(r.createdAt)}・通した回数 {r.uses}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="btn sm"
+                disabled={busy}
+                aria-label={`${r.label}の許可を取り消す`}
+                onClick={() => void act(() => call("DELETE", `/api/op-rules/${r.id}`))}
+              >
+                取り消す
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Notice text={error?.text} onRetry={error?.stale ? () => void rules.reload() : undefined} />
+      <OpRecords projectId={p.id} />
+    </section>
+  );
+}
+
+/** 操作の記録：実行したコマンド、止められた操作、確認と答え（新しい順） */
+export function OpRecords({ projectId, employeeId }: { projectId?: string; employeeId?: string }) {
+  const q = new URLSearchParams({ category: "operation", limit: "30" });
+  if (projectId) q.set("projectId", projectId);
+  if (employeeId) q.set("employeeId", employeeId);
+  const res = useLive<HistoryResponse>(`/api/history?${q}`, ["runs", "inbox", "projects"]);
+  const items = res.data?.items ?? [];
+  return (
+    <>
+      <h4 className="sub-h">操作の記録</h4>
+      <Notice text={res.error} />
+      {res.data && items.length === 0 && <p className="muted">まだ記録はありません。</p>}
+      {items.length > 0 && (
+        <ul className="op-log">
+          {items.map((h) => (
+            <li key={h.id}>
+              <span className="when">{when(h.at)}</span>
+              <span className="what">
+                {!employeeId && h.actorName && <b>{h.actorName}</b>}
+                {!projectId && h.projectTitle && <span className="sub">{h.projectTitle}</span>}
+                <span className="text">{h.summary}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}

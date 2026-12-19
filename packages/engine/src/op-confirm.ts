@@ -397,6 +397,7 @@ export function answerOpConfirm(
     actorId: row.employee_id,
     runId: row.run_id,
     taskId: row.task_id,
+    device: ctx.device ?? null,
     data: { confirmId: id, scope },
   });
   if (live) waiters.get(id)?.({ allow: input.allow, comment });
@@ -556,6 +557,7 @@ export function revokeOpRule(ctx: Ctx, id: string) {
     kind: "op:revoked",
     summary: `CEOが許した操作の決まりを取り消した：${r.label.slice(0, 160)}`,
     projectId: r.project_id,
+    device: ctx.device ?? null,
   });
   ctx.bus.emit({ topic: "projects", projectId: r.project_id });
 }
@@ -572,9 +574,10 @@ export function setProjectPermissionMode(ctx: Ctx, projectId: string, mode: stri
   if (p.permission_mode === mode) return;
   run(ctx.db, "UPDATE projects SET permission_mode = ?, updated_at = ? WHERE id = ?", mode, now(), projectId);
   addHistory(ctx, {
-    kind: "project:permission_mode",
+    kind: "project_permission_mode",
     summary: `「${p.title}」の許可のモードを${MODE_LABEL[mode] ?? mode}にした`,
     projectId,
+    device: ctx.device ?? null,
   });
   ctx.bus.emit({ topic: "projects", projectId });
 }

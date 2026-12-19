@@ -1,10 +1,11 @@
-import type { AdvisorThread, CeoRequest, Device, Org } from "@aidc/shared";
+import type { AdvisorThread, CeoRequest, Device, OpConfirm, Org } from "@aidc/shared";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { AdvisorRoom } from "./Advisor.tsx";
 import { useLive } from "./api.ts";
 import { AppContext, type AppData, type MessageTarget, type SheetState, useApp } from "./context.tsx";
 import { isOpen } from "./labels.ts";
 import { Room as MsgRoom } from "./MessagePanel.tsx";
+import { isOpenOp, OpConfirmCard } from "./OpConfirmCard.tsx";
 import { standalone } from "./Push.tsx";
 import { setSwitchGuard } from "./phone.ts";
 import { OfflineBar, type OpenLink, PC_ONLY_NOTE, ThisDevice, useOpenLinks } from "./RemoteParts.tsx";
@@ -59,6 +60,7 @@ export function PhoneMain({ device }: { device: Device }) {
   const [hint, setHint] = useState(!standalone());
   const org = useLive<Org>("/api/org", ["org"]);
   const inbox = useLive<CeoRequest[]>("/api/inbox", ["inbox"]);
+  const ops = useLive<OpConfirm[]>("/api/op-confirms", ["inbox"]);
   const [root, setRoot] = useState<SheetState[]>([]);
   const message = useCallback((t: MessageTarget) => {
     if ("inbox" in t) {
@@ -100,11 +102,13 @@ export function PhoneMain({ device }: { device: Device }) {
       setStack(r);
       if (k === "message" && tab === "message") setRoom(null);
     });
-  const open = (inbox.data ?? []).filter(isOpen);
+  const open = [...(inbox.data ?? []).filter(isOpen), ...(ops.data ?? []).filter(isOpenOp)];
   const data: AppData = {
     org: org.data,
     inbox: inbox.data,
     reloadInbox: () => void inbox.reload(),
+    ops: ops.data,
+    reloadOps: () => void ops.reload(),
     nav,
     setGuard,
     leave,
@@ -194,11 +198,12 @@ export function PhoneMain({ device }: { device: Device }) {
 
 /** 受信箱：対応待ちの件数を大きく示し、依頼のカードから承認・差し戻し・回答する */
 function Inbox({ open, error, loaded, focus }: { open: number; error?: string; loaded: boolean; focus?: string }) {
-  const { inbox } = useApp();
+  const { inbox, ops } = useApp();
   const [all, setAll] = useState(false);
   const visible = useShownOpen(inbox);
   const list = (inbox ?? []).filter((r) => all || visible(r) || r.id === focus);
-  const has = list.some((r) => r.id === focus);
+  const opList = (ops ?? []).filter((c) => all || isOpenOp(c) || c.id === focus);
+  const has = list.some((r) => r.id === focus) || opList.some((c) => c.id === focus);
   useEffect(() => {
     if (focus && has) document.getElementById(`req-${focus}`)?.scrollIntoView({ block: "start" });
   }, [focus, has]);
@@ -221,8 +226,13 @@ function Inbox({ open, error, loaded, focus }: { open: number; error?: string; l
           {error}
         </p>
       )}
-      {loaded && list.length === 0 && <p className="ph-empty">対応待ちの依頼はありません。</p>}
+      {loaded && list.length === 0 && opList.length === 0 && <p className="ph-empty">対応待ちの依頼はありません。</p>}
       <div className="ph-cards">
+        {opList.map((c) => (
+          <div key={c.id} id={`req-${c.id}`} className={c.id === focus ? "ph-card focus" : "ph-card"}>
+            <OpConfirmCard confirm={c} />
+          </div>
+        ))}
         {list.map((r) => (
           <div key={r.id} id={`req-${r.id}`} className={r.id === focus ? "ph-card focus" : "ph-card"}>
             <RequestCard request={r} />

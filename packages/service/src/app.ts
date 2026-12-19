@@ -966,6 +966,7 @@ export function createApp(deps: AppDeps) {
       searchHistory(db(), {
         departmentId: q.departmentId || undefined,
         projectId: q.projectId || undefined,
+        employeeId: q.employeeId || undefined,
         category: q.category || undefined,
         q: q.q || undefined,
         before: num(q.before),

@@ -26,6 +26,7 @@ import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft
 import { CapabilityChecks } from "./GithubSettings.tsx";
 import { LookPanel, LookPicker } from "./LookPicker.tsx";
 import { capabilitiesLabel, capabilityLabel, EFFORT_LABEL, MODEL_LABEL, modelText, POSITION, when } from "./labels.ts";
+import { OpRecords } from "./OpRecords.tsx";
 import { Field } from "./Projects.tsx";
 import { isPhone } from "./phone.ts";
 import { Icon, Notice, Sheet } from "./ui.tsx";
@@ -596,6 +597,13 @@ export function PersonSheet({ id, onBack }: { id: string; onBack?: () => void })
               ))}
             </tbody>
           </table>
+        </section>
+      )}
+      {(e.position === "manager" || e.position === "member") && (
+        <section className="section">
+          <h3>操作の記録</h3>
+          <p className="muted">実行したコマンド、止められた操作、CEOへの操作の確認と答えです。</p>
+          <OpRecords employeeId={e.id} />
         </section>
       )}
     </Sheet>

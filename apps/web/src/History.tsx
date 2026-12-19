@@ -16,6 +16,7 @@ export const HISTORY_CATEGORY: Record<HistoryCategory, string> = {
   settings: "設定",
   personnel: "雇用・配置",
   data: "データ管理",
+  operation: "操作の記録",
 };
 
 type Filter = { category: string; departmentId: string; projectId: string; q: string };

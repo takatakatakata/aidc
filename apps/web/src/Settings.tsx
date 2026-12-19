@@ -1,6 +1,15 @@
 import type { AgentStatus, SettingsResponse, SettingsValues } from "@aidc/shared";
 import { useEffect, useId, useState } from "react";
-import { AccessTab, capabilitiesText, ExternalStop, externalText, foldersText, languagesText } from "./AccessTab.tsx";
+import {
+  AccessTab,
+  capabilitiesText,
+  ExternalStop,
+  externalText,
+  foldersText,
+  languagesText,
+  PermissionStop,
+  permissionModeText,
+} from "./AccessTab.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { DataTab, historyDaysText } from "./DataTab.tsx";
@@ -222,6 +231,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       )}
       {s && tab === "ai" && <AiTab value={value} set={set} />}
       {s && tab === "run" && currentLayout() !== "pc" && <ExternalStop value={value} set={set} />}
+      {s && tab === "run" && currentLayout() !== "pc" && <PermissionStop value={value} set={set} />}
       {s && tab === "run" && <RunTab value={value} set={set} />}
       {s && tab === "notify" && <NotifyTab value={value} set={set} />}
       {s && tab === "office" && <OfficeTab value={value} set={set} />}
@@ -288,6 +298,8 @@ function show(k: Key, v: string) {
   if (k === "access.packages") return languagesText(v);
   if (k === "access.packageHosts") return v ? v.split(",").join("、") : "なし";
   if (k === "access.external") return externalText(v);
+  if (k === "access.permissionMode") return permissionModeText(v);
+  if (k === "access.policy") return v ? `${v.split("\n").filter(Boolean).length}行` : "なし";
   return v;
 }
 

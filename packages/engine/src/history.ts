@@ -6,6 +6,8 @@ import { all, one } from "./util.ts";
 
 /** 履歴の種類（kind）を、画面で絞り込む分類に分ける。上から順に当てはめる */
 const RULES: [HistoryCategory, (k: string) => boolean][] = [
+  // 社員の操作の記録：実行したコマンド、止められた操作、操作の確認と答え（Q123 (7)）
+  ["operation", (k) => k.startsWith("op:")],
   ["instruction", (k) => k === "tool:request_work" || k === "project_requested" || k === "ceo_message"],
   [
     "approval",
@@ -61,11 +63,14 @@ export const HISTORY_CATEGORY_LABELS: Record<HistoryCategory, string> = {
   settings: "設定",
   personnel: "雇用・配置",
   data: "データ管理",
+  operation: "操作の記録",
 };
 
 export interface HistoryFilter {
   departmentId?: string;
   projectId?: string;
+  /** その社員の記録（操作した社員） */
+  employeeId?: string;
   category?: string;
   q?: string;
   /** この id より古いものを読む（続きを読むとき） */
@@ -88,6 +93,10 @@ export function searchHistory(db: DatabaseSync, f: HistoryFilter): HistoryRespon
   if (f.projectId) {
     where.push("h.project_id = ?");
     args.push(f.projectId);
+  }
+  if (f.employeeId) {
+    where.push("h.actor_id = ?");
+    args.push(f.employeeId);
   }
   if (f.before) {
     where.push("h.id < ?");

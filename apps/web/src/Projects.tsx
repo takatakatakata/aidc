@@ -31,6 +31,7 @@ import {
   waitsForCeo,
   when,
 } from "./labels.ts";
+import { ProjectPermission } from "./OpRecords.tsx";
 import { PlanFlow } from "./PlanFlow.tsx";
 import { controllable, ProjectControls } from "./ProjectControls.tsx";
 import { isPhone } from "./phone.ts";
@@ -787,6 +788,8 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
               <DocumentList docs={run.documents} />
             </section>
           )}
+
+          <ProjectPermission project={p} />
 
           <section className="pd-sec">
             <h3>プロジェクトの内容</h3>
