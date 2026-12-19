@@ -37,6 +37,7 @@ import {
   roleDeleteBlock,
   staffingOpen,
 } from "./personnel.ts";
+import { settingValue } from "./setting-values.ts";
 import { all, now, one } from "./util.ts";
 
 /** 時刻を「15:04」の形にする（実行サービスは利用者のPCで動くため、PCの時刻帯で表す） */
@@ -464,6 +465,7 @@ interface ProjectRow {
   paused_at: string | null;
   approval_steps: string;
   folder: string;
+  permission_mode: string;
 }
 
 /** 定期実行の設定（通常のプロジェクトは undefined） */
@@ -755,6 +757,9 @@ export function project(db: DatabaseSync, id: string): ProjectDetail | undefined
     waitingRound: waiting ? { slotAt: waiting.slot_at, since: waiting.created_at } : null,
     approvalSteps: p.approval_steps ? (JSON.parse(p.approval_steps) as number[]) : null,
     folder: p.folder,
+    permissionMode: p.permission_mode === "ask" || p.permission_mode === "auto" ? p.permission_mode : "",
+    permissionModeEffective:
+      (p.permission_mode || settingValue(db, "access.permissionMode")) === "ask" ? "ask" : "auto",
   };
 }
 

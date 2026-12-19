@@ -17,6 +17,16 @@ import { all, one } from "./util.ts";
 /** 書く言葉（共通スキルは編集できるため、AIDC の側でも必ず伝える） */
 const LANGUAGE = "- 報告・申請・メッセージはすべて日本語で書きます。道具の結果や読んだ文が英語でも、日本語で書きます。";
 
+/** 範囲の外の操作（Q123）。部長もメンバーも同じ */
+const OP_CONFIRM = [
+  "## 範囲の外の操作（CEOの確認）",
+  "- 作業フォルダの外への書き込み、柵の外でのコマンドの実行（Bash の dangerouslyDisableSandbox）など、そのままでは許されていない操作をすると、AIDC がCEOに確認します。返事が来るまで、その操作は待ちになります。",
+  "- 柵の外での実行は、柵の中ではできない理由があるときだけ使います。Bash の description に、何のために要るかをCEOが分かる日本語で書きます。",
+  "- 却下されたら、理由に沿って別の方法を探します。進められなければ報告します。",
+  "- 「CEOの返事を待っています。作業はここで止め」と返ったら、ほかの方法を試さず、すぐに今回の作業を終えます（報告はしません）。返事が来たら、AIDC が続きから再開します。",
+  "- 自動の審査の判定役に止められたら、理由を読んで別の方法を探します。どうしても要る操作なら、理由を description に書いて同じ操作をもう一度行います。続けて止められると、CEOに確認が届きます。書き方を変えて判定役を回り込もうとしないでください。",
+];
+
 /** GitHub の接続があるときの動き方（部長） */
 const GITHUB_MANAGER = [
   "- GitHub の操作（push・PR・マージ・版の印）は、GitHub の権限を持つ社員に request_work で依頼します。",
@@ -259,7 +269,7 @@ function refDocsBlock(db: DatabaseSync, projectId: string) {
 
 /** 作業場所の外に置くよう頼まれたときの答え方。設定の場所の登録を「書ける権限」と取り違えて、CEOに設定を探させないため */
 const OUTSIDE =
-  "作業場所の外に置くよう頼まれたとき：権限や設定の不足ではなく、AIDC の決まりで書けません。設定 › アクセス権限の「専用フォルダに選べる場所」は選べる候補の登録で、書き込みの許可ではありません。依頼済みのプロジェクトの作業場所は変えられないため、CEOにコピーを頼みます（メンバーは部長に伝える。作業場所のフォルダと、node_modules など作り直せるものを除くコピーのコマンドを示す）。次からは、依頼の前にプロジェクトの編集で専用フォルダを選べば、初めからその場所に置けることも伝えます";
+  "作業場所の外に置くよう頼まれたとき：権限や設定の不足ではなく、成果は作業場所に置く決まりです（作業場所の外への書き込みは1回ずつCEOの確認が要るため、成果の置き場には使いません）。設定 › アクセス権限の「専用フォルダに選べる場所」は選べる候補の登録で、書き込みの許可ではありません。依頼済みのプロジェクトの作業場所は変えられないため、CEOにコピーを頼みます（メンバーは部長に伝える。作業場所のフォルダと、node_modules など作り直せるものを除くコピーのコマンドを示す）。次からは、依頼の前にプロジェクトの編集で専用フォルダを選べば、初めからその場所に置けることも伝えます";
 
 export function projectBlock(db: DatabaseSync, projectId: string) {
   const p = projectRow(db, projectId);
@@ -307,6 +317,7 @@ export function managerSystem(db: DatabaseSync, employeeId: string, departmentId
       ...members.map((m) => `- @${m.handle} ${m.name}（役割：${m.role_name}）${m.skill ? `：${m.skill}` : ""}`),
       "# AIDCでの動き方",
       ...MANAGER_RULES,
+      ...OP_CONFIRM,
       "## そのほか",
       ...githubLines(db, GITHUB_MANAGER),
       LANGUAGE,
@@ -475,6 +486,7 @@ export function memberSystem(db: DatabaseSync, employeeId: string, departmentId:
       `部署の方針：${dept?.policy ?? ""}`,
       "# AIDCでの動き方",
       ...MEMBER_RULES,
+      ...OP_CONFIRM,
       "## そのほか",
       ...githubLines(db, GITHUB_MEMBER),
       LANGUAGE,

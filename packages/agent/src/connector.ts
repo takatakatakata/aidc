@@ -28,8 +28,20 @@ export interface AgentRunRequest {
   permissionPromptTool?: string;
   /** Bash を渡すときに、OS の sandboxで書き込み先と通信先を制限する（T2） */
   sandbox?: boolean;
-  /** 許可の扱い。acceptEdits にすると作業フォルダの中の編集は確認なしで行える */
-  permissionMode?: "default" | "acceptEdits";
+  /**
+   * 許可の扱い。acceptEdits にすると作業フォルダの中の編集は確認なしで行える。
+   * auto は Claude Code の判定役が操作を1つずつ判断する（自動の審査。Q123）
+   */
+  permissionMode?: "default" | "acceptEdits" | "auto";
+  /** 自動の審査で判定役に必ず止めさせる決まり（CEOの方針。Claude Code の既定の決まりに足す。Q123） */
+  autoModeRules?: string[];
+  /**
+   * 柵の外で動かす指定を許し、必ず確認に回す（Q123）。sandbox のときだけ効く。
+   * フックで確認に回すため、自動の審査でも判定役は通せない（技術検証 M18 t1 A5・A6）
+   */
+  askUnsandboxed?: boolean;
+  /** 道具を使う前に呼ぶフックのコマンド（AIDC に問い合わせ、許可・拒否を返す。Q123） */
+  hookCommand?: string;
   /**
    * 書いてよい場所（絶対パスのファイルかフォルダ。M13 段階C）。渡すと、ファイルの道具（Write・Edit など）は
    * この場所の中だけを確認なしで書け、外は自動で断られる（permissionMode は default にする）

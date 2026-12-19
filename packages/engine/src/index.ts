@@ -111,6 +111,17 @@ export {
 } from "./library.ts";
 export { handleProblem, render, tokenize } from "./names.ts";
 export {
+  answerOpConfirm,
+  MODE_LABEL,
+  opConfirms,
+  opConfirmView,
+  opRules,
+  permissionModeOf,
+  revokeOpRule,
+  SCOPE_LABEL,
+  setProjectPermissionMode,
+} from "./op-confirm.ts";
+export {
   allowedFolders,
   appCapabilities,
   capabilitiesOf,

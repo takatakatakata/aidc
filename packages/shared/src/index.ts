@@ -948,6 +948,60 @@ export interface ProjectDetail extends ProjectSummary {
   approvalSteps: number[] | null;
   /** 専用フォルダ（空なら回ごとの作業フォルダ） */
   folder: string;
+  /** 許可のモードの上書き（空なら会社全体の既定。Q123） */
+  permissionMode: PermissionMode | "";
+  /** いま効いている許可のモード */
+  permissionModeEffective: PermissionMode;
+}
+
+// ── 操作の確認と許可のモード（Q123） ─────────────────────
+
+/** ask 毎回CEOに聞く／auto 自動の審査（Claude Code の判定役） */
+export type PermissionMode = "ask" | "auto";
+/** 許可の範囲：この1回／この作業の間（部長はこの回の間）／このプロジェクトでは今後も */
+export type OpScope = "once" | "task" | "project";
+
+/** 社員の範囲外の操作の確認。open は社員が待っている、paused は30分を過ぎて作業を区切った */
+export interface OpConfirm {
+  id: string;
+  runId: string;
+  projectId: string;
+  projectTitle: string;
+  departmentId: string;
+  employeeId: string;
+  role: "manager" | "member";
+  taskId: string | null;
+  /** 作業のステップの番号（部長なら null） */
+  stepSeq: number | null;
+  tool: string;
+  /** やさしい言葉の説明（「柵の外でコマンドを実行する」など） */
+  label: string;
+  /** コマンドやファイルの場所そのもの */
+  detail: string;
+  /** 社員の説明（コマンドに添えた説明など） */
+  reason: string;
+  /** 柵の外で動く */
+  unsandboxed: boolean;
+  status: "open" | "paused" | "allowed" | "denied" | "withdrawn";
+  scope: OpScope | "";
+  comment: string;
+  version: number;
+  createdAt: string;
+  decidedAt: string | null;
+  /** 社員が待つ期限（open のとき） */
+  waitUntil: string | null;
+}
+
+/** CEOが許した操作の決まり（このプロジェクトでは今後も、など） */
+export interface OpRule {
+  id: string;
+  projectId: string;
+  employeeId: string | null;
+  scope: OpScope;
+  tool: string;
+  label: string;
+  uses: number;
+  createdAt: string;
 }
 
 // ── 動かしてみる（Q122） ─────────────────────────────
@@ -1495,6 +1549,10 @@ export interface SettingsValues {
   "access.packageHosts": string;
   /** 外部への送信：all 権限のとおり／read 読むだけにする（書く・送る操作を止める）／none すべて止める */
   "access.external": string;
+  /** 許可のモードの会社全体の既定：ask 毎回CEOに聞く／auto 自動の審査（Q123） */
+  "access.permissionMode": string;
+  /** CEOの方針：自動の審査で判定役に必ず止めさせること（1行に1つ。Q123） */
+  "access.policy": string;
   /** 業務履歴の保存期間（日）。0 なら消さない */
   "data.historyDays": string;
   /** APIキーなどの決まった形の値も伏せる */

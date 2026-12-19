@@ -57,6 +57,14 @@ const hostList = (v: string) => {
   return bad === undefined ? undefined : `場所の名前が正しくありません：${bad}`;
 };
 
+/** CEOの方針（Q123）：1行に1つ、50行・4000文字まで */
+const policyText = (v: string) =>
+  v.length > 4000
+    ? "CEOの方針は4000文字までにしてください"
+    : v.split("\n").filter((l) => l.trim()).length > 50
+      ? "CEOの方針は50行までにしてください"
+      : undefined;
+
 /** 最初に開くエリア：オフィス全体か部署の id */
 const area = (v: string) => (/^(all|[A-Za-z0-9_-]{1,64})$/.test(v) ? undefined : "エリアを選んでください");
 
@@ -109,6 +117,8 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   "access.packages": { default: "js,python", check: languageSet, label: "ライブラリの取得で通す言語" },
   "access.packageHosts": { default: "", check: hostList, label: "足した置き場" },
   "access.external": { default: "all", check: oneOf(["all", "read", "none"]), label: "外部への送信" },
+  "access.permissionMode": { default: "auto", check: oneOf(["ask", "auto"]), label: "許可のモード" },
+  "access.policy": { default: "", check: policyText, label: "CEOの方針" },
   "data.historyDays": {
     default: "0",
     check: oneOf(["0", "30", "90", "180", "365"]),

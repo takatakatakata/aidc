@@ -89,6 +89,8 @@ export const SETTING_LABELS: Record<Key, string> = {
   "access.packages": "ライブラリの取得で通す言語",
   "access.packageHosts": "足した置き場",
   "access.external": "外部への送信",
+  "access.permissionMode": "許可のモード",
+  "access.policy": "CEOの方針",
   "data.historyDays": "業務履歴の保存期間",
   "data.maskPatterns": "APIキーなどの決まった形も伏せる",
   "mobile.enabled": "スマホ・タブレットからの操作",

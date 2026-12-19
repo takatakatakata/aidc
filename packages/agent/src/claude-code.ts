@@ -9,6 +9,20 @@ import { locateClaude } from "./locate.ts";
 /** 道具を指定しないときに渡すもの。Bash は渡さない（作業フォルダの外に書けてしまうため。T2） */
 export const DEFAULT_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep"];
 
+/** 柵の外で動かす指定（dangerouslyDisableSandbox）を、許可のモードによらず確認に回すフック（Q123） */
+export const ASK_UNSANDBOXED_HOOK = `/usr/bin/grep -Eq '"dangerouslyDisableSandbox"[[:space:]]*:[[:space:]]*true' && printf '%s' '${JSON.stringify(
+  {
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "ask",
+      permissionDecisionReason: "柵の外での実行はCEOの確認が要ります",
+    },
+  },
+)}'; exit 0`;
+
+/** AIDC に問い合わせるフックを掛ける道具 */
+export const HOOK_TOOLS = "Bash|Write|Edit|MultiEdit|NotebookEdit|WebFetch|Read|Glob|Grep";
+
 /** 中断の合図（SIGINT）から、残ったものをまとめて止めるまでの待ち時間 */
 const ABORT_GRACE_MS = 5_000;
 
@@ -45,11 +59,23 @@ export function buildArgs(request: AgentRunRequest): string[] {
   else if (request.newSessionId) args.push("--session-id", request.newSessionId);
   if (request.appendSystemPrompt) args.push("--append-system-prompt", request.appendSystemPrompt);
   if (request.mcpConfig) args.push("--mcp-config", request.mcpConfig);
-  // 書いてよい場所があるときは、acceptEdits（作業フォルダの中をすべて許す）にしない
-  const mode = request.writeArea?.length ? "default" : request.permissionMode;
+  // 書いてよい場所があるときは、acceptEdits（作業フォルダの中をすべて許す）にしない。自動の審査は、書いてよい場所の外を
+  // フックで断るので、そのまま使う（Q123）
+  const mode =
+    request.permissionMode === "auto" ? "auto" : request.writeArea?.length ? "default" : request.permissionMode;
   if (mode && mode !== "default") args.push("--permission-mode", mode);
   if (request.permissionPromptTool) args.push("--permission-prompt-tool", request.permissionPromptTool);
   else args.push("--permission-prompts", "none");
+  const settings: Record<string, unknown> = {};
+  const hooks: { matcher: string; hooks: { type: "command"; command: string }[] }[] = [];
+  // 柵の外で動かす指定は必ず確認に回す。AIDC に問い合わせるフックが失敗しても効くよう、node を使わずに見分ける（技術検証 M18 t2 H3）
+  const unsandboxed = request.sandbox && request.askUnsandboxed && request.permissionPromptTool;
+  if (unsandboxed) hooks.push({ matcher: "Bash", hooks: [{ type: "command", command: ASK_UNSANDBOXED_HOOK }] });
+  if (request.hookCommand)
+    hooks.push({ matcher: HOOK_TOOLS, hooks: [{ type: "command", command: request.hookCommand }] });
+  if (hooks.length) settings.hooks = { PreToolUse: hooks };
+  if (mode === "auto" && request.autoModeRules?.length)
+    settings.autoMode = { hard_deny: ["$defaults", ...request.autoModeRules] };
   if (request.sandbox) {
     const filesystem = {
       // 書いてよい場所の外を Bash に書かせない（列挙したものだけ。技術検証 c-area）
@@ -57,27 +83,25 @@ export function buildArgs(request: AgentRunRequest): string[] {
       ...(request.denyRead?.length && { denyRead: request.denyRead }),
       ...(request.allowRead?.length && { allowRead: request.allowRead }),
     };
-    args.push(
-      "--settings",
-      JSON.stringify({
-        sandbox: {
-          enabled: true,
-          autoAllowBashIfSandboxed: true,
-          allowUnsandboxedCommands: false,
-          // sandbox を起動できないときは、柵なしで動かさずに始めない
-          failIfUnavailable: true,
-          ...(Object.keys(filesystem).length && { filesystem }),
-          // コマンドの通信先（ライブラリの置き場）と、この Mac の中だけの待ち受け（技術検証 M15 t1）
-          ...(request.network && {
-            network: {
-              allowedDomains: request.network.allowedDomains,
-              ...(request.network.allowLocalBinding && { allowLocalBinding: true }),
-            },
-          }),
-        },
-      }),
-    );
+    Object.assign(settings, {
+      sandbox: {
+        enabled: true,
+        autoAllowBashIfSandboxed: true,
+        allowUnsandboxedCommands: !!unsandboxed,
+        // sandbox を起動できないときは、柵なしで動かさずに始めない
+        failIfUnavailable: true,
+        ...(Object.keys(filesystem).length && { filesystem }),
+        // コマンドの通信先（ライブラリの置き場）と、この Mac の中だけの待ち受け（技術検証 M15 t1）
+        ...(request.network && {
+          network: {
+            allowedDomains: request.network.allowedDomains,
+            ...(request.network.allowLocalBinding && { allowLocalBinding: true }),
+          },
+        }),
+      },
+    });
   }
+  if (Object.keys(settings).length) args.push("--settings", JSON.stringify(settings));
   return args;
 }
 

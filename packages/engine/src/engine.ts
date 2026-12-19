@@ -22,6 +22,15 @@ import { CLEAN_ENV, userPath } from "./mac-tools.ts";
 import { handleRpc } from "./mcp.ts";
 import { tokenizeLegacy } from "./names.ts";
 import {
+  hookDecision,
+  OP_WAIT_MS,
+  PROMPT_TOOL,
+  permissionModeOf,
+  policyRules,
+  withdrawForRun,
+  withdrawStale,
+} from "./op-confirm.ts";
+import {
   addHistory,
   addManagerEvent,
   type Ctx,
@@ -303,6 +312,13 @@ export class Engine {
     return { found: true, response: await handleRpc(this.ctx, caller, body as Record<string, unknown>) };
   }
 
+  /** フック（PreToolUse）の問い合わせに答える。合言葉が実行中のものでなければ undefined（Q123） */
+  handleHook(token: string, body: unknown): { found: boolean; response?: unknown } {
+    const caller = this.callers.get(token);
+    if (!caller?.confirm) return { found: false };
+    return { found: true, response: hookDecision(this.ctx, caller, (body ?? {}) as Record<string, unknown>) };
+  }
+
   /**
    * 再起動のときの復旧（T3）。AIDCが止まったときに実行中だったものは、結果が分からないため「確認待ち」にする。
    * 残ったプロセスがあれば止め、次の実行では同じ会話を再開して、状況を確かめてから続きを行わせる。
@@ -310,6 +326,8 @@ export class Engine {
    */
   private recover() {
     const db = this.opts.store.db;
+    // 社員が待っていた操作の確認は、待つ社員がもういないので取り下げる（区切ったものは残す。Q123 (5)）
+    withdrawStale(this.ctx);
     const left = all<{
       id: string;
       pid: number | null;
@@ -1432,6 +1450,8 @@ export class Engine {
       signal: a.ac.signal,
       // GitHub の接続の権限（リポジトリごとの段階）。道具は AIDC が sandbox の外で動かす（Q112）
       github: Object.keys(github).length ? github : undefined,
+      // 範囲外の操作はCEOに確認する（部長・メンバーのプロジェクトの実行。相談役は断るまま。Q123）
+      confirm: a.role !== "advisor" && !!a.runId,
     };
     const token = randomBytes(24).toString("base64url");
     this.callers.set(token, caller);
@@ -1446,12 +1466,17 @@ export class Engine {
             type: "http",
             url: this.mcpUrl ?? "http://127.0.0.1:0/mcp",
             headers: { Authorization: `Bearer ${token}` },
-            timeout: TOOL_TIMEOUT_MS,
+            // 確認の道具はCEOの返事を30分まで待つ（短いと時間切れの誤りになり、操作は断られる。技術検証 M18 t2 H2）
+            timeout: caller.confirm ? Math.max(TOOL_TIMEOUT_MS, OP_WAIT_MS + 120_000) : TOOL_TIMEOUT_MS,
           },
         },
       }),
       { mode: 0o600 },
     );
+    // フックから AIDC に問い合わせるときの合言葉（コマンドの引数に出さないよう、ファイルで渡す。Q123）
+    const hookFile = join(runDir, `${agentRunId}.hook`);
+    if (caller.confirm) writeFileSync(hookFile, `Authorization: Bearer ${token}\n`, { mode: 0o600 });
+    const mode = caller.confirm && a.runId ? permissionModeOf(this.ctx, a.runId) : undefined;
     const ac = a.ac;
     let text = "";
     let error = "";
@@ -1469,10 +1494,12 @@ export class Engine {
       else if (a.runId) cwd = workspaceDir(this.ctx, a.runId);
       else mkdirSync(cwd, { recursive: true, mode: 0o700 });
       workdir = cwd;
+      caller.cwd = cwd;
       // 書いてよい場所：ファイルの道具は許可の決まりで、sandbox の中の Bash は場所の外にあるものを並べて止める
       const area = a.area?.paths.length ? a.area : undefined;
       const abs = (p: string) => join(cwd, p).replace(/\/+$/, "");
       const writeArea = area?.paths.map(abs);
+      caller.writeArea = writeArea;
       // 部長のコマンドは確かめるためだけに使う。いまある成果のファイルは書かせない（直しはメンバーに差し戻す。Q120、技術検証 t18）
       const denyWrite = !perm.sandbox
         ? undefined
@@ -1505,7 +1532,13 @@ export class Engine {
         sandbox: perm.sandbox || undefined,
         appendSystemPrompt: a.system,
         mcpConfig: mcpFile,
-        permissionMode: a.permissionMode,
+        permissionMode: mode === "auto" ? "auto" : a.permissionMode,
+        ...(caller.confirm && {
+          permissionPromptTool: `mcp__aidc__${PROMPT_TOOL}`,
+          askUnsandboxed: true,
+          hookCommand: hookCommand(hookFile, (this.mcpUrl ?? "http://127.0.0.1:0/mcp").replace(/\/mcp$/, "/hook")),
+          ...(mode === "auto" && { autoModeRules: policyRules(db) }),
+        }),
         writeArea,
         denyWrite: denyWrite?.length ? denyWrite : undefined,
         denyReadFiles: [...secret, expoHome],
@@ -1539,6 +1572,8 @@ export class Engine {
           run(db, "UPDATE agent_runs SET session_id = ? WHERE id = ?", e.sessionId, agentRunId);
         }
         if (e.kind === "text" && !e.parentToolUseId) text = e.text;
+        // 操作の記録：実行しようとしたコマンド（Q123 (7)）
+        if (e.kind === "tool" && e.name === "Bash" && caller.confirm) recordCommand(this.ctx, caller, e.input);
         if (e.kind === "limit") {
           recordLimit(db, e.status, e.windows);
           this.bus.emit({ topic: "usage" });
@@ -1550,6 +1585,7 @@ export class Engine {
           cost = e.costUsd;
           if (e.result) text = e.result;
           for (const d of e.denied ?? []) if (FILE_TOOLS.has(d.tool) && d.target) deniedPaths.push(d.target);
+          if (caller.confirm) recordDenied(this.ctx, caller, e.denied ?? []);
           // Claude Code は、裏で動かしたコマンド（手元のサーバーなど）が残っていると、最後の返答のあとも終わるのを
           // 10分ほど待つ。報告を出し終えた作業では待たずに切り上げる（読むのをやめると接続がグループごと止め、
           // 残ったサーバーは下の見張りが止める）。まだ報告していないときは、裏の試験などの続きがありうるので待つ
@@ -1565,6 +1601,8 @@ export class Engine {
     } finally {
       this.callers.delete(token);
       rmSync(mcpFile, { force: true });
+      rmSync(hookFile, { force: true });
+      withdrawForRun(this.ctx, agentRunId);
       watch?.stop();
       runEnded?.();
     }
@@ -1600,4 +1638,38 @@ export class Engine {
     const denied = [...new Set(deniedPaths.map((p) => (workdir ? relative(workdir, p) || p : p)))];
     return { ok, reason, text, error, agentRunId, denied };
   }
+}
+
+/** フックのコマンド：AIDC に道具の入力を送り、返った決まり（許可・拒否）をそのまま返す。失敗しても止めない（Q123） */
+export function hookCommand(headerFile: string, url: string): string {
+  const q = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
+  return `/usr/bin/curl -s -m 20 -H ${q(`@${headerFile}`)} -H 'content-type: application/json' --data-binary @- ${q(url)}; exit 0`;
+}
+
+/** 操作の記録：社員が実行しようとしたコマンド（Q123 (7)） */
+function recordCommand(ctx: Ctx, caller: Caller, input: unknown) {
+  const i = (input ?? {}) as { command?: unknown; dangerouslyDisableSandbox?: unknown };
+  if (typeof i.command !== "string") return;
+  const outside = i.dangerouslyDisableSandbox === true;
+  addHistory(ctx, {
+    kind: "op:command",
+    summary: `${outside ? "柵の外で" : ""}コマンド：${i.command.slice(0, 300)}`,
+    actorId: caller.employeeId,
+    runId: caller.runId,
+    taskId: caller.taskId,
+    data: { unsandboxed: outside },
+  });
+}
+
+/** 操作の記録：許されずに実行されなかった操作（判定役が止めたもの、CEOが却下したものなど） */
+function recordDenied(ctx: Ctx, caller: Caller, denied: { tool: string; target: string }[]) {
+  for (const d of denied)
+    addHistory(ctx, {
+      kind: "op:blocked",
+      summary: `実行されなかった操作：${d.tool}${d.target ? `（${d.target.slice(0, 200)}）` : ""}`,
+      actorId: caller.employeeId,
+      runId: caller.runId,
+      taskId: caller.taskId,
+      data: { tool: d.tool },
+    });
 }

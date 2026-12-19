@@ -5,6 +5,7 @@ import { Readable } from "node:stream";
 import type { AgentConnector } from "@aidc/agent";
 import {
   addDocument,
+  answerOpConfirm,
   applicationsIn,
   approveDevice,
   assign,
@@ -58,7 +59,10 @@ import {
   maskEverywhere,
   moveToTrash,
   OperationError,
+  opConfirms,
+  opConfirmView,
   openTry,
+  opRules,
   pairingStatus,
   passkeyOf,
   pauseProject,
@@ -78,6 +82,7 @@ import {
   resumeProject,
   retryThread,
   revokeDevice,
+  revokeOpRule,
   safetyDevices,
   saveExpoAccount,
   saveFormDraft,
@@ -87,6 +92,7 @@ import {
   sendTryNote,
   setDepartmentCapabilities,
   setPasskey,
+  setProjectPermissionMode,
   setPush,
   setRecurringApprovals,
   settingsOf,
@@ -121,6 +127,7 @@ import {
   type DeviceKind,
   type HealthResponse,
   type MobileStatus,
+  type OpScope,
   type RestoreReport,
   type SetupResponse,
   type UpdateInfo,
@@ -291,6 +298,18 @@ export function createApp(deps: AppDeps) {
   });
   app.get("/mcp", (c) => c.body(null, 405));
 
+  // 社員の道具のフック（PreToolUse）。実行ごとの合言葉で、誰の実行かを決める（Q123）
+  app.post("/hook", async (c) => {
+    if (!hostOk(c)) return c.json({ error: "許可されていない接続先です" }, 403);
+    const auth = c.req.header("authorization") ?? "";
+    const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+    if (!deps.engine || !token) return c.json({ error: "認証が必要です" }, 401);
+    const body = await c.req.json().catch(() => undefined);
+    const res = deps.engine.handleHook(token, body);
+    if (!res.found) return c.json({ error: "認証が必要です" }, 401);
+    return c.json(res.response ?? {});
+  });
+
   const phoneHost = (c: Context) => (deps.phoneHosts?.() ?? []).includes(c.req.header("host") ?? "");
   const mobileEnabled = () => !deps.engine || settingValue(deps.engine.ctx.db, "mobile.enabled") === "1";
   const MOBILE_OFF =
@@ -307,6 +326,8 @@ export function createApp(deps: AppDeps) {
     /^\/api\/projects\/[^/]+\/try\/return$/,
     // Expo に公開する（外の会社に預ける）。公開をやめるのは減らす操作のため求めない
     /^\/api\/projects\/[^/]+\/expo\/publish$/,
+    // 柵の外で動く操作を許す（Q123 (4)）。却下と柵の中の操作は求めない
+    /^\/api\/op-confirms\/[^/]+\/allow-outside$/,
   ];
   const needsVerify = (c: Context) => c.req.method === "POST" && VERIFY_ROUTES.some((r) => r.test(c.req.path));
   /** 端末ごとの、いま有効な確認の問い（使ったら消す） */
@@ -955,6 +976,42 @@ export function createApp(deps: AppDeps) {
 
   // CEOへの依頼（受信箱）
   app.get("/api/inbox", (c) => c.json(queries.requests(db())));
+
+  // 操作の確認と許可のモード（Q123）
+  app.get("/api/op-confirms", (c) => c.json(opConfirms(db(), { projectId: c.req.query("projectId") || undefined })));
+  const answerOp = async (c: Context<Env>, outside: boolean) => {
+    const b = await json(c);
+    const id = c.req.param("id") ?? "";
+    const allow = b.allow === true;
+    const view = opConfirmView(db(), id);
+    if (!view) throw new OperationError("確認が見つかりません", 404);
+    // 柵の外で動く操作を許すときは、スマホでは本人確認を求める（本人確認の付いた入口だけで受け付ける）
+    if (allow && view.unsandboxed && !outside && c.get("client").kind !== "desktop")
+      throw new OperationError("柵の外で動く操作の許可は、本人確認をしてから行います", 403);
+    return c.json(
+      answerOpConfirm(ctx(c), id, {
+        version: Number(b.version),
+        allow,
+        scope: typeof b.scope === "string" ? (b.scope as OpScope) : undefined,
+        comment: typeof b.comment === "string" ? b.comment : "",
+      }),
+    );
+  };
+  app.post("/api/op-confirms/:id/answer", (c) => answerOp(c, false));
+  app.post("/api/op-confirms/:id/allow-outside", (c) => answerOp(c, true));
+  app.get("/api/projects/:id/op-rules", (c) => c.json(opRules(db(), c.req.param("id"))));
+  app.delete("/api/op-rules/:id", (c) => {
+    revokeOpRule(ctx(c), c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  app.put("/api/projects/:id/permission-mode", async (c) => {
+    const b = await json(c);
+    const mode = typeof b.mode === "string" ? b.mode : "";
+    // 毎回CEOに聞くへ狭めるのはスマホからも行える。広げる・既定に戻すのはPCで行う
+    if (mode !== "ask") pcOnlyRoute(c, "許可のモードを広げる操作");
+    setProjectPermissionMode(ctx(c), c.req.param("id"), mode);
+    return c.json(queries.project(db(), c.req.param("id")));
+  });
   app.post("/api/requests/:id/decide", async (c) => {
     await decideRequest(ctx(c), c.req.param("id"), (await json(c)) as never);
     return c.json(queries.requests(db(), { id: c.req.param("id") })[0]);
@@ -1101,7 +1158,7 @@ export function createApp(deps: AppDeps) {
   // スマホに画面（ビルドした apps/web）を配る。PCは Electron がファイルから読むので、スマホの Host にだけ配る。
   // 画面の部品は名前に内容の印が付くので長く覚えさせ、入口の index.html と Service Worker は毎回確かめさせる
   app.get("*", async (c) => {
-    if (!deps.webDir || !phoneHost(c) || /^\/(api|mcp)(\/|$)/.test(c.req.path))
+    if (!deps.webDir || !phoneHost(c) || /^\/(api|mcp|hook)(\/|$)/.test(c.req.path))
       return c.json({ error: "見つかりません" }, 404);
     const root = resolve(deps.webDir);
     const rel = decodeURIComponent(new URL(c.req.url).pathname).replace(/^\/+/, "");

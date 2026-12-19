@@ -86,6 +86,23 @@ export function startNotifier(deps: NotifierDeps) {
         url: `/#inbox=${r.id}`,
       });
     }
+    // 社員の範囲外の操作の確認（Q123）。社員が返事を待っているので、ほかの依頼と同じく知らせる
+    const ops = db
+      .prepare(
+        `SELECT c.id, r.department_id, c.unsandboxed FROM op_confirms c JOIN project_runs r ON r.id = c.run_id
+          WHERE c.created_at >= ? AND c.status = 'open' ORDER BY c.created_at`,
+      )
+      .all(from) as { id: string; department_id: string; unsandboxed: number }[];
+    for (const o of ops) {
+      if (done.has(o.id)) continue;
+      done.add(o.id);
+      out.push({
+        title: "AIDC",
+        body: `${deptName(o.department_id)}・操作の確認${o.unsandboxed ? "（柵の外）" : ""}`,
+        tag: o.id,
+        url: `/#inbox=${o.id}`,
+      });
+    }
     const ceo = (db.prepare("SELECT ceo_id FROM company WHERE id = 1").get() as { ceo_id: string } | undefined)?.ceo_id;
     if (!ceo) return out;
     const mentions = db

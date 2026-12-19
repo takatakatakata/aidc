@@ -1057,6 +1057,63 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE projects ADD COLUMN expo_published TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    version: 30,
+    description:
+      "操作の確認と許可のモード：プロジェクトごとの許可のモード、社員の範囲外の操作の確認、今後も許可の決まり（Q123）",
+    sql: `
+      -- 許可のモード（'' は会社全体の既定、ask 毎回CEOに聞く、auto 自動の審査）
+      ALTER TABLE projects ADD COLUMN permission_mode TEXT NOT NULL DEFAULT '';
+      -- 社員の範囲外の操作の確認。open は社員が待っている、paused は30分を過ぎて作業を区切った（CEOの返事待ち）
+      CREATE TABLE op_confirms (
+        id             TEXT PRIMARY KEY,
+        run_id         TEXT NOT NULL REFERENCES project_runs(id),
+        agent_run_id   TEXT NOT NULL,
+        employee_id    TEXT NOT NULL REFERENCES employees(id),
+        task_id        TEXT REFERENCES tasks(id),
+        role           TEXT NOT NULL CHECK (role IN ('manager', 'member')),
+        tool           TEXT NOT NULL,
+        op_key         TEXT NOT NULL,
+        label          TEXT NOT NULL,
+        detail         TEXT NOT NULL DEFAULT '',
+        reason         TEXT NOT NULL DEFAULT '',
+        unsandboxed    INTEGER NOT NULL DEFAULT 0,
+        status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paused', 'allowed', 'denied', 'withdrawn')),
+        scope          TEXT NOT NULL DEFAULT '' CHECK (scope IN ('', 'once', 'task', 'project')),
+        comment        TEXT NOT NULL DEFAULT '',
+        version        INTEGER NOT NULL DEFAULT 1,
+        created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        decided_at     TEXT,
+        decided_device TEXT
+      ) STRICT;
+      CREATE INDEX op_confirms_status ON op_confirms (status, created_at);
+      CREATE INDEX op_confirms_run ON op_confirms (run_id);
+      CREATE TRIGGER mask_op_confirms_insert AFTER INSERT ON op_confirms WHEN aidc_mask(NEW.label) IS NOT NEW.label OR aidc_mask(NEW.detail) IS NOT NEW.detail OR aidc_mask(NEW.reason) IS NOT NEW.reason OR aidc_mask(NEW.comment) IS NOT NEW.comment
+      BEGIN UPDATE op_confirms SET label = aidc_mask(label), detail = aidc_mask(detail), reason = aidc_mask(reason), comment = aidc_mask(comment) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_op_confirms_update AFTER UPDATE OF label, detail, reason, comment ON op_confirms WHEN aidc_mask(NEW.label) IS NOT NEW.label OR aidc_mask(NEW.detail) IS NOT NEW.detail OR aidc_mask(NEW.reason) IS NOT NEW.reason OR aidc_mask(NEW.comment) IS NOT NEW.comment
+      BEGIN UPDATE op_confirms SET label = aidc_mask(label), detail = aidc_mask(detail), reason = aidc_mask(reason), comment = aidc_mask(comment) WHERE rowid = NEW.rowid; END;
+      -- CEOが許した操作の決まり。once はその社員の次の1回、task はその作業（部長は回）の間、project はそのプロジェクトの間。
+      -- 操作は op_key（道具と対象から作る印）で照らし合わせ、中身の文字は持たない
+      CREATE TABLE op_rules (
+        id          TEXT PRIMARY KEY,
+        project_id  TEXT NOT NULL REFERENCES projects(id),
+        run_id      TEXT NOT NULL REFERENCES project_runs(id),
+        employee_id TEXT REFERENCES employees(id),
+        task_id     TEXT REFERENCES tasks(id),
+        scope       TEXT NOT NULL CHECK (scope IN ('once', 'task', 'project')),
+        tool        TEXT NOT NULL,
+        op_key      TEXT NOT NULL,
+        label       TEXT NOT NULL,
+        confirm_id  TEXT REFERENCES op_confirms(id),
+        uses        INTEGER NOT NULL DEFAULT 0,
+        created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        revoked_at  TEXT
+      ) STRICT;
+      CREATE INDEX op_rules_key ON op_rules (project_id, op_key);
+      CREATE TRIGGER mask_op_rules_insert AFTER INSERT ON op_rules WHEN aidc_mask(NEW.label) IS NOT NEW.label
+      BEGIN UPDATE op_rules SET label = aidc_mask(label) WHERE rowid = NEW.rowid; END;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

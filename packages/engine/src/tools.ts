@@ -20,6 +20,7 @@ import { IOS_SHOT_DIR, IosInputError, iosResultText, normalizeIosInput } from ".
 import { findReadable, listForAgent, readForAgent } from "./library.ts";
 import { checkTool, TOOL_NAME } from "./mac-tools.ts";
 import { tokenize } from "./names.ts";
+import { PROMPT_TOOL, permissionPrompt } from "./op-confirm.ts";
 import {
   addHistory,
   addManagerEvent,
@@ -80,6 +81,12 @@ export type Caller = {
   ios?: boolean;
   /** その実行の中止の知らせ（時間のかかる道具を止める） */
   signal?: AbortSignal;
+  /** 作業フォルダ（操作の確認で、相対パスを直し、書いてよい場所の外を見分ける。Q123） */
+  cwd?: string;
+  /** 書いてよい場所（絶対パス。M13 段階C）。この外への作業フォルダの中の書き込みは、確認に回さずに断る */
+  writeArea?: string[];
+  /** 範囲外の操作をCEOに確認できる（部長・メンバーの実行。Q123） */
+  confirm?: boolean;
 };
 
 export interface ToolDef {
@@ -594,8 +601,17 @@ export function toolsOf(caller: Caller): ToolDef[] {
     ...(caller.ios ? [] : [IOS_TOOL]),
   ]);
   const base = list.filter((t) => !hidden.has(t));
-  return caller.github ? [...base, ...githubToolDefs(caller.github)] : base;
+  const withGithub = caller.github ? [...base, ...githubToolDefs(caller.github)] : base;
+  // 確認の道具は Claude Code が使う（--permission-prompt-tool に指定した道具は社員には見えない。技術検証 M18 t2）
+  return caller.confirm ? [...withGithub, PROMPT_TOOL_DEF] : withGithub;
 }
+
+/** 確認の道具（Q123）。Claude Code が範囲外の操作のときに呼ぶ */
+const PROMPT_TOOL_DEF: ToolDef = {
+  name: PROMPT_TOOL,
+  description: "AIDC が範囲外の操作をCEOに確認する（Claude Code が使う。社員は呼ばない）",
+  inputSchema: { type: "object", properties: {}, additionalProperties: true },
+};
 
 /**
  * 道具を呼ぶ（時間のかかる道具も扱う）。ブラウザと iOS での確認は、画面を待つため、ここで非同期に行う。
@@ -607,6 +623,7 @@ export async function callToolAsync(
   name: string,
   input: Record<string, unknown>,
 ): Promise<ToolResult> {
+  if (name === PROMPT_TOOL && caller.confirm) return { text: await permissionPrompt(ctx, caller, input ?? {}) };
   if (isGithubTool(name) && caller.role !== "advisor") {
     if (!toolsOf(caller).some((t) => t.name === name)) return { text: `この道具は使えません：${name}`, isError: true };
     const res = await callGithubTool(

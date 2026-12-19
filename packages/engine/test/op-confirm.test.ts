@@ -1,0 +1,261 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildArgs } from "@aidc/agent";
+import { openStore } from "@aidc/store";
+import { describe, expect, it } from "vitest";
+import { hookCommand } from "../src/engine.ts";
+import { createProject, decide, Engine, queries, requestProject, settingsOf, updateSettings } from "../src/index.ts";
+import {
+  answerOpConfirm,
+  hookDecision,
+  opConfirms,
+  opOf,
+  opRules,
+  PAUSE_MESSAGE,
+  permissionModeOf,
+  permissionPrompt,
+  policyRules,
+  revokeOpRule,
+  setProjectPermissionMode,
+  withdrawForRun,
+} from "../src/op-confirm.ts";
+import type { Caller } from "../src/tools.ts";
+import { all, one } from "../src/util.ts";
+import { TurnConnector } from "./turns.ts";
+
+// 操作の確認と許可のモード（Q123）：範囲の外の操作をCEOに確認し、答えで通す・断る。30分で区切り、答えで再開する。
+
+async function setup() {
+  const agent = new TurnConnector({
+    "misaki-01": {
+      actions: [
+        {
+          tool: "submit_plan",
+          input: {
+            summary: "書きます。",
+            steps: [{ title: "執筆", detail: "書く", assignee: "@ren", deliverable: "a.md", check_method: "読む" }],
+          },
+        },
+      ],
+    },
+    "misaki-02": { actions: [{ tool: "request_work", input: { step: 1, instruction: "a.md に書く" } }] },
+  });
+  const store = openStore(":memory:");
+  const engine = new Engine({
+    seed: "sample",
+    store,
+    agent,
+    dataDir: mkdtempSync(join(tmpdir(), "aidc-op-")),
+    replayScenario: "t",
+    manual: true,
+  });
+  const db = store.db;
+  const ctx = Object.assign(engine.ctx, { opWaitMs: 200 });
+  const dept = queries.org(db).departments[0];
+  if (!dept) throw new Error("部署がありません");
+  const pid = createProject(ctx, { title: "紹介文", body: "書く", goal: "400字", completionApproval: false });
+  requestProject(ctx, pid, dept.id, 1);
+  await engine.step();
+  const plan = queries.requests(db).find((r) => r.kind === "plan_review");
+  if (!plan) throw new Error("計画の確認依頼がありません");
+  decide(ctx, plan.id, { decision: "approve", version: plan.version });
+  await engine.step();
+  const task = one<{ id: string; run_id: string; assignee_id: string }>(
+    db,
+    "SELECT id, run_id, assignee_id FROM tasks ORDER BY created_at DESC LIMIT 1",
+  );
+  if (!task) throw new Error("作業がありません");
+  const cwd = mkdtempSync(join(tmpdir(), "aidc-op-cwd-"));
+  const caller = (extra: Partial<Caller> = {}): Caller =>
+    ({
+      employeeId: task.assignee_id,
+      role: "member",
+      runId: task.run_id,
+      taskId: task.id,
+      agentRunId: "ar-1",
+      cwd,
+      confirm: true,
+      ...extra,
+    }) as Caller;
+  return { engine, db, ctx, pid, task, cwd, caller };
+}
+
+const parse = (s: string) => JSON.parse(s) as { behavior: string; message?: string; updatedInput?: unknown };
+const until = async (f: () => boolean) => {
+  for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 5));
+};
+
+describe("操作の印", () => {
+  it("同じ道具と対象なら同じ印。柵の外の指定と相対パスを見分ける", () => {
+    const a = opOf("Bash", { command: "brew install go", description: "Go を入れる" });
+    expect(opOf("Bash", { command: "brew install go" }).key).toBe(a.key);
+    const out = opOf("Bash", { command: "brew install go", dangerouslyDisableSandbox: true });
+    expect(out.key).not.toBe(a.key);
+    expect(out).toMatchObject({ unsandboxed: true, label: "柵の外でコマンドを実行する" });
+    expect(a.reason).toBe("Go を入れる");
+    expect(opOf("Write", { file_path: "x/a.txt" }, "/w").path).toBe("/w/x/a.txt");
+    expect(opOf("Write", { file_path: "x/a.txt" }, "/w").key).toBe(opOf("Write", { file_path: "/w/x/a.txt" }).key);
+    expect(opOf("WebFetch", { url: "https://example.com/a" }).key).toBe(
+      opOf("WebFetch", { url: "https://example.com/b" }).key,
+    );
+  });
+});
+
+describe("確認の道具", () => {
+  it("CEOが許すと通り、「今後も」はプロジェクトの決まりになって次から確認なしで通る", async () => {
+    const { db, ctx, pid, caller } = await setup();
+    const input = { command: "brew install go", description: "Go を入れる" };
+    const p = permissionPrompt(ctx, caller(), { tool_name: "Bash", input });
+    await until(() => opConfirms(db).length > 0);
+    const [c] = opConfirms(db);
+    expect(c).toMatchObject({ status: "open", label: "コマンドを実行する", detail: "brew install go", projectId: pid });
+    expect(c?.waitUntil).toEqual(expect.any(String));
+    if (!c) throw new Error();
+    answerOpConfirm(ctx, c.id, { version: c.version, allow: true, scope: "project" });
+    expect(parse(await p)).toEqual({ behavior: "allow", updatedInput: input });
+    expect(opRules(db, pid)).toEqual([expect.objectContaining({ scope: "project", employeeId: null, uses: 0 })]);
+    // 次は確認なしで通る（別の社員でも）。フックも判定役より先に許す
+    const again = await permissionPrompt(ctx, caller({ employeeId: "x" }), { tool_name: "Bash", input });
+    expect(parse(again).behavior).toBe("allow");
+    expect(hookDecision(ctx, caller(), { tool_name: "Bash", tool_input: input })).toMatchObject({
+      hookSpecificOutput: { permissionDecision: "allow" },
+    });
+    expect(opConfirms(db)).toHaveLength(1);
+    expect(opRules(db, pid)[0]?.uses).toBe(2);
+    // 取り消すと、また確認に回る
+    revokeOpRule(ctx, opRules(db, pid)[0]?.id ?? "");
+    expect(hookDecision(ctx, caller(), { tool_name: "Bash", tool_input: input })).toEqual({});
+    // 柵の外の指定は、決まりがあってもフックでは許さない（確認の道具で照らし合わせる）
+    expect(
+      hookDecision(ctx, caller(), { tool_name: "Bash", tool_input: { ...input, dangerouslyDisableSandbox: true } }),
+    ).toEqual({});
+  });
+
+  it("却下すると理由が社員に届き、古い版への答えは受け付けない", async () => {
+    const { db, ctx, caller } = await setup();
+    const p = permissionPrompt(ctx, caller(), { tool_name: "Write", input: { file_path: "/etc/hosts", content: "" } });
+    await until(() => opConfirms(db).length > 0);
+    const c = opConfirms(db)[0];
+    if (!c) throw new Error();
+    answerOpConfirm(ctx, c.id, { version: c.version, allow: false, comment: "作業フォルダに置いて" });
+    const r = parse(await p);
+    expect(r.behavior).toBe("deny");
+    expect(r.message).toMatch(/却下.*作業フォルダに置いて/);
+    expect(() => answerOpConfirm(ctx, c.id, { version: c.version, allow: true })).toThrow(/ほかの画面|最新/);
+    expect(opConfirms(db)[0]?.status).toBe("denied");
+  });
+
+  it("返事がないまま時間を過ぎると作業を区切り、CEOが答えると続きから再開する", async () => {
+    const { db, ctx, task, caller } = await setup();
+    db.prepare("UPDATE tasks SET status = 'running' WHERE id = ?").run(task.id);
+    const input = { command: "brew install go" };
+    const r = parse(await permissionPrompt(ctx, caller(), { tool_name: "Bash", input }));
+    expect(r).toEqual({ behavior: "deny", message: PAUSE_MESSAGE });
+    const t = () =>
+      one<{ status: string; hold: string; resume_note: string }>(
+        db,
+        "SELECT status, hold, resume_note FROM tasks WHERE id = ?",
+        task.id,
+      );
+    expect(t()).toMatchObject({ status: "queued", hold: expect.stringMatching(/^操作の確認：.*CEOの返事待ち/) });
+    const c = opConfirms(db)[0];
+    expect(c?.status).toBe("paused");
+    if (!c) throw new Error();
+    answerOpConfirm(ctx, c.id, { version: c.version, allow: true, scope: "once" });
+    expect(t()).toMatchObject({ status: "queued", hold: "", resume_note: expect.stringMatching(/許可しました/) });
+    // 再開して同じ操作をすると、この1回の決まりで通り、使い切る
+    expect(parse(await permissionPrompt(ctx, caller(), { tool_name: "Bash", input })).behavior).toBe("allow");
+    expect(all(db, "SELECT id FROM op_rules WHERE revoked_at IS NULL")).toHaveLength(0);
+    const kinds = all<{ kind: string }>(db, "SELECT kind FROM history WHERE kind LIKE 'op:%' ORDER BY id").map(
+      (h) => h.kind,
+    );
+    expect(kinds).toEqual(["op:asked", "op:paused", "op:allowed", "op:rule"]);
+  });
+
+  it("書いてよい場所の外は確認に回さずに断る。実行が終わると待っていた確認を取り下げる", async () => {
+    const { db, ctx, cwd, caller } = await setup();
+    const c = caller({ writeArea: [join(cwd, "src/ui")] });
+    const r = parse(await permissionPrompt(ctx, c, { tool_name: "Write", input: { file_path: "src/store/a.ts" } }));
+    expect(r.message).toMatch(/書いてよい場所の外/);
+    expect(
+      hookDecision(ctx, c, { tool_name: "Edit", tool_input: { file_path: join(cwd, "README.md") } }),
+    ).toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });
+    expect(hookDecision(ctx, c, { tool_name: "Edit", tool_input: { file_path: join(cwd, "src/ui/a.ts") } })).toEqual(
+      {},
+    );
+    expect(opConfirms(db)).toHaveLength(0);
+    const p = permissionPrompt(ctx, c, { tool_name: "Write", input: { file_path: "/tmp/x" } });
+    await until(() => opConfirms(db).length > 0);
+    withdrawForRun(ctx, "ar-1");
+    expect(parse(await p).behavior).toBe("deny");
+    expect(opConfirms(db)[0]?.status).toBe("withdrawn");
+  });
+
+  it("相談役と確認のない実行は確認に回さない", async () => {
+    const { db, ctx, caller } = await setup();
+    const r = await permissionPrompt(ctx, caller({ role: "advisor" }), { tool_name: "Bash", input: { command: "ls" } });
+    expect(parse(r).behavior).toBe("deny");
+    expect(opConfirms(db)).toHaveLength(0);
+  });
+});
+
+describe("許可のモード", () => {
+  it("会社全体の既定は自動の審査。プロジェクトで上書きでき、CEOの方針は判定役の決まりになる", async () => {
+    const { db, ctx, pid, task } = await setup();
+    expect(permissionModeOf(ctx, task.run_id)).toBe("auto");
+    expect(queries.project(db, pid)).toMatchObject({ permissionMode: "", permissionModeEffective: "auto" });
+    setProjectPermissionMode(ctx, pid, "ask");
+    expect(permissionModeOf(ctx, task.run_id)).toBe("ask");
+    expect(queries.project(db, pid)).toMatchObject({ permissionMode: "ask", permissionModeEffective: "ask" });
+    expect(() => setProjectPermissionMode(ctx, pid, "skip")).toThrow();
+    setProjectPermissionMode(ctx, pid, "");
+    const version = settingsOf(db).version;
+    updateSettings(ctx, { values: { "access.policy": "本番のデータベースに触らない\n\n外部に公開しない" }, version });
+    expect(policyRules(db)).toEqual([
+      "CEO Policy (AIDC): 本番のデータベースに触らない",
+      "CEO Policy (AIDC): 外部に公開しない",
+    ]);
+    // スマホからは、毎回聞くへ狭めることだけできる
+    const v2 = settingsOf(db).version;
+    expect(() => updateSettings(ctx, { values: { "access.policy": "" }, version: v2 }, { device: "iPhone" })).toThrow(
+      /PC/,
+    );
+    updateSettings(ctx, { values: { "access.permissionMode": "ask" }, version: v2 }, { device: "iPhone" });
+    expect(permissionModeOf(ctx, task.run_id)).toBe("ask");
+  });
+});
+
+describe("起動の引数", () => {
+  it("自動の審査・CEOの方針・柵の外の確認・AIDC へのフックを設定に入れる", () => {
+    const args = buildArgs({
+      prompt: "x",
+      cwd: "/w",
+      tools: ["Bash"],
+      sandbox: true,
+      permissionMode: "auto",
+      writeArea: ["/w/src"],
+      permissionPromptTool: "mcp__aidc__permission_prompt",
+      askUnsandboxed: true,
+      autoModeRules: ["CEO Policy (AIDC): 外部に公開しない"],
+      hookCommand: hookCommand("/d/run/a.hook", "http://127.0.0.1:1234/hook"),
+    });
+    expect(args[args.indexOf("--permission-mode") + 1]).toBe("auto");
+    expect(args[args.indexOf("--permission-prompt-tool") + 1]).toBe("mcp__aidc__permission_prompt");
+    const settings = JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}");
+    expect(settings.sandbox.allowUnsandboxedCommands).toBe(true);
+    expect(settings.autoMode.hard_deny).toEqual(["$defaults", "CEO Policy (AIDC): 外部に公開しない"]);
+    const hooks = settings.hooks.PreToolUse as { matcher: string; hooks: { command: string }[] }[];
+    expect(hooks[0]?.matcher).toBe("Bash");
+    expect(hooks[0]?.hooks[0]?.command).toMatch(/dangerouslyDisableSandbox.*"permissionDecision":"ask"/);
+    expect(hooks[1]?.hooks[0]?.command).toBe(
+      "/usr/bin/curl -s -m 20 -H '@/d/run/a.hook' -H 'content-type: application/json' --data-binary @- 'http://127.0.0.1:1234/hook'; exit 0",
+    );
+    // 確認の道具がなければ、柵の外へは出さない（いままでどおり）
+    const plain = buildArgs({ prompt: "x", cwd: "/w", tools: ["Bash"], sandbox: true });
+    const s2 = JSON.parse(plain[plain.indexOf("--settings") + 1] ?? "{}");
+    expect(s2.sandbox.allowUnsandboxedCommands).toBe(false);
+    expect(s2.hooks).toBeUndefined();
+    expect(plain).toContain("--permission-prompts");
+  });
+});
