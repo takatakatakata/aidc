@@ -172,6 +172,8 @@ const inside = (dir: string, p: string) => {
  * 社員の作業で動いているサーバーの見張り（Q117）。
  * - 社員の実行（claude のプロセス）から生まれたプロセスと、実行の間に作業フォルダで始まったプロセスを、その実行のものとみなす
  *   （裏で動かしたサーバーは親が終わると親から外れるため、作業フォルダと始まった時刻でも見分ける）。
+ *   このとき、親をたどった先まですべてが実行の間に作業フォルダで始まったものに限る。CEO がターミナルから同じフォルダで
+ *   起動したもの（実行より前からあるシェルやターミナルにたどり着く）を、社員のものとして止めないため
  *   同じフォルダで動いているほかの社員の実行と、そこから生まれたプロセスは除く
  * - この Mac の外からつながる住所（0.0.0.0 など）で待ち受けたものは止める（sandbox ではこれを止められないため）
  * - 実行が終わったら、その実行のプロセスをすべて止める
@@ -226,6 +228,17 @@ export class ServerWatch {
     return false;
   }
 
+  /** 親から外れたプロセスの、launchd の子までの並び（どれかが実行より前からあれば undefined） */
+  private orphanChain(pid: number, byPid: Map<number, ProcessInfo>): number[] | undefined {
+    const chain: number[] = [];
+    for (let q = byPid.get(pid), n = 0; q && n < 64; q = byPid.get(q.ppid), n++) {
+      if (q.started < this.since) return undefined;
+      chain.push(q.pid);
+      if (q.ppid <= 1) return chain;
+    }
+    return undefined;
+  }
+
   start(intervalMs = 1_000) {
     ServerWatch.active.add(this);
     this.tick();
@@ -270,12 +283,18 @@ export class ServerWatch {
       }
     }
     const listeners = this.src.listeners();
-    // 親から外れたプロセスは、作業フォルダと始まった時刻で見分ける
-    const unknown = [
-      ...new Set(listeners.map((l) => l.pid).filter((pid) => !this.mine.has(pid) && pid !== process.pid)),
-    ].filter((pid) => (byPid.get(pid)?.started ?? 0) >= this.since && !this.others(pid, byPid));
-    for (const [pid, dir] of this.src.cwd(unknown)) {
-      if (inside(this.o.cwd, dir)) this.mine.set(pid, byPid.get(pid)?.started ?? 0);
+    // 親から外れたプロセスは、作業フォルダと始まった時刻で見分ける。親をたどった先（launchd の子）まで、
+    // すべてが実行の間に始まり、作業フォルダの中にあるものだけ（ターミナルから起動したものは、前からあるシェルに着く）
+    const chains = new Map<number, number[]>();
+    for (const pid of new Set(listeners.map((l) => l.pid))) {
+      if (this.mine.has(pid) || pid === process.pid || this.others(pid, byPid)) continue;
+      const chain = this.orphanChain(pid, byPid);
+      if (chain) chains.set(pid, chain);
+    }
+    const dirs = this.src.cwd([...new Set([...chains.values()].flat())]);
+    for (const [pid, chain] of chains) {
+      if (chain.every((id) => inside(this.o.cwd, dirs.get(id) ?? "/")))
+        this.mine.set(pid, byPid.get(pid)?.started ?? 0);
     }
     this.loopbackPorts.clear();
     for (const l of listeners) {

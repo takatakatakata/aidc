@@ -122,6 +122,45 @@ describe("手元のサーバーの見張り", () => {
     expect(w.ports()).toEqual([]);
   });
 
+  it("CEO がターミナルから同じフォルダで起動したサーバーは、実行の間に始まっても社員のものとして止めない", () => {
+    // ターミナル 50 → シェル 150（どちらも実行より前から）。実行の間に、作業フォルダで npx expo start（200）と vite（300）を起動した。
+    // 社員が裏で動かしたもの（400 → 401。親が終わって launchd の子になった）は追う。実行の間に始まったターミナル 60 の子 600 は追わない
+    const { os, source } = fakeOs({
+      50: "/",
+      60: "/",
+      150: "/w",
+      200: "/w",
+      300: "/w/app",
+      400: "/w",
+      401: "/w/app",
+      600: "/w",
+    });
+    const blocked: Listener[] = [];
+    os.procs = [
+      { pid: 50, ppid: 1, started: T - 3_600_000 },
+      { pid: 150, ppid: 50, started: T - 600_000 },
+      { pid: 100, ppid: 1, started: T },
+      { pid: 200, ppid: 150, started: T + 5_000 },
+      { pid: 300, ppid: 150, started: T + 6_000 },
+      { pid: 400, ppid: 1, started: T + 7_000 },
+      { pid: 401, ppid: 400, started: T + 8_000 },
+      { pid: 60, ppid: 1, started: T + 9_000 },
+      { pid: 600, ppid: 60, started: T + 10_000 },
+    ];
+    os.listening = [
+      { pid: 200, host: "*", port: 8081 },
+      { pid: 300, host: "127.0.0.1", port: 5173 },
+      { pid: 401, host: "127.0.0.1", port: 4000 },
+      { pid: 600, host: "127.0.0.1", port: 3000 },
+    ];
+    const w = new ServerWatch({ rootPid: 100, cwd: "/w", onBlocked: (l) => blocked.push(l), source, startedAt: T });
+    w.tick();
+    expect(blocked).toEqual([]);
+    expect(w.ports()).toEqual([4000]);
+    w.stop();
+    expect(os.killed).toEqual([401]);
+  });
+
   it("同じフォルダで同時に動くほかの社員のサーバーは、自分のものとして止めない", () => {
     const { os, source } = fakeOs({ 101: "/w/app", 201: "/w/app" });
     const watch = (rootPid: number) =>

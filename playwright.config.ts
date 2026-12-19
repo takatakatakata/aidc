@@ -6,4 +6,6 @@ export default defineConfig({
   timeout: 60_000,
   reporter: [["list"]],
   workers: 1,
+  // 試験とアプリの一時ファイルを1つのフォルダにまとめ、終わったら消す
+  globalSetup: "./scripts/test-tmp.ts",
 });
