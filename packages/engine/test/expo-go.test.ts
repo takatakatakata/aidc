@@ -1,10 +1,11 @@
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { openStore } from "@aidc/store";
 import { afterEach, describe, expect, it } from "vitest";
 import { memoryVault } from "../src/connections.ts";
 import {
+  distFiles,
   dropExpo,
   EXPO_GO_SDK,
   EXPO_TOKEN_KEY,
@@ -37,7 +38,7 @@ const TOKEN = "expo_0123456789abcdefghijklmnop";
  * Expo のアプリの見本。node_modules/.bin/expo は、本物の `expo export --platform ios` の代わりに、
  * bundle.txt を組み立てたファイルとして書く（npx は、入っている道具を先に使う）
  */
-function expoApp(root: string, o: { sdk?: string; bundle?: string; web?: boolean } = {}) {
+function expoApp(root: string, o: { sdk?: string; bundle?: string; web?: boolean; script?: string } = {}) {
   put(root, {
     "app/package.json": JSON.stringify({
       name: "kurage",
@@ -61,7 +62,12 @@ const fs = require("node:fs");
 const out = process.argv[process.argv.indexOf("--output-dir") + 1];
 fs.mkdirSync(out + "/_expo/static/js/ios", { recursive: true });
 fs.writeFileSync(out + "/_expo/static/js/ios/index-1.hbc", fs.readFileSync("bundle.txt"));
-fs.writeFileSync(out + "/metadata.json", JSON.stringify({ version: 0, fileMetadata: {} }));
+fs.writeFileSync(out + "/metadata.json", JSON.stringify({
+  version: 0,
+  bundler: "metro",
+  fileMetadata: { ios: { bundle: "_expo/static/js/ios/index-1.hbc", assets: [] } },
+}));
+${o.script ?? ""}
 `,
   });
   chmodSync(join(root, "app/node_modules/.bin/expo"), 0o755);
@@ -224,6 +230,57 @@ describe("Expo Go に届ける", () => {
     expect(f.job?.error).toMatch(/GitHub のトークン.*届けません/);
     expect(t.tool.calls).toEqual([]);
     expect(left()).toEqual([]);
+  });
+
+  it("組み立てたファイルに、外を指すシンボリックリンクがあれば、リンクの先を読まずに届けない", async () => {
+    const t = setup();
+    // サンドボックスの外の、秘密の値が入ったフォルダ。読めないようにしておき、たどれば調べの途中で落ちるようにする
+    const outside = put(temp("expo-outside"), { id_rsa: `ghp_${"b".repeat(36)}` });
+    await t.register();
+    try {
+      chmodSync(outside, 0o000);
+      for (const [script, name] of [
+        [`fs.symlinkSync(${JSON.stringify(outside)}, out + "/home");`, "home"],
+        [`fs.symlinkSync(${JSON.stringify(join(outside, "id_rsa"))}, out + "/_expo/key.hbc");`, "_expo/key.hbc"],
+      ] as const) {
+        expoApp(t.root, { script });
+        prepareExpo(t.engine.ctx, t.id);
+        const f = await t.until((i) => i.job?.state === "failed");
+        expect(f.job?.error).toBe(
+          `組み立てたファイルの中に、シンボリックリンク（${name}）があるため、届けません。部署に、組み立てたものにリンクを入れないよう依頼してください`,
+        );
+        expect(t.tool.calls).toEqual([]);
+        expect(left()).toEqual([]);
+      }
+    } finally {
+      chmodSync(outside, 0o755);
+    }
+  });
+
+  it("metadata.json が組み立てたファイルの外を指していれば届けない（公開の道具は、書かれた道筋のファイルを送るため）", () => {
+    const dist = temp("expo-dist");
+    const outside = put(temp("expo-outside"), { secret: "x" });
+    const meta = (ios: unknown) =>
+      put(dist, {
+        "_expo/static/js/ios/index-1.hbc": "中身",
+        "assets/abc": "絵",
+        "metadata.json": JSON.stringify({ version: 0, bundler: "metro", fileMetadata: { ios } }),
+      });
+    meta({ bundle: "_expo/static/js/ios/index-1.hbc", assets: [{ path: "assets/abc", ext: "png" }] });
+    expect(distFiles(dist)).toEqual(["_expo/static/js/ios/index-1.hbc", "assets/abc", "metadata.json"]);
+    for (const ios of [
+      { bundle: join(outside, "secret"), assets: [] },
+      {
+        bundle: "_expo/static/js/ios/index-1.hbc",
+        assets: [{ path: relative(dist, join(outside, "secret")), ext: "png" }],
+      },
+      { bundle: "assets", assets: [] },
+    ]) {
+      meta(ios);
+      expect(() => distFiles(dist)).toThrow(/metadata\.json）が、組み立てたファイルにないもの.*届けません/);
+    }
+    writeFileSync(join(dist, "metadata.json"), "{");
+    expect(() => distFiles(dist)).toThrow(/metadata\.json）を読めない/);
   });
 
   it("Expo Go の SDK と違うアプリと、外部への送信を止めているときは届けない。公開をやめるのは、止めていても行える", async () => {

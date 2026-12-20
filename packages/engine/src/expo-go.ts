@@ -1,7 +1,9 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  type Dirent,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -40,6 +42,70 @@ const PREVIEW_MS = 30 * 60_000;
 const MAX_BYTES = 200_000_000;
 /** Expo の側の、更新を置く枝の名前 */
 const BRANCH = "aidc";
+
+/**
+ * root の中のふつうのファイルを、root からの道筋で返す。シンボリックリンクはたどらず、
+ * リンクと、ふつうのファイルでもフォルダでもないものは other に渡す
+ * （readdirSync の recursive はフォルダへのリンクの先までたどり、サンドボックスの外を読んでしまうため使わない）
+ */
+function ownFiles(root: string, other: (rel: string, e: Dirent) => void): string[] {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const at = join(dir, e.name);
+      if (e.isSymbolicLink()) other(relative(root, at), e);
+      else if (e.isDirectory()) walk(at);
+      else if (e.isFile()) out.push(relative(root, at));
+      else other(relative(root, at), e);
+    }
+  };
+  walk(root);
+  return out.sort();
+}
+
+/**
+ * 組み立てたファイル（dist）を、送ってよいかを確かめながら数える。
+ * - シンボリックリンクがあれば届けない。公開の道具（eas-cli）はリンクの先を読んで送り、AIDC が秘密の値を調べると
+ *   サンドボックスの外のファイルを読むことになるため（要件 Q122 (8)：組み立てたファイルだけを送る）。
+ *   ふつうのファイルでもフォルダでもないもの（名前付きパイプなど）も届けない
+ * - 公開の道具は、metadata.json に書かれた道筋のファイルを読んで送る（dist の外を指していても止めない）。
+ *   書かれた道筋が、ここで数えたファイルのどれかであることを確かめる
+ */
+export function distFiles(dist: string): string[] {
+  if (!lstatSync(dist).isDirectory()) throw new TryError("組み立てたもの（dist）がフォルダではないため、届けません");
+  const files = ownFiles(dist, (rel, e) => {
+    throw new TryError(
+      e.isSymbolicLink()
+        ? `組み立てたファイルの中に、シンボリックリンク（${rel}）があるため、届けません。部署に、組み立てたものにリンクを入れないよう依頼してください`
+        : `組み立てたファイルの中に、ふつうのファイルでないもの（${rel}）があるため、届けません`,
+    );
+  });
+  const have = new Set(files);
+  let meta: { fileMetadata?: unknown };
+  try {
+    meta = JSON.parse(readFileSync(join(dist, "metadata.json"), "utf8")) as typeof meta;
+  } catch {
+    throw new TryError("組み立てたファイルの一覧（metadata.json）を読めないため、届けません");
+  }
+  // 公開の道具と同じ求め方で道筋を出す（bundle は path.resolve、assets は path.join）。文字でないものは公開の道具が断る
+  const named: string[] = [];
+  if (meta?.fileMetadata && typeof meta.fileMetadata === "object")
+    for (const p of Object.values(meta.fileMetadata as Record<string, unknown>)) {
+      const { bundle, assets } = (p ?? {}) as { bundle?: unknown; assets?: unknown };
+      if (typeof bundle === "string") named.push(relative(dist, resolve(dist, bundle)));
+      if (Array.isArray(assets))
+        for (const a of assets) {
+          const at = (a as { path?: unknown } | null)?.path;
+          if (typeof at === "string") named.push(relative(dist, join(dist, at)));
+        }
+    }
+  const stray = named.find((n) => !have.has(n));
+  if (stray !== undefined)
+    throw new TryError(
+      `組み立てたファイルの一覧（metadata.json）が、組み立てたファイルにないもの（${stray.slice(0, 200)}）を指しているため、届けません`,
+    );
+  return files;
+}
 
 /** 公開の道具（eas-cli）。試験では fakeExpoTool に替える */
 export interface ExpoTool {
@@ -239,12 +305,12 @@ export function fakeExpoTool(o: { failPublish?: boolean } = {}) {
   const calls: { op: string; args: string[]; env: string[]; files: string[]; appJson?: unknown }[] = [];
   let installed = false;
   let n = 0;
+  // 送られるファイル。リンクがあれば、本物の道具と同じく先を送ってしまうため、試験を落とす
   const list = (d: string): string[] =>
     existsSync(d)
-      ? readdirSync(d, { recursive: true, withFileTypes: true })
-          .filter((e) => e.isFile())
-          .map((e) => relative(d, join(e.parentPath, e.name)))
-          .sort()
+      ? ownFiles(d, (rel) => {
+          throw new Error(`公開するフォルダに、ふつうのファイルでないもの（${rel}）があります`);
+        })
       : [];
   const appJson = (d: string) => {
     try {
@@ -375,11 +441,11 @@ export class ExpoDeliveries {
           await rm(work, { recursive: true, force: true, maxRetries: 3 });
           return;
         }
-        const files = readdirSync(dist, { recursive: true, withFileTypes: true }).filter((e) => e.isFile());
+        const files = distFiles(dist);
         let bytes = 0;
         const found = new Set<string>();
         for (const f of files) {
-          const at = join(f.parentPath, f.name);
+          const at = join(dist, f);
           const size = statSync(at).size;
           bytes += size;
           if (bytes > MAX_BYTES)
