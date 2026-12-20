@@ -74,3 +74,16 @@ Mac の決まった一時フォルダには、AIDC 自身の一時ファイル�
 |---|---|---|
 | S1 | Godot を元のプログラムから組み立て、Apple シリコンのシミュレーター用の部品を作る（Godot の版を上げるたびに作り直す） | 組み立てに数十分と数GBの空きが要る（いまの空きは約4GB）。シミュレーターの描画は Compatibility だけ |
 | S2 | シミュレーターは飛ばして実機へ進む。遊び方の確かめは Web 版（ブラウザでの確認）で行い、iPhone での見た目と操作は実機で CEO が確かめる | 署名を AIDC が預かる仕組みが要る（Xcode に CEO の Apple ID でログインし、AIDC が `xcodebuild -allowProvisioningUpdates` で署名して `devicectl` で入れる形が候補） |
+
+## 8. 実機（技術検証 M19 t5。2026年12月20日）
+
+CEOが「シミュレーターを飛ばして実機へ」（7章の S2）を選び、Xcode へのログイン、iPhone のペアリングとデベロッパモードを済ませ、開発者アカウントに作ることを許した。
+
+`node spikes/m19/t5-device.mjs A`・`B`（チームの ID・端末の名前・証明書の名前は出力で伏せる）
+
+- A：AIDC が作った見本のプロジェクトを、Xcode の自動署名（`-allowProvisioningUpdates -allowProvisioningDeviceRegistration`）で組み立てた。開発用の証明書（Apple Development）、iPhone の登録、チーム共通の開発用プロファイル（`iOS Team Provisioning Profile: *`。どのアプリの ID にも使える。期限は1年）が用意され、約11秒で組み立てられた。
+- B：署名なしで組み立てたもの（社員が作る形）を写し、A のプロファイルを `embedded.mobileprovision` として入れ、中の部品から順に `codesign` で署名した。アプリの ID は署名の権利（entitlements）の `application-identifier` で決める。署名の確かめ（`codesign --verify --deep --strict`）が通った。
+- A・B とも、`xcrun devicectl device install app` で入れ、`device process launch` で起動できた（数秒）。
+- CEO が iPhone で確かめた：立方体はなめらかに回った（描画は Compatibility）。球は矢印キーで動く作りのため、キーのない iPhone では動かない（タッチでの操作はゲームの側で作る）。
+- 分かったこと：社員はサンドボックスの中で署名なしの実機向けまで組み立て、AIDC は出来上がったアプリに署名して入れるだけにできる。社員の書いた組み立ての処理（Xcode の Run Script など）を、署名の鍵があるサンドボックスの外で動かさずに済む。
+- 注意：xcodebuild のログには、署名の証明書の名前（CEO の名前を含む）が出る。AIDC が記録や画面に出すときは伏せる。
