@@ -69,7 +69,7 @@ export interface AppData {
   org?: Org;
   inbox?: CeoRequest[];
   reloadInbox(): void;
-  /** 社員の範囲外の操作の確認（Q123）。答えを待つものと最近答えたもの */
+  /** 社員の範囲外の権限プロンプト（Q123）。答えを待つものと最近答えたもの */
   ops?: OpConfirm[];
   reloadOps(): void;
   nav: Nav;

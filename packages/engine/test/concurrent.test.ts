@@ -211,7 +211,7 @@ describe("裏で動かしたサーバーが残ったとき（M15 段階A）", ()
       },
       { settings: { "access.capabilities": "web,command,browser" } },
     );
-    // 部長だけがコマンド実行を持ち（広い柵）、サーバーの見張りが付く。メンバーは Web だけで、見張りを持たない
+    // 部長だけが Bash を持ち（サンドボックス「広い」）、サーバーの見張りが付く。メンバーは Web だけで、見張りを持たない
     const people = queries.org(t.db).employees.filter((e) => e.handle === "misaki" || e.handle === "ren");
     setDepartmentCapabilities(t.engine.ctx, t.dept.id, {
       people: people.map((e) => ({

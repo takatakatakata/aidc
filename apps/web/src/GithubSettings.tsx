@@ -463,7 +463,7 @@ export function LevelGuide() {
 }
 
 /**
- * 社員の権限の選択。Web検索・閲覧、コマンド実行、ブラウザでの確認、GitHub などを縦に並べる（アクセス権限と同じ形）。
+ * 社員の権限の選択。WebSearch・WebFetch、Bash、ブラウザでの確認、GitHub などを縦に並べる（アクセス権限と同じ形）。
  * 合わせて要る権限が足りないときは、示して一緒に選べるようにする（Q121）。
  * GitHub を選ぶと、登録したリポジトリごとに段階を選ぶ（上限まで。付けたときは「読む」から）。
  * main まで・リリースまでは、危なさと効く安全装置を示す（Q110・Q112）
@@ -504,7 +504,7 @@ export function CapabilityChecks({ value, onChange }: { value: Capability[]; onC
           const note = appOff
             ? `${CLAUDE_CODE_CAPABILITIES.includes(c) ? "設定 › Claude Code" : "設定 › アクセス権限"}でアプリ全体で止めています${value.includes(c) ? "（選んだものは残っています）" : ""}`
             : c === "ios"
-              ? "コマンド実行と合わせて使い、コマンドの柵が広い柵か柵なしのプロジェクトで使えます"
+              ? "Bash と合わせて使い、サンドボックスが「広い」かサンドボックスなしのプロジェクトで使えます"
               : undefined;
           return (
             <li key={c}>

@@ -328,7 +328,7 @@ export class Engine {
    */
   private recover() {
     const db = this.opts.store.db;
-    // 社員が待っていた操作の確認は、待つ社員がもういないので取り下げる（区切ったものは残す。Q123 (5)）
+    // 社員が待っていた権限プロンプトは、待つ社員がもういないので取り下げる（区切ったものは残す。Q123 (5)）
     withdrawStale(this.ctx);
     const left = all<{
       id: string;
@@ -1409,14 +1409,14 @@ export class Engine {
     const perm = a.runId
       ? toolsFor(db, a.capabilities)
       : { tools: [], allowed: [], sandbox: false, browser: false, ios: false };
-    // 柵の選択（Q124）。相談役はコマンドを持たない
+    // サンドボックスの選択（Q124）。相談役はコマンドを持たない
     const fence: Fence = a.runId && a.role !== "advisor" ? fenceOf(db, a.runId) : "standard";
     const external = settingValue(db, "access.external");
-    // 手元のサーバー：広い柵と柵なしのコマンド（いまの柵は待ち受けない。Q117・Q124。見張りはどの柵でも続ける）
+    // 手元のサーバー：サンドボックス「広い」とサンドボックスなしのコマンド（「作業フォルダだけ」は待ち受けない。Q117・Q124。見張りはどのサンドボックスでも続ける）
     const servers = perm.sandbox && fence !== "standard";
     const github = a.runId && a.role !== "advisor" ? githubLevels(a.capabilities) : {};
     const githubTools = githubToolDefs(github).map((t) => `mcp__aidc__${t.name}`);
-    // 社員ごとのモデルと推論強度がなければ、設定の管理役・実務役の初期値を使う（要件「認証と利用枠」）。相談役は管理役の値
+    // 社員ごとのモデルと effort レベルがなければ、設定の管理役・実務役の初期値を使う（要件「認証と利用枠」）。相談役は管理役の値
     const kind = a.role === "member" ? "member" : "manager";
     const model = me.model || settingValue(db, `ai.${kind}.model`) || null;
     const effort = me.effort || settingValue(db, `ai.${kind}.effort`) || null;
@@ -1542,7 +1542,7 @@ export class Engine {
         ...(perm.sandbox && { ...commandEnv(cwd, port), ...CLEAN_ENV, PATH: await userPath() }),
         ...(a.gitAs && isRepo(cwd) && identityEnv(a.gitAs)),
       };
-      // CEOの Claude Code の道具（Q125）：起動のたびに、いまある道具から社員に付いたものを決めて渡す
+      // CEOのスキル・プラグイン・MCP（Q125）：起動のたびに、いまある道具から社員に付いたものを決めて渡す
       const claudeTools =
         a.role === "advisor"
           ? undefined
@@ -1563,7 +1563,7 @@ export class Engine {
           permissionPromptTool: `mcp__aidc__${PROMPT_TOOL}`,
           askUnsandboxed: true,
           askDomains: plan.askDomains,
-          // 柵の外の実行などは、フックの中でCEOの返事を30分まで待つ
+          // サンドボックスの外の実行などは、フックの中でCEOの返事を30分まで待つ
           hookCommand: hookCommand(
             hookFile,
             (this.mcpUrl ?? "http://127.0.0.1:0/mcp").replace(/\/mcp$/, "/hook"),
@@ -1691,7 +1691,7 @@ function recordCommand(ctx: Ctx, caller: Caller, input: unknown) {
   const outside = i.dangerouslyDisableSandbox === true;
   addHistory(ctx, {
     kind: "op:command",
-    summary: `${outside ? "柵の外で" : ""}コマンド：${i.command.slice(0, 300)}`,
+    summary: `${outside ? "サンドボックスの外で" : ""}コマンド：${i.command.slice(0, 300)}`,
     actorId: caller.employeeId,
     runId: caller.runId,
     taskId: caller.taskId,
@@ -1699,7 +1699,7 @@ function recordCommand(ctx: Ctx, caller: Caller, input: unknown) {
   });
 }
 
-/** 操作の記録：許されずに実行されなかった操作（判定役が止めたもの、CEOが却下したものなど） */
+/** 操作の記録：許されずに実行されなかった操作（分類器が止めたもの、CEOが却下したものなど） */
 function recordDenied(ctx: Ctx, caller: Caller, denied: { tool: string; target: string }[]) {
   for (const d of denied)
     addHistory(ctx, {

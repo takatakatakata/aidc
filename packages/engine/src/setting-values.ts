@@ -40,9 +40,9 @@ function folderList(v: string) {
 const capabilitySet = (v: string) =>
   v === "" || v.split(",").every((c) => isBasicCapability(c) || c === "github")
     ? undefined
-    : "Web検索・閲覧（web）・コマンド実行（command）・ブラウザでの確認（browser）・iOS での確認（ios）・GitHub（github）から選んでください";
+    : "WebSearch・WebFetch（web）・Bash（command）・ブラウザでの確認（browser）・iOS での確認（ios）・GitHub（github）から選んでください";
 
-/** 使わせてよい Claude Code の道具（Q125）：skill:<名前> などの JSON の配列。300個まで */
+/** 使わせてよいスキル・プラグイン・MCP（Q125）：skill:<名前> などの JSON の配列。300個まで */
 function toolList(v: string) {
   let list: unknown;
   try {
@@ -55,12 +55,12 @@ function toolList(v: string) {
   return list.length > 300 ? "選べる道具は300個までです" : undefined;
 }
 
-/** CEOの方針（Q123）：1行に1つ、50行・4000文字まで */
+/** auto モードの拒否ルール（Q123）：1行に1つ、50行・4000文字まで */
 const policyText = (v: string) =>
   v.length > 4000
-    ? "CEOの方針は4000文字までにしてください"
+    ? "auto モードの拒否ルールは4000文字までにしてください"
     : v.split("\n").filter((l) => l.trim()).length > 50
-      ? "CEOの方針は50行までにしてください"
+      ? "auto モードの拒否ルールは50行までにしてください"
       : undefined;
 
 /** 最初に開くエリア：オフィス全体か部署の id */
@@ -89,9 +89,9 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   "run.retries": { default: "2", check: int(0, 5), label: "一時的な失敗をやり直す回数" },
   "run.corrections": { default: "2", check: int(0, 5), label: "必須項目の不足を差し戻す回数" },
   "ai.manager.model": { default: "", check: oneOf(MODELS), label: "管理役の初期モデル" },
-  "ai.manager.effort": { default: "", check: oneOf(EFFORTS), label: "管理役の初期の推論強度" },
+  "ai.manager.effort": { default: "", check: oneOf(EFFORTS), label: "管理役の初期の effort レベル" },
   "ai.member.model": { default: "", check: oneOf(MODELS), label: "実務役の初期モデル" },
-  "ai.member.effort": { default: "", check: oneOf(EFFORTS), label: "実務役の初期の推論強度" },
+  "ai.member.effort": { default: "", check: oneOf(EFFORTS), label: "実務役の初期の effort レベル" },
   "power.preventSleep": { default: "1", check: flag, label: "作業中はスリープを防ぐ" },
   "app.resident": { default: "1", check: flag, label: "メニューバーに常駐する" },
   "app.updateCheck": { default: "1", check: flag, label: "新しい版を確かめる" },
@@ -113,10 +113,10 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   "access.folders": { default: "[]", check: folderList, label: "専用フォルダに選べる場所" },
   "access.capabilities": { default: "web,command,browser", check: capabilitySet, label: "実行できる操作" },
   "access.external": { default: "all", check: oneOf(["all", "read", "none"]), label: "外部への送信" },
-  "access.permissionMode": { default: "auto", check: oneOf(["ask", "auto"]), label: "許可のモード" },
-  "access.policy": { default: "", check: policyText, label: "CEOの方針" },
-  "access.fence": { default: "wide", check: oneOf(["standard", "wide"]), label: "柵" },
-  "access.claudeTools": { default: "[]", check: toolList, label: "社員に使わせてよい Claude Code の道具" },
+  "access.permissionMode": { default: "auto", check: oneOf(["ask", "auto"]), label: "権限モード" },
+  "access.policy": { default: "", check: policyText, label: "auto モードの拒否ルール" },
+  "access.fence": { default: "wide", check: oneOf(["standard", "wide"]), label: "サンドボックス" },
+  "access.claudeTools": { default: "[]", check: toolList, label: "社員に使わせてよいスキル・プラグイン・MCP" },
   "data.historyDays": {
     default: "0",
     check: oneOf(["0", "30", "90", "180", "365"]),

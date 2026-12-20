@@ -193,7 +193,7 @@ describe("アクセス権限", () => {
     expect(own(t)).toEqual(["web", "command", "browser"]);
   });
 
-  it("外部への送信を止めると、Web検索・閲覧と承認済みの利用申請も使わせない。権限の設定は残る", async () => {
+  it("外部への送信を止めると、WebSearch・WebFetch と承認済みの利用申請も使わせない。権限の設定は残る", async () => {
     const t = setup({ "misaki-01": { actions: [PLAN] } });
     const p = await started(t);
     expect(externalAllowed(t.db)).toBe(true);

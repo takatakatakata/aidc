@@ -5531,7 +5531,7 @@ html.phone .cap-lack {
   margin-bottom: 4px;
 }
 
-/* 操作の確認（Q123）：コマンドやファイルの場所そのものを、折り返して等幅で見せる */
+/* 権限プロンプト（Q123）：コマンドやファイルの場所そのものを、折り返して等幅で見せる */
 .op-detail {
   margin: 8px 0 0;
   padding: 8px;
@@ -5595,7 +5595,7 @@ html.phone .cap-lack {
   accent-color: var(--accent);
 }
 
-/* Claude Code の道具（Q125）：設定の一覧と、社員・役割に付ける欄 */
+/* スキル・プラグイン・MCP（Q125）：設定の一覧と、社員・役割に付ける欄 */
 .tool-kind {
   margin: 16px 0 0;
   padding: 0;

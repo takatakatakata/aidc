@@ -77,13 +77,13 @@ export type Caller = {
   ios?: boolean;
   /** その実行の中止の知らせ（時間のかかる道具を止める） */
   signal?: AbortSignal;
-  /** 作業フォルダ（操作の確認で、相対パスを直し、書いてよい場所の外を見分ける。Q123） */
+  /** 作業フォルダ（権限プロンプトで、相対パスを直し、書いてよい場所の外を見分ける。Q123） */
   cwd?: string;
   /** 書いてよい場所（絶対パス。M13 段階C）。この外への作業フォルダの中の書き込みは、確認に回さずに断る */
   writeArea?: string[];
   /** 範囲外の操作をCEOに確認できる（部長・メンバーの実行。Q123） */
   confirm?: boolean;
-  /** そのコマンドだけ通信先を足す指定も確認に回す（すべての通信先に通信できる広い柵では false。Q124） */
+  /** そのコマンドだけ許可するドメインの追加も確認に回す（すべての通信先に通信できるサンドボックス「広い」では false。Q124） */
   askDomains?: boolean;
 };
 
@@ -203,7 +203,7 @@ const STAFF_WAIT = new Set(["人員待ち", "未定"]);
 const LAUNCH_TOOL: ToolDef = {
   name: "set_launch",
   description:
-    "CEOが「動かしてみる」で開けるように、アプリの動かし方を成果に添える。AIDC が外への通信のない柵の中で実際に組み立てて確かめ、できなければ理由を返す。出し直すと置き換わる。サーバーが要るアプリは対象外。",
+    "CEOが「動かしてみる」で開けるように、アプリの動かし方を成果に添える。AIDC が外への通信のないサンドボックスの中で実際に組み立てて確かめ、できなければ理由を返す。出し直すと置き換わる。サーバーが要るアプリは対象外。",
   inputSchema: {
     type: "object",
     properties: {
@@ -428,7 +428,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
   {
     name: "submit_application",
     description:
-      "この Mac への導入をCEOに依頼する。作業に要る言語や道具がこの Mac に無く、メンバーが柵の外での実行（CEOの確認つき）でも入れられないもの（パスワードの要るもの、Xcode、ログインやライセンスの要るもの、画面で進めるインストーラ）に使う。CEOが入れて「入れた」を押すと、AIDC が入ったことを確かめる。計画の時点でも、作業の途中でも出せる。",
+      "この Mac への導入をCEOに依頼する。作業に要る言語や道具がこの Mac に無く、メンバーがサンドボックスの外での実行（CEOの確認つき）でも入れられないもの（パスワードの要るもの、Xcode、ログインやライセンスの要るもの、画面で進めるインストーラ）に使う。CEOが入れて「入れた」を押すと、AIDC が入ったことを確かめる。計画の時点でも、作業の途中でも出せる。",
     inputSchema: {
       type: "object",
       properties: {
@@ -532,7 +532,7 @@ export const MEMBER_TOOLS: ToolDef[] = [
         capability: {
           ...str,
           description:
-            "申請する権限（web=Web検索・閲覧、command=コマンド実行（sandbox の中）、browser=ブラウザでの確認（作業フォルダの HTML や自分のサーバーを Chrome で開いて確かめる）、ios=iOS での確認（Expo で作ったアプリを、自分の Metro から iOS シミュレーターで開いて確かめる。command と合わせて使い、コマンドの柵が広い柵か柵なしのときだけ使える）、skill:<名前>・plugin:<名前>・mcp:<名前>=CEOの Claude Code の道具。通信先が足りないだけなら申請せず、Bash の allowed_domains でCEOの確認を受ける）",
+            "申請する権限（web=WebSearch・WebFetch、command=Bash、browser=ブラウザでの確認（作業フォルダの HTML や自分のサーバーを Chrome で開いて確かめる）、ios=iOS での確認（Expo で作ったアプリを、自分の Metro から iOS シミュレーターで開いて確かめる。command と合わせて使い、サンドボックスが「広い」かサンドボックスなしのときだけ使える）、skill:<名前>・plugin:<名前>・mcp:<名前>=CEOのスキル・プラグイン・MCP。通信先が足りないだけなら申請せず、Bash の allowed_domains でCEOの確認を受ける）",
         },
         reason: { ...str, description: "何のために要るか、使わないとどうなるか" },
       },
@@ -692,7 +692,7 @@ async function attachLaunch(ctx: Ctx, caller: Caller, input: Record<string, unkn
 async function checkOnIos(ctx: Ctx, caller: Caller, input: Record<string, unknown>): Promise<ToolResult> {
   if (!caller.ios)
     return {
-      text: `この作業では「iOS での確認」が使えません。権限が無いか、このプロジェクトのコマンドの柵（いまの柵）ではサーバーを立てられないためです。${askFor(caller, "ios")}（command も要り、柵が広い柵か柵なしのときだけ使えます）`,
+      text: `この作業では「iOS での確認」が使えません。権限が無いか、このプロジェクトのサンドボックス（「作業フォルダだけ」）ではサーバーを立てられないためです。${askFor(caller, "ios")}（command も要り、サンドボックスが「広い」かサンドボックスなしのときだけ使えます）`,
       isError: true,
     };
   try {
@@ -1725,8 +1725,8 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       if (type !== "install")
         throw new ToolError(
           type === "registry"
-            ? "置き場の追加の申請は無くなりました。いまの柵で通信が要るときは、メンバーが Bash の allowed_domains を付けてCEOの確認を受けます"
-            : "外部サービスの閲覧の申請は無くなりました。Web で読むものは権限「Web検索・閲覧」で読みます（無ければ権限の依頼で足します）",
+            ? "置き場の追加の申請は無くなりました。サンドボックス「作業フォルダだけ」で通信が要るときは、メンバーが Bash の allowed_domains を付けてCEOの確認を受けます"
+            : "外部サービスの閲覧の申請は無くなりました。Web で読むものは権限「WebSearch・WebFetch」で読みます（無ければ権限の依頼で足します）",
         );
       const data = installApplication(input);
       const dup = all<{ data: string }>(

@@ -22,7 +22,7 @@ import { type Caller, callToolAsync } from "../src/tools.ts";
 import { endTry, findLaunches, normalizeLaunch, sendTryNote, startTry, Tryouts, tryInfo } from "../src/tryout.ts";
 import { TurnConnector } from "./turns.ts";
 
-// 動かしてみる（要件 Q122）：成果の写しを柵の中で組み立て、できたものだけをこの Mac の中だけで配る
+// 動かしてみる（要件 Q122）：成果の写しをサンドボックスの中で組み立て、できたものだけをこの Mac の中だけで配る
 
 const temp = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `aidc-${name}-`)));
 const put = (root: string, files: Record<string, string>) => {
@@ -34,7 +34,7 @@ const put = (root: string, files: Record<string, string>) => {
 };
 const node = async () => (await realNode()) ?? process.execPath;
 
-describe("動かしてみる：柵", () => {
+describe("動かしてみる：サンドボックス", () => {
   it("すべてを断ったうえで、書ける場所を1つだけ許す。決まりの文に入れられない名前は断る", () => {
     const p = fenceProfile({ work: "/w", readable: ["/n"] });
     expect(p).toContain("(deny default)");
@@ -50,7 +50,7 @@ describe("動かしてみる：柵", () => {
     expect(nodeReadable("/bin/node", "/Users/a")).toEqual(["/bin/node", "/lib/node_modules"]);
   });
 
-  it("柵の中からは、外に書けず、ほかのファイルを読めず、この Mac の中へも通信できない", async () => {
+  it("サンドボックスの中からは、外に書けず、ほかのファイルを読めず、この Mac の中へも通信できない", async () => {
     const work = temp("fence");
     const other = put(temp("other"), { "secret.txt": "ひみつの中身" });
     let hits = 0;

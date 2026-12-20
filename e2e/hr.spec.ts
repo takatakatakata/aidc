@@ -130,12 +130,12 @@ test("部長とメンバーの権限を、部署の一覧からまとめて変�
     const save = region.getByRole("button", { name: "保存する" });
     await expect(save).toBeDisabled();
     // 部長も、メンバーと同じ項目から選べる。足りない権限を示し、一緒に選べる
-    await box("高橋 美咲：コマンド実行").uncheck();
+    await box("高橋 美咲：Bash").uncheck();
     await box("高橋 美咲：iOS での確認").check();
-    await expect(region.getByText(/iOS での確認を使うには、コマンド実行も要ります/)).toBeVisible();
+    await expect(region.getByText(/iOS での確認を使うには、Bash も要ります/)).toBeVisible();
     await shot("caps-missing");
     await region.getByRole("button", { name: "足りない権限も選ぶ" }).click();
-    await expect(box("高橋 美咲：コマンド実行")).toBeChecked();
+    await expect(box("高橋 美咲：Bash")).toBeChecked();
     // 全員にまとめて付ける
     await box("全員：iOS での確認").check();
     await shot("caps-table");
@@ -159,7 +159,7 @@ test("部長とメンバーの権限を、部署の一覧からまとめて変�
     await add.getByRole("checkbox", { name: "ブラウザでの確認" }).uncheck();
     await shot("caps-assign");
     await add.getByRole("button", { name: "追加する" }).click();
-    await expect(box("北村 セナ：Web検索・閲覧")).toBeChecked();
+    await expect(box("北村 セナ：WebSearch・WebFetch")).toBeChecked();
     await expect(box("北村 セナ：ブラウザでの確認")).not.toBeChecked();
     expect(await capsOf("sena")).toEqual(["web", "command"]);
   } finally {
@@ -259,7 +259,7 @@ test("相談役に相談し、操作の案を確認して実行する。スレ�
 
     // すでにある部署と役割の編集を頼む。変わる項目だけを変更前と変更後で示し、権限の変更は目立たせる
     await box.fill(
-      "企画部の担当領域に「社外向けの提案書」も加えて、部長の高橋 美咲の権限はWeb検索・閲覧だけにしてください。それと、役割「レビュー」の共通スキルに、数字と固有名詞は必ず出典と照らして確かめる、という一文を足してください。",
+      "企画部の担当領域に「社外向けの提案書」も加えて、部長の高橋 美咲の権限は WebSearch・WebFetch だけにしてください。それと、役割「レビュー」の共通スキルに、数字と固有名詞は必ず出典と照らして確かめる、という一文を足してください。",
     );
     await win.getByRole("button", { name: "送信" }).click();
     const edit = win.getByRole("article", { name: /操作の案/ }).last();

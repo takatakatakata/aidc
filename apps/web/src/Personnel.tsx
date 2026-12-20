@@ -604,7 +604,7 @@ export function PersonSheet({ id, onBack }: { id: string; onBack?: () => void })
       {(e.position === "manager" || e.position === "member") && (
         <section className="section">
           <h3>操作の記録</h3>
-          <p className="muted">実行したコマンド、止められた操作、CEOへの操作の確認と答えです。</p>
+          <p className="muted">実行したコマンド、止められた操作、CEOへの権限プロンプトと答えです。</p>
           <OpRecords employeeId={e.id} />
         </section>
       )}
@@ -791,7 +791,7 @@ export function PersonForm({
     const r = roleList.find((x) => x.id === rid);
     setForm((f) => ({ ...f, roleId: rid, model: r?.model ?? f.model, effort: r?.effort ?? f.effort }));
   };
-  // 新規雇用では、役割が未選択なら一覧の最初を選び、最初の一度だけモデルと推論強度に役割の推奨値を入れる
+  // 新規雇用では、役割が未選択なら一覧の最初を選び、最初の一度だけモデルと effort レベルに役割の推奨値を入れる
   const seeded = useRef(false);
   useEffect(() => {
     if (edit || from || !ready || !roles.data) return;
@@ -989,7 +989,7 @@ export function PersonForm({
 
   const title = edit ? `${t?.name ?? "社員"}を編集` : from ? "同じ設定で雇用" : "新規雇用";
   const sub = edit
-    ? "名前とIDを変えると、Messageの表記や過去の記録の表示も新しいものに変わります。モデル・推論強度・スキルの変更は次の実行から使います。"
+    ? "名前とIDを変えると、Messageの表記や過去の記録の表示も新しいものに変わります。モデル・effort レベル・スキルの変更は次の実行から使います。"
     : "担当業務と人材像を書き、名前・ID・個別スキルを確認してから登録します。";
 
   return (
@@ -1187,7 +1187,7 @@ export function PersonForm({
                   </div>
                 </div>
                 <div className="field">
-                  <span className="lab">モデル・推論強度</span>
+                  <span className="lab">モデル・effort レベル</span>
                   <div>
                     <div className="inline">
                       <select
@@ -1203,21 +1203,21 @@ export function PersonForm({
                         ))}
                       </select>
                       <select
-                        aria-label="推論強度"
+                        aria-label="effort レベル"
                         value={form.effort ?? ""}
                         onChange={(e) => set("effort", e.target.value || null)}
                       >
-                        <option value="">推論強度 設定の初期値</option>
+                        <option value="">effort レベル 設定の初期値</option>
                         {Object.entries(EFFORT_LABEL).map(([k, v]) => (
                           <option key={k} value={k}>
-                            推論強度 {v}
+                            effort レベル {v}
                           </option>
                         ))}
                       </select>
                     </div>
                     <div className="help-in">
                       {role?.model ? `役割「${role.name}」の推奨は ${modelText(role)} です。` : ""}
-                      上位のモデルや高い推論強度ほど、利用枠の消費が増えます。
+                      上位のモデルや高い effort レベルほど、利用枠の消費が増えます。
                     </div>
                   </div>
                 </div>
@@ -1273,7 +1273,7 @@ export function EffectiveList({ list }: { list: EffectiveCapability[] }) {
   );
 }
 
-/** 役割から付いた Claude Code の道具。この社員だけ外せる（Q125） */
+/** 役割から付いたスキル・プラグイン・MCP。この社員だけ外せる（Q125） */
 function RoleTools({ e }: { e: EmployeeDetail }) {
   const roles = useRoles();
   const tools = roles.data?.find((r) => r.id === e.roleId)?.tools ?? [];

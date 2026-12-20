@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// iOS での確認（Q119）の、柵をかけた使い捨ての端末の操作。端末の操作には simctl と AXe を使う
+// iOS での確認（Q119）の、サンドボックスをかけた使い捨ての端末の操作。端末の操作には simctl と AXe を使う
 
 export interface RunResult {
   ok: boolean;
@@ -109,7 +109,7 @@ export function findElement(list: IosElement[], name: string): IosElement | unde
   return undefined;
 }
 
-// ---------- 柵をかけた端末 ----------
+// ---------- サンドボックスをかけた端末 ----------
 
 export class GuardedSim {
   udid = "";
@@ -194,10 +194,10 @@ export class GuardedSim {
   }
 
   /**
-   * 中のすべてのプロセスに柵がかかっていることを、Mac の側から確かめる。確かめられなければ例外にする。
-   * 起動役（xpcproxy_sim。Apple のもので、アプリのコードは動かさない）は、サービスに入れ替わるまで柵の外に見え、
-   * 入れ替わると柵がかかる。少し待っても起動役だけが残っていれば、通してよいとみなす。
-   * 起動役のほかに柵の外のものが続けて見えたら、すぐに止める
+   * 中のすべてのプロセスにサンドボックスがかかっていることを、Mac の側から確かめる。確かめられなければ例外にする。
+   * 起動役（xpcproxy_sim。Apple のもので、アプリのコードは動かさない）は、サービスに入れ替わるまでサンドボックスの外に見え、
+   * 入れ替わるとサンドボックスがかかる。少し待っても起動役だけが残っていれば、通してよいとみなす。
+   * 起動役のほかにサンドボックスの外のものが続けて見えたら、すぐに止める
    */
   async verify(signal: AbortSignal) {
     let before = new Set<string>();
@@ -218,11 +218,12 @@ export class GuardedSim {
       if (seen && out.length === 0) return;
       const left = out.filter((p) => !/^(\S*\/)?xpcproxy_sim\b/.test(p.args)).map((p) => p.pid);
       if (left.some((pid) => before.has(pid)))
-        throw new Error("シミュレーターの中に柵のかかっていないプロセスがあるため、止めました");
+        throw new Error("シミュレーターの中にサンドボックスのかかっていないプロセスがあるため、止めました");
       before = new Set(left);
       const waited = Date.now() - started;
       if (seen && left.length === 0 && waited > 5_000) return;
-      if (waited > 20_000) throw new Error("シミュレーターの柵を確かめられなかったため、アプリを開かずに止めました");
+      if (waited > 20_000)
+        throw new Error("シミュレーターのサンドボックスを確かめられなかったため、アプリを開かずに止めました");
       await sleep(400, signal);
     }
   }

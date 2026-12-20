@@ -192,7 +192,7 @@ describe("除いた申請（v0.108）", () => {
     });
     const out = t.agent.results["misaki-01"] ?? [];
     expect(out[0]).toMatch(/^NG .*allowed_domains/);
-    expect(out[1]).toMatch(/^NG .*Web検索・閲覧/);
+    expect(out[1]).toMatch(/^NG .*WebSearch・WebFetch/);
     expect(queries.requests(t.db).filter((r) => r.kind === "application")).toHaveLength(0);
   });
 

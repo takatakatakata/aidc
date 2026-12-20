@@ -16,7 +16,7 @@ import { createProject, decide, Engine, queries, requestProject, updateSettings 
 import { all, one } from "../src/util.ts";
 import { TurnConnector } from "./turns.ts";
 
-// 柵の選択（Q124）：いまの柵・広い柵・柵なしで、コマンドに渡す書ける場所・書けない場所・読めない場所・通信先が変わる。
+// サンドボックスの選択（Q124）：「作業フォルダだけ」・サンドボックス「広い」・サンドボックスなしで、コマンドに渡す書ける場所・書けない場所・読めない場所・通信先が変わる。
 
 const home = homedir();
 
@@ -29,8 +29,8 @@ function dataArea() {
   return { dataDir, cwd: join(dataDir, "workspaces", "r1") };
 }
 
-describe("柵ごとの渡し方", () => {
-  it("いまの柵：書ける場所も通信先も足さない（通信先は確認で足す）。保存データ・ログイン情報・他のプロジェクトは読ませない", () => {
+describe("サンドボックスごとの渡し方", () => {
+  it("サンドボックス「作業フォルダだけ」：書ける場所も通信先も足さない（通信先は確認で足す）。保存データ・ログイン情報・他のプロジェクトは読ませない", () => {
     const { dataDir, cwd } = dataArea();
     const other = realpathSync(mkdtempSync(join(tmpdir(), "aidc-fence-other-")));
     const p = fencePlan({
@@ -48,7 +48,7 @@ describe("柵ごとの渡し方", () => {
     expect(p.allowRead).toEqual([cwd]);
   });
 
-  it("広い柵：ホームフォルダなどに書け、すべての通信先に通信できる。保存データは自分の作業フォルダの外を1つずつ止める", () => {
+  it("サンドボックス「広い」：ホームフォルダなどに書け、すべての通信先に通信できる。保存データは自分の作業フォルダの外を1つずつ止める", () => {
     const { dataDir, cwd } = dataArea();
     const other = realpathSync(mkdtempSync(join(tmpdir(), "aidc-fence-other-")));
     const p = fencePlan({ fence: "wide", external: "all", home, dataDir, cwd, workspace: cwd, otherFolders: [other] });
@@ -75,7 +75,7 @@ describe("柵ごとの渡し方", () => {
     expect(p.denyRead).toEqual(expect.arrayContaining([dataDir, other, join(home, ".ssh")]));
   });
 
-  it("広い柵：専用フォルダで動くときはデータ領域ごと止め、作業フォルダを含む他のプロジェクトのフォルダは止めない", () => {
+  it("サンドボックス「広い」：専用フォルダで動くときはデータ領域ごと止め、作業フォルダを含む他のプロジェクトのフォルダは止めない", () => {
     const { dataDir } = dataArea();
     const parent = realpathSync(mkdtempSync(join(tmpdir(), "aidc-fence-place-")));
     const cwd = join(parent, "app");
@@ -95,7 +95,7 @@ describe("柵ごとの渡し方", () => {
     expect(p.denyWrite).toContain(join(dataDir, "run"));
   });
 
-  it("外部への送信を「権限のとおり」にしていないとき、広い柵は外へ通信させず、この Mac の中の待ち受けだけ許す", () => {
+  it("外部への送信を「権限のとおり」にしていないとき、サンドボックス「広い」は外へ通信させず、この Mac の中の待ち受けだけ許す", () => {
     const { dataDir, cwd } = dataArea();
     for (const external of ["read", "none"]) {
       const p = fencePlan({ fence: "wide", external, home, dataDir, cwd, otherFolders: [] });
@@ -105,7 +105,7 @@ describe("柵ごとの渡し方", () => {
     }
   });
 
-  it("柵なし：コマンドを sandbox で動かさない", () => {
+  it("サンドボックスなし：コマンドを sandbox で動かさない", () => {
     const { dataDir, cwd } = dataArea();
     expect(fencePlan({ fence: "none", external: "all", home, dataDir, cwd, otherFolders: [] })).toMatchObject({
       sandbox: false,
@@ -114,7 +114,7 @@ describe("柵ごとの渡し方", () => {
     });
   });
 
-  it("起動の引数：書ける場所を足し、広い柵では通信先を足す指定を確認に回さない", () => {
+  it("起動の引数：書ける場所を足し、サンドボックス「広い」では許可するドメインの追加を確認に回さない", () => {
     const base = { prompt: "", cwd: "/w", tools: ["Bash"], sandbox: true, permissionPromptTool: "mcp__aidc__p" };
     const wide = buildArgs({ ...base, askUnsandboxed: true, askDomains: false, allowWrite: [home] });
     const settings = JSON.parse(wide[wide.indexOf("--settings") + 1] ?? "{}");
@@ -126,7 +126,7 @@ describe("柵ごとの渡し方", () => {
     expect(JSON.parse(std[std.indexOf("--settings") + 1] ?? "{}").hooks.PreToolUse[0].hooks[0].command).toContain(
       "allowed_domains",
     );
-    // 柵なし：Bash は渡すが、sandbox もまとめての許可もない（コマンドのたびに許可のモードを通る）
+    // サンドボックスなし：Bash は渡すが、sandbox もまとめての許可もない（コマンドのたびに権限モードを通る）
     const none = buildArgs({ ...base, sandbox: undefined });
     expect(none[none.indexOf("--tools") + 1]).toBe("Bash");
     expect(none).not.toContain("--allowedTools");
@@ -178,8 +178,8 @@ async function setup() {
   return { db, ctx, pid, start, runId, engine };
 }
 
-describe("柵の選択（会社全体の既定とプロジェクトの上書き）", () => {
-  it("既定は広い柵。会社全体でいまの柵にでき、プロジェクトで上書きでき、変更は業務履歴に残る", async () => {
+describe("サンドボックスの選択（会社全体の既定とプロジェクトの上書き）", () => {
+  it("既定はサンドボックス「広い」。会社全体でサンドボックス「作業フォルダだけ」にでき、プロジェクトで上書きでき、変更は業務履歴に残る", async () => {
     const t = await setup();
     expect(fenceOfProject(t.db, t.pid)).toBe("wide");
     expect(queries.projects(t.db).find((p) => p.id === t.pid)?.fenceEffective).toBe("wide");
@@ -192,23 +192,23 @@ describe("柵の選択（会社全体の既定とプロジェクトの上書き�
         t.ctx.db,
         "SELECT kind, summary FROM history WHERE kind = 'project_fence'",
       ),
-    ).toEqual([{ kind: "project_fence", summary: "「道具」の柵を柵なしにした" }]);
-    // 外部への送信を「権限のとおり」にしていないときは、柵なしを広い柵として動かす
+    ).toEqual([{ kind: "project_fence", summary: "「道具」のサンドボックスをサンドボックスなしにした" }]);
+    // 外部への送信を「権限のとおり」にしていないときは、サンドボックスなしを「広い」として動かす
     updateSettings(t.ctx, { values: { "access.external": "read" }, version: 2 });
     expect(fenceOfProject(t.db, t.pid)).toBe("wide");
     setProjectFence(t.ctx, t.pid, "");
     expect(queries.project(t.db, t.pid)?.fence).toBe("");
-    expect(() => setProjectFence(t.ctx, t.pid, "open")).toThrow("柵を選んでください");
+    expect(() => setProjectFence(t.ctx, t.pid, "open")).toThrow("サンドボックスを選んでください");
   });
 
-  it("スマホからは会社全体の柵をいまの柵に狭められるが、広げられない", async () => {
+  it("スマホからは会社全体のサンドボックスを「作業フォルダだけ」に狭められるが、広げられない", async () => {
     const t = await setup();
     const phone = { ...t.ctx, device: "スマホ" };
     updateSettings(phone, { values: { "access.fence": "standard" }, version: 1 });
     expect(() => updateSettings(phone, { values: { "access.fence": "wide" }, version: 2 })).toThrow("PCで行います");
   });
 
-  it("広い柵の社員には、ホームフォルダへの書き込みとすべての通信先、手元のサーバーを渡し、指示文で伝える", async () => {
+  it("サンドボックス「広い」の社員には、ホームフォルダへの書き込みとすべての通信先、手元のサーバーを渡し、指示文で伝える", async () => {
     const t = await setup();
     const run = await t.start();
     expect(fenceOf(t.db, t.runId())).toBe("wide");
@@ -218,11 +218,11 @@ describe("柵の選択（会社全体の既定とプロジェクトの上書き�
     expect(run?.askDomains).toBe(false);
     expect(Number(run?.env?.PORT)).toBeGreaterThan(0);
     expect(run?.denyRead).toEqual(expect.arrayContaining([join(home, ".ssh")]));
-    expect(run?.prompt).toContain("【コマンドの柵：広い柵】");
+    expect(run?.prompt).toContain("【サンドボックス：「広い」】");
     expect(run?.prompt).not.toContain("ライブラリの置き場だけです");
   });
 
-  it("柵なしの社員のコマンドは sandbox の外で動き、まとめて許さない", async () => {
+  it("サンドボックスなしの社員のコマンドは sandbox の外で動き、まとめて許さない", async () => {
     const t = await setup();
     setProjectFence(t.ctx, t.pid, "none");
     const run = await t.start();
@@ -231,10 +231,10 @@ describe("柵の選択（会社全体の既定とプロジェクトの上書き�
     expect(run?.allowedTools).not.toContain("Bash");
     expect(run?.network).toBeUndefined();
     expect(run?.denyRead).toBeUndefined();
-    expect(run?.prompt).toContain("【コマンドの柵：柵なし】");
+    expect(run?.prompt).toContain("【サンドボックス：サンドボックスなし】");
   });
 
-  it("いまの柵の社員は、これまでどおり作業フォルダにだけ書け、通信先を足す指定を確認に回す", async () => {
+  it("サンドボックス「作業フォルダだけ」の社員は、これまでどおり作業フォルダにだけ書け、許可するドメインの追加を確認に回す", async () => {
     const t = await setup();
     setProjectFence(t.ctx, t.pid, "standard");
     const run = await t.start();

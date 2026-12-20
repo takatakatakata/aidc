@@ -16,7 +16,7 @@ describe("使い方 › AIDC が動ける範囲のいまの状態", () => {
     });
   });
 
-  it("手元のサーバーと iOS での確認は、コマンド実行と合わせて使い、サーバーは広い柵の既定でだけ使える（v0.108）", () => {
+  it("手元のサーバーと iOS での確認は、Bash と合わせて使い、サーバーはサンドボックス「広い」の既定でだけ使える（v0.108）", () => {
     expect(scopeState(values("command,ios", "all"), gh)).toMatchObject({ servers: true, ios: true, open: true });
     expect(scopeState(values("ios", "all"), gh)).toMatchObject({ servers: false, ios: false });
     expect(scopeState(values("command,ios", "all", "standard"), gh)).toMatchObject({

@@ -22,7 +22,7 @@ import { all, one } from "./util.ts";
 // 権限は部長もメンバーも1人ずつ持ち、部署には持たせない（v0.98）。役職による例外もない。社員が使える権限は、社員の権限と
 // プロジェクトの権限（申請で足した、その回の間だけ）を合わせたもので、アプリ全体の上限（設定 › Claude Code・アクセス権限）と
 // 外部への送信のスイッチを越えない。部長は権限を渡さず、足りないときはCEOに依頼する。
-// 実行に渡す Claude Code の道具は、ここで決めた権限からだけ組み立てる（渡していない道具は使えない）。
+// 実行に渡す Claude Code のツールは、ここで決めた権限からだけ組み立てる（渡していない道具は使えない）。
 
 /** 専用フォルダに選べる場所（設定 › アクセス権限）。登録がなければ空 */
 export function allowedFolders(db: DatabaseSync): string[] {
@@ -47,8 +47,8 @@ export function folderAllowed(db: DatabaseSync, folder: string): boolean {
 }
 
 export function capabilityLabel(c: string) {
-  if (c === "web") return "Web検索・閲覧";
-  if (c === "command") return "コマンド実行（sandbox の中）";
+  if (c === "web") return "WebSearch・WebFetch";
+  if (c === "command") return "Bash";
   if (c === "browser") return "ブラウザでの確認";
   if (c === "ios") return "iOS での確認";
   // 前の版の権限（v0.108 で除いた）。記録を示すためだけに名前を残す
@@ -95,7 +95,7 @@ export function externalMode(db: DatabaseSync): ExternalMode {
   return v === "none" ? "none" : v === "read" ? "read" : "all";
 }
 
-/** 外部への送信をすべて止めていないか。止めていれば、Web検索・閲覧も使わせない */
+/** 外部への送信をすべて止めていないか。止めていれば、WebSearch・WebFetch も使わせない */
 export function externalAllowed(db: DatabaseSync): boolean {
   return externalMode(db) !== "none";
 }
@@ -112,7 +112,7 @@ export function ownCapabilities(db: DatabaseSync, employeeId: string): Capabilit
   return capabilityList(e?.capabilities);
 }
 
-/** 役割に付く Claude Code の道具と、社員ごとに外した道具（Q125） */
+/** 役割に付くスキル・プラグイン・MCP と、社員ごとに外した道具（Q125） */
 export function roleTools(db: DatabaseSync, employeeId: string): { tools: ToolCapability[]; off: ToolCapability[] } {
   const r = one<{ tools: string | null; off: string }>(
     db,
@@ -178,7 +178,7 @@ export function effectiveCapabilities(
   for (const [c, from] of found) {
     let use: Capability | undefined = c;
     if (splitGithubCapability(c)) use = capGithub(db, c, mode);
-    // Claude Code の道具は、会社全体で使わせてよいものだけ。MCP とプラグインは外へ送りうるため、外部への送信を
+    // スキル・プラグイン・MCP は、会社全体で使わせてよいものだけ。MCP とプラグインは外へ送りうるため、外部への送信を
     // 「権限のとおり」にしているときだけ使える（Q125）
     else if (isToolCapability(c))
       use = toolAllowed(company, c) && (c.startsWith("skill:") || mode === "all") ? c : undefined;
@@ -213,7 +213,7 @@ export function judge(
       return { ok: false, reason: "connection" };
     return { ok: true };
   }
-  // Claude Code の道具：会社全体で使わせてよいものだけ。MCP とプラグインは外部への送信が「権限のとおり」のときだけ（Q125）
+  // スキル・プラグイン・MCP：会社全体で使わせてよいものだけ。MCP とプラグインは外部への送信が「権限のとおり」のときだけ（Q125）
   if (isToolCapability(c)) {
     if (!toolAllowed(companyTools(db), c)) return { ok: false, reason: "tools" };
     if (!c.startsWith("skill:") && externalMode(db) !== "all") return { ok: false, reason: "external" };
@@ -232,15 +232,16 @@ export function judgeText(r: JudgeReason) {
     connection:
       "設定 › アクセス権限の GitHub で、このリポジトリを登録していないか、段階の上限を超えています（CEOが設定を変えない限り使えません）",
     app: "設定（Claude Code かアクセス権限）で、アプリ全体で止めている操作です（CEOが設定を変えない限り使えません）",
-    tools: "設定 › Claude Code の道具で、社員に使わせてよいものに入っていません（CEOが設定を変えない限り使えません）",
+    tools:
+      "設定 › スキル・プラグイン・MCP で、社員に使わせてよいものに入っていません（CEOが設定を変えない限り使えません）",
     external: "設定 › アクセス権限で、外部への送信を止めています（CEOが設定を変えない限り使えません）",
   }[r];
 }
 
 /**
  * 権限から、Claude Code に渡す道具・許可する道具・sandbox の要否・ブラウザでの確認と iOS での確認の可否を組み立てる。
- * コマンドの通信と待ち受け（手元のサーバー）は、権限ではなく柵の選択で決める（Q117・Q124。v0.108）。
- * iOS での確認（Q119）は、その社員の手元のサーバーを開くため、起動のときに待ち受けを許す柵かどうかで絞る
+ * コマンドの通信と待ち受け（手元のサーバー）は、権限ではなくサンドボックスの選択で決める（Q117・Q124。v0.108）。
+ * iOS での確認（Q119）は、その社員の手元のサーバーを開くため、起動のときに待ち受けを許すサンドボックスかどうかで絞る
  */
 export function toolsFor(db: DatabaseSync, caps: Capability[]) {
   const tools = new Set<string>();
@@ -260,14 +261,14 @@ export function toolsFor(db: DatabaseSync, caps: Capability[]) {
         allowed.add(t);
       }
     } else if (c === "command") {
-      // コマンドは sandbox（柵）の中で動かす（柵なしを選んだプロジェクトを除く。Q124）
+      // コマンドは サンドボックスの中で動かす（サンドボックスなしを選んだプロジェクトを除く。Q124）
       tools.add("Bash");
       sandbox = true;
     } else if (c === "browser") {
       // Chrome は sandbox の中では起動できないため、AIDC の道具（check_in_browser）が外で起動する
       browser = true;
     } else if (c === "ios") {
-      // シミュレーターは sandbox の中では動かせないため、AIDC の道具（check_on_ios）が、別の柵で閉じ込めて動かす
+      // シミュレーターは sandbox の中では動かせないため、AIDC の道具（check_on_ios）が、別のサンドボックスで閉じ込めて動かす
       ios = true;
     }
   }

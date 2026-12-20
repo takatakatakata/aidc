@@ -20,7 +20,7 @@ import { createProject, Engine, queries, requestProject, updateSettings } from "
 import { workspaceDir } from "../src/ops.ts";
 import { TurnConnector } from "./turns.ts";
 
-// Expo Go に届ける（要件 Q122 (8)・Q112・Q114）：柵の中で iPhone 用に組み立て、CEO が承認したものだけを Expo に送る
+// Expo Go に届ける（要件 Q122 (8)・Q112・Q114）：サンドボックスの中で iPhone 用に組み立て、CEO が承認したものだけを Expo に送る
 
 const temp = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `aidc-${name}-`)));
 const put = (root: string, files: Record<string, string>) => {

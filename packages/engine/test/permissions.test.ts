@@ -45,7 +45,7 @@ async function setup(turns: Record<string, Turn>, o: { caps?: string[] } = {}) {
   });
   const db = store.db;
   const ctx = engine.ctx;
-  // ここではいまの柵の渡し方を確かめる（広い柵・柵なしは command-fence.test.ts。Q124）
+  // ここではサンドボックス「作業フォルダだけ」の渡し方を確かめる（サンドボックス「広い」・サンドボックスなしは command-fence.test.ts。Q124）
   db.prepare("INSERT INTO settings (key, value) VALUES ('access.fence', 'standard')").run();
   const first = queries.org(db).departments[0];
   if (!first) throw new Error("部署がありません");
@@ -79,13 +79,13 @@ describe("権限の持ち方と、実行に渡す道具", () => {
     expect(m?.sandbox).toBe(true);
     expect(m?.prompt).not.toContain("部署の権限");
     expect(m?.prompt).toMatch(
-      /あなたが使える道具：作業フォルダの読み取り、Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認\n/,
+      /あなたが使える道具：作業フォルダの読み取り、WebSearch・WebFetch、Bash、ブラウザでの確認\n/,
     );
     expect(m?.prompt).toContain("【あなたが自分で確かめるとき】");
-    expect(m?.prompt).toMatch(/@ren が使える権限：Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認/);
+    expect(m?.prompt).toMatch(/@ren が使える権限：WebSearch・WebFetch、Bash、ブラウザでの確認/);
     await t.engine.step();
     expect(t.agent.results["misaki-02"]?.[0]).toMatch(
-      /^OK .*@ren が使える権限：Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認。権限は社員の権限で決まるため、grant は使いません/,
+      /^OK .*@ren が使える権限：WebSearch・WebFetch、Bash、ブラウザでの確認。権限は社員の権限で決まるため、grant は使いません/,
     );
     await t.engine.step();
     const run = t.last("ren-01");
@@ -94,7 +94,7 @@ describe("権限の持ち方と、実行に渡す道具", () => {
     expect(run?.network).toBeUndefined();
     expect(run?.prompt).not.toContain("【ライブラリの取得と手元のサーバー】");
     expect(run?.prompt).toMatch(
-      /【使える権限】\n作業フォルダのファイルの読み書き、Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認/,
+      /【使える権限】\n作業フォルダのファイルの読み書き、WebSearch・WebFetch、Bash、ブラウザでの確認/,
     );
     const rec = t.db
       .prepare("SELECT permissions FROM agent_runs WHERE employee_id = (SELECT id FROM employees WHERE handle = 'ren')")
@@ -143,13 +143,13 @@ describe("権限の持ち方と、実行に渡す道具", () => {
   });
 });
 
-describe("コマンドの柵と手元のサーバー（Q117・Q124）", () => {
+describe("サンドボックスと手元のサーバー（Q117・Q124）", () => {
   const setCaps = (db: DatabaseSync, caps: string, extra: Record<string, string> = {}) => {
     for (const [k, v] of Object.entries({ "access.capabilities": caps, ...extra }))
       db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, v);
   };
 
-  it("iOS での確認（Q119）は、作り方と確かめ方を、手元のサーバーを立てられる社員（広い柵か柵なし）にだけ伝える", async () => {
+  it("iOS での確認（Q119）は、作り方と確かめ方を、手元のサーバーを立てられる社員（サンドボックス「広い」かサンドボックスなし）にだけ伝える", async () => {
     const turns = () => ({
       "misaki-01": { actions: [PLAN] },
       "misaki-02": { actions: [req()] },
@@ -183,18 +183,20 @@ describe("コマンドの柵と手元のサーバー（Q117・Q124）", () => {
     expect(manager?.prompt).not.toContain("create-expo-app");
     expect(manager?.network?.allowLocalBinding).toBe(true);
     expect(Number(manager?.env?.PORT)).toBeGreaterThan(0);
-    // コマンド実行が無いとき、いまの柵のときは使えない
+    // Bash が無いとき、サンドボックス「作業フォルダだけ」のときは使えない
     const alone = (await prompt(["ios"]))?.prompt ?? "";
-    expect(alone).toContain("コマンド実行と合わせて持つときだけ使えます");
+    expect(alone).toContain("Bash と合わせて持つときだけ使えます");
     expect(alone).not.toContain("create-expo-app");
     const standard = await prompt(["command", "ios"], "standard");
-    expect(standard?.prompt).toContain("いまの柵）ではサーバーを立てられないため、使えません");
+    expect(standard?.prompt).toContain(
+      "サンドボックス（「作業フォルダだけ」）ではサーバーを立てられないため、使えません",
+    );
     expect(standard?.prompt).not.toContain("create-expo-app");
-    expect(manager?.prompt).toContain("プロジェクトの柵を広い柵にするよう");
+    expect(manager?.prompt).toContain("プロジェクトのサンドボックスを「広い」にするよう");
     expect((await prompt(["command"]))?.prompt).not.toContain("create-expo-app");
   });
 
-  it("いまの柵では、コマンドに通信も待ち受けもさせず、通信先はCEOの確認で足す。道具の一時ファイルの置き場は渡す", async () => {
+  it("サンドボックス「作業フォルダだけ」では、コマンドに通信も待ち受けもさせず、通信先はCEOの確認で足す。道具の一時ファイルの置き場は渡す", async () => {
     const t = await setup(
       { "misaki-01": { actions: [PLAN] }, "misaki-02": { actions: [req()] }, "ren-01": { actions: REPORT } },
       { caps: ["web", "command"] },
@@ -207,7 +209,7 @@ describe("コマンドの柵と手元のサーバー（Q117・Q124）", () => {
     expect(run?.env?.PORT).toBeUndefined();
     const cache = join(run?.cwd ?? "", ".aidc-cache");
     expect(run?.env).toMatchObject({ npm_config_cache: join(cache, "npm"), PIP_USE_DEPRECATED: "legacy-certs" });
-    expect(run?.prompt).toContain("【コマンドの柵：いまの柵】");
+    expect(run?.prompt).toContain("【サンドボックス：「作業フォルダだけ」】");
     expect(run?.prompt).toContain("allowed_domains");
     expect(run?.prompt).not.toContain("ライブラリの取得");
     expect(readFileSync(join(cache, ".gitignore"), "utf8")).toBe("*\n");
@@ -224,14 +226,14 @@ describe("コマンドの柵と手元のサーバー（Q117・Q124）", () => {
       ]),
     );
     expect(run?.allowRead).toEqual(expect.arrayContaining([realpathSync(run?.cwd ?? "")]));
-    // 部長への状況にも柵が出る
-    expect(t.last("misaki-02")?.prompt).toContain("コマンドの柵：いまの柵");
+    // 部長への状況にもサンドボックスが出る
+    expect(t.last("misaki-02")?.prompt).toContain("サンドボックス：「作業フォルダだけ」");
     // 外部への送信を止めると、通信を頼まないよう伝える
     setCaps(t.db, "web,command,browser", { "access.external": "none" });
     expect(judge(t.db, "", "command")).toEqual({ ok: true });
   });
 
-  it("柵と外部への送信で、コマンドの通信と待ち受けが変わる（v0.108）", async () => {
+  it("サンドボックスと外部への送信で、コマンドの通信と待ち受けが変わる（v0.108）", async () => {
     const t = await setup({ "misaki-01": { actions: [PLAN] } });
     const runId = queries.project(t.db, t.pid)?.run?.id ?? "";
     expect(toolsFor(t.db, ["command"])).toMatchObject({ sandbox: true, ios: false });
@@ -275,7 +277,7 @@ describe("権限が足りないとき", () => {
       await t.engine.step();
       await t.engine.step();
       expect(t.task()).toMatchObject({ status: "queued", state: "確認待ち", stateOwner: "部長" });
-      expect(t.task()?.stateReason).toMatch(/申請：Web検索・閲覧（部長の確認待ち）/);
+      expect(t.task()?.stateReason).toMatch(/申請：WebSearch・WebFetch（部長の確認待ち）/);
       await t.engine.step();
       expect(t.last("misaki-03")?.prompt).toMatch(/要るなら request_decision（step: 1）でCEOに権限の追加を依頼し/);
       const out = t.agent.results["misaki-03"] ?? [];
@@ -301,7 +303,9 @@ describe("権限が足りないとき", () => {
     const t = await flow(0);
     const again = t.last("ren-02");
     expect(again?.sessionId).toBe(t.last("ren-01")?.newSessionId);
-    expect(again?.prompt).toMatch(/^【申請の結果】CEOが「Web検索・閲覧」をこのプロジェクトの間使えるようにしました/);
+    expect(again?.prompt).toMatch(
+      /^【申請の結果】CEOが「WebSearch・WebFetch」をこのプロジェクトの間使えるようにしました/,
+    );
     expect(again?.tools).toContain("WebSearch");
     expect(t.task()?.status).toBe("reported");
     expect(t.detail("ren")?.effective).toEqual([{ capability: "web", from: ["project"] }]);
@@ -339,7 +343,7 @@ describe("権限が足りないとき", () => {
   it("許可しない：道具は増えず、却下の理由を伝えて再開する", async () => {
     const t = await flow(3);
     const run = t.last("ren-02");
-    expect(run?.prompt).toMatch(/CEOが「Web検索・閲覧」の利用を却下しました。理由：公開情報に限って/);
+    expect(run?.prompt).toMatch(/CEOが「WebSearch・WebFetch」の利用を却下しました。理由：公開情報に限って/);
     expect(run?.tools).not.toContain("WebSearch");
     expect(t.detail("ren")?.effective).toEqual([]);
   });
@@ -374,7 +378,9 @@ describe("権限が足りないとき", () => {
     decide(t.ctx, d.id, { decision: "choose", choice: 1, version: d.version });
     expect(t.detail("misaki")?.capabilities).toEqual(["web"]);
     await t.engine.step();
-    expect(t.last("misaki-03")?.prompt).toMatch(/「Web検索・閲覧」が使えるようになりました（社員の権限として常に）/);
+    expect(t.last("misaki-03")?.prompt).toMatch(
+      /「WebSearch・WebFetch」が使えるようになりました（社員の権限として常に）/,
+    );
     expect(t.last("misaki-03")?.tools).toContain("WebSearch");
 
     // アプリ全体で止めている権限は、部長が依頼してもCEOに届かない

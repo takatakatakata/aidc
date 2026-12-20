@@ -25,7 +25,7 @@ import { Notice } from "./ui.tsx";
 // 社員の権限の付け方（要件 Q110・Q121）：部署の管理に置く「社員 × 権限」の一覧と、配属するときの確かめ。
 // 権限は部長もメンバーも1人ずつ持つ。部署そのものは権限を持たない
 
-/** 社員が使える Claude Code の道具（役割・社員・プロジェクトから。Q125） */
+/** 社員が使えるスキル・プラグイン・MCP（役割・社員・プロジェクトから。Q125） */
 const toolsOf = (e: Employee) => {
   const list = e.effective.filter((c) => isToolCapability(c.capability)).map((c) => shortCapability(c.capability));
   return list.length ? list.join("、") : <span className="muted">なし</span>;
@@ -176,7 +176,7 @@ export function DeptCapabilities({ d, members }: { d: Department; members: Emplo
               </th>
             ))}
             <th>
-              Claude Code の道具<small>役割と社員の詳細で付ける</small>
+              スキル・プラグイン・MCP<small>役割と社員の詳細で付ける</small>
             </th>
           </tr>
         </thead>

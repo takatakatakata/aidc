@@ -60,7 +60,7 @@ export function ToolApplicationActions({
     return (
       <p className="ask-body">
         置き場の追加の申請は、AIDC
-        の更新で除きました。いまの柵での通信は、社員が通信先を足す指定をしたときの確認で許します。
+        の更新で除きました。サンドボックス「作業フォルダだけ」での通信は、社員が許可するドメインの追加をしたときの確認で許します。
       </p>
     );
   return (

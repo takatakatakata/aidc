@@ -1,7 +1,7 @@
-// 操作の確認と許可のモード（Q123）。
+// 権限プロンプトと権限モード（Q123）。
 // 社員（部長・メンバー）が範囲の外の操作をしようとすると、Claude Code が AIDC の確認の道具（--permission-prompt-tool）を呼ぶ。
-// AIDC は「今後も許可」の決まりに当たれば通し、当たらなければCEOに確認を出して返事を待つ（30分まで。過ぎたら作業を区切る）。
-// フック（PreToolUse）からも問い合わせを受け、決まりに当たる操作は判定役より先に通し、書いてよい場所の外への書き込みは断る。
+// AIDC は許可ルールの決まりに当たれば通し、当たらなければCEOに確認を出して返事を待つ（30分まで。過ぎたら作業を区切る）。
+// フック（PreToolUse）からも問い合わせを受け、決まりに当たる操作は分類器より先に通し、書いてよい場所の外への書き込みは断る。
 
 import { createHash } from "node:crypto";
 import { isAbsolute, relative, resolve } from "node:path";
@@ -55,7 +55,7 @@ export function opOf(tool: string, input: Record<string, unknown>, cwd?: string)
       ? [...new Set(input.allowed_domains.filter((d): d is string => typeof d === "string" && d !== ""))].sort()
       : [];
     label = unsandboxed
-      ? "柵の外でコマンドを実行する"
+      ? "サンドボックスの外でコマンドを実行する"
       : domains.length
         ? "許していない通信先に通信するコマンドを実行する"
         : "コマンドを実行する";
@@ -87,7 +87,7 @@ export function opOf(tool: string, input: Record<string, unknown>, cwd?: string)
   return { tool, key, label, detail, reason, unsandboxed, domains, path };
 }
 
-/** その回の許可のモード（プロジェクトの上書きがなければ会社全体の既定） */
+/** その回の権限モード（プロジェクトの上書きがなければ会社全体の既定） */
 export function permissionModeOf(ctx: Ctx | { db: Ctx["db"] }, runId: string): PermissionMode {
   const p = one<{ permission_mode: string }>(
     ctx.db,
@@ -98,7 +98,7 @@ export function permissionModeOf(ctx: Ctx | { db: Ctx["db"] }, runId: string): P
   return v === "ask" ? "ask" : "auto";
 }
 
-/** 判定役に渡す「必ず止める決まり」（CEOの方針。1行に1つ） */
+/** 分類器に渡す「必ず止める決まり」（auto モードの拒否ルール。1行に1つ） */
 export function policyRules(db: Ctx["db"]): string[] {
   return settingValue(db, "access.policy")
     .split("\n")
@@ -118,13 +118,13 @@ function outsideArea(caller: Caller, op: Op): boolean {
   return inside(caller.cwd, op.path) && !caller.writeArea.some((a) => inside(a, op.path as string));
 }
 
-/** 柵を外す・通信先を足す（外へ届く範囲を広げる）操作か */
+/** サンドボックスを外す・通信先を足す（外へ届く範囲を広げる）操作か */
 const widens = (op: Op) => op.unsandboxed || op.domains.length > 0;
-/** その社員にとって、必ずCEOに確認する操作か（広い柵では通信先を足す指定は要らない。Q124） */
+/** その社員にとって、必ずCEOに確認する操作か（サンドボックス「広い」では許可するドメインの追加は要らない。Q124） */
 const mustAsk = (caller: Caller, op: Op) => op.unsandboxed || (caller.askDomains !== false && op.domains.length > 0);
 
 const EXTERNAL_OFF =
-  "CEOが外部への送信を止めているため、柵の外での実行と、通信先を足す指定はできません。柵の中で進めるか、進められなければ報告してください。";
+  "CEOが外部への送信を止めているため、サンドボックスの外での実行と、許可するドメインの追加はできません。サンドボックスの中で進めるか、進められなければ報告してください。";
 
 const AREA_MESSAGE =
   "書いてよい場所の外です（同時に進むほかのステップの場所を守るため、書き込めません）。書いてよい場所の中で作業し、ほかの場所の変更が要るなら報告してください。";
@@ -177,8 +177,8 @@ const allowRule = (ctx: Ctx, caller: Caller, op: Op): boolean => {
 };
 
 /**
- * フック（PreToolUse）への答え。決まりに当たる操作は許し（自動の審査でも判定役より先に効く）、
- * 書いてよい場所の外への書き込みは断る。ほかは何も返さず、Claude Code の決まりと判定役に任せる
+ * フック（PreToolUse）への答え。決まりに当たる操作は許し（auto モードの分類器でも分類器より先に効く）、
+ * 書いてよい場所の外への書き込みは断る。ほかは何も返さず、Claude Code の決まりと分類器に任せる
  */
 export async function hookDecision(
   ctx: Ctx & { opWaitMs?: number },
@@ -193,8 +193,8 @@ export async function hookDecision(
     hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: decision, permissionDecisionReason: reason },
   });
   if (outsideArea(caller, op)) return out("deny", AREA_MESSAGE);
-  // 柵の外で動かす指定と通信先を足す指定は、ここでCEOに確認して答えを返す。自動の審査の判定役は、フックが「確認に回す」と
-  // 返しても先に断ることがあるため（M18 段階Bの終わりの確認）、判定役より先に効くフックの答え（許可・拒否）で決める
+  // サンドボックスの外で実行する指定と許可するドメインの追加は、ここでCEOに確認して答えを返す。auto モードの分類器は、フックが「確認に回す」と
+  // 返しても先に断ることがあるため（M18 段階Bの終わりの確認）、分類器より先に効くフックの答え（許可・拒否）で決める
   if (mustAsk(caller, op)) {
     const r = JSON.parse(await permissionPrompt(ctx, caller, { tool_name: tool, input })) as {
       behavior: string;
@@ -260,7 +260,7 @@ export async function permissionPrompt(
   );
   addHistory(ctx, {
     kind: "op:asked",
-    summary: `操作の確認をCEOに出した：${op.label}（${op.detail.slice(0, 120)}）`,
+    summary: `権限プロンプトをCEOに出した：${op.label}（${op.detail.slice(0, 120)}）`,
     actorId: caller.employeeId,
     runId: caller.runId,
     taskId: caller.taskId,
@@ -305,13 +305,13 @@ export async function permissionPrompt(
       run(
         ctx.db,
         "UPDATE tasks SET status = 'queued', hold = ?, updated_at = ? WHERE id = ? AND status = 'running'",
-        `操作の確認：${op.label}（CEOの返事待ち）`,
+        `権限プロンプト：${op.label}（CEOの返事待ち）`,
         now(),
         caller.taskId,
       );
     addHistory(ctx, {
       kind: "op:paused",
-      summary: `操作の確認の返事が30分なかったため、作業を区切った：${op.label}`,
+      summary: `権限プロンプトの返事が30分なかったため、作業を区切った：${op.label}`,
       actorId: caller.employeeId,
       runId: caller.runId,
       taskId: caller.taskId,
@@ -457,12 +457,12 @@ function resumeAfter(
 ) {
   const what = `「${row.label}」（${row.detail.slice(0, 300)}）`;
   const note = allow
-    ? `【操作の確認の結果】CEOが${what}を許可しました。同じ操作をもう一度行うと、確認なしで通ります。続きから作業してください。`
-    : `【操作の確認の結果】CEOが${what}を却下しました。${comment ? `理由：${comment}。` : ""}別の方法で進めるか、進められなければ報告してください。`;
+    ? `【権限プロンプトの結果】CEOが${what}を許可しました。同じ操作をもう一度行うと、確認なしで通ります。続きから作業してください。`
+    : `【権限プロンプトの結果】CEOが${what}を却下しました。${comment ? `理由：${comment}。` : ""}別の方法で進めるか、進められなければ報告してください。`;
   if (row.role === "member" && row.task_id) {
     run(
       ctx.db,
-      "UPDATE tasks SET hold = '', resume_note = ?, updated_at = ? WHERE id = ? AND status = 'queued' AND hold LIKE '操作の確認：%'",
+      "UPDATE tasks SET hold = '', resume_note = ?, updated_at = ? WHERE id = ? AND status = 'queued' AND hold LIKE '権限プロンプト：%'",
       note,
       now(),
       row.task_id,
@@ -551,7 +551,7 @@ export function opConfirms(db: Ctx["db"], opts: { projectId?: string; limit?: nu
   return rows.map((r) => toView(r));
 }
 
-/** プロジェクトの「今後も許可」などの決まり（取り消していないもの） */
+/** プロジェクトの許可ルールなどの決まり（取り消していないもの） */
 export function opRules(db: Ctx["db"], projectId: string): OpRule[] {
   return all<{
     id: string;
@@ -597,9 +597,9 @@ export function revokeOpRule(ctx: Ctx, id: string) {
   ctx.bus.emit({ topic: "projects", projectId: r.project_id });
 }
 
-/** プロジェクトの許可のモードを変える（空なら会社全体の既定） */
+/** プロジェクトの権限モードを変える（空なら会社全体の既定） */
 export function setProjectPermissionMode(ctx: Ctx, projectId: string, mode: string) {
-  if (!["", "ask", "auto"].includes(mode)) throw new OperationError("許可のモードを選んでください");
+  if (!["", "ask", "auto"].includes(mode)) throw new OperationError("権限モードを選んでください");
   const p = one<{ permission_mode: string; title: string }>(
     ctx.db,
     "SELECT permission_mode, title FROM projects WHERE id = ? AND deleted_at IS NULL",
@@ -610,7 +610,7 @@ export function setProjectPermissionMode(ctx: Ctx, projectId: string, mode: stri
   run(ctx.db, "UPDATE projects SET permission_mode = ?, updated_at = ? WHERE id = ?", mode, now(), projectId);
   addHistory(ctx, {
     kind: "project_permission_mode",
-    summary: `「${p.title}」の許可のモードを${MODE_LABEL[mode] ?? mode}にした`,
+    summary: `「${p.title}」の権限モードを${MODE_LABEL[mode] ?? mode}にした`,
     projectId,
     device: ctx.device ?? null,
   });
@@ -619,6 +619,6 @@ export function setProjectPermissionMode(ctx: Ctx, projectId: string, mode: stri
 
 export const MODE_LABEL: Record<string, string> = {
   "": "会社全体の既定",
-  ask: "毎回CEOに聞く",
-  auto: "自動の審査",
+  ask: "Manual（毎回CEOに聞く）",
+  auto: "auto（分類器が判断）",
 };

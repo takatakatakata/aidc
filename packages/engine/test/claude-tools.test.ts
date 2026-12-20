@@ -20,7 +20,7 @@ import {
 import { judge } from "../src/permissions.ts";
 import { TurnConnector } from "./turns.ts";
 
-// Claude Code の道具（Q125、技術検証 M18 t4）：CEOが入れたスキル・プラグイン・MCP を、会社全体・役割・社員・プロジェクトで
+// スキル・プラグイン・MCP（Q125、技術検証 M18 t4）：CEOが入れたスキル・プラグイン・MCP を、会社全体・役割・社員・プロジェクトで
 // 社員に使わせる。CEOのホームフォルダは試験用に作る（AIDC_CLAUDE_HOME）
 
 /** CEOの Claude Code の設定の置き場を作る（スキル2つと同期したスキル1つ、プラグイン1つ） */
@@ -263,11 +263,11 @@ describe("会社全体・役割・社員・プロジェクトの道具", () => {
     await engine.step();
     const boss = agent.requests.find((r) => r.replayKey === "t/misaki-01");
     expect(boss?.claudeTools).toBeUndefined();
-    expect(boss?.prompt).toContain("@ren が使える権限：Web検索・閲覧、スキル「slides」");
+    expect(boss?.prompt).toContain("@ren が使える権限：WebSearch・WebFetch、スキル「slides」");
     const ren = agent.requests.find((r) => r.replayKey === "t/ren-01");
     expect(ren?.claudeTools).toMatchObject({ skills: true, allow: [] });
     expect(ren?.claudeTools?.mcp).toBeUndefined();
-    expect(ren?.prompt).toContain("【CEOの Claude Code の道具】");
+    expect(ren?.prompt).toContain("【CEOのスキル・プラグイン・MCP】");
     expect(ren?.prompt).toContain("aidc-tools:<名前>");
     // 実行が終わると、作ったフォルダ（リンク）を消す。CEOのスキルは消さない
     const dir = ren?.claudeTools?.pluginDirs[0] ?? "";

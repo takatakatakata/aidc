@@ -19,16 +19,16 @@ import { Notice } from "./ui.tsx";
 
 // 設定 › アクセス権限（要件「設定 › アクセス権限」）：AIDC の機能のうち、社員の作業が届く範囲を決めるもの。
 // 専用フォルダに選べる場所、AIDC の道具を渡す操作と接続、Expo、外部への送信と送信先（Q114）、安全装置（Q113）。
-// Claude Code 自体の設定（許可のモード、柵、道具、Web とコマンド）は設定 › Claude Code（v0.108）。
+// Claude Code 自体の設定（権限モード、サンドボックス、道具、Web とコマンド）は設定 › Claude Code（v0.108）。
 // 社員の権限は人事 › 部署の管理と社員の詳細で扱う（Q110・Q121）
 
-// Claude Code の道具を渡す操作（設定 › Claude Code）
+// Claude Code のツール（WebSearch・WebFetch・Bash）を渡す操作（設定 › Claude Code）
 const CLAUDE_CODE_CAPS = [
-  ["web", "Web検索・閲覧", "Claude Code の WebSearch と WebFetch で、検索サービスで調べ、Webのページを読む"],
+  ["web", "WebSearch・WebFetch", "Claude Code の WebSearch と WebFetch で、検索サービスで調べ、Webのページを読む"],
   [
     "command",
-    "コマンド実行（sandbox の中）",
-    "Claude Code の Bash で、作業フォルダの中のコマンドを柵（sandbox）の中で実行する。どこへ書け、どこへ通信できるかは、下のコマンドの柵で決まる",
+    "Bash",
+    "Claude Code の Bash で、作業フォルダの中のコマンドをサンドボックスの中で実行する。どこへ書け、どこへ通信できるかは、下のサンドボックスで決まる",
   ],
 ] as const;
 
@@ -38,7 +38,7 @@ const AIDC_CAPS = [
   [
     "ios",
     "iOS での確認",
-    "社員が Expo で作った iPhone・iPad のアプリを、AIDC が iOS シミュレーターで開いて確かめる。端末は毎回使い捨てで、別の柵で閉じ込め、その社員のサーバーだけを開く。コマンド実行と合わせて使い、コマンドの柵が広い柵か柵なしのプロジェクトで使える",
+    "社員が Expo で作った iPhone・iPad のアプリを、AIDC が iOS シミュレーターで開いて確かめる。端末は毎回使い捨てで、別のサンドボックスで閉じ込め、その社員のサーバーだけを開く。Bash と合わせて使い、サンドボックスが「広い」かサンドボックスなしのプロジェクトで使える",
   ],
   [
     "github",
@@ -96,14 +96,14 @@ export function AccessTab({ value, set }: TabProps) {
   );
 }
 
-/** 許可のモード（Q123）：社員が範囲の外の操作をしようとしたときに、だれが判断するか */
+/** 権限モード（Q123）：社員が範囲の外の操作をしようとしたときに、だれが判断するか */
 export const PERMISSION_MODES = [
   [
     "auto",
-    "自動の審査",
-    "Claude Code の判定役が操作を1つずつ判断し、危ないものだけを止めます。続けて止められた操作と、柵の外で動かす操作はCEOに確認します。判定役の分の利用枠を使います。",
+    "auto（分類器が判断）",
+    "Claude Code の分類器が操作を1つずつ判断し、危ないものだけを止めます。続けて止められた操作と、サンドボックスの外で動かす操作はCEOに確認します。分類器の分の利用枠を使います。",
   ],
-  ["ask", "毎回CEOに聞く", "範囲の外の操作は、すべてCEOに確認します。"],
+  ["ask", "Manual（毎回CEOに聞く）", "範囲の外の操作は、すべてCEOに確認します。"],
 ] as const;
 
 export const permissionModeText = (v: string) => PERMISSION_MODES.find(([k]) => k === v)?.[1] ?? v;
@@ -115,11 +115,11 @@ function PermissionMode({ value, set }: TabProps) {
   const cur = PERMISSION_MODES.find(([k]) => k === mode);
   return (
     <section className="section">
-      <h3>操作の確認</h3>
+      <h3>権限プロンプト</h3>
       <p className="muted">
-        部長とメンバーが、許されていない操作（作業フォルダの外への書き込み、柵の外でのコマンドなど）をしようとしたときの扱いです。断らずに受信箱へ確認を出し、社員は返事を30分まで待ちます。過ぎたら作業を区切り、答えると続きから再開します。プロジェクトごとに変えられます。
+        部長とメンバーが、許されていない操作（作業フォルダの外への書き込み、サンドボックスの外でのコマンドなど）をしようとしたときの扱いです。断らずに受信箱へ確認を出し、社員は返事を30分まで待ちます。過ぎたら作業を区切り、答えると続きから再開します。プロジェクトごとに変えられます。
       </p>
-      <Field label="許可のモード" id={id} help={cur?.[2]}>
+      <Field label="権限モード" id={id} help={cur?.[2]}>
         <div className="seg">
           {PERMISSION_MODES.map(([v, label]) => (
             <button
@@ -135,9 +135,9 @@ function PermissionMode({ value, set }: TabProps) {
         </div>
       </Field>
       <Field
-        label="CEOの方針"
+        label="auto モードの拒否ルール"
         id={policyId}
-        help="自動の審査で、判定役に必ず止めさせることを1行に1つ書きます（例：本番のデータベースに触らない）。止めた操作は社員に返り、続けば確認が届きます。"
+        help="auto モードの分類器に必ず止めさせることを1行に1つ書きます（例：本番のデータベースに触らない）。止めた操作は社員に返り、続けば確認が届きます。"
       >
         <textarea
           id={policyId}
@@ -151,30 +151,30 @@ function PermissionMode({ value, set }: TabProps) {
   );
 }
 
-/** 柵（Q124）：社員のコマンドを閉じ込める範囲。会社全体の既定はいまの柵か広い柵で、柵なしはプロジェクトごとに選ぶ */
+/** サンドボックス（Q124）：社員のコマンドを閉じ込める範囲。会社全体の既定はサンドボックス「作業フォルダだけ」かサンドボックス「広い」で、サンドボックスなしはプロジェクトごとに選ぶ */
 export const FENCES = [
   [
     "standard",
-    "いまの柵",
-    "コマンドが書けるのは作業フォルダだけで、通信もサーバーの待ち受けもできません。ライブラリを入れるなど通信が要るときは、社員が通信先を足す指定をし、CEOに確認が届きます（「このプロジェクトでは今後も」で許すと、次からは確認なしで通ります）。サーバーが要る確かめ方と iOS での確認は使えません。",
+    "作業フォルダだけ",
+    "コマンドが書けるのは作業フォルダだけで、通信もサーバーの待ち受けもできません。ライブラリを入れるなど通信が要るときは、社員が許可するドメインの追加をし、CEOに確認が届きます（「このプロジェクトでは今後も」で許すと、次からは確認なしで通ります）。サーバーが要る確かめ方と iOS での確認は使えません。",
   ],
   [
     "wide",
-    "広い柵",
-    "コマンドは、ホームフォルダ・Homebrew・アプリケーションのフォルダにも書け、どこへでも通信でき、この Mac の中でサーバーを立てられます。npm・pip などのライブラリは確認なしで入れられます（Homebrew での導入は、柵の外の実行としてCEOに確認が届きます）。あなたの書類などを書き換えること、どこへでも送ることもできます。",
+    "広い",
+    "コマンドは、ホームフォルダ・Homebrew・アプリケーションのフォルダにも書け、どこへでも通信でき、この Mac の中でサーバーを立てられます。npm・pip などのライブラリは確認なしで入れられます（Homebrew での導入は、サンドボックスの外の実行としてCEOに確認が届きます）。あなたの書類などを書き換えること、どこへでも送ることもできます。",
   ],
   [
     "none",
-    "柵なし",
-    "コマンドを柵の外で動かします。守りは許可のモードだけになります（毎回CEOに聞くでは、コマンドのたびに確認が届きます）。",
+    "サンドボックスなし",
+    "コマンドをサンドボックスの外で動かします。守りは権限モードだけになります（Manual では、コマンドのたびに確認が届きます）。",
   ],
 ] as const;
 
 export const fenceText = (v: string) => FENCES.find(([k]) => k === v)?.[1] ?? v;
 
-/** どの柵でも（柵なしを除く）守るもの */
+/** どのサンドボックスでも（サンドボックスなしを除く）守るもの */
 export const FENCE_KEEPS =
-  "どの柵でも、AIDC の合言葉と保存データ、ほかのプロジェクトのフォルダ、ログイン情報の置き場（~/.ssh・キーチェーンなど）は、社員のコマンドに読ませません。広い柵でも、AIDC 本体、Claude Code の設定、シェルの起動ファイルには書かせません。柵の外で動かす指定は、いつもCEOに確認します。";
+  "どのサンドボックスでも、AIDC の合言葉と保存データ、ほかのプロジェクトのフォルダ、ログイン情報の置き場（~/.ssh・キーチェーンなど）は、社員のコマンドに読ませません。サンドボックス「広い」でも、AIDC 本体、Claude Code の設定、シェルの起動ファイルには書かせません。サンドボックスの外で実行する指定は、いつもCEOに確認します。";
 
 function FenceSetting({ value, set }: TabProps) {
   const id = useId();
@@ -182,9 +182,10 @@ function FenceSetting({ value, set }: TabProps) {
   const cur = FENCES.find(([k]) => k === fence);
   return (
     <section className="section">
-      <h3>コマンドの柵</h3>
+      <h3>サンドボックス</h3>
       <p className="muted">
-        コマンド実行の権限を持つ部長とメンバーのコマンドを、どこまで閉じ込めるかです。プロジェクトごとに変えられ、柵なしはプロジェクトの詳細でだけ選べます。
+        Bash
+        の権限を持つ部長とメンバーのコマンドを、どこまで閉じ込めるかです。プロジェクトごとに変えられ、サンドボックスなしはプロジェクトの詳細でだけ選べます。
         {FENCE_KEEPS}
       </p>
       <Field label="会社全体の既定" id={id} help={cur?.[2]}>
@@ -206,7 +207,7 @@ function FenceSetting({ value, set }: TabProps) {
   );
 }
 
-/** スマホ・タブレット：許可のモードを「毎回CEOに聞く」に狭めることだけできる */
+/** スマホ・タブレット：権限モードを「Manual（毎回CEOに聞く）」に狭めることだけできる */
 export function PermissionStop({ value, set }: TabProps) {
   const id = useId();
   const fenceId = useId();
@@ -214,11 +215,11 @@ export function PermissionStop({ value, set }: TabProps) {
   const fence = value("access.fence");
   return (
     <section className="section">
-      <h3>操作の確認</h3>
+      <h3>権限プロンプト</h3>
       <Field
-        label="許可のモード"
+        label="権限モード"
         id={id}
-        help="異変に気づいたときは、毎回CEOに聞く形にできます。自動の審査に戻すのはPCで行います。"
+        help="異変に気づいたときは、Manual（毎回CEOに聞く）にできます。auto に戻すのはPCで行います。"
       >
         <div className="seg">
           {PERMISSION_MODES.map(([v, label]) => (
@@ -228,7 +229,7 @@ export function PermissionStop({ value, set }: TabProps) {
               className={mode === v ? "active" : ""}
               aria-pressed={mode === v}
               disabled={v !== "ask" && mode !== v}
-              title={v !== "ask" && mode !== v ? "自動の審査に戻すのはPCで行います" : undefined}
+              title={v !== "ask" && mode !== v ? "auto に戻すのはPCで行います" : undefined}
               onClick={() => set("access.permissionMode", v)}
             >
               {label}
@@ -237,9 +238,9 @@ export function PermissionStop({ value, set }: TabProps) {
         </div>
       </Field>
       <Field
-        label="コマンドの柵"
+        label="サンドボックス"
         id={fenceId}
-        help="異変に気づいたときは、いまの柵に狭められます。広い柵に戻すのはPCで行います。"
+        help="異変に気づいたときは、サンドボックス「作業フォルダだけ」に狭められます。サンドボックス「広い」に戻すのはPCで行います。"
       >
         <div className="seg">
           {FENCES.filter(([k]) => k !== "none").map(([v, label]) => (
@@ -249,7 +250,7 @@ export function PermissionStop({ value, set }: TabProps) {
               className={fence === v ? "active" : ""}
               aria-pressed={fence === v}
               disabled={v !== "standard" && fence !== v}
-              title={v !== "standard" && fence !== v ? "広い柵に戻すのはPCで行います" : undefined}
+              title={v !== "standard" && fence !== v ? "サンドボックス「広い」に戻すのはPCで行います" : undefined}
               onClick={() => set("access.fence", v)}
             >
               {label}
@@ -336,7 +337,7 @@ function Capabilities({ value, set, list }: TabProps & { list: typeof CLAUDE_COD
       <h3>{list === CLAUDE_CODE_CAPS ? "Claude Code の操作" : "AIDC の操作と接続"}</h3>
       <p className="muted">
         {list === CLAUDE_CODE_CAPS
-          ? "社員に Claude Code の道具を渡す操作の、アプリ全体のオン・オフです。"
+          ? "社員に Claude Code のツール（WebSearch・WebFetch・Bash）を渡す操作の、アプリ全体のオン・オフです。"
           : "社員に AIDC の道具を渡す操作と、接続した外部ツールの、アプリ全体のオン・オフです。"}
         外した操作は、社員・プロジェクトの権限にあっても使わせず、権限の追加の依頼も受け付けません。権限の設定は書き換えないため、ここで戻せば元どおり使えます。
       </p>
@@ -387,17 +388,17 @@ export const EXTERNAL_LEVELS = [
   [
     "all",
     "権限のとおり",
-    "社員・プロジェクトの権限と柵のとおりに、Web検索・閲覧、コマンドの通信、Claude Code の MCP・プラグイン、接続を使わせます。",
+    "社員・プロジェクトの権限とサンドボックスのとおりに、WebSearch・WebFetch、コマンドの通信、Claude Code の MCP・プラグイン、接続を使わせます。",
   ],
   [
     "read",
     "読むだけにする",
-    "接続をすべて「読む」の段階に下げ、書く・送る操作を止めます。Claude Code の MCP・プラグインは使わせず、広い柵・柵なしもいまの柵と同じ通信先にします（通信先を足す指定は、CEOの確認で許せます）。Web検索・閲覧は使えます。",
+    "接続をすべて「読む」の段階に下げ、書く・送る操作を止めます。Claude Code の MCP・プラグインは使わせず、サンドボックス「広い」・サンドボックスなしも「作業フォルダだけ」と同じ通信先にします（許可するドメインの追加は、CEOの確認で許せます）。WebSearch・WebFetch は使えます。",
   ],
   [
     "none",
     "すべて止める",
-    "Web検索・閲覧、Claude Code の MCP・プラグイン、接続、コマンドの外への通信（通信先を足す指定も）をすべて止めます。iOS での確認は、端末が外へ送れないため使えます。作業中の社員は送信の道具が断られ、部長に報告します。",
+    "WebSearch・WebFetch、Claude Code の MCP・プラグイン、接続、コマンドの外への通信（許可するドメインの追加も）をすべて止めます。iOS での確認は、端末が外へ送れないため使えます。作業中の社員は送信の道具が断られ、部長に報告します。",
   ],
 ] as const;
 
@@ -471,12 +472,12 @@ function External({ value, set }: TabProps) {
               {external === "none"
                 ? "使わない（外部への送信を止めています）"
                 : web
-                  ? "社員・プロジェクトの権限に「Web検索・閲覧」がある社員"
+                  ? "社員・プロジェクトの権限に「WebSearch・WebFetch」がある社員"
                   : "使わない（実行できる操作で外しています）"}
             </td>
           </tr>
           <tr>
-            <td>コマンドの通信先（柵による）</td>
+            <td>コマンドの通信先（サンドボックスによる）</td>
             <td>入れるライブラリの名前と版など、コマンドが送るもの</td>
             <td>
               {external === "none"
@@ -484,8 +485,8 @@ function External({ value, set }: TabProps) {
                 : !command
                   ? "使わない（実行できる操作で外しています）"
                   : external === "all" && wide
-                    ? "コマンド実行を持つ社員。広い柵と柵なしのプロジェクトではどこへでも、いまの柵のプロジェクトではCEOが確認で許した通信先だけ"
-                    : "コマンド実行を持つ社員。CEOが確認で許した通信先だけ"}
+                    ? "Bash を持つ社員。サンドボックス「広い」とサンドボックスなしのプロジェクトではどこへでも、サンドボックス「作業フォルダだけ」のプロジェクトではCEOが確認で許した通信先だけ"
+                    : "Bash を持つ社員。CEOが確認で許した通信先だけ"}
             </td>
           </tr>
           {ccTools.length > 0 && (

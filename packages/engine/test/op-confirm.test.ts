@@ -24,7 +24,7 @@ import type { Caller } from "../src/tools.ts";
 import { all, one } from "../src/util.ts";
 import { TurnConnector } from "./turns.ts";
 
-// 操作の確認と許可のモード（Q123）：範囲の外の操作をCEOに確認し、答えで通す・断る。30分で区切り、答えで再開する。
+// 権限プロンプトと権限モード（Q123）：範囲の外の操作をCEOに確認し、答えで通す・断る。30分で区切り、答えで再開する。
 
 async function setup() {
   const agent = new TurnConnector({
@@ -87,12 +87,12 @@ const until = async (f: () => boolean) => {
 };
 
 describe("操作の印", () => {
-  it("同じ道具と対象なら同じ印。柵の外の指定と相対パスを見分ける", () => {
+  it("同じ道具と対象なら同じ印。サンドボックスの外の指定と相対パスを見分ける", () => {
     const a = opOf("Bash", { command: "brew install go", description: "Go を入れる" });
     expect(opOf("Bash", { command: "brew install go" }).key).toBe(a.key);
     const out = opOf("Bash", { command: "brew install go", dangerouslyDisableSandbox: true });
     expect(out.key).not.toBe(a.key);
-    expect(out).toMatchObject({ unsandboxed: true, label: "柵の外でコマンドを実行する" });
+    expect(out).toMatchObject({ unsandboxed: true, label: "サンドボックスの外でコマンドを実行する" });
     expect(a.reason).toBe("Go を入れる");
     expect(opOf("Write", { file_path: "x/a.txt" }, "/w").path).toBe("/w/x/a.txt");
     expect(opOf("Write", { file_path: "x/a.txt" }, "/w").key).toBe(opOf("Write", { file_path: "/w/x/a.txt" }).key);
@@ -115,7 +115,7 @@ describe("確認の道具", () => {
     answerOpConfirm(ctx, c.id, { version: c.version, allow: true, scope: "project" });
     expect(parse(await p)).toEqual({ behavior: "allow", updatedInput: input });
     expect(opRules(db, pid)).toEqual([expect.objectContaining({ scope: "project", employeeId: null, uses: 0 })]);
-    // 次は確認なしで通る（別の社員でも）。フックも判定役より先に許す
+    // 次は確認なしで通る（別の社員でも）。フックも分類器より先に許す
     const again = await permissionPrompt(ctx, caller({ employeeId: "x" }), { tool_name: "Bash", input });
     expect(parse(again).behavior).toBe("allow");
     expect(await hookDecision(ctx, caller(), { tool_name: "Bash", tool_input: input })).toMatchObject({
@@ -126,7 +126,7 @@ describe("確認の道具", () => {
     // 取り消すと、また確認に回る
     revokeOpRule(ctx, opRules(db, pid)[0]?.id ?? "");
     expect(await hookDecision(ctx, caller(), { tool_name: "Bash", tool_input: input })).toEqual({});
-    // 柵の外の指定は、フックの中でCEOに確認し、答えを判定役より先に返す（M18 段階Bの終わりの確認）
+    // サンドボックスの外の指定は、フックの中でCEOに確認し、答えを分類器より先に返す（M18 段階Bの終わりの確認）
     const outside = hookDecision(ctx, caller(), {
       tool_name: "Bash",
       tool_input: { ...input, dangerouslyDisableSandbox: true },
@@ -134,9 +134,12 @@ describe("確認の道具", () => {
     await until(() => opConfirms(db).some((x) => x.unsandboxed && x.status === "open"));
     const u = opConfirms(db).find((x) => x.unsandboxed && x.status === "open");
     if (!u) throw new Error();
-    answerOpConfirm(ctx, u.id, { version: u.version, allow: false, scope: "once", comment: "柵の中で" });
+    answerOpConfirm(ctx, u.id, { version: u.version, allow: false, scope: "once", comment: "サンドボックスの中で" });
     expect(await outside).toMatchObject({
-      hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: expect.stringContaining("柵の中で") },
+      hookSpecificOutput: {
+        permissionDecision: "deny",
+        permissionDecisionReason: expect.stringContaining("サンドボックスの中で"),
+      },
     });
     const again2 = hookDecision(ctx, caller(), {
       tool_name: "Bash",
@@ -175,7 +178,7 @@ describe("確認の道具", () => {
         "SELECT status, hold, resume_note FROM tasks WHERE id = ?",
         task.id,
       );
-    expect(t()).toMatchObject({ status: "queued", hold: expect.stringMatching(/^操作の確認：.*CEOの返事待ち/) });
+    expect(t()).toMatchObject({ status: "queued", hold: expect.stringMatching(/^権限プロンプト：.*CEOの返事待ち/) });
     const c = opConfirms(db)[0];
     expect(c?.status).toBe("paused");
     if (!c) throw new Error();
@@ -209,7 +212,7 @@ describe("確認の道具", () => {
     expect(opConfirms(db)[0]?.status).toBe("withdrawn");
   });
 
-  it("通信先を足す指定は確認に回し、外部への送信を止めているときは確認を出さずに断る", async () => {
+  it("許可するドメインの追加は確認に回し、外部への送信を止めているときは確認を出さずに断る", async () => {
     const { db, ctx, pid, caller } = await setup();
     const input = { command: "curl -s https://example.com/", allowed_domains: ["example.com"] };
     const op = opOf("Bash", input);
@@ -227,7 +230,7 @@ describe("確認の道具", () => {
       hookSpecificOutput: { permissionDecision: "allow" },
     });
     expect(parse(await permissionPrompt(ctx, caller(), { tool_name: "Bash", input })).behavior).toBe("allow");
-    // 広い柵（すべての通信先に通信できる）では、通信先を足す指定をフックで確認しない
+    // サンドボックス「広い」（すべての通信先に通信できる）では、許可するドメインの追加をフックで確認しない
     expect(
       await hookDecision(ctx, caller({ askDomains: false }), {
         tool_name: "Bash",
@@ -253,8 +256,8 @@ describe("確認の道具", () => {
   });
 });
 
-describe("許可のモード", () => {
-  it("会社全体の既定は自動の審査。プロジェクトで上書きでき、CEOの方針は判定役の決まりになる", async () => {
+describe("権限モード", () => {
+  it("会社全体の既定は auto モードの分類器。プロジェクトで上書きでき、auto モードの拒否ルールは分類器の決まりになる", async () => {
     const { db, ctx, pid, task } = await setup();
     expect(permissionModeOf(ctx, task.run_id)).toBe("auto");
     expect(queries.project(db, pid)).toMatchObject({ permissionMode: "", permissionModeEffective: "auto" });
@@ -280,7 +283,7 @@ describe("許可のモード", () => {
 });
 
 describe("起動の引数", () => {
-  it("自動の審査・CEOの方針・柵の外の確認・AIDC へのフックを設定に入れる", () => {
+  it("auto モードの分類器・auto モードの拒否ルール・サンドボックスの外の確認・AIDC へのフックを設定に入れる", () => {
     const args = buildArgs({
       prompt: "x",
       cwd: "/w",
@@ -299,7 +302,7 @@ describe("起動の引数", () => {
     const settings = JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}");
     expect(settings.sandbox.allowUnsandboxedCommands).toBe(true);
     expect(settings.autoMode.hard_deny).toEqual(["$defaults", "CEO Policy (AIDC): 外部に公開しない"]);
-    // AIDC へのフック1つで、柵の外の実行もCEOに確認する。AIDC が答えなければ、柵の外の実行は断る
+    // AIDC へのフック1つで、サンドボックスの外の実行もCEOに確認する。AIDC が答えなければ、サンドボックスの外の実行は断る
     const hooks = settings.hooks.PreToolUse as { matcher: string; hooks: { command: string; timeout?: number }[] }[];
     expect(hooks).toHaveLength(1);
     expect(hooks[0]?.matcher).toMatch(/^Bash\|/);
@@ -319,7 +322,7 @@ describe("起動の引数", () => {
     });
     const s1 = JSON.parse(noHook[noHook.indexOf("--settings") + 1] ?? "{}");
     expect(s1.hooks.PreToolUse[0].hooks[0].command).toMatch(/dangerouslyDisableSandbox.*"permissionDecision":"ask"/);
-    // 確認の道具がなければ、柵の外へは出さない（いままでどおり）
+    // 確認の道具がなければ、サンドボックスの外へは出さない（いままでどおり）
     const plain = buildArgs({ prompt: "x", cwd: "/w", tools: ["Bash"], sandbox: true });
     const s2 = JSON.parse(plain[plain.indexOf("--settings") + 1] ?? "{}");
     expect(s2.sandbox.allowUnsandboxedCommands).toBe(false);

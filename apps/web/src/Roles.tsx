@@ -125,7 +125,7 @@ function RoleDetailView({ id }: { id: string }) {
           )}
           {(role.position === "manager" || role.position === "member") && (
             <>
-              <dt>Claude Code の道具</dt>
+              <dt>スキル・プラグイン・MCP</dt>
               <dd>
                 {role.tools.length ? role.tools.map(capabilityLabel).join("、") : <span className="muted">なし</span>}
               </dd>
@@ -295,7 +295,7 @@ export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
             <div className="field-text">{POSITION[role?.position ?? "member"]}</div>
           </div>
           <div className="field">
-            <span className="lab">推奨モデル・推論強度</span>
+            <span className="lab">推奨モデル・effort レベル</span>
             <div>
               <div className="inline">
                 <select aria-label="推奨モデル" value={v.model} onChange={(e) => set("model", e.target.value)}>
@@ -306,11 +306,15 @@ export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
                     </option>
                   ))}
                 </select>
-                <select aria-label="推奨の推論強度" value={v.effort} onChange={(e) => set("effort", e.target.value)}>
-                  <option value="">推論強度 設定の初期値</option>
+                <select
+                  aria-label="推奨の effort レベル"
+                  value={v.effort}
+                  onChange={(e) => set("effort", e.target.value)}
+                >
+                  <option value="">effort レベル 設定の初期値</option>
                   {Object.entries(EFFORT_LABEL).map(([k, l]) => (
                     <option key={k} value={k}>
-                      推論強度 {l}
+                      effort レベル {l}
                     </option>
                   ))}
                 </select>
@@ -320,7 +324,7 @@ export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
           </div>
           {(role?.position ?? "member") !== "ceo" && role?.position !== "advisor" && (
             <div className="field">
-              <span className="lab">Claude Code の道具</span>
+              <span className="lab">スキル・プラグイン・MCP</span>
               <div>
                 <ul className="cap-list compact">
                   <ToolChecks

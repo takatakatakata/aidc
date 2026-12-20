@@ -49,12 +49,12 @@ test("実行管理・オフィス表示・アクセス権限を変えると、�
     await expect(win.getByText(/オフィスの表示に反映しました/)).toBeVisible();
     await expect(win.getByRole("cell", { name: "オフィス全体 → 企画部" })).toBeVisible();
 
-    // Claude Code：コマンド実行のアプリ全体のオン・オフはここにある（v0.108）。タブを移っても変更は残る
+    // Claude Code：Bash のアプリ全体のオン・オフはここにある（v0.108）。タブを移っても変更は残る
     await win.getByRole("button", { name: "Claude Code", exact: true }).click();
-    await win.getByLabel("コマンド実行（sandbox の中）").uncheck();
+    await win.getByLabel("Bash").uncheck();
     // アクセス権限
     await win.getByRole("button", { name: "アクセス権限" }).click();
-    await expect(win.getByLabel("コマンド実行（sandbox の中）")).toHaveCount(0);
+    await expect(win.getByLabel("Bash")).toHaveCount(0);
     await expect(win.getByText("登録していません（制限しない）")).toBeVisible();
     await win.getByRole("button", { name: "場所を加える" }).click();
     await expect(win.getByText(pickDir, { exact: true })).toBeVisible();
@@ -69,7 +69,7 @@ test("実行管理・オフィス表示・アクセス権限を変えると、�
     await expect(win.getByText(/次の実行から、この範囲で動かします/)).toBeVisible();
     await expect(
       win.getByRole("cell", {
-        name: "Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認 → Web検索・閲覧、ブラウザでの確認",
+        name: "WebSearch・WebFetch、Bash、ブラウザでの確認 → WebSearch・WebFetch、ブラウザでの確認",
       }),
     ).toBeVisible();
     await expect(win.getByRole("cell", { name: `制限しない → ${pickDir}` })).toBeVisible();

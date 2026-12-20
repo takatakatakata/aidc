@@ -129,9 +129,9 @@ export function updateSettings(
   if (device && device !== "PC") {
     const what = changes
       .filter((c) => !(c.key === "access.external" && externalLevel(c.value) < externalLevel(c.previous)))
-      // 許可のモードを「毎回CEOに聞く」に狭めるのもスマホから行える（Q123）
+      // 権限モードを「Manual（毎回CEOに聞く）」に狭めるのもスマホから行える（Q123）
       .filter((c) => !(c.key === "access.permissionMode" && c.value === "ask"))
-      // 柵を「いまの柵」に狭めるのもスマホから行える（Q124）
+      // サンドボックスを「サンドボックス「作業フォルダだけ」」に狭めるのもスマホから行える（Q124）
       .filter((c) => !(c.key === "access.fence" && c.value === "standard"))
       .map((c) => PC_ONLY.find(([p]) => c.key.startsWith(p))?.[1])
       .find(Boolean);

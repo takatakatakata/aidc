@@ -12,10 +12,10 @@ import { locateClaude } from "./locate.ts";
 export const DEFAULT_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep"];
 
 /**
- * 柵の外で動かす指定（dangerouslyDisableSandbox）と、そのコマンドだけ通信先を足す指定（allowed_domains）を、
- * 許可のモードによらず確認に回すフック（Q123。足す指定は自動の審査の判定役が通してしまう。M18 段階Aの終わりの確認）
+ * サンドボックスの外で実行する指定（dangerouslyDisableSandbox）と、そのコマンドだけ許可するドメインの追加（allowed_domains）を、
+ * 権限モードによらず確認に回すフック（Q123。足す指定は auto モードの分類器が通してしまう。M18 段階Aの終わりの確認）
  */
-/** 柵の外で動かす指定（と、通信先を足す指定）を見分ける grep の式 */
+/** サンドボックスの外で実行する指定（と、許可するドメインの追加）を見分ける grep の式 */
 const widenPattern = (domains: boolean) =>
   `"dangerouslyDisableSandbox"[[:space:]]*:[[:space:]]*true${domains ? `|"allowed_domains"[[:space:]]*:[[:space:]]*\\[[[:space:]]*"` : ""}`;
 const decision = (permissionDecision: "ask" | "deny", reason: string) =>
@@ -24,14 +24,14 @@ const decision = (permissionDecision: "ask" | "deny", reason: string) =>
   });
 
 export const askHook = (domains: boolean) =>
-  `/usr/bin/grep -Eq '${widenPattern(domains)}' && printf '%s' '${decision("ask", "柵の外での実行と、通信先を足す指定はCEOの確認が要ります")}'; exit 0`;
+  `/usr/bin/grep -Eq '${widenPattern(domains)}' && printf '%s' '${decision("ask", "サンドボックスの外での実行と、許可するドメインの追加はCEOの確認が要ります")}'; exit 0`;
 
 /**
- * AIDC に問い合わせるフックに、問い合わせが失敗したときの守りを足す。AIDC が答えを返さなかったとき、柵の外で動かす指定
- * （と通信先を足す指定）は断る（AIDC がCEOに確認できないまま、判定役に任せないため。Q123）
+ * AIDC に問い合わせるフックに、問い合わせが失敗したときの守りを足す。AIDC が答えを返さなかったとき、サンドボックスの外で実行する指定
+ * （と許可するドメインの追加）は断る（AIDC がCEOに確認できないまま、分類器に任せないため。Q123）
  */
 export const guardedHook = (command: string, domains: boolean) =>
-  `in=$(cat); out=$(printf '%s' "$in" | { ${command}; }); case "$out" in *hookSpecificOutput*) printf '%s' "$out";; *) printf '%s' "$in" | /usr/bin/grep -Eq '${widenPattern(domains)}' && printf '%s' '${decision("deny", "AIDC に確認できなかったため、柵の外での実行と通信先を足す指定は行えません。柵の中で進めるか、報告してください")}';; esac; exit 0`;
+  `in=$(cat); out=$(printf '%s' "$in" | { ${command}; }); case "$out" in *hookSpecificOutput*) printf '%s' "$out";; *) printf '%s' "$in" | /usr/bin/grep -Eq '${widenPattern(domains)}' && printf '%s' '${decision("deny", "AIDC に確認できなかったため、サンドボックスの外での実行と許可するドメインの追加は行えません。サンドボックスの中で進めるか、報告してください")}';; esac; exit 0`;
 export const ASK_UNSANDBOXED_HOOK = askHook(true);
 
 /** AIDC に問い合わせるフックを掛ける道具 */
@@ -46,7 +46,7 @@ const ABORT_GRACE_MS = 5_000;
  */
 export function buildArgs(request: AgentRunRequest): string[] {
   const args = ["-p", "--output-format", "stream-json", "--verbose"];
-  // 利用者自身の設定・スキル・MCPサーバーを社員に混ぜない（T1）。CEOが社員に使わせると決めた道具だけを足す（Q125。t4）
+  // 利用者自身の設定・スキル・MCP サーバーを社員に混ぜない（T1）。CEOが社員に使わせると決めた道具だけを足す（Q125。t4）
   const cc = request.claudeTools;
   args.push("--setting-sources", "");
   // スキルを渡さないときは、スキルとコマンドをすべて消す（渡すときは組み込みのスキルだけを設定で消す）
@@ -86,7 +86,7 @@ export function buildArgs(request: AgentRunRequest): string[] {
   else if (request.newSessionId) args.push("--session-id", request.newSessionId);
   if (request.appendSystemPrompt) args.push("--append-system-prompt", request.appendSystemPrompt);
   if (request.mcpConfig) args.push("--mcp-config", request.mcpConfig);
-  // 書いてよい場所があるときは、acceptEdits（作業フォルダの中をすべて許す）にしない。自動の審査は、書いてよい場所の外を
+  // 書いてよい場所があるときは、acceptEdits（作業フォルダの中をすべて許す）にしない。auto モードの分類器は、書いてよい場所の外を
   // フックで断るので、そのまま使う（Q123）
   const mode =
     request.permissionMode === "auto" ? "auto" : request.writeArea?.length ? "default" : request.permissionMode;
@@ -108,11 +108,11 @@ export function buildArgs(request: AgentRunRequest): string[] {
       ...cc.mcp.urls.map((serverUrl) => ({ serverUrl })),
     ];
   const hooks: { matcher: string; hooks: { type: "command"; command: string; timeout?: number }[] }[] = [];
-  // 柵の外で動かす指定は必ず確認に回す。AIDC に問い合わせるフックが失敗しても効くよう、node を使わずに見分ける（技術検証 M18 t2 H3）
+  // サンドボックスの外で実行する指定は必ず確認に回す。AIDC に問い合わせるフックが失敗しても効くよう、node を使わずに見分ける（技術検証 M18 t2 H3）
   const unsandboxed = request.sandbox && request.askUnsandboxed && request.permissionPromptTool;
-  // すべての通信先に通信できる柵（広い柵）では、通信先を足す指定は確認に回さない（Q124）
+  // すべての通信先に通信できるサンドボックス（「広い」）では、許可するドメインの追加は確認に回さない（Q124）
   const domains = request.askDomains !== false;
-  // AIDC に問い合わせるフックがあれば、柵の外の実行はそこでCEOに確認する（判定役より先に答える。M18 段階Bの終わりの確認）。
+  // AIDC に問い合わせるフックがあれば、サンドボックスの外の実行はそこでCEOに確認する（分類器より先に答える。M18 段階Bの終わりの確認）。
   // ないときは grep のフックで確認に回す
   if (request.hookCommand)
     hooks.push({
@@ -132,7 +132,7 @@ export function buildArgs(request: AgentRunRequest): string[] {
   if (request.sandbox) {
     const filesystem = {
       // 書いてよい場所の外を Bash に書かせない（列挙したものだけ。技術検証 c-area）
-      // 広い柵：ホームフォルダなどにも書ける。書けない場所（denyWrite）が優先する（技術検証 M18 t3 W2）
+      // サンドボックス「広い」：ホームフォルダなどにも書ける。書けない場所（denyWrite）が優先する（技術検証 M18 t3 W2）
       ...(request.allowWrite?.length && { allowWrite: request.allowWrite }),
       ...(request.denyWrite?.length && { denyWrite: request.denyWrite }),
       ...(request.denyRead?.length && { denyRead: request.denyRead }),
@@ -143,7 +143,7 @@ export function buildArgs(request: AgentRunRequest): string[] {
         enabled: true,
         autoAllowBashIfSandboxed: true,
         allowUnsandboxedCommands: !!unsandboxed,
-        // sandbox を起動できないときは、柵なしで動かさずに始めない
+        // sandbox を起動できないときは、サンドボックスなしで動かさずに始めない
         failIfUnavailable: true,
         ...(Object.keys(filesystem).length && { filesystem }),
         // コマンドの通信先（ライブラリの置き場）と、この Mac の中だけの待ち受け（技術検証 M15 t1）

@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { CLEAN_ENV, userPath } from "./mac-tools.ts";
 
-// AIDC が自分でかける柵（Q122。技術検証 spikes/m17/t1-fence.mjs）。社員のコマンドの柵は Claude Code が付けるもので、
+// AIDC が自分でかけるサンドボックス（Q122。技術検証 spikes/m17/t1-fence.mjs）。社員のサンドボックスは Claude Code が付けるもので、
 // CEO の操作で社員の成果を組み立てるときには使えないため、macOS の sandbox-exec を直接使う。
 // 決まりは「すべて断り、要るものだけ許す」。許す側から書くと、番号の住所への通信や、ほかのアプリを通した抜け道が残る
 
@@ -27,7 +27,7 @@ const ancestors = (p: string): string[] => {
   return up === p ? [] : [up, ...ancestors(up)];
 };
 
-/** 柵の決まり。書けるのは work の中だけ、読めるのはそれと OS の部品・道具の置き場（readable）だけ。通信はすべて断る */
+/** サンドボックスの決まり。書けるのは work の中だけ、読めるのはそれと OS の部品・道具の置き場（readable）だけ。通信はすべて断る */
 export function fenceProfile(o: { work: string; readable: string[] }): string {
   const work = quote(o.work);
   // 場所をたどるため、上のフォルダは有ることだけを見せる
@@ -64,8 +64,8 @@ export function nodeReadable(node: string, home = homedir()): string[] {
 let nodeAt: Promise<string | undefined> | undefined;
 
 /**
- * この Mac の node の実体。Volta・nvm などの仲介役はホームフォルダの設定を読むため、柵の中では動かない。
- * 柵の外で一度だけ実体の場所を聞き、柵の中ではそれを直接使う（動かすのは利用者の node だけで、社員のコードは動かさない）
+ * この Mac の node の実体。Volta・nvm などの仲介役はホームフォルダの設定を読むため、サンドボックスの中では動かない。
+ * サンドボックスの外で一度だけ実体の場所を聞き、サンドボックスの中ではそれを直接使う（動かすのは利用者の node だけで、社員のコードは動かさない）
  */
 export function realNode(fresh = false): Promise<string | undefined> {
   if (!nodeAt || fresh)
@@ -98,7 +98,7 @@ export interface FencedResult {
 /** 出力を残す量 */
 const TAIL = 8_000;
 
-/** 柵の中でコマンドを動かす。環境の値は引き継がない。終わったら、残ったプロセスも止める */
+/** サンドボックスの中でコマンドを動かす。環境の値は引き継がない。終わったら、残ったプロセスも止める */
 export async function runFenced(o: {
   /** 書いてよい場所（実際の場所）。中に home と tmp を作る */
   work: string;

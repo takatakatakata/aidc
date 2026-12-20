@@ -487,8 +487,8 @@ describe("相談役の編集の案", () => {
     expect(ops[4]?.changes).toEqual([
       {
         label: "社員の権限",
-        before: "Web検索・閲覧、コマンド実行（sandbox の中）、ブラウザでの確認",
-        after: "Web検索・閲覧、コマンド実行（sandbox の中）",
+        before: "WebSearch・WebFetch、Bash、ブラウザでの確認",
+        after: "WebSearch・WebFetch、Bash",
         authority: true,
       },
     ]);

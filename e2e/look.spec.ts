@@ -234,7 +234,7 @@ test("スマホでも見た目を選べる（横にはみ出さず、押せる�
     await phone.getByRole("button", { name: "部署の管理" }).first().click();
     const caps = phone.getByRole("region", { name: "部長とメンバーの権限" });
     await caps.scrollIntoViewIfNeeded();
-    await expect(caps.getByRole("checkbox", { name: "高橋 美咲：コマンド実行" })).toBeChecked();
+    await expect(caps.getByRole("checkbox", { name: "高橋 美咲：Bash" })).toBeChecked();
     expect(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     const cells = await caps.locator("label").evaluateAll((list) => list.map((l) => l.getBoundingClientRect().height));
     expect(Math.min(...cells)).toBeGreaterThanOrEqual(44);

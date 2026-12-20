@@ -332,7 +332,7 @@ export function createApp(deps: AppDeps) {
     /^\/api\/projects\/[^/]+\/try\/return$/,
     // Expo に公開する（外の会社に預ける）。公開をやめるのは減らす操作のため求めない
     /^\/api\/projects\/[^/]+\/expo\/publish$/,
-    // 柵の外で動く操作と、通信先を足す操作を許す（Q123 (4)）。却下と柵の中の操作は求めない
+    // サンドボックスの外で動く操作と、通信先を足す操作を許す（Q123 (4)）。却下とサンドボックスの中の操作は求めない
     /^\/api\/op-confirms\/[^/]+\/allow-outside$/,
   ];
   const needsVerify = (c: Context) => c.req.method === "POST" && VERIFY_ROUTES.some((r) => r.test(c.req.path));
@@ -983,7 +983,7 @@ export function createApp(deps: AppDeps) {
   // CEOへの依頼（受信箱）
   app.get("/api/inbox", (c) => c.json(queries.requests(db())));
 
-  // 操作の確認と許可のモード（Q123）
+  // 権限プロンプトと権限モード（Q123）
   app.get("/api/op-confirms", (c) => c.json(opConfirms(db(), { projectId: c.req.query("projectId") || undefined })));
   const answerOp = async (c: Context<Env>, outside: boolean) => {
     const b = await json(c);
@@ -991,9 +991,12 @@ export function createApp(deps: AppDeps) {
     const allow = b.allow === true;
     const view = opConfirmView(db(), id);
     if (!view) throw new OperationError("確認が見つかりません", 404);
-    // 柵の外で動く操作を許すときは、スマホでは本人確認を求める（本人確認の付いた入口だけで受け付ける）
+    // サンドボックスの外で動く操作を許すときは、スマホでは本人確認を求める（本人確認の付いた入口だけで受け付ける）
     if (allow && (view.unsandboxed || view.domains.length > 0) && !outside && c.get("client").kind !== "desktop")
-      throw new OperationError("柵の外で動く操作と、通信先を足す操作の許可は、本人確認をしてから行います", 403);
+      throw new OperationError(
+        "サンドボックスの外で動く操作と、通信先を足す操作の許可は、本人確認をしてから行います",
+        403,
+      );
     return c.json(
       answerOpConfirm(ctx(c), id, {
         version: Number(b.version),
@@ -1013,18 +1016,18 @@ export function createApp(deps: AppDeps) {
   app.put("/api/projects/:id/permission-mode", async (c) => {
     const b = await json(c);
     const mode = typeof b.mode === "string" ? b.mode : "";
-    // 毎回CEOに聞くへ狭めるのはスマホからも行える。広げる・既定に戻すのはPCで行う
-    if (mode !== "ask") pcOnlyRoute(c, "許可のモードを広げる操作");
+    // Manual（毎回CEOに聞く）へ狭めるのはスマホからも行える。広げる・既定に戻すのはPCで行う
+    if (mode !== "ask") pcOnlyRoute(c, "権限モードを広げる操作");
     setProjectPermissionMode(ctx(c), c.req.param("id"), mode);
     return c.json(queries.project(db(), c.req.param("id")));
   });
-  // 設定 › アクセス権限 › Claude Code の道具（Q125）。スキルとプラグインは開くたびに探し直す。MCP は CEO が探すときだけ
+  // 設定 › アクセス権限 › スキル・プラグイン・MCP（Q125）。スキルとプラグインは開くたびに探し直す。MCP は CEO が探すときだけ
   app.get("/api/claude-tools", (c) => {
     scanLocalTools(ctx(c));
     return c.json(claudeToolsView(db()));
   });
   app.post("/api/claude-tools/scan", async (c) => {
-    pcOnlyRoute(c, "Claude Code の道具を探す操作");
+    pcOnlyRoute(c, "スキル・プラグイン・MCP を探す操作");
     scanLocalTools(ctx(c));
     recordMcp(ctx(c), await deps.agent.listMcp?.());
     return c.json(claudeToolsView(db()));
@@ -1038,12 +1041,12 @@ export function createApp(deps: AppDeps) {
   app.put("/api/projects/:id/fence", async (c) => {
     const b = await json(c);
     const fence = typeof b.fence === "string" ? b.fence : "";
-    // いまの柵へ狭めるのはスマホからも行える。広げる・既定に戻すのはPCで行う（Q124）
-    if (fence !== "standard") pcOnlyRoute(c, "柵を広げる操作");
+    // サンドボックス「作業フォルダだけ」へ狭めるのはスマホからも行える。広げる・既定に戻すのはPCで行う（Q124）
+    if (fence !== "standard") pcOnlyRoute(c, "サンドボックスを広げる操作");
     const before = fenceOfProject(db(), c.req.param("id"));
-    // 柵なしは、守られなくなるものを示してCEOが確かめてから選ぶ（画面で確かめたことを送る）
+    // サンドボックスなしは、守られなくなるものを示してCEOが確かめてから選ぶ（画面で確かめたことを送る）
     if (fence === "none" && before !== "none" && b.confirmed !== true)
-      return c.json({ error: "柵なしを選ぶには、守られなくなるものを確かめてください" }, 400);
+      return c.json({ error: "サンドボックスなしを選ぶには、守られなくなるものを確かめてください" }, 400);
     setProjectFence(ctx(c), c.req.param("id"), fence);
     return c.json(queries.project(db(), c.req.param("id")));
   });

@@ -5,7 +5,7 @@ import { useApp } from "./context.tsx";
 import { personName, when } from "./labels.ts";
 import { Notice } from "./ui.tsx";
 
-/** 操作の確認（Q123）：社員が範囲の外の操作をしようとしている。答えるまで社員は待つ（30分を過ぎたら作業を区切る） */
+/** 権限プロンプト（Q123）：社員が範囲の外の操作をしようとしている。答えるまで社員は待つ（30分を過ぎたら作業を区切る） */
 
 export const SCOPES: [OpScope, string, string][] = [
   ["once", "この1回", "いまの操作だけを許します"],
@@ -38,7 +38,7 @@ export function OpConfirmCard({ confirm: c }: { confirm: OpConfirm }) {
     setBusy(true);
     setError(undefined);
     try {
-      // 柵の外で動く操作を許すときは、スマホでは本人確認を求める入口を通す
+      // サンドボックスの外で動く操作を許すときは、スマホでは本人確認を求める入口を通す
       const path = allow && (c.unsandboxed || c.domains.length > 0) ? "allow-outside" : "answer";
       await call("POST", `/api/op-confirms/${c.id}/${path}`, { version: c.version, allow, scope, comment });
       setComment("");
@@ -52,9 +52,9 @@ export function OpConfirmCard({ confirm: c }: { confirm: OpConfirm }) {
   };
 
   return (
-    <article className={open ? "ask open" : "ask"} aria-label={`操作の確認：${c.label}`}>
+    <article className={open ? "ask open" : "ask"} aria-label={`権限プロンプト：${c.label}`}>
       <div className="ask-head">
-        <span className="kind ceo">操作の確認</span>
+        <span className="kind ceo">権限プロンプト</span>
         <b>{c.label}</b>
       </div>
       <dl className="ask-fields">
@@ -85,7 +85,8 @@ export function OpConfirmCard({ confirm: c }: { confirm: OpConfirm }) {
       )}
       {open && c.unsandboxed && (
         <p className="op-warn">
-          柵の外で動きます。この Mac のファイルと通信に、制限なく届きます。中身を確かめてから許可してください。
+          サンドボックスの外で動きます。この Mac
+          のファイルと通信に、制限なく届きます。中身を確かめてから許可してください。
         </p>
       )}
       {c.status === "open" && c.waitUntil && (

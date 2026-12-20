@@ -304,7 +304,7 @@ function Inbox({ focusId }: { focusId?: string }) {
     <>
       <div className="room-head">
         <h2>受信箱</h2>
-        <p>部長からCEOへの依頼（計画書の確認・承認・質問・報告）と、社員の操作の確認</p>
+        <p>部長からCEOへの依頼（計画書の確認・承認・質問・報告）と、社員の権限プロンプト</p>
         <div className="threads">
           <button
             type="button"

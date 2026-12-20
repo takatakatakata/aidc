@@ -14,7 +14,7 @@ export interface AgentRunRequest {
   effort?: Effort;
   /** 使える道具。省略すると読み書きだけ（Bash は渡さない。T2） */
   tools?: string[];
-  /** 確認なしで使ってよい道具（例：AIDCのMCPの道具） */
+  /** 確認なしで使ってよい道具（例：AIDCのMCP の道具） */
   allowedTools?: string[];
   /** 続きから再開するときのセッション */
   sessionId?: string;
@@ -30,21 +30,21 @@ export interface AgentRunRequest {
   sandbox?: boolean;
   /**
    * 許可の扱い。acceptEdits にすると作業フォルダの中の編集は確認なしで行える。
-   * auto は Claude Code の判定役が操作を1つずつ判断する（自動の審査。Q123）
+   * auto は Claude Code の分類器が操作を1つずつ判断する（auto モードの分類器。Q123）
    */
   permissionMode?: "default" | "acceptEdits" | "auto";
-  /** 自動の審査で判定役に必ず止めさせる決まり（CEOの方針。Claude Code の既定の決まりに足す。Q123） */
+  /** auto モードの分類器で分類器に必ず止めさせる決まり（auto モードの拒否ルール。Claude Code の既定の決まりに足す。Q123） */
   autoModeRules?: string[];
   /**
-   * 柵の外で動かす指定を許し、必ず確認に回す（Q123）。sandbox のときだけ効く。
-   * フックで確認に回すため、自動の審査でも判定役は通せない（技術検証 M18 t1 A5・A6）
+   * サンドボックスの外で実行する指定を許し、必ず確認に回す（Q123）。sandbox のときだけ効く。
+   * フックで確認に回すため、auto モードの分類器でも分類器は通せない（技術検証 M18 t1 A5・A6）
    */
   askUnsandboxed?: boolean;
-  /** そのコマンドだけ通信先を足す指定（allowed_domains）も確認に回す（既定）。すべての通信先に通信できる柵では false（Q124） */
+  /** そのコマンドだけ許可するドメインの追加（allowed_domains）も確認に回す（既定）。すべての通信先に通信できるサンドボックスでは false（Q124） */
   askDomains?: boolean;
   /** フックのコマンドを待つ時間（秒）。CEOの返事をフックの中で待つため長くする */
   hookTimeout?: number;
-  /** CEOの Claude Code の道具のうち、この社員に渡すもの（Q125）。省略すると何も渡さない */
+  /** CEOのスキル・プラグイン・MCP のうち、この社員に渡すもの（Q125）。省略すると何も渡さない */
   claudeTools?: ClaudeToolsRequest;
   /** 道具を使う前に呼ぶフックのコマンド（AIDC に問い合わせ、許可・拒否を返す。Q123） */
   hookCommand?: string;
@@ -53,7 +53,7 @@ export interface AgentRunRequest {
    * この場所の中だけを確認なしで書け、外は自動で断られる（permissionMode は default にする）
    */
   writeArea?: string[];
-  /** sandbox の中の Bash に、作業フォルダのほかに書かせる場所（絶対パス。広い柵。Q124）。denyWrite が優先する */
+  /** sandbox の中の Bash に、作業フォルダのほかに書かせる場所（絶対パス。サンドボックス「広い」。Q124）。denyWrite が優先する */
   allowWrite?: string[];
   /** sandbox の中の Bash に書かせない場所（絶対パス）。書いてよい場所の外にあるものを並べる */
   denyWrite?: string[];

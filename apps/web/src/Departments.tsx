@@ -357,7 +357,8 @@ function DeptDetail({ d, caps }: { d: Department; caps?: boolean }) {
                     {project.title}
                   </button>
                   <span className="muted">
-                    （{projectState(project)}・許可のモード：{permissionModeText(project.permissionModeEffective)}・柵：
+                    （{projectState(project)}・権限モード：{permissionModeText(project.permissionModeEffective)}
+                    ・サンドボックス：
                     {fenceText(project.fenceEffective)}）
                   </span>
                 </>

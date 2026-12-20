@@ -39,7 +39,7 @@ export { IosInputError } from "./ios-metro.ts";
 // 社員のコマンドは sandbox の中で動きシミュレーターを動かせないため、AIDC が代わりに行う。
 // - 開くのは、その社員が手元のサーバーとして立てた Metro（127.0.0.1 のポート）だけ
 // - 端末は専用の置き場（simctl --set）に毎回作り、終わったら消す。CEO 自身のシミュレーターには触れない
-// - 端末の中のすべてのプロセスに柵をかけ（ios-guard.ts）、Mac の側から確かめられなければアプリを開かない
+// - 端末の中のすべてのプロセスにサンドボックスをかけ（ios-guard.ts）、Mac の側から確かめられなければアプリを開かない
 // - 同時に動かすのは1台。ほかの社員は順番を待つ
 
 /** 置く Expo Go の版。使える Expo の SDK の版もこれで決まる（照合値は GitHub の配布元が示すもの） */
@@ -539,7 +539,7 @@ export class IosSimulators implements IosHost {
     return res;
   }
 
-  /** 柵の部品を作る（Xcode の版ごとに1回） */
+  /** サンドボックスの部品を作る（Xcode の版ごとに1回） */
   private async guardParts(xcode: string, env: Record<string, string>): Promise<string> {
     const dir = join(this.dir, `guard-${guardKey(xcode)}`);
     if (existsSync(join(dir, "done"))) return dir;
@@ -561,7 +561,7 @@ export class IosSimulators implements IosHost {
     return dir;
   }
 
-  /** 専用の置き場に、中のすべてのプロセスへ柵をかけた端末を起動し、柵の外のプロセスが無いことを確かめる */
+  /** 専用の置き場に、中のすべてのプロセスへサンドボックスをかけた端末を起動し、サンドボックスの外のプロセスが無いことを確かめる */
   private async boot(input: IosCheckInput, port: number, f: Found, signal: AbortSignal): Promise<GuardedSim> {
     const developerDir = f.developerDir as string;
     const env = { DEVELOPER_DIR: developerDir };
@@ -569,7 +569,7 @@ export class IosSimulators implements IosHost {
     if (!f.runtime || !type)
       throw new IosInputError(`シミュレーターに ${input.device === "ipad" ? "iPad" : "iPhone"} の端末がありません`);
     const parts = await this.guardParts(f.status.xcode.version ?? "", env);
-    // 柵の中からは読めないはずのファイル。読めなければ、柵がかかっていると分かる（中身に意味はない）
+    // サンドボックスの中からは読めないはずのファイル。読めなければ、サンドボックスがかかっていると分かる（中身に意味はない）
     const canary = join(realpathSync(this.dir), "canary");
     writeFileSync(canary, "aidc", { mode: 0o600 });
     const set = realpathSync(mkdtempSync(join(this.tmp, `${SET_PREFIX}${process.pid}-`)));
@@ -586,7 +586,7 @@ export class IosSimulators implements IosHost {
       writeFileSync(profile, guardProfile({ set, dataDir, port }));
       const bin = join(inner, "guard.bin");
       const c = await this.run(join(parts, "compile"), [profile, bin], { timeoutMs: 20_000, signal });
-      if (!c.ok) throw new Error(`シミュレーターの柵を用意できませんでした：${short(c.err, 300)}`);
+      if (!c.ok) throw new Error(`シミュレーターのサンドボックスを用意できませんでした：${short(c.err, 300)}`);
       // 端末の中の WebKit などのプロセスは別の道すじで始まるため、__XPC_ を付けた値も渡す
       const guard = {
         AIDC_GUARD: bin,
@@ -621,7 +621,7 @@ export class IosSimulators implements IosHost {
     app: { logs?: MetroLogs },
     signal: AbortSignal,
   ) {
-    // 柵の中の端末はデータ領域を読めないため、端末の置き場に写してから入れる（-c：容量を使わない写し）
+    // サンドボックスの中の端末はデータ領域を読めないため、端末の置き場に写してから入れる（-c：容量を使わない写し）
     const staged = join(sim.set, "Expo Go.app");
     const copy = await this.run("/bin/cp", ["-cR", this.expoGoApp, staged], { signal });
     if (!copy.ok) await this.must(this.run("/bin/cp", ["-R", this.expoGoApp, staged], { signal }), "Expo Go の用意");

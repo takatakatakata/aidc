@@ -236,7 +236,7 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
           put("model", o.model, { label: "推奨モデル", before: modelText(r.model), after: modelText(o.model) });
         if (typeof o.effort === "string" && EFFORTS.includes(o.effort))
           put("effort", o.effort, {
-            label: "推奨の推論強度",
+            label: "推奨の effort レベル",
             before: effortText(r.effort),
             after: effortText(o.effort),
           });
@@ -285,7 +285,7 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
       if (only("model") && typeof o.model === "string" && MODELS.includes(o.model))
         put("model", o.model, { label: "モデル", before: modelText(e.model), after: modelText(o.model) });
       if (only("effort") && typeof o.effort === "string" && EFFORTS.includes(o.effort))
-        put("effort", o.effort, { label: "推論強度", before: effortText(e.effort), after: effortText(o.effort) });
+        put("effort", o.effort, { label: "effort レベル", before: effortText(e.effort), after: effortText(o.effort) });
       if (only("profile")) {
         const pr = long("profile", 4000, "担当業務と人材像", e.profile);
         if (pr !== undefined)

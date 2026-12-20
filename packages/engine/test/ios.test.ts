@@ -292,7 +292,7 @@ describe("道具の入力", () => {
     expect(latestIosRuntime("壊れている")).toBeUndefined();
   });
 
-  it("柵の決まり：ホームフォルダとデータ領域を閉じ、つながるのは Metro だけ、部品は書き換えられない", () => {
+  it("サンドボックスの決まり：ホームフォルダとデータ領域を閉じ、つながるのは Metro だけ、部品は書き換えられない", () => {
     const p = guardProfile({ set: "/private/tmp/s", dataDir: "/data/AIDC", port: 8081 });
     expect(p).toContain('(deny file-read* file-write* (subpath "/Users") (subpath "/Volumes") (subpath "/data/AIDC"))');
     expect(p).toContain('(deny file-write* (literal "/private/tmp/s") (subpath "/private/tmp/s/guard"))');
@@ -381,7 +381,7 @@ describe("要るものの状態と Expo Go の取り込み", () => {
 });
 
 describe("シミュレーターでの確認", () => {
-  it("柵をかけて起動し、確かめてから開いて操作し、終わったら端末を消す", async () => {
+  it("サンドボックスをかけて起動し、確かめてから開いて操作し、終わったら端末を消す", async () => {
     const mac = fakeMac();
     const s = simulators(mac);
     const m = await metro();
@@ -401,7 +401,7 @@ describe("シミュレーターでの確認", () => {
     expect(text).toContain("Button 「足す」 testID add (24, 200) 354×40");
     expect(existsSync(join(s.root, "ios-check", "1.png"))).toBe(true);
     const at = (x: string | RegExp) => mac.calls.findIndex((c) => (typeof x === "string" ? c.includes(x) : x.test(c)));
-    // 起動のときに柵を渡し、確かめてから入れて開く
+    // 起動のときにサンドボックスを渡し、確かめてから入れて開く
     const boot = mac.env[at(/simctl --set \S+ boot /)] ?? {};
     for (const p of ["SIMCTL_CHILD_", "SIMCTL_CHILD___XPC_"]) {
       expect(boot[`${p}DYLD_INSERT_LIBRARIES`]).toMatch(/guard\.dylib$/);
@@ -436,13 +436,13 @@ describe("シミュレーターでの確認", () => {
     expect(mac.calls.some((c) => c.startsWith("sips -r 270"))).toBe(true);
   }, 20_000);
 
-  it("柵の外のプロセスがあれば、アプリを開かずに止めて端末を消す", async () => {
+  it("サンドボックスの外のプロセスがあれば、アプリを開かずに止めて端末を消す", async () => {
     const mac = fakeMac({ unguarded: ["/sim/WebKit"] });
     const s = simulators(mac);
     const m = await metro();
     const r = await s.ios.check(s.root, normalizeIosInput({}), { ports: [m.port] });
     expect(r.opened).toBe(false);
-    expect(r.steps.join("\n")).toContain("柵のかかっていないプロセスがある");
+    expect(r.steps.join("\n")).toContain("サンドボックスのかかっていないプロセスがある");
     expect(mac.calls.some((c) => c.includes("openurl") || c.includes(" install "))).toBe(false);
     expect(s.sets()).toEqual([]);
   }, 20_000);
@@ -567,7 +567,7 @@ describe("権限と道具", () => {
     return { db, engine, ctx: engine.ctx, set };
   }
 
-  it("初めは使えず、コマンド実行も持つ社員だけが使える。外部への送信を止めても使える（v0.108）", () => {
+  it("初めは使えず、Bash も持つ社員だけが使える。外部への送信を止めても使える（v0.108）", () => {
     const { db, set } = company();
     const caps = ["command", "ios"] as const;
     expect(judge(db, "", "ios")).toEqual({ ok: false, reason: "app" });

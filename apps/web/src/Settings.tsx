@@ -78,9 +78,9 @@ export const SETTING_LABELS: Record<Key, string> = {
   "run.retries": "一時的な失敗をやり直す回数",
   "run.corrections": "必須項目の不足を差し戻す回数",
   "ai.manager.model": "管理役の初期モデル",
-  "ai.manager.effort": "管理役の初期の推論強度",
+  "ai.manager.effort": "管理役の初期の effort レベル",
   "ai.member.model": "実務役の初期モデル",
-  "ai.member.effort": "実務役の初期の推論強度",
+  "ai.member.effort": "実務役の初期の effort レベル",
   "power.preventSleep": "作業中はスリープを防ぐ",
   "app.resident": "メニューバーに常駐する",
   "app.updateCheck": "新しい版を確かめる",
@@ -98,10 +98,10 @@ export const SETTING_LABELS: Record<Key, string> = {
   "access.folders": "専用フォルダに選べる場所",
   "access.capabilities": "実行できる操作",
   "access.external": "外部への送信",
-  "access.permissionMode": "許可のモード",
-  "access.fence": "コマンドの柵",
-  "access.claudeTools": "社員に使わせてよい Claude Code の道具",
-  "access.policy": "CEOの方針",
+  "access.permissionMode": "権限モード",
+  "access.fence": "サンドボックス",
+  "access.claudeTools": "社員に使わせてよいスキル・プラグイン・MCP",
+  "access.policy": "auto モードの拒否ルール",
   "data.historyDays": "業務履歴の保存期間",
   "data.maskPatterns": "APIキーなどの決まった形も伏せる",
   "mobile.enabled": "スマホ・タブレットからの操作",
@@ -426,10 +426,10 @@ function AiTab({ value, set }: TabProps) {
       </section>
 
       <section className="section">
-        <h3>初期のモデルと推論強度</h3>
+        <h3>初期のモデルと effort レベル</h3>
         <p>
-          役割に推奨値がない社員に使います。社員ごとに決めたモデルと推論強度があれば、そちらを優先します。利用可能なモデルは
-          Opus・Sonnet・Haiku です。
+          役割に推奨値がない社員に使います。社員ごとに決めたモデルと effort
+          レベルがあれば、そちらを優先します。利用可能なモデルは Opus・Sonnet・Haiku です。
         </p>
         <ModelFields who="manager" label="管理役（部長）" value={value} set={set} />
         <ModelFields who="member" label="実務役（メンバー）" value={value} set={set} />
@@ -458,10 +458,10 @@ function ModelFields({ who, label, value, set }: TabProps & { who: "manager" | "
             </option>
           ))}
         </select>
-        <select aria-label={`${label}の推論強度`} value={value(ek)} onChange={(e) => set(ek, e.target.value)}>
+        <select aria-label={`${label}の effort レベル`} value={value(ek)} onChange={(e) => set(ek, e.target.value)}>
           {EFFORTS.map(([v, l]) => (
             <option key={v} value={v}>
-              推論強度：{l}
+              effort レベル：{l}
             </option>
           ))}
         </select>

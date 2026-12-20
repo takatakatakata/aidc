@@ -6,7 +6,7 @@ import { all, one } from "./util.ts";
 
 /** 履歴の種類（kind）を、画面で絞り込む分類に分ける。上から順に当てはめる */
 const RULES: [HistoryCategory, (k: string) => boolean][] = [
-  // 社員の操作の記録：実行したコマンド、止められた操作、操作の確認と答え（Q123 (7)）
+  // 社員の操作の記録：実行したコマンド、止められた操作、権限プロンプトと答え（Q123 (7)）
   ["operation", (k) => k.startsWith("op:")],
   ["instruction", (k) => k === "tool:request_work" || k === "project_requested" || k === "ceo_message"],
   [

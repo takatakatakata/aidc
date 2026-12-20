@@ -62,10 +62,10 @@ function model(v: unknown): string | null {
 function effort(v: unknown): string | null {
   if (v === null || v === undefined || v === "") return null;
   if (typeof v !== "string" || !EFFORTS.includes(v))
-    throw new OperationError("推論強度は 低・中・高・最大 から選んでください");
+    throw new OperationError("effort レベルは 低・中・高・最大 から選んでください");
   return v;
 }
-/** 社員に持たせられる権限：基本の権限、接続の権限、Claude Code の道具 */
+/** 社員に持たせられる権限：基本の権限、接続の権限、スキル・プラグイン・MCP */
 function capsOf(v: unknown): Capability[] {
   if (!Array.isArray(v)) return [];
   return v
@@ -372,8 +372,8 @@ export function editBlock(e: { position: Position; department_id: string | null;
 }
 
 /**
- * 社員の編集。未配属の部長・メンバーは名前・ID・役割・モデル・推論強度・個別スキル・見た目を、相談役は配属のまま役割以外を、
- * CEOは名前・ID・見た目を編集できる。モデル・推論強度・スキルの変更は次の実行から使う
+ * 社員の編集。未配属の部長・メンバーは名前・ID・役割・モデル・effort レベル・個別スキル・見た目を、相談役は配属のまま役割以外を、
+ * CEOは名前・ID・見た目を編集できる。モデル・effort レベル・スキルの変更は次の実行から使う
  */
 export function editEmployee(ctx: Ctx, id: string, input: EmployeeEditInput) {
   tx(ctx.db, () => {
@@ -447,7 +447,7 @@ export function editEmployee(ctx: Ctx, id: string, input: EmployeeEditInput) {
       }
       if (input.effort !== undefined && effort(input.effort) !== e.effort) {
         set.effort = effort(input.effort);
-        changes.push(`推論強度 ${e.effort ?? "既定"} → ${set.effort ?? "既定"}`);
+        changes.push(`effort レベル ${e.effort ?? "既定"} → ${set.effort ?? "既定"}`);
       }
       if (input.profile !== undefined && opt(input.profile) !== e.profile) set.profile = opt(input.profile);
       if (input.skill !== undefined && opt(input.skill) !== e.skill) {
@@ -865,7 +865,7 @@ export function updateRole(ctx: Ctx, id: string, input: RoleInput & { version: n
     if (name !== r.name) changes.push(`名前 ${r.name} → ${name}`);
     const m = r.position === "ceo" ? null : model(input.model);
     const ef = r.position === "ceo" ? null : effort(input.effort);
-    if (m !== r.model || ef !== r.effort) changes.push("推奨モデルと推論強度");
+    if (m !== r.model || ef !== r.effort) changes.push("推奨モデルと effort レベル");
     let skillVersion = r.skill_version;
     const current = one<{ body: string }>(
       ctx.db,
@@ -887,7 +887,7 @@ export function updateRole(ctx: Ctx, id: string, input: RoleInput & { version: n
       );
       changes.push(`共通スキル（第${skillVersion}版）`);
     }
-    // Claude Code の道具（Q125）：部長とメンバーの役割だけ。役割の社員全員に、次の実行から効く
+    // スキル・プラグイン・MCP（Q125）：部長とメンバーの役割だけ。役割の社員全員に、次の実行から効く
     let tools = r.tools;
     if (input.tools !== undefined && (r.position === "manager" || r.position === "member")) {
       const list = Array.isArray(input.tools) ? input.tools : [];
@@ -896,7 +896,7 @@ export function updateRole(ctx: Ctx, id: string, input: RoleInput & { version: n
       const change = capsChange(toolList(r.tools), after);
       if (change) {
         tools = JSON.stringify(after);
-        changes.push(`Claude Code の道具（${change}）`);
+        changes.push(`スキル・プラグイン・MCP（${change}）`);
       }
     }
     if (changes.length === 0) return;

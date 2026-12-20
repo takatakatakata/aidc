@@ -222,7 +222,7 @@ export interface Employee {
   capabilities: Capability[];
   /** 実際に使える権限と出どころ（アプリ全体の上限で抑えたもの） */
   effective: EffectiveCapability[];
-  /** 役割から付いた Claude Code の道具のうち、この社員だけ外したもの（Q125） */
+  /** 役割から付いたスキル・プラグイン・MCP のうち、この社員だけ外したもの（Q125） */
   toolsOff: ToolCapability[];
   /** 状態の版（編集・配置・解雇で上がる） */
   version: number;
@@ -295,7 +295,7 @@ export interface EmployeeEditInput {
   appearance?: Appearance;
   profile?: string;
   capabilities?: Capability[];
-  /** 役割から付いた Claude Code の道具のうち、この社員だけ外すもの（Q125） */
+  /** 役割から付いたスキル・プラグイン・MCP のうち、この社員だけ外すもの（Q125） */
   toolsOff?: ToolCapability[];
   authorityNote?: string;
   version: number;
@@ -347,7 +347,7 @@ export interface Role {
   fixed: boolean;
   /** 使っている在籍中の社員 */
   employeeIds: string[];
-  /** この役割の社員に付く Claude Code の道具（Q125） */
+  /** この役割の社員に付くスキル・プラグイン・MCP（Q125） */
   tools: ToolCapability[];
   deleteBlock?: string;
   version: number;
@@ -370,15 +370,15 @@ export interface RoleInput {
 
 /**
  * 権限の単位。部署・社員・プロジェクトの権限をこの単位で扱う（Q110）。
- * web = Web検索・閲覧、command = コマンド実行（sandbox の中）、browser = ブラウザでの確認（作業フォルダの HTML を Chrome で開く）、
- * ios = iOS での確認（その社員が立てた Expo のサーバーを、柵をかけたシミュレーターの Expo Go で開く。command と合わせ、
- * 待ち受けを許す柵（広い柵・柵なし）で使う。Q119）、github:<owner/repo>:<段階> = GitHub の接続の権限（Q112）。
- * ライブラリの取得（packages）と外部サービスの閲覧（service:）は v0.108 で除いた（柵と Web検索・閲覧で足りるため。保存データの版34で外した）
+ * web = WebSearch・WebFetch、command = Bash、browser = ブラウザでの確認（作業フォルダの HTML を Chrome で開く）、
+ * ios = iOS での確認（その社員が立てた Expo のサーバーを、サンドボックスをかけたシミュレーターの Expo Go で開く。command と合わせ、
+ * 待ち受けを許すサンドボックス（「広い」・サンドボックスなし）で使う。Q119）、github:<owner/repo>:<段階> = GitHub の接続の権限（Q112）。
+ * ライブラリの取得（packages）と外部サービスの閲覧（service:）は v0.108 で除いた（サンドボックスと WebSearch・WebFetch で足りるため。保存データの版34で外した）
  */
 export type Capability = "web" | "command" | "browser" | "ios" | `github:${string}` | ToolCapability;
 
 /**
- * Claude Code の道具の権限（Q125）：skill:<名前>・plugin:<名前@マーケットプレイス>・mcp:<名前>。
+ * スキル・プラグイン・MCP の権限（Q125）：skill:<名前>・plugin:<名前@マーケットプレイス>・mcp:<名前>。
  * <種類>:* は、その種類で会社全体が使わせてよいものすべて
  */
 export type ToolKind = "skill" | "plugin" | "mcp";
@@ -395,7 +395,7 @@ export function splitToolCapability(c: string): { kind: ToolKind; name: string }
 export const toolCapability = (kind: ToolKind, name: string) => `${kind}:${name}` as ToolCapability;
 export const isToolCapability = (c: string): c is ToolCapability => splitToolCapability(c) !== undefined;
 
-/** 見つけた Claude Code の道具1つ（設定 › アクセス権限。Q125） */
+/** 見つけたスキル・プラグイン・MCP1つ（設定 › アクセス権限。Q125） */
 export interface ClaudeTool {
   kind: ToolKind;
   name: string;
@@ -514,7 +514,7 @@ export interface EffectiveCapability {
 
 /** 社員の権限で選べる基本の権限（部長もメンバーも同じ） */
 export const BASIC_CAPABILITIES = ["web", "command", "browser", "ios"] as const;
-/** Claude Code の道具を渡す基本の権限（設定 › Claude Code）。ほかの基本の権限は AIDC の道具を渡す（設定 › アクセス権限） */
+/** Claude Code のツールを渡す基本の権限（設定 › Claude Code）。ほかの基本の権限は AIDC の道具を渡す（設定 › アクセス権限） */
 export type BasicCapability = (typeof BASIC_CAPABILITIES)[number];
 export const CLAUDE_CODE_CAPABILITIES: readonly BasicCapability[] = ["web", "command"];
 export const isBasicCapability = (c: unknown): c is BasicCapability =>
@@ -523,7 +523,7 @@ export const isBasicCapability = (c: unknown): c is BasicCapability =>
 /** 雇用のときに初めから選んでおく権限（部長もメンバーも同じ。アプリ全体で止めているものは除いて使う。Q121） */
 export const DEFAULT_CAPABILITIES: readonly Capability[] = ["web", "command", "browser"];
 
-/** 合わせて要る権限（iOS での確認はコマンド実行。Q121） */
+/** 合わせて要る権限（iOS での確認は Bash。Q121） */
 const NEEDS: Partial<Record<Capability, readonly Capability[]>> = {
   ios: ["command"],
 };
@@ -695,9 +695,9 @@ export interface ProjectSummary {
   nextRunAt: string | null;
   /** 待機中の回がある（部署で別のプロジェクトが進行中、または前の回が終わっていない） */
   waiting: boolean;
-  /** いま効いている許可のモード（プロジェクトの上書きか会社全体の既定。Q123） */
+  /** いま効いている権限モード（プロジェクトの上書きか会社全体の既定。Q123） */
   permissionModeEffective: PermissionMode;
-  /** いま効いている柵（プロジェクトの上書きか会社全体の既定。外部への送信で狭まったものを含む。Q124） */
+  /** いま効いているサンドボックス（プロジェクトの上書きか会社全体の既定。外部への送信で狭まったものを含む。Q124） */
   fenceEffective: Fence;
   version: number;
   createdAt: string;
@@ -927,22 +927,22 @@ export interface ProjectDetail extends ProjectSummary {
   approvalSteps: number[] | null;
   /** 専用フォルダ（空なら回ごとの作業フォルダ） */
   folder: string;
-  /** 許可のモードの上書き（空なら会社全体の既定。Q123） */
+  /** 権限モードの上書き（空なら会社全体の既定。Q123） */
   permissionMode: PermissionMode | "";
-  /** 柵の上書き（空なら会社全体の既定。Q124） */
+  /** サンドボックスの上書き（空なら会社全体の既定。Q124） */
   fence: Fence | "";
 }
 
-// ── 操作の確認と許可のモード（Q123） ─────────────────────
+// ── 権限プロンプトと権限モード（Q123） ─────────────────────
 
-/** ask 毎回CEOに聞く／auto 自動の審査（Claude Code の判定役） */
+/** ask は Manual（毎回CEOに聞く）／auto は auto モードの分類器（Claude Code の分類器） */
 export type PermissionMode = "ask" | "auto";
-/** 社員のコマンドの柵：standard いまの柵／wide 広い柵／none 柵なし（Q124） */
+/** 社員のサンドボックス：standard 「作業フォルダだけ」／wide サンドボックス「広い」／none サンドボックスなし（Q124） */
 export type Fence = "standard" | "wide" | "none";
 /** 許可の範囲：この1回／この作業の間（部長はこの回の間）／このプロジェクトでは今後も */
 export type OpScope = "once" | "task" | "project";
 
-/** 社員の範囲外の操作の確認。open は社員が待っている、paused は30分を過ぎて作業を区切った */
+/** 社員の範囲外の権限プロンプト。open は社員が待っている、paused は30分を過ぎて作業を区切った */
 export interface OpConfirm {
   id: string;
   runId: string;
@@ -955,13 +955,13 @@ export interface OpConfirm {
   /** 作業のステップの番号（部長なら null） */
   stepSeq: number | null;
   tool: string;
-  /** やさしい言葉の説明（「柵の外でコマンドを実行する」など） */
+  /** やさしい言葉の説明（「サンドボックスの外でコマンドを実行する」など） */
   label: string;
   /** コマンドやファイルの場所そのもの */
   detail: string;
   /** 社員の説明（コマンドに添えた説明など） */
   reason: string;
-  /** 柵の外で動く */
+  /** サンドボックスの外で動く */
   unsandboxed: boolean;
   /** そのコマンドだけに足す通信先（Bash の allowed_domains） */
   domains: string[];
@@ -1482,10 +1482,10 @@ export interface SettingsValues {
   "run.retries": string;
   /** 必須項目の不足を差し戻す回数 */
   "run.corrections": string;
-  /** 役割に推奨値がないときの管理役（部長）の初期モデル・推論強度 */
+  /** 役割に推奨値がないときの管理役（部長）の初期モデル・effort レベル */
   "ai.manager.model": string;
   "ai.manager.effort": string;
-  /** 役割に推奨値がないときの実務役（メンバー）の初期モデル・推論強度 */
+  /** 役割に推奨値がないときの実務役（メンバー）の初期モデル・effort レベル */
   "ai.member.model": string;
   "ai.member.effort": string;
   /** 作業中はスリープを防ぐ */
@@ -1521,13 +1521,13 @@ export interface SettingsValues {
   "access.capabilities": string;
   /** 外部への送信：all 権限のとおり／read 読むだけにする（書く・送る操作を止める）／none すべて止める */
   "access.external": string;
-  /** 許可のモードの会社全体の既定：ask 毎回CEOに聞く／auto 自動の審査（Q123） */
+  /** 権限モードの会社全体の既定：ask は Manual（毎回CEOに聞く）／auto は auto モードの分類器（Q123） */
   "access.permissionMode": string;
-  /** CEOの方針：自動の審査で判定役に必ず止めさせること（1行に1つ。Q123） */
+  /** auto モードの拒否ルール：auto モードの分類器で分類器に必ず止めさせること（1行に1つ。Q123） */
   "access.policy": string;
-  /** 柵の会社全体の既定：standard いまの柵／wide 広い柵（柵なしはプロジェクトごとにだけ選ぶ。Q124） */
+  /** サンドボックスの会社全体の既定：standard サンドボックス「作業フォルダだけ」／wide サンドボックス「広い」（サンドボックスなしはプロジェクトごとにだけ選ぶ。Q124） */
   "access.fence": string;
-  /** 社員に使わせてよい Claude Code の道具（JSON の配列。Q125） */
+  /** 社員に使わせてよいスキル・プラグイン・MCP（JSON の配列。Q125） */
   "access.claudeTools": string;
   /** 業務履歴の保存期間（日）。0 なら消さない */
   "data.historyDays": string;

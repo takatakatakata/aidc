@@ -86,7 +86,7 @@ export function startNotifier(deps: NotifierDeps) {
         url: `/#inbox=${r.id}`,
       });
     }
-    // 社員の範囲外の操作の確認（Q123）。社員が返事を待っているので、ほかの依頼と同じく知らせる
+    // 社員の範囲外の権限プロンプト（Q123）。社員が返事を待っているので、ほかの依頼と同じく知らせる
     const ops = db
       .prepare(
         `SELECT c.id, r.department_id, c.unsandboxed, c.domains FROM op_confirms c JOIN project_runs r ON r.id = c.run_id
@@ -98,7 +98,7 @@ export function startNotifier(deps: NotifierDeps) {
       done.add(o.id);
       out.push({
         title: "AIDC",
-        body: `${deptName(o.department_id)}・操作の確認${o.unsandboxed ? "（柵の外）" : o.domains ? "（通信先を足す）" : ""}`,
+        body: `${deptName(o.department_id)}・権限プロンプト${o.unsandboxed ? "（サンドボックスの外）" : o.domains ? "（通信先を足す）" : ""}`,
         tag: o.id,
         url: `/#inbox=${o.id}`,
       });

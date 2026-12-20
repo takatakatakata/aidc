@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 // iOS シミュレーターの閉じ込め方（Q119。技術検証 spikes/m15/ios-probe）。
 // シミュレーターの中のアプリは、そのままではホームフォルダを読め、外へも通信できる。そこで端末を起動するときに小さな部品を
-// 差し込み、中のすべてのプロセスに、起動のはじめに macOS の柵（sandbox）を自分でかけさせる。一度かけた柵は外せず、
+// 差し込み、中のすべてのプロセスに、起動のはじめに macOS のサンドボックスを自分でかけさせる。一度かけたサンドボックスは外せず、
 // 生まれたプロセスにも引き継がれる。かけられなければ、そのプロセスは動かさずに終わる。
 // 部品は配布物に含めず、この Mac の Xcode で AIDC のデータ領域に作る
 
@@ -34,13 +34,13 @@ __attribute__((constructor)) static void guard(void) {
     free(buf);
   }
   if (fd >= 0) close(fd);
-  // 起動役から柵を引き継いでいると、二度目はかけられない。読めてはいけないファイルが読めないことで、かかっていることを確かめる
+  // 起動役からサンドボックスを引き継いでいると、二度目はかけられない。読めてはいけないファイルが読めないことで、かかっていることを確かめる
   int c = open(canary, O_RDONLY);
   if (c >= 0 || errno != EPERM) _exit(97);
 }
 `;
 
-/** 柵の決まり（文）を、Mac の libsandbox で、カーネルに渡す形に訳す：compile <決まり> <出力> */
+/** サンドボックスの決まり（文）を、Mac の libsandbox で、カーネルに渡す形に訳す：compile <決まり> <出力> */
 export const COMPILE_C = `#include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -66,7 +66,7 @@ int main(int argc, char **argv) {
 }
 `;
 
-/** プロセスに柵がかかっているかを Mac の側から調べる：check <読ませない場所> <pid>... */
+/** プロセスにサンドボックスがかかっているかを Mac の側から調べる：check <読ませない場所> <pid>... */
 export const CHECK_C = `#include <stdio.h>
 #include <stdlib.h>
 extern int sandbox_check(int pid, const char *op, int type, ...);
@@ -90,7 +90,7 @@ const quote = (p: string) => {
 };
 
 /**
- * 端末の中のすべてのプロセスにかける柵の決まり。
+ * 端末の中のすべてのプロセスにかけるサンドボックスの決まり。
  * ホームフォルダ・ほかのディスク・AIDC のデータ領域は読み書きできず、書けるのは端末の置き場と一時フォルダだけ、
  * つながるのは port のサーバーだけ。部品そのもの（<set>/guard）は書き換えさせない
  */

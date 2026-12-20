@@ -10,7 +10,7 @@ const MAX_LOGS = 60;
 const MAX_BUNDLE_BYTES = 200 * 1024 ** 2;
 
 const metroFetch = (port: number, path: string, signal: AbortSignal, headers: Record<string, string> = {}) =>
-  // 社員のサーバーが返した行き先にはついて行かない（AIDC は柵の外で動いているため）
+  // 社員のサーバーが返した行き先にはついて行かない（AIDC はサンドボックスの外で動いているため）
   fetch(`http://127.0.0.1:${port}${path}`, { headers, redirect: "error", signal });
 
 /** その社員のサーバーの中から、Expo の開発用サーバー（Metro）を見つける */

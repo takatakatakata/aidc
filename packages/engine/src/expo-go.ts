@@ -23,8 +23,8 @@ import { TryError, type Tryouts, tryInfo } from "./tryout.ts";
 import { newId, now, OperationError, one, run, STALE_MESSAGE } from "./util.ts";
 
 // Expo Go に届ける（要件 Q122 (8)・Q112・Q114。開発計画 M17 段階C）。
-// Expo のアプリを、動かしてみると同じ柵の中で iPhone 用に組み立て、CEO が承認すると Expo に公開する。
-// 公開は柵の外で行い、組み立てたファイルと AIDC が書いた設定だけを送る。トークンを使うところでは、
+// Expo のアプリを、動かしてみると同じサンドボックスの中で iPhone 用に組み立て、CEO が承認すると Expo に公開する。
+// 公開はサンドボックスの外で行い、組み立てたファイルと AIDC が書いた設定だけを送る。トークンを使うところでは、
 // 社員の書いたコードを動かさない（公開の道具には、組み立て済みのファイルを渡すだけで、組み立てさせない）。
 // トークンは保存庫（キーチェーン）にだけ置き、公開の道具には環境変数で渡す。社員には渡さない
 
@@ -312,7 +312,7 @@ interface Plan {
 export interface ExpoDeliveriesOptions {
   tool: ExpoTool;
   tryouts: Tryouts;
-  /** iPhone 用の組み立て（試験用。なければ tryouts の柵の中で組み立てる） */
+  /** iPhone 用の組み立て（試験用。なければ tryouts のサンドボックスの中で組み立てる） */
   build?: Tryouts["buildIos"];
   onChange(projectId: string): void;
   mask?(text: string): string;

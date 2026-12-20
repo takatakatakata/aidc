@@ -90,17 +90,17 @@ export const EFFORT_LABEL: Record<string, string> = {
   xhigh: "とても高い",
   max: "最大",
 };
-/** モデルと推論強度を一言で（指定がなければ —） */
+/** モデルと effort レベルを一言で（指定がなければ —） */
 export function modelText(m: { model: string | null; effort: string | null }) {
   if (!m.model) return "—";
   const name = MODEL_LABEL[m.model] ?? m.model;
-  return m.effort ? `${name}・推論強度 ${EFFORT_LABEL[m.effort] ?? m.effort}` : name;
+  return m.effort ? `${name}・effort レベル ${EFFORT_LABEL[m.effort] ?? m.effort}` : name;
 }
 
 /** 権限の名前 */
 export function capabilityLabel(c: string) {
-  if (c === "web") return "Web検索・閲覧";
-  if (c === "command") return "コマンド実行（sandbox の中）";
+  if (c === "web") return "WebSearch・WebFetch";
+  if (c === "command") return "Bash";
   if (c === "browser") return "ブラウザでの確認";
   if (c === "packages") return "ライブラリの取得（除いた権限）";
   if (c === "ios") return "iOS での確認";
@@ -119,11 +119,13 @@ export const shortCapability = (c: string) => capabilityLabel(c).replace("（san
 export const capabilitiesLabel = (list: readonly string[]) =>
   list.length ? list.map(shortCapability).join("、") : "なし（ファイルの読み書きだけ）";
 
-/** 合わせて要る権限が足りないときの理由（Q121）。「iOS での確認を使うには、コマンド実行も要ります」 */
+/** 合わせて要る権限が足りないときの理由（Q121）。「iOS での確認を使うには、Bash も要ります」 */
 export function missingReason(list: readonly Capability[]) {
   const lack = missingCapabilities(list);
   const who = list.filter((c) => neededFor(c).some((x) => lack.includes(x)));
-  return `${who.map(shortCapability).join("、")}を使うには、${lack.map(shortCapability).join("、")}も要ります`;
+  // Bash など英字で終わる名前のあとには空きを入れる
+  const sp = (t: string) => (/[A-Za-z]$/.test(t) ? `${t} ` : t);
+  return `${sp(who.map(shortCapability).join("、"))}を使うには、${sp(lack.map(shortCapability).join("、"))}も要ります`;
 }
 
 export const MESSAGE_KIND: Partial<Record<MessageKind, string>> = {

@@ -16,7 +16,7 @@ import { ApiError, call, errorText, useLive } from "./api.ts";
 import { capabilityLabel, when } from "./labels.ts";
 import { Notice } from "./ui.tsx";
 
-// Claude Code の道具（要件 Q125）：CEOが Claude Code に入れたスキル・プラグイン・MCP を、会社全体（設定 › アクセス権限）・
+// スキル・プラグイン・MCP（要件 Q125）：CEOが Claude Code に入れたスキル・プラグイン・MCP を、会社全体（設定 › アクセス権限）・
 // 役割・社員で社員に使わせる。AIDC は名前だけを扱う
 
 const KIND_NOTE: Record<ToolKind, string> = {
@@ -78,7 +78,7 @@ export function choicesOf(view: ClaudeToolsView | undefined, kind: ToolKind) {
 export function ToolChecks({
   value,
   onChange,
-  title = "Claude Code の道具",
+  title = "スキル・プラグイン・MCP",
 }: {
   value: readonly Capability[];
   onChange(next: Capability[]): void;
@@ -98,7 +98,7 @@ export function ToolChecks({
       {!kinds.length && (
         <div className="cap-what">
           {view.data
-            ? "設定 › アクセス権限の「Claude Code の道具」で、社員に使わせてよいものを選ぶと選べます"
+            ? "設定 › アクセス権限の「スキル・プラグイン・MCP」で、社員に使わせてよいものを選ぶと選べます"
             : "読み込んでいます"}
         </div>
       )}
@@ -144,7 +144,7 @@ export function ToolChecks({
   );
 }
 
-/** 設定 › アクセス権限：社員に使わせてよい Claude Code の道具（会社全体） */
+/** 設定 › アクセス権限：社員に使わせてよいスキル・プラグイン・MCP（会社全体） */
 export function CompanyTools() {
   const view = useClaudeTools();
   const [draft, setDraft] = useState<ToolCapability[]>();
@@ -187,7 +187,7 @@ export function CompanyTools() {
   const newCount = data?.tools.filter((t) => t.isNew).length ?? 0;
   return (
     <section className="section" aria-labelledby="cc-tools-h">
-      <h3 id="cc-tools-h">Claude Code の道具</h3>
+      <h3 id="cc-tools-h">スキル・プラグイン・MCP</h3>
       <p className="muted">
         あなたが Claude Code に入れたスキル・プラグイン・MCP
         のうち、社員に使わせてよいものです。ここで選んだものを、役割と社員ごとに付けます（人事の役割管理と社員の詳細）。AIDC

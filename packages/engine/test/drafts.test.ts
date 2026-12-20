@@ -102,7 +102,7 @@ describe("雇用の案", () => {
 });
 
 describe("部長の権限の案", () => {
-  it("文章から社員の権限を選ぶ。アプリ全体で止めているものとコマンド実行は外す", async () => {
+  it("文章から社員の権限を選ぶ。アプリ全体で止めているものと Bash は外す", async () => {
     const { engine, ctx } = setup(new ReplayConnector(fixtures));
     const id = createDepartment(ctx, { name: "宣伝部", domain: "宣伝" });
     const text = "調べもののためのWeb検索は部長の判断で進めてよい。コマンドの実行はCEOに確認すること。";

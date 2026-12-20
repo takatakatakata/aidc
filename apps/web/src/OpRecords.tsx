@@ -8,11 +8,11 @@ import { SCOPES } from "./OpConfirmCard.tsx";
 import { Field } from "./Projects.tsx";
 import { Notice } from "./ui.tsx";
 
-// 操作の確認（Q123）：プロジェクトの許可のモードと「今後も許可」の決まり、社員の操作の記録
+// 権限プロンプト（Q123）：プロジェクトの権限モードと許可ルールの決まり、社員の操作の記録
 
 const SCOPE_LABEL = Object.fromEntries(SCOPES.map(([k, l]) => [k, l]));
 
-/** プロジェクトの許可のモード（会社全体の既定を上書きする）と、CEOが許した操作の決まり */
+/** プロジェクトの権限モード（会社全体の既定を上書きする）と、CEOが許した操作の決まり */
 export function ProjectPermission({ project: p }: { project: ProjectDetail }) {
   const { org } = useApp();
   const id = useId();
@@ -39,9 +39,9 @@ export function ProjectPermission({ project: p }: { project: ProjectDetail }) {
   const list = rules.data ?? [];
   return (
     <section className="pd-sec" aria-labelledby={`${id}-h`}>
-      <h3 id={`${id}-h`}>操作の確認</h3>
+      <h3 id={`${id}-h`}>権限プロンプト</h3>
       <Field
-        label="許可のモード"
+        label="権限モード"
         id={`${id}-mode`}
         help={`${PERMISSION_MODES.find(([k]) => k === p.permissionModeEffective)?.[2] ?? ""}変えたものは、次に社員が動くときから使います。`}
       >
@@ -61,7 +61,7 @@ export function ProjectPermission({ project: p }: { project: ProjectDetail }) {
         </div>
       </Field>
       <ProjectFence project={p} busy={busy} act={act} />
-      <h4 className="sub-h">CEOが許した操作</h4>
+      <h4 className="sub-h">許可ルール</h4>
       {list.length === 0 ? (
         <p className="muted">「この作業の間」「このプロジェクトでは今後も」で許した操作はありません。</p>
       ) : (
@@ -94,7 +94,7 @@ export function ProjectPermission({ project: p }: { project: ProjectDetail }) {
   );
 }
 
-/** 柵なしで守られなくなるもの（選ぶ前に示す。Q124） */
+/** サンドボックスなしで守られなくなるもの（選ぶ前に示す。Q124） */
 const NONE_RISKS = [
   "AIDC の合言葉と保存データ（社員のコマンドから読める）",
   "あなたのファイル（書類・写真・ほかのアプリのデータを読み書きできる）",
@@ -102,7 +102,7 @@ const NONE_RISKS = [
   "外への送信（コマンドからどこへでも送れる）",
 ];
 
-/** プロジェクトの柵（会社全体の既定を上書きする。柵なしは守られなくなるものを確かめてから選ぶ。Q124） */
+/** プロジェクトのサンドボックス（会社全体の既定を上書きする。サンドボックスなしは守られなくなるものを確かめてから選ぶ。Q124） */
 function ProjectFence({
   project: p,
   busy,
@@ -122,14 +122,14 @@ function ProjectFence({
     ["", p.fence ? "会社全体の既定" : `会社全体の既定（${company ?? ""}）`],
     ...FENCES.map(([k, l]) => [k, l] as [string, string]),
   ];
-  // 外部への送信を止めているときは、柵なしを広い柵として動かす
+  // 外部への送信を止めているときは、サンドボックスなしを「広い」として動かす
   const narrowed = p.fence === "none" && p.fenceEffective !== "none";
   const help = narrowed
-    ? "外部への送信を「権限のとおり」にしていないため、広い柵として動いています。"
+    ? "外部への送信を「権限のとおり」にしていないため、サンドボックス「広い」として動いています。"
     : `${FENCES.find(([k]) => k === p.fenceEffective)?.[2] ?? ""}変えたものは、次に社員が動くときから使います。`;
   return (
     <>
-      <Field label="コマンドの柵" id={`${id}-fence`} help={help}>
+      <Field label="サンドボックス" id={`${id}-fence`} help={help}>
         <div className="seg" id={`${id}-fence`}>
           {options.map(([v, label]) => (
             <button
@@ -156,16 +156,17 @@ function ProjectFence({
       {asking && (
         <section className="risk-confirm" aria-labelledby={`${id}-risk`}>
           <p className="risk-h" id={`${id}-risk`}>
-            このプロジェクトを柵なしにします
+            このプロジェクトをサンドボックスなしにします
           </p>
-          <p>社員のコマンドを柵の外で動かします。次のものが守られなくなります。</p>
+          <p>社員のコマンドをサンドボックスの外で動かします。次のものが守られなくなります。</p>
           <ul className="risk-list">
             {NONE_RISKS.map((r) => (
               <li key={r}>{r}</li>
             ))}
           </ul>
           <p className="muted">
-            残る守りは許可のモードだけです（毎回CEOに聞くでは、コマンドのたびに確認が届きます。自動の審査では判定役が判断します）。ファイルの道具の範囲は変わりません。
+            残る守りは権限モードだけです（Manual では、コマンドのたびに確認が届きます。auto
+            では分類器が判断します）。ファイルの道具の範囲は変わりません。
           </p>
           <label className="inline-check">
             <input type="checkbox" className="chk" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
@@ -181,7 +182,7 @@ function ProjectFence({
                 void put("none", true);
               }}
             >
-              柵なしにする
+              サンドボックスなしにする
             </button>
             <button type="button" className="btn" onClick={() => setAsking(false)}>
               やめる

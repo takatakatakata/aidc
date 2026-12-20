@@ -30,12 +30,12 @@ import { openShelf, type RemoteShelf, type TryGate, type TryRelay } from "./try-
 import { all, newId, OperationError, one, run, STALE_MESSAGE } from "./util.ts";
 
 // 動かしてみる（Q122）。CEO が、社員の作ったアプリをプロジェクトの画面から動かして触る。
-// 成果の写しを作り、AIDC がかける柵（fence.ts）の中で組み立て、できたファイルだけをこの Mac の中だけの住所で配る。
+// 成果の写しを作り、AIDC がかけるサンドボックス（fence.ts）の中で組み立て、できたファイルだけをこの Mac の中だけの住所で配る。
 // 開くのは apps/desktop の分けた窓。組み立てのあとは、社員の作ったコードは窓の中だけで動く
 
 /**
  * 写しの置き場の名前（Mac の一時フォルダの中。後ろに AIDC のプロセスの番号が付く。残っていれば次の起動で消す）。
- * 利用者のフォルダの下には置かない。Vite や Expo は設定ファイルを上のフォルダへたどって探し、有るのに柵で読めない
+ * 利用者のフォルダの下には置かない。Vite や Expo は設定ファイルを上のフォルダへたどって探し、有るのにサンドボックスで読めない
  * ファイル（ホームフォルダの package.json など）に当たると、組み立てをやめてしまう（段階Aの終わりの確認で見つけた）
  */
 export const TRYOUT_PREFIX = "aidc-try-";
@@ -267,7 +267,7 @@ export class Tryouts {
     return mkdtempSync(join(this.root, `${TRYOUT_PREFIX}${process.pid}-`));
   }
 
-  /** 写しを作り、柵の中で組み立て、できたものだけを work/site に残す */
+  /** 写しを作り、サンドボックスの中で組み立て、できたものだけを work/site に残す */
   private async prepare(
     source: string,
     l: Launch,
@@ -341,7 +341,7 @@ export class Tryouts {
   }
 
   /**
-   * Expo のアプリを、同じ柵の中で iPhone 用に組み立てる（Expo Go に届ける。Q122 (8)）。
+   * Expo のアプリを、同じサンドボックスの中で iPhone 用に組み立てる（Expo Go に届ける。Q122 (8)）。
    * 写しは消し、組み立てたもの（dist）だけを残した作業場所を返す。作業場所は呼んだ側が消す
    */
   async buildIos(source: string, folder: string, signal: AbortSignal): Promise<{ work: string; dist: string }> {

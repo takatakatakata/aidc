@@ -25,7 +25,7 @@ import { settingValue } from "./setting-values.ts";
 import { settingsOf, updateSettings } from "./settings.ts";
 import { all, now, OperationError, one, run, tx } from "./util.ts";
 
-// Claude Code の道具（要件 Q125、技術検証 M18 t4）：CEOが Claude Code に入れたスキル・プラグイン・MCP を、会社全体・役割・
+// スキル・プラグイン・MCP（要件 Q125、技術検証 M18 t4）：CEOが Claude Code に入れたスキル・プラグイン・MCP を、会社全体・役割・
 // 社員・プロジェクトで社員に使わせる。AIDC は名前だけを扱い、MCP の設定や合言葉は読まない。
 // <種類>:* は、会社全体ではCEOが入れたものすべて（後から入れたものも）、役割と社員では会社全体で使わせてよいものすべて
 

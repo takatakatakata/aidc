@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { _electron as electron, expect, type Page, test } from "@playwright/test";
 import { toolbar } from "./ui.ts";
 
-// Claude Code の道具（Q125）：CEOが入れたスキルを設定で「使わせてよい」にし、役割に付け、社員の詳細で外す。
+// スキル・プラグイン・MCP（Q125）：CEOが入れたスキルを設定で「使わせてよい」にし、役割に付け、社員の詳細で外す。
 // CEOの Claude Code の置き場は試験用に作る（AIDC_CLAUDE_HOME）
 
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
@@ -52,7 +52,7 @@ test("CEOのスキルを使わせてよいものに選び、役割に付け、�
     // 設定 › Claude Code：見つけたスキルが「新しく見つかった」と出て、選ぶまで誰にも使わせない
     await win.getByRole("button", { name: "設定", exact: true }).click();
     await win.getByRole("button", { name: "Claude Code", exact: true }).click();
-    const sec = win.getByRole("region", { name: "Claude Code の道具" });
+    const sec = win.getByRole("region", { name: "スキル・プラグイン・MCP" });
     await expect(sec.getByText("新しく見つかった道具が2つあります")).toBeVisible();
     await expect(sec.getByText("資料の作り方")).toBeVisible();
     await sec.getByRole("checkbox", { name: /^slides/ }).check();

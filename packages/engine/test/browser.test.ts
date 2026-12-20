@@ -232,7 +232,7 @@ describe("ブラウザでの確認：権限と道具", () => {
     expect(toolsFor(s.db, ["browser"]).browser).toBe(false);
   });
 
-  it("データの移行：コマンド実行を許していた部署・部長・アプリ全体の設定に、ブラウザでの確認を足す", () => {
+  it("データの移行：Bash を許していた部署・部長・アプリ全体の設定に、ブラウザでの確認を足す", () => {
     const store = openStore(":memory:");
     const db = store.db;
     const m = migrations.find((x) => x.version === 19);
@@ -258,7 +258,7 @@ describe("ブラウザでの確認：権限と道具", () => {
     expect(JSON.parse(mgr.decision_range)).toEqual(["web", "command", "browser"]);
     const set = db.prepare("SELECT value FROM settings WHERE key = 'access.capabilities'").get() as { value: string };
     expect(set.value).toBe("web,command,browser");
-    // コマンド実行を許していないところには足さない
+    // Bash を許していないところには足さない
     db.prepare("UPDATE departments SET allowed = ? WHERE id = ?").run('["web"]', dept?.id ?? "");
     db.prepare("UPDATE settings SET value = 'web' WHERE key = 'access.capabilities'").run();
     db.exec(m.sql);

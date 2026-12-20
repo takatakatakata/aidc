@@ -251,7 +251,7 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
 
       {open && request.kind === "application" && !toolApp && (
         <p className="ask-body">
-          外部サービスの閲覧の申請は、AIDC の更新で除きました。Web で読むものは権限「Web検索・閲覧」で読みます。
+          外部サービスの閲覧の申請は、AIDC の更新で除きました。Web で読むものは権限「WebSearch・WebFetch」で読みます。
         </p>
       )}
 
