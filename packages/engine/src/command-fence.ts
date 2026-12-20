@@ -1,6 +1,6 @@
 // サンドボックスの選択（Q124）。社員のコマンド（Bash）を閉じ込める Claude Code の sandbox の広さを、プロジェクトごと（と会社全体の既定）に選ぶ。
 // サンドボックス「作業フォルダだけ」：作業フォルダと一時フォルダにだけ書け、通信はライブラリの置き場だけ。
-// サンドボックス「広い」：ホームフォルダ・Homebrew・アプリケーションのフォルダにも書け、すべての通信先に通信でき、この Mac の中で待ち受けられる。
+// サンドボックス「広い」：ホームフォルダ・Homebrew・アプリケーションのフォルダ・Mac の一時フォルダにも書け（AIDC 自身の一時ファイルは除く）、すべての通信先に通信でき、この Mac の中で待ち受けられる。
 // サンドボックスなし：コマンドをサンドボックスの外で動かし、守りは権限モード（Q123）だけになる。
 // どのサンドボックスでも（サンドボックスなしを除く）、AIDC の保存データ・他のプロジェクト・ログイン情報の置き場は読ませない（技術検証 M18 t3）。
 // AIDC が自分でかけるサンドボックス（動かしてみる。fence.ts）とは別のもの。
@@ -143,6 +143,10 @@ export interface FenceInput {
   /** 回の作業フォルダ（データ領域の中。専用フォルダのときも読み直せるようにする） */
   workspace?: string;
   otherFolders: string[];
+  /** Mac の決まった一時フォルダ（サンドボックス「広い」で書かせる。Godot などが TMPDIR を見ずに書くため。v0.113） */
+  macTmp?: string;
+  /** AIDC 自身の一時ファイルのフォルダ（サンドボックス「広い」でも書かせない。v0.113） */
+  ownTmp?: string;
 }
 
 export interface FencePlan {
@@ -201,8 +205,9 @@ export function fencePlan(i: FenceInput): FencePlan {
     ...CREDENTIAL_DIRS.map(home),
     ...WIDE_DENY_WRITE.map(home),
     ...APP_PATHS,
+    ...(i.ownTmp ? [i.ownTmp] : []),
   ];
-  const allowWrite = [i.home, ...WIDE_WRITE_ROOTS.filter((p) => existsSync(p))];
+  const allowWrite = [i.home, ...WIDE_WRITE_ROOTS.filter((p) => existsSync(p)), ...(i.macTmp ? [i.macTmp] : [])];
   // 外部への送信を「権限のとおり」にしていないときは、外へはサンドボックス「作業フォルダだけ」と同じく通信しない。待ち受けは続けて許す（Q114）
   const all = i.external === "all";
   return {

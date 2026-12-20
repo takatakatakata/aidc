@@ -15,7 +15,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { open } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import type { IosPart, IosStatus } from "@aidc/shared";
 import { shotFile } from "./browser.ts";
@@ -32,6 +31,7 @@ import {
   sleep,
 } from "./ios-sim.ts";
 import { type IosRuntime, latestIosRuntime, userPath, xcodeDeveloperDir } from "./mac-tools.ts";
+import { ownTmpDir } from "./temp.ts";
 
 export { IosInputError } from "./ios-metro.ts";
 
@@ -243,7 +243,7 @@ export class IosSimulators implements IosHost {
     this.run = o.run ?? osRun;
     this.dir = join(o.dataDir, "ios");
     this.release = o.release ?? EXPO_GO;
-    this.tmp = o.tmp ?? tmpdir();
+    this.tmp = o.tmp ?? ownTmpDir();
   }
 
   // ---------- 状態 ----------

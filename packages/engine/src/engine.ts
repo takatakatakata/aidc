@@ -49,6 +49,7 @@ import { tickSchedules } from "./schedule.ts";
 import { installMasker, maskText } from "./secrets.ts";
 import { backfillAppearance, seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
 import { settingsVersion, settingValue } from "./settings.ts";
+import { macTempDir, ownTmpDir } from "./temp.ts";
 import { type Caller, callTool, callToolAsync, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
 import { purgeExpiredTrash } from "./trash.ts";
 import { Tryouts } from "./tryout.ts";
@@ -1532,6 +1533,8 @@ export class Engine {
         cwd: realOf(cwd),
         workspace: a.runId ? join(dataDir, "workspaces", a.runId) : undefined,
         otherFolders: a.runId ? otherProjectFolders(db, a.runId) : [],
+        macTmp: macTempDir(),
+        ownTmp: ownTmpDir(),
       });
       const denyWrite = [...areaDeny, ...plan.denyWrite];
       caller.askDomains = plan.askDomains;

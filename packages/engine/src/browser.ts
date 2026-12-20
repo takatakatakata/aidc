@@ -4,7 +4,6 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -13,9 +12,10 @@ import {
 } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type Server } from "node:http";
 import { connect as netConnect, type Socket } from "node:net";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ownTmp } from "./temp.ts";
 
 // ブラウザでの確認（要件「ブラウザでの確認」）。社員の sandbox の中では Chrome を起動できないため、
 // AIDC が sandbox の外で Chrome を起動し、作業フォルダの HTML を開いて操作し、結果と画面の写しを返す。
@@ -605,7 +605,7 @@ export async function checkInBrowser(
   // すべての通信を中継に通す（WebSocket もほかのポートに届かせない。技術検証 M18 t5）
   const proxyBlocked: string[] = [];
   const proxy = await guardProxy(ports, (t) => proxyBlocked.push(t));
-  const profile = mkdtempSync(join(tmpdir(), "aidc-chrome-"));
+  const profile = ownTmp("aidc-chrome-");
   const proc = spawn(
     chrome,
     [

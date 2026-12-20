@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildArgs } from "@aidc/agent";
@@ -13,6 +13,7 @@ import {
   WIDE_DENY_WRITE,
 } from "../src/command-fence.ts";
 import { createProject, decide, Engine, queries, requestProject, updateSettings } from "../src/index.ts";
+import { macTempDir, ownTmp, ownTmpDir } from "../src/temp.ts";
 import { all, one } from "../src/util.ts";
 import { TurnConnector } from "./turns.ts";
 
@@ -73,6 +74,35 @@ describe("サンドボックスごとの渡し方", () => {
       ]),
     );
     expect(p.denyRead).toEqual(expect.arrayContaining([dataDir, other, join(home, ".ssh")]));
+  });
+
+  it("サンドボックス「広い」だけ、Mac の一時フォルダに書け、AIDC 自身の一時ファイルのフォルダには書けない（v0.113）", () => {
+    const { dataDir, cwd } = dataArea();
+    const macTmp = "/private/var/folders/xx/T";
+    const ownTmp = "/private/var/folders/xx/T/aidc-own";
+    const wide = fencePlan({ fence: "wide", external: "all", home, dataDir, cwd, otherFolders: [], macTmp, ownTmp });
+    expect(wide.allowWrite).toContain(macTmp);
+    expect(wide.denyWrite).toContain(ownTmp);
+    const standard = fencePlan({
+      fence: "standard",
+      external: "all",
+      home,
+      dataDir,
+      cwd,
+      otherFolders: [],
+      macTmp,
+      ownTmp,
+    });
+    expect(standard.allowWrite).toEqual([]);
+  });
+
+  it("AIDC 自身の一時ファイルは、一時フォルダの中の専用のフォルダに置く", () => {
+    const d = ownTmpDir();
+    expect(d).toBe(join(realpathSync(tmpdir()), "aidc-own"));
+    const t = ownTmp("aidc-test-");
+    expect(t.startsWith(`${d}/aidc-test-`)).toBe(true);
+    rmSync(t, { recursive: true, force: true });
+    expect(macTempDir()).not.toMatch(/\/$/);
   });
 
   it("サンドボックス「広い」：専用フォルダで動くときはデータ領域ごと止め、作業フォルダを含む他のプロジェクトのフォルダは止めない", () => {

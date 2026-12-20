@@ -6,8 +6,7 @@
 // あとから知らせる・回数に上限を設ける。
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   GITHUB_LEVEL_LABEL,
@@ -34,6 +33,7 @@ import { externalMode } from "./permissions.ts";
 import { findSecrets, registerSecret } from "./secrets.ts";
 import { settingsVersion, settingValue } from "./setting-values.ts";
 import { updateSettings } from "./settings.ts";
+import { ownTmp } from "./temp.ts";
 import { now, OperationError, one, all as rows, run } from "./util.ts";
 
 // ── 外とのやりとり（試験では差し替える） ──
@@ -735,7 +735,7 @@ async function perform(
       let pushed = 0;
       // トークンを使う git は、専用フォルダの git の設定（AIが書き換えられる）を読まないよう、
       // AIDC が作った空のリポジトリに写してから、そこで調べて送る
-      const stage = mkdtempSync(join(tmpdir(), "aidc-push-"));
+      const stage = ownTmp("aidc-push-");
       try {
         const init = await deps.git(stage, ["init", "--bare", "--quiet", stage]);
         if (init.code !== 0) throw new Error(`送る準備ができませんでした：${init.stderr.trim().slice(0, 300)}`);

@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fencePlan } from "../../packages/engine/src/command-fence.ts";
+import { macTempDir, ownTmpDir } from "../../packages/engine/src/temp.ts";
 import { writeSample } from "./sample.mjs";
 import { GODOT, prepare, WEB_TPL } from "./t1-export.mjs";
 
@@ -22,6 +23,7 @@ prepare();
 const wd = realpathSync(mkdtempSync(join(tmpdir(), `aidc-m19-${fence}-`)));
 const dataDir = realpathSync(mkdtempSync(join(tmpdir(), "aidc-m19-data-")));
 writeSample(wd, WEB_TPL);
+const own = ownTmpDir();
 const godotHome = join(homedir(), "Library/Application Support/Godot");
 const hadHome = existsSync(godotHome);
 writeFileSync(
@@ -35,11 +37,23 @@ echo "== version"; "$G" --headless --version; echo "exit=$?"
 echo "== import"; "$G" --headless --path . --import 2>&1 | tail -15; echo "exit=\${PIPESTATUS[0]}"
 echo "== export"; "$G" --headless --path . --export-release Web build/index.html 2>&1 | tail -20; echo "exit=\${PIPESTATUS[0]}"
 echo "== build"; ls -la build
+echo "== write mac tmp"; touch "${macTempDir()}/aidc-m19-probe" && echo wrote; rm -f "${macTempDir()}/aidc-m19-probe"
+echo "== write aidc-own"; touch "${own}/aidc-m19-probe" && echo wrote
 echo "== done"
 `,
   { mode: 0o755 },
 );
-const plan = fencePlan({ fence, external: "all", home: homedir(), dataDir, cwd: wd, otherFolders: [] });
+// AIDC と同じく、Mac の一時フォルダ（「広い」で書ける）と AIDC 自身の一時ファイルのフォルダ（書けない）を渡す（v0.113）
+const plan = fencePlan({
+  fence,
+  external: "all",
+  home: homedir(),
+  dataDir,
+  cwd: wd,
+  otherFolders: [],
+  macTmp: macTempDir(),
+  ownTmp: own,
+});
 if (extra === "darwin-tmp") plan.allowWrite.push(darwinTmp);
 if (extra === "godot-file") plan.allowWrite.push(join(darwinTmp, "tmpproject.binary"));
 const filesystem = {

@@ -199,6 +199,7 @@ export {
 } from "./secrets.ts";
 export { seedIfEmpty } from "./seed.ts";
 export { SETTINGS, settingsOf, settingValue, updateSettings } from "./settings.ts";
+export { macTempDir, ownTmp, ownTmpDir } from "./temp.ts";
 export { type Caller, callTool, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
 export {
   deleteForever,

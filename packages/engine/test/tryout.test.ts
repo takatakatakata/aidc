@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fenceProfile, nodeReadable, realNode, runFenced } from "../src/fence.ts";
 import { createProject, Engine, queries, requestProject } from "../src/index.ts";
 import { createCeoRequest, workspaceDir } from "../src/ops.ts";
+import { ownTmpDir } from "../src/temp.ts";
 import { type Caller, callToolAsync } from "../src/tools.ts";
 import { endTry, findLaunches, normalizeLaunch, sendTryNote, startTry, Tryouts, tryInfo } from "../src/tryout.ts";
 import { TurnConnector } from "./turns.ts";
@@ -191,7 +192,7 @@ describe("動かしてみる：プロジェクトで動かす", () => {
     };
     return { store, engine, dataDir, make, manager, phase, until, ...p };
   }
-  const left = () => readdirSync(tmpdir()).filter((f) => f.startsWith(`aidc-try-${process.pid}-`));
+  const left = () => readdirSync(ownTmpDir()).filter((f) => f.startsWith(`aidc-try-${process.pid}-`));
 
   it("終わったプロジェクトのページを配り、終えると写しも住所も残さない。次も同じ番号で配る", async () => {
     const s = setup();
@@ -286,7 +287,7 @@ describe("動かしてみる：プロジェクトで動かす", () => {
     // 成果は変わらず、写し（node_modules を含む）は組み立てのあと残らない
     expect(readFileSync(join(s.root, "app/dist/index.html"), "utf8")).toBe("前の組み立ての残り");
     const [work] = left();
-    expect(readdirSync(join(tmpdir(), String(work)))).toEqual(["site"]);
+    expect(readdirSync(join(ownTmpDir(), String(work)))).toEqual(["site"]);
   }, 30_000);
 
   it("組み立てられない動かし方は、理由と出力を返し、記録しない", async () => {

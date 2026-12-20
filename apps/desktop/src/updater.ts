@@ -3,22 +3,11 @@
 // いまのアプリを退けて新しいアプリを同じ場所に置き、開き直す。Electron に頼らないので単体で試験できる
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  accessSync,
-  constants,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { ownTmp } from "@aidc/engine";
 import type { AppInstaller, ReleaseAsset } from "@aidc/service";
 import { compareVersions, type UpdateResult } from "@aidc/shared";
 
@@ -223,7 +212,7 @@ export function macInstaller(o: MacInstallerOptions): AppInstaller {
       mkdirSync(dir, { recursive: true });
       const dmg = join(dir, "new.dmg");
       for (const p of [dmg, staged]) rmSync(p, { recursive: true, force: true });
-      const mount = mkdtempSync(join(realpathSync(tmpdir()), "aidc-update-"));
+      const mount = ownTmp("aidc-update-");
       try {
         await downloadAsset(asset, dmg, onProgress);
         // 中身は照合値で確かめたので、.dmg の検査は省く

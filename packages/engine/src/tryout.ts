@@ -16,7 +16,6 @@ import {
 } from "node:fs";
 import { rm } from "node:fs/promises";
 import type { IncomingMessage, Server } from "node:http";
-import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Launch, LaunchDevice, TryInfo, TrySession } from "@aidc/shared";
@@ -26,6 +25,7 @@ import { killInside, realNode, runFenced } from "./fence.ts";
 import { pidAlive } from "./ios.ts";
 import { addHistory, type Ctx, ceoId, workspaceDir } from "./ops.ts";
 import { ACTIVE_PHASES, latestRun, projectRow } from "./queries.ts";
+import { ownTmpDir } from "./temp.ts";
 import { openShelf, type RemoteShelf, type TryGate, type TryRelay } from "./try-remote.ts";
 import { all, newId, OperationError, one, run, STALE_MESSAGE } from "./util.ts";
 
@@ -242,7 +242,7 @@ export class Tryouts {
   private readonly stopper = new AbortController();
 
   constructor(private readonly o: TryoutOptions) {
-    this.root = realpathSync(o.tmp ?? tmpdir());
+    this.root = realpathSync(o.tmp ?? ownTmpDir());
   }
 
   session(): TrySession | undefined {

@@ -23,6 +23,7 @@ import { createProject, Engine, queries, requestProject } from "../src/index.ts"
 import { handleRpc } from "../src/mcp.ts";
 import { workspaceDir } from "../src/ops.ts";
 import { toolsFor } from "../src/permissions.ts";
+import { ownTmpDir } from "../src/temp.ts";
 import { type Caller, callTool, callToolAsync } from "../src/tools.ts";
 import { TurnConnector } from "./turns.ts";
 
@@ -339,7 +340,7 @@ describe("ブラウザでの確認：権限と道具", () => {
 describe.skipIf(!chromePath() || process.env.CI)("ブラウザでの確認：実際の Chrome", () => {
   it("キー・クリック・保存・読み込み直しを行い、エラーと止めた通信を返し、画面の写しを作業フォルダに置く", async () => {
     // 同じ利用者の AIDC が並んで動いていることがあるので、この試験で増えたものだけを見る
-    const profiles = () => readdirSync(tmpdir()).filter((f) => f.startsWith("aidc-chrome-"));
+    const profiles = () => readdirSync(ownTmpDir()).filter((f) => f.startsWith("aidc-chrome-"));
     const before = new Set(profiles());
     const root = workspace();
     writeFileSync(

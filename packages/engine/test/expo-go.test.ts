@@ -18,6 +18,7 @@ import {
 } from "../src/expo-go.ts";
 import { createProject, Engine, queries, requestProject, updateSettings } from "../src/index.ts";
 import { workspaceDir } from "../src/ops.ts";
+import { ownTmpDir } from "../src/temp.ts";
 import { TurnConnector } from "./turns.ts";
 
 // Expo Go に届ける（要件 Q122 (8)・Q112・Q114）：サンドボックスの中で iPhone 用に組み立て、CEO が承認したものだけを Expo に送る
@@ -110,7 +111,7 @@ describe("Expo Go に届ける", () => {
       });
     return { store, engine, tool, vault, id, root, until, register, external };
   }
-  const left = () => readdirSync(tmpdir()).filter((f) => f.startsWith(`aidc-try-${process.pid}-`));
+  const left = () => readdirSync(ownTmpDir()).filter((f) => f.startsWith(`aidc-try-${process.pid}-`));
 
   it("Expo のアプリなら、Web 版の部品がなくても示す。Expo を登録するまでは届けられない", async () => {
     const t = setup();
