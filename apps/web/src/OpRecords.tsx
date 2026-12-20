@@ -1,6 +1,6 @@
 import type { HistoryResponse, OpRule, ProjectDetail } from "@aidc/shared";
 import { useId, useState } from "react";
-import { PERMISSION_MODES } from "./AccessTab.tsx";
+import { FENCE_KEEPS, FENCES, PERMISSION_MODES } from "./AccessTab.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { personName, when } from "./labels.ts";
@@ -60,6 +60,7 @@ export function ProjectPermission({ project: p }: { project: ProjectDetail }) {
           ))}
         </div>
       </Field>
+      <ProjectFence project={p} busy={busy} act={act} />
       <h4 className="sub-h">CEOが許した操作</h4>
       {list.length === 0 ? (
         <p className="muted">「この作業の間」「このプロジェクトでは今後も」で許した操作はありません。</p>
@@ -90,6 +91,106 @@ export function ProjectPermission({ project: p }: { project: ProjectDetail }) {
       <Notice text={error?.text} onRetry={error?.stale ? () => void rules.reload() : undefined} />
       <OpRecords projectId={p.id} />
     </section>
+  );
+}
+
+/** 柵なしで守られなくなるもの（選ぶ前に示す。Q124） */
+const NONE_RISKS = [
+  "AIDC の合言葉と保存データ（社員のコマンドから読める）",
+  "あなたのファイル（書類・写真・ほかのアプリのデータを読み書きできる）",
+  "ほかのプロジェクトのフォルダ",
+  "外への送信（コマンドからどこへでも送れる）",
+];
+
+/** プロジェクトの柵（会社全体の既定を上書きする。柵なしは守られなくなるものを確かめてから選ぶ。Q124） */
+function ProjectFence({
+  project: p,
+  busy,
+  act,
+}: {
+  project: ProjectDetail;
+  busy: boolean;
+  act: (f: () => Promise<unknown>) => Promise<void>;
+}) {
+  const id = useId();
+  const [asking, setAsking] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const put = (fence: string, confirmed?: boolean) =>
+    act(() => call("PUT", `/api/projects/${p.id}/fence`, { fence, ...(confirmed && { confirmed }) }));
+  const company = FENCES.find(([k]) => k === (p.fence ? "" : p.fenceEffective))?.[1];
+  const options: [string, string][] = [
+    ["", p.fence ? "会社全体の既定" : `会社全体の既定（${company ?? ""}）`],
+    ...FENCES.map(([k, l]) => [k, l] as [string, string]),
+  ];
+  // 外部への送信を止めているときは、柵なしを広い柵として動かす
+  const narrowed = p.fence === "none" && p.fenceEffective !== "none";
+  const help = narrowed
+    ? "外部への送信を「権限のとおり」にしていないため、広い柵として動いています。"
+    : `${FENCES.find(([k]) => k === p.fenceEffective)?.[2] ?? ""}変えたものは、次に社員が動くときから使います。`;
+  return (
+    <>
+      <Field label="コマンドの柵" id={`${id}-fence`} help={help}>
+        <div className="seg" id={`${id}-fence`}>
+          {options.map(([v, label]) => (
+            <button
+              key={v || "default"}
+              type="button"
+              className={p.fence === v ? "active" : ""}
+              aria-pressed={p.fence === v}
+              disabled={busy}
+              onClick={() => {
+                if (v === "none" && p.fence !== "none") {
+                  setAsking(true);
+                  setChecked(false);
+                  return;
+                }
+                setAsking(false);
+                void put(v);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </Field>
+      {asking && (
+        <section className="risk-confirm" aria-labelledby={`${id}-risk`}>
+          <p className="risk-h" id={`${id}-risk`}>
+            このプロジェクトを柵なしにします
+          </p>
+          <p>社員のコマンドを柵の外で動かします。次のものが守られなくなります。</p>
+          <ul className="risk-list">
+            {NONE_RISKS.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+          <p className="muted">
+            残る守りは許可のモードだけです（毎回CEOに聞くでは、コマンドのたびに確認が届きます。自動の審査では判定役が判断します）。ファイルの道具の範囲は変わりません。
+          </p>
+          <label className="inline-check">
+            <input type="checkbox" className="chk" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+            守られなくなるものを確かめました
+          </label>
+          <div className="row-actions">
+            <button
+              type="button"
+              className="btn danger"
+              disabled={!checked || busy}
+              onClick={() => {
+                setAsking(false);
+                void put("none", true);
+              }}
+            >
+              柵なしにする
+            </button>
+            <button type="button" className="btn" onClick={() => setAsking(false)}>
+              やめる
+            </button>
+          </div>
+        </section>
+      )}
+      {!asking && p.fenceEffective !== "none" && <p className="muted small">{FENCE_KEEPS}</p>}
+    </>
   );
 }
 

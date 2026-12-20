@@ -1122,6 +1122,14 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE op_confirms ADD COLUMN domains TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    version: 32,
+    description: "柵の選択：プロジェクトごとの柵の上書き（Q124）",
+    sql: `
+      -- standard（いまの柵）・wide（広い柵）・none（柵なし）。空なら会社全体の既定（access.fence）
+      ALTER TABLE projects ADD COLUMN fence TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

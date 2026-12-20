@@ -17,6 +17,16 @@ export {
 } from "./advisor.ts";
 export { ChangeBus } from "./bus.ts";
 export {
+  CREDENTIAL_DIRS,
+  FENCE_LABEL,
+  fenceLevel,
+  fenceOf,
+  fenceOfProject,
+  fencePlan,
+  setProjectFence,
+  WIDE_DENY_WRITE,
+} from "./command-fence.ts";
+export {
   cancelProject,
   createProject,
   decide,

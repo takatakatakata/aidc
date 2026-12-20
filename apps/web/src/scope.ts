@@ -9,8 +9,12 @@ export function scopeState(values: SettingsValues, gh?: GithubConnectionView) {
   const sendOff = external === "none";
   // ライブラリの取得（Q117）はコマンド実行と合わせて使い、外部への送信を止めると使わない
   const packages = caps.includes("packages") && caps.includes("command") && !sendOff;
+  // 柵の会社全体の既定（Q124）。広い柵は外部への送信が「権限のとおり」のときだけ、どこへでも通信できる
+  const fence = values["access.fence"] === "standard" ? "standard" : "wide";
   return {
     external,
+    fence,
+    open: fence === "wide" && external === "all",
     command: caps.includes("command"),
     web: caps.includes("web") && !sendOff,
     browser: caps.includes("browser"),

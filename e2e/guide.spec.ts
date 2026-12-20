@@ -22,7 +22,9 @@ test("使い方を開くと、AIDC が動ける範囲といまの状態が設定
     await expect(sheet.getByRole("heading", { name: "AIDC が動ける範囲" })).toBeVisible();
     await expect(sheet.getByRole("img", { name: "AIDC が動ける範囲の図" })).toBeVisible();
     const row = (name: string) => sheet.getByRole("row").filter({ has: win.getByRole("cell", { name, exact: true }) });
-    await expect(row("コマンド実行")).toContainText("使えます（権限を持つ社員）");
+    // 柵の既定は広い柵（Q124）。コマンドからどこへでも通信できることを図にも示す
+    await expect(row("コマンド実行")).toContainText("使えます（権限を持つ社員。既定の柵：広い柵）");
+    await expect(sheet.locator(".sd-node", { hasText: "インターネット" })).toContainText("広い柵ではどこへでも");
     await expect(row("GitHub")).toContainText("登録していません");
     await expect(row("AIへの送信")).toContainText("常に");
     await expect(sheet.locator(".sd-node.off", { hasText: "コマンド" })).toHaveCount(0);

@@ -722,6 +722,8 @@ export interface ProjectSummary {
   waiting: boolean;
   /** いま効いている許可のモード（プロジェクトの上書きか会社全体の既定。Q123） */
   permissionModeEffective: PermissionMode;
+  /** いま効いている柵（プロジェクトの上書きか会社全体の既定。外部への送信で狭まったものを含む。Q124） */
+  fenceEffective: Fence;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -952,12 +954,16 @@ export interface ProjectDetail extends ProjectSummary {
   folder: string;
   /** 許可のモードの上書き（空なら会社全体の既定。Q123） */
   permissionMode: PermissionMode | "";
+  /** 柵の上書き（空なら会社全体の既定。Q124） */
+  fence: Fence | "";
 }
 
 // ── 操作の確認と許可のモード（Q123） ─────────────────────
 
 /** ask 毎回CEOに聞く／auto 自動の審査（Claude Code の判定役） */
 export type PermissionMode = "ask" | "auto";
+/** 社員のコマンドの柵：standard いまの柵／wide 広い柵／none 柵なし（Q124） */
+export type Fence = "standard" | "wide" | "none";
 /** 許可の範囲：この1回／この作業の間（部長はこの回の間）／このプロジェクトでは今後も */
 export type OpScope = "once" | "task" | "project";
 
@@ -1555,6 +1561,8 @@ export interface SettingsValues {
   "access.permissionMode": string;
   /** CEOの方針：自動の審査で判定役に必ず止めさせること（1行に1つ。Q123） */
   "access.policy": string;
+  /** 柵の会社全体の既定：standard いまの柵／wide 広い柵（柵なしはプロジェクトごとにだけ選ぶ。Q124） */
+  "access.fence": string;
   /** 業務履歴の保存期間（日）。0 なら消さない */
   "data.historyDays": string;
   /** APIキーなどの決まった形の値も伏せる */

@@ -22,7 +22,7 @@ const api = <T>(win: Page, method: string, path: string, body?: unknown) =>
     [method, path, body] as const,
   ) as Promise<T>;
 
-test("操作の確認に受信箱から答え、今後も許可した操作をプロジェクトの詳細で取り消す", async () => {
+test("操作の確認に受信箱から答え、今後も許可した操作をプロジェクトの詳細で取り消し、柵を選ぶ", async () => {
   test.setTimeout(60_000);
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-op-"));
   const app = await electron.launch({
@@ -95,6 +95,23 @@ test("操作の確認に受信箱から答え、今後も許可した操作を�
       permission_mode: string;
     };
     expect(mode.permission_mode).toBe("ask");
+
+    // コマンドの柵（Q124）：既定は広い柵。柵なしは守られなくなるものを確かめてから選ぶ
+    const fenceOf = () => (db.prepare("SELECT fence FROM projects WHERE id = ?").get(p.id) as { fence: string }).fence;
+    await expect(sec.getByRole("button", { name: "会社全体の既定（広い柵）" })).toHaveAttribute("aria-pressed", "true");
+    await sec.getByRole("button", { name: "柵なし", exact: true }).click();
+    const risk = sec.getByRole("region", { name: "このプロジェクトを柵なしにします" });
+    await expect(risk).toContainText("AIDC の合言葉と保存データ");
+    await expect(risk.getByRole("button", { name: "柵なしにする" })).toBeDisabled();
+    await risk.scrollIntoViewIfNeeded();
+    await shot(win, "op-3-fence-none.png");
+    await risk.getByRole("checkbox", { name: "守られなくなるものを確かめました" }).check();
+    await risk.getByRole("button", { name: "柵なしにする" }).click();
+    await expect(sec.getByRole("button", { name: "柵なし", exact: true })).toHaveAttribute("aria-pressed", "true");
+    expect(fenceOf()).toBe("none");
+    await sec.getByRole("button", { name: "いまの柵", exact: true }).click();
+    await expect(sec.getByRole("button", { name: "いまの柵", exact: true })).toHaveAttribute("aria-pressed", "true");
+    expect(fenceOf()).toBe("standard");
     db.close();
   } finally {
     await app.close();

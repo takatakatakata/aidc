@@ -4780,6 +4780,13 @@ html.tablet .rz[data-dir="br"] {
   margin: 0 0 8px;
   font-weight: 600;
 }
+.risk-confirm .risk-list {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+.risk-confirm .row-actions {
+  margin-top: 12px;
+}
 .risk-confirm .level-note {
   margin-bottom: 12px;
 }

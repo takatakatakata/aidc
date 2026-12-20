@@ -5,6 +5,7 @@ import {
   type IosStatus,
   type SettingsResponse,
 } from "@aidc/shared";
+import { fenceText } from "./AccessTab.tsx";
 import { useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { currentLayout } from "./phone.ts";
@@ -61,15 +62,18 @@ function Scope() {
             <tr>
               <td>コマンド実行</td>
               <td>
-                sandbox（macOS の機能で付ける柵）の中で動きます。書けるのは作業フォルダだけです。Mac
-                に入っている言語は使えます。外への通信と、サーバーの待ち受けは、ライブラリの取得を持つ社員だけができます。
+                sandbox（macOS
+                の機能で付ける柵）の中で動きます。柵の広さは、会社全体の既定とプロジェクトごとに選べます。いまの柵：書けるのは作業フォルダだけで、外への通信とサーバーの待ち受けは、ライブラリの取得を持つ社員だけができます。広い柵：ホームフォルダ・Homebrew・アプリケーションのフォルダにも書け、どこへでも通信でき、サーバーを立てられます。柵なし：柵の外で動き、コマンドのたびにCEOの確認か自動の審査を通ります（プロジェクトごとにだけ選べます）。どの柵でも、AIDC
+                の合言葉と保存データ、ほかのプロジェクト、ログイン情報の置き場（~/.ssh など）は読ませません。
               </td>
-              <td>{st && (st.command ? "使えます（権限を持つ社員）" : "止めています")}</td>
+              <td>
+                {st && (st.command ? `使えます（権限を持つ社員。既定の柵：${fenceText(st.fence)}）` : "止めています")}
+              </td>
             </tr>
             <tr>
               <td>ライブラリの取得と手元のサーバー</td>
               <td>
-                コマンド実行と合わせて使います。選んだ言語のライブラリの置き場にだけ通信して、ライブラリを入れます。サーバーはこの
+                いまの柵で、コマンド実行と合わせて使います。選んだ言語のライブラリの置き場にだけ通信して、ライブラリを入れます（広い柵では、この権限によらずどこへでも通信できます）。サーバーはこの
                 Mac の中だけの住所（127.0.0.1）で立てられ、外からつながる住所で立てたものは AIDC
                 が止めます。サーバーからは、この Mac の中のほかのサーバーにもつながるため、AIDC
                 の合言葉や保存データは読ませません。
@@ -80,9 +84,9 @@ function Scope() {
               <td>道具や置き場が足りないとき</td>
               <td>
                 言語や道具がこの Mac に無いときは、部長が「この Mac
-                への導入」を申請します。あなたが入れて「入れた」を押すと、AIDC が確かめて作業が続きから進みます。AIDC
-                と社員は Mac
-                に何も入れません。ライブラリの置き場で止まったときは、部長が「置き場の追加」を申請し、PCで承認すると通信できるようになります。
+                への導入」を申請します。あなたが入れて「入れた」を押すと、AIDC
+                が確かめて作業が続きから進みます。広い柵では、社員が Homebrew
+                などで自分で入れられます。いまの柵でライブラリの置き場で止まったときは、部長が「置き場の追加」を申請し、PCで承認すると通信できるようになります。
               </td>
               <td>{st && (st.hosts ? `足した置き場 ${st.hosts}か所` : "足した置き場はありません")}</td>
             </tr>
@@ -233,7 +237,7 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
         <title id="scope-title">AIDC が動ける範囲の図</title>
         <desc id="scope-desc">
           この Mac の上で、社員（Claude Code）がファイルを読み書きし、sandbox
-          の柵の中でコマンドを動かす。コマンドから外へは、ライブラリの置き場にだけつながる。ブラウザでの確認、iOS
+          の柵の中でコマンドを動かす。コマンドから外へは、いまの柵ではライブラリの置き場にだけ、広い柵ではどこへでもつながる。ブラウザでの確認、iOS
           での確認、GitHub の操作は AIDC が柵の外で代わりに行い、Chrome
           は作業フォルダと社員のサーバーだけを、別の柵で閉じ込めた iOS
           シミュレーターは社員のサーバーだけを開く。外へは、Anthropic、Web、 ライブラリの置き場、GitHub にだけつながる。
@@ -249,7 +253,7 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
         </text>
         <rect x={226} y={212} width={370} height={96} rx={10} className="sd-fence" />
         <text x={238} y={231} className="sd-label accent">
-          sandbox（柵）
+          sandbox（柵）{state ? `：既定は${fenceText(state.fence)}` : ""}
         </text>
 
         <g className="sd-node">
@@ -270,12 +274,23 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
           x={236}
           y={240}
           title="コマンド"
-          sub={off("packages") ? "外へは通信しない" : "サーバーは中だけ"}
+          sub={state?.open ? "どこへでも通信" : off("packages") ? "外へは通信しない" : "サーバーは中だけ"}
           off={off("command")}
         />
-        <Node x={426} y={240} title="作業フォルダ" sub="書けるのはここだけ" />
+        <Node
+          x={426}
+          y={240}
+          title="作業フォルダ"
+          sub={state?.open ? "ホームフォルダにも書ける" : "書けるのはここだけ"}
+        />
         <Node x={36} y={344} title="AIDC" sub="道具を代わりに行う" />
-        <Node x={644} y={240} title="ライブラリの置き場" sub="選んだ言語だけ" off={off("packages")} />
+        <Node
+          x={644}
+          y={240}
+          title={state?.open ? "インターネット" : "ライブラリの置き場"}
+          sub={state?.open ? "広い柵ではどこへでも" : "選んだ言語だけ"}
+          off={state?.open ? off("command") : off("packages")}
+        />
         <Node x={236} y={344} title="Chrome" sub="この Mac の中だけ開く" off={off("browser")} />
         <Node x={426} y={344} title="iOS シミュレーター" sub="別の柵で閉じ込める" off={off("ios")} />
         <Node x={426} y={432} title="GitHub の道具" sub="トークンはAIに見せない" off={ghOff} />
@@ -289,7 +304,10 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
           <line x1={396} y1={268} x2={423} y2={268} className={off("command") ? "off" : undefined} />
           <line x1={76} y1={192} x2={76} y2={341} />
           <line x1={196} y1={372} x2={233} y2={372} className={off("browser") ? "off" : undefined} />
-          <path d="M376 296 L376 318 L620 318 L620 268 L641 268" className={off("packages") ? "off" : undefined} />
+          <path
+            d="M376 296 L376 318 L620 318 L620 268 L641 268"
+            className={(state?.open ? off("command") : off("packages")) ? "off" : undefined}
+          />
           <line x1={286} y1={341} x2={286} y2={299} className={off("browser") || off("packages") ? "off" : undefined} />
           <path d="M136 400 L136 416 L506 416 L506 403" className={off("ios") ? "off" : undefined} />
           <path d="M466 344 L466 332 L326 332 L326 299" className={off("ios") ? "off" : undefined} />

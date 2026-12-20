@@ -4,12 +4,13 @@ import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { AgentConnector, AgentRunRequest, Effort, FinishReason } from "@aidc/agent";
-import type { AuthorityDraft, AuthorityDraftInput, Capability, HireDraft, HireDraftInput } from "@aidc/shared";
+import type { AuthorityDraft, AuthorityDraftInput, Capability, Fence, HireDraft, HireDraftInput } from "@aidc/shared";
 import type { Store } from "@aidc/store";
 import { ADVISOR_TOOLS, advisorHandover, advisorOf, advisorPrompt, advisorSystem, ensureThread } from "./advisor.ts";
 import { outsideEntries, resultEntries, stepArea } from "./areas.ts";
 import { BROWSER_LIMIT_SECONDS } from "./browser.ts";
 import { ChangeBus } from "./bus.ts";
+import { fenceOf, fencePlan, otherProjectFolders, WIDE_NETWORK } from "./command-fence.ts";
 import { holdRun, pauseForBudget, usedMinutes } from "./commands.ts";
 import { githubLevels } from "./connections.ts";
 import { commandEnv, freePort, type Listener, ServerWatch } from "./devenv.ts";
@@ -1407,6 +1408,13 @@ export class Engine {
     const perm = a.runId
       ? toolsFor(db, a.runId, a.capabilities)
       : { tools: [], allowed: [], sandbox: false, browser: false, ios: false, network: undefined };
+    // 柵の選択（Q124）。相談役はコマンドを持たない
+    const fence: Fence = a.runId && a.role !== "advisor" ? fenceOf(db, a.runId) : "standard";
+    const external = settingValue(db, "access.external");
+    const wideNet = perm.sandbox && fence === "wide" && external === "all";
+    const network = !perm.sandbox || fence === "none" ? undefined : wideNet ? WIDE_NETWORK : perm.network;
+    // 手元のサーバー：待ち受けを許した柵の中か、柵なしのコマンド（Q117。見張りはどの柵でも続ける）
+    const servers = perm.sandbox && (fence === "none" || !!network?.allowLocalBinding);
     const github = a.runId && a.role !== "advisor" ? githubLevels(a.capabilities) : {};
     const githubTools = githubToolDefs(github).map((t) => `mcp__aidc__${t.name}`);
     // 社員ごとのモデルと推論強度がなければ、設定の管理役・実務役の初期値を使う（要件「認証と利用枠」）。相談役は管理役の値
@@ -1445,7 +1453,7 @@ export class Engine {
       threadId: a.threadId,
       browser: perm.browser && a.role !== "advisor",
       // 手元のサーバーを許した社員（部長もメンバーも）が使う道具（サーバーを止める、iOS での確認。Q117・Q119）
-      servers: !!perm.network && a.role !== "advisor",
+      servers: servers && a.role !== "advisor",
       ios: perm.ios && a.role !== "advisor",
       signal: a.ac.signal,
       // GitHub の接続の権限（リポジトリごとの段階）。道具は AIDC が sandbox の外で動かす（Q112）
@@ -1501,11 +1509,13 @@ export class Engine {
       const writeArea = area?.paths.map(abs);
       caller.writeArea = writeArea;
       // 部長のコマンドは確かめるためだけに使う。いまある成果のファイルは書かせない（直しはメンバーに差し戻す。Q120、技術検証 t18）
-      const denyWrite = !perm.sandbox
-        ? undefined
+      const areaDeny = !perm.sandbox
+        ? []
         : a.role === "manager"
           ? resultEntries(cwd).map(abs)
-          : area && [...new Set([...area.others, ...outsideEntries(cwd, area.paths)])].map(abs);
+          : area
+            ? [...new Set([...area.others, ...outsideEntries(cwd, area.paths)])].map(abs)
+            : [];
       // AIDC の合言葉（MCP）・保存データ・保存庫を、ファイルの道具にもコマンドにも読ませない（M15。手元のサーバーを許すと、
       // sandbox の中から 127.0.0.1 の AIDC にもつながるため）。コマンドにはデータ領域ごと読ませず、作業フォルダだけ読み直せる
       const dataDir = realOf(this.opts.dataDir);
@@ -1514,9 +1524,19 @@ export class Engine {
       );
       // Expo にログインしていると、ホームフォルダの .expo にその情報が残る（Q119）
       const expoHome = join(homedir(), ".expo");
-      const readRoots = [realOf(cwd), ...(a.runId ? [join(dataDir, "workspaces", a.runId)] : [])];
+      const plan = fencePlan({
+        fence,
+        external,
+        home: homedir(),
+        dataDir,
+        cwd: realOf(cwd),
+        workspace: a.runId ? join(dataDir, "workspaces", a.runId) : undefined,
+        otherFolders: a.runId ? otherProjectFolders(db, a.runId) : [],
+        network,
+      });
+      const denyWrite = [...areaDeny, ...plan.denyWrite];
       // コマンドの環境：道具の一時ファイルを作業フォルダに置かせる。手元のサーバーを許すときは、社員ごとのポートを渡す
-      const port = perm.network?.allowLocalBinding ? await freePort().catch(() => undefined) : undefined;
+      const port = servers ? await freePort().catch(() => undefined) : undefined;
       const env = {
         // Finder から開いたアプリは PATH が短いため、利用者のシェルと同じ場所から道具を探せるようにする
         ...(perm.sandbox && { ...commandEnv(cwd, port), ...CLEAN_ENV, PATH: await userPath() }),
@@ -1529,21 +1549,23 @@ export class Engine {
         effort: (effort ?? undefined) as Effort | undefined,
         tools: [...a.builtinTools, ...perm.tools],
         allowedTools: [...a.toolNames.map((x) => `mcp__aidc__${x}`), ...githubTools, ...perm.allowed],
-        sandbox: perm.sandbox || undefined,
+        sandbox: (perm.sandbox && plan.sandbox) || undefined,
         appendSystemPrompt: a.system,
         mcpConfig: mcpFile,
         permissionMode: mode === "auto" ? "auto" : a.permissionMode,
         ...(caller.confirm && {
           permissionPromptTool: `mcp__aidc__${PROMPT_TOOL}`,
           askUnsandboxed: true,
+          askDomains: plan.askDomains,
           hookCommand: hookCommand(hookFile, (this.mcpUrl ?? "http://127.0.0.1:0/mcp").replace(/\/mcp$/, "/hook")),
           ...(mode === "auto" && { autoModeRules: policyRules(db) }),
         }),
         writeArea,
-        denyWrite: denyWrite?.length ? denyWrite : undefined,
+        allowWrite: plan.allowWrite.length ? plan.allowWrite : undefined,
+        denyWrite: denyWrite.length ? denyWrite : undefined,
         denyReadFiles: [...secret, expoHome],
-        ...(perm.sandbox && { denyRead: [dataDir, expoHome], allowRead: readRoots }),
-        network: perm.network,
+        ...(perm.sandbox && plan.sandbox && { denyRead: plan.denyRead, allowRead: plan.allowRead }),
+        network: plan.sandbox ? plan.network : undefined,
         ...(Object.keys(env).length && { env }),
         ...a.session,
         replayKey: replayKey || undefined,
@@ -1557,7 +1579,7 @@ export class Engine {
           runEnded?.();
           runEnded = ServerWatch.running(e.pid);
           // 手元のサーバーの見張り：外からつながる住所で待ち受けたものは止め、終わったら残りを止める（Q117）
-          if (perm.network?.allowLocalBinding) {
+          if (servers) {
             watch?.stop();
             watch = new ServerWatch({
               rootPid: e.pid,

@@ -44,6 +44,8 @@ async function setup(turns: Record<string, Turn>, o: { caps?: string[] } = {}) {
   });
   const db = store.db;
   const ctx = engine.ctx;
+  // ここではいまの柵の渡し方を確かめる（広い柵・柵なしは command-fence.test.ts。Q124）
+  db.prepare("INSERT INTO settings (key, value) VALUES ('access.fence', 'standard')").run();
   const first = queries.org(db).departments[0];
   if (!first) throw new Error("部署がありません");
   if (o.caps)
@@ -217,7 +219,15 @@ describe("ライブラリの取得（Q117）", () => {
     // AIDC の合言葉と保存データは、ファイルの道具にもコマンドにも読ませない
     const dataDir = realpathSync(t.engine.ctx.dataDir);
     expect(run?.denyReadFiles).toEqual(expect.arrayContaining([join(dataDir, "run"), join(dataDir, "aidc.sqlite")]));
-    expect(run?.denyRead).toEqual([dataDir, join(homedir(), ".expo")]);
+    // ログイン情報の置き場（~/.ssh など）も読ませない（Q124）
+    expect(run?.denyRead).toEqual(
+      expect.arrayContaining([
+        dataDir,
+        join(homedir(), ".expo"),
+        join(homedir(), ".ssh"),
+        join(homedir(), "Library/Keychains"),
+      ]),
+    );
     expect(run?.allowRead).toEqual(expect.arrayContaining([realpathSync(run?.cwd ?? "")]));
     expect(t.last("misaki-02")?.network).toEqual(run?.network);
     expect(t.detail("ren")?.effective.map((c) => c.capability)).toContain("packages");

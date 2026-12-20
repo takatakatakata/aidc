@@ -1,5 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
+import type { Fence } from "@aidc/shared";
 import { afterLabel, concurrentWith, describeSchedule, PACKAGE_LANGUAGES, stepList } from "@aidc/shared";
+import { fenceOf } from "./command-fence.ts";
 import { githubConnection, githubEnabled } from "./connections.ts";
 import { EXPO_GO } from "./ios.ts";
 import { projectRefs } from "./library.ts";
@@ -36,7 +38,7 @@ const GITHUB_MANAGER = [
 ];
 /** GitHub の接続があるときの動き方（メンバー） */
 const GITHUB_MEMBER = [
-  "- sandbox の中のコマンドからは GitHub に通信できません（git fetch・ls-remote・push は使えない）。GitHub の状態は github_read で確かめ、送るときは github_push を使います。手元の git は commit とログの確認に使います。",
+  "- コマンドの git には GitHub のログイン情報がありません（push は使えない）。GitHub の状態は github_read で確かめ、送るときは github_push を使います。手元の git は commit とログの確認に使います。",
 ];
 const githubLines = (db: DatabaseSync, lines: string[]) => (githubConnection(db) && githubEnabled(db) ? lines : []);
 
@@ -124,8 +126,12 @@ const MEMBER_RULES = [
  * ライブラリの取得と手元のサーバーの使い方（Q117）。コマンド実行とライブラリの取得を両方持つときだけ伝える。
  * 決まり（127.0.0.1 で待ち受ける、終わりに止まる、置き場の外へは出られない）は仕組みで守り、ここでは動き方を伝える
  */
-function devBlock(db: DatabaseSync, caps: string[]): string[] {
-  if (!caps.includes("command") || !caps.includes("packages")) return [];
+function devBlock(db: DatabaseSync, caps: string[], fence: Fence): string[] {
+  if (!caps.includes("command")) return [];
+  // 広い柵（外部への送信が「権限のとおり」のとき）と柵なしは、ライブラリの取得によらず、どこへでも通信でき、待ち受けられる（Q124）
+  const open = fence !== "standard" && settingValue(db, "access.external") === "all";
+  if (open) return [...fenceBlock(fence), ...serverLines];
+  if (!caps.includes("packages")) return [];
   const on = settingValue(db, "access.packages").split(",");
   const langs = PACKAGE_LANGUAGES.filter((l) => on.includes(l.id));
   const hosts = settingValue(db, "access.packageHosts").split(",").filter(Boolean);
@@ -139,10 +145,50 @@ function devBlock(db: DatabaseSync, caps: string[]): string[] {
     "- 言語そのもの（Node.js・Python など）はこの Mac に入っているものを使います。入っていなければ、入れようとせずに report_blocker で部長に知らせます（コマンドの名前、要る版、何に使うかを書きます。部長がCEOに導入を申請できます）。",
     "- 道具の一時ファイル（npm・pip などのキャッシュ）は、AIDC が作業フォルダの .aidc-cache に向けています。変えないでください。ライブラリは作業フォルダの中（node_modules、.venv など）に入れます（pip は python3 -m venv .venv で作った .venv に入れます）。",
     "- 置き場で止まったとき（選ばれていない言語、別の場所から部品を取るライブラリ）は、別の方法を試すか、report_blocker で部長に知らせます。エラーに出た場所の名前（例：storage.googleapis.com）をそのまま書きます（部長がCEOに追加を申請できます）。別の場所を経由したり、sandbox の設定や allowed_domains で置き場を足したりして通そうとしないでください（ライブラリの置き場は申請で足します）。",
-    "- 開発用のサーバーは、この Mac の中だけの住所 127.0.0.1 で、環境変数 PORT のポートで待ち受けます（例：npm run dev -- --host 127.0.0.1 --port $PORT）。0.0.0.0 など外からつながる住所で待ち受けたサーバーは AIDC が止めます。",
-    "- サーバーは Bash の run_in_background で裏で動かし、timeout: 7200000 を付けます（付けないと、Claude Code が10分で止めます）。終わるのを待たずに check_in_browser の url（http://127.0.0.1:ポート/。ポートは echo $PORT で確かめます）で開いて確かめます。サーバーは作業の終わりに AIDC が止めます。書き換えのあとに立て直すときは、AIDC の道具 stop_server でポートを指定して止めてから、もう一度立てます（sandbox の中では pkill などは動きません）。",
-    "- 画面用と API 用のようにサーバーを2つ以上立てるときは、ブラウザで開くほう（画面）だけが PORT を使い、ほかは別の名前（例：API_PORT）と決まった番号を設定ファイルやコードに書きます（どちらも PORT を読むと番号がぶつかります）。",
-    "- ビルドした結果（dist/index.html など）は、サーバーを立てずに check_in_browser の file で開けます。",
+    ...serverLines,
+  ];
+}
+
+/** 手元のサーバーの立て方（Q117） */
+const serverLines = [
+  "- 開発用のサーバーは、この Mac の中だけの住所 127.0.0.1 で、環境変数 PORT のポートで待ち受けます（例：npm run dev -- --host 127.0.0.1 --port $PORT）。0.0.0.0 など外からつながる住所で待ち受けたサーバーは AIDC が止めます。",
+  "- サーバーは Bash の run_in_background で裏で動かし、timeout: 7200000 を付けます（付けないと、Claude Code が10分で止めます）。終わるのを待たずに check_in_browser の url（http://127.0.0.1:ポート/。ポートは echo $PORT で確かめます）で開いて確かめます。サーバーは作業の終わりに AIDC が止めます。書き換えのあとに立て直すときは、AIDC の道具 stop_server でポートを指定して止めてから、もう一度立てます（sandbox の中では pkill などは動きません）。",
+  "- 画面用と API 用のようにサーバーを2つ以上立てるときは、ブラウザで開くほう（画面）だけが PORT を使い、ほかは別の名前（例：API_PORT）と決まった番号を設定ファイルやコードに書きます（どちらも PORT を読むと番号がぶつかります）。",
+  "- ビルドした結果（dist/index.html など）は、サーバーを立てずに check_in_browser の file で開けます。",
+];
+
+/** 部長に伝える、このプロジェクトのコマンドの柵（Q124） */
+function fenceLine(db: DatabaseSync, runId: string) {
+  const fence = fenceOf(db, runId);
+  const open = fence !== "standard" && settingValue(db, "access.external") === "all";
+  if (!open)
+    return "コマンドの柵：いまの柵（コマンドは作業フォルダにだけ書け、通信はライブラリの取得を持つ社員のライブラリの置き場だけ）";
+  return fence === "wide"
+    ? "コマンドの柵：広い柵（コマンド実行を持つ社員は、ホームフォルダや Homebrew にも書け、どこへでも通信できる。言語や道具の導入、置き場の追加の申請は要らない）"
+    : "コマンドの柵：柵なし（コマンド実行を持つ社員のコマンドは柵の外で動き、コマンドのたびにCEOの確認か自動の審査を通る）";
+}
+
+/** コマンドの柵が広い柵・柵なしのときの動き方（Q124）。守るものは仕組みで止め、ここでは動き方を伝える */
+function fenceBlock(fence: Fence): string[] {
+  const common = [
+    "- 成果は作業フォルダに置きます。作業に要らない場所（あなたのものではないファイル、設定）は変えません。",
+    "- 道具を入れたとき（brew install、npm install -g など）は、何をどこに入れたかを報告に書きます。",
+    "- 道具の一時ファイル（npm・pip などのキャッシュ）は、AIDC が作業フォルダの .aidc-cache に向けています。変えないでください。",
+  ];
+  if (fence === "none")
+    return [
+      "",
+      "【コマンドの柵：柵なし】",
+      "- コマンドは柵の外で動きます。コマンドのたびに、CEOの確認か自動の審査を通ります。",
+      "- AIDC の保存データ、ほかのプロジェクト、ログイン情報の置き場（~/.ssh など）、シェルの起動ファイルには触れないでください。",
+      ...common,
+    ];
+  return [
+    "",
+    "【コマンドの柵：広い柵】",
+    "- コマンドは柵の中で動きます。作業フォルダのほか、ホームフォルダ、Homebrew（/opt/homebrew）、アプリケーションのフォルダに書け、どこへでも通信できます。言語や道具がこの Mac に無ければ、Homebrew などで入れられます。",
+    "- AIDC の保存データ、ほかのプロジェクト、ログイン情報の置き場（~/.ssh など）、Claude Code の設定、シェルの起動ファイルには、読み書きできません（AIDC が止めます）。",
+    ...common,
   ];
 }
 
@@ -388,6 +434,7 @@ export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string
       "【権限】（1人ずつ持つ。社員の権限と、このプロジェクトの間だけの権限を合わせたもの。あなたは権限を渡せず、足りなければCEOに依頼する）",
       `あなたが使える道具：作業フォルダの読み取り${mine.map((c) => `、${capabilityLabel(c)}`).join("")}`,
       ...staff.map((m) => `@${m.handle} が使える権限：${list(capabilitiesOf(db, { employeeId: m.id, runId }))}`),
+      fenceLine(db, runId),
       `承認済みの利用申請（外部サービスの閲覧）：${apps.length ? apps.map((a) => `${a.service}（service:${a.service}、承認範囲：${a.approvedScope ?? ""}）`).join("、") : "なし"}`,
     );
     lines.push(...managerCheckBlock(mine));
@@ -557,7 +604,7 @@ export function memberPrompt(db: DatabaseSync, taskId: string) {
     "【使える権限】",
     `作業フォルダのファイルの読み書き${caps.map((c) => `、${capabilityLabel(c)}`).join("")}`,
     "ほかの道具が要るときは、request_permission で部長に申請します（web、command、browser、packages、ios、service:<名前>）。",
-    ...devBlock(db, caps),
+    ...devBlock(db, caps, fenceOf(db, t.run_id)),
     ...iosBlock(caps),
     "",
     "【プロジェクト】",

@@ -40,6 +40,8 @@ export interface AgentRunRequest {
    * フックで確認に回すため、自動の審査でも判定役は通せない（技術検証 M18 t1 A5・A6）
    */
   askUnsandboxed?: boolean;
+  /** そのコマンドだけ通信先を足す指定（allowed_domains）も確認に回す（既定）。すべての通信先に通信できる柵では false（Q124） */
+  askDomains?: boolean;
   /** 道具を使う前に呼ぶフックのコマンド（AIDC に問い合わせ、許可・拒否を返す。Q123） */
   hookCommand?: string;
   /**
@@ -47,6 +49,8 @@ export interface AgentRunRequest {
    * この場所の中だけを確認なしで書け、外は自動で断られる（permissionMode は default にする）
    */
   writeArea?: string[];
+  /** sandbox の中の Bash に、作業フォルダのほかに書かせる場所（絶対パス。広い柵。Q124）。denyWrite が優先する */
+  allowWrite?: string[];
   /** sandbox の中の Bash に書かせない場所（絶対パス）。書いてよい場所の外にあるものを並べる */
   denyWrite?: string[];
   /**

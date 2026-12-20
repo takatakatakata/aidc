@@ -63,7 +63,11 @@ async function setup(turns: Record<string, Turn>, o: { caps?: string; checks?: T
   });
   const { db } = store;
   const ctx = engine.ctx;
-  updateSettings(ctx, { values: { "access.capabilities": o.caps ?? "web,command,browser,packages" }, version: 0 });
+  // 置き場の通信先を確かめるため、いまの柵にする（広い柵ではすべての通信先に通信できる。Q124）
+  updateSettings(ctx, {
+    values: { "access.capabilities": o.caps ?? "web,command,browser,packages", "access.fence": "standard" },
+    version: 0,
+  });
   const dept = queries.org(db).departments[0];
   if (!dept) throw new Error("部署がありません");
   db.prepare("UPDATE employees SET capabilities = ? WHERE department_id = ?").run(

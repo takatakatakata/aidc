@@ -13,15 +13,17 @@ export const DEFAULT_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep"];
  * 柵の外で動かす指定（dangerouslyDisableSandbox）と、そのコマンドだけ通信先を足す指定（allowed_domains）を、
  * 許可のモードによらず確認に回すフック（Q123。足す指定は自動の審査の判定役が通してしまう。M18 段階Aの終わりの確認）
  */
-export const ASK_UNSANDBOXED_HOOK = `/usr/bin/grep -Eq '"dangerouslyDisableSandbox"[[:space:]]*:[[:space:]]*true|"allowed_domains"[[:space:]]*:[[:space:]]*\\[[[:space:]]*"' && printf '%s' '${JSON.stringify(
-  {
-    hookSpecificOutput: {
-      hookEventName: "PreToolUse",
-      permissionDecision: "ask",
-      permissionDecisionReason: "柵の外での実行と、通信先を足す指定はCEOの確認が要ります",
+export const askHook = (domains: boolean) =>
+  `/usr/bin/grep -Eq '"dangerouslyDisableSandbox"[[:space:]]*:[[:space:]]*true${domains ? `|"allowed_domains"[[:space:]]*:[[:space:]]*\\[[[:space:]]*"` : ""}' && printf '%s' '${JSON.stringify(
+    {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "ask",
+        permissionDecisionReason: "柵の外での実行と、通信先を足す指定はCEOの確認が要ります",
+      },
     },
-  },
-)}'; exit 0`;
+  )}'; exit 0`;
+export const ASK_UNSANDBOXED_HOOK = askHook(true);
 
 /** AIDC に問い合わせるフックを掛ける道具 */
 export const HOOK_TOOLS = "Bash|Write|Edit|MultiEdit|NotebookEdit|WebFetch|Read|Glob|Grep";
@@ -73,7 +75,9 @@ export function buildArgs(request: AgentRunRequest): string[] {
   const hooks: { matcher: string; hooks: { type: "command"; command: string }[] }[] = [];
   // 柵の外で動かす指定は必ず確認に回す。AIDC に問い合わせるフックが失敗しても効くよう、node を使わずに見分ける（技術検証 M18 t2 H3）
   const unsandboxed = request.sandbox && request.askUnsandboxed && request.permissionPromptTool;
-  if (unsandboxed) hooks.push({ matcher: "Bash", hooks: [{ type: "command", command: ASK_UNSANDBOXED_HOOK }] });
+  // すべての通信先に通信できる柵（広い柵）では、通信先を足す指定は確認に回さない（Q124）
+  if (unsandboxed)
+    hooks.push({ matcher: "Bash", hooks: [{ type: "command", command: askHook(request.askDomains !== false) }] });
   if (request.hookCommand)
     hooks.push({ matcher: HOOK_TOOLS, hooks: [{ type: "command", command: request.hookCommand }] });
   if (hooks.length) settings.hooks = { PreToolUse: hooks };
@@ -82,6 +86,8 @@ export function buildArgs(request: AgentRunRequest): string[] {
   if (request.sandbox) {
     const filesystem = {
       // 書いてよい場所の外を Bash に書かせない（列挙したものだけ。技術検証 c-area）
+      // 広い柵：ホームフォルダなどにも書ける。書けない場所（denyWrite）が優先する（技術検証 M18 t3 W2）
+      ...(request.allowWrite?.length && { allowWrite: request.allowWrite }),
       ...(request.denyWrite?.length && { denyWrite: request.denyWrite }),
       ...(request.denyRead?.length && { denyRead: request.denyRead }),
       ...(request.allowRead?.length && { allowRead: request.allowRead }),

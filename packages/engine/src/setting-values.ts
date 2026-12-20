@@ -119,6 +119,7 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   "access.external": { default: "all", check: oneOf(["all", "read", "none"]), label: "外部への送信" },
   "access.permissionMode": { default: "auto", check: oneOf(["ask", "auto"]), label: "許可のモード" },
   "access.policy": { default: "", check: policyText, label: "CEOの方針" },
+  "access.fence": { default: "wide", check: oneOf(["standard", "wide"]), label: "柵" },
   "data.historyDays": {
     default: "0",
     check: oneOf(["0", "30", "90", "180", "365"]),

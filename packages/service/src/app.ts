@@ -48,6 +48,7 @@ import {
   expoAccountView,
   expoInfo,
   exportHistory,
+  fenceOfProject,
   githubView,
   hire,
   historyCountBefore,
@@ -92,6 +93,7 @@ import {
   sendTryNote,
   setDepartmentCapabilities,
   setPasskey,
+  setProjectFence,
   setProjectPermissionMode,
   setPush,
   setRecurringApprovals,
@@ -1011,6 +1013,18 @@ export function createApp(deps: AppDeps) {
     // 毎回CEOに聞くへ狭めるのはスマホからも行える。広げる・既定に戻すのはPCで行う
     if (mode !== "ask") pcOnlyRoute(c, "許可のモードを広げる操作");
     setProjectPermissionMode(ctx(c), c.req.param("id"), mode);
+    return c.json(queries.project(db(), c.req.param("id")));
+  });
+  app.put("/api/projects/:id/fence", async (c) => {
+    const b = await json(c);
+    const fence = typeof b.fence === "string" ? b.fence : "";
+    // いまの柵へ狭めるのはスマホからも行える。広げる・既定に戻すのはPCで行う（Q124）
+    if (fence !== "standard") pcOnlyRoute(c, "柵を広げる操作");
+    const before = fenceOfProject(db(), c.req.param("id"));
+    // 柵なしは、守られなくなるものを示してCEOが確かめてから選ぶ（画面で確かめたことを送る）
+    if (fence === "none" && before !== "none" && b.confirmed !== true)
+      return c.json({ error: "柵なしを選ぶには、守られなくなるものを確かめてください" }, 400);
+    setProjectFence(ctx(c), c.req.param("id"), fence);
     return c.json(queries.project(db(), c.req.param("id")));
   });
   app.post("/api/requests/:id/decide", async (c) => {

@@ -5,6 +5,7 @@ import {
   capabilitiesText,
   ExternalStop,
   externalText,
+  fenceText,
   foldersText,
   languagesText,
   PermissionStop,
@@ -99,6 +100,7 @@ export const SETTING_LABELS: Record<Key, string> = {
   "access.packageHosts": "足した置き場",
   "access.external": "外部への送信",
   "access.permissionMode": "許可のモード",
+  "access.fence": "コマンドの柵",
   "access.policy": "CEOの方針",
   "data.historyDays": "業務履歴の保存期間",
   "data.maskPatterns": "APIキーなどの決まった形も伏せる",
@@ -299,6 +301,7 @@ function show(k: Key, v: string) {
   if (k === "access.packageHosts") return v ? v.split(",").join("、") : "なし";
   if (k === "access.external") return externalText(v);
   if (k === "access.permissionMode") return permissionModeText(v);
+  if (k === "access.fence") return fenceText(v);
   if (k === "access.policy") return v ? `${v.split("\n").filter(Boolean).length}行` : "なし";
   return v;
 }

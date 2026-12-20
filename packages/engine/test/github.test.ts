@@ -344,7 +344,7 @@ describe("指示文", () => {
     const m = managerSystem(t.db, mgr, t.dept.id).text;
     expect(m).toMatch(/改めてCEOに可否を聞かずに進めます/);
     expect(m).toMatch(/催促や確認の質問は出さずに待ちます/);
-    expect(memberSystem(t.db, t.ren, t.dept.id).text).toMatch(/GitHub に通信できません.*github_read/);
+    expect(memberSystem(t.db, t.ren, t.dept.id).text).toMatch(/GitHub のログイン情報がありません.*github_read/);
   });
 });
 

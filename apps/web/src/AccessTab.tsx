@@ -76,6 +76,7 @@ export function AccessTab({ value, set }: TabProps) {
   return (
     <>
       <PermissionMode value={value} set={set} />
+      <FenceSetting value={value} set={set} />
       <Folders value={value} set={set} />
       <Capabilities value={value} set={set} />
       <ExpoSettings />
@@ -140,10 +141,67 @@ function PermissionMode({ value, set }: TabProps) {
   );
 }
 
+/** 柵（Q124）：社員のコマンドを閉じ込める範囲。会社全体の既定はいまの柵か広い柵で、柵なしはプロジェクトごとに選ぶ */
+export const FENCES = [
+  [
+    "standard",
+    "いまの柵",
+    "コマンドが書けるのは作業フォルダだけです。通信できるのは、ライブラリの取得を持つ社員のライブラリの置き場だけです。",
+  ],
+  [
+    "wide",
+    "広い柵",
+    "コマンドは、ホームフォルダ・Homebrew・アプリケーションのフォルダにも書け、どこへでも通信できます。Homebrew での道具の導入などを、確認なしで行えます。あなたの書類などを書き換えること、どこへでも送ることもできます。",
+  ],
+  [
+    "none",
+    "柵なし",
+    "コマンドを柵の外で動かします。守りは許可のモードだけになります（毎回CEOに聞くでは、コマンドのたびに確認が届きます）。",
+  ],
+] as const;
+
+export const fenceText = (v: string) => FENCES.find(([k]) => k === v)?.[1] ?? v;
+
+/** どの柵でも（柵なしを除く）守るもの */
+export const FENCE_KEEPS =
+  "どの柵でも、AIDC の合言葉と保存データ、ほかのプロジェクトのフォルダ、ログイン情報の置き場（~/.ssh・キーチェーンなど）は、社員のコマンドに読ませません。広い柵でも、AIDC 本体、Claude Code の設定、シェルの起動ファイルには書かせません。柵の外で動かす指定は、いつもCEOに確認します。";
+
+function FenceSetting({ value, set }: TabProps) {
+  const id = useId();
+  const fence = value("access.fence");
+  const cur = FENCES.find(([k]) => k === fence);
+  return (
+    <section className="section">
+      <h3>コマンドの柵</h3>
+      <p className="muted">
+        コマンド実行の権限を持つ部長とメンバーのコマンドを、どこまで閉じ込めるかです。プロジェクトごとに変えられ、柵なしはプロジェクトの詳細でだけ選べます。
+        {FENCE_KEEPS}
+      </p>
+      <Field label="会社全体の既定" id={id} help={cur?.[2]}>
+        <div className="seg">
+          {FENCES.filter(([k]) => k !== "none").map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              className={fence === v ? "active" : ""}
+              aria-pressed={fence === v}
+              onClick={() => set("access.fence", v)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </Field>
+    </section>
+  );
+}
+
 /** スマホ・タブレット：許可のモードを「毎回CEOに聞く」に狭めることだけできる */
 export function PermissionStop({ value, set }: TabProps) {
   const id = useId();
+  const fenceId = useId();
   const mode = value("access.permissionMode");
+  const fence = value("access.fence");
   return (
     <section className="section">
       <h3>操作の確認</h3>
@@ -162,6 +220,27 @@ export function PermissionStop({ value, set }: TabProps) {
               disabled={v !== "ask" && mode !== v}
               title={v !== "ask" && mode !== v ? "自動の審査に戻すのはPCで行います" : undefined}
               onClick={() => set("access.permissionMode", v)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </Field>
+      <Field
+        label="コマンドの柵"
+        id={fenceId}
+        help="異変に気づいたときは、いまの柵に狭められます。広い柵に戻すのはPCで行います。"
+      >
+        <div className="seg">
+          {FENCES.filter(([k]) => k !== "none").map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              className={fence === v ? "active" : ""}
+              aria-pressed={fence === v}
+              disabled={v !== "standard" && fence !== v}
+              title={v !== "standard" && fence !== v ? "広い柵に戻すのはPCで行います" : undefined}
+              onClick={() => set("access.fence", v)}
             >
               {label}
             </button>

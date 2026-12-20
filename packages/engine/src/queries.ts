@@ -24,6 +24,7 @@ import type {
   Task,
 } from "@aidc/shared";
 import { describeSchedule, readAppearance } from "@aidc/shared";
+import { fenceOfProject } from "./command-fence.ts";
 import { documentsOfRun, projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
 import { capabilityList, effectiveCapabilities } from "./permissions.ts";
@@ -466,6 +467,7 @@ interface ProjectRow {
   approval_steps: string;
   folder: string;
   permission_mode: string;
+  fence: string;
 }
 
 /** 定期実行の設定（通常のプロジェクトは undefined） */
@@ -689,6 +691,7 @@ function summary(db: DatabaseSync, p: ProjectRow): ProjectSummary {
     waiting: Boolean(one<{ id: string }>(db, "SELECT id FROM waiting_rounds WHERE project_id = ?", p.id)),
     permissionModeEffective:
       (p.permission_mode || settingValue(db, "access.permissionMode")) === "ask" ? "ask" : "auto",
+    fenceEffective: fenceOfProject(db, p.id),
     version: p.version,
     createdAt: p.created_at,
     updatedAt: p.updated_at,
@@ -760,6 +763,7 @@ export function project(db: DatabaseSync, id: string): ProjectDetail | undefined
     approvalSteps: p.approval_steps ? (JSON.parse(p.approval_steps) as number[]) : null,
     folder: p.folder,
     permissionMode: p.permission_mode === "ask" || p.permission_mode === "auto" ? p.permission_mode : "",
+    fence: p.fence === "standard" || p.fence === "wide" || p.fence === "none" ? p.fence : "",
   };
 }
 

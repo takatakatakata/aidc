@@ -1,6 +1,6 @@
 import type { Capability, Department, Employee, ProjectSummary } from "@aidc/shared";
 import { useEffect, useRef, useState } from "react";
-import { permissionModeText } from "./AccessTab.tsx";
+import { fenceText, permissionModeText } from "./AccessTab.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { AssignCapabilities, DeptCapabilities } from "./Capabilities.tsx";
 import { useApp } from "./context.tsx";
@@ -357,7 +357,8 @@ function DeptDetail({ d, caps }: { d: Department; caps?: boolean }) {
                     {project.title}
                   </button>
                   <span className="muted">
-                    （{projectState(project)}・許可のモード：{permissionModeText(project.permissionModeEffective)}）
+                    （{projectState(project)}・許可のモード：{permissionModeText(project.permissionModeEffective)}・柵：
+                    {fenceText(project.fenceEffective)}）
                   </span>
                 </>
               ) : (
