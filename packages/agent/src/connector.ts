@@ -42,6 +42,8 @@ export interface AgentRunRequest {
   askUnsandboxed?: boolean;
   /** そのコマンドだけ通信先を足す指定（allowed_domains）も確認に回す（既定）。すべての通信先に通信できる柵では false（Q124） */
   askDomains?: boolean;
+  /** フックのコマンドを待つ時間（秒）。CEOの返事をフックの中で待つため長くする */
+  hookTimeout?: number;
   /** 道具を使う前に呼ぶフックのコマンド（AIDC に問い合わせ、許可・拒否を返す。Q123） */
   hookCommand?: string;
   /**

@@ -120,6 +120,8 @@ function outsideArea(caller: Caller, op: Op): boolean {
 
 /** 柵を外す・通信先を足す（外へ届く範囲を広げる）操作か */
 const widens = (op: Op) => op.unsandboxed || op.domains.length > 0;
+/** その社員にとって、必ずCEOに確認する操作か（広い柵では通信先を足す指定は要らない。Q124） */
+const mustAsk = (caller: Caller, op: Op) => op.unsandboxed || (caller.askDomains !== false && op.domains.length > 0);
 
 const EXTERNAL_OFF =
   "CEOが外部への送信を止めているため、柵の外での実行と、通信先を足す指定はできません。柵の中で進めるか、進められなければ報告してください。";
@@ -178,7 +180,11 @@ const allowRule = (ctx: Ctx, caller: Caller, op: Op): boolean => {
  * フック（PreToolUse）への答え。決まりに当たる操作は許し（自動の審査でも判定役より先に効く）、
  * 書いてよい場所の外への書き込みは断る。ほかは何も返さず、Claude Code の決まりと判定役に任せる
  */
-export function hookDecision(ctx: Ctx, caller: Caller, event: Record<string, unknown>): Record<string, unknown> {
+export async function hookDecision(
+  ctx: Ctx & { opWaitMs?: number },
+  caller: Caller,
+  event: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
   if (caller.role === "advisor" || !caller.runId) return {};
   const tool = s(event.tool_name);
   const input = (event.tool_input ?? {}) as Record<string, unknown>;
@@ -187,7 +193,15 @@ export function hookDecision(ctx: Ctx, caller: Caller, event: Record<string, unk
     hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: decision, permissionDecisionReason: reason },
   });
   if (outsideArea(caller, op)) return out("deny", AREA_MESSAGE);
-  // 柵の外で動かす指定と通信先を足す指定は、決まりに当たっても別のフック（grep）が確認に回す。確認の道具で決まりを照らし合わせる
+  // 柵の外で動かす指定と通信先を足す指定は、ここでCEOに確認して答えを返す。自動の審査の判定役は、フックが「確認に回す」と
+  // 返しても先に断ることがあるため（M18 段階Bの終わりの確認）、判定役より先に効くフックの答え（許可・拒否）で決める
+  if (mustAsk(caller, op)) {
+    const r = JSON.parse(await permissionPrompt(ctx, caller, { tool_name: tool, input })) as {
+      behavior: string;
+      message?: string;
+    };
+    return r.behavior === "allow" ? out("allow", "CEOが許した操作です") : out("deny", r.message ?? "却下されました");
+  }
   if (!widens(op) && allowRule(ctx, caller, op)) return out("allow", "CEOが許した操作です");
   return {};
 }

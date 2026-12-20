@@ -13,16 +13,23 @@ export const DEFAULT_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep"];
  * 柵の外で動かす指定（dangerouslyDisableSandbox）と、そのコマンドだけ通信先を足す指定（allowed_domains）を、
  * 許可のモードによらず確認に回すフック（Q123。足す指定は自動の審査の判定役が通してしまう。M18 段階Aの終わりの確認）
  */
+/** 柵の外で動かす指定（と、通信先を足す指定）を見分ける grep の式 */
+const widenPattern = (domains: boolean) =>
+  `"dangerouslyDisableSandbox"[[:space:]]*:[[:space:]]*true${domains ? `|"allowed_domains"[[:space:]]*:[[:space:]]*\\[[[:space:]]*"` : ""}`;
+const decision = (permissionDecision: "ask" | "deny", reason: string) =>
+  JSON.stringify({
+    hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision, permissionDecisionReason: reason },
+  });
+
 export const askHook = (domains: boolean) =>
-  `/usr/bin/grep -Eq '"dangerouslyDisableSandbox"[[:space:]]*:[[:space:]]*true${domains ? `|"allowed_domains"[[:space:]]*:[[:space:]]*\\[[[:space:]]*"` : ""}' && printf '%s' '${JSON.stringify(
-    {
-      hookSpecificOutput: {
-        hookEventName: "PreToolUse",
-        permissionDecision: "ask",
-        permissionDecisionReason: "柵の外での実行と、通信先を足す指定はCEOの確認が要ります",
-      },
-    },
-  )}'; exit 0`;
+  `/usr/bin/grep -Eq '${widenPattern(domains)}' && printf '%s' '${decision("ask", "柵の外での実行と、通信先を足す指定はCEOの確認が要ります")}'; exit 0`;
+
+/**
+ * AIDC に問い合わせるフックに、問い合わせが失敗したときの守りを足す。AIDC が答えを返さなかったとき、柵の外で動かす指定
+ * （と通信先を足す指定）は断る（AIDC がCEOに確認できないまま、判定役に任せないため。Q123）
+ */
+export const guardedHook = (command: string, domains: boolean) =>
+  `in=$(cat); out=$(printf '%s' "$in" | { ${command}; }); case "$out" in *hookSpecificOutput*) printf '%s' "$out";; *) printf '%s' "$in" | /usr/bin/grep -Eq '${widenPattern(domains)}' && printf '%s' '${decision("deny", "AIDC に確認できなかったため、柵の外での実行と通信先を足す指定は行えません。柵の中で進めるか、報告してください")}';; esac; exit 0`;
 export const ASK_UNSANDBOXED_HOOK = askHook(true);
 
 /** AIDC に問い合わせるフックを掛ける道具 */
@@ -72,14 +79,25 @@ export function buildArgs(request: AgentRunRequest): string[] {
   if (request.permissionPromptTool) args.push("--permission-prompt-tool", request.permissionPromptTool);
   else args.push("--permission-prompts", "none");
   const settings: Record<string, unknown> = {};
-  const hooks: { matcher: string; hooks: { type: "command"; command: string }[] }[] = [];
+  const hooks: { matcher: string; hooks: { type: "command"; command: string; timeout?: number }[] }[] = [];
   // 柵の外で動かす指定は必ず確認に回す。AIDC に問い合わせるフックが失敗しても効くよう、node を使わずに見分ける（技術検証 M18 t2 H3）
   const unsandboxed = request.sandbox && request.askUnsandboxed && request.permissionPromptTool;
   // すべての通信先に通信できる柵（広い柵）では、通信先を足す指定は確認に回さない（Q124）
-  if (unsandboxed)
-    hooks.push({ matcher: "Bash", hooks: [{ type: "command", command: askHook(request.askDomains !== false) }] });
+  const domains = request.askDomains !== false;
+  // AIDC に問い合わせるフックがあれば、柵の外の実行はそこでCEOに確認する（判定役より先に答える。M18 段階Bの終わりの確認）。
+  // ないときは grep のフックで確認に回す
   if (request.hookCommand)
-    hooks.push({ matcher: HOOK_TOOLS, hooks: [{ type: "command", command: request.hookCommand }] });
+    hooks.push({
+      matcher: HOOK_TOOLS,
+      hooks: [
+        {
+          type: "command",
+          command: unsandboxed ? guardedHook(request.hookCommand, domains) : request.hookCommand,
+          ...(request.hookTimeout && { timeout: request.hookTimeout }),
+        },
+      ],
+    });
+  else if (unsandboxed) hooks.push({ matcher: "Bash", hooks: [{ type: "command", command: askHook(domains) }] });
   if (hooks.length) settings.hooks = { PreToolUse: hooks };
   if (mode === "auto" && request.autoModeRules?.length)
     settings.autoMode = { hard_deny: ["$defaults", ...request.autoModeRules] };

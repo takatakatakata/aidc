@@ -87,6 +87,8 @@ export type Caller = {
   writeArea?: string[];
   /** 範囲外の操作をCEOに確認できる（部長・メンバーの実行。Q123） */
   confirm?: boolean;
+  /** そのコマンドだけ通信先を足す指定も確認に回す（すべての通信先に通信できる広い柵では false。Q124） */
+  askDomains?: boolean;
 };
 
 export interface ToolDef {

@@ -314,10 +314,10 @@ export class Engine {
   }
 
   /** フック（PreToolUse）の問い合わせに答える。合言葉が実行中のものでなければ undefined（Q123） */
-  handleHook(token: string, body: unknown): { found: boolean; response?: unknown } {
+  async handleHook(token: string, body: unknown): Promise<{ found: boolean; response?: unknown }> {
     const caller = this.callers.get(token);
     if (!caller?.confirm) return { found: false };
-    return { found: true, response: hookDecision(this.ctx, caller, (body ?? {}) as Record<string, unknown>) };
+    return { found: true, response: await hookDecision(this.ctx, caller, (body ?? {}) as Record<string, unknown>) };
   }
 
   /**
@@ -1535,6 +1535,7 @@ export class Engine {
         network,
       });
       const denyWrite = [...areaDeny, ...plan.denyWrite];
+      caller.askDomains = plan.askDomains;
       // コマンドの環境：道具の一時ファイルを作業フォルダに置かせる。手元のサーバーを許すときは、社員ごとのポートを渡す
       const port = servers ? await freePort().catch(() => undefined) : undefined;
       const env = {
@@ -1557,7 +1558,13 @@ export class Engine {
           permissionPromptTool: `mcp__aidc__${PROMPT_TOOL}`,
           askUnsandboxed: true,
           askDomains: plan.askDomains,
-          hookCommand: hookCommand(hookFile, (this.mcpUrl ?? "http://127.0.0.1:0/mcp").replace(/\/mcp$/, "/hook")),
+          // 柵の外の実行などは、フックの中でCEOの返事を30分まで待つ
+          hookCommand: hookCommand(
+            hookFile,
+            (this.mcpUrl ?? "http://127.0.0.1:0/mcp").replace(/\/mcp$/, "/hook"),
+            HOOK_WAIT_SEC,
+          ),
+          hookTimeout: HOOK_WAIT_SEC + 60,
           ...(mode === "auto" && { autoModeRules: policyRules(db) }),
         }),
         writeArea,
@@ -1663,9 +1670,12 @@ export class Engine {
 }
 
 /** フックのコマンド：AIDC に道具の入力を送り、返った決まり（許可・拒否）をそのまま返す。失敗しても止めない（Q123） */
-export function hookCommand(headerFile: string, url: string): string {
+/** フックが AIDC の答えを待つ時間（秒）。CEOの返事を待つ時間に余裕を足す */
+const HOOK_WAIT_SEC = Math.ceil((OP_WAIT_MS + 60_000) / 1000);
+
+export function hookCommand(headerFile: string, url: string, maxSec = 20): string {
   const q = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
-  return `/usr/bin/curl -s -m 20 -H ${q(`@${headerFile}`)} -H 'content-type: application/json' --data-binary @- ${q(url)}; exit 0`;
+  return `/usr/bin/curl -s -m ${maxSec} -H ${q(`@${headerFile}`)} -H 'content-type: application/json' --data-binary @- ${q(url)}; exit 0`;
 }
 
 /** 操作の記録：社員が実行しようとしたコマンド（Q123 (7)） */

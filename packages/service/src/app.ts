@@ -307,7 +307,7 @@ export function createApp(deps: AppDeps) {
     const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
     if (!deps.engine || !token) return c.json({ error: "認証が必要です" }, 401);
     const body = await c.req.json().catch(() => undefined);
-    const res = deps.engine.handleHook(token, body);
+    const res = await deps.engine.handleHook(token, body);
     if (!res.found) return c.json({ error: "認証が必要です" }, 401);
     return c.json(res.response ?? {});
   });

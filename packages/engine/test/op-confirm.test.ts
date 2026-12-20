@@ -118,18 +118,35 @@ describe("確認の道具", () => {
     // 次は確認なしで通る（別の社員でも）。フックも判定役より先に許す
     const again = await permissionPrompt(ctx, caller({ employeeId: "x" }), { tool_name: "Bash", input });
     expect(parse(again).behavior).toBe("allow");
-    expect(hookDecision(ctx, caller(), { tool_name: "Bash", tool_input: input })).toMatchObject({
+    expect(await hookDecision(ctx, caller(), { tool_name: "Bash", tool_input: input })).toMatchObject({
       hookSpecificOutput: { permissionDecision: "allow" },
     });
     expect(opConfirms(db)).toHaveLength(1);
     expect(opRules(db, pid)[0]?.uses).toBe(2);
     // 取り消すと、また確認に回る
     revokeOpRule(ctx, opRules(db, pid)[0]?.id ?? "");
-    expect(hookDecision(ctx, caller(), { tool_name: "Bash", tool_input: input })).toEqual({});
-    // 柵の外の指定は、決まりがあってもフックでは許さない（確認の道具で照らし合わせる）
-    expect(
-      hookDecision(ctx, caller(), { tool_name: "Bash", tool_input: { ...input, dangerouslyDisableSandbox: true } }),
-    ).toEqual({});
+    expect(await hookDecision(ctx, caller(), { tool_name: "Bash", tool_input: input })).toEqual({});
+    // 柵の外の指定は、フックの中でCEOに確認し、答えを判定役より先に返す（M18 段階Bの終わりの確認）
+    const outside = hookDecision(ctx, caller(), {
+      tool_name: "Bash",
+      tool_input: { ...input, dangerouslyDisableSandbox: true },
+    });
+    await until(() => opConfirms(db).some((x) => x.unsandboxed && x.status === "open"));
+    const u = opConfirms(db).find((x) => x.unsandboxed && x.status === "open");
+    if (!u) throw new Error();
+    answerOpConfirm(ctx, u.id, { version: u.version, allow: false, scope: "once", comment: "柵の中で" });
+    expect(await outside).toMatchObject({
+      hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: expect.stringContaining("柵の中で") },
+    });
+    const again2 = hookDecision(ctx, caller(), {
+      tool_name: "Bash",
+      tool_input: { ...input, dangerouslyDisableSandbox: true },
+    });
+    await until(() => opConfirms(db).some((x) => x.unsandboxed && x.status === "open"));
+    const u2 = opConfirms(db).find((x) => x.unsandboxed && x.status === "open");
+    if (!u2) throw new Error();
+    answerOpConfirm(ctx, u2.id, { version: u2.version, allow: true, scope: "once" });
+    expect(await again2).toMatchObject({ hookSpecificOutput: { permissionDecision: "allow" } });
   });
 
   it("却下すると理由が社員に届き、古い版への答えは受け付けない", async () => {
@@ -179,11 +196,11 @@ describe("確認の道具", () => {
     const r = parse(await permissionPrompt(ctx, c, { tool_name: "Write", input: { file_path: "src/store/a.ts" } }));
     expect(r.message).toMatch(/書いてよい場所の外/);
     expect(
-      hookDecision(ctx, c, { tool_name: "Edit", tool_input: { file_path: join(cwd, "README.md") } }),
+      await hookDecision(ctx, c, { tool_name: "Edit", tool_input: { file_path: join(cwd, "README.md") } }),
     ).toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });
-    expect(hookDecision(ctx, c, { tool_name: "Edit", tool_input: { file_path: join(cwd, "src/ui/a.ts") } })).toEqual(
-      {},
-    );
+    expect(
+      await hookDecision(ctx, c, { tool_name: "Edit", tool_input: { file_path: join(cwd, "src/ui/a.ts") } }),
+    ).toEqual({});
     expect(opConfirms(db)).toHaveLength(0);
     const p = permissionPrompt(ctx, c, { tool_name: "Write", input: { file_path: "/tmp/x" } });
     await until(() => opConfirms(db).length > 0);
@@ -205,9 +222,18 @@ describe("確認の道具", () => {
     if (!c) throw new Error();
     answerOpConfirm(ctx, c.id, { version: c.version, allow: true, scope: "project" });
     expect(parse(await p).behavior).toBe("allow");
-    // 決まりがあっても、フックでは通さない（確認の道具で照らし合わせる）
-    expect(hookDecision(ctx, caller(), { tool_name: "Bash", tool_input: input })).toEqual({});
+    // フックでも、許した決まりに当たれば確認なしで通す
+    expect(await hookDecision(ctx, caller(), { tool_name: "Bash", tool_input: input })).toMatchObject({
+      hookSpecificOutput: { permissionDecision: "allow" },
+    });
     expect(parse(await permissionPrompt(ctx, caller(), { tool_name: "Bash", input })).behavior).toBe("allow");
+    // 広い柵（すべての通信先に通信できる）では、通信先を足す指定をフックで確認しない
+    expect(
+      await hookDecision(ctx, caller({ askDomains: false }), {
+        tool_name: "Bash",
+        tool_input: { command: "curl https://b.example/", allowed_domains: ["b.example"] },
+      }),
+    ).toEqual({});
     // 外部への送信を止めると、決まりがあっても断る
     updateSettings(ctx, { values: { "access.external": "none" }, version: settingsOf(db).version });
     const r = parse(await permissionPrompt(ctx, caller(), { tool_name: "Bash", input }));
@@ -265,19 +291,34 @@ describe("起動の引数", () => {
       permissionPromptTool: "mcp__aidc__permission_prompt",
       askUnsandboxed: true,
       autoModeRules: ["CEO Policy (AIDC): 外部に公開しない"],
-      hookCommand: hookCommand("/d/run/a.hook", "http://127.0.0.1:1234/hook"),
+      hookCommand: hookCommand("/d/run/a.hook", "http://127.0.0.1:1234/hook", 1860),
+      hookTimeout: 1920,
     });
     expect(args[args.indexOf("--permission-mode") + 1]).toBe("auto");
     expect(args[args.indexOf("--permission-prompt-tool") + 1]).toBe("mcp__aidc__permission_prompt");
     const settings = JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}");
     expect(settings.sandbox.allowUnsandboxedCommands).toBe(true);
     expect(settings.autoMode.hard_deny).toEqual(["$defaults", "CEO Policy (AIDC): 外部に公開しない"]);
-    const hooks = settings.hooks.PreToolUse as { matcher: string; hooks: { command: string }[] }[];
-    expect(hooks[0]?.matcher).toBe("Bash");
-    expect(hooks[0]?.hooks[0]?.command).toMatch(/dangerouslyDisableSandbox.*"permissionDecision":"ask"/);
-    expect(hooks[1]?.hooks[0]?.command).toBe(
-      "/usr/bin/curl -s -m 20 -H '@/d/run/a.hook' -H 'content-type: application/json' --data-binary @- 'http://127.0.0.1:1234/hook'; exit 0",
+    // AIDC へのフック1つで、柵の外の実行もCEOに確認する。AIDC が答えなければ、柵の外の実行は断る
+    const hooks = settings.hooks.PreToolUse as { matcher: string; hooks: { command: string; timeout?: number }[] }[];
+    expect(hooks).toHaveLength(1);
+    expect(hooks[0]?.matcher).toMatch(/^Bash\|/);
+    expect(hooks[0]?.hooks[0]?.timeout).toBe(1920);
+    expect(hooks[0]?.hooks[0]?.command).toContain(
+      "/usr/bin/curl -s -m 1860 -H '@/d/run/a.hook' -H 'content-type: application/json' --data-binary @- 'http://127.0.0.1:1234/hook'; exit 0",
     );
+    expect(hooks[0]?.hooks[0]?.command).toMatch(/dangerouslyDisableSandbox.*"permissionDecision":"deny"/);
+    // AIDC へのフックがなければ、grep のフックで確認に回す
+    const noHook = buildArgs({
+      prompt: "x",
+      cwd: "/w",
+      tools: ["Bash"],
+      sandbox: true,
+      permissionPromptTool: "mcp__aidc__permission_prompt",
+      askUnsandboxed: true,
+    });
+    const s1 = JSON.parse(noHook[noHook.indexOf("--settings") + 1] ?? "{}");
+    expect(s1.hooks.PreToolUse[0].hooks[0].command).toMatch(/dangerouslyDisableSandbox.*"permissionDecision":"ask"/);
     // 確認の道具がなければ、柵の外へは出さない（いままでどおり）
     const plain = buildArgs({ prompt: "x", cwd: "/w", tools: ["Bash"], sandbox: true });
     const s2 = JSON.parse(plain[plain.indexOf("--settings") + 1] ?? "{}");
