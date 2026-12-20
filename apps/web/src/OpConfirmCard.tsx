@@ -18,6 +18,15 @@ export const SCOPES: [OpScope, string, string][] = [
 ];
 const SCOPE_LABEL = Object.fromEntries(SCOPES.map(([k, l]) => [k, l])) as Record<OpScope, string>;
 
+/** 範囲の説明。サンドボックスの中のコマンドに許可するドメインを足す操作は、ドメインごとに効く（Q123 (6)、v0.112） */
+function scopeNote(c: { unsandboxed: boolean; domains: string[] }, k: OpScope, note: string): string {
+  if (c.unsandboxed || c.domains.length === 0 || k === "once") return note;
+  const d = c.domains.join("、");
+  return k === "task"
+    ? `この社員が、いまの作業の間に ${d} へ通信するサンドボックスの中のコマンドは、コマンドが違っても通します`
+    : `このプロジェクトの社員が ${d} へ通信するサンドボックスの中のコマンドは、コマンドが違っても通します。プロジェクトの詳細で取り消せます`;
+}
+
 export const isOpenOp = (c: OpConfirm) => c.status === "open" || c.status === "paused";
 
 function doneText(c: OpConfirm) {
@@ -104,7 +113,7 @@ export function OpConfirmCard({ confirm: c }: { confirm: OpConfirm }) {
               <label key={k} className={scope === k ? "opt on" : "opt"}>
                 <input type="radio" name={`scope-${c.id}`} checked={scope === k} onChange={() => setScope(k)} />
                 <span>{label}</span>
-                <span className="impact">{note}</span>
+                <span className="impact">{scopeNote(c, k, note)}</span>
               </label>
             ))}
           </fieldset>

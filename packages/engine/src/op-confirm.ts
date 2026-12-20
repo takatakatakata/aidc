@@ -134,18 +134,32 @@ interface RuleRow {
   scope: OpScope;
 }
 
+/** 許可するドメインの許可ルールの道具の名前と印（v0.112。ドメインごとに効かせる） */
+const DOMAIN_TOOL = "Bash:domain";
+export const domainKey = (domain: string) => createHash("sha256").update(`${DOMAIN_TOOL}\0${domain}`).digest("hex");
+/** ドメインごとに効かせる操作か：サンドボックスの中のコマンドに、許可するドメインを足すもの */
+const byDomain = (op: { unsandboxed: boolean; domains: string[] }) => !op.unsandboxed && op.domains.length > 0;
+
 /** 当たる決まり（project はプロジェクトの全員、task・once はその社員のその作業。部長は回） */
 function matchRule(ctx: Ctx, caller: Caller, op: Op): RuleRow | undefined {
+  const exact = matchKey(ctx, caller, op.key);
+  if (exact || !byDomain(op)) return exact;
+  // 足すドメインがすべて、ドメインの許可ルール（この作業の間・このプロジェクトでは今後も）で許されていれば通す
+  const rows = op.domains.map((d) => matchKey(ctx, caller, domainKey(d), true));
+  return rows.every((r) => r) ? rows[0] : undefined;
+}
+
+function matchKey(ctx: Ctx, caller: Caller, key: string, noOnce = false): RuleRow | undefined {
   const r = one<{ project_id: string }>(ctx.db, "SELECT project_id FROM project_runs WHERE id = ?", caller.runId);
   if (!r) return undefined;
   return one<RuleRow>(
     ctx.db,
     `SELECT id, scope FROM op_rules
       WHERE project_id = ? AND op_key = ? AND revoked_at IS NULL
-        AND (scope = 'project' OR (employee_id = ? AND run_id = ? AND task_id IS ?))
+        AND (scope = 'project' OR (employee_id = ? AND run_id = ? AND task_id IS ?))${noOnce ? " AND scope != 'once'" : ""}
       ORDER BY CASE scope WHEN 'once' THEN 0 WHEN 'task' THEN 1 ELSE 2 END LIMIT 1`,
     r.project_id,
-    op.key,
+    key,
     caller.employeeId,
     caller.runId,
     caller.taskId ?? null,
@@ -379,9 +393,11 @@ export function answerOpConfirm(
     op_key: string;
     label: string;
     detail: string;
+    unsandboxed: number;
+    domains: string;
   }>(
     ctx.db,
-    "SELECT status, version, run_id, employee_id, task_id, role, tool, op_key, label, detail FROM op_confirms WHERE id = ?",
+    "SELECT status, version, run_id, employee_id, task_id, role, tool, op_key, label, detail, unsandboxed, domains FROM op_confirms WHERE id = ?",
     id,
   );
   if (!row) throw new OperationError("確認が見つかりません", 404);
@@ -405,23 +421,32 @@ export function answerOpConfirm(
   );
   if (Number(res.changes) === 0) throw new OperationError(STALE_MESSAGE, 409, true);
   // 決まりを残す：今後も・この作業の間は常に、この1回は待っている社員がもういないとき（再開して同じ操作をしたら通す）
-  if (input.allow && r && (scope !== "once" || !live))
+  // サンドボックスの中のコマンドに許可するドメインを足す操作は、この作業の間・今後もでは、ドメインごとの決まりにする（v0.112）
+  const domains = row.domains ? row.domains.split(",").filter(Boolean) : [];
+  const perDomain = scope !== "once" && byDomain({ unsandboxed: row.unsandboxed === 1, domains });
+  const addRule = (projectId: string, tool: string, key: string, label: string) =>
     run(
       ctx.db,
       `INSERT INTO op_rules (id, project_id, run_id, employee_id, task_id, scope, tool, op_key, label, confirm_id, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       newId("oprule"),
-      r.project_id,
+      projectId,
       row.run_id,
       scope === "project" ? null : row.employee_id,
       scope === "project" ? null : row.task_id,
       scope,
-      row.tool,
-      row.op_key,
-      `${row.label}：${row.detail.slice(0, 300)}`,
+      tool,
+      key,
+      label,
       id,
       now(),
     );
+  if (input.allow && r && perDomain)
+    for (const d of domains)
+      if (!matchDomainRule(ctx.db, r.project_id, scope, row, d))
+        addRule(r.project_id, DOMAIN_TOOL, domainKey(d), `${d} への通信（サンドボックスの中のコマンド）`);
+  if (input.allow && r && !perDomain && (scope !== "once" || !live))
+    addRule(r.project_id, row.tool, row.op_key, `${row.label}：${row.detail.slice(0, 300)}`);
   addHistory(ctx, {
     kind: input.allow ? "op:allowed" : "op:denied",
     summary: input.allow
@@ -440,6 +465,27 @@ export function answerOpConfirm(
   const view = opConfirmView(ctx.db, id);
   if (!view) throw new OperationError("確認が見つかりません", 404);
   return view;
+}
+
+/** 同じ範囲のドメインの決まりが、すでにあるか（重ねて作らない） */
+function matchDomainRule(
+  db: Ctx["db"],
+  projectId: string,
+  scope: OpScope,
+  row: { employee_id: string; task_id: string | null; run_id: string },
+  domain: string,
+): boolean {
+  return !!one(
+    db,
+    `SELECT id FROM op_rules WHERE project_id = ? AND op_key = ? AND scope = ? AND revoked_at IS NULL
+      AND (scope = 'project' OR (employee_id = ? AND run_id = ? AND task_id IS ?))`,
+    projectId,
+    domainKey(domain),
+    scope,
+    row.employee_id,
+    row.run_id,
+    row.task_id,
+  );
 }
 
 export const SCOPE_LABEL: Record<OpScope, string> = {

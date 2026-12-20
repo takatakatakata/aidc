@@ -248,6 +248,72 @@ describe("確認の道具", () => {
     expect(opConfirms(db, { projectId: pid })).toHaveLength(1);
   });
 
+  it("許可するドメインの追加は、この作業の間・今後もではドメインごとに効き、コマンドが違っても通す（v0.112）", async () => {
+    const { db, ctx, pid, caller } = await setup();
+    const npm = (pkg: string, domains = ["registry.npmjs.org"]) => ({
+      command: `npm install ${pkg}`,
+      allowed_domains: domains,
+    });
+    const ask = async (input: Record<string, unknown>, scope: "once" | "task" | "project", who = caller()) => {
+      const before = opConfirms(db).length;
+      const p = permissionPrompt(ctx, who, { tool_name: "Bash", input });
+      await until(() => opConfirms(db).length > before);
+      const c = opConfirms(db).find((x) => x.status === "open");
+      if (!c) throw new Error();
+      answerOpConfirm(ctx, c.id, { version: c.version, allow: true, scope });
+      return parse(await p).behavior;
+    };
+    expect(await ask(npm("is-number"), "project")).toBe("allow");
+    expect(opRules(db, pid)).toEqual([
+      expect.objectContaining({
+        scope: "project",
+        tool: "Bash:domain",
+        label: "registry.npmjs.org への通信（サンドボックスの中のコマンド）",
+      }),
+    ]);
+    // 別のライブラリでも、別の社員でも、確認なしで通る
+    expect(
+      parse(await permissionPrompt(ctx, caller({ employeeId: "x" }), { tool_name: "Bash", input: npm("lodash") }))
+        .behavior,
+    ).toBe("allow");
+    expect(await hookDecision(ctx, caller(), { tool_name: "Bash", tool_input: npm("left-pad") })).toMatchObject({
+      hookSpecificOutput: { permissionDecision: "allow" },
+    });
+    expect(opConfirms(db)).toHaveLength(1);
+    // 許していないドメインが1つでも混ざれば、確認に回る
+    const mixed = hookDecision(ctx, caller(), {
+      tool_name: "Bash",
+      tool_input: npm("x", ["registry.npmjs.org", "evil.example"]),
+    });
+    await until(() => opConfirms(db).some((x) => x.status === "open"));
+    const open = opConfirms(db).find((x) => x.status === "open");
+    if (!open) throw new Error();
+    answerOpConfirm(ctx, open.id, { version: open.version, allow: false, scope: "once" });
+    expect(await mixed).toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });
+    // サンドボックスの外での実行は、同じドメインでもドメインの決まりでは通さない
+    const outside = hookDecision(ctx, caller(), {
+      tool_name: "Bash",
+      tool_input: { ...npm("y"), dangerouslyDisableSandbox: true },
+    });
+    await until(() => opConfirms(db).some((x) => x.status === "open"));
+    const o = opConfirms(db).find((x) => x.status === "open");
+    if (!o) throw new Error();
+    expect(o.unsandboxed).toBe(true);
+    answerOpConfirm(ctx, o.id, { version: o.version, allow: false, scope: "once" });
+    await outside;
+    // この1回は、ドメインの決まりにしない
+    expect(await ask({ command: "curl https://a.example/", allowed_domains: ["a.example"] }, "once")).toBe("allow");
+    expect(opRules(db, pid).some((r) => r.label.startsWith("a.example"))).toBe(false);
+    // 取り消すと、また確認に回る
+    revokeOpRule(ctx, opRules(db, pid).find((r) => r.tool === "Bash:domain")?.id ?? "");
+    const after = hookDecision(ctx, caller(), { tool_name: "Bash", tool_input: npm("z") });
+    await until(() => opConfirms(db).some((x) => x.status === "open"));
+    const z = opConfirms(db).find((x) => x.status === "open");
+    if (!z) throw new Error();
+    answerOpConfirm(ctx, z.id, { version: z.version, allow: false, scope: "once" });
+    await after;
+  });
+
   it("相談役と確認のない実行は確認に回さない", async () => {
     const { db, ctx, caller } = await setup();
     const r = await permissionPrompt(ctx, caller({ role: "advisor" }), { tool_name: "Bash", input: { command: "ls" } });
