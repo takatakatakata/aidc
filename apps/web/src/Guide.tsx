@@ -6,15 +6,81 @@ import { currentLayout } from "./phone.ts";
 import { type ScopeState, scopeState } from "./scope.ts";
 import { Notice, Sheet } from "./ui.tsx";
 
-// 使い方（要件 Q116）。初めの項目「AIDC が動ける範囲」に、社員がどこで何をできるかの図と、
-// 操作ごとのいまの状態（設定 › Claude Code と設定 › アクセス権限と同じ値）を示す。仕組みを広げたときは図と表を合わせて直す。
+// 使い方（要件 Q116）。初めの項目「AIDC の考え方」に、方針と Claude Code・AIDC の分け方を示す。
+// 次の項目「AIDC が動ける範囲」に、社員がどこで何をできるかの図と、操作ごとのいまの状態
+// （設定 › Claude Code と設定 › アクセス権限と同じ値）を、Claude Code・AIDC・あなたの行うことに分けて示す。
+// 仕組みを広げたときは、考え方の表・図・範囲の表を合わせて直す。
 
 export function GuideSheet({ onBack }: { onBack?: () => void }) {
   const { nav } = useApp();
   return (
     <Sheet title="使い方" sub="AIDC の仕組みと、社員（AI）にできること" onClose={nav.close} onBack={onBack} wide>
+      <Policy />
       <Scope />
     </Sheet>
+  );
+}
+
+function Policy() {
+  return (
+    <section className="section" aria-labelledby="guide-policy">
+      <h3 id="guide-policy">AIDC の考え方</h3>
+      <p className="guide-policy">Claude Code でできることは Claude Code に任せ、AIDC は組織の管理に集中する</p>
+      <p>
+        部長とメンバーは、どれもこの Mac に入っている Claude Code
+        そのものです。考えること、ファイルの読み書き、コマンド、Web での調べものは Claude Code が行います。AIDC
+        は、それを会社として動かすための仕組みだけを足します。
+      </p>
+      <div className="table-scroll">
+        <table className="t policy-table">
+          <thead>
+            <tr>
+              <th>分け方</th>
+              <th>行うこと</th>
+              <th>決める場所</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Claude Code に任せること</td>
+              <td>
+                考えること、ファイルの読み書き、コマンドの実行とそれを閉じ込める柵、Web検索・閲覧、操作を許すかの判断（許可のモード）、スキル・プラグイン・MCP
+                などの道具
+              </td>
+              <td>設定 › Claude Code。AIDC は、どの設定で社員に渡すかだけを決めます</td>
+            </tr>
+            <tr>
+              <td>AIDC が行うこと</td>
+              <td>
+                組織（部署・役割・社員）、仕事の進め方（計画書・依頼・確かめ・承認）、あなたの窓口（受信箱・スマホ）、だれに何を持たせるか
+              </td>
+              <td>部署の管理、プロジェクト、受信箱</td>
+            </tr>
+            <tr>
+              <td>AIDC が Claude Code を補うこと</td>
+              <td>
+                範囲の外の操作をあなたの受信箱に届けて聞く（「このプロジェクトでは今後も」で許せる）、柵の外で動かすコマンドは必ずあなたに聞く、AIDC
+                の保存データや合言葉を社員に読ませない、社員が立てたサーバーを見張る
+              </td>
+              <td>設定 › Claude Code（許可のモード・柵）、受信箱</td>
+            </tr>
+            <tr>
+              <td>AIDC が代わりに行うこと</td>
+              <td>
+                合言葉を AI に見せない接続（GitHub・Expo）、柵の中ではできない確かめ（ブラウザ・iOS
+                のシミュレーター）、あなたが成果を触る「動かしてみる」
+              </td>
+              <td>設定 › アクセス権限、プロジェクトの詳細</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="muted">
+        Claude Code の設定で同じことができるものは、AIDC
+        には足しません。たとえば、ライブラリを入れるための権限は、Claude Code
+        の柵と通信先を足す指定で足りるため除きました。
+      </p>
+    </section>
   );
 }
 
@@ -30,7 +96,7 @@ function Scope() {
       <h3 id="guide-scope">AIDC が動ける範囲</h3>
       <p>
         社員（AI）は、すべてこの Mac の上で動きます。仮想の機械ではなく、Mac に入っている Node.js や Python
-        をそのまま使います。そのうえで、社員が自分でできることと、AIDC
+        をそのまま使います。社員が Claude Code として自分で行うことと、Claude Code の柵の中ではできないため AIDC
         が代わりに行うことを分け、どちらにも制限を付けています。
       </p>
       <ScopeDiagram state={st} githubRegistered={gh.data?.registered} />
@@ -45,6 +111,11 @@ function Scope() {
             </tr>
           </thead>
           <tbody>
+            <tr className="scope-group">
+              <th colSpan={3} scope="colgroup">
+                Claude Code が行うこと（設定 › Claude Code で決める）
+              </th>
+            </tr>
             <tr>
               <td>ファイルの読み書き</td>
               <td>
@@ -75,13 +146,9 @@ function Scope() {
               <td>{st && serversText(st)}</td>
             </tr>
             <tr>
-              <td>道具が足りないとき</td>
-              <td>
-                言語や道具がこの Mac に無いときは、社員が Homebrew
-                などで入れることを、柵の外での実行としてあなたに確認してきます。社員に入れられないもの（パスワードの要るもの、Xcode、ログインやライセンスの要るもの、画面で進めるインストーラ）は、部長が「この
-                Mac への導入」を依頼します。あなたが入れて「入れた」を押すと、AIDC が確かめて作業が続きから進みます。
-              </td>
-              <td>確認や依頼が届いたときだけ</td>
+              <td>Web検索・閲覧</td>
+              <td>社員が自分で（Claude Code の WebSearch・WebFetch）、検索サービスと Web のページにつなぎます。</td>
+              <td>{st && (st.web ? "使えます（権限を持つ社員）" : "止めています")}</td>
             </tr>
             <tr>
               <td>Claude Code の道具</td>
@@ -94,9 +161,25 @@ function Scope() {
               <td>{st && (st.claudeTools ? `使わせてよいもの ${st.claudeTools}つ` : "選んでいません")}</td>
             </tr>
             <tr>
-              <td>Web検索・閲覧</td>
-              <td>社員が自分で（Claude Code の WebSearch・WebFetch）、検索サービスと Web のページにつなぎます。</td>
-              <td>{st && (st.web ? "使えます（権限を持つ社員）" : "止めています")}</td>
+              <td>AIへの送信</td>
+              <td>AIへの指示、作業に使う資料、作業フォルダの内容、コマンドの結果を Anthropic に送り、AIが考えます。</td>
+              <td>常に（AIを動かすとき）</td>
+            </tr>
+          </tbody>
+          <tbody>
+            <tr className="scope-group">
+              <th colSpan={3} scope="colgroup">
+                AIDC が行うこと（設定 › アクセス権限で決める）
+              </th>
+            </tr>
+            <tr>
+              <td>道具が足りないとき</td>
+              <td>
+                言語や道具がこの Mac に無いときは、社員が Homebrew
+                などで入れることを、柵の外での実行としてあなたに確認してきます。社員に入れられないもの（パスワードの要るもの、Xcode、ログインやライセンスの要るもの、画面で進めるインストーラ）は、部長が「この
+                Mac への導入」を依頼します。あなたが入れて「入れた」を押すと、AIDC が確かめて作業が続きから進みます。
+              </td>
+              <td>確認や依頼が届いたときだけ</td>
             </tr>
             <tr>
               <td>ブラウザでの確認</td>
@@ -123,6 +206,21 @@ function Scope() {
               </td>
             </tr>
             <tr>
+              <td>GitHub</td>
+              <td>
+                AIDC が sandbox
+                の外で、キーチェーンに保存したトークンを使って操作します。AIにはトークンを見せません。リポジトリごとの段階の上限までです。
+              </td>
+              <td>{st && githubText(st, gh.data)}</td>
+            </tr>
+          </tbody>
+          <tbody>
+            <tr className="scope-group">
+              <th colSpan={3} scope="colgroup">
+                あなたが行うこと
+              </th>
+            </tr>
+            <tr>
               <td>動かしてみる</td>
               <td>
                 あなたが、プロジェクトの詳細から社員の作ったアプリを動かして触ります。AIDC
@@ -131,15 +229,6 @@ function Scope() {
                 が動いていれば、外出先で開けます。その端末では、短い文字が外へ出る道を完全には止められないため、アプリに個人情報やパスワードを入力しないでください。成果のファイルは変わりません。終えると写しは消えます。サーバーが要るアプリは動かせません。
               </td>
               <td>あなたが押したときだけ</td>
-            </tr>
-            <tr>
-              <td>自分の iPhone で開く</td>
-              <td>
-                あなたが行います。Expo のアカウント（無料）で、Mac のターミナル（npx expo login）と iPhone の Expo Go
-                の両方にログインし、同じ Wi-Fi でアプリのフォルダから npx expo start を動かして、QR
-                コードを読みます。ログインが要るのは実機だけなので、社員の確認では分かりません。
-              </td>
-              <td>AIDC は行いません</td>
             </tr>
             <tr>
               <td>iPhone に届ける（Expo Go）</td>
@@ -155,17 +244,13 @@ function Scope() {
               <td>あなたが承認したときだけ。社員は使えない</td>
             </tr>
             <tr>
-              <td>GitHub</td>
+              <td>自分の iPhone で開く</td>
               <td>
-                AIDC が sandbox
-                の外で、キーチェーンに保存したトークンを使って操作します。AIにはトークンを見せません。リポジトリごとの段階の上限までです。
+                あなたが行います。Expo のアカウント（無料）で、Mac のターミナル（npx expo login）と iPhone の Expo Go
+                の両方にログインし、同じ Wi-Fi でアプリのフォルダから npx expo start を動かして、QR
+                コードを読みます。ログインが要るのは実機だけなので、社員の確認では分かりません。
               </td>
-              <td>{st && githubText(st, gh.data)}</td>
-            </tr>
-            <tr>
-              <td>AIへの送信</td>
-              <td>AIへの指示、作業に使う資料、作業フォルダの内容、コマンドの結果を Anthropic に送り、AIが考えます。</td>
-              <td>常に（AIを動かすとき）</td>
+              <td>AIDC は行いません</td>
             </tr>
           </tbody>
         </table>
@@ -326,7 +411,8 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
         </text>
       </svg>
       <figcaption className="muted">
-        点線は、いまの設定（設定 › Claude Code と設定 ›
+        上の段（社員から柵とその先）は Claude Code が行うこと、下の段（AIDC から先）は AIDC
+        が代わりに行うことです。点線は、いまの設定（設定 › Claude Code と設定 ›
         アクセス権限）で止めている操作です。社員ごとに使えるのは、その社員の権限か、承認したプロジェクトの権限で持たせたものだけです。
       </figcaption>
     </figure>

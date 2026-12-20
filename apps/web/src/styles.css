@@ -5085,6 +5085,27 @@ table.scope-table td:first-child {
 table.scope-table td:last-child {
   min-width: 200px;
 }
+table.scope-table tr.scope-group th {
+  padding-top: 16px;
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--surface-2);
+}
+/* 使い方 › AIDC の考え方（Q116）：方針の一文と、Claude Code・AIDC の分け方の表 */
+.guide-policy {
+  margin: 8px 0 16px;
+  padding-left: 12px;
+  border-left: 3px solid var(--accent);
+  font-weight: 600;
+}
+table.policy-table td:first-child {
+  white-space: nowrap;
+  font-weight: 600;
+}
+table.policy-table td:last-child {
+  min-width: 200px;
+}
 
 /* 社員の権限（Q121）：部署の管理に置く「社員 × 権限」の一覧。スマホでは社員ごとに権限を縦に並べる */
 table.caps-t th,

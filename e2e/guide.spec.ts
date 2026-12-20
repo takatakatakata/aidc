@@ -19,9 +19,18 @@ test("使い方を開くと、AIDC が動ける範囲といまの状態が設定
 
     await win.getByRole("button", { name: "使い方", exact: true }).click();
     const sheet = win.getByRole("dialog", { name: "使い方" });
+    const row = (name: string) => sheet.getByRole("row").filter({ has: win.getByRole("cell", { name, exact: true }) });
+    // 初めに AIDC の考え方：方針と、Claude Code に任せることと AIDC が行うことの分け方
+    await expect(sheet.getByRole("heading", { name: "AIDC の考え方" })).toBeVisible();
+    await expect(sheet).toContainText("Claude Code でできることは Claude Code に任せ、AIDC は組織の管理に集中する");
+    await expect(row("Claude Code に任せること")).toContainText("設定 › Claude Code");
+    await expect(row("AIDC が行うこと")).toContainText("組織（部署・役割・社員）");
     await expect(sheet.getByRole("heading", { name: "AIDC が動ける範囲" })).toBeVisible();
     await expect(sheet.getByRole("img", { name: "AIDC が動ける範囲の図" })).toBeVisible();
-    const row = (name: string) => sheet.getByRole("row").filter({ has: win.getByRole("cell", { name, exact: true }) });
+    // 範囲の表は、Claude Code・AIDC・あなたの行うことに分ける
+    for (const g of ["Claude Code が行うこと", "AIDC が行うこと（設定", "あなたが行うこと"]) {
+      await expect(sheet.getByRole("columnheader", { name: g })).toBeVisible();
+    }
     // 柵の既定は広い柵（Q124）。コマンドからどこへでも通信できることを図にも示す
     await expect(row("コマンド実行")).toContainText("使えます（権限を持つ社員。既定の柵：広い柵）");
     await expect(sheet.locator(".sd-node", { hasText: "インターネット" })).toContainText("広い柵ではどこへでも");
