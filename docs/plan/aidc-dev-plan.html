@@ -1332,7 +1332,7 @@
 <section id="m18">
   <h2>M18 社員の権限を Claude Code に近づける</h2>
   <p>v0.1.28 の後に、CEOの依頼で追加した。CEOの理想は「Claude Code のアプリの使い勝手を保ちつつ、部長とメンバーの仕組みを見えるように管理する」こと。方針を「Claude Code でできることは Claude Code に任せ、AIDC は組織の管理に集中する」とした（2026年12月19日〜20日、CEOが決めた）。案と技術検証 M18 t1 の結果は <code>docs/proposals/permission-relay.md</code>。Unity か Godot での 3D ゲーム（<code>docs/proposals/wishlist.md</code>）は、この段階の後に進める。</p>
-  <p>状態：2026年12月20日に作業リストを作成し、段階Aを作った（実際のAIでの確認まで。v0.1.29）。段階B（柵を選ぶ）を作った（実際のAIでの確認まで。広い柵で、柵の外の brew install がCEOの確認を通って入った）。段階Cは技術検証 t4 を済ませた（結果は <code>docs/proposals/permission-relay.md</code>）。</p>
+  <p>状態：2026年12月20日に作業リストを作成し、段階Aを作った（実際のAIでの確認まで。v0.1.29）。段階B（柵を選ぶ）を作った（実際のAIでの確認まで。広い柵で、柵の外の brew install がCEOの確認を通って入った）。段階C（Claude Code の道具を社員ごとに）を作った（実際のAIでの確認まで。役割で付けたスキルを使えた社員と、社員の詳細で外した社員とで結果が分かれた。結果は <code>docs/proposals/permission-relay.md</code>）。</p>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">段階</th><th scope="col">できるようになること</th><th scope="col">見積もり</th></tr></thead>
     <tbody>
@@ -1389,7 +1389,7 @@
     <li>社員が範囲外の操作をすると、CEOの受信箱とスマホに確認が届き、許可すると続きを行い、却下すると理由が社員に届く。30分を過ぎたら区切られ、答えると再開する。</li>
     <li>自動の審査では、判定役が通したものは確認なしで進み、柵を外す指定は必ず確認に届く。</li>
     <li>柵の選択ごとに、守ると書いたものが実際に守られることを試験で確かめている。</li>
-    <li>社員は自分に付いた Claude Code の道具だけを使え、「すべて」ではCEOの設定をそのまま使える。</li>
+    <li>社員は自分に付いた Claude Code の道具だけを使え、「すべて」ではCEOが入れた道具をそのまま使える（フック・許可の決まり・CLAUDE.md は混ぜない。CEOの決定）。</li>
     <li>誰が何を許され、何を実行したかを、社員の詳細とプロジェクトで見られる。</li>
   </ul>
   <h3>CEOの確認と作業</h3>
