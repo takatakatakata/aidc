@@ -15,6 +15,7 @@ export {
   threads,
   withdrawProposal,
 } from "./advisor.ts";
+export { chromeSetupView } from "./browser.ts";
 export { ChangeBus } from "./bus.ts";
 export {
   claudeToolsFor,

@@ -5,9 +5,10 @@ import { call, errorText, useLive } from "./api.ts";
 import { when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import { isPhone } from "./phone.ts";
+import { ToolSection } from "./ToolSection.tsx";
 import { Notice } from "./ui.tsx";
 
-// Expo Go に届ける（要件 Q122 (8)・Q112）。プロジェクトの詳細の項目と、設定 › アクセス権限の Expo の接続
+// Expo Go に届ける（要件 Q122 (8)・Q112）。プロジェクトの詳細の項目と、設定 › 外部ツールの Expo の接続
 
 const mb = (bytes: number) =>
   bytes < 100_000 ? `${Math.max(1, Math.round(bytes / 1000))}KB` : `${(bytes / 1e6).toFixed(1)}MB`;
@@ -264,20 +265,28 @@ const TOKEN_STEPS = [
   "表示されたトークンをコピーして、ここに貼り付けます（トークンは一度しか表示されません）。",
 ];
 
-/** 設定 › アクセス権限の Expo（PCでだけ変えられる） */
+const EXPO_STEPS = [
+  "Expo のサイト（expo.dev）でアカウントを作ります。",
+  "iPhone に App Store の Expo Go を入れ、同じアカウントでログインします。",
+  "下の「トークンの作り方」のとおりにトークンを作って貼り、登録します。",
+  "プロジェクトの詳細の「iPhone に届ける」で使います（社員には使わせません）。",
+];
+
+/** 設定 › 外部ツールの「Expo」（Q112・Q122 (8)、v0.117 でアクセス権限から移した。PCでだけ変えられる） */
 export function ExpoSettings() {
   const view = useLive<ExpoAccountView>("/api/connections/expo", ["settings"]);
   const v = view.data;
   return (
-    <section className="section" aria-label="Expo の接続">
-      <h3>Expo（iPhone に届ける）</h3>
-      <p className="muted">
-        Expo のアプリを、プロジェクトの詳細の「iPhone に届ける」で Expo に公開し、iPhone の Expo Go
-        で開くために使います。使うのはCEOの操作だけで、社員には使わせません。トークンはこのMacのキーチェーンに暗号化して保存し、AI・保存データ・記録・画面には出しません。
-      </p>
+    <ToolSection
+      id="expo"
+      title="Expo"
+      ready={v ? v.registered && v.status.ok !== false : undefined}
+      purpose="Expo のアプリを、プロジェクトの詳細の「iPhone に届ける」で Expo に公開し、iPhone の Expo Go で開くために使います。使うのは CEO の操作だけで、社員には使わせません。トークンはこの Mac のキーチェーンに暗号化して保存し、AI・保存データ・記録・画面には出しません。"
+      steps={EXPO_STEPS}
+    >
       <Notice text={view.error} />
       {v && <ExpoForm v={v} onSaved={() => void view.reload()} />}
-    </section>
+    </ToolSection>
   );
 }
 

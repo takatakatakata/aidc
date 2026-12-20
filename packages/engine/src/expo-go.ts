@@ -617,7 +617,7 @@ export class ExpoDeliveries {
   }
 }
 
-// ---------- 接続（設定 › アクセス権限。PCでだけ） ----------
+// ---------- 接続（設定 › 外部ツール。PCでだけ） ----------
 
 interface AccountRow {
   account: string;
@@ -853,9 +853,9 @@ function expoApp(ctx: Ctx, projectId: string) {
 
 function blockedReason(ctx: Ctx, app: NonNullable<ReturnType<typeof expoApp>>, projectId: string): string | null {
   if (!ctx.expo) return "この AIDC では届けられません";
-  if (!accountRow(ctx)) return "設定 › アクセス権限で Expo を登録すると、届けられます（PCで行います）";
+  if (!accountRow(ctx)) return "設定 › 外部ツールで Expo を登録すると、届けられます（PCで行います）";
   if (!ctx.vault?.get(EXPO_TOKEN_KEY))
-    return "保存庫に Expo のトークンがありません。設定 › アクセス権限で登録し直してください";
+    return "保存庫に Expo のトークンがありません。設定 › 外部ツールで登録し直してください";
   if (externalMode(ctx.db) !== "all")
     return "設定 › アクセス権限で外部への送信を止めているため、届けられません（「権限のとおり」のときだけ使えます）";
   if (!app.modules) return "ライブラリ（node_modules）が入っていないため、組み立てられません";

@@ -1,7 +1,15 @@
 import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { ClaudeCodeConnector, ReplayConnector } from "@aidc/agent";
-import { fakeExpoTool, fakeGodot, fakeIos, fakeIphoneTool, settingValue, tryPartitions } from "@aidc/engine";
+import {
+  fakeExpoTool,
+  fakeGodot,
+  fakeIos,
+  fakeIphoneTool,
+  GodotChecks,
+  settingValue,
+  tryPartitions,
+} from "@aidc/engine";
 import {
   fakeTailscale,
   fixedLatest,
@@ -119,8 +127,8 @@ async function boot() {
       ...(process.env.AIDC_EXPO === "fake" ? { expo: fakeExpoTool() } : {}),
       // 画面の試験では、iPhone に入れずに流れだけをたどる（Q122 (9)）
       ...(process.env.AIDC_IPHONE === "fake" ? { iphone: fakeIphoneTool({ needsPrepare: true }) } : {}),
-      // 画面の試験では、この Mac の Godot を見ずに、使える状態の偽物を使う（Q122 (10)）
-      ...(process.env.AIDC_GODOT === "fake" ? { godot: fakeGodot() } : {}),
+      // この Mac の「アプリケーション」フォルダの Godot を確かめる。画面の試験では、見ずに使える状態の偽物を使う（Q122 (10)）
+      godot: process.env.AIDC_GODOT === "fake" ? fakeGodot() : new GodotChecks(),
       // スマホに配る画面（ウィンドウと同じビルド）。e2e では Tailscale を使わない
       webDir: join(__dirname, "renderer"),
       ...(process.env.AIDC_TAILSCALE === "off" ? { tailscale: false as const } : {}),

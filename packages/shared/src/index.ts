@@ -1004,7 +1004,7 @@ export interface Launch {
   device: LaunchDevice;
   /** 部長が添えたものか、AIDC が成果から見分けたものか */
   from: "manager" | "found";
-  /** 種類。ios は Xcode で署名なしに組み立てた iPhone のアプリ（folder が .app。「iPhone に入れる」で使う。Q122 (9)） */
+  /** 種類。ios は iPhone のアプリ（folder が Xcode のプロジェクト .xcodeproj か、署名なしに組み立てた .app。「iPhone に入れる」で使う。Q122 (9)） */
   kind?: "web" | "ios";
 }
 
@@ -1117,7 +1117,16 @@ export type IphoneJobState =
   | "done"
   | "failed";
 
-/** 設定 › アクセス権限の「Godot」（Q122 (10)）。CEO が入れた Godot を AIDC が確かめたもの */
+/** 設定 › 外部ツールの「Chrome」（Q109）。ブラウザでの確認に使う Google Chrome があるか */
+export interface ChromeSetupView {
+  found: boolean;
+  /** Google Chrome.app の場所 */
+  app: string | null;
+  /** 版（例：159.0.8154.112）。読めなければ null */
+  version: string | null;
+}
+
+/** 設定 › 外部ツールの「Godot」（Q122 (10)）。CEO が入れた Godot を AIDC が確かめたもの */
 export interface GodotSetupView {
   /** 社員に使わせられるか（本体が Godot 4 で、Web 用と iOS 用のひな形がある） */
   usable: boolean;

@@ -12,7 +12,7 @@ import {
   waitingFor,
 } from "@aidc/shared";
 import { callAdvisorTool } from "./advisor.ts";
-import { BrowserInputError, checkInBrowser, normalizeInput, resultText } from "./browser.ts";
+import { BrowserInputError, checkInBrowser, normalizeInput, resultText, SHOT_DIR } from "./browser.ts";
 import { callGithubTool, githubToolDefs, isGithubTool } from "./github.ts";
 import { IOS_SHOT_DIR, IosInputError, iosResultText, normalizeIosInput } from "./ios.ts";
 import { findReadable, listForAgent, readForAgent } from "./library.ts";
@@ -44,7 +44,7 @@ import {
 import { currentPlan, employeeByHandle, employeeById, employeeRows, projectRow } from "./queries.ts";
 import { settingValue } from "./settings.ts";
 import { describeSteps, nextStepsAdvice, readySteps, syncApprovalPhase } from "./steps.ts";
-import { setLaunches, TryError } from "./tryout.ts";
+import { launchCheckText, setLaunches, TryError } from "./tryout.ts";
 import { all, newId, now, one, run, tx } from "./util.ts";
 import { callerDir } from "./workspaces.ts";
 
@@ -129,7 +129,7 @@ export const BROWSER_TOOL: ToolDef = {
     "sandbox の中では Chrome を起動できないため、AIDC が代わりに起動する。作業フォルダの HTML は、AIDC が作業フォルダを http://127.0.0.1:ポート/ で配って開く（ビルドした結果のフォルダの index.html もそのまま開ける）。" +
     "画面を出さずに開き、音は消す。作業フォルダとあなたのサーバーのほかへの通信はすべて止める。" +
     "毎回新しいプロフィールで開く（保存したデータは1回の確認の中でだけ残る。reload で読み込み直しても残る）。1回は180秒まで。" +
-    "画面の写しは作業フォルダの browser-check/ に置かれ、Read で見られる。",
+    `画面の写しは作業フォルダの ${SHOT_DIR}/ に置かれ、Read で見られる。`,
   inputSchema: {
     type: "object",
     properties: {
@@ -146,9 +146,12 @@ export const BROWSER_TOOL: ToolDef = {
         type: "array",
         description:
           '開いたあとに順に行う操作。{ "wait": 秒 }、{ "key": "ArrowUp" など, "action": "press"（既定）|"down"|"up", "modifiers": ["Meta"] など }、' +
-          '{ "click": [x, y] }、{ "screenshot": "名前.png" }、{ "text": "CSS セレクター" }（その要素の文字）、' +
+          '{ "click": [x, y] }、{ "drag": [[x, y], [x, y], …], "ms": かける時間 }（マウスを押したまま点を順にたどって離す。既定 500ミリ秒）、' +
+          '{ "touch": [[x, y], …], "ms": かける時間 }（指で押して点を順になぞって離す。1点なら押して離す。ms を付けると長押し）、' +
+          '{ "screenshot": "名前.png" }、{ "text": "CSS セレクター" }（その要素の文字）、' +
           '{ "eval": "JavaScript の式" }（ページの中で評価した結果。Promise は待つ）、{ "reload": true }。' +
-          "キーは ArrowUp・ArrowDown・ArrowLeft・ArrowRight・Space・Enter・Escape・Tab・Backspace・Shift・Control・Alt・Meta・英字1文字・数字1文字。100個まで",
+          "キーは ArrowUp・ArrowDown・ArrowLeft・ArrowRight・Space・Enter・Escape・Tab・Backspace・Shift・Control・Alt・Meta・英字1文字・数字1文字。100個まで。" +
+          "click・drag・touch は Chrome への本物の入力として送るため、canvas のゲーム（Godot など）にも届く。ページの中で作った出来事（dispatchEvent）で代えたり、そのための細工を成果物に入れたりしない",
         items: { type: "object" },
       },
     },
@@ -685,7 +688,9 @@ async function attachLaunch(ctx: Ctx, caller: Caller, input: Record<string, unkn
       data: { input },
     });
     return {
-      text: `${titles}の動かし方を添えました。AIDC が組み立てられることを確かめました。CEOは、プロジェクトの詳細の「動かしてみる」で開けます。`,
+      text: [`${titles}の動かし方を添えました。確かめた範囲は次のとおりです（報告にはこの範囲で書いてください）。`]
+        .concat(list.map((l) => `- ${launchCheckText(l)}`))
+        .join("\n"),
     };
   } catch (e) {
     if (!(e instanceof TryError)) throw e;

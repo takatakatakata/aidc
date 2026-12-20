@@ -668,6 +668,20 @@ export function sendTryNote(
 }
 
 /** 部長が添えた動かし方を確かめて記録する（道具 set_launch） */
+/**
+ * 添えるときに確かめた範囲を、部長への返事の文にする（要件 Q122 (2)、v0.117）。
+ * 部長は返事をそのまま完了の報告に書くため、確かめていないことを確かめたと言わない
+ */
+export function launchCheckText(l: Launch): string {
+  if (l.kind === "ios")
+    return l.folder.endsWith(".xcodeproj")
+      ? `「${l.title}」：Xcode のプロジェクトの形（場所・大きさ・外を指すリンクがないこと）を確かめました。まだ組み立てていません。組み立ては、CEO が「iPhone に入れる」を押したときに AIDC が行い、組み立てられるかはそのときに分かります。`
+      : `「${l.title}」：アプリの中身（実機向け・大きさ・拡張がないこと）を確かめました。署名と取り付けは、CEO が「iPhone に入れる」を押したときに AIDC が行います。`;
+  return l.command
+    ? `「${l.title}」：AIDC のサンドボックスの中で組み立てられ、開くページができることを確かめました。CEO は「動かしてみる」で開けます。`
+    : `「${l.title}」：開くページのファイルがそろっていることを確かめました（組み立てはしていません）。CEO は「動かしてみる」で開けます。`;
+}
+
 export async function setLaunches(ctx: Ctx, runId: string, items: unknown, signal?: AbortSignal): Promise<Launch[]> {
   if (!Array.isArray(items) || items.length < 1 || items.length > 3)
     throw new TryError("items に、動かし方を1〜3件書いてください");

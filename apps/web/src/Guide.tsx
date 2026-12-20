@@ -62,7 +62,7 @@ const POLICY: [string, string[], string][] = [
       "サンドボックスの中ではできない確かめ（ブラウザ・iOS のシミュレーター）",
       "あなたが成果を触る「動かしてみる」",
     ],
-    "設定 › アクセス権限、プロジェクトの詳細",
+    "設定 › アクセス権限・外部ツール、プロジェクトの詳細",
   ],
 ];
 
@@ -235,7 +235,7 @@ function Scope() {
                   (!st.ios
                     ? "止めています"
                     : ios.data && !ios.data.ready
-                      ? "準備が足りません（設定 › アクセス権限で確かめられます）"
+                      ? "準備が足りません（設定 › 外部ツールで確かめられます）"
                       : "使えます（権限を持つ社員）")}
               </td>
             </tr>
@@ -269,7 +269,7 @@ function Scope() {
               <td>
                 あなたが、Expo のアプリをプロジェクトの詳細から Expo に公開し、iPhone の Expo Go
                 で開きます。PCが止まっていても開け、Web 版ではなく iPhone 用のアプリとして動きます。初めに、設定 ›
-                アクセス権限で Expo
+                外部ツールで Expo
                 のトークンを登録します（PCで）。押すとサンドボックスの中で組み立て、送るもの・送り先・だれが取れるかを示すので、確かめて承認します。Expo
                 Go で開けるのはあなたのアカウントだけですが、リンクやQRコードを知っている人は中身を取れます。アプリの
                 Expo SDK の版が、App Store の Expo Go
@@ -300,6 +300,9 @@ function Scope() {
           </button>
           <button type="button" className="btn" onClick={() => nav.open({ kind: "settings", tab: "access" })}>
             設定 › アクセス権限を開く
+          </button>
+          <button type="button" className="btn" onClick={() => nav.open({ kind: "settings", tab: "tools" })}>
+            設定 › 外部ツールを開く
           </button>
         </div>
       )}

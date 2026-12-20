@@ -191,7 +191,7 @@ export function defaultGithubDeps(): GithubDeps {
 
 const depsOf = (ctx: Ctx) => ctx.github ?? defaultGithubDeps();
 
-// ── 設定 › アクセス権限の GitHub（PCでだけ） ──
+// ── 設定 › 外部ツールの GitHub（PCでだけ。オン・オフは設定 › アクセス権限） ──
 
 function holders(ctx: Ctx): GithubConnectionView["holders"] {
   const out: GithubConnectionView["holders"] = [];
@@ -537,7 +537,7 @@ export async function callGithubTool(
       );
     const setting = repoSetting(ctx.db, repo);
     const g = githubConnection(ctx.db);
-    if (!setting || !g) throw new Error(`GitHub「${repo}」は設定 › アクセス権限で登録されていません`);
+    if (!setting || !g) throw new Error(`GitHub「${repo}」は設定 › 外部ツールで登録されていません`);
     if (!githubEnabled(ctx.db))
       throw new Error("CEOが設定 › アクセス権限で GitHub を止めています。この操作はせず、部長に報告してください");
     // 実行の途中で設定が変わっても、呼んだ時点の設定で確かめる（外部への送信を止めた・下げた、上限を下げた。Q114）
@@ -547,7 +547,7 @@ export async function callGithubTool(
         `CEOが設定 › アクセス権限で外部への送信を${mode === "none" ? "止めています" : "「読むだけ」にしています"}。この操作はせず、部長に報告してください`,
       );
     if (!atLeast(setting.max, tool.need))
-      throw new Error(`GitHub「${repo}」は設定 › アクセス権限で「${GITHUB_LEVEL_LABEL[setting.max]}」までにしています`);
+      throw new Error(`GitHub「${repo}」は設定 › 外部ツールで「${GITHUB_LEVEL_LABEL[setting.max]}」までにしています`);
     const token = ctx.vault?.get(GITHUB_TOKEN_KEY);
     if (!token) throw new Error("GitHub のトークンが保存庫にありません。CEOに知らせてください");
     // 回数の上限（Q113 (5)）

@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { _electron as electron, expect, type Page, test } from "@playwright/test";
 import { toolbar } from "./ui.ts";
 
-// iPhone に入れる（Q122 (9)）と Godot（Q122 (10)）：設定 › アクセス権限で準備の様子と Godot の状態を見て、
+// iPhone に入れる（Q122 (9)）と Godot（Q122 (10)）：設定 › 外部ツールで準備の様子と Godot の状態を見て、
 // プロジェクトの詳細から、部長が添えた Xcode のプロジェクトを組み立てて入れる。
 // 組み立て・署名・取り付けの道具と Godot は偽物（AIDC_IPHONE=fake・AIDC_GODOT=fake）で、何も動かさない
 
@@ -49,10 +49,16 @@ test("iPhone に入れる：準備の様子と Godot を見て、プロジェク
     const win = await app.firstWindow();
     await expect(win.getByRole("heading", { name: "AIDC" })).toBeVisible();
 
-    // 設定 › アクセス権限：準備の様子。チームの ID や端末の識別子は出さない
+    // 設定 › 外部ツール：準備の様子。チームの ID や端末の識別子は出さない
     await win.getByRole("button", { name: "設定", exact: true }).click();
-    await win.getByRole("button", { name: "アクセス権限" }).click();
-    const setup = win.getByRole("region", { name: "iPhone に入れる（Xcode）" });
+    await win.getByRole("button", { name: "外部ツール" }).click();
+    const setup = win.getByRole("region", { name: "Xcode と iPhone" });
+    await expect(setup).toContainText("使えます");
+    // 準備ができているときは、接続の手順をたたんでおき、開くと CEO が行うことを番号つきで示す
+    const steps = setup.getByText("Xcode の「設定」（Settings）の「Accounts」");
+    await expect(steps).toBeHidden();
+    await setup.getByText("接続の手順").click();
+    await expect(steps).toBeVisible();
     await expect(setup).toContainText("初めて入れるときに、AIDC が Xcode で開発用のプロファイルを用意します");
     await expect(setup).toContainText("有料のチーム（Apple Developer Program）");
     await expect(setup).toContainText("iPhone 17・iOS 26.3.1・つながっています");
@@ -62,7 +68,8 @@ test("iPhone に入れる：準備の様子と Godot を見て、プロジェク
     await shot(win, "iphone-1-settings.png");
     // Godot：使える状態と、社員に付けるスキル（読むだけ。書き換える欄はない）
     const godot = win.getByRole("region", { name: "Godot" });
-    await expect(godot).toContainText("使えます。条件に合う社員に Godot の場所と版を伝え、下のスキルを必ず付けます。");
+    await expect(godot).toContainText("使えます");
+    await expect(godot).toContainText("条件に合う社員に、Godot の場所と版を伝え、下のスキルを必ず付けます。");
     await expect(godot).toContainText("/Applications/Godot.app（4.8.stable.official.fake）");
     await godot.getByText("社員に付けるスキル「godot」").click();
     await expect(godot.locator("pre")).toContainText("name: godot");

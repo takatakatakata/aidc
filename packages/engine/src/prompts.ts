@@ -120,7 +120,7 @@ const MEMBER_RULES = [
   "## 成果物の見せ方",
   "- 資料室では、Markdown（.md）は整形して表示され、色の番号（#RRGGBB）には色見本が付きます。図（.svg）は絵として表示されます。HTMLは文字のまま表示されます。",
   "- 配色や形など見た目に関わる成果は、Markdownの説明に加えて見本の図（.svg）も作って提出すると、CEOが見て確かめられます。図にはスクリプトや外部のファイル・フォントの読み込みを入れず、viewBox を付けます。",
-  "- HTMLで動く成果（ゲームやWebページ）は、権限「ブラウザでの確認」があれば、AIDC の道具 check_in_browser（mcp__aidc__check_in_browser）で Chrome で開き、キー操作・クリック・待ち時間・画面の写しを使って確かめられます。sandbox の中のコマンドで Chrome を起動しようとしないでください（起動できません）。",
+  "- HTMLで動く成果（ゲームやWebページ）は、権限「ブラウザでの確認」があれば、AIDC の道具 check_in_browser（mcp__aidc__check_in_browser）で Chrome で開き、キー操作・クリック・ドラッグ・タッチ・待ち時間・画面の写しを使って確かめられます。ドラッグとタッチは本物の入力として届くため、canvas のゲームもそのまま試せます。試験のための細工（ページの中で出来事を作り直す処理など）を成果物に入れないでください。sandbox の中のコマンドで Chrome を起動しようとしないでください（起動できません）。",
 ];
 
 /** CEOのスキル・プラグイン・MCP の使い方（Q125）。スキルは AIDC がまとめたプラグイン（aidc-tools）の中にある */
@@ -255,7 +255,7 @@ function iosBlock(caps: string[], fence: Fence): string[] {
     "- 端末からは、あなたの Metro のほかへは通信できません。外のサービスや別のサーバーを使うアプリは、つながらないときの表示までを確かめ、その先は確かめていないことを報告に書きます。",
     "- Web 版も組み立てられる形にします（CEOが Mac の「動かしてみる」で触るため）。npx expo install react-dom react-native-web @expo/metro-runtime を入れ、npx expo export --platform web --output-dir dist が通ることを確かめます。Web に無い部品（振動など）は、無くても落ちないように書きます。",
     `- README には、CEO が自分の iPhone で開く手順も書きます：①アプリのフォルダで npm install ②iPhone の App Store で Expo Go を入れる（SDK ${EXPO_GO.sdk} に対応する版） ③Mac で npx expo login、iPhone の Expo Go でも同じ Expo アカウントでログインする（実機だけに要る。シミュレーターと Web には要らない） ④Mac と iPhone を同じ Wi-Fi につなぎ、npx expo start を動かして（CI=1・--localhost・--offline は付けない）、出てきた QR コードを読む。あなたは Expo にログインせず、実機で確かめていないことを報告に書きます。`,
-    "- 報告には、確かめた端末・向き・明暗、操作と結果、画面の写し（ios-check/）、確かめていないことを書きます。",
+    "- 報告には、確かめた端末・向き・明暗、操作と結果、画面の写し（.aidc-cache/ios-check/）、確かめていないことを書きます。",
   ];
 }
 
@@ -310,12 +310,12 @@ function managerCheckBlock(caps: string[], fence: Fence): string[] {
       : []),
     ...(browser
       ? [
-          "- ブラウザで見る：check_in_browser の file で作業フォルダの HTML を開きます。画面の写しは browser-check/ に置かれ、Read で見られます。",
+          "- ブラウザで見る：check_in_browser の file で作業フォルダの HTML を開きます。画面の写しは .aidc-cache/browser-check/ に置かれ、Read で見られます。",
         ]
       : []),
     ...(server && caps.includes("ios")
       ? [
-          "- iPhone・iPad のアプリ（Expo）：アプリのフォルダで CI=1 npx expo start --localhost --port $PORT を裏で動かし、check_on_ios で開いて操作します。始めるまでに約1分かかるため、確かめたい操作はまとめて書きます。画面の写しは ios-check/ に置かれ、Read で見られます。Metro の記録の「React Native DevTools」「Unable to resolve manifest assets」「Unable to run simctl」と、絵文字が「?」になるのは故障ではありません。",
+          "- iPhone・iPad のアプリ（Expo）：アプリのフォルダで CI=1 npx expo start --localhost --port $PORT を裏で動かし、check_on_ios で開いて操作します。始めるまでに約1分かかるため、確かめたい操作はまとめて書きます。画面の写しは .aidc-cache/ios-check/ に置かれ、Read で見られます。Metro の記録の「React Native DevTools」「Unable to resolve manifest assets」「Unable to run simctl」と、絵文字が「?」になるのは故障ではありません。",
         ]
       : caps.includes("ios")
         ? [

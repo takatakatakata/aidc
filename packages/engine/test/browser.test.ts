@@ -14,6 +14,7 @@ import {
   guardProxy,
   hostAllowed,
   keyInfo,
+  movePath,
   normalizeInput,
   requestAllowed,
   resultText,
@@ -80,6 +81,102 @@ describe("ブラウザでの確認：入力", () => {
     expect(bad({ file: "game/index.html", steps: [{ key: "F13" }] })).toThrow(/1 番目：使えないキー/);
     expect(bad({ file: "game/index.html", steps: [{ screenshot: "a.jpg" }] })).toThrow(/\.png/);
     expect(bad({ file: "game/index.html", steps: [{ jump: 1 }] })).toThrow(/どれか/);
+  });
+
+  it("ドラッグは2点以上、タッチは1点以上で、かける時間は既定500ミリ秒（1点のタッチは0）・上限10秒", () => {
+    const root = workspace();
+    const steps = (s: unknown[]) => normalizeInput(root, { file: "game/index.html", steps: s }).steps;
+    expect(
+      steps([
+        {
+          drag: [
+            [10, 20],
+            [30, 40],
+          ],
+        },
+        { touch: [[5, 6]] },
+        {
+          touch: [
+            [1, 1],
+            [9, 9],
+            [9, 9],
+          ],
+          ms: 99_999,
+        },
+        {
+          drag: [
+            [0, 0],
+            [1, 1],
+          ],
+          ms: 120.4,
+        },
+      ]),
+    ).toEqual([
+      {
+        drag: [
+          [10, 20],
+          [30, 40],
+        ],
+        ms: 500,
+      },
+      { touch: [[5, 6]], ms: 0 },
+      {
+        touch: [
+          [1, 1],
+          [9, 9],
+          [9, 9],
+        ],
+        ms: 10_000,
+      },
+      {
+        drag: [
+          [0, 0],
+          [1, 1],
+        ],
+        ms: 120,
+      },
+    ]);
+    const bad = (s: unknown) => () => steps([s]);
+    expect(bad({ drag: [[1, 2]] })).toThrow(/1 番目：drag は \[\[x, y\]/);
+    expect(bad({ touch: [] })).toThrow(/touch は/);
+    expect(bad({ touch: [[1, "2"]] })).toThrow(/touch は/);
+    expect(bad({ drag: Array.from({ length: 21 }, () => [0, 0]) })).toThrow(/20点/);
+    expect(
+      bad({
+        drag: [
+          [0, 0],
+          [1, 1],
+        ],
+        ms: -1,
+      }),
+    ).toThrow(/ms は/);
+  });
+
+  it("ドラッグとタッチの通り道は、点と点の間を画面の書き換え1回ぶんずつ区切る", () => {
+    // 1点は動かさず、かける時間だけ待つ（長押し）
+    expect(movePath([[5, 5]], 300)).toEqual({ path: [], pause: 300 });
+    const { path, pause } = movePath(
+      [
+        [0, 0],
+        [100, 0],
+        [100, 50],
+      ],
+      320,
+    );
+    expect(path).toHaveLength(20);
+    expect(path[9]).toEqual([100, 0]);
+    expect(path.at(-1)).toEqual([100, 50]);
+    expect(pause).toBe(16);
+    // 時間が0でも、通る点は1区間に1つは送る
+    expect(
+      movePath(
+        [
+          [0, 0],
+          [10, 10],
+        ],
+        0,
+      ),
+    ).toEqual({ path: [[10, 10]], pause: 0 });
   });
 
   it("社員のサーバーは、この Mac の中だけの住所で、その社員のサーバーが待ち受けているポートだけを開ける", () => {
@@ -383,11 +480,70 @@ setTimeout(() => { throw new Error("boom"); }, 50);
     expect(r.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/game\/index\.html#debug$/);
     expect(r.blocked).toEqual(expect.arrayContaining(["https://example.com/x.png"]));
     expect(r.errors.join("\n")).toContain("file:///etc/hosts");
-    expect(r.shots).toEqual(["browser-check/first.png"]);
-    const png = readFileSync(join(root, "browser-check", "first.png"));
+    expect(r.shots).toEqual([".aidc-cache/browser-check/first.png"]);
+    const png = readFileSync(join(root, ".aidc-cache", "browser-check", "first.png"));
+    // Git に入れないよう、一時ファイルの置き場に「すべて無視」を置く
+    expect(readFileSync(join(root, ".aidc-cache", ".gitignore"), "utf8")).toBe("*\n");
     expect(png.subarray(1, 4).toString()).toBe("PNG");
     // 使い捨てのプロフィールは消える
     expect(profiles().filter((f) => !before.has(f))).toEqual([]);
+  }, 60_000);
+
+  it("ドラッグとタッチを、ページの出来事ではなく本物の入力として届ける", async () => {
+    const root = workspace();
+    writeFileSync(
+      join(root, "game", "index.html"),
+      `<!doctype html><html><body style="margin:0;height:100vh">
+<p id="out"></p>
+<script>
+const log = [];
+const add = (s) => { if (log.at(-1) !== s) log.push(s); out.textContent = log.join(","); };
+for (const t of ["mousedown", "pointermove", "mouseup", "touchstart", "touchmove", "touchend"])
+  addEventListener(t, (e) => {
+    if (!e.isTrusted) return add("untrusted");
+    if (t === "pointermove" && !e.buttons && e.pointerType === "mouse") return;
+    add(t + (t === "pointermove" ? ":" + e.pointerType : ""));
+  }, { passive: true });
+addEventListener("touchend", (e) => add("end@" + Math.round(e.changedTouches[0].clientX)));
+add("touch:" + ("ontouchstart" in window));
+</script></body></html>`,
+    );
+    const r = await checkInBrowser(
+      root,
+      normalizeInput(root, {
+        file: "game/index.html",
+        steps: [
+          {
+            drag: [
+              [10, 100],
+              [200, 100],
+            ],
+            ms: 100,
+          },
+          {
+            touch: [
+              [50, 150],
+              [250, 150],
+            ],
+            ms: 100,
+          },
+          { touch: [[60, 60]] },
+          { text: "#out" },
+        ],
+      }),
+    );
+    const out = r.steps.join("\n");
+    expect(out).toContain("(10, 100) から (200, 100) までドラッグした（100ミリ秒）");
+    expect(out).toContain("指で (50, 150) から (250, 150) までなぞった（100ミリ秒）");
+    expect(out).toContain("指で (60, 60) を押した");
+    const seen = out.match(/#out の文字：(.*)/)?.[1] ?? "";
+    expect(seen).not.toContain("untrusted");
+    // タッチの手順があるときは、開く前に指で触れる画面として見せる
+    // 指でなぞると、ポインターの出来事（touch）も届く。指で押して離すと、ブラウザが続けてマウスの押す・離すも送る
+    expect(seen).toMatch(
+      /^touch:true,mousedown,pointermove:mouse,mouseup,touchstart,(pointermove:touch,)?touchmove,touchend,end@250,/,
+    );
+    expect(seen).toMatch(/touchstart,touchend,end@60(,mousedown,mouseup)?$/);
   }, 60_000);
 
   it('ビルドした結果のフォルダ（<script type="module">）を開ける', async () => {

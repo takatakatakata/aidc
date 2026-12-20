@@ -22,13 +22,14 @@ import { currentLayout, isPhone } from "./phone.ts";
 import { PC_ONLY_NOTE, ThisDevice } from "./RemoteParts.tsx";
 import { SetupTab } from "./Setup.tsx";
 import { useHealth } from "./Status.tsx";
+import { ToolsTab } from "./ToolsTab.tsx";
 import { authText, UsageWindows, useUsage } from "./Usage.tsx";
 import { Notice, Sheet } from "./ui.tsx";
 
 // 設定 › Claude Code・実行管理など。保存のたびに設定の版が上がり、実行記録に残る（要件「接続先・モデルの変更と記録」）
 
 type Key = keyof SettingsValues;
-type Tab = "device" | "ai" | "run" | "notify" | "office" | "access" | "mobile" | "data" | "company" | "setup";
+type Tab = "device" | "ai" | "run" | "notify" | "office" | "access" | "tools" | "mobile" | "data" | "company" | "setup";
 const TABS = [
   ["device", "この端末"],
   ["ai", "Claude Code"],
@@ -36,15 +37,16 @@ const TABS = [
   ["notify", "通知設定"],
   ["office", "オフィス表示"],
   ["access", "アクセス権限"],
+  ["tools", "外部ツール"],
   ["mobile", "スマホ・タブレットからの操作"],
   ["data", "データ管理"],
   ["company", "会社情報"],
   ["setup", "初回設定手順"],
 ] as const;
 /** PCでだけ変更する項目のタブ（スマホ・タブレットでは出さない） */
-const PC_TABS: Tab[] = ["ai", "access", "mobile", "data", "setup"];
+const PC_TABS: Tab[] = ["ai", "access", "tools", "mobile", "data", "setup"];
 /** 保存のボタンと変更の記録を出さないタブ */
-const OWN_SAVE: Tab[] = ["device", "company", "setup"];
+const OWN_SAVE: Tab[] = ["device", "tools", "company", "setup"];
 
 /**
  * その端末で出すタブ。PCは「この端末」以外のすべて。タブレットはPCでだけ変更する項目を除き、「この端末」を足す。
@@ -237,7 +239,8 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       {s && tab === "run" && <RunTab value={value} set={set} />}
       {s && tab === "notify" && <NotifyTab value={value} set={set} />}
       {s && tab === "office" && <OfficeTab value={value} set={set} />}
-      {s && tab === "access" && <AccessTab value={value} set={set} />}
+      {s && tab === "access" && <AccessTab value={value} set={set} go={setTab} />}
+      {tab === "tools" && <ToolsTab />}
       {s && tab === "mobile" && <MobileTab value={value} set={set} />}
       {s && tab === "data" && <DataTab value={value} set={set} />}
       {tab === "company" && <CompanyTab />}

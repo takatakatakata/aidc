@@ -99,21 +99,30 @@ test("iOS での確認を選び、Expo Go を取り、使い方に状態が出�
 
     await sheet.getByRole("button", { name: "設定 › アクセス権限を開く" }).click();
     await win.getByLabel("iOS での確認", { exact: true }).check();
-    const parts = win.getByRole("region", { name: "iOS での確認に要るもの" });
-    // Bash は初めから選んでいるため、足りない操作は示さない
-    await expect(parts).not.toContainText("も選ぶと使えます");
-    await expect(parts).toContainText("あります（26.3）");
-    await expect(parts).toContainText("足りないものがあります");
+    // Bash は初めから選んでいるため、足りない操作は示さない。準備が足りないことを1行で示し、外部ツールへ案内する
+    const caps = win.locator(".cap-list");
+    await expect(caps).not.toContainText("も選ぶと使えます");
+    await expect(caps).toContainText("Xcode・iOS のシミュレーター・操作の道具・Expo Go のどれかが足りません。");
     await win.getByRole("button", { name: "保存する" }).click();
     await expect(win.getByText(/保存しました/)).toBeVisible();
+    await caps.getByRole("button", { name: "外部ツールで準備する" }).click();
+    const parts = win.getByRole("region", { name: "iOS シミュレーター" });
+    await expect(parts).toContainText("準備が要ります");
+    await expect(parts).toContainText("あります（26.3）");
+    await expect(parts).toContainText("足りないものがあります");
+    // 準備ができていないときは、接続の手順を開いて示す
+    await expect(parts.getByText("Xcode の「設定」（Settings）の「Components」")).toBeVisible();
     await win.getByRole("button", { name: "戻る" }).click();
     await expect(row).toContainText("準備が足りません");
     await expect(off).toHaveCount(0);
 
-    await sheet.getByRole("button", { name: "設定 › アクセス権限を開く" }).click();
+    await sheet.getByRole("button", { name: "設定 › 外部ツールを開く" }).click();
     await parts.getByRole("button", { name: "Expo Go を取る" }).click();
     await expect(parts).toContainText("必要なものはすべてそろっています");
-    await expect(parts.getByRole("button")).toHaveCount(0);
+    await expect(parts).toContainText("使えます");
+    await expect(parts.getByRole("button", { name: /Expo Go を取る|確かめ直す/ })).toHaveCount(0);
+    // 準備ができたら、接続の手順はたたむ
+    await expect(parts.getByText("Xcode の「設定」（Settings）の「Components」")).toBeHidden();
     await win.getByRole("button", { name: "戻る" }).click();
     await expect(row).toContainText("使えます（権限を持つ社員）");
   } finally {

@@ -113,7 +113,14 @@ test("タブレット：登録するとPCと同じ構成で開き、影響の大
     await expect(tablet.getByText("iPad", { exact: true })).toBeVisible();
     await expect(tablet.getByRole("button", { name: "パスキーを登録する" })).toBeVisible();
     await expect(tablet.getByRole("button", { name: "オフィス表示" })).toBeVisible();
-    for (const name of ["Claude Code", "アクセス権限", "スマホ・タブレットからの操作", "データ管理", "初回設定手順"])
+    for (const name of [
+      "Claude Code",
+      "アクセス権限",
+      "外部ツール",
+      "スマホ・タブレットからの操作",
+      "データ管理",
+      "初回設定手順",
+    ])
       await expect(tablet.getByRole("button", { name, exact: true })).toHaveCount(0);
     await tablet.getByRole("button", { name: "閉じる", exact: true }).click();
 

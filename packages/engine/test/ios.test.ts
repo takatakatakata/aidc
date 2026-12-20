@@ -393,13 +393,18 @@ describe("シミュレーターでの確認", () => {
       }),
       { ports: [m.port] },
     );
-    expect(r).toMatchObject({ device: "iPhone 17", ios: "26.3.1", opened: true, shots: ["ios-check/1.png"] });
+    expect(r).toMatchObject({
+      device: "iPhone 17",
+      ios: "26.3.1",
+      opened: true,
+      shots: [".aidc-cache/ios-check/1.png"],
+    });
     expect(r.errors).toEqual([]);
     const text = iosResultText(r);
     expect(text).toContain("「足す」を押した");
     expect(text).toContain("「下のボタン」は画面の外にあります");
     expect(text).toContain("Button 「足す」 testID add (24, 200) 354×40");
-    expect(existsSync(join(s.root, "ios-check", "1.png"))).toBe(true);
+    expect(existsSync(join(s.root, ".aidc-cache", "ios-check", "1.png"))).toBe(true);
     const at = (x: string | RegExp) => mac.calls.findIndex((c) => (typeof x === "string" ? c.includes(x) : x.test(c)));
     // 起動のときにサンドボックスを渡し、確かめてから入れて開く
     const boot = mac.env[at(/simctl --set \S+ boot /)] ?? {};
@@ -542,7 +547,7 @@ describe("シミュレーターでの確認", () => {
     const s = simulators(fakeMac());
     const m = await metro();
     const outside = tempDir("aidc-ios-test-out-");
-    symlinkSync(outside, join(s.root, "ios-check"));
+    symlinkSync(outside, join(s.root, ".aidc-cache"));
     const r = await s.ios.check(s.root, normalizeIosInput({ steps: [{ screenshot: "x.png" }] }), { ports: [m.port] });
     expect(r.steps.join("\n")).toContain("作業フォルダの外を指している");
     expect(readdirSync(outside)).toEqual([]);

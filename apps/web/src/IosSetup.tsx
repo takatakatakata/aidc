@@ -1,14 +1,23 @@
 import type { IosPart, IosStatus } from "@aidc/shared";
 import { useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
+import { ToolSection } from "./ToolSection.tsx";
 import { Notice } from "./ui.tsx";
 
-// 設定 › アクセス権限で iOS での確認を選ぶと開く（Q119）：要るものがこの Mac にあるかと版、足りないものの入れ方。
-// Xcode・シミュレーター・操作の道具は CEO が入れる。Expo Go だけは、ボタンを押したときに AIDC が取る
+// 設定 › 外部ツールの「iOS シミュレーター」（Q119、v0.117 でアクセス権限から移した）：要るものがこの Mac にあるかと版、
+// 足りないものの入れ方。Xcode・シミュレーター・操作の道具は CEO が入れる。Expo Go だけは、ボタンを押したときに AIDC が取る
 
 const megabytes = (n: number) => Math.round(n / 1_000_000);
 
-export function IosSetup({ needs }: { needs: string[] }) {
+const IOS_STEPS = [
+  "App Store から Xcode を入れ、一度開いて、求められた追加の部品を入れます。",
+  "Xcode の「設定」（Settings）の「Components」で、iOS のシミュレーター（iOS … Simulator）を入れます。",
+  "ターミナルで「brew install cameroncooke/axe/axe」を実行して、操作の道具（AXe）を入れます（Homebrew が要ります）。",
+  "下の「Expo Go を取る」を押します。AIDC が取って、照合値を確かめて置きます。",
+  "「確かめ直す」を押し、すべて「あります」になれば使えます。",
+];
+
+export function IosSetup() {
   const ios = useLive<IosStatus>("/api/ios", ["settings"]);
   const [checked, setChecked] = useState<IosStatus>();
   const [busy, setBusy] = useState(false);
@@ -30,10 +39,13 @@ export function IosSetup({ needs }: { needs: string[] }) {
   };
   const loading = s?.downloading !== undefined;
   return (
-    <section className="cap-detail" aria-label="iOS での確認に要るもの">
-      {needs.length > 0 && (
-        <p className="muted">{needs.join("と")}も選ぶと使えます（社員のサーバーを立てるために要ります）。</p>
-      )}
+    <ToolSection
+      id="ios"
+      title="iOS シミュレーター"
+      ready={s?.ready}
+      purpose="iOS での確認で、社員が Expo で作った iPhone・iPad のアプリを、この Mac の iOS シミュレーターの Expo Go で開いて確かめるために使います。端末は毎回使い捨てで、別のサンドボックスで閉じ込めます。"
+      steps={IOS_STEPS}
+    >
       <Notice text={error ?? ios.error} />
       {!s && !ios.error && <p className="muted">この Mac を確かめています…</p>}
       {s && (
@@ -83,7 +95,7 @@ export function IosSetup({ needs }: { needs: string[] }) {
           </p>
         </>
       )}
-    </section>
+    </ToolSection>
   );
 }
 

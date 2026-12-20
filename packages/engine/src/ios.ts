@@ -18,6 +18,7 @@ import { open } from "node:fs/promises";
 import { basename, delimiter, dirname, join } from "node:path";
 import type { IosPart, IosStatus } from "@aidc/shared";
 import { shotFile } from "./browser.ts";
+import { CACHE_DIR } from "./devenv.ts";
 import { CHECK_C, COMPILE_C, GUARD_C, guardKey, guardProfile } from "./ios-guard.ts";
 import { IosInputError, MetroLogs, metroGone, metroPort, prepareBundle } from "./ios-metro.ts";
 import {
@@ -54,7 +55,7 @@ export const EXPO_GO = {
 };
 
 /** 画面の写しを置く、作業フォルダの中のフォルダ */
-export const IOS_SHOT_DIR = "ios-check";
+export const IOS_SHOT_DIR = `${CACHE_DIR}/ios-check`;
 /** 1回の確認の時間の上限（秒） */
 export const IOS_LIMIT_SECONDS = 180;
 /** 順番を待つ時間の上限（秒）。道具の返事を待つ側の上限（5分）に、確認の時間と合わせて収める */
@@ -768,7 +769,7 @@ export function missingText(s: IosStatus): string | undefined {
     !s.xcode.ok && `Xcode（${s.xcode.problem}）`,
     s.xcode.ok && !s.simulator.ok && `iOS のシミュレーター（${s.simulator.problem}）`,
     !s.axe.ok && `操作の道具 AXe（${s.axe.problem}）`,
-    !s.expoGo.ok && "Expo Go（CEOが PC の 設定 › アクセス権限 の「iOS での確認」で取ります）",
+    !s.expoGo.ok && "Expo Go（CEOが PC の 設定 › 外部ツール の「iOS シミュレーター」で取ります）",
   ].filter(Boolean);
   return `iOS での確認に要るものが足りません：${list.join("、")}。report_blocker で部長に知らせてください`;
 }

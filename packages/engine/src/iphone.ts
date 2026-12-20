@@ -221,7 +221,7 @@ export function deviceErrorText(out: string): string {
     return "iPhone とつながりませんでした。ケーブルでつなぎ、ロックを外して、もう一度押してください";
   if (/storage|space|disk full/i.test(out)) return "iPhone の空き容量が足りません";
   if (/provision|profile|signature|entitlement|code ?sign/i.test(out))
-    return "署名が iPhone に受け入れられませんでした。設定 › アクセス権限で状態を確かめ直してください";
+    return "署名が iPhone に受け入れられませんでした。設定 › 外部ツールの「Xcode と iPhone」で状態を確かめ直してください";
   return "iPhone に入れられませんでした";
 }
 
@@ -668,7 +668,7 @@ export class MacIphone implements IphoneTool {
           `DEVELOPMENT_TEAM=${team}`,
           "build",
         ],
-        "Xcode で開発用のプロファイルを用意できませんでした。設定 › アクセス権限の状態を確かめてください",
+        "Xcode で開発用のプロファイルを用意できませんでした。設定 › 外部ツールの「Xcode と iPhone」の状態を確かめてください",
         { env, signal, timeoutMs: 10 * 60_000 },
       );
     } finally {
@@ -995,7 +995,7 @@ export class IphoneInstalls {
           use = (await this.setup(true)).use;
           if (!use?.profile)
             throw new IphoneError(
-              "開発用のプロファイルに、つないだ iPhone が入りませんでした。設定 › アクセス権限で状態を確かめてください",
+              "開発用のプロファイルに、つないだ iPhone が入りませんでした。設定 › 外部ツールの「Xcode と iPhone」で状態を確かめてください",
             );
         }
         work = await ownTmp("aidc-iphone-");
@@ -1061,7 +1061,7 @@ function iosApps(ctx: Ctx, projectId: string) {
   return { r, apps: given.filter((l) => l.kind === "ios") };
 }
 
-/** 設定 › アクセス権限の「iPhone に入れる」 */
+/** 設定 › 外部ツールの「Xcode と iPhone」 */
 export async function iphoneSetupView(ctx: Ctx, fresh = false): Promise<IphoneSetupView> {
   if (!ctx.iphone) throw new OperationError("この AIDC では iPhone に入れられません", 404);
   return (await ctx.iphone.setup(fresh)).view;

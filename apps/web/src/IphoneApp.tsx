@@ -3,9 +3,10 @@ import { useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
 import { when } from "./labels.ts";
 import { isPhone } from "./phone.ts";
+import { ToolSection } from "./ToolSection.tsx";
 import { Icon, Notice } from "./ui.tsx";
 
-// iPhone に入れる（要件 Q122 (9)）。プロジェクトの詳細の項目と、設定 › アクセス権限の署名と iPhone の準備の様子。
+// iPhone に入れる（要件 Q122 (9)）。プロジェクトの詳細の項目と、設定 › 外部ツールの署名と iPhone の準備の様子。
 // チームの ID・証明書の名前・端末の名前は、API が返さないため画面にも出ない
 
 const day = (iso: string) =>
@@ -94,7 +95,7 @@ export function IphoneSection({ projectId }: { projectId: string }) {
               <pre>{job.log}</pre>
             </details>
           )}
-          <p className="muted small">署名と iPhone の準備の様子は、設定 › アクセス権限で確かめられます。</p>
+          <p className="muted small">署名と iPhone の準備の様子は、設定 › 外部ツールで確かめられます。</p>
         </div>
       )}
       {!working && apps.length > 0 && (
@@ -116,7 +117,18 @@ export function IphoneSection({ projectId }: { projectId: string }) {
   );
 }
 
-/** 設定 › アクセス権限の「iPhone に入れる」 */
+const IPHONE_STEPS = [
+  "有料の開発者登録（Apple Developer Program）をした Apple ID を用意します。無料のアカウントでは使えません。",
+  "開発者のサイト（developer.apple.com）で新しい規約への同意を求められているときは、先に同意します（同意するまで、開発用のプロファイルを作れません）。",
+  "App Store から Xcode を入れて開きます。",
+  "Xcode の「設定」（Settings）の「Accounts」で、その Apple ID でサインインします。",
+  "同じ画面でチームを選び、「Manage Certificates…」で「Apple Development」の証明書を作ります。",
+  "iPhone をケーブルでこの Mac につなぎ、iPhone に出る「このコンピュータを信頼しますか？」で「信頼」を選びます。",
+  "iPhone の「設定」の「プライバシーとセキュリティ」で「デベロッパモード」をオンにし、再起動します（この項目は、Mac とつないだあとに出ます）。",
+  "「確かめ直す」を押します。初めて入れるときは、キーチェーンが署名の鍵を使ってよいかを聞くので、許可します。",
+];
+
+/** 設定 › 外部ツールの「Xcode と iPhone」（Q122 (9)、v0.117 でアクセス権限から移した） */
 export function IphoneSettings() {
   const res = useLive<IphoneSetupView>("/api/connections/iphone", ["settings"]);
   const [fresh, setFresh] = useState<IphoneSetupView>();
@@ -135,14 +147,13 @@ export function IphoneSettings() {
   };
   const d = s?.device;
   return (
-    <section className="section" aria-labelledby="iphone-setup-h">
-      <h3 id="iphone-setup-h">iPhone に入れる（Xcode）</h3>
-      <p className="muted">
-        社員が Xcode で組み立てたアプリ（Godot の書き出しなど）を、プロジェクトの詳細の「iPhone に入れる」で、AIDC
-        が署名してこの Mac につないだ iPhone に入れます。署名の鍵はこの Mac
-        のキーチェーンにあり、社員には使わせません。チームの
-        ID・証明書の名前・端末の名前は、画面・記録に出さず、保存しません。
-      </p>
+    <ToolSection
+      id="iphone"
+      title="Xcode と iPhone"
+      ready={s ? s.missing.length === 0 : undefined}
+      purpose="社員が作った Xcode のプロジェクト（Godot の書き出しなど）を、プロジェクトの詳細の「iPhone に入れる」で、AIDC が組み立てて署名し、この Mac につないだ iPhone に入れるために使います。署名の鍵はこの Mac のキーチェーンにあり、社員には使わせません。チームの ID・証明書の名前・端末の名前は、画面・記録に出さず、保存しません。"
+      steps={IPHONE_STEPS}
+    >
       <Notice text={error ?? res.error} />
       {!s && !res.error && <p className="muted">この Mac を確かめています…</p>}
       {s && (
@@ -211,7 +222,7 @@ export function IphoneSettings() {
           </button>
         </>
       )}
-    </section>
+    </ToolSection>
   );
 }
 

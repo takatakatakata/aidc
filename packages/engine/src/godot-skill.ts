@@ -1,5 +1,5 @@
 // AIDC が持つスキル「godot」（要件 Q122 (10)、技術検証 M19 t1〜t7）。Godot が使える状態のとき、条件に合う社員に必ず付ける。
-// CEO は設定 › アクセス権限の Godot の欄で中身を見られるが、編集はできない（AIDC の版と一緒に直す）。
+// CEO は設定 › 外部ツールの Godot の欄で中身を見られるが、編集はできない（AIDC の版と一緒に直す）。
 // Godot の場所と版は、起動のたびに指示文（【Godot】）で伝える（このスキルには書かない）
 
 export const GODOT_SKILL_NAME = "godot";
@@ -41,6 +41,13 @@ textures/vram_compression/import_etc2_astc=true
 - iPhone にはキーボードがありません。タッチ（\`InputEventScreenTouch\`・\`InputEventScreenDrag\`）か、画面に置いたボタンで遊べるようにします。Web 版をパソコンで遊べるように、マウスとキーでも動くようにします。
 - 画面の大きさは決め打ちにせず、縦向き・横向きのどちらでも、端が切れないようにします（\`get_viewport().get_visible_rect()\` で大きさを読み、\`size_changed\` で並べ直す）。
 
+## 画面の文字（日本語）
+
+- Godot の標準のフォントには日本語の字がありません。iPhone と Mac では OS の字で補われますが、**Web 版では日本語が「□」になります**。
+- 日本語を出すときは、ライセンスで同梱が許された日本語のフォント（例：Noto Sans JP、M PLUS 1p。どちらも SIL Open Font License）をプロジェクトの \`fonts/\` に入れ、ライセンスの文（\`OFL.txt\` など）を一緒に置き、project.godot に \`[gui]\` \`theme/custom_font="res://fonts/<ファイル名>"\` を足します。入れたフォントの名前とライセンスを報告に書きます。
+- Mac に入っている OS のフォント（ヒラギノなど）は、写してプロジェクトに入れません（同梱が許されていません）。
+- フォントのファイルを手に入れられないとき（通信が止められているときなど）は、画面の文字を英字にするか、部長に相談します。
+
 ## 書き出しの設定（export_presets.cfg）
 
 \`\`\`
@@ -49,6 +56,8 @@ name="Web"
 platform="Web"
 runnable=true
 export_filter="all_resources"
+include_filter=""
+exclude_filter=""
 export_path="build/web/index.html"
 
 [preset.0.options]
@@ -66,6 +75,8 @@ name="iOS"
 platform="iOS"
 runnable=true
 export_filter="all_resources"
+include_filter=""
+exclude_filter=""
 export_path="ios/Game.ipa"
 
 [preset.1.options]
@@ -83,19 +94,25 @@ application/export_project_only=true
 - \`variant/thread_support=false\` は必ず付けます（付けないと、CEO が開くページで動きません）。
 - チームの ID と bundle_identifier は、上の仮の値のままにします。署名とアプリの ID は AIDC が付け直します。本物のチームの ID を探したり書いたりしません。
 - \`application/export_project_only=true\` で、Xcode のプロジェクトだけを書き出します（\`ios/Game.xcodeproj\` ができます。\`Game\` は export_path の名前）。
+- \`include_filter\` と \`exclude_filter\` の行は消しません（無いと、書き出しの記録に ERROR が出ます）。ゲームに要らないファイル（アイコンを作るためだけのスクリプトなど）は \`exclude_filter\` に書きます。
+- \`html/head_include\` は使いません。試験のための処理をページに足すと、CEO が遊ぶ Web 版にもそのまま入ります。
 
 ## コマンド
 
 \`\`\`bash
-godot --headless --path . --import
 mkdir -p build/web ios
+touch build/.gdignore ios/.gdignore
+godot --headless --path . --import
 godot --headless --path . --export-release Web build/web/index.html
 godot --headless --path . --export-debug iOS ios/Game.ipa
 \`\`\`
 
+- Godot はプロジェクトのフォルダの中の画像などをすべて取り込み、書き出しに入れます。書き出し先（\`build/\`・\`ios/\`）と、画像を置いた資料のフォルダ（\`docs/\` など）には、空の \`.gdignore\` を置いて取り込ませません。置かないと、書き出したものの中の画像まで取り込み、\`index.pck\` が大きくなります。
 - 書き出しは数秒で終わります。終了コードが 0 でも、できたものを確かめます：\`build/web/index.pck\` が空でないこと、\`build/web/index.wasm\` があること（約 30MB）、\`ios/Game.xcodeproj\` と \`ios/Game.pck\` があること。
 - 書き出しの記録に出る \`get_system_ca_certificates\` のエラーは、キーチェーンを読めないという知らせで、書き出しには影響しません。
 - 遊び方の確かめは Web 版で行います（権限「ブラウザでの確認」があれば check_in_browser の file で \`build/web/index.html\` を開く）。
+- 操作は check_in_browser の \`drag\`（マウスを押したまま動かす）と \`touch\`（指で押す・なぞる）で試します。どちらも本物の入力として Godot に届きます。ページの中で作った出来事（\`dispatchEvent\` の mousemove など）は Godot に届かないので、それで代えたり、届かせるための細工を足したりしません。
+- 読み込みに数秒かかります。開いたら \`{ "wait": 4 }\` ほど待ってから操作します。
 
 ## してはいけないこと
 

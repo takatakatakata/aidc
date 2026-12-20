@@ -16,6 +16,7 @@ import {
   checkExpoAccount,
   checkGithub,
   checkHandle,
+  chromeSetupView,
   claimPairing,
   claudeToolsView,
   createDepartment,
@@ -862,7 +863,7 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
-  // 設定 › アクセス権限の GitHub（PCでだけ。要件 Q112）。トークンは保存庫（キーチェーン）に置き、画面には前後の数文字だけを返す
+  // 設定 › 外部ツールの GitHub（PCでだけ。要件 Q112）。トークンは保存庫（キーチェーン）に置き、画面には前後の数文字だけを返す
   // 見るだけならスマホからも（社員・部署の権限の表示に使う）。トークンは返さない
   app.get("/api/connections/github", (c) => c.json(githubView(ctx(c))));
   app.post("/api/connections/github", async (c) => {
@@ -880,7 +881,7 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
-  // 設定 › アクセス権限の Expo（PCでだけ。Q112）。社員には使わせない。トークンは保存庫に置き、前後の数文字だけを返す
+  // 設定 › 外部ツールの Expo（PCでだけ。Q112）。社員には使わせない。トークンは保存庫に置き、前後の数文字だけを返す
   app.get("/api/connections/expo", (c) => c.json(expoAccountView(ctx(c))));
   app.post("/api/connections/expo", async (c) => {
     pcOnlyRoute(c, "接続の設定");
@@ -899,9 +900,10 @@ export function createApp(deps: AppDeps) {
     pcOnlyRoute(c, "接続の設定");
     return c.json(await checkExpoAccount(ctx(c)));
   });
-  // 設定 › アクセス権限の「iPhone に入れる」の状態（Q122 (9)）。名前・ID は返さない
+  // 設定 › 外部ツールの「Xcode と iPhone」の状態（Q122 (9)）。名前・ID は返さない
   app.get("/api/connections/iphone", async (c) => c.json(await iphoneSetupView(ctx(c), c.req.query("fresh") === "1")));
-  // 設定 › アクセス権限の「Godot」（Q122 (10)）：CEO が入れた Godot の状態と、AIDC のスキル「godot」の中身
+  // 設定 › 外部ツールの「Godot」（Q122 (10)）：CEO が入れた Godot の状態と、AIDC のスキル「godot」の中身
+  app.get("/api/connections/chrome", (c) => c.json(chromeSetupView()));
   app.get("/api/connections/godot", async (c) => c.json(await godotSetupView(ctx(c), c.req.query("fresh") === "1")));
   app.delete("/api/connections/expo", (c) => {
     pcOnlyRoute(c, "接続の設定");
@@ -909,7 +911,7 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
-  // 設定 › アクセス権限の iOS での確認（Q119）：要るものの状態。Expo Go は、CEOがPCでボタンを押したときだけ取る
+  // 設定 › 外部ツールの「iOS シミュレーター」（Q119）：要るものの状態。Expo Go は、CEOがPCでボタンを押したときだけ取る
   const ios = (c: Context<Env>) => {
     const host = ctx(c).ios;
     if (!host) throw new OperationError("iOS での確認を使えません", 404);

@@ -117,6 +117,18 @@ describe("Godot を社員に使わせる", () => {
     expect(godotBlock(USE, ["command"], "standard")).toEqual([]);
   });
 
+  it("スキルに、段階の終わりの確認で分かったこと（書き出しの設定・.gdignore・日本語の字・本物の入力での試験）がある", () => {
+    // 書き出しの設定のひな形は、2つとも取り込む・外すファイルの項目を持つ（無いと書き出しの記録に ERROR が出る）
+    expect(GODOT_SKILL.match(/include_filter=""\nexclude_filter=""/g)).toHaveLength(2);
+    expect(GODOT_SKILL).toContain("touch build/.gdignore ios/.gdignore");
+    // .gdignore を置いてから取り込む
+    expect(GODOT_SKILL.indexOf("touch build/.gdignore")).toBeLessThan(GODOT_SKILL.indexOf("--import"));
+    expect(GODOT_SKILL).toMatch(/Web 版では日本語が「□」/);
+    expect(GODOT_SKILL).toContain("theme/custom_font");
+    expect(GODOT_SKILL).toMatch(/`drag`.*`touch`/);
+    expect(GODOT_SKILL).toContain("html/head_include");
+  });
+
   it("AIDC のスキルは、CEOの道具が無くても中身を書いて渡し、同じ名前のCEOのスキルより先に置く", () => {
     const store = openStore(":memory:");
     const home = temp("godot-cc");

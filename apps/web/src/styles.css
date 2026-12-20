@@ -4986,7 +4986,7 @@ table.conn-repos td.act {
 .ios-parts .cap-what {
   margin: 4px 0 8px;
 }
-/* 「iPhone に入れる」で足りないものと直し方（設定 › アクセス権限） */
+/* 「iPhone に入れる」などで足りないものと直し方（設定 › 外部ツール） */
 .iphone-missing {
   margin: 0 0 16px;
   padding-left: 24px;
@@ -4996,7 +4996,7 @@ table.conn-repos td.act {
 .iphone-missing li + li {
   margin-top: 4px;
 }
-/* 設定 › アクセス権限の Godot：AIDC のスキルの中身（読むだけ） */
+/* 設定 › 外部ツールの Godot：AIDC のスキルの中身（読むだけ） */
 .godot-skill {
   margin: 0 0 16px;
 }
@@ -5014,6 +5014,57 @@ table.conn-repos td.act {
   font-size: 12px;
   line-height: 1.6;
   white-space: pre-wrap;
+}
+/* 設定 › 外部ツール（v0.117）：どの欄も、状態・何に使うか・接続の手順・確かめ直す・接続の設定の順 */
+.tools-intro {
+  margin: 0 0 8px;
+}
+.tool-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+.tool-head h3 {
+  margin-bottom: 0;
+}
+.tool-state {
+  font-size: 14px;
+}
+.tool-state.ok {
+  color: var(--accent);
+  font-weight: 600;
+}
+.tool-state.need {
+  color: var(--text);
+  font-weight: 600;
+}
+.tool-purpose {
+  margin: 8px 0 0;
+}
+.tool-steps {
+  margin: 8px 0 16px;
+  font-size: 14px;
+}
+.tool-steps summary {
+  cursor: pointer;
+}
+.tool-steps ol {
+  margin: 8px 0 0;
+  padding-left: 24px;
+  line-height: 1.6;
+}
+.tool-steps li + li {
+  margin-top: 4px;
+}
+/* 設定 › アクセス権限：選んだ操作の準備ができていないときの案内 */
+.cap-ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 8px 0 0;
+  font-size: 14px;
 }
 /* 書いてよい場所の外への書き込みを止めたファイル（ステップの詳細） */
 .pflow-denied {

@@ -132,7 +132,7 @@ export function fakeGodot(o: { usable?: boolean } = {}) {
   );
 }
 
-/** 設定 › アクセス権限の「Godot」 */
+/** 設定 › 外部ツールの「Godot」 */
 export async function godotSetupView(ctx: Ctx, fresh = false): Promise<GodotSetupView> {
   if (!ctx.godot) throw new OperationError("この AIDC では Godot を確かめられません", 404);
   return (await ctx.godot.check(fresh)).view;

@@ -1,7 +1,9 @@
 import {
+  type ChromeSetupView,
   type ExpoAccountView,
   GITHUB_LEVEL_LABEL,
   type GithubConnectionView,
+  type IosStatus,
   type SafetyDevice,
   splitGithubCapability,
 } from "@aidc/shared";
@@ -9,18 +11,14 @@ import { useId, useState } from "react";
 import { useLive } from "./api.ts";
 import { CompanyTools, toolNamesOf } from "./ClaudeTools.tsx";
 import { useApp } from "./context.tsx";
-import { ExpoSettings } from "./ExpoGo.tsx";
-import { GithubSettings } from "./GithubSettings.tsx";
-import { GodotSettings } from "./GodotApp.tsx";
-import { IosSetup } from "./IosSetup.tsx";
-import { IphoneSettings } from "./IphoneApp.tsx";
-import { capabilityLabel, when } from "./labels.ts";
+import { capabilityLabel } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import type { TabProps } from "./Settings.tsx";
 import { Notice } from "./ui.tsx";
 
-// 設定 › アクセス権限（要件「設定 › アクセス権限」）：AIDC の機能のうち、社員の作業が届く範囲を決めるもの。
-// 専用フォルダに選べる場所、AIDC の道具を渡す操作と接続、Expo、外部への送信と送信先（Q114）、安全装置（Q113）。
+// 設定 › アクセス権限（要件「設定 › アクセス権限」）：AIDC の機能のうち、社員の作業がどこまで届くかを決めるもの。
+// 専用フォルダに選べる場所、AIDC の道具を渡す操作と接続のオン・オフ、外部への送信と送信先（Q114）、安全装置（Q113）。
+// 外部ツールの準備と接続（Chrome・iOS シミュレーター・Xcode と iPhone・Godot・GitHub・Expo）は設定 › 外部ツール（v0.117）。
 // Claude Code 自体の設定（権限モード、サンドボックス、道具、Web とコマンド）は設定 › Claude Code（v0.108）。
 // 社員の権限は人事 › 部署の管理と社員の詳細で扱う（Q110・Q121）
 
@@ -34,7 +32,7 @@ const CLAUDE_CODE_CAPS = [
   ],
 ] as const;
 
-// AIDC の道具を渡す操作と接続（設定 › アクセス権限）。GitHub は接続した外部ツール（Q112）で、選ぶとその下に接続の設定を開く
+// AIDC の道具を渡す操作と接続（設定 › アクセス権限）。GitHub は接続した外部ツール（Q112）。準備と接続の設定は設定 › 外部ツール
 const AIDC_CAPS = [
   ["browser", "ブラウザでの確認", "作ったページや画面を、AIDC が Chrome で開いて確かめる"],
   [
@@ -86,14 +84,11 @@ export function ClaudeCodeSettings({ value, set }: TabProps) {
   );
 }
 
-export function AccessTab({ value, set }: TabProps) {
+export function AccessTab({ value, set, go }: TabProps & { go(tab: "tools"): void }) {
   return (
     <>
       <Folders value={value} set={set} />
-      <Capabilities value={value} set={set} list={AIDC_CAPS} />
-      <ExpoSettings />
-      <IphoneSettings />
-      <GodotSettings />
+      <Capabilities value={value} set={set} list={AIDC_CAPS} go={go} />
       <External value={value} set={set} />
       <Safety />
     </>
@@ -317,7 +312,12 @@ function Folders({ value, set }: TabProps) {
   );
 }
 
-function Capabilities({ value, set, list }: TabProps & { list: typeof CLAUDE_CODE_CAPS | typeof AIDC_CAPS }) {
+function Capabilities({
+  value,
+  set,
+  list,
+  go,
+}: TabProps & { list: typeof CLAUDE_CODE_CAPS | typeof AIDC_CAPS; go?(tab: "tools"): void }) {
   const on = value("access.capabilities").split(",").filter(Boolean);
   const id = useId();
   const gh = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
@@ -377,14 +377,43 @@ function Capabilities({ value, set, list }: TabProps & { list: typeof CLAUDE_COD
                 <div>トークンと設定は残しています。選び直すと元どおり使えます。</div>
               )}
             </div>
-            {k === "ios" && on.includes(k) && (
-              <IosSetup needs={on.includes("command") ? [] : [capabilityLabel("command")]} />
+            {k === "ios" && on.includes(k) && !on.includes("command") && (
+              <div className="cap-what">
+                {capabilityLabel("command")}も選ぶと使えます（社員のサーバーを立てるために要ります）。
+              </div>
             )}
-            {k === "github" && on.includes(k) && <GithubSettings />}
+            {go && on.includes(k) && (k === "browser" || k === "ios" || k === "github") && (
+              <CapReady k={k} go={() => go("tools")} />
+            )}
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+/** 選んだ操作の準備ができていないときに、足りないことを1行で示し、設定 › 外部ツールへ案内する */
+function CapReady({ k, go }: { k: "browser" | "ios" | "github"; go(): void }) {
+  const chrome = useLive<ChromeSetupView>(k === "browser" ? "/api/connections/chrome" : null, ["settings"]);
+  const ios = useLive<IosStatus>(k === "ios" ? "/api/ios" : null, ["settings"]);
+  const gh = useLive<GithubConnectionView>(k === "github" ? "/api/connections/github" : null, ["settings"]);
+  const missing =
+    k === "browser"
+      ? chrome.data && !chrome.data.found && "Chrome が見つかりません。"
+      : k === "ios"
+        ? ios.data && !ios.data.ready && "Xcode・iOS のシミュレーター・操作の道具・Expo Go のどれかが足りません。"
+        : gh.data &&
+          (!gh.data.registered
+            ? "接続を登録していません。"
+            : gh.data.status.ok === false && "接続を確かめられませんでした。");
+  if (!missing) return null;
+  return (
+    <div className="cap-ready">
+      <span>{missing}</span>
+      <button type="button" className="btn sm" onClick={go}>
+        外部ツールで準備する
+      </button>
+    </div>
   );
 }
 

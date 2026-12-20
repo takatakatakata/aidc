@@ -15,6 +15,8 @@ import { connect as netConnect, type Socket } from "node:net";
 import { homedir } from "node:os";
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { ChromeSetupView } from "@aidc/shared";
+import { CACHE_DIR } from "./devenv.ts";
 import { ownTmp } from "./temp.ts";
 
 // ブラウザでの確認（要件「ブラウザでの確認」）。社員の sandbox の中では Chrome を起動できないため、
@@ -26,19 +28,29 @@ import { ownTmp } from "./temp.ts";
 // 利用者の Chrome の履歴・ログインには触れない。画面を出さず（headless）、音を消し、時間の上限で必ず閉じる。
 // Chrome とは DevTools の仕組み（--remote-debugging-pipe）で直接やり取りし、ほかのライブラリを使わない。
 
-/** 画面の写しを置く、作業フォルダの中のフォルダ */
-export const SHOT_DIR = "browser-check";
+/**
+ * 画面の写しを置く、作業フォルダの中のフォルダ。道具の一時ファイルの置き場（.aidc-cache）の中に置き、
+ * Git にも Godot などの書き出しにも入れない（要件 Q109、v0.117）
+ */
+export const SHOT_DIR = `${CACHE_DIR}/browser-check`;
 /** 1回の確認の時間の上限（秒） */
 export const BROWSER_LIMIT_SECONDS = 180;
 const MAX_STEPS = 100;
 const MAX_WAIT = 60;
 const MAX_TEXT = 2000;
 const MAX_LOGS = 60;
+/** ドラッグとタッチの点の数と、かける時間（ミリ秒）の上限 */
+const MAX_POINTS = 20;
+const MAX_MOVE_MS = 10_000;
+/** ドラッグとタッチで、点と点の間を動かす1回の間隔（ミリ秒。画面の書き換え1回ぶん） */
+const FRAME_MS = 16;
 
 export type BrowserStep =
   | { wait: number }
   | { key: string; action?: "press" | "down" | "up"; modifiers?: string[] }
   | { click: [number, number] }
+  | { drag: [number, number][]; ms: number }
+  | { touch: [number, number][]; ms: number }
   | { screenshot: string }
   | { text: string }
   | { eval: string }
@@ -77,6 +89,20 @@ export function chromePath(): string | undefined {
   return [join("/Applications", app), join(homedir(), "Applications", app)].find((p) => existsSync(p));
 }
 
+/** 設定 › 外部ツールの「Chrome」：Chrome があるかと版（Info.plist から読む。起動はしない） */
+export function chromeSetupView(chrome = chromePath()): ChromeSetupView {
+  if (!chrome) return { found: false, app: null, version: null };
+  const app = chrome.includes(".app/") ? chrome.slice(0, chrome.indexOf(".app/") + 4) : chrome;
+  let version: string | null = null;
+  try {
+    const plist = readFileSync(join(app, "Contents", "Info.plist"), "utf8");
+    version = /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)?.[1] ?? null;
+  } catch {
+    // 読めなくても、あることは示す
+  }
+  return { found: true, app, version };
+}
+
 const inside = (root: string, p: string) => {
   const r = relative(root, p);
   return r === "" || (!r.startsWith("..") && !isAbsolute(r));
@@ -88,11 +114,24 @@ const inside = (root: string, p: string) => {
  */
 export function shotFile(root: string, dir: string, name: string): { path: string; rel: string } {
   const real = realpathSync(root);
-  mkdirSync(join(real, dir), { recursive: true });
-  const at = realpathSync(join(real, dir));
+  const outside = new Error(`${dir}/ が作業フォルダの外を指しているため、画面の写しを置けません`);
+  // 1段ずつ作って確かめる（途中のフォルダがリンクで外を指していたら、その先に何も作らない）
+  let at = real;
+  for (const part of dir.split("/")) {
+    const next = join(at, part);
+    if (!lstatSync(next, { throwIfNoEntry: false })) mkdirSync(next);
+    try {
+      at = realpathSync(next);
+    } catch {
+      throw outside;
+    }
+    if (!inside(real, at)) throw outside;
+  }
   const path = join(at, name);
-  if (!inside(real, at) || lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink())
-    throw new Error(`${dir}/ が作業フォルダの外を指しているため、画面の写しを置けません`);
+  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw outside;
+  // 一時ファイルの置き場は、作業フォルダが git のリポジトリでも commit されないようにする（commandEnv と同じ）
+  const ignore = join(real, CACHE_DIR, ".gitignore");
+  if (dir.startsWith(`${CACHE_DIR}/`) && !existsSync(ignore)) writeFileSync(ignore, "*\n");
   return { path, rel: `${dir}/${name}` };
 }
 
@@ -432,7 +471,7 @@ export function requestAllowed(url: string, ports: number[]): boolean {
 function stepOf(s: unknown, n: number): BrowserStep {
   const bad = (m: string) => new BrowserInputError(`steps の ${n} 番目：${m}`);
   if (!s || typeof s !== "object")
-    throw bad("{ wait } { key } { click } { screenshot } { text } { eval } { reload } のどれかです");
+    throw bad("{ wait } { key } { click } { drag } { touch } { screenshot } { text } { eval } { reload } のどれかです");
   const o = s as Record<string, unknown>;
   if ("wait" in o) {
     if (typeof o.wait !== "number" || !(o.wait >= 0)) throw bad("wait は秒数です");
@@ -450,6 +489,22 @@ function stepOf(s: unknown, n: number): BrowserStep {
       throw bad("click は [x, y] です");
     return { click: [c[0] as number, c[1] as number] };
   }
+  for (const kind of ["drag", "touch"] as const) {
+    if (!(kind in o)) continue;
+    const pts = o[kind];
+    const isPoint = (p: unknown): p is [number, number] =>
+      Array.isArray(p) && p.length === 2 && p.every((x) => typeof x === "number" && Number.isFinite(x));
+    const min = kind === "drag" ? 2 : 1;
+    if (!Array.isArray(pts) || pts.length < min || pts.length > MAX_POINTS || !pts.every(isPoint))
+      throw bad(
+        kind === "drag"
+          ? `drag は [[x, y], [x, y], …]（${min}〜${MAX_POINTS}点）です`
+          : `touch は [[x, y], …]（${min}〜${MAX_POINTS}点。1点なら押して離す）です`,
+      );
+    const ms = o.ms === undefined ? (pts.length > 1 ? 500 : 0) : o.ms;
+    if (typeof ms !== "number" || !(ms >= 0)) throw bad("ms はかける時間（ミリ秒）です");
+    return { [kind]: pts.map(([x, y]) => [x, y]), ms: Math.min(MAX_MOVE_MS, Math.round(ms)) } as BrowserStep;
+  }
   if ("screenshot" in o) {
     const name = typeof o.screenshot === "string" ? basename(o.screenshot.trim()) : "";
     if (!/^[^/\\]+\.png$/i.test(name)) throw bad("screenshot は .png で終わるファイル名です");
@@ -464,7 +519,25 @@ function stepOf(s: unknown, n: number): BrowserStep {
     return { eval: o.eval };
   }
   if ("reload" in o) return { reload: true };
-  throw bad("{ wait } { key } { click } { screenshot } { text } { eval } { reload } のどれかです");
+  throw bad("{ wait } { key } { click } { drag } { touch } { screenshot } { text } { eval } { reload } のどれかです");
+}
+
+/**
+ * ドラッグとタッチで通る点。点と点の間を、かける時間に合わせて画面の書き換え1回ぶんずつ区切る。
+ * 返すのは始めの点のあとに通る点（始めの点は含めない）と、1回ごとに待つ時間
+ */
+export function movePath(points: [number, number][], ms: number): { path: [number, number][]; pause: number } {
+  if (points.length < 2) return { path: [], pause: ms };
+  const segs = points.length - 1;
+  const frames = Math.max(segs, Math.round(ms / FRAME_MS));
+  const per = Math.max(1, Math.round(frames / segs));
+  const path: [number, number][] = [];
+  for (let i = 0; i < segs; i++) {
+    const [ax, ay] = points[i] as [number, number];
+    const [bx, by] = points[i + 1] as [number, number];
+    for (let k = 1; k <= per; k++) path.push([ax + ((bx - ax) * k) / per, ay + ((by - ay) * k) / per]);
+  }
+  return { path, pause: ms / path.length };
 }
 
 // ---------- キー ----------
@@ -586,7 +659,7 @@ function remoteText(a: Record<string, unknown>): string {
 
 /**
  * Chrome で作業フォルダの HTML を開き、手順どおりに操作して、結果を返す。
- * root は作業フォルダ。画面の写しは root/browser-check/ に置く
+ * root は作業フォルダ。画面の写しは root/.aidc-cache/browser-check/ に置く
  */
 export async function checkInBrowser(
   root: string,
@@ -751,6 +824,9 @@ export async function checkInBrowser(
       deviceScaleFactor: 1,
       mobile: false,
     });
+    // タッチを送る手順があるときは、開く前に指で触れる画面として見せる（ページが読み込みのときに確かめるため）
+    if ((input.steps ?? []).some((st) => "touch" in st))
+      await s("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
     const waitLoad = async (before: number) => {
       for (let t = 0; t < 150 && loaded <= before; t++) await sleep(100);
       if (loaded <= before) res.steps.push("読み込みの完了を15秒待ちましたが、届きませんでした");
@@ -798,6 +874,48 @@ export async function checkInBrowser(
         await s("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
         await s("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
         res.steps.push(`${n} (${x}, ${y}) を押した`);
+      } else if ("drag" in st) {
+        const [[x0, y0]] = st.drag as [[number, number]];
+        const { path, pause } = movePath(st.drag, st.ms);
+        await s("Input.dispatchMouseEvent", { type: "mouseMoved", x: x0, y: y0 });
+        await s("Input.dispatchMouseEvent", {
+          type: "mousePressed",
+          x: x0,
+          y: y0,
+          button: "left",
+          buttons: 1,
+          clickCount: 1,
+        });
+        for (const [x, y] of path) {
+          await sleep(pause);
+          await s("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "left", buttons: 1 });
+        }
+        const [x1, y1] = st.drag[st.drag.length - 1] as [number, number];
+        await s("Input.dispatchMouseEvent", {
+          type: "mouseReleased",
+          x: x1,
+          y: y1,
+          button: "left",
+          buttons: 0,
+          clickCount: 1,
+        });
+        res.steps.push(`${n} (${x0}, ${y0}) から (${x1}, ${y1}) までドラッグした（${st.ms}ミリ秒）`);
+      } else if ("touch" in st) {
+        const [[x0, y0]] = st.touch as [[number, number]];
+        const { path, pause } = movePath(st.touch, st.ms);
+        await s("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y: y0, id: 1 }] });
+        if (!path.length) await sleep(pause);
+        for (const [x, y] of path) {
+          await sleep(pause);
+          await s("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y, id: 1 }] });
+        }
+        await s("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        const [x1, y1] = st.touch[st.touch.length - 1] as [number, number];
+        res.steps.push(
+          st.touch.length > 1
+            ? `${n} 指で (${x0}, ${y0}) から (${x1}, ${y1}) までなぞった（${st.ms}ミリ秒）`
+            : `${n} 指で (${x0}, ${y0}) を押した${st.ms ? `（${st.ms}ミリ秒）` : ""}`,
+        );
       } else if ("screenshot" in st) {
         const { data } = await s<{ data: string }>("Page.captureScreenshot", { format: "png" });
         const { path, rel } = shotFile(realRoot, SHOT_DIR, st.screenshot);

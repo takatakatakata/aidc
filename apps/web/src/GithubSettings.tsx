@@ -19,9 +19,10 @@ import { call, errorText, useLive } from "./api.ts";
 import { ToolChecks } from "./ClaudeTools.tsx";
 import { capabilityLabel, missingReason, when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
+import { ToolSection } from "./ToolSection.tsx";
 import { Notice } from "./ui.tsx";
 
-// 設定 › アクセス権限の GitHub（要件 Q112・Q113）。「アプリ全体で使える操作」で GitHub を選ぶと開く。
+// 設定 › 外部ツールの GitHub（要件 Q112・Q113）。オン・オフは設定 › アクセス権限の「アプリ全体で使える操作」で選ぶ。
 // トークン、使ってよいリポジトリと段階の上限、リリースの扱い、回数の上限。
 // トークンはキーチェーンで暗号化して保存し、AIには見せない。画面にも前後の数文字しか出さない
 
@@ -55,18 +56,30 @@ const TOKEN_STEPS = [
   "期限（Expiration）を決めて作り、表示されたトークンを下に貼る（このあと GitHub では二度と表示されません）",
 ];
 
-/** アクセス権限で GitHub を選んだときに開く、接続の設定 */
+const GITHUB_STEPS = [
+  "社員に使わせたいリポジトリを、GitHub で用意します。",
+  "下の「トークンの作り方」のとおりにトークンを作って貼り、使ってよいリポジトリと段階の上限を選んで保存します。",
+  "設定 › アクセス権限の「AIDC の操作と接続」で GitHub をオンにし、使う社員・部署に GitHub の権限を持たせます（人事の社員の詳細と部署の管理）。",
+];
+
+/** 設定 › 外部ツールの「GitHub」（Q112、v0.117 でアクセス権限から移した）：接続の設定 */
 export function GithubSettings() {
   const view = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
   const v = view.data;
   return (
-    <section className="cap-detail" aria-label="GitHub の接続">
-      <p className="muted">
-        トークンはこのMacのキーチェーンに暗号化して保存し、AI・保存データ・記録・画面には出しません。社員・部署ごとの段階は、人事の社員の詳細と部署の管理で選びます。
-      </p>
+    <ToolSection
+      id="github"
+      title="GitHub"
+      ready={v ? v.registered && v.status.ok !== false : undefined}
+      purpose="社員がリポジトリを読み、作業用ブランチへの push と PR、試験が通った PR のマージ、版の印（リリース）を行うために使います。操作は AIDC が sandbox の外で行い、トークンはこの Mac のキーチェーンに暗号化して保存して、AI・保存データ・記録・画面には出しません。"
+      steps={GITHUB_STEPS}
+    >
+      {v && !v.enabled && v.registered && (
+        <p className="muted">いまは設定 › アクセス権限で GitHub をオフにしているため、社員は使えません。</p>
+      )}
       <Notice text={view.error} />
       {v && <GithubForm v={v} onSaved={() => void view.reload()} />}
-    </section>
+    </ToolSection>
   );
 }
 

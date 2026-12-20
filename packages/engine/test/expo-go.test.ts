@@ -125,7 +125,7 @@ describe("Expo Go に届ける", () => {
     expoApp(t.root);
     const info = expoInfo(t.engine.ctx, t.id);
     expect(info).toMatchObject({ app: { title: "くらげタップ", folder: "app" }, sdk: EXPO_GO_SDK, published: null });
-    expect(info.blocked).toMatch(/設定 › アクセス権限で Expo を登録/);
+    expect(info.blocked).toMatch(/設定 › 外部ツールで Expo を登録/);
     expect(() => prepareExpo(t.engine.ctx, t.id)).toThrow(/Expo を登録/);
   });
 

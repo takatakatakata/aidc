@@ -20,7 +20,16 @@ import { createProject, Engine, queries, requestProject } from "../src/index.ts"
 import { createCeoRequest, workspaceDir } from "../src/ops.ts";
 import { ownTmpDir } from "../src/temp.ts";
 import { type Caller, callToolAsync } from "../src/tools.ts";
-import { endTry, findLaunches, normalizeLaunch, sendTryNote, startTry, Tryouts, tryInfo } from "../src/tryout.ts";
+import {
+  endTry,
+  findLaunches,
+  launchCheckText,
+  normalizeLaunch,
+  sendTryNote,
+  startTry,
+  Tryouts,
+  tryInfo,
+} from "../src/tryout.ts";
 import { TurnConnector } from "./turns.ts";
 
 // 動かしてみる（要件 Q122）：成果の写しをサンドボックスの中で組み立て、できたものだけをこの Mac の中だけで配る
@@ -150,6 +159,21 @@ describe("動かしてみる：動かし方", () => {
     expect(() => normalizeLaunch({ title: "x", command: "a\nb", output: "dist" })).toThrow(/1行/);
     expect(() => normalizeLaunch({ title: "x", command: "npm run build" })).toThrow(/output/);
     expect(() => normalizeLaunch({})).toThrow(/title/);
+  });
+});
+
+describe("動かしてみる：添えたときの返事", () => {
+  it("確かめた範囲だけを言い、iPhone のプロジェクトは組み立てていないことを伝える", () => {
+    const base = { title: "ゲーム", output: ".", device: "iphone", from: "manager" } as const;
+    expect(launchCheckText({ ...base, folder: "app", command: "npm run build" })).toMatch(/組み立てられ/);
+    const files = launchCheckText({ ...base, folder: "build/web", command: "" });
+    expect(files).toMatch(/ファイルがそろっている/);
+    expect(files).toMatch(/組み立てはしていません/);
+    const project = launchCheckText({ ...base, folder: "ios/Game.xcodeproj", command: "", kind: "ios" });
+    expect(project).toMatch(/Xcode のプロジェクトの形/);
+    expect(project).toMatch(/まだ組み立てていません/);
+    expect(project).not.toMatch(/組み立てられることを確かめ/);
+    expect(launchCheckText({ ...base, folder: "Game.app", command: "", kind: "ios" })).toMatch(/アプリの中身/);
   });
 });
 

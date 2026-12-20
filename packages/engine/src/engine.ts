@@ -18,7 +18,7 @@ import { commandEnv, freePort, type Listener, ServerWatch } from "./devenv.ts";
 import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
 import { ExpoDeliveries, type ExpoTool, easTool } from "./expo-go.ts";
 import { githubToolDefs } from "./github.ts";
-import { GodotChecks, type GodotUse, godotFor } from "./godot.ts";
+import { type GodotChecks, type GodotUse, godotFor } from "./godot.ts";
 import { GODOT_SKILL, GODOT_SKILL_NAME } from "./godot-skill.ts";
 import { purgeHistory } from "./history.ts";
 import { IOS_LIMIT_SECONDS, IOS_WAIT_SECONDS, IosSimulators } from "./ios.ts";
@@ -81,7 +81,10 @@ export interface EngineOptions {
   expo?: ExpoTool | false;
   /** iPhone に入れる道具（試験では偽物。false なら入れない。なければこの Mac の Xcode・devicectl を使う） */
   iphone?: IphoneTool | false;
-  /** Godot の確かめ（試験用。なければこの Mac の「アプリケーション」フォルダを見る。false で使わない） */
+  /**
+   * Godot の確かめ。なければ（または false なら）Godot を使わない。アプリは GodotChecks（この Mac の「アプリケーション」
+   * フォルダを見る）を渡す。試験がこの Mac に入っている Godot に左右されないよう、既定では見ない
+   */
   godot?: GodotChecks | false;
   /** 道具が入っているかの確かめ（試験用） */
   checkTool?: Ctx["checkTool"];
@@ -229,7 +232,7 @@ export class Engine {
               copy: copyTree,
               onChange: (projectId) => this.bus.emit({ topic: "tryout", projectId: projectId ?? undefined }),
             }),
-      godot: opts.godot === false ? undefined : (opts.godot ?? new GodotChecks()),
+      godot: opts.godot || undefined,
       db: opts.store.db,
       bus: this.bus,
       dataDir: opts.dataDir,
