@@ -107,3 +107,24 @@ CEOが「シミュレーターを飛ばして実機へ」（7章の S2）を選�
 | Godot の Web 版（wasm 約31MB）を動かしてみるで開く | PC の別の窓と、スマホの画面の枠の中（Chromium での代用）で、手直しなしに描けた（`e2e/godot-try.spec.ts`。Godot の書き出しがある Mac でだけ動く） |
 
 残り：段階の終わりの確認（実際の AI で、タッチで遊べる小さな 3D ゲームを Godot で作らせ、Web 版と iPhone で遊ぶ）。本物の iPhone の Safari での Web 版も、そこで確かめる。社員が Godot の本体と書き出しのひな形を手に入れる道（Homebrew か、CEO が入れるか）も、そこで決める。
+
+## 10. CEO が入れた Godot を社員が使えるか（技術検証 M19 t7。2026年12月20日）
+
+CEO の方針（2026年12月20日）：Godot は CEO が入れてよい（/Applications など）。AIDC は使える状態かを確かめて示し、使える状態なら社員に使わせる。Godot の使い方のスキルは必須とし、AIDC が中身を持って Godot の確かめの欄に示し、編集はできないものにする。
+
+確かめ方（`spikes/m19/t7-installed.mjs`）：自己完結でない Godot 4.8 の本体と、Godot の「Manage Export Templates」が置く場所（`~/Library/Application Support/Godot/export_templates/4.8.stable/`）のひな形で、プロジェクトにひな形の場所を書かずに、サンドボックス「広い」の中の実際の Claude Code（haiku）に書き出しと組み立てをさせた。ホームフォルダに作ったものは終わったら消した。
+
+| 確かめたこと | 結果 |
+|---|---|
+| 版の読み取り | `--version` は `4.8.stable.official.…`。頭の3つ（`4.8.stable`）がひな形のフォルダの名前と一致する |
+| Web・iOS への書き出し | 通る。決まった場所のひな形を読めた。`get_system_ca_certificates` のエラーが出るが、キーチェーンを読めず内蔵の証明書に切り替えた知らせで、書き出しには影響しない（サンドボックスの外と同じ大きさ） |
+| Godot がホームフォルダに書くもの | `~/Library/Application Support/Godot`（設定など）と `~/Library/Caches/Godot`。「広い」はホームフォルダに書けるため通る |
+| 社員の `xcodebuild`（署名なし） | **通るかどうかが、そのとき動いている ibtoold で決まる**。下を参照 |
+
+ibtoold の問題：
+- Xcode は、画面の部品（storyboard）と画像の入れ物（xcassets）の組み立てを、常駐の道具 ibtoold に頼む。ibtoold は頼んだ処理から切り離されて残り、ほかの組み立てにも使い回される。
+- サンドボックスの中で最初に起動した ibtoold は、サンドボックスの制限を引き継ぐ。シミュレーターの仕組みにつながらず、書ける場所も狭いため、組み立てが「iOS 26.2 Platform Not Installed」「Failed to write … asset symbols」で失敗する。しかも、そのあとの**サンドボックスの外の組み立て（CEO 自身の Xcode を含む）まで失敗する**（ibtoold を止めると直った）。AIDC のサンドボックス（sandbox-exec）でも同じだった。
+- サンドボックスの外で起動した ibtoold が動いていれば、サンドボックスの中の組み立ても通る（t4 が通ったのはこのため）。
+- 先にサンドボックスの外で ibtoold を起動しておき、そのあと AIDC のサンドボックス（書けるのは写しと一時フォルダだけ、外への通信なし）の中で組み立てると、通り（約6秒）、あとの外の組み立ても壊れなかった。
+
+案：社員は Godot で Xcode のプロジェクトまでを書き出し、`xcodebuild` は動かさない。組み立ては「iPhone に入れる」の中で AIDC が行う（写しを作り、ibtoold をサンドボックスの外で用意してから、AIDC のサンドボックスの中で署名なしに組み立て、確かめて、署名して入れる）。
