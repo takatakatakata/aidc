@@ -4996,6 +4996,25 @@ table.conn-repos td.act {
 .iphone-missing li + li {
   margin-top: 4px;
 }
+/* 設定 › アクセス権限の Godot：AIDC のスキルの中身（読むだけ） */
+.godot-skill {
+  margin: 0 0 16px;
+}
+.godot-skill summary {
+  cursor: pointer;
+  font-size: 14px;
+}
+.godot-skill pre {
+  margin: 8px 0 0;
+  padding: 16px;
+  max-height: 480px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
 /* 書いてよい場所の外への書き込みを止めたファイル（ステップの詳細） */
 .pflow-denied {
   list-style: none;

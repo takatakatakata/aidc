@@ -205,9 +205,11 @@ export function pickTools(
 export function claudeToolsFor(
   db: DatabaseSync,
   caps: readonly Capability[],
-  o: { dir: string; external: ExternalMode; home?: string },
+  o: { dir: string; external: ExternalMode; home?: string; own?: { name: string; content: string }[] },
 ): ClaudeToolsRequest | undefined {
-  if (!caps.some((c) => isToolCapability(c))) return undefined;
+  // AIDC が持つスキル（Godot など。Q122 (10)）は、CEOの道具の選び方とは別に、条件に合うときに必ず渡す
+  const own = o.own ?? [];
+  if (!caps.some((c) => isToolCapability(c)) && !own.length) return undefined;
   const skills = findSkills(o.home);
   const plugins = findPlugins(o.home);
   const mcpRows = all<{ name: string; url: string }>(
@@ -229,11 +231,12 @@ export function claudeToolsFor(
     plugins.map((p) => p.id),
   );
   const pluginDirs = plugins.filter((p) => pluginIds.includes(p.id)).map((p) => p.dir);
-  if (skillNames.length)
+  if (skillNames.length || own.length)
     pluginDirs.unshift(
       writeSkillPlugin(
         join(o.dir, "aidc-tools"),
         skills.filter((s) => skillNames.includes(s.name)),
+        own,
       ),
     );
   const mcpAll = picked.mcp === "all" && o.external === "all";
@@ -247,10 +250,10 @@ export function claudeToolsFor(
     : chosen.length
       ? { names: chosen.filter((m) => !m.url).map((m) => m.name), urls: chosen.flatMap((m) => (m.url ? [m.url] : [])) }
       : undefined;
-  if (!skillNames.length && !pluginDirs.length && !mcp) return undefined;
+  if (!skillNames.length && !own.length && !pluginDirs.length && !mcp) return undefined;
   return {
     pluginDirs,
-    skills: skillNames.length > 0,
+    skills: skillNames.length > 0 || own.length > 0,
     ...(mcp && { mcp }),
     allow: chosen.map((m) => `mcp__${mcpToolName(m.name)}`),
   };

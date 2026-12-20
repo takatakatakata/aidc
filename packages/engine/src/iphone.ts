@@ -1,21 +1,26 @@
 import { createHash, X509Certificate } from "node:crypto";
-import { lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import type { IphoneInfo, IphoneJobState, IphoneSetupView, Launch } from "@aidc/shared";
+import { CREDENTIAL_DIRS } from "./command-fence.ts";
+import { quote, SANDBOX_EXEC } from "./fence.ts";
 import { osRun, type Runner } from "./ios-sim.ts";
 import { xcodeDeveloperDir } from "./mac-tools.ts";
 import { addHistory, type Ctx, ceoId, workspaceDir } from "./ops.ts";
 import { asDict, asList, asText, type PlistValue, parsePlist, plistXml } from "./plist.ts";
 import { latestRun, projectRow } from "./queries.ts";
-import { ownTmp } from "./temp.ts";
+import { macTempDir, ownTmp, ownTmpDir } from "./temp.ts";
 import { now, OperationError, one } from "./util.ts";
 
 // iPhone に入れる（要件 Q122 (9)、開発計画 M19、技術検証 M19 t5）。
-// 社員がサンドボックスの中で署名なしに組み立てた iPhone のアプリ（.app）を、AIDC が写して署名し、
-// この Mac につないだ CEO の iPhone に入れて起動する。
-// - 社員の書いた組み立ての処理やコードを、Mac の上（署名の鍵がある場所）では動かさない。AIDC が行うのは、写す・ID を書き換える・署名する・入れるだけ
+// 社員が作った Xcode のプロジェクト（または署名なしに組み立てた .app）を、AIDC が写して組み立て・署名し、
+// この Mac につないだ CEO の iPhone に入れて起動する（v0.116 から、組み立ては AIDC が行う。技術検証 M19 t7）。
+// - 社員の書いた組み立ての処理やコードを、サンドボックスの外（署名の鍵がある場所）では動かさない。組み立ては AIDC のサンドボックスの
+//   中で行い、書けるのは写しと Mac の一時フォルダだけ、通信なし、ログイン情報の置き場と AIDC の保存データは読めない
+// - Xcode の常駐の道具 ibtoold はサンドボックスの制限を引き継いで残り、そのあとの CEO の Xcode の組み立てまで壊すため、
+//   組み立ての前後と、社員の実行の終わりに止める
 // - チームの ID・証明書の名前・端末の名前と識別子は、画面・記録・業務履歴に出さず、保存しない（出力は伏せてから返す）
 // - プロファイルがない・iPhone を含まないときは、AIDC 自身の小さな見本で Xcode の自動署名を動かして用意する
 
@@ -370,6 +375,94 @@ export async function checkIosApp(
   return { app, bytes, bundleId: asText(info.CFBundleIdentifier) };
 }
 
+/** 部長が添えた Xcode のプロジェクト（.xcodeproj）を確かめる。写して組み立てるのは、そのプロジェクトのフォルダ */
+export function checkIosProject(root: string, folder: string): { project: string; dir: string; bytes: number } {
+  const project = resolve(root, folder.replace(/\/+$/, ""));
+  const dir = dirname(project);
+  if (!project.endsWith(".xcodeproj") || relative(root, dir).startsWith(".."))
+    throw new IphoneError("folder に、Xcode のプロジェクト（.xcodeproj）の場所を書いてください");
+  let st: ReturnType<typeof lstatSync>;
+  try {
+    st = lstatSync(project);
+  } catch {
+    throw new IphoneError(`${folder} がありません。書き出してから添えてください`);
+  }
+  if (!st.isDirectory() || !existsSync(join(project, "project.pbxproj")))
+    throw new IphoneError(`${folder} は Xcode のプロジェクトではありません（project.pbxproj がありません）`);
+  const real = realpathSync(dir);
+  let bytes = 0;
+  const walk = (d: string) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const at = join(d, e.name);
+      if (e.isSymbolicLink()) {
+        let to: string;
+        try {
+          to = realpathSync(at);
+        } catch {
+          throw new IphoneError(`プロジェクトの中に、行き先のないリンクがあります：${relative(dir, at)}`);
+        }
+        if (relative(real, to).startsWith(".."))
+          throw new IphoneError(`プロジェクトのフォルダの外を指すリンクがあります：${relative(dir, at)}`);
+      } else if (e.isDirectory()) walk(at);
+      else if (e.isFile()) {
+        bytes += statSync(at).size;
+        if (bytes > IPHONE_MAX_BYTES)
+          throw new IphoneError(
+            `プロジェクトのフォルダが大きすぎます（${IPHONE_MAX_BYTES / 1024 ** 3}GB まで。Xcode のプロジェクトは、ほかのものと分けたフォルダに書き出してください）`,
+          );
+      }
+    }
+  };
+  walk(dir);
+  return { project, dir, bytes };
+}
+
+/** 添えた iPhone のアプリ（プロジェクトか .app）を確かめる */
+export async function checkIosLaunch(root: string, folder: string, runner: Runner = osRun) {
+  if (folder.replace(/\/+$/, "").endsWith(".xcodeproj")) {
+    const p = checkIosProject(root, folder);
+    return { kind: "project" as const, path: p.project, bytes: p.bytes };
+  }
+  const a = await checkIosApp(root, folder, runner);
+  return { kind: "app" as const, path: a.app, bytes: a.bytes };
+}
+
+/**
+ * ps（pid・ppid・起動の時刻・場所）の答えから、Xcode の常駐の道具を選ぶ：ibtoold と、ibtoold が起動した IBAgent
+ * （サンドボックスの中で起動すると、制限を引き継いで残る。技術検証 M19 t7）。Xcode の画面の編集が使う IBAgent は選ばない。
+ * since（ミリ秒）を付けると、それより後に起動したものだけ
+ */
+export function xcodeHelpersIn(ps: string, since?: number): number[] {
+  const rows = ps.split("\n").flatMap((line) => {
+    const m = /^\s*(\d+)\s+(\d+)\s+(\w{3} \w{3}\s+\d+ \d\d:\d\d:\d\d \d{4})\s+(.+)$/.exec(line);
+    const [, pid = "", ppid = "", start = "", comm = ""] = m ?? [];
+    return m
+      ? [{ pid: Number(pid), ppid: Number(ppid), at: new Date(start).getTime(), name: basename(comm.trim()) }]
+      : [];
+  });
+  const ib = new Set(rows.filter((r) => r.name === "ibtoold").map((r) => r.pid));
+  return (
+    rows
+      .filter((r) => ib.has(r.pid) || (r.name.startsWith("IBAgent-") && ib.has(r.ppid)))
+      // 起動の時刻は秒までのため、1秒の余裕をとる
+      .filter((r) => since === undefined || r.at >= since - 1000)
+      .map((r) => r.pid)
+  );
+}
+
+/** AIDC が Xcode のプロジェクトを組み立てるサンドボックス。書けるのは work と Mac の一時フォルダ（AIDC 自身のものを除く）、通信なし */
+export function xcodeBuildProfile(o: { work: string; macTmp: string; ownTmp: string; denyRead: string[] }): string {
+  return `(version 1)
+(allow default)
+(deny network*)
+(deny file-write*)
+(allow file-write* (subpath ${quote(o.macTmp)}) (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
+(deny file-write* (subpath ${quote(o.ownTmp)}))
+(allow file-write* (subpath ${quote(o.work)}))
+${o.denyRead.length ? `(deny file-read* ${o.denyRead.map((p) => `(subpath ${quote(p)})`).join(" ")})` : ""}
+`;
+}
+
 /** プロジェクトごとのアプリの ID（チーム共通のプロファイルで署名できる形） */
 export const iphoneBundleId = (projectId: string) =>
   `aidc.app.p${createHash("sha256").update(projectId).digest("hex").slice(0, 12)}`;
@@ -380,6 +473,13 @@ export interface IphoneTool {
   facts(signal?: AbortSignal): Promise<IphoneFacts>;
   /** AIDC 自身の見本で Xcode の自動署名を動かし、端末の登録とプロファイルを用意する */
   prepare(team: string, device: IphoneDevice, signal: AbortSignal): Promise<void>;
+  /**
+   * 写しの Xcode のプロジェクト（work の中）を、サンドボックスの中で署名なしに実機向けに組み立て、できた .app の場所を返す。
+   * 前後に Xcode の常駐の道具を止める
+   */
+  build(project: string, work: string, signal: AbortSignal): Promise<string>;
+  /** since（ミリ秒）より後に起動した Xcode の常駐の道具を止める（社員の実行の終わり） */
+  stopHelpers(since: number): Promise<void>;
   /** 写しのアプリ（work の中）に ID を入れて署名する */
   sign(app: string, bundleId: string, use: Required<IphoneUse>, signal: AbortSignal): Promise<void>;
   install(app: string, device: IphoneDevice, signal: AbortSignal): Promise<void>;
@@ -433,7 +533,8 @@ const SETUP_PBX = (() => {
 export class MacIphone implements IphoneTool {
   /** 伏せる値（チームの ID、端末の名前・識別子） */
   private secrets: string[] = [];
-  constructor(private readonly o: { runner?: Runner; home?: string } = {}) {}
+  /** denyRead：組み立てに読ませない場所（AIDC の保存データなど。ログイン情報の置き場は足す） */
+  constructor(private readonly o: { runner?: Runner; home?: string; denyRead?: string[] } = {}) {}
 
   private get run(): Runner {
     return this.o.runner ?? osRun;
@@ -575,6 +676,88 @@ export class MacIphone implements IphoneTool {
     }
   }
 
+  private async helpers(since?: number) {
+    const ps = await this.run("/bin/ps", ["-axo", "pid=,ppid=,lstart=,comm=", "-U", String(process.getuid?.() ?? "")], {
+      timeoutMs: 10_000,
+    });
+    for (const pid of xcodeHelpersIn(ps.out, since))
+      try {
+        process.kill(pid, "SIGTERM");
+      } catch {
+        // もう終わっている
+      }
+  }
+
+  stopHelpers(since: number) {
+    return this.helpers(since);
+  }
+
+  async build(project: string, work: string, signal: AbortSignal) {
+    const env = await this.env();
+    const home = this.o.home ?? homedir();
+    const tmp = join(work, "tmp");
+    await mkdir(tmp, { recursive: true });
+    const profile = xcodeBuildProfile({
+      work,
+      macTmp: macTempDir(),
+      ownTmp: ownTmpDir(),
+      denyRead: [...(this.o.denyRead ?? []), ...CREDENTIAL_DIRS.map((d) => join(home, d)), join(home, ".expo")],
+    });
+    const fenced = (args: string[]) => ["-p", profile, "/usr/bin/xcrun", "xcodebuild", "-project", project, ...args];
+    const o = { env: { ...env, TMPDIR: tmp }, signal, timeoutMs: 10 * 60_000 };
+    const list = await this.run(SANDBOX_EXEC, fenced(["-list", "-json"]), o);
+    let schemes: string[] = [];
+    try {
+      schemes = asList((JSON.parse(list.out) as { project?: { schemes?: unknown } }).project?.schemes as PlistValue)
+        .map(asText)
+        .filter(Boolean);
+    } catch {
+      // 下で断る
+    }
+    const name = basename(project, ".xcodeproj");
+    const scheme = schemes.includes(name) ? name : schemes.length === 1 ? schemes[0] : undefined;
+    if (!scheme)
+      throw new IphoneError(
+        schemes.length
+          ? `Xcode のプロジェクトに組み立てのしかた（スキーム）が複数あります。プロジェクトと同じ名前のスキーム（${name}）を作ってください`
+          : "Xcode のプロジェクトを読めませんでした",
+        this.mask(`${list.out}\n${list.err}`).slice(-3000),
+      );
+    const since = Date.now();
+    await this.helpers();
+    try {
+      await this.must(
+        SANDBOX_EXEC,
+        fenced([
+          "-scheme",
+          scheme,
+          "-sdk",
+          "iphoneos",
+          "-configuration",
+          "Debug",
+          "-derivedDataPath",
+          join(work, "dd"),
+          "-destination",
+          "generic/platform=iOS",
+          "CODE_SIGNING_ALLOWED=NO",
+          "build",
+        ]),
+        "Xcode で組み立てられませんでした（記録を見て、社員に直してもらってください）",
+        o,
+      );
+    } finally {
+      await this.helpers(since);
+    }
+    const products = join(work, "dd", "Build", "Products", "Debug-iphoneos");
+    const apps = existsSync(products) ? readdirSync(products).filter((x) => x.endsWith(".app")) : [];
+    const [only] = apps;
+    if (apps.length !== 1 || !only)
+      throw new IphoneError(
+        apps.length ? "組み立てでアプリが2つ以上できました。1つにしてください" : "組み立てでアプリができませんでした",
+      );
+    return join(products, only);
+  }
+
   async sign(app: string, bundleId: string, use: Required<IphoneUse>, signal: AbortSignal) {
     const info = join(app, "Info.plist");
     await this.must("/usr/bin/xattr", ["-cr", app], "アプリの写しを整えられませんでした", { signal });
@@ -632,9 +815,34 @@ export class MacIphone implements IphoneTool {
   }
 }
 
+/** 中身を確かめられる、最小の実機向けのアプリ（偽の道具と試験用） */
+export async function writeFakeApp(app: string, exe = basename(app, ".app")): Promise<string> {
+  await mkdir(app, { recursive: true });
+  await writeFile(
+    join(app, "Info.plist"),
+    plistXml({
+      CFBundleExecutable: exe,
+      CFBundleIdentifier: "com.example.fake",
+      CFBundleSupportedPlatforms: ["iPhoneOS"],
+    }),
+  );
+  // 64 ビットの arm64 の Mach-O で、LC_BUILD_VERSION（iOS）を1つ持つもの
+  const b = Buffer.alloc(32 + 24);
+  b.writeUInt32LE(0xfeedfacf, 0);
+  b.writeUInt32LE(0x0100000c, 4);
+  b.writeUInt32LE(2, 12);
+  b.writeUInt32LE(1, 16);
+  b.writeUInt32LE(24, 20);
+  b.writeUInt32LE(0x32, 32);
+  b.writeUInt32LE(24, 36);
+  b.writeUInt32LE(2, 40);
+  await writeFile(join(app, exe), b);
+  return app;
+}
+
 /** 画面の試験と単体試験の道具（何も入れず、流れだけをたどる）。needsPrepare：プロファイルに iPhone がまだ入っていない */
 export function fakeIphoneTool(
-  o: { facts?: Partial<IphoneFacts>; needsPrepare?: boolean; fail?: "install" | "launch" | "prepare" } = {},
+  o: { facts?: Partial<IphoneFacts>; needsPrepare?: boolean; fail?: "install" | "launch" | "prepare" | "build" } = {},
 ) {
   const far = Date.now() + 365 * 24 * 60 * 60_000;
   const device: IphoneDevice = {
@@ -675,6 +883,15 @@ export function fakeIphoneTool(
       calls.push("prepare");
       if (o.fail === "prepare") throw new IphoneError("Xcode で開発用のプロファイルを用意できませんでした");
       prepared = true;
+    },
+    async build(project, work) {
+      calls.push(`build ${basename(project)}`);
+      if (o.fail === "build")
+        throw new IphoneError("Xcode で組み立てられませんでした（記録を見て、社員に直してもらってください）");
+      return writeFakeApp(join(work, "dd", `${basename(project, ".xcodeproj")}.app`));
+    },
+    async stopHelpers() {
+      calls.push("stopHelpers");
     },
     async sign(app, bundleId) {
       calls.push(`sign ${basename(app)} ${bundleId}`);
@@ -738,7 +955,10 @@ export class IphoneInstalls {
   }
 
   /** 入れ始める（裏で進め、知らせで画面に伝える） */
-  start(p: { projectId: string; title: string; app: string; bundleId: string }, done: (model: string) => void) {
+  start(
+    p: { projectId: string; title: string; source: { kind: "app" | "project"; path: string }; bundleId: string },
+    done: (model: string, bytes: number) => void,
+  ) {
     if (this.busy()) {
       if (this.job?.projectId === p.projectId) throw new OperationError("iPhone に入れています", 409, true);
       throw new OperationError(
@@ -778,17 +998,27 @@ export class IphoneInstalls {
               "開発用のプロファイルに、つないだ iPhone が入りませんでした。設定 › アクセス権限で状態を確かめてください",
             );
         }
-        this.set(job, { state: "signing" });
         work = await ownTmp("aidc-iphone-");
-        const copy = join(work, basename(p.app));
-        await this.o.copy(p.app, copy, signal);
-        await this.o.tool.sign(copy, p.bundleId, use as Required<IphoneUse>, signal);
+        let app: string;
+        if (p.source.kind === "project") {
+          // プロジェクトのフォルダごと写し、AIDC のサンドボックスの中で組み立てる（技術検証 M19 t7）
+          this.set(job, { state: "building" });
+          const src = join(work, "src");
+          await this.o.copy(dirname(p.source.path), src, signal);
+          app = await this.o.tool.build(join(src, basename(p.source.path)), work, signal);
+        } else {
+          app = join(work, basename(p.source.path));
+          await this.o.copy(p.source.path, app, signal);
+        }
+        const checked = await checkIosApp(work, relative(work, app));
+        this.set(job, { state: "signing" });
+        await this.o.tool.sign(app, p.bundleId, use as Required<IphoneUse>, signal);
         this.set(job, { state: "installing" });
-        await this.o.tool.install(copy, use.device, signal);
+        await this.o.tool.install(app, use.device, signal);
         this.set(job, { state: "launching" });
         await this.o.tool.launch(p.bundleId, use.device, signal);
         this.set(job, { state: "done", finishedAt: now() });
-        done(use.device.model);
+        done(use.device.model, checked.bytes);
       } catch (e) {
         if (this.job !== job) return;
         if (!(e instanceof IphoneError)) console.error("[iphone]", e);
@@ -873,23 +1103,23 @@ export async function installIphone(ctx: Ctx, projectId: string, index: unknown)
   const { r, apps } = iosApps(ctx, projectId);
   const l = apps[typeof index === "number" ? index : 0];
   if (!r || !l) throw new OperationError("iPhone に入れられるアプリが見つかりません", 409, true);
-  let checked: Awaited<ReturnType<typeof checkIosApp>>;
+  let checked: Awaited<ReturnType<typeof checkIosLaunch>>;
   try {
-    checked = await checkIosApp(workspaceDir(ctx, r.id), l.folder);
+    checked = await checkIosLaunch(workspaceDir(ctx, r.id), l.folder);
   } catch (e) {
     if (e instanceof IphoneError) throw new OperationError(`「${l.title}」：${e.message}`, 409);
     throw e;
   }
   const bundleId = iphoneBundleId(projectId);
-  ctx.iphone.start({ projectId, title: l.title, app: checked.app, bundleId }, (model) => {
+  ctx.iphone.start({ projectId, title: l.title, source: checked, bundleId }, (model, bytes) => {
     addHistory(ctx, {
       kind: "project_iphone_installed",
-      summary: `「${l.title}」を iPhone（${model}）に入れて起動した（${(checked.bytes / 1e6).toFixed(1)}MB）`,
+      summary: `「${l.title}」を iPhone（${model}）に入れて起動した（${(bytes / 1e6).toFixed(1)}MB）`,
       actorId: ceoId(ctx),
       departmentId: r.department_id,
       projectId,
       runId: r.id,
-      data: { title: l.title, bytes: checked.bytes, model, bundleId },
+      data: { title: l.title, bytes, model, bundleId },
     });
   });
   return iphoneInfo(ctx, projectId);

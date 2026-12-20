@@ -14,7 +14,8 @@ const day = (iso: string) =>
 const STATE: Record<Exclude<IphoneJobState, "done" | "failed">, string> = {
   checking: "署名と iPhone の準備を確かめています",
   preparing: "Xcode で開発用のプロファイルを用意しています（iPhone の登録を含みます）",
-  signing: "写しを作って署名しています",
+  building: "写しを作り、Xcode で組み立てています（1〜2分かかることがあります）",
+  signing: "署名しています",
   installing: "iPhone に入れています",
   launching: "iPhone で起動しています",
 };
@@ -214,7 +215,7 @@ export function IphoneSettings() {
   );
 }
 
-function Row({ name, ok, text }: { name: string; ok: boolean; text: string }) {
+export function Row({ name, ok, text }: { name: string; ok: boolean; text: string }) {
   return (
     <li>
       <div className="ios-part">

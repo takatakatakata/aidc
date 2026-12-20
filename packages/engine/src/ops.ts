@@ -13,6 +13,7 @@ import type { ChangeBus } from "./bus.ts";
 import type { SecretVault } from "./connections.ts";
 import type { ExpoDeliveries } from "./expo-go.ts";
 import type { GithubDeps } from "./github.ts";
+import type { GodotChecks } from "./godot.ts";
 import type { IosHost } from "./ios.ts";
 import type { IphoneInstalls } from "./iphone.ts";
 import type { ToolCheck } from "./mac-tools.ts";
@@ -47,6 +48,8 @@ export interface Ctx {
   expo?: ExpoDeliveries;
   /** iPhone に入れる（Q122 (9)） */
   iphone?: IphoneInstalls;
+  /** Godot の確かめ（Q122 (10)） */
+  godot?: GodotChecks;
   /** 道具がこの Mac に入っているかの確かめ（試験では差し替える。Q118） */
   checkTool?: (command: string) => Promise<ToolCheck>;
   /** 接続の認証情報の保存庫（Mac のキーチェーン。なければ接続を登録できない。Q112） */

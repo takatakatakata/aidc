@@ -51,6 +51,7 @@ import {
   exportHistory,
   fenceOfProject,
   githubView,
+  godotSetupView,
   hire,
   historyCountBefore,
   historyDetail,
@@ -900,6 +901,8 @@ export function createApp(deps: AppDeps) {
   });
   // 設定 › アクセス権限の「iPhone に入れる」の状態（Q122 (9)）。名前・ID は返さない
   app.get("/api/connections/iphone", async (c) => c.json(await iphoneSetupView(ctx(c), c.req.query("fresh") === "1")));
+  // 設定 › アクセス権限の「Godot」（Q122 (10)）：CEO が入れた Godot の状態と、AIDC のスキル「godot」の中身
+  app.get("/api/connections/godot", async (c) => c.json(await godotSetupView(ctx(c), c.req.query("fresh") === "1")));
   app.delete("/api/connections/expo", (c) => {
     pcOnlyRoute(c, "接続の設定");
     deleteExpoAccount(ctx(c));

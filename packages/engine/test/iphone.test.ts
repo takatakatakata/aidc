@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createProject, Engine, queries, requestProject } from "../src/index.ts";
 import {
   checkIosApp,
+  checkIosProject,
   deviceErrorText,
   fakeIphoneTool,
   type IphoneFacts,
@@ -18,6 +19,8 @@ import {
   planIphone,
   readDevices,
   readProfile,
+  xcodeBuildProfile,
+  xcodeHelpersIn,
 } from "../src/iphone.ts";
 import { workspaceDir } from "../src/ops.ts";
 import { parsePlist, plistXml } from "../src/plist.ts";
@@ -280,7 +283,11 @@ describe("iPhone に入れる：社員が組み立てた .app の確かめ", () 
       from: "manager",
       kind: "ios",
     });
-    expect(() => normalizeLaunch({ title: "ゲーム", folder: "build", kind: "ios" })).toThrow(/\.app の場所/);
+    expect(() => normalizeLaunch({ title: "ゲーム", folder: "build", kind: "ios" })).toThrow(/\.xcodeproj/);
+    expect(normalizeLaunch({ title: "ゲーム", folder: "./ios/Game.xcodeproj/", kind: "ios" })).toMatchObject({
+      folder: "ios/Game.xcodeproj",
+      kind: "ios",
+    });
     expect(() => normalizeLaunch({ title: "ゲーム", folder: "b/G.app", command: "make", kind: "ios" })).toThrow(
       /command を書きません/,
     );
@@ -295,6 +302,68 @@ describe("iPhone に入れる：社員が組み立てた .app の確かめ", () 
   it("plist の読み書き", () => {
     const v = { a: "x<&>", b: true, c: 3, d: ["e"], f: { g: false } };
     expect(parsePlist(plistXml(v))).toEqual(v);
+  });
+});
+
+/** Godot が書き出した形の Xcode のプロジェクト */
+function fakeProject(root: string, name = "Game") {
+  const dir = join(root, "ios");
+  mkdirSync(join(dir, `${name}.xcodeproj`), { recursive: true });
+  writeFileSync(join(dir, `${name}.xcodeproj`, "project.pbxproj"), "// !$*UTF8*$!\n{}\n");
+  mkdirSync(join(dir, name), { recursive: true });
+  writeFileSync(join(dir, `${name}.pck`), "pck");
+  return { dir, folder: `ios/${name}.xcodeproj` };
+}
+
+describe("iPhone に入れる：Xcode のプロジェクトを AIDC が組み立てる", () => {
+  it("プロジェクトの場所と中身を確かめ、プロジェクトのフォルダごとの大きさを返す", () => {
+    const root = temp("iphone-proj");
+    const { dir, folder } = fakeProject(root);
+    expect(checkIosProject(root, folder)).toMatchObject({
+      project: join(dir, "Game.xcodeproj"),
+      dir,
+      bytes: Buffer.byteLength("// !$*UTF8*$!\n{}\n") + 3,
+    });
+    expect(() => checkIosProject(root, "ios/Game")).toThrow(/\.xcodeproj/);
+    expect(() => checkIosProject(root, "../x/Game.xcodeproj")).toThrow(/\.xcodeproj/);
+    expect(() => checkIosProject(root, "ios/None.xcodeproj")).toThrow(/ありません/);
+    mkdirSync(join(dir, "Empty.xcodeproj"));
+    expect(() => checkIosProject(root, "ios/Empty.xcodeproj")).toThrow(/project\.pbxproj/);
+    symlinkSync(tmpdir(), join(dir, "Game", "out"));
+    expect(() => checkIosProject(root, folder)).toThrow(/外を指すリンク/);
+  });
+
+  it("サンドボックスの中で起動した Xcode の常駐の道具を、起動の時刻で選ぶ", () => {
+    const ps = [
+      "  101     1 Sun Dec 20 17:49:08 2026     /Applications/Xcode.app/Contents/Developer/usr/bin/ibtoold",
+      "  102   101 Sun Dec 20 17:50:04 2026     /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Overlays/IBAgent-iOS",
+      "  103     1 Sun Dec 20 17:50:04 2026     /usr/bin/ibtool",
+      "  104     1 Mon Dec  7 09:01:02 2026     /Applications/Xcode.app/Contents/Developer/usr/bin/ibtoold",
+      // Xcode の画面の編集が使う IBAgent（Xcode が起動したもの）は止めない
+      "  105   200 Sun Dec 20 17:50:05 2026     /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Overlays/IBAgent-iOS",
+      "  200     1 Sun Dec 20 09:00:00 2026     /Applications/Xcode.app/Contents/MacOS/Xcode",
+    ].join("\n");
+    expect(xcodeHelpersIn(ps)).toEqual([101, 102, 104]);
+    expect(xcodeHelpersIn(ps, new Date("Sun Dec 20 17:50:00 2026").getTime())).toEqual([102]);
+  });
+
+  it("組み立てのサンドボックスは、通信を断り、写しと一時フォルダ（AIDC 自身のものを除く）にだけ書かせる", () => {
+    const p = xcodeBuildProfile({
+      work: "/T/aidc-own/aidc-iphone-x",
+      macTmp: "/T",
+      ownTmp: "/T/aidc-own",
+      denyRead: ["/data", "/Users/ceo/.ssh"],
+    });
+    expect(p).toContain("(deny network*)");
+    // あとの決まりが勝つため、一時フォルダ → AIDC 自身のもの（断る）→ 写し（許す）の順に書く
+    const order = [
+      '(subpath "/T")',
+      '(deny file-write* (subpath "/T/aidc-own"))',
+      '(allow file-write* (subpath "/T/aidc-own/aidc-iphone-x"))',
+    ];
+    expect(order.map((x) => p.indexOf(x)).every((n, i, a) => n >= 0 && (i === 0 || n > (a[i - 1] ?? 0)))).toBe(true);
+    expect(p).toContain('(deny file-read* (subpath "/data") (subpath "/Users/ceo/.ssh"))');
+    expect(() => xcodeBuildProfile({ work: '/a"b', macTmp: "/T", ownTmp: "/T/o", denyRead: [] })).toThrow();
   });
 });
 
@@ -359,6 +428,45 @@ describe("iPhone に入れる：プロジェクトから", () => {
     expect(h.summary).toContain("「3D ゲーム」を iPhone（iPhone 17）に入れて起動した");
     expect(`${h.summary}${h.data}`).not.toMatch(/FAKETEAM|FAKE-UDID|FAKE-ID/);
     expect(left()).toEqual(before);
+  });
+
+  it("添えた Xcode のプロジェクトを、写して組み立ててから署名して入れ、組み立てたアプリの大きさを残す", async () => {
+    const s = setup();
+    const { folder } = fakeProject(s.root);
+    const before = left();
+    const r = await callToolAsync(s.engine.ctx, s.manager, "set_launch", {
+      items: [{ title: "3D ゲーム", folder, device: "iphone", kind: "ios" }],
+    });
+    expect(r.isError).toBeFalsy();
+    await installIphone(s.engine.ctx, s.id, 0);
+    expect(await s.until(["done", "failed"])).toMatchObject({ state: "done", error: null });
+    const bundle = iphoneBundleId(s.id);
+    expect(s.tool.calls).toEqual([
+      "build Game.xcodeproj",
+      `sign Game.app ${bundle}`,
+      "install Game.app",
+      `launch ${bundle}`,
+    ]);
+    const h = s.store.db.prepare("SELECT data FROM history WHERE kind = 'project_iphone_installed'").get() as {
+      data: string;
+    };
+    // 大きさは、添えたプロジェクトではなく、組み立てたアプリのもの
+    expect(JSON.parse(h.data).bytes).toBeGreaterThan(56);
+    expect(left()).toEqual(before);
+  });
+
+  it("組み立てられなければ、理由を示して入れない", async () => {
+    const s = setup(fakeIphoneTool({ fail: "build" }));
+    const { folder } = fakeProject(s.root);
+    await callToolAsync(s.engine.ctx, s.manager, "set_launch", {
+      items: [{ title: "3D ゲーム", folder, device: "iphone", kind: "ios" }],
+    });
+    await installIphone(s.engine.ctx, s.id, 0);
+    expect(await s.until(["done", "failed"])).toMatchObject({
+      state: "failed",
+      error: expect.stringContaining("Xcode で組み立てられませんでした"),
+    });
+    expect(s.tool.calls).toEqual(["build Game.xcodeproj"]);
   });
 
   it("入れられないときは理由を示し、同時には1つだけ入れる", async () => {

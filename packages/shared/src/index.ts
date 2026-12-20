@@ -1107,7 +1107,32 @@ export interface IphoneSetupView {
   checkedAt: string;
 }
 
-export type IphoneJobState = "checking" | "preparing" | "signing" | "installing" | "launching" | "done" | "failed";
+export type IphoneJobState =
+  | "checking"
+  | "preparing"
+  | "building"
+  | "signing"
+  | "installing"
+  | "launching"
+  | "done"
+  | "failed";
+
+/** 設定 › アクセス権限の「Godot」（Q122 (10)）。CEO が入れた Godot を AIDC が確かめたもの */
+export interface GodotSetupView {
+  /** 社員に使わせられるか（本体が Godot 4 で、Web 用と iOS 用のひな形がある） */
+  usable: boolean;
+  /** 本体の場所（Godot.app） */
+  app: string | null;
+  /** 版（例：4.8.stable.official.6b1d9928d） */
+  version: string | null;
+  /** 書き出しのひな形の場所と、ひな形があるか */
+  templates: { dir: string | null; web: boolean; ios: boolean };
+  /** 足りないものと入れ方（CEO が行うもの） */
+  missing: string[];
+  /** AIDC が持つスキル「godot」の中身（編集できない） */
+  skill: string;
+  checkedAt: string;
+}
 
 /** プロジェクトの「iPhone に入れる」 */
 export interface IphoneInfo {

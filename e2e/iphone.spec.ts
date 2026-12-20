@@ -5,8 +5,9 @@ import { DatabaseSync } from "node:sqlite";
 import { _electron as electron, expect, type Page, test } from "@playwright/test";
 import { toolbar } from "./ui.ts";
 
-// iPhone に入れる（Q122 (9)）：設定 › アクセス権限で準備の様子を見て、プロジェクトの詳細から入れる。
-// 署名と取り付けの道具は偽物（AIDC_IPHONE=fake）で、何も入れない
+// iPhone に入れる（Q122 (9)）と Godot（Q122 (10)）：設定 › アクセス権限で準備の様子と Godot の状態を見て、
+// プロジェクトの詳細から、部長が添えた Xcode のプロジェクトを組み立てて入れる。
+// 組み立て・署名・取り付けの道具と Godot は偽物（AIDC_IPHONE=fake・AIDC_GODOT=fake）で、何も動かさない
 
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
 
@@ -17,35 +18,18 @@ const api = <T>(win: Page, method: string, path: string, body?: unknown) =>
     [method, path, body] as const,
   ) as Promise<T>;
 
-/** 社員が署名なしで組み立てた形の .app（実行ファイルは arm64・iOS の Mach-O の頭だけ） */
-function fakeApp(folder: string) {
-  const app = join(folder, "build", "Game.app");
-  mkdirSync(app, { recursive: true });
-  writeFileSync(
-    join(app, "Info.plist"),
-    `<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>Game</string>
-<key>CFBundleIdentifier</key><string>com.example.game</string>
-<key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
-</dict></plist>`,
-  );
-  const exe = Buffer.alloc(56);
-  exe.writeUInt32LE(0xfeedfacf, 0);
-  exe.writeUInt32LE(0x0100000c, 4);
-  exe.writeUInt32LE(1, 16);
-  exe.writeUInt32LE(24, 20);
-  exe.writeUInt32LE(0x32, 32);
-  exe.writeUInt32LE(24, 36);
-  exe.writeUInt32LE(2, 40);
-  writeFileSync(join(app, "Game"), exe);
+/** Godot が書き出した形の Xcode のプロジェクト（組み立ては偽の道具が行う） */
+function fakeProject(folder: string) {
+  mkdirSync(join(folder, "ios", "Game.xcodeproj"), { recursive: true });
+  writeFileSync(join(folder, "ios", "Game.xcodeproj", "project.pbxproj"), "// !$*UTF8*$!\n{}\n");
+  writeFileSync(join(folder, "ios", "Game.pck"), "pck");
 }
 
-test("iPhone に入れる：準備の様子を見て、プロジェクトから入れると業務履歴に残る", async () => {
+test("iPhone に入れる：準備の様子と Godot を見て、プロジェクトから組み立てて入れると業務履歴に残る", async () => {
   test.setTimeout(120_000);
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-iphone-"));
   const folder = mkdtempSync(join(tmpdir(), "aidc-e2e-iphone-app-"));
-  fakeApp(folder);
+  fakeProject(folder);
   const app = await electron.launch({
     args: [appDir],
     env: {
@@ -55,6 +39,7 @@ test("iPhone に入れる：準備の様子を見て、プロジェクトから�
       AIDC_SEED: "sample",
       AIDC_VAULT: "memory",
       AIDC_IPHONE: "fake",
+      AIDC_GODOT: "fake",
     },
   });
   const shot = async (page: Page, name: string) => {
@@ -75,6 +60,18 @@ test("iPhone に入れる：準備の様子を見て、プロジェクトから�
     await expect(setup).not.toContainText("FAKE");
     await setup.scrollIntoViewIfNeeded();
     await shot(win, "iphone-1-settings.png");
+    // Godot：使える状態と、社員に付けるスキル（読むだけ。書き換える欄はない）
+    const godot = win.getByRole("region", { name: "Godot" });
+    await expect(godot).toContainText("使えます。条件に合う社員に Godot の場所と版を伝え、下のスキルを必ず付けます。");
+    await expect(godot).toContainText("/Applications/Godot.app（4.8.stable.official.fake）");
+    await godot.getByText("社員に付けるスキル「godot」").click();
+    await expect(godot.locator("pre")).toContainText("name: godot");
+    await expect(godot.locator("pre")).toContainText("Xcode の組み立て（`xcodebuild`）をしない");
+    await expect(godot.getByRole("textbox")).toHaveCount(0);
+    await godot.scrollIntoViewIfNeeded();
+    await shot(win, "iphone-1b-godot.png");
+    await godot.getByRole("button", { name: "確かめ直す" }).click();
+    await expect(godot).toContainText("使えます");
     await win.keyboard.press("Escape");
 
     const org = await api<{ departments: { id: string; name: string }[] }>(win, "GET", "/api/org");
@@ -93,7 +90,7 @@ test("iPhone に入れる：準備の様子を見て、プロジェクトから�
       JSON.stringify([
         {
           title: "3D ゲーム",
-          folder: "build/Game.app",
+          folder: "ios/Game.xcodeproj",
           command: "",
           output: ".",
           device: "iphone",
@@ -109,7 +106,7 @@ test("iPhone に入れる：準備の様子を見て、プロジェクトから�
     // 種類 ios のアプリは、動かしてみるには出さない
     await expect(win.getByRole("region", { name: "動かしてみる" })).toHaveCount(0);
     const sec = win.getByRole("region", { name: "iPhone に入れる", exact: true });
-    await expect(sec).toContainText("build/Game.app");
+    await expect(sec).toContainText("ios/Game.xcodeproj");
     await sec.scrollIntoViewIfNeeded();
     await shot(win, "iphone-2-detail.png");
     const button = sec.getByRole("button", { name: "iPhone に入れる" });

@@ -111,6 +111,18 @@ export {
   saveGithub,
 } from "./github.ts";
 export {
+  fakeGodot,
+  GodotChecks,
+  type GodotFacts,
+  type GodotUse,
+  godotFor,
+  godotSetupView,
+  planGodot,
+  readGodot,
+  templateName,
+} from "./godot.ts";
+export { GODOT_SKILL, GODOT_SKILL_NAME } from "./godot-skill.ts";
+export {
   HISTORY_CATEGORY_LABELS,
   type HistoryFilter,
   historyCategory,
@@ -122,6 +134,8 @@ export { EXPO_GO, type IosHost, IosSimulators } from "./ios.ts";
 export { fakeIos } from "./ios-fake.ts";
 export {
   checkIosApp,
+  checkIosLaunch,
+  checkIosProject,
   fakeIphoneTool,
   IphoneError,
   IphoneInstalls,
@@ -132,6 +146,9 @@ export {
   iphoneSetupView,
   MacIphone,
   planIphone,
+  writeFakeApp,
+  xcodeBuildProfile,
+  xcodeHelpersIn,
 } from "./iphone.ts";
 export {
   addDocument,

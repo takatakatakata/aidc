@@ -128,3 +128,11 @@ ibtoold の問題：
 - 先にサンドボックスの外で ibtoold を起動しておき、そのあと AIDC のサンドボックス（書けるのは写しと一時フォルダだけ、外への通信なし）の中で組み立てると、通り（約6秒）、あとの外の組み立ても壊れなかった。
 
 案：社員は Godot で Xcode のプロジェクトまでを書き出し、`xcodebuild` は動かさない。組み立ては「iPhone に入れる」の中で AIDC が行う（写しを作り、ibtoold をサンドボックスの外で用意してから、AIDC のサンドボックスの中で署名なしに組み立て、確かめて、署名して入れる）。
+
+## 11. 段階B（2026年12月20日）
+
+- Godot の確かめ：`/Applications/Godot.app` か `~/Applications/Godot.app` の本体の `--headless --version`（何も書かず 0.15 秒）と、`~/Library/Application Support/Godot/export_templates/<版>/` の `web_nothreads_release.zip`・`ios.zip`。設定 › アクセス権限の「Godot」に示す。
+- スキル「godot」は AIDC の版の中に持つ（`packages/engine/src/godot-skill.ts`。段階Aの下書き `docs/skills/godot/SKILL.md` は消した）。起動のたびに、社員に渡すプラグイン aidc-tools の中に `skills/godot/SKILL.md` として書く。CEO の同じ名前のスキルより AIDC のものを使う。
+- 組み立て（`spikes/m19/t8-build.mjs`）：Godot が書き出した Xcode のプロジェクト（約 420MB、複製で写す）を、AIDC のサンドボックスの中で約 8 秒で組み立て、署名して入れるまで 12.5 秒。組み立ての前後に ibtoold を止め、あとに残らなかった。そのあとの外の組み立ても通った。
+- AIDC の組み立てのサンドボックスは「すべて許し、書き込みと通信を断る」形にした（Xcode はシミュレーターの仕組みなど多くの OS の部品を使い、AIDC の動かしてみるの「すべて断る」形では動かないため）。書けるのは写しと Mac の一時フォルダ（AIDC 自身のものを除く）。一時フォルダは、ibtool と ibtoold のやり取りのファイルが置かれるため要る。ログイン情報の置き場と AIDC の保存データは読ませない。
+- 止める IBAgent は、ibtoold が起動したものだけにした（Xcode の画面の編集が使う IBAgent は止めない）。

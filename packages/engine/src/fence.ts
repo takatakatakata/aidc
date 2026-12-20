@@ -10,7 +10,7 @@ import { CLEAN_ENV, userPath } from "./mac-tools.ts";
 
 export const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 
-const quote = (p: string) => {
+export const quote = (p: string) => {
   // 決まりの文に入れられない文字がある場所では動かさない（取り違えて緩めないため）
   if (/["\\\n\r]/.test(p)) throw new Error("動かす場所の名前に、使えない文字があります");
   return `"${p}"`;

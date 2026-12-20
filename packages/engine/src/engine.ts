@@ -18,6 +18,8 @@ import { commandEnv, freePort, type Listener, ServerWatch } from "./devenv.ts";
 import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
 import { ExpoDeliveries, type ExpoTool, easTool } from "./expo-go.ts";
 import { githubToolDefs } from "./github.ts";
+import { GodotChecks, type GodotUse, godotFor } from "./godot.ts";
+import { GODOT_SKILL, GODOT_SKILL_NAME } from "./godot-skill.ts";
 import { purgeHistory } from "./history.ts";
 import { IOS_LIMIT_SECONDS, IOS_WAIT_SECONDS, IosSimulators } from "./ios.ts";
 import { IphoneInstalls, type IphoneTool, MacIphone } from "./iphone.ts";
@@ -79,6 +81,8 @@ export interface EngineOptions {
   expo?: ExpoTool | false;
   /** iPhone に入れる道具（試験では偽物。false なら入れない。なければこの Mac の Xcode・devicectl を使う） */
   iphone?: IphoneTool | false;
+  /** Godot の確かめ（試験用。なければこの Mac の「アプリケーション」フォルダを見る。false で使わない） */
+  godot?: GodotChecks | false;
   /** 道具が入っているかの確かめ（試験用） */
   checkTool?: Ctx["checkTool"];
   /** 接続の認証情報の保存庫（Mac のキーチェーン。Q112） */
@@ -221,10 +225,11 @@ export class Engine {
         opts.iphone === false
           ? undefined
           : new IphoneInstalls({
-              tool: opts.iphone ?? new MacIphone(),
+              tool: opts.iphone ?? new MacIphone({ denyRead: [realOf(opts.dataDir)] }),
               copy: copyTree,
               onChange: (projectId) => this.bus.emit({ topic: "tryout", projectId: projectId ?? undefined }),
             }),
+      godot: opts.godot === false ? undefined : (opts.godot ?? new GodotChecks()),
       db: opts.store.db,
       bus: this.bus,
       dataDir: opts.dataDir,
@@ -687,12 +692,14 @@ export class Engine {
     // 会話が実際に始まっていれば再開する（最初の実行がログイン前などで始まらなかった場合は新しく始める）
     const fresh = !one<{ id: string }>(db, "SELECT id FROM agent_runs WHERE session_id = ? LIMIT 1", session);
     const system = managerSystem(db, dept.manager_id, r.department_id);
+    const godot = (await this.ctx.godot?.check())?.use;
     const result = await this.invoke({
       employeeId: dept.manager_id,
       runId: job.runId,
       role: "manager",
       eventId: job.eventId,
-      prompt: (ev?.interrupted ? INTERRUPTED_MANAGER : "") + handover + managerPrompt(db, job.runId, job.body),
+      prompt: (ev?.interrupted ? INTERRUPTED_MANAGER : "") + handover + managerPrompt(db, job.runId, job.body, godot),
+      godot,
       system: system.text,
       skillVersion: system.skillVersion,
       personalSkillVersion: system.personalSkillVersion,
@@ -1045,6 +1052,7 @@ export class Engine {
       });
     // コードの仕事で同時に進むステップは、写しの作業用ブランチで作業し、先に終えたステップのブランチを取り込む（M13 段階C）
     const place = this.prepareWorkspace(job.runId, job.taskId, t.step_id, t.assignee_id, say);
+    const godot = (await this.ctx.godot?.check())?.use;
     const result = await this.invoke({
       employeeId: t.assignee_id,
       runId: job.runId,
@@ -1055,8 +1063,9 @@ export class Engine {
       prompt:
         (t.interrupted ? INTERRUPTED_MEMBER : "") +
         (t.resume_note ? `${t.resume_note}\n\n` : "") +
-        memberPrompt(db, job.taskId) +
+        memberPrompt(db, job.taskId, godot) +
         (place?.note ? `\n\n${place.note}` : ""),
+      godot,
       system: system.text,
       skillVersion: system.skillVersion,
       personalSkillVersion: system.personalSkillVersion,
@@ -1378,6 +1387,8 @@ export class Engine {
     /** git のリポジトリで動かすメンバーの commit の作者 */
     gitAs?: { name: string; handle: string };
     prompt: string;
+    /** この Mac で使える Godot（Q122 (10)）。条件に合えば、AIDC のスキル「godot」を付ける */
+    godot?: GodotUse;
     system: string;
     skillVersion?: number;
     personalSkillVersion?: number;
@@ -1418,6 +1429,7 @@ export class Engine {
       ? this.opts.replayScenario && `${this.opts.replayScenario}/${turnKey}`
       : `advisor/${turnKey}`;
     const agentRunId = newId("ar");
+    const runStarted = Date.now();
     const perm = a.runId
       ? toolsFor(db, a.capabilities)
       : { tools: [], allowed: [], sandbox: false, browser: false, ios: false };
@@ -1560,7 +1572,11 @@ export class Engine {
       const claudeTools =
         a.role === "advisor"
           ? undefined
-          : claudeToolsFor(db, a.capabilities, { dir: toolsDir, external: externalMode(db) });
+          : claudeToolsFor(db, a.capabilities, {
+              dir: toolsDir,
+              external: externalMode(db),
+              own: godotFor(a.godot, a.capabilities, fence) ? [{ name: GODOT_SKILL_NAME, content: GODOT_SKILL }] : [],
+            });
       for await (const e of this.opts.agent.run({
         prompt: a.prompt,
         cwd,
@@ -1654,6 +1670,10 @@ export class Engine {
       withdrawForRun(this.ctx, agentRunId);
       watch?.stop();
       runEnded?.();
+      // サンドボックスの中で起動した Xcode の常駐の道具は、制限を引き継いで残り、CEO の Xcode の組み立てまで壊すため止める
+      // （Q122 (9)、技術検証 M19 t7）
+      if (perm.sandbox && a.capabilities.includes("command"))
+        void this.ctx.iphone?.o.tool.stopHelpers(runStarted).catch(() => {});
     }
     const timedOut = !ok && ac.signal.aborted && ac.signal.reason === TIMEOUT;
     if (timedOut) {

@@ -23,7 +23,7 @@ import { serveFolder } from "./browser.ts";
 import { decide, postCeoMessage } from "./commands.ts";
 import { killInside, realNode, runFenced } from "./fence.ts";
 import { pidAlive } from "./ios.ts";
-import { checkIosApp, IphoneError } from "./iphone.ts";
+import { checkIosLaunch, IphoneError } from "./iphone.ts";
 import { addHistory, type Ctx, ceoId, workspaceDir } from "./ops.ts";
 import { ACTIVE_PHASES, latestRun, projectRow } from "./queries.ts";
 import { ownTmpDir } from "./temp.ts";
@@ -88,11 +88,12 @@ export function normalizeLaunch(v: unknown): Launch {
   if (!title) throw new TryError("title（アプリの名前）を書いてください");
   if (o.kind === "ios") {
     const folder = rel("folder");
-    if (!folder.endsWith(".app"))
+    if (!folder.endsWith(".xcodeproj") && !folder.endsWith(".app"))
       throw new TryError(
-        "種類 ios では、folder に署名なしで組み立てた .app の場所を書いてください（例：build/Debug-iphoneos/Game.app）",
+        "種類 ios では、folder に Xcode のプロジェクト（.xcodeproj）の場所を書いてください（例：ios/Game.xcodeproj）",
       );
-    if (s("command")) throw new TryError("種類 ios では command を書きません（組み立ては社員が済ませておきます）");
+    if (s("command"))
+      throw new TryError("種類 ios では command を書きません（組み立ては「iPhone に入れる」で AIDC が行います）");
     return {
       title: title.slice(0, 80),
       folder,
@@ -676,7 +677,7 @@ export async function setLaunches(ctx: Ctx, runId: string, items: unknown, signa
   for (const l of launches) {
     try {
       // iPhone のアプリは組み立てずに、中身（実機向けか・大きさ・拡張がないか）だけを確かめる（Q122 (9)）
-      if (l.kind === "ios") await checkIosApp(root, l.folder);
+      if (l.kind === "ios") await checkIosLaunch(root, l.folder);
       else {
         if (!ctx.tryouts) throw new TryError("この AIDC では動かし方を確かめられません");
         await ctx.tryouts.check(root, l, signal ? AbortSignal.any([signal, deadline]) : deadline);

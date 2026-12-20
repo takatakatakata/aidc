@@ -11,6 +11,7 @@ import { CompanyTools, toolNamesOf } from "./ClaudeTools.tsx";
 import { useApp } from "./context.tsx";
 import { ExpoSettings } from "./ExpoGo.tsx";
 import { GithubSettings } from "./GithubSettings.tsx";
+import { GodotSettings } from "./GodotApp.tsx";
 import { IosSetup } from "./IosSetup.tsx";
 import { IphoneSettings } from "./IphoneApp.tsx";
 import { capabilityLabel, when } from "./labels.ts";
@@ -92,6 +93,7 @@ export function AccessTab({ value, set }: TabProps) {
       <Capabilities value={value} set={set} list={AIDC_CAPS} />
       <ExpoSettings />
       <IphoneSettings />
+      <GodotSettings />
       <External value={value} set={set} />
       <Safety />
     </>

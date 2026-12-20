@@ -9,6 +9,7 @@ import {
   Engine,
   type ExpoTool,
   type GithubDeps,
+  type GodotChecks,
   type IosHost,
   type IphoneTool,
   type SecretVault,
@@ -87,6 +88,8 @@ export interface StartOptions {
   expo?: ExpoTool | false;
   /** iPhone に入れる道具（試験では偽物。false なら入れない） */
   iphone?: IphoneTool | false;
+  /** Godot の確かめ（試験では偽物。false なら確かめない） */
+  godot?: GodotChecks | false;
   /** GitHub の API と git の差し替え（試験用） */
   github?: GithubDeps;
 }
@@ -166,6 +169,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       ios: opts.ios,
       expo: opts.expo,
       iphone: opts.iphone,
+      godot: opts.godot,
     });
   let engine = newEngine(store);
   if (updateBackup) {
