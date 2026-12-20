@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrations, openStore } from "@aidc/store";
@@ -9,6 +11,8 @@ import {
   BrowserInputError,
   checkInBrowser,
   chromePath,
+  guardProxy,
+  hostAllowed,
   keyInfo,
   normalizeInput,
   requestAllowed,
@@ -23,6 +27,25 @@ import { type Caller, callTool, callToolAsync } from "../src/tools.ts";
 import { TurnConnector } from "./turns.ts";
 
 // ブラウザでの確認（要件 Q109）：作業フォルダの HTML を AIDC が sandbox の外の Chrome で開いて確かめる
+
+async function listen(server: Server) {
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  return { server, port: (server.address() as { port: number }).port };
+}
+
+/** WebSocket の握手だけに答えるサーバー（届いた住所を hits に残す） */
+function acceptWebSockets(server: Server, hits: string[]) {
+  server.on("upgrade", (req, sock) => {
+    hits.push(req.url ?? "");
+    const accept = createHash("sha1")
+      .update(`${req.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+      .digest("base64");
+    sock.write(
+      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+    );
+  });
+  return server;
+}
 
 function workspace() {
   const root = mkdtempSync(join(tmpdir(), "aidc-browser-"));
@@ -88,6 +111,47 @@ describe("ブラウザでの確認：入力", () => {
     expect(requestAllowed("https://127.0.0.1:5173/", [5173])).toBe(false);
     expect(requestAllowed("http://example.com:5173/", [5173])).toBe(false);
     expect(requestAllowed("http://127.0.0.1/", [5173])).toBe(false);
+  });
+
+  it("中継でつないでよい相手は、この Mac の中の住所の、許したポートだけ（WebSocket も。技術検証 M18 t5）", () => {
+    expect(hostAllowed("127.0.0.1:5173", [5173])).toBe(true);
+    expect(hostAllowed("localhost:5173", [5173])).toBe(true);
+    expect(hostAllowed("[::1]:5173", [5173])).toBe(true);
+    expect(hostAllowed("127.0.0.1:8081", [5173])).toBe(false);
+    expect(hostAllowed("example.com:443", [5173])).toBe(false);
+    expect(hostAllowed("10.0.0.2:5173", [5173])).toBe(false);
+  });
+
+  it("中継は、許したポートへの CONNECT だけをつなぎ、ほかは断って知らせる", async () => {
+    const target = await listen(createServer((_q, res) => res.end("ok")));
+    const other = await listen(createServer((_q, res) => res.end("other")));
+    const blocked: string[] = [];
+    const proxy = await guardProxy([target.port], (t) => blocked.push(t));
+    const tunnel = (dest: string) =>
+      new Promise<string>((ok) => {
+        const sock = connect(proxy.port, "127.0.0.1", () =>
+          sock.write(`CONNECT ${dest} HTTP/1.1\r\nHost: ${dest}\r\n\r\n`),
+        );
+        let got = "";
+        sock.on("data", (d) => {
+          got += d;
+          if (got.includes("\r\n\r\n")) {
+            sock.destroy();
+            ok(got.split("\r\n")[0] ?? "");
+          }
+        });
+        sock.on("error", () => ok("error"));
+      });
+    try {
+      expect(await tunnel(`127.0.0.1:${target.port}`)).toContain("200");
+      expect(await tunnel(`127.0.0.1:${other.port}`)).toContain("403");
+      expect(await tunnel("example.com:443")).toContain("403");
+      expect(blocked).toEqual([`127.0.0.1:${other.port}`, "example.com:443"]);
+    } finally {
+      proxy.close();
+      target.server.close();
+      other.server.close();
+    }
   });
 
   it("作業フォルダを配る仕組みは、作業フォルダの中のファイルだけを返す", async () => {
@@ -367,6 +431,61 @@ setTimeout(() => { throw new Error("boom"); }, 50);
     } finally {
       server.close();
       other.close();
+    }
+  }, 60_000);
+
+  it("WebSocket とリダイレクトも、社員のサーバーのポートにだけつなぐ（技術検証 M18 t5）", async () => {
+    const otherHits: string[] = [];
+    const ownHits: string[] = [];
+    const other = await listen(
+      acceptWebSockets(
+        createServer((q, res) => {
+          otherHits.push(q.url ?? "");
+          res.end("other");
+        }),
+        otherHits,
+      ),
+    );
+    const own = await listen(
+      acceptWebSockets(
+        createServer((q, res) => {
+          if (q.url === "/redirect") {
+            res.writeHead(302, { location: `http://127.0.0.1:${other.port}/via-redirect` });
+            return res.end();
+          }
+          res.writeHead(200, { "content-type": "text/html" });
+          res.end("<!doctype html><p>own</p>");
+        }),
+        ownHits,
+      ),
+    );
+    const ws = (url: string) =>
+      `new Promise(r => { const w = new WebSocket("${url}"); w.onopen = () => r("open"); w.onerror = () => r("error"); setTimeout(() => r("timeout"), 3000); })`;
+    try {
+      const root = workspace();
+      const input = normalizeInput(
+        root,
+        {
+          url: `http://127.0.0.1:${own.port}/`,
+          steps: [
+            { eval: ws(`ws://127.0.0.1:${own.port}/hmr`) },
+            { eval: ws(`ws://127.0.0.1:${other.port}/leak`) },
+            { eval: `fetch("/redirect").then(() => "leak", () => "blocked")` },
+          ],
+        },
+        [own.port],
+      );
+      const r = await checkInBrowser(root, input, { ports: [own.port] });
+      const steps = r.steps.join("\n");
+      expect(steps).toContain("1. 式の結果：open");
+      expect(steps).toContain("2. 式の結果：error");
+      expect(steps).toContain("3. 式の結果：blocked");
+      expect(ownHits).toEqual(["/hmr"]);
+      expect(otherHits).toEqual([]);
+      expect(r.blocked).toContain(`中継で断った（WebSocket など）：127.0.0.1:${other.port}`);
+    } finally {
+      own.server.close();
+      other.server.close();
     }
   }, 60_000);
 });

@@ -11,7 +11,8 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { createServer, type IncomingMessage, type Server } from "node:http";
+import { createServer, request as httpRequest, type IncomingMessage, type Server } from "node:http";
+import { connect as netConnect, type Socket } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -307,6 +308,115 @@ export function serveFolder(
   });
 }
 
+/** 中継でつないでよい相手か（host:port の形）：この Mac の中の住所で、許したポートだけ */
+export function hostAllowed(target: string, ports: number[]): boolean {
+  try {
+    const u = new URL(`http://${target}`);
+    return LOCAL_HOSTS.has(u.hostname) && ports.includes(Number(u.port || 80));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Chrome の通信をすべて通す中継（Q109、技術検証 M18 t5）。Fetch では止められない WebSocket も含め、
+ * 作業フォルダを配る住所と社員のサーバーのポートにだけつなぎ、ほかは断って onBlocked に知らせる。
+ * Chrome には --proxy-server と --proxy-bypass-list=<-loopback> で、この Mac の中の通信もここを通させる
+ */
+export function guardProxy(
+  ports: number[],
+  onBlocked: (target: string) => void,
+): Promise<{ port: number; close: () => void }> {
+  const sockets = new Set<Socket>();
+  const track = (sock: Socket) => {
+    sockets.add(sock);
+    sock.once("close", () => sockets.delete(sock));
+    sock.on("error", () => sock.destroy());
+  };
+  // 中継を通る http:// の要求（ページの通信は先に Fetch で絞ってあるが、ここでも確かめる）
+  const server = createServer((req, res) => {
+    const url = req.url ?? "";
+    if (!requestAllowed(url, ports) || url.startsWith("data:") || url.startsWith("blob:")) {
+      onBlocked(url);
+      res.writeHead(403).end();
+      return;
+    }
+    const u = new URL(url);
+    const headers = { ...req.headers };
+    delete headers["proxy-connection"];
+    const up = httpRequest(
+      {
+        host: u.hostname.replace(/^\[|\]$/g, ""),
+        port: u.port || 80,
+        method: req.method,
+        path: `${u.pathname}${u.search}`,
+        headers,
+      },
+      (r) => {
+        res.writeHead(r.statusCode ?? 502, r.headers);
+        r.pipe(res);
+      },
+    );
+    up.on("error", () => res.destroy());
+    req.pipe(up);
+  });
+  // WebSocket と https は CONNECT で来る
+  server.on("connect", (req: IncomingMessage, client: Socket, head: Buffer) => {
+    track(client);
+    const target = req.url ?? "";
+    if (!hostAllowed(target, ports)) {
+      onBlocked(target);
+      client.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+      return;
+    }
+    const u = new URL(`http://${target}`);
+    const up = netConnect(Number(u.port || 80), u.hostname.replace(/^\[|\]$/g, ""), () => {
+      client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+      if (head.length) up.write(head);
+      up.pipe(client);
+      client.pipe(up);
+    });
+    track(up);
+  });
+  // 中継に直接来た WebSocket（ws:// を CONNECT にしない場合）
+  server.on("upgrade", (req: IncomingMessage, client: Socket, head: Buffer) => {
+    track(client);
+    const url = req.url ?? "";
+    if (!requestAllowed(url, ports)) {
+      onBlocked(url);
+      client.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+      return;
+    }
+    const u = new URL(url);
+    const up = netConnect(Number(u.port || 80), u.hostname.replace(/^\[|\]$/g, ""), () => {
+      const lines = [`${req.method} ${u.pathname}${u.search} HTTP/1.1`];
+      for (let i = 0; i + 1 < req.rawHeaders.length; i += 2) {
+        const [k, v] = [req.rawHeaders[i] ?? "", req.rawHeaders[i + 1] ?? ""];
+        if (k.toLowerCase() !== "proxy-connection") lines.push(`${k}: ${v}`);
+      }
+      up.write(`${lines.join("\r\n")}\r\n\r\n`);
+      if (head.length) up.write(head);
+      up.pipe(client);
+      client.pipe(up);
+    });
+    track(up);
+  });
+  return new Promise((ok, ng) => {
+    server.once("error", ng);
+    server.listen(0, "127.0.0.1", () => {
+      const a = server.address();
+      ok({
+        port: typeof a === "object" && a ? a.port : 0,
+        close: () => {
+          for (const sock of sockets) sock.destroy();
+          server.closeAllConnections();
+          server.close();
+        },
+      });
+    });
+  });
+}
+
 /** 開いてよい通信か：作業フォルダを配る住所と、社員のサーバーのポート（この Mac の中だけ）、data:・blob: */
 export function requestAllowed(url: string, ports: number[]): boolean {
   if (url.startsWith("data:") || url.startsWith("blob:")) return true;
@@ -492,6 +602,9 @@ export async function checkInBrowser(
   // 作業フォルダの HTML を開くときは、確認の間だけ作業フォルダを配る
   const served = input.url ? undefined : await serveFolder(realRoot);
   const ports = [...(served ? [served.port] : []), ...(opts.ports ?? [])];
+  // すべての通信を中継に通す（WebSocket もほかのポートに届かせない。技術検証 M18 t5）
+  const proxyBlocked: string[] = [];
+  const proxy = await guardProxy(ports, (t) => proxyBlocked.push(t));
   const profile = mkdtempSync(join(tmpdir(), "aidc-chrome-"));
   const proc = spawn(
     chrome,
@@ -510,6 +623,9 @@ export async function checkInBrowser(
       "--mute-audio",
       // 名前の解決をすべて止める（この Mac の中の住所だけは、作業フォルダを配る住所と社員のサーバーのために残す。ポートは Fetch で絞る）
       "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1, EXCLUDE [::1]",
+      // この Mac の中の通信も含めて、すべて中継を通す（<-loopback> で、この Mac の中を中継の外にする既定を外す）
+      `--proxy-server=http://127.0.0.1:${proxy.port}`,
+      "--proxy-bypass-list=<-loopback>",
       "about:blank",
     ],
     { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], detached: true },
@@ -557,6 +673,19 @@ export async function checkInBrowser(
     } catch {}
     served?.server.closeAllConnections();
     served?.server.close();
+    proxy.close();
+    // 中継で断ったもの（WebSocket など、Fetch を通らない通信）のうち、この Mac の中の別のポートへのものを足す。
+    // 外の住所へのものは Chrome 自身の裏の通信が多く、ページの通信は Fetch の記録に出るため、混ぜない
+    for (const t of new Set(proxyBlocked)) {
+      const local = (() => {
+        try {
+          return LOCAL_HOSTS.has(new URL(/^[a-z]+:\/\//.test(t) ? t : `http://${t}`).hostname);
+        } catch {
+          return false;
+        }
+      })();
+      if (local && !res.blocked.includes(t)) pushLog(res.blocked, `中継で断った（WebSocket など）：${t}`);
+    }
   }
   return res;
 
