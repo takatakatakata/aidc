@@ -1332,7 +1332,7 @@
 <section id="m18">
   <h2>M18 社員の権限を Claude Code に近づける</h2>
   <p>v0.1.28 の後に、CEOの依頼で追加した。CEOの理想は「Claude Code のアプリの使い勝手を保ちつつ、部長とメンバーの仕組みを見えるように管理する」こと。方針を「Claude Code でできることは Claude Code に任せ、AIDC は組織の管理に集中する」とした（2026年12月19日〜20日、CEOが決めた）。案と技術検証 M18 t1 の結果は <code>docs/proposals/permission-relay.md</code>。Unity か Godot での 3D ゲーム（<code>docs/proposals/wishlist.md</code>）は、この段階の後に進める。</p>
-  <p>状態：2026年12月20日に作業リストを作成し、段階Aを作った（実際のAIでの確認まで。v0.1.29）。段階B（柵を選ぶ）を作った（実際のAIでの確認まで。広い柵で、柵の外の brew install がCEOの確認を通って入った）。段階C（Claude Code の道具を社員ごとに）を作った（実際のAIでの確認まで。役割で付けたスキルを使えた社員と、社員の詳細で外した社員とで結果が分かれた。結果は <code>docs/proposals/permission-relay.md</code>）。段階D（機能の整理）を始めた（CEOの依頼。2026年12月20日）。</p>
+  <p>状態：2026年12月20日に作業リストを作成し、段階Aを作った（実際のAIでの確認まで。v0.1.29）。段階B（柵を選ぶ）を作った（実際のAIでの確認まで。広い柵で、柵の外の brew install がCEOの確認を通って入った）。段階C（Claude Code の道具を社員ごとに）を作った（実際のAIでの確認まで。役割で付けたスキルを使えた社員と、社員の詳細で外した社員とで結果が分かれた。結果は <code>docs/proposals/permission-relay.md</code>）。段階D（機能の整理）を作った（実際のAIでの確認まで。権限「ライブラリの取得」が無くても、いまの柵で社員が通信先を足す指定をし、CEOが許すとライブラリを入れて続けられた。結果は <code>docs/proposals/feature-cleanup.md</code>）。</p>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">段階</th><th scope="col">できるようになること</th><th scope="col">見積もり</th></tr></thead>
     <tbody>
@@ -1394,6 +1394,7 @@
     <li>画面：設定 › Claude Code（接続・モデル・許可のモード・方針・柵・道具・Web検索とコマンド実行）と設定 › アクセス権限（専用フォルダ・ブラウザと iOS の確認・接続・Expo・外部への送信・安全装置）に分ける。社員の権限の一覧、部署の一覧、使い方、申請のカードから除いたものを外す。</li>
     <li>試験：単体試験と e2e を直す。実際のAIで、いまの柵で通信先を足す指定を「このプロジェクトでは今後も」で許すとライブラリを入れて続けられることを確かめる。</li>
   </ol>
+  <p>結果（2026年12月20日）：1〜6 を作った。単体試験 509件、e2e 44件が通った。段階の終わりの確認（実際のAI、<code>spikes/m18/drive-d.mjs</code>）では、会社全体の柵をいまの柵にし、実行できる操作を Web・コマンド・ブラウザだけにして、開発のメンバー（sonnet）に npm の is-number を入れて判定する小さなスクリプトを頼んだ。メンバーは最初から <code>npm init -y &amp;&amp; npm install is-number@7</code> に <code>allowed_domains: ["registry.npmjs.org"]</code> と理由を付け、CEOの確認が届いた。「このプロジェクトでは今後も」で許すと、柵の中のまま入り、result.txt に 5 は true、'x' は false と出た。部長が確かめて完了した。1.4分、確認は1回、導入の依頼は0件、起動ごとの一時ファイルは残らなかった。広い柵で iOS での確認を使う確認（シミュレーターを使う）は、単体試験で確かめ、実際のAIでは行っていない。</p>
   <h3>完了の条件</h3>
   <ul>
     <li>社員が範囲外の操作をすると、CEOの受信箱とスマホに確認が届き、許可すると続きを行い、却下すると理由が社員に届く。30分を過ぎたら区切られ、答えると再開する。</li>
