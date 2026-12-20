@@ -6,12 +6,10 @@ import { describe, expect, it } from "vitest";
 import { createProject, decide, decideRequest, Engine, queries, requestProject } from "../src/index.ts";
 import { applicationsIn } from "../src/library.ts";
 import type { ToolCheck } from "../src/mac-tools.ts";
-import { approvedServices, packageHosts } from "../src/permissions.ts";
-import { settingValue } from "../src/setting-values.ts";
-import { settingsOf, updateSettings } from "../src/settings.ts";
+import { updateSettings } from "../src/settings.ts";
 import { type Turn, TurnConnector } from "./turns.ts";
 
-// この Mac への導入と、置き場の追加の申請（M15 段階B、Q118）
+// この Mac への導入の依頼（M15 段階B、Q118。置き場の追加と外部サービスの閲覧は v0.108 で除いた）
 
 const PLAN = {
   tool: "submit_plan",
@@ -63,15 +61,14 @@ async function setup(turns: Record<string, Turn>, o: { caps?: string; checks?: T
   });
   const { db } = store;
   const ctx = engine.ctx;
-  // 置き場の通信先を確かめるため、いまの柵にする（広い柵ではすべての通信先に通信できる。Q124）
   updateSettings(ctx, {
-    values: { "access.capabilities": o.caps ?? "web,command,browser,packages", "access.fence": "standard" },
+    values: { "access.capabilities": o.caps ?? "web,command,browser", "access.fence": "standard" },
     version: 0,
   });
   const dept = queries.org(db).departments[0];
   if (!dept) throw new Error("部署がありません");
   db.prepare("UPDATE employees SET capabilities = ? WHERE department_id = ?").run(
-    JSON.stringify(["web", "command", "packages"]),
+    JSON.stringify(["web", "command"]),
     dept.id,
   );
   const pid = createProject(ctx, { title: "道具", body: "作る", goal: "動く", completionApproval: false });
@@ -110,7 +107,7 @@ describe("この Mac への導入", () => {
       },
     );
     for (let i = 0; i < 3; i++) await t.engine.step();
-    expect(t.agent.results["misaki-03"]?.[0]).toMatch(/^OK .*この Mac への導入を申請しました/);
+    expect(t.agent.results["misaki-03"]?.[0]).toMatch(/^OK .*この Mac への導入を依頼しました/);
     expect(t.agent.results["misaki-03"]?.[1]).toMatch(/^NG .*すでに出しています/);
     const a = t.open();
     expect(a.title).toBe("この Mac への導入：Go 1.23 以上");
@@ -133,14 +130,12 @@ describe("この Mac への導入", () => {
     await t.engine.step();
     // 同じステップの前の会話を続ける
     expect(t.last("ren-02")?.sessionId).toBe(t.last("ren-01")?.newSessionId);
-    // 申請書は資料室に残り、プロジェクトが終わっても期限切れにならない。外部サービスの閲覧の許可にはならない
+    // 申請書は資料室に残り、プロジェクトが終わっても期限切れにならない
     expect(applicationsIn(t.db, t.dept.id)[0]).toMatchObject({
       type: "install",
       service: "Go 1.23 以上",
       expired: false,
     });
-    expect(approvedServices(t.db, queries.project(t.db, t.pid)?.run?.id ?? "")).toEqual([]);
-    expect(queries.accessDestinations(t.db)).toEqual([]);
   });
 
   it("すでに入っていれば申請させず、版が古いときだけ upgrade で申請できる。コマンドの名前以外は受け付けない", async () => {
@@ -177,83 +172,52 @@ describe("この Mac への導入", () => {
     await t.engine.step();
     await t.engine.step();
     expect(t.last("misaki-03")?.prompt).toMatch(
-      /この Mac への導入の申請「Go 1.23 以上」を差し戻しました。指摘：Node で作って/,
+      /この Mac への導入の依頼「Go 1.23 以上」を差し戻しました。指摘：Node で作って/,
     );
   });
 });
 
-describe("置き場の追加", () => {
-  it("場所を足すと、次の作業から通信でき、設定で外すと戻る。承認は PC でだけ行う", async () => {
-    const t = await setup({
-      "misaki-01": {
-        actions: [PLAN, registry({ domains: ["https://Storage.googleapis.com/chrome", "registry.npmjs.org"] })],
-      },
-      "misaki-02": { actions: [REQ] },
-      "misaki-03": { actions: [] },
-      "ren-01": { actions: REPORT },
-    });
-    const a = t.open();
-    expect(a.application).toMatchObject({ type: "registry", domains: ["storage.googleapis.com"] });
-    await expect(
-      decideRequest({ ...t.ctx, device: "スマホ" }, a.id, { decision: "approve", version: a.version }),
-    ).rejects.toThrow(/PCで行います/);
-    expect(settingValue(t.db, "access.packageHosts")).toBe("");
-
-    await decideRequest(t.ctx, a.id, { decision: "approve", version: a.version });
-    expect(settingValue(t.db, "access.packageHosts")).toBe("storage.googleapis.com");
-    // 設定の変更の記録にも残る
-    expect(t.db.prepare("SELECT value FROM settings_history WHERE key = 'access.packageHosts'").all()).toHaveLength(1);
-    for (let i = 0; i < 3; i++) await t.engine.step();
-    const run = t.last("ren-01");
-    expect(run?.network?.allowedDomains).toEqual(
-      expect.arrayContaining(["registry.npmjs.org", "pypi.org", "storage.googleapis.com"]),
-    );
-    expect(run?.prompt).toMatch(/次の場所とも通信できます：storage.googleapis.com/);
-    // 道具を探す場所は、利用者のシェルと同じものを渡す
-    expect(run?.env?.PATH?.split(":")).toContain("/usr/bin");
-    // 閲覧（WebFetch）の許可にはならない
-    expect(run?.allowedTools?.join(",")).not.toMatch(/WebFetch\(domain:storage/);
-    updateSettings(t.ctx, { values: { "access.packageHosts": "" }, version: settingsOf(t.db).version });
-    expect(packageHosts(t.db)).not.toContain("storage.googleapis.com");
-  });
-
-  it("言語で足すと、その言語だけを選び足す", async () => {
-    const t = await setup({ "misaki-01": { actions: [PLAN, registry({ language: "go" })] } });
-    const a = t.open();
-    expect(a.title).toBe("置き場の追加：Goのライブラリ");
-    await decideRequest(t.ctx, a.id, { decision: "approve", version: a.version });
-    expect(settingValue(t.db, "access.packages")).toBe("js,python,go");
-    expect(settingValue(t.db, "access.packageHosts")).toBe("");
-  });
-
-  it("まとめての指定・IP アドレス・この Mac・すでに通信できる場所は受け付けない", async () => {
+describe("除いた申請（v0.108）", () => {
+  it("外部サービスの閲覧と置き場の追加は出せず、代わりのやり方が返る", async () => {
     const t = await setup({
       "misaki-01": {
         actions: [
-          registry({ domains: ["*.googleapis.com"] }),
-          registry({ domains: ["10.0.0.1"] }),
-          registry({ domains: ["localhost"] }),
-          registry({ domains: ["pypi.org"] }),
-          registry({ language: "js" }),
-          registry({}),
+          registry({ domains: ["storage.googleapis.com"] }),
+          {
+            tool: "submit_application",
+            input: { type: "service", service: "地図", purpose: "見る", usage: "少し", period: "1週", paid: false },
+          },
         ],
       },
     });
     const out = t.agent.results["misaki-01"] ?? [];
-    for (const i of [0, 1, 2]) expect(out[i]).toMatch(/^NG .*場所の名前が正しくありません/);
-    expect(out[3]).toMatch(/すでに通信できる場所/);
-    expect(out[4]).toMatch(/すでに選ばれています/);
-    expect(out[5]).toMatch(/必須項目が足りません：language/);
-    expect(() => updateSettings(t.ctx, { values: { "access.packageHosts": "*.example.com" }, version: 1 })).toThrow(
-      /場所の名前が正しくありません/,
-    );
+    expect(out[0]).toMatch(/^NG .*allowed_domains/);
+    expect(out[1]).toMatch(/^NG .*Web検索・閲覧/);
+    expect(queries.requests(t.db).filter((r) => r.kind === "application")).toHaveLength(0);
   });
 
-  it("アプリ全体でライブラリの取得を止めているときは、申請を受け付けない", async () => {
-    const t = await setup(
-      { "misaki-01": { actions: [registry({ domains: ["cdn.example.com"] })] } },
-      { caps: "web,command,browser" },
-    );
-    expect(t.agent.results["misaki-01"]?.[0]).toMatch(/^NG .*アプリ全体で止めている/);
+  it("前の版で出ていた置き場の追加の依頼は、承認できない", async () => {
+    const t = await setup({ "misaki-01": { actions: [PLAN] } });
+    const run = queries.project(t.db, t.pid)?.run;
+    const boss = queries.org(t.db).employees.find((e) => e.handle === "misaki");
+    t.db
+      .prepare(
+        "INSERT INTO ceo_requests (id, run_id, department_id, from_id, kind, title, body, data, status, version, created_at) VALUES ('old', ?, ?, ?, 'application', '置き場の追加：x', 'x', ?, 'open', 1, '2026-01-01')",
+      )
+      .run(
+        run?.id ?? "",
+        t.dept.id,
+        boss?.id ?? "",
+        JSON.stringify({
+          type: "registry",
+          service: "x",
+          purpose: "x",
+          usage: "",
+          period: "",
+          paid: false,
+          domains: ["x.example.com"],
+        }),
+      );
+    await expect(decideRequest(t.ctx, "old", { decision: "approve", version: 1 })).rejects.toThrow(/除いたため/);
   });
 });

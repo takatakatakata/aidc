@@ -602,12 +602,12 @@ describe("権限の付け方（Q121）", () => {
     const boss = hire(ctx, member({ departmentId: d, handle: "boss", position: "manager", roleId: "role_management" }));
     const mem = hire(ctx, member({ departmentId: d, handle: "mem" }));
     const out = hire(ctx, member({ handle: "out" }));
-    const all: Capability[] = ["web", "command", "browser", "packages", "ios"];
+    const all: Capability[] = ["web", "command", "browser", "ios"];
     const people = () => [boss, mem].map((id) => ({ id, version: emp(db, id).version, capabilities: all }));
     const old = people();
     setDepartmentCapabilities(ctx, d, { people: old });
     expect([boss, mem].map((id) => emp(db, id).capabilities)).toEqual([all, all]);
-    expect(searchHistory(db, { q: "社員の権限を変更（追加 ライブラリの取得、iOS での確認）" }).items).toHaveLength(2);
+    expect(searchHistory(db, { q: "社員の権限を変更（追加 iOS での確認）" }).items).toHaveLength(2);
     // 変わらなければ版も履歴も増やさない
     const same = emp(db, boss).version;
     setDepartmentCapabilities(ctx, d, { people: people() });
@@ -635,17 +635,17 @@ describe("権限の付け方（Q121）", () => {
         handle: "boss",
         position: "manager",
         roleId: "role_management",
-        capabilities: ["web", "ios", "command", "packages"],
+        capabilities: ["web", "ios", "command"],
       }),
     );
     const mem = hire(ctx, member({ handle: "mem", capabilities: ["web"] }));
     expect(dept(db, d).previousManagerId).toBeUndefined();
     unassign(ctx, d, boss, emp(db, boss).version);
     expect(dept(db, d).previousManagerId).toBe(boss);
-    expect(emp(db, boss).capabilities).toEqual(["web", "ios", "command", "packages"]);
+    expect(emp(db, boss).capabilities).toEqual(["web", "ios", "command"]);
     const next = hire(ctx, member({ handle: "next", position: "manager", roleId: "role_management" }));
     assign(ctx, d, [next, mem], dept(db, d).version, { [next]: emp(db, boss).capabilities });
-    expect(emp(db, next).capabilities).toEqual(["web", "ios", "command", "packages"]);
+    expect(emp(db, next).capabilities).toEqual(["web", "ios", "command"]);
     expect(emp(db, mem).capabilities).toEqual(["web"]);
     expect(dept(db, d).previousManagerId).toBeUndefined();
     const other = createDepartment(ctx, {

@@ -35,10 +35,9 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
   const [comment, setComment] = useState("");
   const { busy, error, decide } = useDecide(request, () => setComment(""));
   const [cancelling, setCancelling] = useState(false);
-  const [discarding, setDiscarding] = useState(false);
   const [choice, setChoice] = useState<number>();
   const open = request.status === "open";
-  // この Mac への導入と、置き場の追加（Q118）
+  // この Mac への導入と、前の版の置き場の追加（Q118）
   const toolApp =
     request.application && applicationType(request.application) !== "service" ? request.application : null;
   const label = `${REQUEST_KIND[request.kind]}：${request.title}`;
@@ -250,91 +249,10 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
         </dl>
       )}
 
-      {open && request.kind === "application" && !toolApp && !request.application?.paid && (
-        <>
-          <textarea
-            className="ask-input"
-            aria-label="承認範囲（差し戻すときは理由）"
-            placeholder="承認範囲（使ってよい用途・量・期間）を書きます。差し戻すときは理由を書きます"
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-          />
-          <div className="btns">
-            <button
-              type="button"
-              className="btn primary"
-              disabled={busy || !comment.trim()}
-              onClick={() => void decide({ decision: "approve", comment })}
-            >
-              この範囲で承認する
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={busy || !comment.trim()}
-              onClick={() => void decide({ decision: "return", comment })}
-            >
-              差し戻す
-            </button>
-          </div>
-        </>
-      )}
-
-      {open && request.kind === "application" && request.application?.paid && (
-        <>
-          <p className="ask-body">
-            初版では有料のツール・サービスは使いません。代案の採用、プロジェクトの変更、破棄から選びます。
-          </p>
-          <textarea
-            className="ask-input"
-            aria-label="コメント（プロジェクトを変えるときは、どう変えるか）"
-            placeholder="コメント（プロジェクトを変えるときは、どう変えるかを書きます）"
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-          />
-          {discarding ? (
-            <div className="controls confirm">
-              <p className="confirm-text">
-                このプロジェクトを破棄（中止）します。部長が中止時点の実績書を作ります。元に戻せません。
-              </p>
-              <div className="btns">
-                <button type="button" className="btn" disabled={busy} onClick={() => setDiscarding(false)}>
-                  やめる
-                </button>
-                <button
-                  type="button"
-                  className="btn danger"
-                  disabled={busy}
-                  onClick={() => void decide({ decision: "discard", comment })}
-                >
-                  破棄する
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="btns">
-              <button
-                type="button"
-                className="btn primary"
-                disabled={busy}
-                onClick={() => void decide({ decision: "adopt_alternative", comment })}
-              >
-                代案を採用する
-              </button>
-              <button
-                type="button"
-                className="btn"
-                disabled={busy || !comment.trim()}
-                onClick={() => void decide({ decision: "change_project", comment })}
-              >
-                プロジェクトを変更する
-              </button>
-              <button type="button" className="btn danger quiet" disabled={busy} onClick={() => setDiscarding(true)}>
-                破棄する
-              </button>
-            </div>
-          )}
-        </>
+      {open && request.kind === "application" && !toolApp && (
+        <p className="ask-body">
+          外部サービスの閲覧の申請は、AIDC の更新で除きました。Web で読むものは権限「Web検索・閲覧」で読みます。
+        </p>
       )}
 
       {open && request.kind === "staffing" && request.staffing && (

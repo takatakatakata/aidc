@@ -30,9 +30,7 @@ function dataArea() {
 }
 
 describe("柵ごとの渡し方", () => {
-  const registries = { allowedDomains: ["registry.npmjs.org"], allowLocalBinding: true };
-
-  it("いまの柵：書ける場所は足さず、通信先は権限のとおり。保存データ・ログイン情報・他のプロジェクトは読ませない", () => {
+  it("いまの柵：書ける場所も通信先も足さない（通信先は確認で足す）。保存データ・ログイン情報・他のプロジェクトは読ませない", () => {
     const { dataDir, cwd } = dataArea();
     const other = realpathSync(mkdtempSync(join(tmpdir(), "aidc-fence-other-")));
     const p = fencePlan({
@@ -43,9 +41,9 @@ describe("柵ごとの渡し方", () => {
       cwd,
       workspace: cwd,
       otherFolders: [other],
-      network: registries,
     });
-    expect(p).toMatchObject({ sandbox: true, allowWrite: [], denyWrite: [], network: registries, askDomains: true });
+    expect(p).toMatchObject({ sandbox: true, allowWrite: [], denyWrite: [], askDomains: true });
+    expect(p.network).toBeUndefined();
     expect(p.denyRead).toEqual(expect.arrayContaining([dataDir, other, ...CREDENTIAL_DIRS.map((d) => join(home, d))]));
     expect(p.allowRead).toEqual([cwd]);
   });
@@ -97,11 +95,11 @@ describe("柵ごとの渡し方", () => {
     expect(p.denyWrite).toContain(join(dataDir, "run"));
   });
 
-  it("外部への送信を「権限のとおり」にしていないとき、広い柵の通信先はいまの柵と同じ", () => {
+  it("外部への送信を「権限のとおり」にしていないとき、広い柵は外へ通信させず、この Mac の中の待ち受けだけ許す", () => {
     const { dataDir, cwd } = dataArea();
     for (const external of ["read", "none"]) {
-      const p = fencePlan({ fence: "wide", external, home, dataDir, cwd, otherFolders: [], network: undefined });
-      expect(p.network).toBeUndefined();
+      const p = fencePlan({ fence: "wide", external, home, dataDir, cwd, otherFolders: [] });
+      expect(p.network).toEqual({ allowedDomains: [], allowLocalBinding: true });
       expect(p.askDomains).toBe(true);
       expect(p.allowWrite).toContain(home);
     }
@@ -162,7 +160,7 @@ async function setup() {
   });
   const db = store.db;
   const ctx = engine.ctx;
-  updateSettings(ctx, { values: { "access.capabilities": "web,command,browser,packages" }, version: 0 });
+  updateSettings(ctx, { values: { "access.capabilities": "web,command,browser,ios" }, version: 0 });
   const dept = queries.org(db).departments[0];
   if (!dept) throw new Error("部署がありません");
   db.prepare("UPDATE employees SET capabilities = ? WHERE department_id = ?").run('["command"]', dept.id);

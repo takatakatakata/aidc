@@ -67,7 +67,7 @@ const SNS_PLAN = {
       department: "海外SNS部",
       profile: "SNS運用の進行管理",
       look: { gender: "男性", glasses: "あり" },
-      capabilities: ["web", "command", "packages"],
+      capabilities: ["web", "command", "ios"],
     },
     {
       kind: "hire",
@@ -175,7 +175,7 @@ describe("相談役の部屋", () => {
     const sns = queries.org(db).departments.find((x) => x.name === "海外SNS部");
     // 権限は1人ずつ持つ。案に書かれていなければ、初めから選んでおく3つ
     const caps = (h: string) => queries.org(db).employees.find((e) => e.handle === h)?.capabilities;
-    expect(caps("kenta")).toEqual(["web", "command", "packages"]);
+    expect(caps("kenta")).toEqual(["web", "command", "ios"]);
     expect(caps("emma")).toEqual(["web", "command", "browser"]);
     const kenta = queries.org(db).employees.find((e) => e.handle === "kenta");
     expect(sns?.managerId).toBe(kenta?.id);

@@ -1599,7 +1599,7 @@ html.phone .pflow-detail .kv dd {
   max-width: 720px;
 }
 
-/* 状態の行（設定 › AI接続） */
+/* 状態の行（設定 › Claude Code） */
 .status {
   border-top: 1px solid var(--line);
 }
@@ -4925,51 +4925,6 @@ table.conn-repos td.act {
   font-size: 12px;
   line-height: 1.6;
   color: var(--text-3);
-}
-/* ライブラリの取得で通す言語（Q117）：実行できる操作の下に、言語ごとの道具と置き場を並べる */
-.lang-list {
-  margin: 12px 0 0 24px;
-  padding: 0;
-  border: 0;
-}
-.lang-list legend {
-  padding: 0;
-  margin-bottom: 4px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-.lang-list ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-.lang-list .cap-row,
-.lang-list .host-row {
-  min-height: 32px;
-}
-.lang-list .lang-sub {
-  margin: 16px 0 4px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--text-2);
-}
-.lang-list .host-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  max-width: 480px;
-}
-.lang-list .host-row .mono {
-  overflow-wrap: anywhere;
-}
-.lang-list .cap-name {
-  min-width: 96px;
-}
-.lang-list .cap-row .muted {
-  font-size: 12px;
 }
 .ask-fields .pre {
   white-space: pre-wrap;

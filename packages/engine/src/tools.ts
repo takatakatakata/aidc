@@ -6,10 +6,8 @@ import {
   afterLabel,
   applicationType,
   areaProblem,
-  PACKAGE_LANGUAGES,
   parseAfter,
   parseArea,
-  registryHost,
   stepList,
   waitingFor,
 } from "@aidc/shared";
@@ -35,14 +33,12 @@ import {
   settlePermission,
 } from "./ops.ts";
 import {
-  appCapabilities,
   capabilitiesOf,
   capabilityLabel,
   capabilityList,
   externalAllowed,
   judge,
   judgeText,
-  packageHosts,
   parseCapability,
 } from "./permissions.ts";
 import { currentPlan, employeeByHandle, employeeById, employeeRows, projectRow } from "./queries.ts";
@@ -53,7 +49,7 @@ import { all, newId, now, one, run, tx } from "./util.ts";
 import { callerDir } from "./workspaces.ts";
 
 const CAPABILITY_HELP =
-  "web、command、browser、packages、ios、service:<名前>、github:<owner/repo>:<read・branch・main・release> のいずれか";
+  "web、command、browser、ios、github:<owner/repo>:<read・branch・main・release>、skill:<名前>・plugin:<名前>・mcp:<名前> のいずれか";
 
 // AIDC が部長とメンバーに渡す道具（MCP）。AIの操作はすべてここを通し、AIDC が状態と権限を確かめる。
 // 道具の入力には AIDC が作った識別子を使わず、ステップの番号で指す（記録した応答を再生しても同じ結果になる）。
@@ -423,7 +419,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
         capability: {
           ...str,
           description:
-            "あなた自身に要る権限をCEOに依頼するときの権限（web・command・browser・packages・ios・service:<名前>）",
+            "あなた自身に要る権限をCEOに依頼するときの権限（web・command・browser・ios・github:<owner/repo>:<段階>・skill:<名前>・plugin:<名前>・mcp:<名前>）",
         },
       },
       required: ["title", "situation", "recommendation"],
@@ -432,43 +428,18 @@ export const MANAGER_TOOLS: ToolDef[] = [
   {
     name: "submit_application",
     description:
-      "CEOに申請を出す。type で種類を選ぶ。service＝Claude Code に備わる道具で足りず、外部のツール・サービスを読みたいとき（最初の計画の時点で計画書とともに出す。有料のものは使えないため、無料で実現する代案を添える）。install＝作業に要る言語や道具がこの Mac に入っていないとき（CEOが入れ、AIDCが確かめる）。registry＝ライブラリの取得で、選ばれていない言語の置き場か、ライブラリが部品を取りにいく別の場所が要るとき。install と registry は作業の途中でも出せる。",
+      "この Mac への導入をCEOに依頼する。作業に要る言語や道具がこの Mac に無く、メンバーが柵の外での実行（CEOの確認つき）でも入れられないもの（パスワードの要るもの、Xcode、ログインやライセンスの要るもの、画面で進めるインストーラ）に使う。CEOが入れて「入れた」を押すと、AIDC が入ったことを確かめる。計画の時点でも、作業の途中でも出せる。",
     inputSchema: {
       type: "object",
       properties: {
-        type: { type: "string", enum: ["service", "install", "registry"], description: "申請の種類（省くと service）" },
-        service: {
-          ...str,
-          description:
-            "使うツール・サービスの名前。install では入れてほしいものと版（例：Go 1.23 以上）。registry では要らない",
-        },
-        purpose: {
-          ...str,
-          description: "用途（どのステップで、何のために使うか）。install・registry では、なぜ要るか",
-        },
-        command: { ...str, description: "install で必ず書く：入ったかを確かめるコマンドの名前だけ（例：go）" },
-        how: {
-          ...str,
-          description: "install で必ず書く：CEOが入れる手順の案内（公式の入手先、Homebrew のコマンドなど）",
-        },
-        upgrade: { type: "boolean", description: "install で、入っている版が古いために入れ直しを頼むときだけ true" },
-        language: {
-          type: "string",
-          enum: PACKAGE_LANGUAGES.map((l) => l.id),
-          description: "registry で、言語の置き場を足すとき",
-        },
-        usage: { ...str, description: "service で必ず書く：利用量の見込み" },
-        period: { ...str, description: "service で必ず書く：期間" },
-        paid: { type: "boolean", description: "service で必ず書く：有料か" },
-        free_alternative: { ...str, description: "有料のとき、無料で実現する代案" },
-        domains: {
-          type: "array",
-          items: str,
-          description:
-            "使う場所（Webのドメイン。例：api.example.com）。承認されると、そのドメインに限って閲覧できる。registry では、止められた場所の名前を1つずつ書く（エラーに出たものだけ。* は使えない）",
-        },
+        type: { type: "string", enum: ["install"], description: "依頼の種類（省くと install）" },
+        service: { ...str, description: "入れてほしいものと版（例：Go 1.23 以上）" },
+        purpose: { ...str, description: "なぜ要るか（どのステップで、何のために使うか）" },
+        command: { ...str, description: "入ったかを確かめるコマンドの名前だけ（例：go）" },
+        how: { ...str, description: "CEOが入れる手順の案内（公式の入手先、Homebrew のコマンドなど）" },
+        upgrade: { type: "boolean", description: "入っている版が古いために入れ直しを頼むときだけ true" },
       },
-      required: ["purpose"],
+      required: ["service", "purpose", "command", "how"],
     },
   },
   {
@@ -561,7 +532,7 @@ export const MEMBER_TOOLS: ToolDef[] = [
         capability: {
           ...str,
           description:
-            "申請する権限（web=Web検索・閲覧、command=コマンド実行（sandbox の中）、browser=ブラウザでの確認（作業フォルダの HTML や自分のサーバーを Chrome で開いて確かめる）、packages=ライブラリの取得（選ばれた言語のライブラリの置き場からライブラリを入れ、この Mac の中だけでサーバーを立てる。command と合わせて使う）、ios=iOS での確認（Expo で作ったアプリを、自分の Metro から iOS シミュレーターで開いて確かめる。command・packages と合わせて使う）、service:<名前>=利用申請で承認された外部サービス）",
+            "申請する権限（web=Web検索・閲覧、command=コマンド実行（sandbox の中）、browser=ブラウザでの確認（作業フォルダの HTML や自分のサーバーを Chrome で開いて確かめる）、ios=iOS での確認（Expo で作ったアプリを、自分の Metro から iOS シミュレーターで開いて確かめる。command と合わせて使い、コマンドの柵が広い柵か柵なしのときだけ使える）、skill:<名前>・plugin:<名前>・mcp:<名前>=CEOの Claude Code の道具。通信先が足りないだけなら申請せず、Bash の allowed_domains でCEOの確認を受ける）",
         },
         reason: { ...str, description: "何のために要るか、使わないとどうなるか" },
       },
@@ -721,7 +692,7 @@ async function attachLaunch(ctx: Ctx, caller: Caller, input: Record<string, unkn
 async function checkOnIos(ctx: Ctx, caller: Caller, input: Record<string, unknown>): Promise<ToolResult> {
   if (!caller.ios)
     return {
-      text: `この作業では「iOS での確認」の権限が渡されていません。${askFor(caller, "ios")}（command と packages も要ります）`,
+      text: `この作業では「iOS での確認」が使えません。権限が無いか、このプロジェクトのコマンドの柵（いまの柵）ではサーバーを立てられないためです。${askFor(caller, "ios")}（command も要り、柵が広い柵か柵なしのときだけ使えます）`,
       isError: true,
     };
   try {
@@ -916,7 +887,7 @@ function escalate(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
   return "訂正の回数を超えたため、原文と不足項目をCEOに渡しました。CEOの指示を待ってください。今回の作業はここで終えてください。";
 }
 
-/** この Mac への導入の申請（Q118）。入れるのは CEO で、AIDC は入ったことだけを確かめる */
+/** この Mac への導入の依頼（Q118）。入れるのは CEO で、AIDC は入ったことだけを確かめる */
 function installApplication(input: Record<string, unknown>): ApplicationData {
   requireAll([
     [input.service, "service（入れてほしいもの）"],
@@ -937,48 +908,6 @@ function installApplication(input: Record<string, unknown>): ApplicationData {
     domains: [],
     install: { command, how: text(input.how, "how（入れ方の案内）") },
   };
-}
-
-/** 置き場の追加の申請（Q118）。6つの言語のどれかか、場所（ドメイン）を1つずつ */
-function registryApplication(ctx: Ctx, input: Record<string, unknown>): ApplicationData {
-  requireAll([[input.purpose, "purpose（なぜ要るか）"]]);
-  if (!externalAllowed(ctx.db))
-    throw new ToolError(
-      "設定 › アクセス権限で、外部への送信を止めているため申請できません。使わずに進める計画にしてください",
-    );
-  if (!appCapabilities(ctx.db).includes("packages"))
-    throw new ToolError(
-      "設定 › アクセス権限で、ライブラリの取得をアプリ全体で止めているため申請できません。要るなら message_ceo（question）でCEOに相談してください",
-    );
-  const base = {
-    type: "registry" as const,
-    purpose: text(input.purpose, "purpose（なぜ要るか）"),
-    usage: "",
-    period: "",
-    paid: false,
-  };
-  if (input.language !== undefined && input.language !== "") {
-    const lang = PACKAGE_LANGUAGES.find((l) => l.id === input.language);
-    if (!lang) throw new ToolError(`language は ${PACKAGE_LANGUAGES.map((l) => l.id).join("・")} から選んでください`);
-    if (settingValue(ctx.db, "access.packages").split(",").includes(lang.id))
-      throw new ToolError(`${lang.label}の置き場はすでに選ばれています。別の場所が要るなら domains に書いてください`);
-    return { ...base, service: `${lang.label}のライブラリ`, language: lang.id, domains: [...lang.domains] };
-  }
-  const given = Array.isArray(input.domains) ? input.domains.filter((d): d is string => typeof d === "string") : [];
-  if (!given.length) throw new MissingFields(["language（言語）か domains（場所）"]);
-  const hosts = given.map((d) => {
-    const h = registryHost(d);
-    if (!h)
-      throw new ToolError(
-        `場所の名前が正しくありません：${d}。ドメインを1つずつ書いてください（* や IP アドレスは使えません）`,
-      );
-    return h;
-  });
-  const on = packageHosts(ctx.db);
-  const domains = [...new Set(hosts)].filter((h) => !on.includes(h));
-  if (!domains.length) throw new ToolError(`すでに通信できる場所です：${hosts.join("、")}`);
-  if (domains.length > 10) throw new ToolError("一度に申請できる場所は10か所までです。要るものに絞ってください");
-  return { ...base, service: domains.join("、"), domains };
 }
 
 function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, unknown>): string {
@@ -1599,7 +1528,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         `@${me?.handle} からステップ${step?.seq}「${step?.title}」の作業で「${label}」（${c}）を使う申請が届きました。\n理由：${reason}\n${
           j.ok
             ? `要るなら request_decision（step: ${step?.seq}）でCEOに権限の追加を依頼し、このプロジェクトの間だけ・この社員に常に・いまの部署の全員に常に、のどれを勧めるかを recommendation に書いてください。要らなければ decide_permission で却下し、いまの権限で進める方法を指示してください。`
-            : `${judgeText(j.reason)}。${j.reason === "application" ? "要るなら submit_application でCEOに利用申請を出し、要らなければ decide_permission で却下してください。" : "decide_permission で却下し、使わずに進める方法を指示してください。どうしても要るなら message_ceo でCEOに相談してください。"}`
+            : `${judgeText(j.reason)}。decide_permission で却下し、使わずに進める方法を指示してください。どうしても要るなら message_ceo でCEOに相談してください。`
         }`,
       );
       ctx.bus.emit({ topic: "projects", projectId: r.project_id }, { topic: "org" });
@@ -1791,101 +1720,41 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
     }
 
     case "submit_application": {
-      const type = input.type ?? "service";
-      if (type !== "service" && type !== "install" && type !== "registry")
-        throw new ToolError("type は service・install・registry から選んでください");
-      if (type !== "service") {
-        const data = type === "install" ? installApplication(input) : registryApplication(ctx, input);
-        const dup = all<{ data: string }>(
-          ctx.db,
-          "SELECT data FROM ceo_requests WHERE run_id = ? AND kind = 'application' AND status = 'open'",
-          r.id,
-        )
-          .map((x) => JSON.parse(x.data) as ApplicationData)
-          .some((x) => applicationType(x) === type && x.service === data.service);
-        if (dup) throw new ToolError(`「${data.service}」の申請はすでに出しています。CEOの対応を待ってください`);
-        const label = APPLICATION_TYPE_LABEL[type];
-        const reqId = createCeoRequest(ctx, {
-          runId: r.id,
-          departmentId: r.department_id,
-          fromId: caller.employeeId,
-          kind: "application",
-          title: `${label}：${data.service}`,
-          body: data.purpose,
-          data,
-        });
-        say(
-          "ceo_request",
-          data.install
-            ? `@${ceoHandle} この Mac への導入をお願いします：${data.service}\n理由：${data.purpose}\n入れ方：${data.install.how}\n入れたら、申請の「入れた」を押してください。AIDC が「${data.install.command}」を確かめます。`
-            : `@${ceoHandle} ライブラリの置き場の追加をお願いします：${data.service}\n理由：${data.purpose}${data.domains.length ? `\n場所：${data.domains.join("、")}` : ""}`,
-          { requestId: reqId },
-        );
-        ctx.bus.emit({ topic: "projects", projectId: r.project_id });
-        return `CEOに${label}を申請しました。CEOが対応すると出来事として届きます。それまで、これが要る作業は依頼せず、ほかに進められる作業があれば進めてください。`;
-      }
-      requireAll([
-        [input.service, "service（ツール・サービス）"],
-        [input.purpose, "purpose（用途）"],
-        [input.usage, "usage（利用量の見込み）"],
-        [input.period, "period（期間）"],
-        ...(input.paid === true
-          ? ([[input.free_alternative, "free_alternative（無料の代案）"]] as [unknown, string][])
-          : []),
-      ]);
-      if (typeof input.paid !== "boolean") throw new MissingFields(["paid（有料か）"]);
-      const service = text(input.service, "service（ツール・サービス）");
-      const same = one<{ id: string }>(
-        ctx.db,
-        "SELECT id FROM ceo_requests WHERE run_id = ? AND kind = 'application' AND status IN ('open', 'approved') AND lower(json_extract(data, '$.service')) = lower(?)",
-        r.id,
-        service,
-      );
-      if (same) throw new ToolError(`「${service}」の利用申請はすでに出しています`);
-      if (!externalAllowed(ctx.db))
+      // この Mac への導入の依頼だけ（Q118）。外部サービスの閲覧と置き場の追加は v0.108 で除いた
+      const type = input.type ?? "install";
+      if (type !== "install")
         throw new ToolError(
-          "設定 › アクセス権限で、外部サービスへの送信を止めているため申請できません。使わずに進める計画にしてください",
+          type === "registry"
+            ? "置き場の追加の申請は無くなりました。いまの柵で通信が要るときは、メンバーが Bash の allowed_domains を付けてCEOの確認を受けます"
+            : "外部サービスの閲覧の申請は無くなりました。Web で読むものは権限「Web検索・閲覧」で読みます（無ければ権限の依頼で足します）",
         );
-      const domains = Array.isArray(input.domains)
-        ? input.domains
-            .filter((d): d is string => typeof d === "string")
-            .map((d) =>
-              d
-                .trim()
-                .replace(/^https?:\/\//, "")
-                .replace(/\/.*$/, ""),
-            )
-            .filter(Boolean)
-        : [];
-      const data: ApplicationData = {
-        service,
-        purpose: text(input.purpose, "purpose（用途）"),
-        usage: text(input.usage, "usage（利用量の見込み）"),
-        period: text(input.period, "period（期間）"),
-        paid: input.paid,
-        ...(input.paid && { freeAlternative: text(input.free_alternative, "free_alternative（無料の代案）") }),
-        domains,
-      };
+      const data = installApplication(input);
+      const dup = all<{ data: string }>(
+        ctx.db,
+        "SELECT data FROM ceo_requests WHERE run_id = ? AND kind = 'application' AND status = 'open'",
+        r.id,
+      )
+        .map((x) => JSON.parse(x.data) as ApplicationData)
+        .some((x) => applicationType(x) === type && x.service === data.service);
+      if (dup) throw new ToolError(`「${data.service}」の依頼はすでに出しています。CEOの対応を待ってください`);
+      const label = APPLICATION_TYPE_LABEL[type];
       const reqId = createCeoRequest(ctx, {
         runId: r.id,
         departmentId: r.department_id,
         fromId: caller.employeeId,
         kind: "application",
-        title: `利用申請：${service}${data.paid ? "（有料）" : ""}`,
+        title: `${label}：${data.service}`,
         body: data.purpose,
         data,
       });
       say(
         "ceo_request",
-        `@${ceoHandle} ${data.paid ? "有料のサービスが要るため、無料の代案とあわせて判断をお願いします" : "利用申請です。承認範囲を決めて承認をお願いします"}。\nツール・サービス：${service}\n用途：${data.purpose}\n利用量：${data.usage}\n期間：${data.period}${domains.length ? `\n使う場所：${domains.join("、")}` : ""}${data.freeAlternative ? `\n無料の代案：${data.freeAlternative}` : ""}`,
+        `@${ceoHandle} この Mac への導入をお願いします：${data.service}\n理由：${data.purpose}\n入れ方：${data.install?.how ?? ""}\n入れたら、依頼の「入れた」を押してください。AIDC が「${data.install?.command ?? ""}」を確かめます。`,
         { requestId: reqId },
       );
       ctx.bus.emit({ topic: "projects", projectId: r.project_id });
-      return data.paid
-        ? "有料のサービスのため、無料の代案とあわせてCEOに判断を依頼しました。CEOの判断を待ってください。"
-        : "CEOに利用申請を出しました。承認されるまで、このツール・サービスは使えません。";
+      return `CEOに${label}を依頼しました。CEOが対応すると出来事として届きます。それまで、これが要る作業は依頼せず、ほかに進められる作業があれば進めてください。`;
     }
-
     case "report_cancellation": {
       if (!cancelling) throw new ToolError("中止されていないプロジェクトでは使えません");
       const record = text(input.record, "record（中止時点の実績書）");

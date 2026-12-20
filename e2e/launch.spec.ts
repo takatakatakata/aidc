@@ -5,7 +5,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
 
-test("起動すると、設定のAI接続で接続先と保存を確かめ、実行管理を変えると版と業務履歴に残る", async () => {
+test("起動すると、設定の Claude Code で接続先と保存を確かめ、実行管理を変えると版と業務履歴に残る", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-"));
   const app = await electron.launch({
     args: [appDir],
@@ -21,7 +21,7 @@ test("起動すると、設定のAI接続で接続先と保存を確かめ、実
     await expect(win.getByText(/^取得不可（AIが一度動くと/)).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();
 
-    // 設定 › AI接続
+    // 設定 › Claude Code
     await win.getByRole("button", { name: "設定", exact: true }).click();
     await expect(win.getByText("試験用の応答", { exact: true })).toBeVisible();
     await expect(win.getByText(/保存データの版 \d+/)).toBeVisible();

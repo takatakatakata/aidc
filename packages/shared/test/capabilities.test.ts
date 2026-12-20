@@ -4,12 +4,10 @@ import { addCapability, missingCapabilities } from "../src/index.ts";
 // 社員の権限（Q110・Q121）：合わせて要る権限と、一覧への足し方
 
 describe("合わせて要る権限", () => {
-  it("ライブラリの取得はコマンド実行、iOS での確認はその両方が要る", () => {
+  it("iOS での確認はコマンド実行が要る（ライブラリの取得は v0.108 で除いた）", () => {
     expect(missingCapabilities(["web", "browser"])).toEqual([]);
-    expect(missingCapabilities(["packages"])).toEqual(["command"]);
-    expect(missingCapabilities(["ios"])).toEqual(["command", "packages"]);
-    expect(missingCapabilities(["ios", "packages"])).toEqual(["command"]);
-    expect(missingCapabilities(["command", "packages", "ios"])).toEqual([]);
+    expect(missingCapabilities(["ios"])).toEqual(["command"]);
+    expect(missingCapabilities(["command", "ios"])).toEqual([]);
   });
 });
 

@@ -184,10 +184,10 @@ describe("アクセス権限", () => {
     const t = setup({ "misaki-01": { actions: [PLAN] } });
     const p = await started(t);
     expect(appCapabilities(t.db)).toEqual(["web", "command", "browser"]);
-    expect(toolsFor(t.db, p.runId, ["web", "command"]).tools).toContain("Bash");
+    expect(toolsFor(t.db, ["web", "command"]).tools).toContain("Bash");
     t.set({ "access.capabilities": "web" });
-    expect(toolsFor(t.db, p.runId, ["web", "command"])).toMatchObject({ sandbox: false });
-    expect(toolsFor(t.db, p.runId, ["web", "command"]).tools).not.toContain("Bash");
+    expect(toolsFor(t.db, ["web", "command"])).toMatchObject({ sandbox: false });
+    expect(toolsFor(t.db, ["web", "command"]).tools).not.toContain("Bash");
     expect(judge(t.db, p.runId, "command")).toEqual({ ok: false, reason: "app" });
     // 社員の権限の設定は書き換えない（アプリ全体で戻せば、元どおり使える）
     expect(own(t)).toEqual(["web", "command", "browser"]);
@@ -206,8 +206,7 @@ describe("アクセス権限", () => {
     t.set({ "access.external": "none" });
     expect(externalAllowed(t.db)).toBe(false);
     expect(caps()).toEqual(["command", "browser"]);
-    expect(toolsFor(t.db, p.runId, ["web"]).tools).not.toContain("WebSearch");
-    expect(judge(t.db, p.runId, "service:Figma")).toEqual({ ok: false, reason: "external" });
+    expect(toolsFor(t.db, ["web"]).tools).not.toContain("WebSearch");
     expect(judge(t.db, p.runId, "web")).toEqual({ ok: false, reason: "external" });
     expect(own(t)).toEqual(["web", "command", "browser"]);
   });

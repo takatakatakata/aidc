@@ -49,12 +49,15 @@ test("実行管理・オフィス表示・アクセス権限を変えると、�
     await expect(win.getByText(/オフィスの表示に反映しました/)).toBeVisible();
     await expect(win.getByRole("cell", { name: "オフィス全体 → 企画部" })).toBeVisible();
 
+    // Claude Code：コマンド実行のアプリ全体のオン・オフはここにある（v0.108）。タブを移っても変更は残る
+    await win.getByRole("button", { name: "Claude Code", exact: true }).click();
+    await win.getByLabel("コマンド実行（sandbox の中）").uncheck();
     // アクセス権限
     await win.getByRole("button", { name: "アクセス権限" }).click();
+    await expect(win.getByLabel("コマンド実行（sandbox の中）")).toHaveCount(0);
     await expect(win.getByText("登録していません（制限しない）")).toBeVisible();
     await win.getByRole("button", { name: "場所を加える" }).click();
     await expect(win.getByText(pickDir, { exact: true })).toBeVisible();
-    await win.getByLabel("コマンド実行（sandbox の中）").uncheck();
     await win.getByRole("button", { name: "すべて止める" }).click();
     await expect(win.getByRole("cell", { name: "Anthropic（Claude Code の推論）" })).toBeVisible();
     // 安全装置の欄に、内容といまの状態を常に示す（Q113）

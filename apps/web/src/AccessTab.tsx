@@ -1,15 +1,13 @@
 import {
-  type AccessDestination,
   type ExpoAccountView,
   GITHUB_LEVEL_LABEL,
   type GithubConnectionView,
-  PACKAGE_LANGUAGES,
   type SafetyDevice,
   splitGithubCapability,
 } from "@aidc/shared";
 import { useId, useState } from "react";
 import { useLive } from "./api.ts";
-import { CompanyTools } from "./ClaudeTools.tsx";
+import { CompanyTools, toolNamesOf } from "./ClaudeTools.tsx";
 import { useApp } from "./context.tsx";
 import { ExpoSettings } from "./ExpoGo.tsx";
 import { GithubSettings } from "./GithubSettings.tsx";
@@ -19,23 +17,28 @@ import { Field } from "./Projects.tsx";
 import type { TabProps } from "./Settings.tsx";
 import { Notice } from "./ui.tsx";
 
-// 設定 › アクセス権限（要件「設定 › アクセス権限」）：専用フォルダに選べる場所、アプリ全体で実行できる操作、
-// 外部への送信と送信先（Q114）、安全装置（Q113）。社員の権限は人事 › 部署の管理と社員の詳細で扱う（Q110・Q121）
+// 設定 › アクセス権限（要件「設定 › アクセス権限」）：AIDC の機能のうち、社員の作業が届く範囲を決めるもの。
+// 専用フォルダに選べる場所、AIDC の道具を渡す操作と接続、Expo、外部への送信と送信先（Q114）、安全装置（Q113）。
+// Claude Code 自体の設定（許可のモード、柵、道具、Web とコマンド）は設定 › Claude Code（v0.108）。
+// 社員の権限は人事 › 部署の管理と社員の詳細で扱う（Q110・Q121）
 
-// アプリ全体で使える操作。GitHub は接続した外部ツール（Q112）で、選ぶとその下に接続の設定を開く
-const CAPS = [
-  ["web", "Web検索・閲覧", "検索サービスで調べ、Webのページを開く"],
-  ["command", "コマンド実行（sandbox の中）", "作業フォルダの中でコマンドを実行する"],
-  ["browser", "ブラウザでの確認", "作ったページや画面をブラウザで開いて確かめる"],
+// Claude Code の道具を渡す操作（設定 › Claude Code）
+const CLAUDE_CODE_CAPS = [
+  ["web", "Web検索・閲覧", "Claude Code の WebSearch と WebFetch で、検索サービスで調べ、Webのページを読む"],
   [
-    "packages",
-    "ライブラリの取得",
-    "コマンドから、下で選んだ言語のライブラリの置き場にだけ通信してライブラリを入れ、この Mac の中だけで開くサーバーを立てる。言語そのものはCEOが Mac に入れておく。コマンド実行と合わせて使う",
+    "command",
+    "コマンド実行（sandbox の中）",
+    "Claude Code の Bash で、作業フォルダの中のコマンドを柵（sandbox）の中で実行する。どこへ書け、どこへ通信できるかは、下のコマンドの柵で決まる",
   ],
+] as const;
+
+// AIDC の道具を渡す操作と接続（設定 › アクセス権限）。GitHub は接続した外部ツール（Q112）で、選ぶとその下に接続の設定を開く
+const AIDC_CAPS = [
+  ["browser", "ブラウザでの確認", "作ったページや画面を、AIDC が Chrome で開いて確かめる"],
   [
     "ios",
     "iOS での確認",
-    "社員が Expo で作った iPhone・iPad のアプリを、AIDC が iOS シミュレーターで開いて確かめる。端末は毎回使い捨てで、別の柵で閉じ込め、その社員のサーバーだけを開く。コマンド実行・ライブラリの取得と合わせて使う",
+    "社員が Expo で作った iPhone・iPad のアプリを、AIDC が iOS シミュレーターで開いて確かめる。端末は毎回使い捨てで、別の柵で閉じ込め、その社員のサーバーだけを開く。コマンド実行と合わせて使い、コマンドの柵が広い柵か柵なしのプロジェクトで使える",
   ],
   [
     "github",
@@ -43,6 +46,8 @@ const CAPS = [
     "リポジトリを読み、作業用ブランチへの push と PR、試験が通った PR のマージ、版の印（リリース）を行う。操作は AIDC が sandbox の外で行い、トークンはAIに見せない",
   ],
 ] as const;
+
+const CAPS = [...CLAUDE_CODE_CAPS, ...AIDC_CAPS];
 
 export const foldersOf = (v: string): string[] => {
   try {
@@ -67,20 +72,23 @@ export const capabilitiesText = (v: string) => {
     : "なし";
 };
 
-export const languagesText = (v: string) => {
-  const on = v.split(",").filter(Boolean);
-  const list = PACKAGE_LANGUAGES.filter((l) => on.includes(l.id)).map((l) => l.label);
-  return list.length ? list.join("、") : "なし";
-};
+/** 設定 › Claude Code のうち、社員に渡す Claude Code の設定（v0.108） */
+export function ClaudeCodeSettings({ value, set }: TabProps) {
+  return (
+    <>
+      <Capabilities value={value} set={set} list={CLAUDE_CODE_CAPS} />
+      <PermissionMode value={value} set={set} />
+      <FenceSetting value={value} set={set} />
+      <CompanyTools />
+    </>
+  );
+}
 
 export function AccessTab({ value, set }: TabProps) {
   return (
     <>
-      <PermissionMode value={value} set={set} />
-      <FenceSetting value={value} set={set} />
       <Folders value={value} set={set} />
-      <Capabilities value={value} set={set} />
-      <CompanyTools />
+      <Capabilities value={value} set={set} list={AIDC_CAPS} />
       <ExpoSettings />
       <External value={value} set={set} />
       <Safety />
@@ -148,12 +156,12 @@ export const FENCES = [
   [
     "standard",
     "いまの柵",
-    "コマンドが書けるのは作業フォルダだけです。通信できるのは、ライブラリの取得を持つ社員のライブラリの置き場だけです。",
+    "コマンドが書けるのは作業フォルダだけで、通信もサーバーの待ち受けもできません。ライブラリを入れるなど通信が要るときは、社員が通信先を足す指定をし、CEOに確認が届きます（「このプロジェクトでは今後も」で許すと、次からは確認なしで通ります）。サーバーが要る確かめ方と iOS での確認は使えません。",
   ],
   [
     "wide",
     "広い柵",
-    "コマンドは、ホームフォルダ・Homebrew・アプリケーションのフォルダにも書け、どこへでも通信できます。npm・pip などのライブラリは確認なしで入れられます（Homebrew での導入は、柵の外の実行としてCEOに確認が届きます）。あなたの書類などを書き換えること、どこへでも送ることもできます。",
+    "コマンドは、ホームフォルダ・Homebrew・アプリケーションのフォルダにも書け、どこへでも通信でき、この Mac の中でサーバーを立てられます。npm・pip などのライブラリは確認なしで入れられます（Homebrew での導入は、柵の外の実行としてCEOに確認が届きます）。あなたの書類などを書き換えること、どこへでも送ることもできます。",
   ],
   [
     "none",
@@ -304,7 +312,7 @@ function Folders({ value, set }: TabProps) {
   );
 }
 
-function Capabilities({ value, set }: TabProps) {
+function Capabilities({ value, set, list }: TabProps & { list: typeof CLAUDE_CODE_CAPS | typeof AIDC_CAPS }) {
   const on = value("access.capabilities").split(",").filter(Boolean);
   const id = useId();
   const gh = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
@@ -325,9 +333,12 @@ function Capabilities({ value, set }: TabProps) {
     );
   return (
     <section className="section">
-      <h3>実行できる操作</h3>
+      <h3>{list === CLAUDE_CODE_CAPS ? "Claude Code の操作" : "AIDC の操作と接続"}</h3>
       <p className="muted">
-        アプリ全体で使える操作です。外した操作は、社員・プロジェクトの権限にあっても使わせず、権限の追加の依頼も受け付けません。権限の設定は書き換えないため、ここで戻せば元どおり使えます。
+        {list === CLAUDE_CODE_CAPS
+          ? "社員に Claude Code の道具を渡す操作の、アプリ全体のオン・オフです。"
+          : "社員に AIDC の道具を渡す操作と、接続した外部ツールの、アプリ全体のオン・オフです。"}
+        外した操作は、社員・プロジェクトの権限にあっても使わせず、権限の追加の依頼も受け付けません。権限の設定は書き換えないため、ここで戻せば元どおり使えます。
       </p>
       <div className="cap-hand">
         <p>ここで選んだだけでは、だれも使えません。使う社員にも持たせます。</p>
@@ -338,7 +349,7 @@ function Capabilities({ value, set }: TabProps) {
         )}
       </div>
       <ul className="cap-list">
-        {CAPS.map(([k, label, what]) => (
+        {list.map(([k, label, what]) => (
           <li key={k}>
             <label className="cap-row">
               <input
@@ -361,9 +372,8 @@ function Capabilities({ value, set }: TabProps) {
                 <div>トークンと設定は残しています。選び直すと元どおり使えます。</div>
               )}
             </div>
-            {k === "packages" && on.includes(k) && <Languages value={value} set={set} />}
             {k === "ios" && on.includes(k) && (
-              <IosSetup needs={["command", "packages"].filter((c) => !on.includes(c)).map(capabilityLabel)} />
+              <IosSetup needs={on.includes("command") ? [] : [capabilityLabel("command")]} />
             )}
             {k === "github" && on.includes(k) && <GithubSettings />}
           </li>
@@ -373,80 +383,21 @@ function Capabilities({ value, set }: TabProps) {
   );
 }
 
-/** ライブラリの取得で通す言語（Q117）。言語ごとに、通る道具と置き場を示す */
-function Languages({ value, set }: TabProps) {
-  const on = value("access.packages").split(",").filter(Boolean);
-  const hosts = value("access.packageHosts").split(",").filter(Boolean);
-  const toggle = (k: string, checked: boolean) =>
-    set(
-      "access.packages",
-      PACKAGE_LANGUAGES.map((l) => l.id)
-        .filter((c) => (c === k ? checked : on.includes(c)))
-        .join(","),
-    );
-  return (
-    <fieldset className="lang-list">
-      <legend>通す言語</legend>
-      <ul>
-        {PACKAGE_LANGUAGES.map((l) => (
-          <li key={l.id}>
-            <label className="cap-row">
-              <input
-                type="checkbox"
-                className="chk"
-                checked={on.includes(l.id)}
-                onChange={(e) => toggle(l.id, e.target.checked)}
-              />
-              <span className="cap-name">{l.label}</span>
-              <span className="muted">{l.tools}</span>
-            </label>
-            <div className="cap-what mono">{l.domains.join("、")}</div>
-          </li>
-        ))}
-      </ul>
-      {hosts.length > 0 && (
-        <>
-          <h5 className="lang-sub">足した置き場</h5>
-          <ul>
-            {hosts.map((h) => (
-              <li key={h} className="host-row">
-                <span className="mono">{h}</span>
-                <button
-                  type="button"
-                  className="btn sm"
-                  aria-label={`${h} を外す`}
-                  onClick={() => set("access.packageHosts", hosts.filter((x) => x !== h).join(","))}
-                >
-                  外す
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {on.length === 0 && hosts.length === 0 && (
-        <p className="muted">言語を選んでいないため、どの置き場にも通信させません。</p>
-      )}
-      <p className="muted">ほかの場所が要るときは、部長が置き場の追加を申請します。承認するとここに並びます。</p>
-    </fieldset>
-  );
-}
-
 export const EXTERNAL_LEVELS = [
   [
     "all",
     "権限のとおり",
-    "社員・プロジェクトの権限のとおりに、Web検索・閲覧、外部サービスの閲覧、ライブラリの取得、接続を使わせます。",
+    "社員・プロジェクトの権限と柵のとおりに、Web検索・閲覧、コマンドの通信、Claude Code の MCP・プラグイン、接続を使わせます。",
   ],
   [
     "read",
     "読むだけにする",
-    "接続をすべて「読む」の段階に下げ、書く・送る操作を止めます。Web検索・閲覧、外部サービスの閲覧、ライブラリの取得は使えます。",
+    "接続をすべて「読む」の段階に下げ、書く・送る操作を止めます。Claude Code の MCP・プラグインは使わせず、広い柵・柵なしもいまの柵と同じ通信先にします（通信先を足す指定は、CEOの確認で許せます）。Web検索・閲覧は使えます。",
   ],
   [
     "none",
     "すべて止める",
-    "Web検索・閲覧、外部サービスの閲覧、ライブラリの取得（合わせて使う iOS での確認も）、接続をすべて止めます。作業中の社員は送信の道具が断られ、部長に報告します。",
+    "Web検索・閲覧、Claude Code の MCP・プラグイン、接続、コマンドの外への通信（通信先を足す指定も）をすべて止めます。iOS での確認は、端末が外へ送れないため使えます。作業中の社員は送信の道具が断られ、部長に報告します。",
   ],
 ] as const;
 
@@ -454,14 +405,13 @@ export const externalText = (v: string) => EXTERNAL_LEVELS.find(([k]) => k === v
 
 function External({ value, set }: TabProps) {
   const id = useId();
-  const dest = useLive<AccessDestination[]>("/api/access/destinations", ["inbox", "projects"]);
   const gh = useLive<GithubConnectionView>("/api/connections/github", ["settings", "org"]);
   const expo = useLive<ExpoAccountView>("/api/connections/expo", ["settings"]);
   const web = value("access.capabilities").split(",").includes("web");
   const github = value("access.capabilities").split(",").includes("github");
-  const packages = value("access.capabilities").split(",").includes("packages");
-  const languages = PACKAGE_LANGUAGES.filter((l) => value("access.packages").split(",").includes(l.id));
-  const hosts = value("access.packageHosts").split(",").filter(Boolean);
+  const command = value("access.capabilities").split(",").includes("command");
+  const wide = value("access.fence") !== "standard";
+  const ccTools = toolNamesOf(value("access.claudeTools")).filter((n) => !n.startsWith("skill:"));
   const external = value("access.external");
   const cur = EXTERNAL_LEVELS.find(([k]) => k === external);
   return (
@@ -525,47 +475,33 @@ function External({ value, set }: TabProps) {
                   : "使わない（実行できる操作で外しています）"}
             </td>
           </tr>
-          {packages &&
-            languages.map((l) => (
-              <tr key={`pkg-${l.id}`}>
-                <td>
-                  {l.label}のライブラリの置き場<span className="muted">（{l.domains.join("、")}）</span>
-                </td>
-                <td>入れるライブラリの名前と版</td>
-                <td>
-                  {external === "none"
-                    ? "使わない（外部への送信を止めています）"
-                    : "社員・プロジェクトの権限に「ライブラリの取得」と「コマンド実行」がある社員"}
-                </td>
-              </tr>
-            ))}
-          {packages && hosts.length > 0 && (
+          <tr>
+            <td>コマンドの通信先（柵による）</td>
+            <td>入れるライブラリの名前と版など、コマンドが送るもの</td>
+            <td>
+              {external === "none"
+                ? "使わない（外部への送信を止めています）"
+                : !command
+                  ? "使わない（実行できる操作で外しています）"
+                  : external === "all" && wide
+                    ? "コマンド実行を持つ社員。広い柵と柵なしのプロジェクトではどこへでも、いまの柵のプロジェクトではCEOが確認で許した通信先だけ"
+                    : "コマンド実行を持つ社員。CEOが確認で許した通信先だけ"}
+            </td>
+          </tr>
+          {ccTools.length > 0 && (
             <tr>
               <td>
-                足した置き場<span className="muted">（{hosts.join("、")}）</span>
+                Claude Code の MCP・プラグインの相手
+                <span className="muted">（{ccTools.map(capabilityLabel).join("、")}）</span>
               </td>
-              <td>ライブラリが取りにいく部品の名前と版</td>
+              <td>道具ごとに、その道具が送るもの</td>
               <td>
-                {external === "none"
-                  ? "使わない（外部への送信を止めています）"
-                  : "社員・プロジェクトの権限に「ライブラリの取得」と「コマンド実行」がある社員"}
+                {external === "all"
+                  ? "道具を付けた社員（設定 › Claude Code・役割・社員で付ける）"
+                  : "使わない（「権限のとおり」のときだけ使えます）"}
               </td>
             </tr>
           )}
-          {(dest.data ?? []).map((d) => (
-            <tr key={`${d.service}-${d.project}`}>
-              <td>
-                {d.service}
-                {d.domains.length > 0 && <span className="muted">（{d.domains.join("、")}）</span>}
-              </td>
-              <td>承認した用途で使うもの（閲覧）</td>
-              <td>
-                {external === "none"
-                  ? "使わない（外部への送信を止めています）"
-                  : `${d.department}の「${d.project}」の間、部員が使える（${when(d.approvedAt)}に承認）`}
-              </td>
-            </tr>
-          ))}
           {(gh.data?.repos ?? []).map((r) => {
             const holders = (gh.data?.holders ?? []).flatMap((h) => {
               const g = splitGithubCapability(h.capability);
@@ -595,10 +531,6 @@ function External({ value, set }: TabProps) {
           })}
         </tbody>
       </table>
-      {dest.data && dest.data.length === 0 && (
-        <p className="muted">進行中のプロジェクトで承認した外部サービスはありません。</p>
-      )}
-      <Notice text={dest.error} />
     </section>
   );
 }

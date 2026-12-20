@@ -1,10 +1,4 @@
-import {
-  type AccessDestination,
-  GITHUB_LEVEL_LABEL,
-  type GithubConnectionView,
-  type IosStatus,
-  type SettingsResponse,
-} from "@aidc/shared";
+import { GITHUB_LEVEL_LABEL, type GithubConnectionView, type IosStatus, type SettingsResponse } from "@aidc/shared";
 import { fenceText } from "./AccessTab.tsx";
 import { useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
@@ -13,7 +7,7 @@ import { type ScopeState, scopeState } from "./scope.ts";
 import { Notice, Sheet } from "./ui.tsx";
 
 // 使い方（要件 Q116）。初めの項目「AIDC が動ける範囲」に、社員がどこで何をできるかの図と、
-// 操作ごとのいまの状態（設定 › アクセス権限と同じ値）を示す。仕組みを広げたときは図と表を合わせて直す。
+// 操作ごとのいまの状態（設定 › Claude Code と設定 › アクセス権限と同じ値）を示す。仕組みを広げたときは図と表を合わせて直す。
 
 export function GuideSheet({ onBack }: { onBack?: () => void }) {
   const { nav } = useApp();
@@ -28,7 +22,6 @@ function Scope() {
   const { nav } = useApp();
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
   const gh = useLive<GithubConnectionView>("/api/connections/github", ["settings", "org"]);
-  const dest = useLive<AccessDestination[]>("/api/access/destinations", ["inbox", "projects"]);
   const values = settings.data?.values;
   const st = values ? scopeState(values, gh.data) : undefined;
   const ios = useLive<IosStatus>(st?.ios ? "/api/ios" : null, ["settings"]);
@@ -62,8 +55,9 @@ function Scope() {
             <tr>
               <td>コマンド実行</td>
               <td>
-                sandbox（macOS
-                の機能で付ける柵）の中で動きます。柵の広さは、会社全体の既定とプロジェクトごとに選べます。いまの柵：書けるのは作業フォルダだけで、外への通信とサーバーの待ち受けは、ライブラリの取得を持つ社員だけができます。広い柵：ホームフォルダ・Homebrew・アプリケーションのフォルダにも書け、どこへでも通信でき、サーバーを立てられます。柵なし：柵の外で動き、コマンドのたびにCEOの確認か自動の審査を通ります（プロジェクトごとにだけ選べます）。どの柵でも、AIDC
+                sandbox（macOS の機能で付ける Claude Code の柵）の中で動きます。柵の広さは、会社全体の既定（設定 ›
+                Claude
+                Code）とプロジェクトごとに選べます。いまの柵：書けるのは作業フォルダだけで、通信とサーバーの待ち受けはできません。通信が要るときは、社員が通信先を足す指定をし、あなたに確認が届きます。広い柵：ホームフォルダ・Homebrew・アプリケーションのフォルダにも書け、どこへでも通信でき、サーバーを立てられます。柵なし：柵の外で動き、コマンドのたびにCEOの確認か自動の審査を通ります（プロジェクトごとにだけ選べます）。どの柵でも、AIDC
                 の合言葉と保存データ、ほかのプロジェクト、ログイン情報の置き場（~/.ssh など）は読ませません。
               </td>
               <td>
@@ -71,30 +65,29 @@ function Scope() {
               </td>
             </tr>
             <tr>
-              <td>ライブラリの取得と手元のサーバー</td>
+              <td>手元のサーバー</td>
               <td>
-                いまの柵で、コマンド実行と合わせて使います。選んだ言語のライブラリの置き場にだけ通信して、ライブラリを入れます（広い柵では、この権限によらずどこへでも通信できます）。サーバーはこの
+                広い柵と柵なしのプロジェクトで、コマンド実行と合わせて使えます（いまの柵では立てられません）。サーバーはこの
                 Mac の中だけの住所（127.0.0.1）で立てられ、外からつながる住所で立てたものは AIDC
                 が止めます。サーバーからは、この Mac の中のほかのサーバーにもつながるため、AIDC
                 の合言葉や保存データは読ませません。
               </td>
-              <td>{st && packagesText(st)}</td>
+              <td>{st && serversText(st)}</td>
             </tr>
             <tr>
-              <td>道具や置き場が足りないとき</td>
+              <td>道具が足りないとき</td>
               <td>
-                言語や道具がこの Mac に無いときは、部長が「この Mac
-                への導入」を申請します。あなたが入れて「入れた」を押すと、AIDC
-                が確かめて作業が続きから進みます。広い柵では、社員が Homebrew
-                で入れることを、柵の外での実行としてCEOに確認してきます。いまの柵でライブラリの置き場で止まったときは、部長が「置き場の追加」を申請し、PCで承認すると通信できるようになります。
+                言語や道具がこの Mac に無いときは、社員が Homebrew
+                などで入れることを、柵の外での実行としてあなたに確認してきます。社員に入れられないもの（パスワードの要るもの、Xcode、ログインやライセンスの要るもの、画面で進めるインストーラ）は、部長が「この
+                Mac への導入」を依頼します。あなたが入れて「入れた」を押すと、AIDC が確かめて作業が続きから進みます。
               </td>
-              <td>{st && (st.hosts ? `足した置き場 ${st.hosts}か所` : "足した置き場はありません")}</td>
+              <td>確認や依頼が届いたときだけ</td>
             </tr>
             <tr>
               <td>Claude Code の道具</td>
               <td>
-                あなたが Claude Code に入れたスキル・プラグイン・MCP のうち、設定 ›
-                アクセス権限で使わせてよいと選んだものを、役割と社員ごとに付けます。種類ごとの「すべて」を選ぶと、あとから入れたものもそのまま使わせます。AIDC
+                あなたが Claude Code に入れたスキル・プラグイン・MCP のうち、設定 › Claude Code
+                で使わせてよいと選んだものを、役割と社員ごとに付けます。種類ごとの「すべて」を選ぶと、あとから入れたものもそのまま使わせます。AIDC
                 は名前だけを読み、あなたのフック・許可の決まり・CLAUDE.md は社員に混ぜません。MCP
                 とプラグインは、外部への送信を「権限のとおり」にしているときだけ使えます。
               </td>
@@ -102,20 +95,8 @@ function Scope() {
             </tr>
             <tr>
               <td>Web検索・閲覧</td>
-              <td>社員が自分で、検索サービスと Web のページにつなぎます。</td>
+              <td>社員が自分で（Claude Code の WebSearch・WebFetch）、検索サービスと Web のページにつなぎます。</td>
               <td>{st && (st.web ? "使えます（権限を持つ社員）" : "止めています")}</td>
-            </tr>
-            <tr>
-              <td>外部サービスの閲覧</td>
-              <td>利用申請で承認したサービスのページだけを、承認したプロジェクトの間読みます。</td>
-              <td>
-                {st &&
-                  (!st.services
-                    ? "止めています"
-                    : dest.data?.length
-                      ? `承認したもの ${dest.data.length}件`
-                      : "承認したものはありません")}
-              </td>
             </tr>
             <tr>
               <td>ブラウザでの確認</td>
@@ -129,7 +110,7 @@ function Scope() {
               <td>iOS での確認</td>
               <td>
                 AIDC が sandbox の外で、この Mac の iOS シミュレーターを動かし、社員が Expo
-                で作ったアプリを開きます。端末は毎回作って消し、起動のときから別の柵で閉じ込めます。端末からは、あなたのファイルと
+                で作ったアプリを開きます。コマンド実行と合わせて使い、広い柵か柵なしのプロジェクトで使えます。端末は毎回作って消し、起動のときから別の柵で閉じ込めます。端末からは、あなたのファイルと
                 AIDC のデータを読めず、つながるのはその社員のサーバーだけです。ストアへの提出は扱いません。
               </td>
               <td>
@@ -195,6 +176,9 @@ function Scope() {
       <Notice text={settings.error ?? gh.error} />
       {currentLayout() === "pc" && (
         <div className="btns">
+          <button type="button" className="btn" onClick={() => nav.open({ kind: "settings", tab: "ai" })}>
+            設定 › Claude Code を開く
+          </button>
           <button type="button" className="btn" onClick={() => nav.open({ kind: "settings", tab: "access" })}>
             設定 › アクセス権限を開く
           </button>
@@ -204,10 +188,11 @@ function Scope() {
   );
 }
 
-function packagesText(st: ScopeState) {
-  if (!st.packages) return st.external === "none" ? "止めています（外部への送信）" : "止めています";
-  const list = [...st.languages, ...(st.hosts ? [`足した置き場 ${st.hosts}か所`] : [])];
-  return list.length ? `使えます（${list.join("、")}。権限を持つ社員）` : "言語を選んでいません";
+function serversText(st: ScopeState) {
+  if (!st.command) return "止めています";
+  return st.servers
+    ? "使えます（コマンド実行を持つ社員）"
+    : "既定の柵（いまの柵）では使えません。プロジェクトで広い柵を選ぶと使えます";
 }
 
 function githubText(st: ScopeState, gh?: GithubConnectionView) {
@@ -238,7 +223,7 @@ function Node({ x, y, w = 160, h = 56, title, sub, off }: Box) {
 
 /** 社員が動ける範囲の図。止めている操作は点線で示す */
 export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; githubRegistered?: boolean }) {
-  const off = (k: "command" | "web" | "browser" | "github" | "packages" | "ios") => (state ? !state[k] : false);
+  const off = (k: "command" | "web" | "browser" | "github" | "net" | "servers" | "ios") => (state ? !state[k] : false);
   // GitHub は、登録していないときと止めているときで書き分ける
   const ghOff = off("github") && (githubRegistered === false ? "登録していない" : true);
   return (
@@ -247,10 +232,10 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
         <title id="scope-title">AIDC が動ける範囲の図</title>
         <desc id="scope-desc">
           この Mac の上で、社員（Claude Code）がファイルを読み書きし、sandbox
-          の柵の中でコマンドを動かす。コマンドから外へは、いまの柵ではライブラリの置き場にだけ、広い柵ではどこへでもつながる。ブラウザでの確認、iOS
+          の柵の中でコマンドを動かす。コマンドから外へは、いまの柵ではCEOが確認で許した通信先にだけ、広い柵ではどこへでもつながる。ブラウザでの確認、iOS
           での確認、GitHub の操作は AIDC が柵の外で代わりに行い、Chrome
           は作業フォルダと社員のサーバーだけを、別の柵で閉じ込めた iOS
-          シミュレーターは社員のサーバーだけを開く。外へは、Anthropic、Web、 ライブラリの置き場、GitHub にだけつながる。
+          シミュレーターは社員のサーバーだけを開く。外へは、Anthropic、Web、コマンドの通信先、GitHub にだけつながる。
         </desc>
         <defs>
           <marker id="sd-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -284,7 +269,7 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
           x={236}
           y={240}
           title="コマンド"
-          sub={state?.open ? "どこへでも通信" : off("packages") ? "外へは通信しない" : "サーバーは中だけ"}
+          sub={state?.open ? "どこへでも通信" : off("net") ? "外へは通信しない" : "通信は確認で許す"}
           off={off("command")}
         />
         <Node
@@ -297,9 +282,9 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
         <Node
           x={644}
           y={240}
-          title={state?.open ? "インターネット" : "ライブラリの置き場"}
-          sub={state?.open ? "広い柵ではどこへでも" : "選んだ言語だけ"}
-          off={state?.open ? off("command") : off("packages")}
+          title={state?.open ? "インターネット" : "許した通信先"}
+          sub={state?.open ? "広い柵ではどこへでも" : "CEOが確認で許したもの"}
+          off={off("net")}
         />
         <Node x={236} y={344} title="Chrome" sub="この Mac の中だけ開く" off={off("browser")} />
         <Node x={426} y={344} title="iOS シミュレーター" sub="別の柵で閉じ込める" off={off("ios")} />
@@ -314,11 +299,8 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
           <line x1={396} y1={268} x2={423} y2={268} className={off("command") ? "off" : undefined} />
           <line x1={76} y1={192} x2={76} y2={341} />
           <line x1={196} y1={372} x2={233} y2={372} className={off("browser") ? "off" : undefined} />
-          <path
-            d="M376 296 L376 318 L620 318 L620 268 L641 268"
-            className={(state?.open ? off("command") : off("packages")) ? "off" : undefined}
-          />
-          <line x1={286} y1={341} x2={286} y2={299} className={off("browser") || off("packages") ? "off" : undefined} />
+          <path d="M376 296 L376 318 L620 318 L620 268 L641 268" className={off("net") ? "off" : undefined} />
+          <line x1={286} y1={341} x2={286} y2={299} className={off("browser") || off("servers") ? "off" : undefined} />
           <path d="M136 400 L136 416 L506 416 L506 403" className={off("ios") ? "off" : undefined} />
           <path d="M466 344 L466 332 L326 332 L326 299" className={off("ios") ? "off" : undefined} />
           <path d="M96 400 L96 460 L423 460" className={off("github") ? "off" : undefined} />
@@ -337,14 +319,14 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
           AIDC の道具
         </text>
         <text x={614} y={333} className="sd-edge end">
-          ライブラリの取得
+          コマンドの通信
         </text>
         <text x={280} y={324} className="sd-edge end">
           サーバー
         </text>
       </svg>
       <figcaption className="muted">
-        点線は、いまの設定（設定 ›
+        点線は、いまの設定（設定 › Claude Code と設定 ›
         アクセス権限）で止めている操作です。社員ごとに使えるのは、その社員の権限か、承認したプロジェクトの権限で持たせたものだけです。
       </figcaption>
     </figure>

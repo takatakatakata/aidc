@@ -35,6 +35,16 @@ const ALL_RISK: Record<ToolKind, string> = {
 
 export const useClaudeTools = () => useLive<ClaudeToolsView>("/api/claude-tools", ["settings"]);
 
+/** 設定の値（JSON の並び）から、使わせてよい道具の名前を取り出す */
+export function toolNamesOf(v: string): string[] {
+  try {
+    const list = JSON.parse(v) as unknown;
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 /** 設定の変更の記録に出す文 */
 export function toolsText(v: string) {
   try {

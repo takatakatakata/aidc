@@ -371,19 +371,11 @@ export interface RoleInput {
 /**
  * 権限の単位。部署・社員・プロジェクトの権限をこの単位で扱う（Q110）。
  * web = Web検索・閲覧、command = コマンド実行（sandbox の中）、browser = ブラウザでの確認（作業フォルダの HTML を Chrome で開く）、
- * packages = ライブラリの取得（コマンドから、選んだ言語のライブラリの置き場にだけ通信し、この Mac の中だけでサーバーを立てる。Q117）、
- * ios = iOS での確認（その社員が立てた Expo のサーバーを、柵をかけたシミュレーターの Expo Go で開く。command・packages と合わせて使う。Q119）、
- * service:<名前> = 利用申請で承認された外部サービスの閲覧、github:<owner/repo>:<段階> = GitHub の接続の権限（Q112）
+ * ios = iOS での確認（その社員が立てた Expo のサーバーを、柵をかけたシミュレーターの Expo Go で開く。command と合わせ、
+ * 待ち受けを許す柵（広い柵・柵なし）で使う。Q119）、github:<owner/repo>:<段階> = GitHub の接続の権限（Q112）。
+ * ライブラリの取得（packages）と外部サービスの閲覧（service:）は v0.108 で除いた（柵と Web検索・閲覧で足りるため。保存データの版34で外した）
  */
-export type Capability =
-  | "web"
-  | "command"
-  | "browser"
-  | "packages"
-  | "ios"
-  | `service:${string}`
-  | `github:${string}`
-  | ToolCapability;
+export type Capability = "web" | "command" | "browser" | "ios" | `github:${string}` | ToolCapability;
 
 /**
  * Claude Code の道具の権限（Q125）：skill:<名前>・plugin:<名前@マーケットプレイス>・mcp:<名前>。
@@ -425,81 +417,6 @@ export interface ClaudeToolsView {
   /** 設定の版（会社全体の選択の保存に使う） */
   version: number;
 }
-
-/**
- * ライブラリの取得で選べる言語（Q117）。domains はコマンドから通信してよいライブラリの置き場。
- * 言語そのもの（Node.js・Python など）はCEOが Mac に入れておく
- */
-export const PACKAGE_LANGUAGES = [
-  {
-    id: "js",
-    label: "JavaScript",
-    tools: "npm・yarn・pnpm・bun",
-    domains: ["registry.npmjs.org", "registry.yarnpkg.com", "repo.yarnpkg.com"],
-  },
-  { id: "python", label: "Python", tools: "pip・uv・poetry", domains: ["pypi.org", "files.pythonhosted.org"] },
-  { id: "go", label: "Go", tools: "go", domains: ["proxy.golang.org", "sum.golang.org"] },
-  {
-    id: "java",
-    label: "Java",
-    tools: "Maven・Gradle",
-    domains: [
-      "repo.maven.apache.org",
-      "repo1.maven.org",
-      "plugins.gradle.org",
-      "plugins-artifacts.gradle.org",
-      "services.gradle.org",
-      "downloads.gradle.org",
-    ],
-  },
-  { id: "ruby", label: "Ruby", tools: "gem・bundler", domains: ["rubygems.org", "index.rubygems.org"] },
-  { id: "rust", label: "Rust", tools: "cargo", domains: ["crates.io", "index.crates.io", "static.crates.io"] },
-] as const;
-export type PackageLanguage = (typeof PACKAGE_LANGUAGES)[number]["id"];
-export const isPackageLanguage = (v: unknown): v is PackageLanguage => PACKAGE_LANGUAGES.some((l) => l.id === v);
-/** 選んだ言語（カンマ区切りの設定の値）から、ライブラリの置き場を並べる */
-export function packageDomains(languages: string): string[] {
-  const on = languages.split(",");
-  return [...new Set(PACKAGE_LANGUAGES.filter((l) => on.includes(l.id)).flatMap((l) => [...l.domains]))];
-}
-
-/**
- * 足した置き場（Q118）の場所の名前を整える。1つの場所だけを受け付け、まとめての指定・IP アドレス・この Mac は受け付けない。
- * 正しくなければ undefined
- */
-export function registryHost(v: string): string | undefined {
-  const host = v
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\//, "")
-    .replace(/\/.*$/, "");
-  return host.length <= 253 &&
-    /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(host) &&
-    !/\.(local|localhost|internal)$/.test(host)
-    ? host
-    : undefined;
-}
-
-/** だれでもファイルを置ける場所（データを外へ出す先にもなりうる）。置き場の追加の申請で、CEOに示す */
-const OPEN_HOSTS = [
-  "github.com",
-  "githubusercontent.com",
-  "githubassets.com",
-  "gitlab.com",
-  "bitbucket.org",
-  "googleapis.com",
-  "amazonaws.com",
-  "cloudfront.net",
-  "windows.net",
-  "r2.dev",
-  "workers.dev",
-  "vercel.app",
-  "netlify.app",
-  "huggingface.co",
-  "sourceforge.net",
-  "dropboxusercontent.com",
-];
-export const isOpenHost = (host: string) => OPEN_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 
 /** GitHub の段階（Q112）：read 読む／branch 作業用ブランチ／main main まで／release リリースまで */
 export const GITHUB_LEVELS = ["read", "branch", "main", "release"] as const;
@@ -595,19 +512,20 @@ export interface EffectiveCapability {
   from: ("role" | "employee" | "project")[];
 }
 
-/** 社員の権限で選べる基本の権限（部長もメンバーも同じ。外部サービスは利用申請で別に持つ） */
-export const BASIC_CAPABILITIES = ["web", "command", "browser", "packages", "ios"] as const;
+/** 社員の権限で選べる基本の権限（部長もメンバーも同じ） */
+export const BASIC_CAPABILITIES = ["web", "command", "browser", "ios"] as const;
+/** Claude Code の道具を渡す基本の権限（設定 › Claude Code）。ほかの基本の権限は AIDC の道具を渡す（設定 › アクセス権限） */
 export type BasicCapability = (typeof BASIC_CAPABILITIES)[number];
+export const CLAUDE_CODE_CAPABILITIES: readonly BasicCapability[] = ["web", "command"];
 export const isBasicCapability = (c: unknown): c is BasicCapability =>
   typeof c === "string" && (BASIC_CAPABILITIES as readonly string[]).includes(c);
 
 /** 雇用のときに初めから選んでおく権限（部長もメンバーも同じ。アプリ全体で止めているものは除いて使う。Q121） */
 export const DEFAULT_CAPABILITIES: readonly Capability[] = ["web", "command", "browser"];
 
-/** 合わせて要る権限（ライブラリの取得はコマンド実行、iOS での確認はその両方。Q121） */
+/** 合わせて要る権限（iOS での確認はコマンド実行。Q121） */
 const NEEDS: Partial<Record<Capability, readonly Capability[]>> = {
-  packages: ["command"],
-  ios: ["command", "packages"],
+  ios: ["command"],
 };
 /** 選んでいる権限のために、足りない権限 */
 export const missingCapabilities = (list: readonly Capability[]): Capability[] =>
@@ -628,8 +546,8 @@ export function addCapability(list: readonly Capability[], c: Capability): Capab
   return [...list.filter((x) => x !== same), c];
 }
 
-/** 外部への送信を「すべて止める」にすると使えない基本の権限（Q114。iOS での確認はライブラリの取得と合わせて使うため） */
-export const stopsWithExternal = (c: string) => c === "web" || c === "packages" || c === "ios";
+/** 外部への送信を「すべて止める」にすると使えない基本の権限（Q114。iOS での確認は外へ送れないため止めない） */
+export const stopsWithExternal = (c: string) => c === "web";
 
 /** iOS での確認に要るもの1つの状態（Q119） */
 export interface IosPart {
@@ -1286,17 +1204,10 @@ export interface SafetyDevice {
   state: string;
 }
 
-/** 外部サービスへの送信先（設定 › アクセス権限）。進行中のプロジェクトで承認された利用申請 */
-export interface AccessDestination {
-  service: string;
-  /** 使う場所（ドメイン） */
-  domains: string[];
-  department: string;
-  project: string;
-  approvedAt: string;
-}
-
-/** 利用申請の種類：外部サービスの閲覧、この Mac への導入、ライブラリの置き場の追加（Q118） */
+/**
+ * 利用申請の種類：この Mac への導入（Q118）。外部サービスの閲覧（service）と置き場の追加（registry）は v0.108 で除き、
+ * 前の版の申請書を示すためだけに残す
+ */
 export type ApplicationType = "service" | "install" | "registry";
 export const APPLICATION_TYPE_LABEL: Record<ApplicationType, string> = {
   service: "利用申請",
@@ -1311,8 +1222,8 @@ export interface ApplicationData {
   type?: ApplicationType;
   /** この Mac への導入：確かめるコマンドの名前、入れ方の案内、AIDC が確かめた場所と版 */
   install?: { command: string; how: string; path?: string; version?: string };
-  /** 置き場の追加：言語で足すとき（場所で足すときは domains に入れる） */
-  language?: PackageLanguage;
+  /** 前の版の置き場の追加：言語で足したとき（言語の id） */
+  language?: string;
   /** 使うツール・サービス */
   service: string;
   purpose: string;
@@ -1606,12 +1517,8 @@ export interface SettingsValues {
   "office.listFilter": string;
   /** 専用フォルダに選べる場所（JSON の配列。空なら制限しない） */
   "access.folders": string;
-  /** アプリ全体で実行できる操作（web・command・browser・packages・ios・github をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
+  /** アプリ全体で実行できる操作（web・command・browser・ios・github をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
   "access.capabilities": string;
-  /** ライブラリの取得で通してよい言語（PACKAGE_LANGUAGES の id をカンマ区切り。Q117） */
-  "access.packages": string;
-  /** 足した置き場（ドメイン。カンマ区切り。Q118） */
-  "access.packageHosts": string;
   /** 外部への送信：all 権限のとおり／read 読むだけにする（書く・送る操作を止める）／none すべて止める */
   "access.external": string;
   /** 許可のモードの会社全体の既定：ask 毎回CEOに聞く／auto 自動の審査（Q123） */

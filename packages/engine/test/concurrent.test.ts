@@ -178,12 +178,12 @@ describe("裏で動かしたサーバーが残ったとき（M15 段階A）", ()
           linger: true,
         },
       },
-      { settings: { "access.capabilities": "web,command,browser,packages" } },
+      { settings: { "access.capabilities": "web,command,browser" } },
     );
     const boss = queries.org(t.db).employees.find((e) => e.handle === "misaki");
     if (!boss) throw new Error("部長がいません");
     setDepartmentCapabilities(t.engine.ctx, t.dept.id, {
-      people: [{ id: boss.id, version: boss.version, capabilities: ["command", "packages"] }],
+      people: [{ id: boss.id, version: boss.version, capabilities: ["command"] }],
     });
     t.start();
     await t.until("部長の実行が終わる", () => t.done("misaki-01"), 15_000);
@@ -209,15 +209,15 @@ describe("裏で動かしたサーバーが残ったとき（M15 段階A）", ()
         "ren-01": { proxy: true, hold: work.p, actions: report("ui.md") },
         "misaki-03": { actions: accept(1) },
       },
-      { settings: { "access.capabilities": "web,command,browser,packages" } },
+      { settings: { "access.capabilities": "web,command,browser" } },
     );
-    // 部長だけが「ライブラリの取得」を持ち、サーバーの見張りが付く。メンバーはコマンド実行だけ
+    // 部長だけがコマンド実行を持ち（広い柵）、サーバーの見張りが付く。メンバーは Web だけで、見張りを持たない
     const people = queries.org(t.db).employees.filter((e) => e.handle === "misaki" || e.handle === "ren");
     setDepartmentCapabilities(t.engine.ctx, t.dept.id, {
       people: people.map((e) => ({
         id: e.id,
         version: e.version,
-        capabilities: e.handle === "misaki" ? ["command", "packages"] : ["command"],
+        capabilities: e.handle === "misaki" ? ["command"] : ["web"],
       })),
     });
     t.start();

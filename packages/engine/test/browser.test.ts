@@ -227,9 +227,9 @@ describe("ブラウザでの確認：権限と道具", () => {
 
   it("権限 browser は道具を渡す印になり、アプリ全体で止めると渡さない", () => {
     const s = setup();
-    expect(toolsFor(s.db, s.runId, ["browser"])).toMatchObject({ browser: true, sandbox: false, tools: [] });
+    expect(toolsFor(s.db, ["browser"])).toMatchObject({ browser: true, sandbox: false, tools: [] });
     s.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('access.capabilities', 'web,command')").run();
-    expect(toolsFor(s.db, s.runId, ["browser"]).browser).toBe(false);
+    expect(toolsFor(s.db, ["browser"]).browser).toBe(false);
   });
 
   it("データの移行：コマンド実行を許していた部署・部長・アプリ全体の設定に、ブラウザでの確認を足す", () => {

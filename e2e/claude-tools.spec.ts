@@ -49,9 +49,9 @@ test("CEOのスキルを使わせてよいものに選び、役割に付け、�
     const win = await app.firstWindow();
     await expect(win.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
 
-    // 設定 › アクセス権限：見つけたスキルが「新しく見つかった」と出て、選ぶまで誰にも使わせない
+    // 設定 › Claude Code：見つけたスキルが「新しく見つかった」と出て、選ぶまで誰にも使わせない
     await win.getByRole("button", { name: "設定", exact: true }).click();
-    await win.getByRole("button", { name: "アクセス権限" }).click();
+    await win.getByRole("button", { name: "Claude Code", exact: true }).click();
     const sec = win.getByRole("region", { name: "Claude Code の道具" });
     await expect(sec.getByText("新しく見つかった道具が2つあります")).toBeVisible();
     await expect(sec.getByText("資料の作り方")).toBeVisible();

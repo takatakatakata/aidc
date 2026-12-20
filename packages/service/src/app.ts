@@ -415,7 +415,7 @@ export function createApp(deps: AppDeps) {
     return c.json(body);
   });
 
-  // 設定 › AI接続の接続テスト。Claude Code の導入とログインを確かめ直す（AIへの依頼はしないので利用枠を使わない）
+  // 設定 › Claude Code の接続テスト。Claude Code の導入とログインを確かめ直す（AIへの依頼はしないので利用枠を使わない）
   app.post("/api/agent/test", async (c) =>
     c.json({ ...(await agentStatusOf(true)), checkedAt: new Date().toISOString() }),
   );
@@ -637,10 +637,9 @@ export function createApp(deps: AppDeps) {
   // 利用枠
   app.get("/api/usage", async (c) => c.json(usageOf(db(), await agentStatusOf())));
 
-  // 設定（AI接続・実行管理）。版が古い保存は断る
+  // 設定（Claude Code・実行管理など）。版が古い保存は断る
   app.get("/api/settings", (c) => c.json(settingsOf(db())));
   // 設定 › アクセス権限の送信先（承認済みの外部サービス）
-  app.get("/api/access/destinations", (c) => c.json(queries.accessDestinations(db())));
   app.get("/api/access/safety", (c) => c.json(safetyDevices(db())));
   app.post("/api/settings", async (c) => {
     const b = await json(c);

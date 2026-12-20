@@ -115,12 +115,11 @@ test("部長とメンバーの権限を、部署の一覧からまとめて変�
   const capsOf = async (handle: string) =>
     (await api<Org>(win, "GET", "/api/org")).employees.find((e) => e.handle === handle)?.capabilities;
   try {
-    // ライブラリの取得と iOS での確認は、アプリ全体で選んでから持たせる。選んだだけではだれも使えないことを示す
+    // iOS での確認は、アプリ全体で選んでから持たせる。選んだだけではだれも使えないことを示す
     await dock(win).getByRole("button", { name: "設定", exact: true }).click();
     await win.getByRole("button", { name: "アクセス権限" }).click();
-    await win.getByLabel("ライブラリの取得").check();
     await win.getByLabel("iOS での確認").check();
-    await expect(win.getByText("持っている社員はいません")).toHaveCount(2);
+    await expect(win.getByText("持っている社員はいません")).toHaveCount(1);
     await expect(win.getByText(/名が持っています/).first()).toBeVisible();
     await shot("caps-settings");
     await win.getByRole("button", { name: "保存する" }).click();
@@ -133,18 +132,17 @@ test("部長とメンバーの権限を、部署の一覧からまとめて変�
     // 部長も、メンバーと同じ項目から選べる。足りない権限を示し、一緒に選べる
     await box("高橋 美咲：コマンド実行").uncheck();
     await box("高橋 美咲：iOS での確認").check();
-    await expect(region.getByText(/iOS での確認を使うには、コマンド実行、ライブラリの取得も要ります/)).toBeVisible();
+    await expect(region.getByText(/iOS での確認を使うには、コマンド実行も要ります/)).toBeVisible();
     await shot("caps-missing");
     await region.getByRole("button", { name: "足りない権限も選ぶ" }).click();
     await expect(box("高橋 美咲：コマンド実行")).toBeChecked();
     // 全員にまとめて付ける
-    await box("全員：ライブラリの取得").check();
+    await box("全員：iOS での確認").check();
     await shot("caps-table");
     await save.click();
     await expect(save).toBeDisabled();
-    expect([...((await capsOf("misaki")) ?? [])].sort()).toEqual(["browser", "command", "ios", "packages", "web"]);
-    expect(await capsOf("ren")).toContain("packages");
-    expect(await capsOf("ren")).not.toContain("ios");
+    expect([...((await capsOf("misaki")) ?? [])].sort()).toEqual(["browser", "command", "ios", "web"]);
+    expect(await capsOf("ren")).toContain("ios");
 
     // 雇用では3つを初めから選び、配属の画面でその人の権限を変えられる
     await win.getByRole("button", { name: "閉じる" }).click();

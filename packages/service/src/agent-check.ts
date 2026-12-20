@@ -1,4 +1,4 @@
-// Claude Code の版が変わったことを起動時に見つけ、接続を確かめて、設定 › AI接続と業務履歴に残す（要件定義書 Q034）
+// Claude Code の版が変わったことを起動時に見つけ、接続を確かめて、設定 › Claude Code と業務履歴に残す（要件定義書 Q034）
 import type { AgentConnector } from "@aidc/agent";
 import type { Engine } from "@aidc/engine";
 import type { AgentVersionCheck } from "@aidc/shared";

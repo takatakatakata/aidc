@@ -2,12 +2,12 @@ import type { AgentStatus, SettingsResponse, SettingsValues } from "@aidc/shared
 import { useEffect, useId, useState } from "react";
 import {
   AccessTab,
+  ClaudeCodeSettings,
   capabilitiesText,
   ExternalStop,
   externalText,
   fenceText,
   foldersText,
-  languagesText,
   PermissionStop,
   permissionModeText,
 } from "./AccessTab.tsx";
@@ -25,13 +25,13 @@ import { useHealth } from "./Status.tsx";
 import { authText, UsageWindows, useUsage } from "./Usage.tsx";
 import { Notice, Sheet } from "./ui.tsx";
 
-// 設定 › AI接続・実行管理。保存のたびに設定の版が上がり、実行記録に残る（要件「接続先・モデルの変更と記録」）
+// 設定 › Claude Code・実行管理など。保存のたびに設定の版が上がり、実行記録に残る（要件「接続先・モデルの変更と記録」）
 
 type Key = keyof SettingsValues;
 type Tab = "device" | "ai" | "run" | "notify" | "office" | "access" | "mobile" | "data" | "company" | "setup";
 const TABS = [
   ["device", "この端末"],
-  ["ai", "AI接続"],
+  ["ai", "Claude Code"],
   ["run", "実行管理"],
   ["notify", "通知設定"],
   ["office", "オフィス表示"],
@@ -97,8 +97,6 @@ export const SETTING_LABELS: Record<Key, string> = {
   "office.listFilter": "プロジェクト一覧の既定の絞り込み",
   "access.folders": "専用フォルダに選べる場所",
   "access.capabilities": "実行できる操作",
-  "access.packages": "ライブラリの取得で通す言語",
-  "access.packageHosts": "足した置き場",
   "access.external": "外部への送信",
   "access.permissionMode": "許可のモード",
   "access.fence": "コマンドの柵",
@@ -299,8 +297,6 @@ function show(k: Key, v: string) {
   if (k === "office.listFilter") return LIST_FILTER.find(([x]) => x === v)?.[1] ?? v;
   if (k === "access.folders") return foldersText(v);
   if (k === "access.capabilities") return capabilitiesText(v);
-  if (k === "access.packages") return languagesText(v);
-  if (k === "access.packageHosts") return v ? v.split(",").join("、") : "なし";
   if (k === "access.external") return externalText(v);
   if (k === "access.permissionMode") return permissionModeText(v);
   if (k === "access.fence") return fenceText(v);
@@ -438,6 +434,7 @@ function AiTab({ value, set }: TabProps) {
         <ModelFields who="manager" label="管理役（部長）" value={value} set={set} />
         <ModelFields who="member" label="実務役（メンバー）" value={value} set={set} />
       </section>
+      <ClaudeCodeSettings value={value} set={set} />
     </>
   );
 }

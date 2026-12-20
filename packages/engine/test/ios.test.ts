@@ -567,28 +567,24 @@ describe("権限と道具", () => {
     return { db, engine, ctx: engine.ctx, set };
   }
 
-  it("初めは使えず、コマンド実行とライブラリの取得も持つ社員だけが使える", () => {
+  it("初めは使えず、コマンド実行も持つ社員だけが使える。外部への送信を止めても使える（v0.108）", () => {
     const { db, set } = company();
-    const caps = ["command", "packages", "ios"] as const;
+    const caps = ["command", "ios"] as const;
     expect(judge(db, "", "ios")).toEqual({ ok: false, reason: "app" });
-    expect(toolsFor(db, "", [...caps]).ios).toBe(false);
-    set("access.capabilities", "web,command,browser,packages,ios");
+    expect(toolsFor(db, [...caps]).ios).toBe(false);
+    set("access.capabilities", "web,command,browser,ios");
     expect(judge(db, "", "ios")).toEqual({ ok: true });
-    expect(toolsFor(db, "", [...caps]).ios).toBe(true);
-    expect(toolsFor(db, "", ["command", "ios"]).ios).toBe(false);
-    expect(toolsFor(db, "", ["packages", "ios"]).ios).toBe(false);
-    // 読むだけにするときは使え、すべて止めるときは使えない
-    set("access.external", "read");
-    expect(toolsFor(db, "", [...caps]).ios).toBe(true);
-    set("access.external", "none");
-    expect(toolsFor(db, "", [...caps]).ios).toBe(false);
-    expect(judge(db, "", "ios")).toEqual({ ok: false, reason: "external" });
+    expect(toolsFor(db, [...caps]).ios).toBe(true);
+    expect(toolsFor(db, ["ios"]).ios).toBe(false);
+    // 端末は手元の Metro にだけつながるため、外への送信の設定によらず使える
+    for (const external of ["read", "none"]) {
+      set("access.external", external);
+      expect(toolsFor(db, [...caps]).ios).toBe(true);
+      expect(judge(db, "", "ios")).toEqual({ ok: true });
+    }
     const ren = queries.org(db).employees.find((e) => e.handle === "ren");
     db.prepare("UPDATE employees SET capabilities = ? WHERE handle = 'ren'").run('["ios"]');
-    const has = () => effectiveCapabilities(db, { employeeId: ren?.id ?? "" }).some((c) => c.capability === "ios");
-    expect(has()).toBe(false);
-    set("access.external", "all");
-    expect(has()).toBe(true);
+    expect(effectiveCapabilities(db, { employeeId: ren?.id ?? "" }).some((c) => c.capability === "ios")).toBe(true);
   });
 
   it("道具は権限があるときだけ見せ、足りないものは部長に伝えられる形で返す", async () => {

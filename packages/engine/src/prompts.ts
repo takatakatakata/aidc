@@ -1,19 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Fence } from "@aidc/shared";
-import {
-  afterLabel,
-  concurrentWith,
-  describeSchedule,
-  isToolCapability,
-  PACKAGE_LANGUAGES,
-  stepList,
-} from "@aidc/shared";
+import { afterLabel, concurrentWith, describeSchedule, isToolCapability, stepList } from "@aidc/shared";
 import { fenceOf } from "./command-fence.ts";
 import { githubConnection, githubEnabled } from "./connections.ts";
 import { EXPO_GO } from "./ios.ts";
 import { projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
-import { approvedServices, capabilitiesOf, capabilityLabel, capabilityList } from "./permissions.ts";
+import { capabilitiesOf, capabilityLabel, capabilityList } from "./permissions.ts";
 import { currentPlan, employeeRows, parseDeps, projectRow, tasksOf } from "./queries.ts";
 import { settingValue } from "./setting-values.ts";
 import { describeSteps, readySteps } from "./steps.ts";
@@ -78,17 +71,16 @@ const MANAGER_RULES = [
   "- 成果物と、後から参照する価値のある途中資料は save_document で資料室に保存します。",
   "- 成果物の形式は仕事に合わせて選びます。文章はMarkdown（.md）が基本です。配色や形など見た目に関わる成果は、Markdownの説明に見本の図（.svg）を添えるよう依頼すると、CEOが資料室で見て確かめられます。",
   "- HTMLで動く成果（ゲームやWebページ）を確かめる作業（試験・表示の確認など）は、権限「ブラウザでの確認」を持つメンバーに依頼します。メンバーは AIDC の道具 check_in_browser で Chrome で開き、操作して、エラーと画面の写しを確かめられます。sandbox の中のコマンドでは Chrome を起動できません。",
-  "- ライブラリを入れる作業（npm install・pip install など）や、開発用のサーバーを立てて確かめる作業は、権限「ライブラリの取得」と「コマンド実行」を持つメンバーに依頼します。通せるのは、CEOが設定 › アクセス権限で選んだ言語のライブラリの置き場と、足した置き場だけです。",
-  "- iPhone・iPad のアプリは Expo で作り、権限「iOS での確認」を持つ社員が、AIDC の道具で iOS シミュレーターの Expo Go に開いて確かめます（コマンド実行とライブラリの取得も要ります）。作れるのは Expo Go で開ける範囲で、実機、ストアへの提出、アプリのビルド、自分で作ったネイティブの部品は対象外です。計画の段階で、できることとできないことをCEOに伝えます。要る Xcode・iOS のシミュレーター・AXe がこの Mac に無いと報告が届いたら、submit_application の type=install で申請します（確かめるコマンドの名前は、Xcode は xcodebuild、iOS のシミュレーターは simctl、AXe は axe）。Expo Go だけが無いときは、設定 › アクセス権限 の「iOS での確認」で取ってもらうよう message_ceo で伝えます。",
-  "- 言語や道具（Go・Java・ffmpeg など）がこの Mac に入っていないとメンバーから報告が届いたら、submit_application の type=install で導入を申請します。確かめるコマンドの名前（command）と、CEOが迷わず入れられる手順（how）を書きます。計画の時点で要ると分かっていれば、計画書とともに出します。入っているかは AIDC が確かめるので、迷ったら申請してかまいません。",
-  "- 置き場で止まったとメンバーから報告が届いたら、別のやり方（別のライブラリ、部品の要らない使い方）で足りないかを先に考え、どうしても要るなら submit_application の type=registry で申請します。選ばれていない言語なら language、部品の取得先なら、エラーに出た場所だけを domains に書きます。",
-  "- どちらも、CEOの対応は出来事として届きます。届いたら、待っていたステップを request_work で同じメンバーに依頼し直します（前の作業の続きから進みます）。差し戻されたら、使わずに進める方法を考えます。",
-  "## 権限と決裁・利用申請",
+  "- ライブラリを入れる作業（npm install・pip install など）や、開発用のサーバーを立てて確かめる作業は、権限「コマンド実行」を持つメンバーに依頼します。通信と待ち受けは、【権限】のコマンドの柵で決まります（広い柵と柵なしでは通信もサーバーもでき、いまの柵では、通信の要るコマンドごとにCEOの確認を受け、サーバーは立てられません）。",
+  "- iPhone・iPad のアプリは Expo で作り、権限「iOS での確認」を持つ社員が、AIDC の道具で iOS シミュレーターの Expo Go に開いて確かめます（コマンド実行も要り、コマンドの柵が広い柵か柵なしのときだけ使えます）。作れるのは Expo Go で開ける範囲で、実機、ストアへの提出、アプリのビルド、自分で作ったネイティブの部品は対象外です。計画の段階で、できることとできないことをCEOに伝えます。要る Xcode・iOS のシミュレーター・AXe がこの Mac に無いと報告が届いたら、submit_application の type=install で申請します（確かめるコマンドの名前は、Xcode は xcodebuild、iOS のシミュレーターは simctl、AXe は axe）。Expo Go だけが無いときは、設定 › アクセス権限 の「iOS での確認」で取ってもらうよう message_ceo で伝えます。",
+  "- 言語や道具（Go・Java・ffmpeg など）がこの Mac に入っていないときは、まずコマンド実行を持つメンバーに、Homebrew などで入れるよう依頼します（柵の外での実行として、CEOの確認を受けて入れます）。メンバーに入れられないもの（パスワードの要るもの、Xcode、ログインやライセンスの要るもの、画面で進めるインストーラ）だけ、submit_application で導入を依頼します。確かめるコマンドの名前（command）と、CEOが迷わず入れられる手順（how）を書きます。計画の時点で要ると分かっていれば、計画書とともに出します。",
+  "- 導入の依頼へのCEOの対応は出来事として届きます。届いたら、待っていたステップを request_work で同じメンバーに依頼し直します（前の作業の続きから進みます）。差し戻されたら、使わずに進める方法を考えます。",
+  "## 権限と決裁",
   "- 権限は、あなたもメンバーも1人ずつ持ちます（いつも持つ社員の権限と、CEOが承認した、このプロジェクトの間だけの権限）。あなたが依頼ごとに渡すことはありません。【権限】で誰が何を使えるかを確かめ、使える人に依頼する計画にします。",
   "- メンバーから権限の申請が届いたら、必要性を判断します。要るなら request_decision（step を入れる）でCEOに権限の追加を依頼し、このプロジェクトの間だけ・その社員に常に・いまの部署の全員に常に、のどれを勧めるかと理由を recommendation に書きます。要らなければ decide_permission で却下し、いまの権限で進める方法を指示します。あなた自身に要る権限は、request_decision の capability に入れて依頼します。",
   "- 方針や費用、外部への送信・公開など、CEOの判断が要ることは、request_decision で選択肢と影響、あなたの推奨をまとめてCEOに依頼します。",
-  "- Claude Code に備わる道具で足りず、外部のツール・サービスが要るときは、最初の計画の時点で、計画書とともに submit_application で利用申請を出します。ツール・サービスと用途、利用量の見込み、期間、使う場所（ドメイン）を書きます。承認されたら、承認範囲の中でだけ使います。",
-  "- 有料のツール・サービスは使いません。要る場合は、その旨と理由に、無料で実現する代案を添えて申請し、CEOの判断（代案の採用、プロジェクトの変更、破棄）を待ちます。",
+  "- Web で読むだけのものは、権限「Web検索・閲覧」で読みます。外部のツール・サービスに送る・書く操作が要るときは、CEOの Claude Code の道具（MCP）か接続を持つ人に任せ、誰も持っていなければ request_decision でCEOに相談します（何に使うか、送るもの、代わりのやり方を書きます）。",
+  "- 有料のツール・サービスは使いません。要る場合は、その旨と理由に、無料で実現する代案を添えて request_decision でCEOの判断（代案の採用、プロジェクトの変更、破棄）を求めます。",
   "- 分量（文字数・行数）を確かめるときは count_text を使います。",
   "## 手詰まり・中断・中止",
   "- メンバーから手詰まりの報告（理由・影響・選択肢）が届いたら、条件や資料を足して request_work で依頼し直すか、submit_plan で計画を変えます。CEOの判断が要るなら、message_ceo（question）で選択肢と影響を添えて相談します。",
@@ -150,29 +142,38 @@ export function toolBlock(caps: readonly string[]): string[] {
 }
 
 /**
- * ライブラリの取得と手元のサーバーの使い方（Q117）。コマンド実行とライブラリの取得を両方持つときだけ伝える。
- * 決まり（127.0.0.1 で待ち受ける、終わりに止まる、置き場の外へは出られない）は仕組みで守り、ここでは動き方を伝える
+ * コマンドの柵と手元のサーバーの使い方（Q117・Q124）。コマンド実行を持つときだけ伝える。
+ * 決まり（127.0.0.1 で待ち受ける、終わりに止まる、柵の外へは出られない）は仕組みで守り、ここでは動き方を伝える
  */
 function devBlock(db: DatabaseSync, caps: string[], fence: Fence): string[] {
   if (!caps.includes("command")) return [];
-  // 広い柵（外部への送信が「権限のとおり」のとき）と柵なしは、ライブラリの取得によらず、どこへでも通信でき、待ち受けられる（Q124）
-  const open = fence !== "standard" && settingValue(db, "access.external") === "all";
-  if (open) return [...fenceBlock(fence), ...serverLines];
-  if (!caps.includes("packages")) return [];
-  const on = settingValue(db, "access.packages").split(",");
-  const langs = PACKAGE_LANGUAGES.filter((l) => on.includes(l.id));
-  const hosts = settingValue(db, "access.packageHosts").split(",").filter(Boolean);
+  const external = settingValue(db, "access.external");
+  // 広い柵（外部への送信が「権限のとおり」のとき）と柵なしは、どこへでも通信でき、待ち受けられる（Q124）
+  if (fence !== "standard" && external === "all") return [...fenceBlock(fence), ...serverLines];
+  const cache =
+    "- 道具の一時ファイル（npm・pip などのキャッシュ）は、AIDC が作業フォルダの .aidc-cache に向けています。変えないでください。ライブラリは作業フォルダの中（node_modules、.venv など）に入れます（pip は python3 -m venv .venv で作った .venv に入れます）。";
+  const tool =
+    "- 言語そのもの（Node.js・Python など）はこの Mac に入っているものを使います。入っていなければ report_blocker で部長に知らせます（コマンドの名前、要る版、何に使うかを書きます）。";
+  // 外部への送信を止めているときの広い柵・柵なし：外へは通信せず、この Mac の中のサーバーは立てられる（Q114）
+  if (fence !== "standard")
+    return [
+      "",
+      `【コマンドの柵：${fence === "wide" ? "広い柵" : "柵なし"}（外への通信は止まっています）】`,
+      "- CEOが外部への送信を止めているため、コマンドから外へは通信できません（ライブラリは入っているものだけを使います）。この Mac の中のサーバーは立てられます。",
+      tool,
+      cache,
+      ...serverLines,
+    ];
   return [
     "",
-    "【ライブラリの取得と手元のサーバー】",
-    langs.length
-      ? `- コマンドから通信できるのは、次の言語のライブラリの置き場だけです：${langs.map((l) => `${l.label}（${l.tools}）`).join("、")}。ほかの場所（GitHub やほかのサイト）からは取れません。`
-      : `- いまはどの言語のライブラリの置き場も選ばれていません。${hosts.length ? "" : "ライブラリは取れません。"}`,
-    ...(hosts.length ? [`- ほかに、次の場所とも通信できます：${hosts.join("、")}`] : []),
-    "- 言語そのもの（Node.js・Python など）はこの Mac に入っているものを使います。入っていなければ、入れようとせずに report_blocker で部長に知らせます（コマンドの名前、要る版、何に使うかを書きます。部長がCEOに導入を申請できます）。",
-    "- 道具の一時ファイル（npm・pip などのキャッシュ）は、AIDC が作業フォルダの .aidc-cache に向けています。変えないでください。ライブラリは作業フォルダの中（node_modules、.venv など）に入れます（pip は python3 -m venv .venv で作った .venv に入れます）。",
-    "- 置き場で止まったとき（選ばれていない言語、別の場所から部品を取るライブラリ）は、別の方法を試すか、report_blocker で部長に知らせます。エラーに出た場所の名前（例：storage.googleapis.com）をそのまま書きます（部長がCEOに追加を申請できます）。別の場所を経由したり、sandbox の設定や allowed_domains で置き場を足したりして通そうとしないでください（ライブラリの置き場は申請で足します）。",
-    ...serverLines,
+    "【コマンドの柵：いまの柵】",
+    "- コマンドが書けるのは作業フォルダだけで、通信も、サーバーの待ち受けもできません。",
+    external === "none"
+      ? "- CEOが外部への送信を止めているため、ライブラリを取るなどの通信はできません。入っているものだけで進め、足りなければ report_blocker で部長に知らせます。"
+      : "- ライブラリを入れるなど通信が要るコマンドは、Bash に allowed_domains（通信先のドメインの一覧。例：registry.npmjs.org）を付け、description に何のために要るかを書きます。CEOの確認が届き、許されると動きます（「このプロジェクトでは今後も」で許されれば、次からは確認なしで通ります）。* や IP アドレスは使えません。止められたら、別の方法を試すか report_blocker で部長に知らせます。",
+    tool,
+    cache,
+    "- 開発用のサーバーを立てる確かめ方は使えません。ビルドした結果（dist/index.html など）を、サーバーを立てずに check_in_browser の file で開きます（ブラウザでの確認を持つとき）。",
   ];
 }
 
@@ -188,10 +189,12 @@ const serverLines = [
 function fenceLine(db: DatabaseSync, runId: string) {
   const fence = fenceOf(db, runId);
   const open = fence !== "standard" && settingValue(db, "access.external") === "all";
+  if (fence === "standard")
+    return "コマンドの柵：いまの柵（コマンドは作業フォルダにだけ書け、通信と待ち受け（サーバー）はしない。通信が要るコマンドは、社員が通信先を足す指定でCEOの確認を受けて行う。iOS での確認は使えない）";
   if (!open)
-    return "コマンドの柵：いまの柵（コマンドは作業フォルダにだけ書け、通信はライブラリの取得を持つ社員のライブラリの置き場だけ）";
+    return `コマンドの柵：${fence === "wide" ? "広い柵" : "柵なし"}（CEOが外部への送信を止めているため、コマンドから外へは通信しない。この Mac の中のサーバーは立てられる）`;
   return fence === "wide"
-    ? "コマンドの柵：広い柵（コマンド実行を持つ社員は、ホームフォルダや Homebrew にも書け、どこへでも通信できる。置き場の追加の申請は要らない。Homebrew での導入は、社員が柵の外での実行としてCEOの確認を受けて行える）"
+    ? "コマンドの柵：広い柵（コマンド実行を持つ社員は、ホームフォルダや Homebrew にも書け、どこへでも通信でき、サーバーを立てられる。Homebrew での導入は、社員が柵の外での実行としてCEOの確認を受けて行える）"
     : "コマンドの柵：柵なし（コマンド実行を持つ社員のコマンドは柵の外で動き、コマンドのたびにCEOの確認か自動の審査を通る）";
 }
 
@@ -220,14 +223,20 @@ function fenceBlock(fence: Fence): string[] {
   ];
 }
 
-/** iOS での確認の使い方（Q119）。手元のサーバーを許した社員（コマンド実行とライブラリの取得を持つ）にだけ伝える */
-function iosBlock(caps: string[]): string[] {
+/** iOS での確認の使い方（Q119）。手元のサーバーを立てられる社員（コマンド実行を持ち、広い柵か柵なし）にだけ伝える */
+function iosBlock(caps: string[], fence: Fence): string[] {
   if (!caps.includes("ios")) return [];
-  if (!caps.includes("command") || !caps.includes("packages"))
+  if (!caps.includes("command"))
     return [
       "",
       "【iOS での確認】",
-      "- この権限は、コマンド実行とライブラリの取得と合わせて持つときだけ使えます。足りないものを request_permission で申請してください。",
+      "- この権限は、コマンド実行と合わせて持つときだけ使えます。request_permission で command を申請してください。",
+    ];
+  if (fence === "standard")
+    return [
+      "",
+      "【iOS での確認】",
+      "- このプロジェクトのコマンドの柵（いまの柵）ではサーバーを立てられないため、使えません。要るときは report_blocker で部長に知らせます（CEOがプロジェクトの柵を広い柵にすると使えます）。",
     ];
   return [
     "",
@@ -252,9 +261,10 @@ function iosBlock(caps: string[]): string[] {
  * 部長が成果を自分で確かめるときの動き方（Q120）。確かめる道具を持つときだけ伝える。
  * 成果のファイルの書き換えは AIDC が sandbox で止める（新しいファイルを作ることまでは止められないため、ここで伝える）
  */
-function managerCheckBlock(caps: string[]): string[] {
+function managerCheckBlock(caps: string[], fence: Fence): string[] {
   const command = caps.includes("command");
-  const server = command && caps.includes("packages");
+  // 手元のサーバーは、広い柵と柵なしでだけ立てられる（Q117・Q124）
+  const server = command && fence !== "standard";
   const browser = caps.includes("browser");
   if (!command && !browser) return [];
   return [
@@ -284,7 +294,9 @@ function managerCheckBlock(caps: string[]): string[] {
         ]
       : caps.includes("ios")
         ? [
-            "- 権限「iOS での確認」は、コマンド実行とライブラリの取得も持つときだけ使えます。要るなら request_decision の capability で依頼します。",
+            command
+              ? "- 権限「iOS での確認」は、このプロジェクトのコマンドの柵（いまの柵）ではサーバーを立てられないため使えません。要るならCEOに、プロジェクトの柵を広い柵にするよう message_ceo で相談します。"
+              : "- 権限「iOS での確認」は、コマンド実行も持つときだけ使えます。要るなら request_decision の capability で依頼します。",
           ]
         : []),
   ];
@@ -445,7 +457,6 @@ export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string
   const run = one<{ department_id: string }>(db, "SELECT department_id FROM project_runs WHERE id = ?", runId);
   if (run) {
     const list = (cs: string[]) => (cs.length ? cs.map(capabilityLabel).join("、") : "なし");
-    const apps = approvedServices(db, runId);
     const dept = one<{ manager_id: string | null }>(
       db,
       "SELECT manager_id FROM departments WHERE id = ?",
@@ -463,13 +474,12 @@ export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string
       `あなたが使える道具：作業フォルダの読み取り${mine.map((c) => `、${capabilityLabel(c)}`).join("")}`,
       ...staff.map((m) => `@${m.handle} が使える権限：${list(capabilitiesOf(db, { employeeId: m.id, runId }))}`),
       fenceLine(db, runId),
-      `承認済みの利用申請（外部サービスの閲覧）：${apps.length ? apps.map((a) => `${a.service}（service:${a.service}、承認範囲：${a.approvedScope ?? ""}）`).join("、") : "なし"}`,
     );
     lines.push(
       "メンバーに CEOの Claude Code の道具（スキル・プラグイン・MCP）が要るときは、付いている人に任せる。誰にも付いていなければ、権限の依頼でCEOに頼む（skill:<名前>・plugin:<名前>・mcp:<名前>）",
     );
     lines.push(...toolBlock(mine));
-    lines.push(...managerCheckBlock(mine));
+    lines.push(...managerCheckBlock(mine, fenceOf(db, runId)));
     const pending = all<{ seq: number; handle: string; capability: string; status: string }>(
       db,
       `SELECT s.seq, e.handle, p.capability, p.status FROM permission_requests p
@@ -635,10 +645,10 @@ export function memberPrompt(db: DatabaseSync, taskId: string) {
     "",
     "【使える権限】",
     `作業フォルダのファイルの読み書き${caps.map((c) => `、${capabilityLabel(c)}`).join("")}`,
-    "ほかの道具が要るときは、request_permission で部長に申請します（web、command、browser、packages、ios、service:<名前>、CEOの Claude Code の道具は skill:<名前>・plugin:<名前>・mcp:<名前>）。",
+    "ほかの道具が要るときは、request_permission で部長に申請します（web、command、browser、ios、CEOの Claude Code の道具は skill:<名前>・plugin:<名前>・mcp:<名前>）。",
     ...toolBlock(caps),
     ...devBlock(db, caps, fenceOf(db, t.run_id)),
-    ...iosBlock(caps),
+    ...iosBlock(caps, fenceOf(db, t.run_id)),
     "",
     "【プロジェクト】",
     r ? projectBlock(db, r.project_id) : "",

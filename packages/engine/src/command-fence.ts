@@ -123,6 +123,8 @@ export const WIDE_DENY_WRITE = [
 
 /** 広い柵の通信先：すべての通信先と、この Mac の中での待ち受け */
 export const WIDE_NETWORK = { allowedDomains: ["*"], allowLocalBinding: true };
+/** 外部への送信を「権限のとおり」にしていないときの広い柵：外へは通信せず、この Mac の中での待ち受けだけ（Q114・Q124） */
+export const LOCAL_ONLY_NETWORK = { allowedDomains: [] as string[], allowLocalBinding: true };
 
 /** 広い柵で書ける場所（ホームフォルダのほか） */
 export const WIDE_WRITE_ROOTS = ["/opt/homebrew", "/usr/local", "/Applications"];
@@ -141,8 +143,6 @@ export interface FenceInput {
   /** 回の作業フォルダ（データ領域の中。専用フォルダのときも読み直せるようにする） */
   workspace?: string;
   otherFolders: string[];
-  /** 権限から決まる通信先（ライブラリの取得。いまの柵のとき） */
-  network?: { allowedDomains: string[]; allowLocalBinding?: boolean };
 }
 
 export interface FencePlan {
@@ -180,7 +180,8 @@ export function fencePlan(i: FenceInput): FencePlan {
   const denyRead = [i.dataDir, ...CREDENTIAL_DIRS.map(home), ...others];
   const allowRead = [...new Set([i.cwd, ...(i.workspace ? [i.workspace] : [])])];
   if (i.fence === "standard")
-    return { sandbox: true, allowWrite: [], denyWrite: [], denyRead, allowRead, network: i.network, askDomains: true };
+    // いまの柵：通信も待ち受けもしない。通信が要るときは、通信先を足す指定をCEOの確認に回す（v0.108）
+    return { sandbox: true, allowWrite: [], denyWrite: [], denyRead, allowRead, askDomains: true };
   // 広い柵：データ領域は、自分の作業フォルダの外にあるものを1つずつ書かせない（書けない場所の中を書ける場所で開け直せないため。t3 W2）
   const mine = [i.cwd, ...(i.workspace ? [i.workspace] : [])];
   const dataEntries: string[] = [];
@@ -202,7 +203,7 @@ export function fencePlan(i: FenceInput): FencePlan {
     ...APP_PATHS,
   ];
   const allowWrite = [i.home, ...WIDE_WRITE_ROOTS.filter((p) => existsSync(p))];
-  // 外部への送信を「権限のとおり」にしていないときは、通信先はいまの柵と同じ（Q114）
+  // 外部への送信を「権限のとおり」にしていないときは、外へはいまの柵と同じく通信しない。待ち受けは続けて許す（Q114）
   const all = i.external === "all";
   return {
     sandbox: true,
@@ -210,7 +211,7 @@ export function fencePlan(i: FenceInput): FencePlan {
     denyWrite,
     denyRead,
     allowRead,
-    network: all ? WIDE_NETWORK : i.network,
+    network: all ? WIDE_NETWORK : LOCAL_ONLY_NETWORK,
     askDomains: !all,
   };
 }

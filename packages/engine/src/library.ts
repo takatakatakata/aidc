@@ -313,7 +313,7 @@ export function applicationsIn(db: DatabaseSync, departmentId: string): Applicat
       projectId: q.project_id,
       projectTitle: q.title,
       runSeq: q.seq,
-      // この Mac への導入と置き場の追加は、プロジェクトが終わっても続く
+      // この Mac への導入（と前の版の置き場の追加）は、プロジェクトが終わっても続く
       expired: applicationType(a) === "service" && (q.phase === "completed" || q.phase === "cancelled"),
       uses: used?.n ?? 0,
       documentId: doc?.id ?? null,

@@ -4,7 +4,7 @@ import { call, errorText } from "./api.ts";
 
 type State = { kind: "loading" } | { kind: "ok"; health: HealthResponse } | { kind: "error"; message: string };
 
-/** 実行サービス・保存・AI接続の状態 */
+/** 実行サービス・保存・Claude Code への接続の状態 */
 export function useHealth() {
   const [state, setState] = useState<State>({ kind: "loading" });
   const check = useCallback(async () => {

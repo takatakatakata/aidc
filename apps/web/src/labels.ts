@@ -102,9 +102,9 @@ export function capabilityLabel(c: string) {
   if (c === "web") return "Web検索・閲覧";
   if (c === "command") return "コマンド実行（sandbox の中）";
   if (c === "browser") return "ブラウザでの確認";
-  if (c === "packages") return "ライブラリの取得";
+  if (c === "packages") return "ライブラリの取得（除いた権限）";
   if (c === "ios") return "iOS での確認";
-  if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」`;
+  if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」の閲覧（除いた権限）`;
   const t = splitToolCapability(c);
   if (t) return t.name === "*" ? `${TOOL_KIND_LABEL[t.kind]}（すべて）` : `${TOOL_KIND_LABEL[t.kind]}「${t.name}」`;
   const g = splitGithubCapability(c);
@@ -119,7 +119,7 @@ export const shortCapability = (c: string) => capabilityLabel(c).replace("（san
 export const capabilitiesLabel = (list: readonly string[]) =>
   list.length ? list.map(shortCapability).join("、") : "なし（ファイルの読み書きだけ）";
 
-/** 合わせて要る権限が足りないときの理由（Q121）。「iOS での確認を使うには、コマンド実行、ライブラリの取得も要ります」 */
+/** 合わせて要る権限が足りないときの理由（Q121）。「iOS での確認を使うには、コマンド実行も要ります」 */
 export function missingReason(list: readonly Capability[]) {
   const lack = missingCapabilities(list);
   const who = list.filter((c) => neededFor(c).some((x) => lack.includes(x)));

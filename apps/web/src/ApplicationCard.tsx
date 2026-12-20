@@ -1,10 +1,10 @@
-import { type ApplicationData, applicationType, type DecisionInput, isOpenHost } from "@aidc/shared";
+import { type ApplicationData, applicationType, type DecisionInput } from "@aidc/shared";
 
-// この Mac への導入と、ライブラリの置き場の追加の申請（Q118）。外部サービスの閲覧の申請は RequestCard が描く
+// この Mac への導入の依頼（Q118）。前の版の置き場の追加の申請（v0.108 で除いた）は、記録として内容だけを示す。
+// 外部サービスの閲覧の申請（同じく除いた）は RequestCard が描く
 
 /** 申請の内容 */
 export function ToolApplicationFields({ a }: { a: ApplicationData }) {
-  const open = a.domains.filter(isOpenHost);
   if (applicationType(a) === "install")
     return (
       <dl className="ask-fields">
@@ -32,11 +32,6 @@ export function ToolApplicationFields({ a }: { a: ApplicationData }) {
       <dd className="mono">{a.domains.join("、")}</dd>
       <dt>理由</dt>
       <dd>{a.purpose}</dd>
-      <dt>通信の範囲</dt>
-      <dd>
-        ライブラリの取得とコマンド実行を持つすべての社員のコマンドが、この場所と通信できるようになります。読むだけでなく、送ることもできます。
-        {open.length > 0 && `${open.join("、")} は、だれでもファイルを置ける場所です。`}
-      </dd>
       {a.approvedScope && (
         <>
           <dt>結果</dt>
@@ -47,7 +42,7 @@ export function ToolApplicationFields({ a }: { a: ApplicationData }) {
   );
 }
 
-/** 対応のボタン：導入は「入れた」（AIDC が確かめる）、置き場は「置き場に足す」（PC でだけ） */
+/** 対応のボタン：導入は「入れた」（AIDC が確かめる）。置き場の追加（除いた申請）には対応できない */
 export function ToolApplicationActions({
   a,
   busy,
@@ -61,17 +56,18 @@ export function ToolApplicationActions({
   setComment(v: string): void;
   decide(input: Omit<DecisionInput, "version">): Promise<void>;
 }) {
-  const install = applicationType(a) === "install";
-  // 通信できる範囲を広げる操作は PC でだけ行う（Q114）
-  const remote = !window.aidc?.pickFolder;
+  if (applicationType(a) !== "install")
+    return (
+      <p className="ask-body">
+        置き場の追加の申請は、AIDC
+        の更新で除きました。いまの柵での通信は、社員が通信先を足す指定をしたときの確認で許します。
+      </p>
+    );
   return (
     <>
       <p className="ask-body">
-        {install
-          ? "AIDC と社員は、この Mac に何も入れません。あなたが入れてから「入れた」を押すと、AIDC が確かめて、作業を続きから進めます。"
-          : remote
-            ? "通信できる範囲を広げる操作のため、承認はPCで行います。差し戻しはここからできます。"
-            : "足した置き場は、設定 › アクセス権限でいつでも外せます。"}
+        AIDC と社員は、この Mac に何も入れません。あなたが入れてから「入れた」を押すと、AIDC
+        が確かめて、作業を続きから進めます。
       </p>
       <textarea
         className="ask-input"
@@ -81,16 +77,14 @@ export function ToolApplicationActions({
         onChange={(e) => setComment(e.target.value)}
       />
       <div className="btns">
-        {(install || !remote) && (
-          <button
-            type="button"
-            className="btn primary"
-            disabled={busy}
-            onClick={() => void decide({ decision: "approve", comment })}
-          >
-            {install ? (busy ? "確かめています…" : "入れた") : "置き場に足す"}
-          </button>
-        )}
+        <button
+          type="button"
+          className="btn primary"
+          disabled={busy}
+          onClick={() => void decide({ decision: "approve", comment })}
+        >
+          {busy ? "確かめています…" : "入れた"}
+        </button>
         <button
           type="button"
           className="btn"

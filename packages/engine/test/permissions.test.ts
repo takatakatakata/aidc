@@ -3,6 +3,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { AgentRunRequest } from "@aidc/agent";
+import type { Capability } from "@aidc/shared";
 import { migrate, migrations, openStore } from "@aidc/store";
 import { describe, expect, it } from "vitest";
 import { createProject, decide, Engine, hire, queries, requestProject } from "../src/index.ts";
@@ -11,7 +12,7 @@ import { settingValue } from "../src/setting-values.ts";
 import { updateSettings } from "../src/settings.ts";
 import { type Turn, TurnConnector } from "./turns.ts";
 
-// 権限と申請・利用申請（M3③・M12、T2）。実行に渡す道具が社員とプロジェクトの権限どおりになること、
+// 権限と申請（M3③・M12、T2）。実行に渡す道具が社員とプロジェクトの権限どおりになること、
 // 申請が部長に届き、要るものは部長が持たせる先の選択肢つきでCEOに依頼し、CEOの選んだ先に持たせることを、台本の接続先で確かめる。
 
 const PLAN = {
@@ -142,13 +143,13 @@ describe("権限の持ち方と、実行に渡す道具", () => {
   });
 });
 
-describe("ライブラリの取得（Q117）", () => {
+describe("コマンドの柵と手元のサーバー（Q117・Q124）", () => {
   const setCaps = (db: DatabaseSync, caps: string, extra: Record<string, string> = {}) => {
     for (const [k, v] of Object.entries({ "access.capabilities": caps, ...extra }))
       db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, v);
   };
 
-  it("iOS での確認（Q119）は、作り方と確かめ方を、手元のサーバーを許した社員にだけ伝える", async () => {
+  it("iOS での確認（Q119）は、作り方と確かめ方を、手元のサーバーを立てられる社員（広い柵か柵なし）にだけ伝える", async () => {
     const turns = () => ({
       "misaki-01": { actions: [PLAN] },
       "misaki-02": { actions: [req()] },
@@ -156,16 +157,16 @@ describe("ライブラリの取得（Q117）", () => {
     });
     let timeout: number | undefined;
     let manager: AgentRunRequest | undefined;
-    const prompt = async (caps: string[]) => {
+    const prompt = async (caps: string[], fence = "wide") => {
       const t = await setup(turns(), { caps });
-      setCaps(t.db, "web,command,browser,packages,ios");
+      setCaps(t.db, "web,command,browser,ios", { "access.fence": fence });
       await t.engine.step();
       await t.engine.step();
       timeout = t.agent.toolTimeout;
       manager = t.last("misaki-02");
       return t.last("ren-01");
     };
-    const run = await prompt(["command", "packages", "ios"]);
+    const run = await prompt(["command", "ios"]);
     expect(run?.prompt).toContain("iOS での確認");
     expect(run?.prompt).toContain("blank-typescript@sdk-58");
     expect(run?.prompt).toContain("CI=1 npx expo start --localhost --port $PORT");
@@ -182,39 +183,33 @@ describe("ライブラリの取得（Q117）", () => {
     expect(manager?.prompt).not.toContain("create-expo-app");
     expect(manager?.network?.allowLocalBinding).toBe(true);
     expect(Number(manager?.env?.PORT)).toBeGreaterThan(0);
-    const alone = (await prompt(["command", "ios"]))?.prompt ?? "";
-    expect(alone).toContain("コマンド実行とライブラリの取得と合わせて持つときだけ使えます");
+    // コマンド実行が無いとき、いまの柵のときは使えない
+    const alone = (await prompt(["ios"]))?.prompt ?? "";
+    expect(alone).toContain("コマンド実行と合わせて持つときだけ使えます");
     expect(alone).not.toContain("create-expo-app");
-    expect((await prompt(["command", "packages"]))?.prompt).not.toContain("create-expo-app");
+    const standard = await prompt(["command", "ios"], "standard");
+    expect(standard?.prompt).toContain("いまの柵）ではサーバーを立てられないため、使えません");
+    expect(standard?.prompt).not.toContain("create-expo-app");
+    expect(manager?.prompt).toContain("プロジェクトの柵を広い柵にするよう");
+    expect((await prompt(["command"]))?.prompt).not.toContain("create-expo-app");
   });
 
-  it("コマンド実行と合わせて持つと、選んだ言語の置き場だけを通信先にし、手元のサーバーと道具の一時ファイルの置き場を渡す", async () => {
+  it("いまの柵では、コマンドに通信も待ち受けもさせず、通信先はCEOの確認で足す。道具の一時ファイルの置き場は渡す", async () => {
     const t = await setup(
       { "misaki-01": { actions: [PLAN] }, "misaki-02": { actions: [req()] }, "ren-01": { actions: REPORT } },
-      { caps: ["web", "command", "packages"] },
+      { caps: ["web", "command"] },
     );
-    setCaps(t.db, "web,command,browser,packages");
     await t.engine.step();
     await t.engine.step();
     const run = t.last("ren-01");
     expect(run?.sandbox).toBe(true);
-    expect(run?.network).toEqual({
-      allowedDomains: [
-        "registry.npmjs.org",
-        "registry.yarnpkg.com",
-        "repo.yarnpkg.com",
-        "pypi.org",
-        "files.pythonhosted.org",
-      ],
-      allowLocalBinding: true,
-    });
+    expect(run?.network).toBeUndefined();
+    expect(run?.env?.PORT).toBeUndefined();
     const cache = join(run?.cwd ?? "", ".aidc-cache");
     expect(run?.env).toMatchObject({ npm_config_cache: join(cache, "npm"), PIP_USE_DEPRECATED: "legacy-certs" });
-    expect(Number(run?.env?.PORT)).toBeGreaterThan(0);
-    expect(run?.prompt).toMatch(
-      /【ライブラリの取得と手元のサーバー】\n- コマンドから通信できるのは、次の言語のライブラリの置き場だけです：JavaScript（npm・yarn・pnpm・bun）、Python（pip・uv・poetry）/,
-    );
-    expect(run?.prompt).toContain("127.0.0.1");
+    expect(run?.prompt).toContain("【コマンドの柵：いまの柵】");
+    expect(run?.prompt).toContain("allowed_domains");
+    expect(run?.prompt).not.toContain("ライブラリの取得");
     expect(readFileSync(join(cache, ".gitignore"), "utf8")).toBe("*\n");
     // AIDC の合言葉と保存データは、ファイルの道具にもコマンドにも読ませない
     const dataDir = realpathSync(t.engine.ctx.dataDir);
@@ -229,41 +224,23 @@ describe("ライブラリの取得（Q117）", () => {
       ]),
     );
     expect(run?.allowRead).toEqual(expect.arrayContaining([realpathSync(run?.cwd ?? "")]));
-    expect(t.last("misaki-02")?.network).toEqual(run?.network);
-    expect(t.detail("ren")?.effective.map((c) => c.capability)).toContain("packages");
+    // 部長への状況にも柵が出る
+    expect(t.last("misaki-02")?.prompt).toContain("コマンドの柵：いまの柵");
+    // 外部への送信を止めると、通信を頼まないよう伝える
+    setCaps(t.db, "web,command,browser", { "access.external": "none" });
+    expect(judge(t.db, "", "command")).toEqual({ ok: true });
   });
 
-  it("言語の選び方・アプリ全体の上限・外部への送信で、通信先が変わる", async () => {
+  it("柵と外部への送信で、コマンドの通信と待ち受けが変わる（v0.108）", async () => {
     const t = await setup({ "misaki-01": { actions: [PLAN] } });
     const runId = queries.project(t.db, t.pid)?.run?.id ?? "";
-    setCaps(t.db, "web,command,packages", { "access.packages": "go,rust" });
-    expect(toolsFor(t.db, runId, ["command", "packages"]).network?.allowedDomains).toEqual([
-      "proxy.golang.org",
-      "sum.golang.org",
-      "crates.io",
-      "index.crates.io",
-      "static.crates.io",
-    ]);
-    // コマンド実行がなければ通信先は渡さない
-    expect(toolsFor(t.db, runId, ["packages"]).network).toBeUndefined();
-    // 「読むだけにする」では使え、「すべて止める」では使わない
-    setCaps(t.db, "web,command,packages", { "access.external": "read" });
-    expect(toolsFor(t.db, runId, ["command", "packages"]).network).toBeDefined();
-    setCaps(t.db, "web,command,packages", { "access.external": "none" });
-    expect(toolsFor(t.db, runId, ["command", "packages"]).network).toBeUndefined();
-    expect(judge(t.db, runId, "packages")).toEqual({ ok: false, reason: "external" });
-    // アプリ全体で外すと使わない
-    setCaps(t.db, "web,command", { "access.external": "all" });
-    expect(toolsFor(t.db, runId, ["command", "packages"]).network).toBeUndefined();
-    expect(judge(t.db, runId, "packages")).toEqual({ ok: false, reason: "app" });
-    // 設定の値：初めは JavaScript と Python。知らない言語は断る
-    expect(settingValue(t.db, "access.packages")).toBe("go,rust");
-    expect(() => updateSettings(t.ctx, { values: { "access.packages": "js,cobol" }, version: 99 })).toThrow(
-      /ライブラリの取得で通す言語/,
-    );
-    expect(() => updateSettings(t.ctx, { values: { "access.capabilities": "web,packages" }, version: 99 })).not.toThrow(
-      /実行できる操作/,
-    );
+    expect(toolsFor(t.db, ["command"])).toMatchObject({ sandbox: true, ios: false });
+    expect(toolsFor(t.db, ["web"]).sandbox).toBe(false);
+    // 除いた権限（ライブラリの取得・外部サービスの閲覧）は受け付けない
+    expect(judge(t.db, runId, "packages" as Capability)).toMatchObject({ ok: false });
+    expect(judge(t.db, runId, "service:地図" as Capability)).toMatchObject({ ok: false });
+    expect(() => updateSettings(t.ctx, { values: { "access.capabilities": "web,packages" }, version: 99 })).toThrow();
+    expect(settingValue(t.db, "access.capabilities")).not.toContain("packages");
   });
 });
 
@@ -375,7 +352,7 @@ describe("権限が足りないとき", () => {
           actions: [
             {
               tool: "request_decision",
-              input: { title: "コマンド", situation: "s", recommendation: "r", capability: "packages" },
+              input: { title: "iOS", situation: "s", recommendation: "r", capability: "ios" },
             },
             {
               tool: "request_decision",
@@ -453,108 +430,6 @@ describe("権限が足りないとき", () => {
     decide(t.ctx, d.id, { decision: "choose", choice: 0, version: d.version });
     await t.engine.step();
     expect(t.last("misaki-03")?.prompt).toMatch(/「社内だけ」を選びました（影響：外部に出ない）/);
-  });
-});
-
-describe("利用申請", () => {
-  it("CEOが承認範囲を決めて承認すると、申請書を資料室に保管し、そのプロジェクトの間、その場所に限って使える", async () => {
-    const app = {
-      tool: "submit_application",
-      input: {
-        service: "統計API",
-        purpose: "ステップ1で人口の統計を取る",
-        usage: "10回程度",
-        period: "このプロジェクトの間",
-        paid: false,
-        domains: ["https://api.stat.example.jp/v1"],
-      },
-    };
-    const t = await setup(
-      {
-        "misaki-01": { actions: [PLAN, app] },
-        "misaki-02": { actions: [app, req()] },
-        "misaki-03": { actions: [] },
-        "ren-01": { actions: REPORT },
-      },
-      { caps: [] },
-    );
-    const a = t.open("application");
-    if (!a) throw new Error("利用申請がありません");
-    expect(a.application).toMatchObject({ service: "統計API", paid: false, domains: ["api.stat.example.jp"] });
-    expect(() => decide(t.ctx, a.id, { decision: "approve", version: a.version })).toThrow(/承認範囲/);
-    decide(t.ctx, a.id, { decision: "approve", comment: "人口の統計の取得に限り、20回まで", version: a.version });
-    const doc = queries.project(t.db, t.pid)?.run?.documents.find((d) => d.kind === "application");
-    expect(doc?.title).toBe("利用申請書：統計API");
-    const path = t.db.prepare("SELECT path FROM document_versions WHERE document_id = ?").get(doc?.id ?? "") as {
-      path: string;
-    };
-    expect(readFileSync(path.path, "utf8")).toMatch(/## 承認範囲（CEO）\n人口の統計の取得に限り、20回まで/);
-
-    await t.engine.step();
-    const out = t.agent.results["misaki-02"] ?? [];
-    expect(out[0]).toMatch(/^NG .*すでに出しています/);
-    expect(out[1]).toMatch(/^OK .*外部サービス「統計API」の閲覧/);
-    expect(t.last("misaki-02")?.prompt).toMatch(
-      /承認済みの利用申請（外部サービスの閲覧）：統計API（service:統計API、承認範囲：人口の統計/,
-    );
-    await t.engine.step();
-    expect(t.last("misaki-03")?.prompt).toMatch(/利用申請「統計API」を承認しました/);
-    await t.engine.step();
-    const run = t.last("ren-01");
-    expect(run?.tools).toContain("WebFetch");
-    expect(run?.tools).not.toContain("WebSearch");
-    expect(run?.allowedTools).toContain("WebFetch(domain:api.stat.example.jp)");
-    expect(run?.allowedTools).not.toContain("WebFetch");
-  });
-
-  it("有料のものは無料の代案を添えさせ、CEOが代案の採用・プロジェクトの変更・破棄から選ぶ", async () => {
-    const paid = (alt?: string) => ({
-      tool: "submit_application",
-      input: {
-        service: "動画生成サービス",
-        purpose: "動画を作る",
-        usage: "1本",
-        period: "1週間",
-        paid: true,
-        ...(alt && { free_alternative: alt }),
-      },
-    });
-    const t = await setup({
-      "misaki-01": { actions: [PLAN, paid(), paid("静止画と字幕で作る")] },
-      "misaki-02": { actions: [] },
-      "misaki-03": { actions: [] },
-    });
-    expect(t.agent.results["misaki-01"]?.[1]).toMatch(/^NG .*free_alternative（無料の代案）/);
-    const a = t.open("application");
-    if (!a) throw new Error("利用申請がありません");
-    expect(a.title).toBe("利用申請：動画生成サービス（有料）");
-    expect(() => decide(t.ctx, a.id, { decision: "approve", comment: "x", version: a.version })).toThrow(/代案の採用/);
-    expect(() => decide(t.ctx, a.id, { decision: "change_project", version: a.version })).toThrow(/どう変えるか/);
-    decide(t.ctx, a.id, { decision: "adopt_alternative", version: a.version });
-    await t.engine.step();
-    await t.engine.step();
-    expect(t.last("misaki-03")?.prompt).toMatch(/無料の代案（静止画と字幕で作る）で進める/);
-    expect(queries.requests(t.db, { id: a.id })[0]).toMatchObject({ status: "decided", choice: 0 });
-  });
-
-  it("有料のものを破棄すると、プロジェクトは中止になる", async () => {
-    const t = await setup({
-      "misaki-01": {
-        actions: [
-          PLAN,
-          {
-            tool: "submit_application",
-            input: { service: "有料X", purpose: "p", usage: "u", period: "p", paid: true, free_alternative: "なし" },
-          },
-        ],
-      },
-      "misaki-02": { actions: [{ tool: "report_cancellation", input: { record: "# 破棄しました" } }] },
-    });
-    const a = t.open("application");
-    if (!a) throw new Error("利用申請がありません");
-    decide(t.ctx, a.id, { decision: "discard", version: a.version });
-    await t.engine.step();
-    expect(queries.project(t.db, t.pid)?.status).toBe("cancelled");
   });
 });
 

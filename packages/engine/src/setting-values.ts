@@ -1,16 +1,10 @@
-// 設定の項目と値の読み出し（設定 › AI接続・実行管理・オフィス表示・アクセス権限・データ管理）。
+// 設定の項目と値の読み出し（設定 › Claude Code・実行管理・オフィス表示・アクセス権限・データ管理）。
 // 権限や作業フォルダの確認からも読むため、ほかのモジュールに頼らない
 
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import {
-  isBasicCapability,
-  isPackageLanguage,
-  isToolCapability,
-  registryHost,
-  type SettingsValues,
-} from "@aidc/shared";
+import { isBasicCapability, isToolCapability, type SettingsValues } from "@aidc/shared";
 import { one } from "./util.ts";
 
 type Key = keyof SettingsValues;
@@ -42,26 +36,11 @@ function folderList(v: string) {
   return undefined;
 }
 
-/** アプリ全体で実行できる操作：web・command・browser・packages・ios・github のカンマ区切り（空ならどれも使わない） */
+/** アプリ全体で実行できる操作：web・command・browser・ios・github のカンマ区切り（空ならどれも使わない） */
 const capabilitySet = (v: string) =>
   v === "" || v.split(",").every((c) => isBasicCapability(c) || c === "github")
     ? undefined
-    : "Web検索・閲覧（web）・コマンド実行（command）・ブラウザでの確認（browser）・ライブラリの取得（packages）・iOS での確認（ios）・GitHub（github）から選んでください";
-
-/** ライブラリの取得で通す言語：js・python・go・java・ruby・rust のカンマ区切り（空ならどの置き場にも通さない） */
-const languageSet = (v: string) =>
-  v === "" || v.split(",").every(isPackageLanguage)
-    ? undefined
-    : "JavaScript（js）・Python（python）・Go（go）・Java（java）・Ruby（ruby）・Rust（rust）から選んでください";
-
-/** 足した置き場（Q118）：ドメインのカンマ区切り。まとめての指定（*）や IP アドレスは受け付けない */
-const hostList = (v: string) => {
-  if (v === "") return undefined;
-  const hosts = v.split(",");
-  if (hosts.length > 50) return "足せる置き場は50か所までです";
-  const bad = hosts.find((h) => registryHost(h) !== h);
-  return bad === undefined ? undefined : `場所の名前が正しくありません：${bad}`;
-};
+    : "Web検索・閲覧（web）・コマンド実行（command）・ブラウザでの確認（browser）・iOS での確認（ios）・GitHub（github）から選んでください";
 
 /** 使わせてよい Claude Code の道具（Q125）：skill:<名前> などの JSON の配列。300個まで */
 function toolList(v: string) {
@@ -133,8 +112,6 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   },
   "access.folders": { default: "[]", check: folderList, label: "専用フォルダに選べる場所" },
   "access.capabilities": { default: "web,command,browser", check: capabilitySet, label: "実行できる操作" },
-  "access.packages": { default: "js,python", check: languageSet, label: "ライブラリの取得で通す言語" },
-  "access.packageHosts": { default: "", check: hostList, label: "足した置き場" },
   "access.external": { default: "all", check: oneOf(["all", "read", "none"]), label: "外部への送信" },
   "access.permissionMode": { default: "auto", check: oneOf(["ask", "auto"]), label: "許可のモード" },
   "access.policy": { default: "", check: policyText, label: "CEOの方針" },

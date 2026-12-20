@@ -1,6 +1,7 @@
 import {
   BASIC_CAPABILITIES,
   type Capability,
+  CLAUDE_CODE_CAPABILITIES,
   type ConnectionLimits,
   GITHUB_LEVEL_LABEL,
   GITHUB_LEVELS,
@@ -501,12 +502,10 @@ export function CapabilityChecks({ value, onChange }: { value: Capability[]; onC
           // アプリ全体で止めているものは、理由を添えて新しくは選べなくする
           const appOff = appCaps !== undefined && !appCaps.includes(c);
           const note = appOff
-            ? `設定 › アクセス権限でアプリ全体で止めています${value.includes(c) ? "（選んだものは残っています）" : ""}`
-            : c === "packages"
-              ? "コマンド実行と合わせて使います"
-              : c === "ios"
-                ? "コマンド実行・ライブラリの取得と合わせて使います"
-                : undefined;
+            ? `${CLAUDE_CODE_CAPABILITIES.includes(c) ? "設定 › Claude Code" : "設定 › アクセス権限"}でアプリ全体で止めています${value.includes(c) ? "（選んだものは残っています）" : ""}`
+            : c === "ios"
+              ? "コマンド実行と合わせて使い、コマンドの柵が広い柵か柵なしのプロジェクトで使えます"
+              : undefined;
           return (
             <li key={c}>
               <label className="cap-row">

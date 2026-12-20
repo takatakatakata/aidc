@@ -5,7 +5,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
 
-// 使い方 › AIDC が動ける範囲（Q116）：図と、操作ごとのいまの状態が設定 › アクセス権限に合う
+// 使い方 › AIDC が動ける範囲（Q116）：図と、操作ごとのいまの状態が設定 › Claude Code と設定 › アクセス権限に合う
 test("使い方を開くと、AIDC が動ける範囲といまの状態が設定に合わせて示される", async () => {
   test.setTimeout(60_000);
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-guide-"));
@@ -29,32 +29,27 @@ test("使い方を開くと、AIDC が動ける範囲といまの状態が設定
     await expect(row("AIへの送信")).toContainText("常に");
     await expect(sheet.locator(".sd-node.off", { hasText: "コマンド" })).toHaveCount(0);
 
-    // ライブラリの取得は初めは選んでいない。選ぶと通す言語が開き、表に言語が出る（Q117）
-    await expect(row("ライブラリの取得と手元のサーバー")).toContainText("止めています");
-    await sheet.getByRole("button", { name: "設定 › アクセス権限を開く" }).click();
-    await win.getByLabel("ライブラリの取得").check();
-    const langs = win.getByRole("group", { name: "通す言語" });
-    await expect(langs.getByLabel("JavaScript")).toBeChecked();
-    await expect(langs.getByLabel("Python")).toBeChecked();
-    await expect(langs.getByLabel("Rust")).not.toBeChecked();
-    await expect(langs).toContainText("registry.npmjs.org");
+    // 手元のサーバーは、広い柵の既定ならコマンド実行を持つ社員が使える（v0.108）
+    await expect(row("手元のサーバー")).toContainText("使えます（コマンド実行を持つ社員）");
+    // 設定 › Claude Code で既定の柵をいまの柵にすると、サーバーは使えず、通信は確認で許したものだけになる
+    await sheet.getByRole("button", { name: "設定 › Claude Code を開く" }).click();
+    await win.getByRole("button", { name: "いまの柵", exact: true }).click();
     await win.getByRole("button", { name: "保存する" }).click();
     await expect(win.getByText(/保存しました/)).toBeVisible();
     await win.getByRole("button", { name: "戻る" }).click();
-    await expect(row("ライブラリの取得と手元のサーバー")).toContainText(
-      "使えます（JavaScript、Python。権限を持つ社員）",
-    );
-    await expect(sheet.locator(".sd-node.off", { hasText: "ライブラリの置き場" })).toHaveCount(0);
+    await expect(row("コマンド実行")).toContainText("既定の柵：いまの柵");
+    await expect(row("手元のサーバー")).toContainText("既定の柵（いまの柵）では使えません");
+    await expect(sheet.locator(".sd-node", { hasText: "許した通信先" })).toContainText("CEOが確認で許したもの");
 
-    // アクセス権限でコマンド実行を外すと、表と図が止めている表示になる
-    await sheet.getByRole("button", { name: "設定 › アクセス権限を開く" }).click();
+    // 設定 › Claude Code でコマンド実行を外すと、表と図が止めている表示になる
+    await sheet.getByRole("button", { name: "設定 › Claude Code を開く" }).click();
     await win.getByLabel("コマンド実行（sandbox の中）").uncheck();
     await win.getByRole("button", { name: "保存する" }).click();
     await expect(win.getByText(/保存しました/)).toBeVisible();
     await win.getByRole("button", { name: "戻る" }).click();
     await expect(row("コマンド実行")).toContainText("止めています");
     await expect(sheet.locator(".sd-node.off", { hasText: "コマンド" })).toHaveCount(1);
-    await expect(row("ライブラリの取得と手元のサーバー")).toContainText("止めています");
+    await expect(row("手元のサーバー")).toContainText("止めています");
     await sheet.getByRole("button", { name: "閉じる" }).click();
     await expect(sheet).toHaveCount(0);
 
@@ -96,8 +91,7 @@ test("iOS での確認を選び、Expo Go を取り、使い方に状態が出�
     await sheet.getByRole("button", { name: "設定 › アクセス権限を開く" }).click();
     await win.getByLabel("iOS での確認", { exact: true }).check();
     const parts = win.getByRole("region", { name: "iOS での確認に要るもの" });
-    await expect(parts).toContainText("ライブラリの取得も選ぶと使えます");
-    await win.getByLabel("ライブラリの取得", { exact: true }).check();
+    // コマンド実行は初めから選んでいるため、足りない操作は示さない
     await expect(parts).not.toContainText("も選ぶと使えます");
     await expect(parts).toContainText("あります（26.3）");
     await expect(parts).toContainText("足りないものがあります");

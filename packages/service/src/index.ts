@@ -397,7 +397,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
   const pidFile = join(opts.dataDir, PID_FILE);
   writeFileSync(pidFile, String(process.pid));
 
-  // Claude Code の版が変わっていたら、接続を確かめて、設定 › AI接続と業務履歴に残す（要件定義書 Q034）
+  // Claude Code の版が変わっていたら、接続を確かめて、設定 › Claude Code と業務履歴に残す（要件定義書 Q034）
   void checkAgentVersion(
     opts.agent,
     () => store,

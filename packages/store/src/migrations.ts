@@ -1160,6 +1160,73 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE employees ADD COLUMN tools_off TEXT NOT NULL DEFAULT '[]';
     `,
   },
+  {
+    version: 34,
+    description:
+      "ライブラリの取得と外部サービスの閲覧を除く（Claude Code の柵と Web検索・閲覧で足りるため。要件 v0.108、M18 段階D）",
+    sql: `
+      -- アプリ全体の実行できる操作から packages を外し、通す言語と足した置き場の設定を除く（設定の版の記録は残す）
+      UPDATE settings
+        SET value = trim(replace(',' || value || ',', ',packages,', ','), ','),
+            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE key = 'access.capabilities' AND (',' || value || ',') LIKE '%,packages,%';
+      DELETE FROM settings WHERE key IN ('access.packages', 'access.packageHosts');
+
+      -- 社員の権限から外す（版を上げ、開いていた画面の古い操作を受け付けない）
+      UPDATE employees
+        SET capabilities = (
+              SELECT json_group_array(value) FROM json_each(employees.capabilities)
+                WHERE value <> 'packages' AND value NOT LIKE 'service:%'),
+            version = version + 1
+        WHERE json_valid(capabilities)
+          AND EXISTS (SELECT 1 FROM json_each(employees.capabilities)
+                        WHERE value = 'packages' OR value LIKE 'service:%');
+
+      -- プロジェクトで足した権限（承認の記録は申請の側に残る）
+      DELETE FROM run_grants WHERE capability = 'packages' OR capability LIKE 'service:%';
+
+      -- 開いている権限の申請と、CEOへの依頼を取り下げにする
+      UPDATE ceo_requests
+        SET status = 'withdrawn', version = version + 1,
+            comment = 'AIDC の更新で、この権限を除いたため取り下げました（いまの柵では、通信先を足す指定を操作の確認で許します。Web は Web検索・閲覧の権限で読みます）',
+            decided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE status = 'open' AND id IN (
+          SELECT ceo_request_id FROM permission_requests
+            WHERE status IN ('open', 'escalated') AND ceo_request_id IS NOT NULL
+              AND (capability = 'packages' OR capability LIKE 'service:%'));
+      UPDATE permission_requests
+        SET status = 'withdrawn',
+            comment = 'AIDC の更新で、この権限を除いたため取り下げました',
+            decided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE status IN ('open', 'escalated') AND (capability = 'packages' OR capability LIKE 'service:%');
+
+      -- 開いている外部サービスの閲覧と置き場の追加の申請を取り下げにする（承認済みの申請書は資料室に残す）
+      UPDATE ceo_requests
+        SET status = 'withdrawn', version = version + 1,
+            comment = 'AIDC の更新で、この申請の種類を除いたため取り下げました（Web は Web検索・閲覧の権限で読み、いまの柵での通信は操作の確認で許します）',
+            decided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE kind = 'application' AND status = 'open' AND json_valid(data)
+          AND coalesce(json_extract(data, '$.type'), 'service') IN ('service', 'registry');
+
+      -- まだ実行していない操作の案と、雇用の下書きからも外す
+      UPDATE proposals
+        SET ops = (
+          SELECT json_group_array(json(
+                   CASE WHEN json_type(o.value, '$.capabilities') = 'array'
+                     THEN json_set(o.value, '$.capabilities', json((
+                       SELECT json_group_array(c.value) FROM json_each(o.value, '$.capabilities') c
+                         WHERE c.value <> 'packages' AND c.value NOT LIKE 'service:%')))
+                     ELSE o.value END))
+            FROM json_each(proposals.ops) o)
+        WHERE status = 'open' AND json_valid(ops) AND (ops LIKE '%"packages"%' OR ops LIKE '%"service:%');
+      UPDATE form_drafts
+        SET data = json_set(data, '$.form.capabilities', json((
+              SELECT json_group_array(c.value) FROM json_each(form_drafts.data, '$.form.capabilities') c
+                WHERE c.value <> 'packages' AND c.value NOT LIKE 'service:%')))
+        WHERE kind = 'hire' AND json_valid(data) AND json_type(data, '$.form.capabilities') = 'array'
+          AND (data LIKE '%"packages"%' OR data LIKE '%"service:%');
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

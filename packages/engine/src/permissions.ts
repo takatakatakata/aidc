@@ -2,8 +2,6 @@ import { existsSync, realpathSync } from "node:fs";
 import { isAbsolute, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
-  type ApplicationData,
-  applicationType,
   type Capability,
   DEFAULT_CAPABILITIES,
   type EffectiveCapability,
@@ -11,7 +9,6 @@ import {
   githubCapability,
   isBasicCapability,
   isToolCapability,
-  packageDomains,
   splitGithubCapability,
   stopsWithExternal,
   type ToolCapability,
@@ -23,7 +20,7 @@ import { all, one } from "./util.ts";
 
 // 権限（要件 Q110「権限の持ち方」・Q111「権限が足りないとき」・Q114「外部への送信」、T2）。
 // 権限は部長もメンバーも1人ずつ持ち、部署には持たせない（v0.98）。役職による例外もない。社員が使える権限は、社員の権限と
-// プロジェクトの権限（申請で足した、その回の間だけ）を合わせたもので、アプリ全体の上限（設定 › アクセス権限）と
+// プロジェクトの権限（申請で足した、その回の間だけ）を合わせたもので、アプリ全体の上限（設定 › Claude Code・アクセス権限）と
 // 外部への送信のスイッチを越えない。部長は権限を渡さず、足りないときはCEOに依頼する。
 // 実行に渡す Claude Code の道具は、ここで決めた権限からだけ組み立てる（渡していない道具は使えない）。
 
@@ -53,9 +50,10 @@ export function capabilityLabel(c: string) {
   if (c === "web") return "Web検索・閲覧";
   if (c === "command") return "コマンド実行（sandbox の中）";
   if (c === "browser") return "ブラウザでの確認";
-  if (c === "packages") return "ライブラリの取得";
   if (c === "ios") return "iOS での確認";
-  if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」の閲覧`;
+  // 前の版の権限（v0.108 で除いた）。記録を示すためだけに名前を残す
+  if (c === "packages") return "ライブラリの取得（除いた権限）";
+  if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」の閲覧（除いた権限）`;
   const tool = toolLabel(c);
   if (tool) return tool;
   const g = splitGithubCapability(c);
@@ -68,7 +66,6 @@ export function parseCapability(v: unknown): Capability | undefined {
   if (typeof v !== "string") return undefined;
   const s = v.trim();
   if (isBasicCapability(s)) return s;
-  if (s.startsWith("service:") && s.length > 8) return `service:${s.slice(8).trim()}`;
   if (isToolCapability(s)) return s;
   const g = splitGithubCapability(s);
   if (g) return githubCapability(g.repo, g.level);
@@ -98,7 +95,7 @@ export function externalMode(db: DatabaseSync): ExternalMode {
   return v === "none" ? "none" : v === "read" ? "read" : "all";
 }
 
-/** 外部への送信をすべて止めていないか。止めていれば、Web検索・閲覧と外部サービスの閲覧も使わせない */
+/** 外部への送信をすべて止めていないか。止めていれば、Web検索・閲覧も使わせない */
 export function externalAllowed(db: DatabaseSync): boolean {
   return externalMode(db) !== "none";
 }
@@ -139,25 +136,6 @@ export function runGrants(db: DatabaseSync, runId: string, employeeId: string): 
   ];
 }
 
-/** 回で承認された利用申請（外部サービスの閲覧。承認範囲の中でだけ使える） */
-export function approvedServices(db: DatabaseSync, runId: string): ApplicationData[] {
-  return all<{ data: string }>(
-    db,
-    "SELECT data FROM ceo_requests WHERE run_id = ? AND kind = 'application' AND status = 'approved' ORDER BY created_at",
-    runId,
-  )
-    .map((r) => JSON.parse(r.data) as ApplicationData)
-    .filter((a) => applicationType(a) === "service");
-}
-
-/** ライブラリの取得で通す場所：選んだ言語の置き場と、足した置き場（Q117・Q118） */
-export function packageHosts(db: DatabaseSync): string[] {
-  const added = settingValue(db, "access.packageHosts").split(",").filter(Boolean);
-  return [...new Set([...packageDomains(settingValue(db, "access.packages")), ...added])];
-}
-
-const serviceKey = (name: string) => name.trim().toLowerCase();
-
 export type CapabilitySource = EffectiveCapability["from"][number];
 
 /**
@@ -189,10 +167,6 @@ export function effectiveCapabilities(
   }
   if (o.runId) {
     add(runGrants(db, o.runId, o.employeeId), "project");
-    add(
-      approvedServices(db, o.runId).map((a): Capability => `service:${a.service}`),
-      "project",
-    );
   }
   add(o.extra ?? [], "project");
   const app = appCapabilities(db);
@@ -204,7 +178,6 @@ export function effectiveCapabilities(
   for (const [c, from] of found) {
     let use: Capability | undefined = c;
     if (splitGithubCapability(c)) use = capGithub(db, c, mode);
-    else if (c.startsWith("service:")) use = mode !== "none" ? c : undefined;
     // Claude Code の道具は、会社全体で使わせてよいものだけ。MCP とプラグインは外へ送りうるため、外部への送信を
     // 「権限のとおり」にしているときだけ使える（Q125）
     else if (isToolCapability(c))
@@ -227,7 +200,7 @@ export const capabilitiesOf = (...a: Parameters<typeof effectiveCapabilities>): 
  */
 export function judge(
   db: DatabaseSync,
-  runId: string,
+  _runId: string,
   c: Capability,
 ): { ok: true } | { ok: false; reason: JudgeReason } {
   const g = splitGithubCapability(c);
@@ -240,13 +213,6 @@ export function judge(
       return { ok: false, reason: "connection" };
     return { ok: true };
   }
-  if (c.startsWith("service:")) {
-    if (!externalAllowed(db)) return { ok: false, reason: "external" };
-    const name = serviceKey(c.slice(8));
-    return approvedServices(db, runId).some((a) => serviceKey(a.service) === name)
-      ? { ok: true }
-      : { ok: false, reason: "application" };
-  }
   // Claude Code の道具：会社全体で使わせてよいものだけ。MCP とプラグインは外部への送信が「権限のとおり」のときだけ（Q125）
   if (isToolCapability(c)) {
     if (!toolAllowed(companyTools(db), c)) return { ok: false, reason: "tools" };
@@ -258,40 +224,35 @@ export function judge(
   return { ok: true };
 }
 
-export type JudgeReason = "app" | "external" | "application" | "connection" | "tools";
+export type JudgeReason = "app" | "external" | "connection" | "tools";
 const GITHUB_LEVELS_ORDER = ["read", "branch", "main", "release"];
 
 export function judgeText(r: JudgeReason) {
   return {
     connection:
       "設定 › アクセス権限の GitHub で、このリポジトリを登録していないか、段階の上限を超えています（CEOが設定を変えない限り使えません）",
-    app: "設定 › アクセス権限で、アプリ全体で止めている操作です（CEOが設定を変えない限り使えません）",
-    tools:
-      "設定 › アクセス権限の Claude Code の道具で、社員に使わせてよいものに入っていません（CEOが設定を変えない限り使えません）",
+    app: "設定（Claude Code かアクセス権限）で、アプリ全体で止めている操作です（CEOが設定を変えない限り使えません）",
+    tools: "設定 › Claude Code の道具で、社員に使わせてよいものに入っていません（CEOが設定を変えない限り使えません）",
     external: "設定 › アクセス権限で、外部への送信を止めています（CEOが設定を変えない限り使えません）",
-    application: "利用申請が承認されていません（submit_application でCEOに申請します）",
   }[r];
 }
 
 /**
- * 権限から、Claude Code に渡す道具・許可する道具・sandbox の要否・ブラウザでの確認の可否・コマンドの通信先を組み立てる。
- * ライブラリの取得（Q117）は、コマンド実行と合わせて持つときだけ、sandbox の通信先に選んだ言語のライブラリの置き場を渡し、
- * この Mac の中だけの待ち受け（手元のサーバー）を許す。待ち受けを許すと sandbox の中から 127.0.0.1 の他のサーバーにも
- * つながるため、手元のサーバーはライブラリの取得を持つ社員に限る（仮置き。開発計画の判断記録）。
- * iOS での確認（Q119）は、その社員の手元のサーバーを開くため、手元のサーバーを許すときだけ渡す
+ * 権限から、Claude Code に渡す道具・許可する道具・sandbox の要否・ブラウザでの確認と iOS での確認の可否を組み立てる。
+ * コマンドの通信と待ち受け（手元のサーバー）は、権限ではなく柵の選択で決める（Q117・Q124。v0.108）。
+ * iOS での確認（Q119）は、その社員の手元のサーバーを開くため、起動のときに待ち受けを許す柵かどうかで絞る
  */
-export function toolsFor(db: DatabaseSync, runId: string, caps: Capability[]) {
+export function toolsFor(db: DatabaseSync, caps: Capability[]) {
   const tools = new Set<string>();
   const allowed = new Set<string>();
   let sandbox = false;
   let browser = false;
-  let packages = false;
   let ios = false;
-  // どこから持たせた権限でも、アプリ全体で止めているものは渡さない（設定 › アクセス権限）
+  // どこから持たせた権限でも、アプリ全体で止めているものは渡さない（設定 › Claude Code・アクセス権限）
   const app = appCapabilities(db);
   const external = externalAllowed(db);
   for (const c of caps) {
-    if (c.startsWith("service:") ? !external : !app.includes(c)) continue;
+    if (!app.includes(c)) continue;
     if (c === "web" && !external) continue;
     if (c === "web") {
       for (const t of ["WebSearch", "WebFetch"]) {
@@ -299,25 +260,16 @@ export function toolsFor(db: DatabaseSync, runId: string, caps: Capability[]) {
         allowed.add(t);
       }
     } else if (c === "command") {
-      // コマンドは sandbox の中でだけ動かす（作業フォルダの外への書き込みと外部への通信を止める。T2）
+      // コマンドは sandbox（柵）の中で動かす（柵なしを選んだプロジェクトを除く。Q124）
       tools.add("Bash");
       sandbox = true;
     } else if (c === "browser") {
       // Chrome は sandbox の中では起動できないため、AIDC の道具（check_in_browser）が外で起動する
       browser = true;
-    } else if (c === "packages") {
-      if (external) packages = true;
     } else if (c === "ios") {
       // シミュレーターは sandbox の中では動かせないため、AIDC の道具（check_on_ios）が、別の柵で閉じ込めて動かす
       ios = true;
-    } else {
-      const app = approvedServices(db, runId).find((a) => serviceKey(a.service) === serviceKey(c.slice(8)));
-      for (const d of app?.domains ?? []) {
-        tools.add("WebFetch");
-        allowed.add(`WebFetch(domain:${d})`);
-      }
     }
   }
-  const network = sandbox && packages ? { allowedDomains: packageHosts(db), allowLocalBinding: true } : undefined;
-  return { tools: [...tools], allowed: [...allowed], sandbox, browser, ios: ios && !!network, network };
+  return { tools: [...tools], allowed: [...allowed], sandbox, browser, ios: ios && sandbox };
 }

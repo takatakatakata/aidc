@@ -230,7 +230,10 @@ describe("openStore", () => {
     draft.run("f2", JSON.stringify({ form: { name: "y", capabilities: ["ios"] } }));
     before.close();
 
-    const s = openStore(path).db;
+    const s = openStore(
+      path,
+      migrations.filter((m) => m.version <= 26),
+    ).db;
     const people = s.prepare("SELECT id, capabilities, version FROM employees").all() as {
       id: string;
       capabilities: string;
@@ -263,6 +266,61 @@ describe("openStore", () => {
       JSON.parse((s.prepare("SELECT data FROM form_drafts WHERE id = ?").get(id) as { data: string }).data).form;
     expect(form("f1").capabilities).toEqual(["web", "command", "browser"]);
     expect(form("f2").capabilities).toEqual(["ios"]);
+    s.close();
+  });
+
+  it("ライブラリの取得と外部サービスの閲覧を、設定・社員・開いている申請・案から除く（版34）", () => {
+    const path = tempDb();
+    const before = openStore(
+      path,
+      migrations.filter((m) => m.version < 34),
+    );
+    const db = before.db;
+    db.exec(`
+      INSERT OR REPLACE INTO settings (key, value) VALUES
+        ('access.capabilities', 'web,command,packages,ios'),
+        ('access.packages', 'js,go'),
+        ('access.packageHosts', 'cdn.example.com');
+      INSERT INTO roles (id, name, position) VALUES ('r', '役割', 'member');
+      INSERT INTO employees (id, handle, name, position, role_id, capabilities, version) VALUES
+        ('a', 'a', 'a', 'member', 'r', '["web","packages","service:地図"]', 3),
+        ('b', 'b', 'b', 'member', 'r', '["web","command"]', 3);
+      INSERT INTO ceo_requests (id, from_id, kind, title, data, status) VALUES
+        ('reg', 'a', 'application', '置き場の追加：x', '{"type":"registry","service":"x"}', 'open'),
+        ('svc', 'a', 'application', '利用申請：地図', '{"service":"地図"}', 'open'),
+        ('ok', 'a', 'application', '利用申請：古い', '{"service":"古い"}', 'approved'),
+        ('ins', 'a', 'application', 'この Mac への導入：go', '{"type":"install","service":"go"}', 'open');
+      INSERT INTO proposals (id, title, ops, status) VALUES
+        ('p', 't', '[{"kind":"hire","name":"x","capabilities":["web","packages"]},{"kind":"assign","handle":"a"}]', 'open');
+      INSERT INTO form_drafts (id, kind, data) VALUES ('f', 'hire', '{"form":{"name":"y","capabilities":["packages","ios"]}}');
+    `);
+    before.close();
+
+    const s = openStore(path).db;
+    const setting = (k: string) =>
+      (s.prepare("SELECT value FROM settings WHERE key = ?").get(k) as { value: string } | undefined)?.value;
+    expect(setting("access.capabilities")).toBe("web,command,ios");
+    expect(setting("access.packages")).toBeUndefined();
+    expect(setting("access.packageHosts")).toBeUndefined();
+    const people = s.prepare("SELECT id, capabilities, version FROM employees ORDER BY id").all();
+    expect(people).toEqual([
+      { id: "a", capabilities: '["web"]', version: 4 },
+      { id: "b", capabilities: '["web","command"]', version: 3 },
+    ]);
+    const status = Object.fromEntries(
+      (s.prepare("SELECT id, status FROM ceo_requests").all() as { id: string; status: string }[]).map((r) => [
+        r.id,
+        r.status,
+      ]),
+    );
+    expect(status).toEqual({ reg: "withdrawn", svc: "withdrawn", ok: "approved", ins: "open" });
+    const ops = JSON.parse((s.prepare("SELECT ops FROM proposals").get() as { ops: string }).ops);
+    expect(ops).toEqual([
+      { kind: "hire", name: "x", capabilities: ["web"] },
+      { kind: "assign", handle: "a" },
+    ]);
+    const form = JSON.parse((s.prepare("SELECT data FROM form_drafts").get() as { data: string }).data).form;
+    expect(form).toEqual({ name: "y", capabilities: ["ios"] });
     s.close();
   });
 

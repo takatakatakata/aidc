@@ -65,7 +65,7 @@ function effort(v: unknown): string | null {
     throw new OperationError("推論強度は 低・中・高・最大 から選んでください");
   return v;
 }
-/** 社員に持たせられる権限：基本の権限と、接続の権限（外部サービスの閲覧は利用申請でプロジェクトごとに持つ） */
+/** 社員に持たせられる権限：基本の権限、接続の権限、Claude Code の道具 */
 function capsOf(v: unknown): Capability[] {
   if (!Array.isArray(v)) return [];
   return v

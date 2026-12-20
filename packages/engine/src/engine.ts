@@ -11,7 +11,7 @@ import { outsideEntries, resultEntries, stepArea } from "./areas.ts";
 import { BROWSER_LIMIT_SECONDS } from "./browser.ts";
 import { ChangeBus } from "./bus.ts";
 import { claudeToolsFor } from "./claude-tools.ts";
-import { fenceOf, fencePlan, otherProjectFolders, WIDE_NETWORK } from "./command-fence.ts";
+import { fenceOf, fencePlan, otherProjectFolders } from "./command-fence.ts";
 import { holdRun, pauseForBudget, usedMinutes } from "./commands.ts";
 import { githubLevels } from "./connections.ts";
 import { commandEnv, freePort, type Listener, ServerWatch } from "./devenv.ts";
@@ -1407,15 +1407,13 @@ export class Engine {
       : `advisor/${turnKey}`;
     const agentRunId = newId("ar");
     const perm = a.runId
-      ? toolsFor(db, a.runId, a.capabilities)
-      : { tools: [], allowed: [], sandbox: false, browser: false, ios: false, network: undefined };
+      ? toolsFor(db, a.capabilities)
+      : { tools: [], allowed: [], sandbox: false, browser: false, ios: false };
     // 柵の選択（Q124）。相談役はコマンドを持たない
     const fence: Fence = a.runId && a.role !== "advisor" ? fenceOf(db, a.runId) : "standard";
     const external = settingValue(db, "access.external");
-    const wideNet = perm.sandbox && fence === "wide" && external === "all";
-    const network = !perm.sandbox || fence === "none" ? undefined : wideNet ? WIDE_NETWORK : perm.network;
-    // 手元のサーバー：待ち受けを許した柵の中か、柵なしのコマンド（Q117。見張りはどの柵でも続ける）
-    const servers = perm.sandbox && (fence === "none" || !!network?.allowLocalBinding);
+    // 手元のサーバー：広い柵と柵なしのコマンド（いまの柵は待ち受けない。Q117・Q124。見張りはどの柵でも続ける）
+    const servers = perm.sandbox && fence !== "standard";
     const github = a.runId && a.role !== "advisor" ? githubLevels(a.capabilities) : {};
     const githubTools = githubToolDefs(github).map((t) => `mcp__aidc__${t.name}`);
     // 社員ごとのモデルと推論強度がなければ、設定の管理役・実務役の初期値を使う（要件「認証と利用枠」）。相談役は管理役の値
@@ -1455,7 +1453,7 @@ export class Engine {
       browser: perm.browser && a.role !== "advisor",
       // 手元のサーバーを許した社員（部長もメンバーも）が使う道具（サーバーを止める、iOS での確認。Q117・Q119）
       servers: servers && a.role !== "advisor",
-      ios: perm.ios && a.role !== "advisor",
+      ios: perm.ios && servers && a.role !== "advisor",
       signal: a.ac.signal,
       // GitHub の接続の権限（リポジトリごとの段階）。道具は AIDC が sandbox の外で動かす（Q112）
       github: Object.keys(github).length ? github : undefined,
@@ -1534,7 +1532,6 @@ export class Engine {
         cwd: realOf(cwd),
         workspace: a.runId ? join(dataDir, "workspaces", a.runId) : undefined,
         otherFolders: a.runId ? otherProjectFolders(db, a.runId) : [],
-        network,
       });
       const denyWrite = [...areaDeny, ...plan.denyWrite];
       caller.askDomains = plan.askDomains;
