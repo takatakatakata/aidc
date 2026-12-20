@@ -2,7 +2,7 @@
   "name": "@aidc/web",
   "private": true,
   "license": "MIT",
-  "version": "0.1.36",
+  "version": "0.1.37",
   "type": "module",
   "scripts": {
     "dev": "vite",

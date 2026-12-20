@@ -2,7 +2,7 @@
   "name": "@aidc/agent",
   "private": true,
   "license": "MIT",
-  "version": "0.1.36",
+  "version": "0.1.37",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
