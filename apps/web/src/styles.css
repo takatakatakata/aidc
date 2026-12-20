@@ -5106,6 +5106,13 @@ table.policy-table td:first-child {
 table.policy-table td:last-child {
   min-width: 200px;
 }
+.policy-list {
+  margin: 0;
+  padding-left: 16px;
+}
+.policy-list li + li {
+  margin-top: 4px;
+}
 
 /* 社員の権限（Q121）：部署の管理に置く「社員 × 権限」の一覧。スマホでは社員ごとに権限を縦に並べる */
 table.caps-t th,
