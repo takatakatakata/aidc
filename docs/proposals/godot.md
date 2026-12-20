@@ -56,3 +56,21 @@ Mac の決まった一時フォルダには、AIDC 自身の一時ファイル�
 - 指示文・設定 › Claude Code・使い方の「広い」の説明に、Mac の一時フォルダを足した。
 - 確かめ：実際の Claude Code（haiku）で、AIDC と同じ設定のまま t2 をやり直した。「広い」では Godot が正しく書き出せ（ブラウザでの確認で描画とキー操作まで動いた）、Mac の一時フォルダには書け、`aidc-own` には書けなかった（Operation not permitted）。「作業フォルダだけ」では、どちらにも書けず、Godot の書き出しは壊れたまま（意図どおり）。
 - 残り：「作業フォルダだけ」で Godot の書き出しが壊れることは、社員にはエラーの文（`Couldn't save project.binary`）でしか分からない。Godot の使い方は CEO の Claude Code のスキルで渡す方針のため、スキルに「書き出したらブラウザでの確認で開いて確かめる」「`project.binary` のエラーが出たらサンドボックス「広い」が要ると報告する」を書いておくとよい。
+
+## 7. iOS（技術検証 M19 t3・t4。2026年12月20日）
+
+目的：社員が作った Godot のゲームを、まずシミュレーターで、いずれ CEO の iPhone（実機）で動かせるか。
+
+- t3（`node spikes/m19/t3-ios.mjs`）：Godot で iOS 用（Xcode のプロジェクトだけ。`application/export_project_only=true`）に書き出せた。アイコンと「ETC2/ASTC のテクスチャ圧縮」が要る（`ios-sample.mjs`）。
+- **シミュレーター用には組み立てられない**：公式のひな形（4.8）のシミュレーター用の部品が食い違っている。Godot 本体（`libgodot`）は x86_64（Intel）だけ、同梱のアクセシビリティの部品（AccessKit）は arm64 だけで、どちらの向きで組み立てても足りない記号が出てつながらない。Godot の公式の説明では、Apple シリコンのシミュレーター用の部品は、Godot を元のプログラムから組み立てて作るもの（`scons platform=ios target=template_debug ios_simulator=yes arch=arm64`）で、シミュレーターで使える描画は Compatibility だけ。
+- そのため、①（シミュレーターで 3D が描けるか）と③（閉じ込めたシミュレーターで開けるか）は確かめられなかった。
+- **実機向けには組み立てられる**：署名なし（`CODE_SIGNING_ALLOWED=NO`）の実機向けは、5秒ほどで組み立てられた（作業場所は約370MB）。
+- t4（`node --experimental-transform-types spikes/m19/t4-xcodebuild.mjs wide`）：実際の Claude Code（haiku）に、AIDC と同じサンドボックス「広い」の設定のまま、Godot の iOS 用の書き出しと `xcodebuild` の実機向けの組み立てをさせ、**通った**（②）。サンドボックスの中ではシミュレーターの仕組み（CoreSimulator）につながれないという警告が出るが、実機向けの組み立てには響かない。「作業フォルダだけ」では通らない。
+- 署名と iPhone へのインストールは、合言葉の置き場（キーチェーン）を社員に読ませないため、社員ではなく AIDC が行う形になる。
+
+### シミュレーターまでの道（CEOの判断待ち）
+
+| 案 | 内容 | 懸念 |
+|---|---|---|
+| S1 | Godot を元のプログラムから組み立て、Apple シリコンのシミュレーター用の部品を作る（Godot の版を上げるたびに作り直す） | 組み立てに数十分と数GBの空きが要る（いまの空きは約4GB）。シミュレーターの描画は Compatibility だけ |
+| S2 | シミュレーターは飛ばして実機へ進む。遊び方の確かめは Web 版（ブラウザでの確認）で行い、iPhone での見た目と操作は実機で CEO が確かめる | 署名を AIDC が預かる仕組みが要る（Xcode に CEO の Apple ID でログインし、AIDC が `xcodebuild -allowProvisioningUpdates` で署名して `devicectl` で入れる形が候補） |
