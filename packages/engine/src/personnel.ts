@@ -13,7 +13,15 @@ import type {
   Position,
   RoleInput,
 } from "@aidc/shared";
-import { addCapability, isBasicCapability, MAX_MEMBERS, readAppearance, splitGithubCapability } from "@aidc/shared";
+import {
+  addCapability,
+  isBasicCapability,
+  isToolCapability,
+  MAX_MEMBERS,
+  readAppearance,
+  splitGithubCapability,
+} from "@aidc/shared";
+import { toolList } from "./claude-tools.ts";
 import { handleProblem, reassignedHandle, who } from "./names.ts";
 import { addHistory, addManagerEvent, type Ctx, ceoId, postMessage } from "./ops.ts";
 import { capabilityLabel, capabilityList, defaultCapabilities, parseCapability } from "./permissions.ts";
@@ -62,7 +70,7 @@ function capsOf(v: unknown): Capability[] {
   if (!Array.isArray(v)) return [];
   return v
     .flatMap((x) => parseCapability(x) ?? [])
-    .filter((c) => isBasicCapability(c) || splitGithubCapability(c) !== undefined)
+    .filter((c) => isBasicCapability(c) || splitGithubCapability(c) !== undefined || isToolCapability(c))
     .reduce<Capability[]>((list, c) => addCapability(list, c), []);
 }
 
@@ -377,6 +385,7 @@ export function editEmployee(ctx: Ctx, id: string, input: EmployeeEditInput) {
         appearance: string | null;
         profile: string;
         capabilities: string;
+        tools_off: string;
       }
     >(ctx.db, "SELECT * FROM employees WHERE id = ?", id);
     if (!e) throw new OperationError("社員が見つかりません", 404);
@@ -385,7 +394,9 @@ export function editEmployee(ctx: Ctx, id: string, input: EmployeeEditInput) {
     const authorityOnly =
       (e.position === "manager" || e.position === "member") &&
       e.status === "active" &&
-      Object.keys(input).every((k) => k === "capabilities" || k === "authorityNote" || k === "version");
+      Object.keys(input).every(
+        (k) => k === "capabilities" || k === "authorityNote" || k === "toolsOff" || k === "version",
+      );
     const block = authorityOnly ? undefined : editBlock(e);
     if (block) throw new OperationError(block, 409);
     const ceo = e.position === "ceo";
@@ -454,6 +465,22 @@ export function editEmployee(ctx: Ctx, id: string, input: EmployeeEditInput) {
           if (change) {
             set.capabilities = JSON.stringify(after);
             changes.push(`社員の権限（${change}）`);
+          }
+        }
+        // 役割から付いた道具を、この社員だけ外す（Q125）
+        if (input.toolsOff !== undefined) {
+          const list = Array.isArray(input.toolsOff) ? input.toolsOff : [];
+          const after = toolList(JSON.stringify(list)).sort();
+          if (after.length !== list.length) throw new OperationError("道具を一覧から選んでください");
+          const before = toolList(e.tools_off);
+          if (JSON.stringify(after) !== JSON.stringify(before.sort())) {
+            set.tools_off = JSON.stringify(after);
+            const names = (l: string[]) => l.map(capabilityLabel).join("、");
+            const off = after.filter((c) => !before.includes(c));
+            const back = before.filter((c) => !after.includes(c));
+            changes.push(
+              `役割の道具（${[off.length && `外す ${names(off)}`, back.length && `戻す ${names(back)}`].filter(Boolean).join("／")}）`,
+            );
           }
         }
         if (input.authorityNote !== undefined && e.position === "manager")
@@ -792,12 +819,13 @@ export function createRole(ctx: Ctx, input: RoleInput): string {
     const sort = one<{ n: number }>(ctx.db, "SELECT coalesce(max(sort), 0) + 1 AS n FROM roles")?.n ?? 0;
     run(
       ctx.db,
-      "INSERT INTO roles (id, name, position, model, effort, skill_version, builtin, sort) VALUES (?, ?, 'member', ?, ?, 1, 0, ?)",
+      "INSERT INTO roles (id, name, position, model, effort, skill_version, builtin, sort, tools) VALUES (?, ?, 'member', ?, ?, 1, 0, ?, ?)",
       id,
       name,
       model(input.model),
       effort(input.effort),
       sort,
+      JSON.stringify(toolList(JSON.stringify(Array.isArray(input.tools) ? input.tools : [])).sort()),
     );
     run(
       ctx.db,
@@ -823,7 +851,12 @@ export function updateRole(ctx: Ctx, id: string, input: RoleInput & { version: n
       skill_version: number;
       version: number;
       deleted_at: string | null;
-    }>(ctx.db, "SELECT name, position, model, effort, skill_version, version, deleted_at FROM roles WHERE id = ?", id);
+      tools: string;
+    }>(
+      ctx.db,
+      "SELECT name, position, model, effort, skill_version, version, deleted_at, tools FROM roles WHERE id = ?",
+      id,
+    );
     if (!r || r.deleted_at) throw new OperationError("役割が見つかりません", 404);
     checkVersion(r.version, input.version);
     const name = text(input.name, "役割の名前", 20);
@@ -854,14 +887,27 @@ export function updateRole(ctx: Ctx, id: string, input: RoleInput & { version: n
       );
       changes.push(`共通スキル（第${skillVersion}版）`);
     }
+    // Claude Code の道具（Q125）：部長とメンバーの役割だけ。役割の社員全員に、次の実行から効く
+    let tools = r.tools;
+    if (input.tools !== undefined && (r.position === "manager" || r.position === "member")) {
+      const list = Array.isArray(input.tools) ? input.tools : [];
+      const after = toolList(JSON.stringify(list)).sort();
+      if (after.length !== list.length) throw new OperationError("道具を一覧から選んでください");
+      const change = capsChange(toolList(r.tools), after);
+      if (change) {
+        tools = JSON.stringify(after);
+        changes.push(`Claude Code の道具（${change}）`);
+      }
+    }
     if (changes.length === 0) return;
     run(
       ctx.db,
-      "UPDATE roles SET name = ?, model = ?, effort = ?, skill_version = ?, version = version + 1 WHERE id = ?",
+      "UPDATE roles SET name = ?, model = ?, effort = ?, skill_version = ?, tools = ?, version = version + 1 WHERE id = ?",
       name,
       m,
       ef,
       skillVersion,
+      tools,
       id,
     );
     addHistory(ctx, {

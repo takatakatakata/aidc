@@ -1,6 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Fence } from "@aidc/shared";
-import { afterLabel, concurrentWith, describeSchedule, PACKAGE_LANGUAGES, stepList } from "@aidc/shared";
+import {
+  afterLabel,
+  concurrentWith,
+  describeSchedule,
+  isToolCapability,
+  PACKAGE_LANGUAGES,
+  stepList,
+} from "@aidc/shared";
 import { fenceOf } from "./command-fence.ts";
 import { githubConnection, githubEnabled } from "./connections.ts";
 import { EXPO_GO } from "./ios.ts";
@@ -121,6 +128,26 @@ const MEMBER_RULES = [
   "- 配色や形など見た目に関わる成果は、Markdownの説明に加えて見本の図（.svg）も作って提出すると、CEOが見て確かめられます。図にはスクリプトや外部のファイル・フォントの読み込みを入れず、viewBox を付けます。",
   "- HTMLで動く成果（ゲームやWebページ）は、権限「ブラウザでの確認」があれば、AIDC の道具 check_in_browser（mcp__aidc__check_in_browser）で Chrome で開き、キー操作・クリック・待ち時間・画面の写しを使って確かめられます。sandbox の中のコマンドで Chrome を起動しようとしないでください（起動できません）。",
 ];
+
+/** CEOの Claude Code の道具の使い方（Q125）。スキルは AIDC がまとめたプラグイン（aidc-tools）の中にある */
+export function toolBlock(caps: readonly string[]): string[] {
+  const tools = caps.filter((c) => isToolCapability(c));
+  if (!tools.length) return [];
+  return [
+    "【CEOの Claude Code の道具】",
+    `- あなたに付いている道具：${tools.map(capabilityLabel).join("、")}。CEOが入れたもので、付いていないものは使えません。`,
+    ...(tools.some((c) => c.startsWith("skill:"))
+      ? [
+          "- スキルは Skill の道具で「aidc-tools:<名前>」として呼びます。仕事に合うスキルがあれば、まず読んでから進めます。",
+        ]
+      : []),
+    ...(tools.some((c) => c.startsWith("mcp:") || c.startsWith("plugin:"))
+      ? [
+          "- MCP の道具（mcp__ で始まるもの）は、外のサービスに読み書きします。依頼の範囲のことだけに使い、送ったものと場所を報告に書きます。",
+        ]
+      : []),
+  ];
+}
 
 /**
  * ライブラリの取得と手元のサーバーの使い方（Q117）。コマンド実行とライブラリの取得を両方持つときだけ伝える。
@@ -438,6 +465,10 @@ export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string
       fenceLine(db, runId),
       `承認済みの利用申請（外部サービスの閲覧）：${apps.length ? apps.map((a) => `${a.service}（service:${a.service}、承認範囲：${a.approvedScope ?? ""}）`).join("、") : "なし"}`,
     );
+    lines.push(
+      "メンバーに CEOの Claude Code の道具（スキル・プラグイン・MCP）が要るときは、付いている人に任せる。誰にも付いていなければ、権限の依頼でCEOに頼む（skill:<名前>・plugin:<名前>・mcp:<名前>）",
+    );
+    lines.push(...toolBlock(mine));
     lines.push(...managerCheckBlock(mine));
     const pending = all<{ seq: number; handle: string; capability: string; status: string }>(
       db,
@@ -604,7 +635,8 @@ export function memberPrompt(db: DatabaseSync, taskId: string) {
     "",
     "【使える権限】",
     `作業フォルダのファイルの読み書き${caps.map((c) => `、${capabilityLabel(c)}`).join("")}`,
-    "ほかの道具が要るときは、request_permission で部長に申請します（web、command、browser、packages、ios、service:<名前>）。",
+    "ほかの道具が要るときは、request_permission で部長に申請します（web、command、browser、packages、ios、service:<名前>、CEOの Claude Code の道具は skill:<名前>・plugin:<名前>・mcp:<名前>）。",
+    ...toolBlock(caps),
     ...devBlock(db, caps, fenceOf(db, t.run_id)),
     ...iosBlock(caps),
     "",

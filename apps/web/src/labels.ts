@@ -19,6 +19,8 @@ import {
   REQUEST_KIND_LABEL,
   REQUEST_STATUS_LABEL,
   splitGithubCapability,
+  splitToolCapability,
+  TOOL_KIND_LABEL,
 } from "@aidc/shared";
 
 // 画面の用語は要件定義書に合わせる
@@ -103,6 +105,8 @@ export function capabilityLabel(c: string) {
   if (c === "packages") return "ライブラリの取得";
   if (c === "ios") return "iOS での確認";
   if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」`;
+  const t = splitToolCapability(c);
+  if (t) return t.name === "*" ? `${TOOL_KIND_LABEL[t.kind]}（すべて）` : `${TOOL_KIND_LABEL[t.kind]}「${t.name}」`;
   const g = splitGithubCapability(c);
   if (g) return `GitHub「${g.repo}」：${GITHUB_LEVEL_LABEL[g.level]}`;
   return c;

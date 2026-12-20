@@ -1,7 +1,9 @@
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname } from "node:path";
 import type { AgentStatus } from "@aidc/shared";
+import { parseMcpList } from "./claude-tools.ts";
 import type { AgentConnector, AgentRunRequest } from "./connector.ts";
 import { type AgentEvent, createLineParser, NOT_LOGGED_IN_MESSAGE, toEvents } from "./events.ts";
 import { locateClaude } from "./locate.ts";
@@ -44,12 +46,19 @@ const ABORT_GRACE_MS = 5_000;
  */
 export function buildArgs(request: AgentRunRequest): string[] {
   const args = ["-p", "--output-format", "stream-json", "--verbose"];
-  // 利用者自身の設定・スキル・MCPサーバーを社員に混ぜない（T1）
-  args.push("--setting-sources", "", "--disable-slash-commands", "--strict-mcp-config");
+  // 利用者自身の設定・スキル・MCPサーバーを社員に混ぜない（T1）。CEOが社員に使わせると決めた道具だけを足す（Q125。t4）
+  const cc = request.claudeTools;
+  args.push("--setting-sources", "");
+  // スキルを渡さないときは、スキルとコマンドをすべて消す（渡すときは組み込みのスキルだけを設定で消す）
+  if (!cc?.skills) args.push("--disable-slash-commands");
+  // MCP を渡さないときは、AIDC の道具だけにする。渡すときは許すものの一覧で絞る（コネクタも止まる。t4）
+  if (!cc?.mcp) args.push("--strict-mcp-config");
+  for (const dir of cc?.pluginDirs ?? []) args.push("--plugin-dir", dir);
   if (request.partial) args.push("--include-partial-messages");
   if (request.model) args.push("--model", request.model);
   if (request.effort) args.push("--effort", request.effort);
-  args.push("--tools", (request.tools ?? DEFAULT_TOOLS).join(","));
+  const tools = request.tools ?? DEFAULT_TOOLS;
+  args.push("--tools", [...tools, ...(cc?.skills && !tools.includes("Skill") ? ["Skill"] : [])].join(","));
   // 書いてよい場所（M13 段階C）：場所の中への書き込みだけを許可の決まりで許し、外は確認なしで断る（技術検証 c-area）。
   // 決まりは絶対パス（// で始める）で書く。相対で書くと、どの階層の同じ名前にも当たるため
   const area = (request.writeArea ?? []).flatMap((p) => {
@@ -59,7 +68,13 @@ export function buildArgs(request: AgentRunRequest): string[] {
   // sandbox の中のコマンドは、確認なしで通す設定（autoAllowBashIfSandboxed）だけでは、変数・波かっこ・ヒアドキュメント・
   // 複数の操作をつないだものなどが「承認が要る」と断られる。Bash をまとめて許し、守りは sandbox に任せる。外への書き込み・
   // 合言葉の読み取り・置き場以外への通信・sandbox を外す指定は止まるまま（技術検証 M15 t5）
-  const allowed = [...(request.allowedTools ?? []), ...(request.sandbox ? ["Bash"] : []), ...area];
+  const allowed = [
+    ...(request.allowedTools ?? []),
+    ...(request.sandbox ? ["Bash"] : []),
+    ...area,
+    ...(cc?.skills ? ["Skill"] : []),
+    ...(cc?.allow ?? []),
+  ];
   if (allowed.length) args.push("--allowedTools", allowed.join(","));
   // ファイルの道具に読ませない場所（AIDC の合言葉や保存データ。M15）
   const denied = (request.denyReadFiles ?? []).flatMap((p) => {
@@ -78,7 +93,20 @@ export function buildArgs(request: AgentRunRequest): string[] {
   if (mode && mode !== "default") args.push("--permission-mode", mode);
   if (request.permissionPromptTool) args.push("--permission-prompt-tool", request.permissionPromptTool);
   else args.push("--permission-prompts", "none");
-  const settings: Record<string, unknown> = {};
+  // 自動メモリは使わない（社員の作業ごとに、CEOの Claude Code の設定の下にフォルダができるため。t4）
+  const settings: Record<string, unknown> = { autoMemoryEnabled: false };
+  if (cc?.skills)
+    Object.assign(settings, {
+      disableBundledSkills: true,
+      // 組み込みのプラグインが持つスキルも消す（t4 で残ったもの）
+      skillOverrides: { design: "off", doctor: "off", "plugin-authoring": "off" },
+    });
+  if (cc?.mcp && !("all" in cc.mcp))
+    settings.allowedMcpServers = [
+      { serverName: "aidc" },
+      ...cc.mcp.names.map((serverName) => ({ serverName })),
+      ...cc.mcp.urls.map((serverUrl) => ({ serverUrl })),
+    ];
   const hooks: { matcher: string; hooks: { type: "command"; command: string; timeout?: number }[] }[] = [];
   // 柵の外で動かす指定は必ず確認に回す。AIDC に問い合わせるフックが失敗しても効くよう、node を使わずに見分ける（技術検証 M18 t2 H3）
   const unsandboxed = request.sandbox && request.askUnsandboxed && request.permissionPromptTool;
@@ -128,7 +156,7 @@ export function buildArgs(request: AgentRunRequest): string[] {
       },
     });
   }
-  if (Object.keys(settings).length) args.push("--settings", JSON.stringify(settings));
+  args.push("--settings", JSON.stringify(settings));
   return args;
 }
 
@@ -234,6 +262,19 @@ export class ClaudeCodeConnector implements AgentConnector {
     if (!version.ok) return missing;
     const auth = await exec(command, ["auth", "status", "--json"]);
     return describeStatus(version.stdout.trim(), parseAuthStatus(auth.stdout), Boolean(process.env.ANTHROPIC_API_KEY));
+  }
+
+  /** `claude mcp list` で、CEOが足した MCP とコネクタの名前を調べる（つながるかも確かめるため数秒かかる。Q125） */
+  async listMcp() {
+    const command = this.resolve();
+    if (!command) return undefined;
+    // 作業フォルダの .mcp.json を拾わないよう、一時フォルダで動かす
+    const r = await new Promise<{ ok: boolean; stdout: string }>((resolve) => {
+      execFile(command, ["mcp", "list"], { timeout: 60_000, cwd: tmpdir() }, (err, stdout) =>
+        resolve({ ok: !err, stdout: String(stdout) }),
+      );
+    });
+    return r.ok ? parseMcpList(r.stdout) : undefined;
   }
 
   stopLeftover(pid: number) {

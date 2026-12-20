@@ -4,7 +4,13 @@
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { isBasicCapability, isPackageLanguage, registryHost, type SettingsValues } from "@aidc/shared";
+import {
+  isBasicCapability,
+  isPackageLanguage,
+  isToolCapability,
+  registryHost,
+  type SettingsValues,
+} from "@aidc/shared";
 import { one } from "./util.ts";
 
 type Key = keyof SettingsValues;
@@ -56,6 +62,19 @@ const hostList = (v: string) => {
   const bad = hosts.find((h) => registryHost(h) !== h);
   return bad === undefined ? undefined : `場所の名前が正しくありません：${bad}`;
 };
+
+/** 使わせてよい Claude Code の道具（Q125）：skill:<名前> などの JSON の配列。300個まで */
+function toolList(v: string) {
+  let list: unknown;
+  try {
+    list = JSON.parse(v);
+  } catch {
+    return "道具の一覧を読めません";
+  }
+  if (!Array.isArray(list) || list.some((x) => typeof x !== "string" || !isToolCapability(x)))
+    return "道具の一覧を読めません";
+  return list.length > 300 ? "選べる道具は300個までです" : undefined;
+}
 
 /** CEOの方針（Q123）：1行に1つ、50行・4000文字まで */
 const policyText = (v: string) =>
@@ -120,6 +139,7 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   "access.permissionMode": { default: "auto", check: oneOf(["ask", "auto"]), label: "許可のモード" },
   "access.policy": { default: "", check: policyText, label: "CEOの方針" },
   "access.fence": { default: "wide", check: oneOf(["standard", "wide"]), label: "柵" },
+  "access.claudeTools": { default: "[]", check: toolList, label: "社員に使わせてよい Claude Code の道具" },
   "data.historyDays": {
     default: "0",
     check: oneOf(["0", "30", "90", "180", "365"]),

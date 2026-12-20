@@ -24,6 +24,7 @@ import type {
   Task,
 } from "@aidc/shared";
 import { describeSchedule, readAppearance } from "@aidc/shared";
+import { toolList } from "./claude-tools.ts";
 import { fenceOfProject } from "./command-fence.ts";
 import { documentsOfRun, projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
@@ -79,6 +80,7 @@ interface EmployeeRow {
   profile: string;
   authority_note: string;
   capabilities: string;
+  tools_off: string;
 }
 
 export const ACTIVE_PHASES: RunPhase[] = [
@@ -104,7 +106,7 @@ export function employeeRows(db: DatabaseSync): EmployeeRow[] {
     db,
     `SELECT e.id, e.handle, e.name, e.kana, e.position, e.role_id, r.name AS role_name, e.department_id, e.model, e.effort,
             e.status, e.skill, e.skill_version, e.appearance, e.version, e.dismissed_at, e.original_handle, e.profile,
-            e.authority_note, e.capabilities
+            e.authority_note, e.capabilities, e.tools_off
        FROM employees e JOIN roles r ON r.id = e.role_id
       ORDER BY CASE e.position WHEN 'ceo' THEN 0 WHEN 'advisor' THEN 1 WHEN 'manager' THEN 2 ELSE 3 END, e.kana`,
   );
@@ -270,6 +272,7 @@ function toEmployee(db: DatabaseSync, e: EmployeeRow): Employee {
             runId: e.department_id ? (activeRun(db, e.department_id)?.id ?? null) : null,
           })
         : [],
+    toolsOff: worker ? toolList(e.tools_off) : [],
     version: e.version,
   };
 }
@@ -406,10 +409,11 @@ export function roles(db: DatabaseSync): Role[] {
     skill_version: number;
     builtin: number;
     version: number;
+    tools: string;
     updated: string | null;
   }>(
     db,
-    `SELECT r.id, r.name, r.position, r.model, r.effort, r.skill_version, r.builtin, r.version,
+    `SELECT r.id, r.name, r.position, r.model, r.effort, r.skill_version, r.builtin, r.version, r.tools,
             (SELECT created_at FROM role_skills s WHERE s.role_id = r.id AND s.version = r.skill_version) AS updated
        FROM roles r WHERE r.deleted_at IS NULL
       ORDER BY CASE r.position WHEN 'ceo' THEN 0 WHEN 'advisor' THEN 1 WHEN 'manager' THEN 2 ELSE 3 END, r.sort`,
@@ -425,6 +429,7 @@ export function roles(db: DatabaseSync): Role[] {
       builtin: r.builtin === 1,
       fixed: FIXED_ROLES.includes(r.id),
       employeeIds: people.filter((p) => p.role_id === r.id).map((p) => p.id),
+      tools: r.position === "manager" || r.position === "member" ? toolList(r.tools) : [],
       ...(block && { deleteBlock: block }),
       version: r.version,
       updatedAt: r.updated ?? "",

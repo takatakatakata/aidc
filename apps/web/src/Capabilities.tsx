@@ -9,6 +9,7 @@ import {
   type GithubConnectionView,
   type GithubLevel,
   githubCapability,
+  isToolCapability,
   missingCapabilities,
   type SettingsResponse,
   splitGithubCapability,
@@ -23,6 +24,12 @@ import { Notice } from "./ui.tsx";
 
 // 社員の権限の付け方（要件 Q110・Q121）：部署の管理に置く「社員 × 権限」の一覧と、配属するときの確かめ。
 // 権限は部長もメンバーも1人ずつ持つ。部署そのものは権限を持たない
+
+/** 社員が使える Claude Code の道具（役割・社員・プロジェクトから。Q125） */
+const toolsOf = (e: Employee) => {
+  const list = e.effective.filter((c) => isToolCapability(c.capability)).map((c) => shortCapability(c.capability));
+  return list.length ? list.join("、") : <span className="muted">なし</span>;
+};
 
 const same = (a: readonly Capability[], b: readonly Capability[]) =>
   a.length === b.length && a.every((c) => b.includes(c));
@@ -168,6 +175,9 @@ export function DeptCapabilities({ d, members }: { d: Department; members: Emplo
                 {gh.data && !gh.data.enabled && <small>停止中</small>}
               </th>
             ))}
+            <th>
+              Claude Code の道具<small>役割と社員の詳細で付ける</small>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -216,6 +226,7 @@ export function DeptCapabilities({ d, members }: { d: Department; members: Emplo
                 </td>
               );
             })}
+            <td />
           </tr>
           {members.map((e) => {
             const list = listOf(e);
@@ -263,6 +274,7 @@ export function DeptCapabilities({ d, members }: { d: Department; members: Emplo
                     </td>
                   );
                 })}
+                <td className="small">{toolsOf(e)}</td>
               </tr>
             );
           })}

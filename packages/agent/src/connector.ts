@@ -44,6 +44,8 @@ export interface AgentRunRequest {
   askDomains?: boolean;
   /** フックのコマンドを待つ時間（秒）。CEOの返事をフックの中で待つため長くする */
   hookTimeout?: number;
+  /** CEOの Claude Code の道具のうち、この社員に渡すもの（Q125）。省略すると何も渡さない */
+  claudeTools?: ClaudeToolsRequest;
   /** 道具を使う前に呼ぶフックのコマンド（AIDC に問い合わせ、許可・拒否を返す。Q123） */
   hookCommand?: string;
   /**
@@ -84,9 +86,22 @@ export interface AgentRunRequest {
 }
 
 /** AIへの接続。接続部分をここに集め、差し替えられるようにする（Q010） */
+export interface ClaudeToolsRequest {
+  /** --plugin-dir で渡すフォルダ（選んだスキルを入れたフォルダと、選んだプラグイン） */
+  pluginDirs: string[];
+  /** スキルを使わせるか（Skill の道具を渡す） */
+  skills: boolean;
+  /** MCP とコネクタ：all すべて／選んだものだけ（名前と、コネクタの URL）。省略すると渡さない */
+  mcp?: { all: true } | { names: string[]; urls: string[] };
+  /** 確認なしで使わせる道具の決まり（mcp__<名前> など） */
+  allow: string[];
+}
+
 export interface AgentConnector {
   readonly mode: AgentMode;
   status(): Promise<AgentStatus>;
+  /** CEOが Claude Code に足した MCP とコネクタの名前（Q125）。分からなければ undefined */
+  listMcp?(): Promise<{ name: string; url?: string }[] | undefined>;
   run(request: AgentRunRequest): AsyncIterable<AgentEvent>;
   /**
    * AIDCが落ちたあとに残った実行（プロセスのグループ）を止める。再起動時の復旧で使う（T3）。

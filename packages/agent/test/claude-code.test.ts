@@ -229,6 +229,7 @@ describe("再起動のときに残った claude を止める（T3）", () => {
       denyReadFiles: ["/d/run", "/d/aidc.sqlite"],
     });
     expect(JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}")).toEqual({
+      autoMemoryEnabled: false,
       sandbox: {
         enabled: true,
         autoAllowBashIfSandboxed: true,

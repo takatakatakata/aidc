@@ -21,6 +21,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, Figure } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { AssignCapabilities, MatchPrevious } from "./Capabilities.tsx";
+import { RoleToolsOff } from "./ClaudeTools.tsx";
 import { useApp } from "./context.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
 import { CapabilityChecks } from "./GithubSettings.tsx";
@@ -555,6 +556,7 @@ export function PersonSheet({ id, onBack }: { id: string; onBack?: () => void })
             )}
           </dd>
           {(e.position === "manager" || e.position === "member") && <OwnCapabilities e={e} />}
+          {(e.position === "manager" || e.position === "member") && <RoleTools e={e} />}
           {e.position !== "ceo" && (
             <>
               <dt>個別スキル</dt>
@@ -1254,7 +1256,7 @@ export function PersonForm({
   );
 }
 
-const SOURCE_LABEL = { employee: "社員", project: "プロジェクト" } as const;
+const SOURCE_LABEL = { role: "役割", employee: "社員", project: "プロジェクト" } as const;
 
 /** 実際に使える権限と出どころの一覧（Q110） */
 export function EffectiveList({ list }: { list: EffectiveCapability[] }) {
@@ -1268,6 +1270,20 @@ export function EffectiveList({ list }: { list: EffectiveCapability[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** 役割から付いた Claude Code の道具。この社員だけ外せる（Q125） */
+function RoleTools({ e }: { e: EmployeeDetail }) {
+  const roles = useRoles();
+  const tools = roles.data?.find((r) => r.id === e.roleId)?.tools ?? [];
+  return (
+    <>
+      <dt>役割の道具</dt>
+      <dd>
+        <RoleToolsOff e={e} roleTools={tools} />
+      </dd>
+    </>
   );
 }
 
@@ -1339,7 +1355,7 @@ export function OwnCapabilities({ e }: { e: EmployeeDetail }) {
       <dd>
         <EffectiveList list={e.effective} />
         <div className="muted small">
-          社員の権限とプロジェクトの権限（申請で足したもの）を合わせ、アプリ全体で止めているものを除いたものです。
+          役割の道具、社員の権限、プロジェクトの権限（申請で足したもの）を合わせ、アプリ全体で止めているものを除いたものです。
         </div>
       </dd>
     </>

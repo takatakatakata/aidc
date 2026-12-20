@@ -28,6 +28,14 @@ export function scopeState(values: SettingsValues, gh?: GithubConnectionView) {
     hosts: (values["access.packageHosts"] ?? "").split(",").filter(Boolean).length,
     github: !!gh?.registered && caps.includes("github") && !sendOff,
     services: !sendOff,
+    /** 社員に使わせてよい Claude Code の道具の数（Q125。種類ごとの「すべて」も1つと数える） */
+    claudeTools: (() => {
+      try {
+        return (JSON.parse(values["access.claudeTools"] ?? "[]") as string[]).length;
+      } catch {
+        return 0;
+      }
+    })(),
   };
 }
 

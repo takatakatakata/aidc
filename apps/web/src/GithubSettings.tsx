@@ -15,6 +15,7 @@ import {
 } from "@aidc/shared";
 import { useEffect, useId, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
+import { ToolChecks } from "./ClaudeTools.tsx";
 import { capabilityLabel, missingReason, when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import { Notice } from "./ui.tsx";
@@ -575,6 +576,7 @@ export function CapabilityChecks({ value, onChange }: { value: Capability[]; onC
             </div>
           )}
         </li>
+        <ToolChecks value={value} onChange={onChange} />
       </ul>
       {missingCapabilities(value).length > 0 && (
         <div className="cap-lack" role="status">

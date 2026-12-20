@@ -17,6 +17,16 @@ export {
 } from "./advisor.ts";
 export { ChangeBus } from "./bus.ts";
 export {
+  claudeToolsFor,
+  claudeToolsView,
+  companyTools,
+  pickTools,
+  recordMcp,
+  scanLocalTools,
+  setCompanyTools,
+  toolAllowed,
+} from "./claude-tools.ts";
+export {
   CREDENTIAL_DIRS,
   FENCE_LABEL,
   fenceLevel,

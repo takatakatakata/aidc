@@ -1,8 +1,9 @@
-import { ROLE_SKILL_GUIDE, ROLE_SKILL_TEMPLATE, type Role, type RoleDetail } from "@aidc/shared";
+import { ROLE_SKILL_GUIDE, ROLE_SKILL_TEMPLATE, type Role, type RoleDetail, type ToolCapability } from "@aidc/shared";
 import { useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
+import { onlyTools, ToolChecks } from "./ClaudeTools.tsx";
 import { useApp } from "./context.tsx";
-import { EFFORT_LABEL, MODEL_LABEL, modelText, POSITION, when } from "./labels.ts";
+import { capabilityLabel, EFFORT_LABEL, MODEL_LABEL, modelText, POSITION, when } from "./labels.ts";
 import { useRoles } from "./Personnel.tsx";
 import { Field } from "./Projects.tsx";
 import { Icon, Notice, Sheet } from "./ui.tsx";
@@ -122,6 +123,14 @@ function RoleDetailView({ id }: { id: string }) {
               </dd>
             </>
           )}
+          {(role.position === "manager" || role.position === "member") && (
+            <>
+              <dt>Claude Code の道具</dt>
+              <dd>
+                {role.tools.length ? role.tools.map(capabilityLabel).join("、") : <span className="muted">なし</span>}
+              </dd>
+            </>
+          )}
           <dt>この役割の社員</dt>
           <dd>
             {users.length === 0 ? (
@@ -185,7 +194,13 @@ function RoleDetailView({ id }: { id: string }) {
 export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
   const { nav } = useApp();
   const r = useLive<RoleDetail>(id ? `/api/roles/${id}` : null, []);
-  const [form, setForm] = useState<{ name: string; model: string; effort: string; skill: string }>();
+  const [form, setForm] = useState<{
+    name: string;
+    model: string;
+    effort: string;
+    skill: string;
+    tools: ToolCapability[];
+  }>();
   const [error, setError] = useState<string>();
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -193,15 +208,21 @@ export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
   const v =
     form ??
     (id
-      ? role && { name: role.name, model: role.model ?? "", effort: role.effort ?? "", skill: role.skill }
-      : { name: "", model: "sonnet", effort: "medium", skill: ROLE_SKILL_TEMPLATE });
+      ? role && {
+          name: role.name,
+          model: role.model ?? "",
+          effort: role.effort ?? "",
+          skill: role.skill,
+          tools: role.tools,
+        }
+      : { name: "", model: "sonnet", effort: "medium", skill: ROLE_SKILL_TEMPLATE, tools: [] });
   const set = (k: "name" | "model" | "effort" | "skill", val: string) => v && setForm({ ...v, [k]: val });
   const save = async () => {
     if (!v) return;
     setBusy(true);
     setError(undefined);
     setStale(false);
-    const body = { name: v.name, model: v.model || null, effort: v.effort || null, skill: v.skill };
+    const body = { name: v.name, model: v.model || null, effort: v.effort || null, skill: v.skill, tools: v.tools };
     try {
       if (role) {
         await call("PATCH", `/api/roles/${role.id}`, { ...body, version: role.version });
@@ -297,6 +318,23 @@ export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
               <div className="help-in">新規雇用でこの役割を選んだときの初期値です。</div>
             </div>
           </div>
+          {(role?.position ?? "member") !== "ceo" && role?.position !== "advisor" && (
+            <div className="field">
+              <span className="lab">Claude Code の道具</span>
+              <div>
+                <ul className="cap-list compact">
+                  <ToolChecks
+                    title="この役割の社員に付ける道具"
+                    value={v.tools}
+                    onChange={(next) => setForm({ ...v, tools: onlyTools(next) })}
+                  />
+                </ul>
+                <div className="help-in">
+                  この役割の社員全員が、次の仕事から使えます。社員ごとに外すことも、足すこともできます（社員の詳細）。
+                </div>
+              </div>
+            </div>
+          )}
           <Field label="共通スキル" id="ro-skill" required help={ROLE_SKILL_GUIDE}>
             <textarea
               id="ro-skill"

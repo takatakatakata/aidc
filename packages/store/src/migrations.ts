@@ -1130,6 +1130,36 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE projects ADD COLUMN fence TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    version: 33,
+    description: "Claude Code の道具：見つけた道具の一覧、役割の道具、社員ごとに外した道具（Q125）",
+    sql: `
+      -- CEOが Claude Code に入れた道具（名前だけ）。kind は skill・plugin・mcp。url は claude.ai のコネクタだけ
+      -- （許すものの一覧に名前では載らないため。問い合わせの部分は持たない）。present は最後に探したときにあったか、
+      -- reviewed はCEOが会社全体の設定で見たか（見ていないものを「新しく見つかったもの」と示す）
+      CREATE TABLE claude_tools (
+        kind        TEXT NOT NULL CHECK (kind IN ('skill', 'plugin', 'mcp')),
+        name        TEXT NOT NULL,
+        source      TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        url         TEXT NOT NULL DEFAULT '',
+        present     INTEGER NOT NULL DEFAULT 1,
+        reviewed    INTEGER NOT NULL DEFAULT 0,
+        first_seen  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        last_seen   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        PRIMARY KEY (kind, name)
+      ) STRICT;
+      -- 種類ごとに最後に探した時刻（MCP は CEO が探し直すときだけ探す）
+      CREATE TABLE claude_tools_scans (
+        kind       TEXT PRIMARY KEY,
+        scanned_at TEXT NOT NULL
+      ) STRICT;
+      -- 役割に付く道具（skill:<名前>・plugin:<id>・mcp:<名前>。<種類>:* はその種類のすべて）
+      ALTER TABLE roles ADD COLUMN tools TEXT NOT NULL DEFAULT '[]';
+      -- 社員ごとに外した道具（役割から付いたものも外せる）。足した道具は社員の権限（capabilities）に入れる
+      ALTER TABLE employees ADD COLUMN tools_off TEXT NOT NULL DEFAULT '[]';
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

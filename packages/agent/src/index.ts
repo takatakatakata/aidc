@@ -7,7 +7,18 @@ export {
   isClaudeProcess,
   parseAuthStatus,
 } from "./claude-code.ts";
-export type { AgentConnector, AgentRunRequest, Effort } from "./connector.ts";
+export {
+  type FoundMcp,
+  type FoundPlugin,
+  type FoundSkill,
+  findPlugins,
+  findSkills,
+  mcpToolName,
+  parseMcpList,
+  SKILL_PLUGIN,
+  writeSkillPlugin,
+} from "./claude-tools.ts";
+export type { AgentConnector, AgentRunRequest, ClaudeToolsRequest, Effort } from "./connector.ts";
 export {
   type AgentEvent,
   createLineParser,

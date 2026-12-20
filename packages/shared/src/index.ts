@@ -222,6 +222,8 @@ export interface Employee {
   capabilities: Capability[];
   /** 実際に使える権限と出どころ（アプリ全体の上限で抑えたもの） */
   effective: EffectiveCapability[];
+  /** 役割から付いた Claude Code の道具のうち、この社員だけ外したもの（Q125） */
+  toolsOff: ToolCapability[];
   /** 状態の版（編集・配置・解雇で上がる） */
   version: number;
 }
@@ -293,6 +295,8 @@ export interface EmployeeEditInput {
   appearance?: Appearance;
   profile?: string;
   capabilities?: Capability[];
+  /** 役割から付いた Claude Code の道具のうち、この社員だけ外すもの（Q125） */
+  toolsOff?: ToolCapability[];
   authorityNote?: string;
   version: number;
 }
@@ -343,6 +347,8 @@ export interface Role {
   fixed: boolean;
   /** 使っている在籍中の社員 */
   employeeIds: string[];
+  /** この役割の社員に付く Claude Code の道具（Q125） */
+  tools: ToolCapability[];
   deleteBlock?: string;
   version: number;
   updatedAt: string;
@@ -358,6 +364,8 @@ export interface RoleInput {
   model: string | null;
   effort: string | null;
   skill: string;
+  /** 省略すると変えない */
+  tools?: ToolCapability[];
 }
 
 /**
@@ -367,7 +375,56 @@ export interface RoleInput {
  * ios = iOS での確認（その社員が立てた Expo のサーバーを、柵をかけたシミュレーターの Expo Go で開く。command・packages と合わせて使う。Q119）、
  * service:<名前> = 利用申請で承認された外部サービスの閲覧、github:<owner/repo>:<段階> = GitHub の接続の権限（Q112）
  */
-export type Capability = "web" | "command" | "browser" | "packages" | "ios" | `service:${string}` | `github:${string}`;
+export type Capability =
+  | "web"
+  | "command"
+  | "browser"
+  | "packages"
+  | "ios"
+  | `service:${string}`
+  | `github:${string}`
+  | ToolCapability;
+
+/**
+ * Claude Code の道具の権限（Q125）：skill:<名前>・plugin:<名前@マーケットプレイス>・mcp:<名前>。
+ * <種類>:* は、その種類で会社全体が使わせてよいものすべて
+ */
+export type ToolKind = "skill" | "plugin" | "mcp";
+export type ToolCapability = `skill:${string}` | `plugin:${string}` | `mcp:${string}`;
+export const TOOL_KINDS: readonly ToolKind[] = ["skill", "plugin", "mcp"];
+export const TOOL_KIND_LABEL: Record<ToolKind, string> = { skill: "スキル", plugin: "プラグイン", mcp: "MCP" };
+export function splitToolCapability(c: string): { kind: ToolKind; name: string } | undefined {
+  const i = c.indexOf(":");
+  const kind = c.slice(0, i) as ToolKind;
+  const name = c.slice(i + 1);
+  if (i < 0 || !TOOL_KINDS.includes(kind) || !name || name.length > 120 || /[\n,]/.test(name)) return undefined;
+  return { kind, name };
+}
+export const toolCapability = (kind: ToolKind, name: string) => `${kind}:${name}` as ToolCapability;
+export const isToolCapability = (c: string): c is ToolCapability => splitToolCapability(c) !== undefined;
+
+/** 見つけた Claude Code の道具1つ（設定 › アクセス権限。Q125） */
+export interface ClaudeTool {
+  kind: ToolKind;
+  name: string;
+  /** スキル：personal 自分で入れたもの／claude.ai 同期したもの。MCP：connector claude.ai のコネクタ */
+  source: string;
+  description: string;
+  /** 最後に探したときにあったか */
+  present: boolean;
+  /** CEOがまだ見ていない（新しく見つかったもの） */
+  isNew: boolean;
+}
+/** GET /api/claude-tools */
+export interface ClaudeToolsView {
+  tools: ClaudeTool[];
+  /** 会社全体で使わせてよいもの（<種類>:* はすべて） */
+  allowed: ToolCapability[];
+  /** 最後に MCP を探した時刻（探していなければ null） */
+  mcpScannedAt: string | null;
+  /** 設定の版（会社全体の選択の保存に使う） */
+  version: number;
+}
 
 /**
  * ライブラリの取得で選べる言語（Q117）。domains はコマンドから通信してよいライブラリの置き場。
@@ -535,7 +592,7 @@ export type PermissionScope = "run" | "employee" | "department";
 /** 社員が実際に使える権限と出どころ（employee 社員・project プロジェクト） */
 export interface EffectiveCapability {
   capability: Capability;
-  from: ("employee" | "project")[];
+  from: ("role" | "employee" | "project")[];
 }
 
 /** 社員の権限で選べる基本の権限（部長もメンバーも同じ。外部サービスは利用申請で別に持つ） */
@@ -1563,6 +1620,8 @@ export interface SettingsValues {
   "access.policy": string;
   /** 柵の会社全体の既定：standard いまの柵／wide 広い柵（柵なしはプロジェクトごとにだけ選ぶ。Q124） */
   "access.fence": string;
+  /** 社員に使わせてよい Claude Code の道具（JSON の配列。Q125） */
+  "access.claudeTools": string;
   /** 業務履歴の保存期間（日）。0 なら消さない */
   "data.historyDays": string;
   /** APIキーなどの決まった形の値も伏せる */

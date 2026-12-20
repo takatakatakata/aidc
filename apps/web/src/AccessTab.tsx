@@ -9,6 +9,7 @@ import {
 } from "@aidc/shared";
 import { useId, useState } from "react";
 import { useLive } from "./api.ts";
+import { CompanyTools } from "./ClaudeTools.tsx";
 import { useApp } from "./context.tsx";
 import { ExpoSettings } from "./ExpoGo.tsx";
 import { GithubSettings } from "./GithubSettings.tsx";
@@ -79,6 +80,7 @@ export function AccessTab({ value, set }: TabProps) {
       <FenceSetting value={value} set={set} />
       <Folders value={value} set={set} />
       <Capabilities value={value} set={set} />
+      <CompanyTools />
       <ExpoSettings />
       <External value={value} set={set} />
       <Safety />

@@ -10,6 +10,7 @@ import { ADVISOR_TOOLS, advisorHandover, advisorOf, advisorPrompt, advisorSystem
 import { outsideEntries, resultEntries, stepArea } from "./areas.ts";
 import { BROWSER_LIMIT_SECONDS } from "./browser.ts";
 import { ChangeBus } from "./bus.ts";
+import { claudeToolsFor } from "./claude-tools.ts";
 import { fenceOf, fencePlan, otherProjectFolders, WIDE_NETWORK } from "./command-fence.ts";
 import { holdRun, pauseForBudget, usedMinutes } from "./commands.ts";
 import { githubLevels } from "./connections.ts";
@@ -40,7 +41,7 @@ import {
   postMessage,
   workspaceDir,
 } from "./ops.ts";
-import { capabilitiesOf, capabilityList, toolsFor } from "./permissions.ts";
+import { capabilitiesOf, capabilityList, externalMode, toolsFor } from "./permissions.ts";
 import { managerHandover, managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
 import { ACTIVE_PHASES, company, employeeById, limitedUntil } from "./queries.ts";
 import { restoredAt } from "./restore.ts";
@@ -1483,6 +1484,7 @@ export class Engine {
     );
     // フックから AIDC に問い合わせるときの合言葉（コマンドの引数に出さないよう、ファイルで渡す。Q123）
     const hookFile = join(runDir, `${agentRunId}.hook`);
+    const toolsDir = join(runDir, `${agentRunId}.tools`);
     if (caller.confirm) writeFileSync(hookFile, `Authorization: Bearer ${token}\n`, { mode: 0o600 });
     const mode = caller.confirm && a.runId ? permissionModeOf(this.ctx, a.runId) : undefined;
     const ac = a.ac;
@@ -1543,9 +1545,15 @@ export class Engine {
         ...(perm.sandbox && { ...commandEnv(cwd, port), ...CLEAN_ENV, PATH: await userPath() }),
         ...(a.gitAs && isRepo(cwd) && identityEnv(a.gitAs)),
       };
+      // CEOの Claude Code の道具（Q125）：起動のたびに、いまある道具から社員に付いたものを決めて渡す
+      const claudeTools =
+        a.role === "advisor"
+          ? undefined
+          : claudeToolsFor(db, a.capabilities, { dir: toolsDir, external: externalMode(db) });
       for await (const e of this.opts.agent.run({
         prompt: a.prompt,
         cwd,
+        ...(claudeTools && { claudeTools }),
         model: model ?? undefined,
         effort: (effort ?? undefined) as Effort | undefined,
         tools: [...a.builtinTools, ...perm.tools],
@@ -1631,6 +1639,7 @@ export class Engine {
       this.callers.delete(token);
       rmSync(mcpFile, { force: true });
       rmSync(hookFile, { force: true });
+      rmSync(toolsDir, { recursive: true, force: true });
       withdrawForRun(this.ctx, agentRunId);
       watch?.stop();
       runEnded?.();

@@ -17,6 +17,7 @@ import {
   checkGithub,
   checkHandle,
   claimPairing,
+  claudeToolsView,
   createDepartment,
   createFromDraft,
   createProject,
@@ -74,6 +75,7 @@ import {
   proposalOf,
   publishExpo,
   queries,
+  recordMcp,
   registerSecret,
   registerTokenSecret,
   requestProject,
@@ -88,9 +90,11 @@ import {
   saveExpoAccount,
   saveFormDraft,
   saveGithub,
+  scanLocalTools,
   searchHistory,
   secretsOf,
   sendTryNote,
+  setCompanyTools,
   setDepartmentCapabilities,
   setPasskey,
   setProjectFence,
@@ -1014,6 +1018,23 @@ export function createApp(deps: AppDeps) {
     if (mode !== "ask") pcOnlyRoute(c, "許可のモードを広げる操作");
     setProjectPermissionMode(ctx(c), c.req.param("id"), mode);
     return c.json(queries.project(db(), c.req.param("id")));
+  });
+  // 設定 › アクセス権限 › Claude Code の道具（Q125）。スキルとプラグインは開くたびに探し直す。MCP は CEO が探すときだけ
+  app.get("/api/claude-tools", (c) => {
+    scanLocalTools(ctx(c));
+    return c.json(claudeToolsView(db()));
+  });
+  app.post("/api/claude-tools/scan", async (c) => {
+    pcOnlyRoute(c, "Claude Code の道具を探す操作");
+    scanLocalTools(ctx(c));
+    recordMcp(ctx(c), await deps.agent.listMcp?.());
+    return c.json(claudeToolsView(db()));
+  });
+  app.put("/api/claude-tools", async (c) => {
+    pcOnlyRoute(c, "社員に使わせてよい道具の変更");
+    const b = await json(c);
+    setCompanyTools(ctx(c), { allowed: b.allowed, version: Number(b.version) });
+    return c.json(claudeToolsView(db()));
   });
   app.put("/api/projects/:id/fence", async (c) => {
     const b = await json(c);
