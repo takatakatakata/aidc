@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { ClaudeCodeConnector, ReplayConnector } from "@aidc/agent";
-import { fakeExpoTool, fakeIos, settingValue, tryPartitions } from "@aidc/engine";
+import { fakeExpoTool, fakeIos, fakeIphoneTool, settingValue, tryPartitions } from "@aidc/engine";
 import {
   fakeTailscale,
   fixedLatest,
@@ -117,6 +117,8 @@ async function boot() {
       ...(process.env.AIDC_IOS === "fake" ? { ios: fakeIos() } : {}),
       // 画面の試験では、Expo に送らずに流れだけをたどる（Q122 (8)）
       ...(process.env.AIDC_EXPO === "fake" ? { expo: fakeExpoTool() } : {}),
+      // 画面の試験では、iPhone に入れずに流れだけをたどる（Q122 (9)）
+      ...(process.env.AIDC_IPHONE === "fake" ? { iphone: fakeIphoneTool({ needsPrepare: true }) } : {}),
       // スマホに配る画面（ウィンドウと同じビルド）。e2e では Tailscale を使わない
       webDir: join(__dirname, "renderer"),
       ...(process.env.AIDC_TAILSCALE === "off" ? { tailscale: false as const } : {}),

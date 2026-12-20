@@ -121,6 +121,19 @@ export {
 export { EXPO_GO, type IosHost, IosSimulators } from "./ios.ts";
 export { fakeIos } from "./ios-fake.ts";
 export {
+  checkIosApp,
+  fakeIphoneTool,
+  IphoneError,
+  IphoneInstalls,
+  type IphoneTool,
+  installIphone,
+  iphoneBundleId,
+  iphoneInfo,
+  iphoneSetupView,
+  MacIphone,
+  planIphone,
+} from "./iphone.ts";
+export {
   addDocument,
   applicationsIn,
   documentDetail,

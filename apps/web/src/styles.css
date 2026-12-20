@@ -4986,6 +4986,16 @@ table.conn-repos td.act {
 .ios-parts .cap-what {
   margin: 4px 0 8px;
 }
+/* 「iPhone に入れる」で足りないものと直し方（設定 › アクセス権限） */
+.iphone-missing {
+  margin: 0 0 16px;
+  padding-left: 24px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.iphone-missing li + li {
+  margin-top: 4px;
+}
 /* 書いてよい場所の外への書き込みを止めたファイル（ステップの詳細） */
 .pflow-denied {
   list-style: none;

@@ -54,7 +54,10 @@ import {
   hire,
   historyCountBefore,
   historyDetail,
+  installIphone,
   installMasker,
+  iphoneInfo,
+  iphoneSetupView,
   libraryPlaces,
   listDevices,
   listFormDrafts,
@@ -614,6 +617,13 @@ export function createApp(deps: AppDeps) {
   app.delete("/api/projects/:id/expo/job", async (c) => c.json(await dropExpo(ctx(c), c.req.param("id"))));
   app.delete("/api/projects/:id/expo", async (c) => c.json(await stopExpo(ctx(c), c.req.param("id"))));
 
+  // iPhone に入れる（Q122 (9)）。社員が組み立てたアプリを、AIDC が署名してつないだ iPhone に入れる（PCでだけ）
+  app.get("/api/projects/:id/iphone", (c) => c.json(iphoneInfo(ctx(c), c.req.param("id"))));
+  app.post("/api/projects/:id/iphone", async (c) => {
+    pcOnlyRoute(c, "iPhone に入れる操作");
+    return c.json(await installIphone(ctx(c), c.req.param("id"), (await json(c)).index), 201);
+  });
+
   // 中断・再開・中止（PCとスマホから同時に操作されうるため、プロジェクトの版を確かめる）
   app.post("/api/projects/:id/pause", async (c) => {
     pauseProject(ctx(c), c.req.param("id"), (await json(c)).version);
@@ -888,6 +898,8 @@ export function createApp(deps: AppDeps) {
     pcOnlyRoute(c, "接続の設定");
     return c.json(await checkExpoAccount(ctx(c)));
   });
+  // 設定 › アクセス権限の「iPhone に入れる」の状態（Q122 (9)）。名前・ID は返さない
+  app.get("/api/connections/iphone", async (c) => c.json(await iphoneSetupView(ctx(c), c.req.query("fresh") === "1")));
   app.delete("/api/connections/expo", (c) => {
     pcOnlyRoute(c, "接続の設定");
     deleteExpoAccount(ctx(c));

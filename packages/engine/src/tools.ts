@@ -203,7 +203,7 @@ const STAFF_WAIT = new Set(["人員待ち", "未定"]);
 const LAUNCH_TOOL: ToolDef = {
   name: "set_launch",
   description:
-    "CEOが「動かしてみる」で開けるように、アプリの動かし方を成果に添える。AIDC が外への通信のないサンドボックスの中で実際に組み立てて確かめ、できなければ理由を返す。出し直すと置き換わる。サーバーが要るアプリは対象外。",
+    "CEOが「動かしてみる」で開けるように、アプリの動かし方を成果に添える。AIDC が外への通信のないサンドボックスの中で実際に組み立てて確かめ、できなければ理由を返す。出し直すと置き換わる。サーバーが要るアプリは対象外。Xcode で組み立てる iPhone のアプリ（Godot の iOS への書き出しなど）は kind を ios にして、署名なしで組み立てた実機向けの .app を添える。CEO は「iPhone に入れる」で、AIDC が署名して自分の iPhone に入れる。",
   inputSchema: {
     type: "object",
     properties: {
@@ -231,6 +231,12 @@ const LAUNCH_TOOL: ToolDef = {
               description: "組み立てたものが入り、index.html があるフォルダ（folder からの相対。例：dist）",
             },
             device: { type: "string", enum: ["iphone", "ipad", "pc"], description: "合う大きさ" },
+            kind: {
+              type: "string",
+              enum: ["web", "ios"],
+              description:
+                "web（省略時）：ブラウザで開くアプリ。ios：署名なしで組み立てた iPhone の実機向けアプリ。folder に .app の場所を書き、command と output は書かない",
+            },
           },
           required: ["title", "folder", "device"],
         },

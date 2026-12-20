@@ -12,6 +12,7 @@ import { useApp } from "./context.tsx";
 import { ExpoSettings } from "./ExpoGo.tsx";
 import { GithubSettings } from "./GithubSettings.tsx";
 import { IosSetup } from "./IosSetup.tsx";
+import { IphoneSettings } from "./IphoneApp.tsx";
 import { capabilityLabel, when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import type { TabProps } from "./Settings.tsx";
@@ -90,6 +91,7 @@ export function AccessTab({ value, set }: TabProps) {
       <Folders value={value} set={set} />
       <Capabilities value={value} set={set} list={AIDC_CAPS} />
       <ExpoSettings />
+      <IphoneSettings />
       <External value={value} set={set} />
       <Safety />
     </>

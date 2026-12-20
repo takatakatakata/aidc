@@ -14,6 +14,7 @@ import type { SecretVault } from "./connections.ts";
 import type { ExpoDeliveries } from "./expo-go.ts";
 import type { GithubDeps } from "./github.ts";
 import type { IosHost } from "./ios.ts";
+import type { IphoneInstalls } from "./iphone.ts";
 import type { ToolCheck } from "./mac-tools.ts";
 import { tokenize } from "./names.ts";
 import { capabilityLabel, folderAllowed, ownCapabilities } from "./permissions.ts";
@@ -44,6 +45,8 @@ export interface Ctx {
   tryouts?: Tryouts;
   /** Expo Go に届ける（Q122 (8)） */
   expo?: ExpoDeliveries;
+  /** iPhone に入れる（Q122 (9)） */
+  iphone?: IphoneInstalls;
   /** 道具がこの Mac に入っているかの確かめ（試験では差し替える。Q118） */
   checkTool?: (command: string) => Promise<ToolCheck>;
   /** 接続の認証情報の保存庫（Mac のキーチェーン。なければ接続を登録できない。Q112） */

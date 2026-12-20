@@ -17,6 +17,7 @@ import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { ExpoSection } from "./ExpoGo.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
+import { IphoneSection } from "./IphoneApp.tsx";
 import { type PickedRef, RefPicker } from "./Library.tsx";
 import {
   capabilityLabel,
@@ -683,6 +684,7 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
 
           {run && <TrySection projectId={p.id} />}
           {run && <ExpoSection projectId={p.id} />}
+          {run && <IphoneSection projectId={p.id} />}
 
           {plan && run && (
             <section className="pd-sec">

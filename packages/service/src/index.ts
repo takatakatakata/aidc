@@ -10,6 +10,7 @@ import {
   type ExpoTool,
   type GithubDeps,
   type IosHost,
+  type IphoneTool,
   type SecretVault,
   settingValue,
 } from "@aidc/engine";
@@ -84,6 +85,8 @@ export interface StartOptions {
   ios?: IosHost;
   /** Expo に公開する道具（試験では偽物。false なら届けない） */
   expo?: ExpoTool | false;
+  /** iPhone に入れる道具（試験では偽物。false なら入れない） */
+  iphone?: IphoneTool | false;
   /** GitHub の API と git の差し替え（試験用） */
   github?: GithubDeps;
 }
@@ -162,6 +165,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       github: opts.github,
       ios: opts.ios,
       expo: opts.expo,
+      iphone: opts.iphone,
     });
   let engine = newEngine(store);
   if (updateBackup) {

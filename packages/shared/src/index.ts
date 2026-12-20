@@ -1004,6 +1004,8 @@ export interface Launch {
   device: LaunchDevice;
   /** 部長が添えたものか、AIDC が成果から見分けたものか */
   from: "manager" | "found";
+  /** 種類。ios は Xcode で署名なしに組み立てた iPhone のアプリ（folder が .app。「iPhone に入れる」で使う。Q122 (9)） */
+  kind?: "web" | "ios";
 }
 
 export interface TrySession {
@@ -1084,6 +1086,45 @@ export interface ExpoInfo {
   published: ExpoPublished | null;
   /** App Store の Expo Go が対応する SDK の版 */
   sdk: number;
+}
+
+/** 設定 › アクセス権限の「iPhone に入れる」（Q122 (9)）。チームの ID・証明書の名前・端末の名前は返さない */
+export interface IphoneSetupView {
+  /** Xcode が入っているか */
+  xcode: boolean;
+  /** Xcode にログインした開発者登録のチーム */
+  team: "paid" | "free" | null;
+  /** 開発用の証明書（Apple Development） */
+  certificate: { expires: string } | null;
+  /** 開発用のプロファイル（チーム共通のもの）。device：つないだ iPhone を含むか */
+  profile: { expires: string; device: boolean } | null;
+  /** つないだ iPhone */
+  device: { model: string; os: string; connected: boolean; paired: boolean; developerMode: boolean } | null;
+  /** 足りないものと直し方（CEO が行うもの） */
+  missing: string[];
+  /** プロファイルを AIDC が用意してから入れるか */
+  willPrepare: boolean;
+  checkedAt: string;
+}
+
+export type IphoneJobState = "checking" | "preparing" | "signing" | "installing" | "launching" | "done" | "failed";
+
+/** プロジェクトの「iPhone に入れる」 */
+export interface IphoneInfo {
+  /** 入れられるアプリ（部長が添えた、種類 ios の動かし方） */
+  apps: { title: string; folder: string }[];
+  /** いま入れられない理由 */
+  blocked: string | null;
+  job: {
+    state: IphoneJobState;
+    title: string;
+    error: string | null;
+    log: string;
+    /** 入れた端末の機種 */
+    model: string | null;
+    startedAt: string;
+    finishedAt: string | null;
+  } | null;
 }
 
 export interface TryInfo {

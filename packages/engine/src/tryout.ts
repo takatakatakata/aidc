@@ -23,6 +23,7 @@ import { serveFolder } from "./browser.ts";
 import { decide, postCeoMessage } from "./commands.ts";
 import { killInside, realNode, runFenced } from "./fence.ts";
 import { pidAlive } from "./ios.ts";
+import { checkIosApp, IphoneError } from "./iphone.ts";
 import { addHistory, type Ctx, ceoId, workspaceDir } from "./ops.ts";
 import { ACTIVE_PHASES, latestRun, projectRow } from "./queries.ts";
 import { ownTmpDir } from "./temp.ts";
@@ -85,6 +86,23 @@ export function normalizeLaunch(v: unknown): Launch {
   };
   const title = s("title");
   if (!title) throw new TryError("title（アプリの名前）を書いてください");
+  if (o.kind === "ios") {
+    const folder = rel("folder");
+    if (!folder.endsWith(".app"))
+      throw new TryError(
+        "種類 ios では、folder に署名なしで組み立てた .app の場所を書いてください（例：build/Debug-iphoneos/Game.app）",
+      );
+    if (s("command")) throw new TryError("種類 ios では command を書きません（組み立ては社員が済ませておきます）");
+    return {
+      title: title.slice(0, 80),
+      folder,
+      command: "",
+      output: ".",
+      device: "iphone",
+      from: "manager",
+      kind: "ios",
+    };
+  }
   const command = s("command");
   if (command.length > 500 || /[\n\r]/.test(command)) throw new TryError("command は1行で書いてください");
   const output = rel("output");
@@ -173,7 +191,8 @@ export function findLaunches(root: string): { launches: Launch[]; note: string |
   return { launches, note: launches.length ? null : note };
 }
 
-const copy = (from: string, to: string, signal?: AbortSignal) =>
+/** 写す（macOS の複製。iPhone に入れるときの写しにも使う） */
+export const copyTree = (from: string, to: string, signal?: AbortSignal) =>
   new Promise<void>((done, fail) => {
     // -c：macOS の複製（同じ中身は場所を取らない）。-R はシンボリックリンクをたどらず、そのまま写す
     execFile("/bin/cp", ["-cR", from, to], { timeout: 3 * 60_000, signal }, (e) => (e ? fail(e) : done()));
@@ -336,7 +355,7 @@ export class Tryouts {
     mkdirSync(to, { recursive: true });
     for (const name of readdirSync(from)) {
       signal.throwIfAborted();
-      if (!LEAVE.has(name)) await copy(join(from, name), join(to, name), signal);
+      if (!LEAVE.has(name)) await copyTree(join(from, name), join(to, name), signal);
     }
   }
 
@@ -556,7 +575,8 @@ export function tryInfo(ctx: Ctx, projectId: string): TryInfo {
   const given = launchesOf(
     one<{ launches: string }>(ctx.db, "SELECT launches FROM project_runs WHERE id = ?", r.id)?.launches ?? "",
   );
-  if (given.length) return { ...info, launches: given };
+  // iPhone のアプリ（種類 ios）は「iPhone に入れる」で扱い、ここには出さない
+  if (given.length) return { ...info, launches: given.filter((l) => l.kind !== "ios") };
   // 作りかけの成果は見分けない（完了の承認待ちと、終わったものだけ）
   if (activePhase(r.phase) && r.phase !== "completion_review") return info;
   return { ...info, ...findLaunches(root) };
@@ -651,16 +671,20 @@ export async function setLaunches(ctx: Ctx, runId: string, items: unknown, signa
   if (!Array.isArray(items) || items.length < 1 || items.length > 3)
     throw new TryError("items に、動かし方を1〜3件書いてください");
   const launches = items.map(normalizeLaunch);
-  if (!ctx.tryouts) throw new TryError("この AIDC では動かし方を確かめられません");
   const root = workspaceDir(ctx, runId);
   const deadline = AbortSignal.timeout(CHECK_MS);
   for (const l of launches) {
     try {
-      await ctx.tryouts.check(root, l, signal ? AbortSignal.any([signal, deadline]) : deadline);
+      // iPhone のアプリは組み立てずに、中身（実機向けか・大きさ・拡張がないか）だけを確かめる（Q122 (9)）
+      if (l.kind === "ios") await checkIosApp(root, l.folder);
+      else {
+        if (!ctx.tryouts) throw new TryError("この AIDC では動かし方を確かめられません");
+        await ctx.tryouts.check(root, l, signal ? AbortSignal.any([signal, deadline]) : deadline);
+      }
     } catch (e) {
       if (deadline.aborted)
         throw new TryError(`「${l.title}」：${CHECK_MS / 60_000}分のうちに確かめ終わりませんでした`);
-      if (e instanceof TryError) throw new TryError(`「${l.title}」：${e.message}`, e.log);
+      if (e instanceof TryError || e instanceof IphoneError) throw new TryError(`「${l.title}」：${e.message}`, e.log);
       throw e;
     }
   }

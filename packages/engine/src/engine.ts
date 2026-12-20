@@ -20,6 +20,7 @@ import { ExpoDeliveries, type ExpoTool, easTool } from "./expo-go.ts";
 import { githubToolDefs } from "./github.ts";
 import { purgeHistory } from "./history.ts";
 import { IOS_LIMIT_SECONDS, IOS_WAIT_SECONDS, IosSimulators } from "./ios.ts";
+import { IphoneInstalls, type IphoneTool, MacIphone } from "./iphone.ts";
 import { CLEAN_ENV, userPath } from "./mac-tools.ts";
 import { handleRpc } from "./mcp.ts";
 import { tokenizeLegacy } from "./names.ts";
@@ -52,7 +53,7 @@ import { settingsVersion, settingValue } from "./settings.ts";
 import { macTempDir, ownTmpDir } from "./temp.ts";
 import { type Caller, callTool, callToolAsync, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
 import { purgeExpiredTrash } from "./trash.ts";
-import { Tryouts } from "./tryout.ts";
+import { copyTree, Tryouts } from "./tryout.ts";
 import { clearLimited, markLimited, recordLimit } from "./usage.ts";
 import { all, newId, now, OperationError, one, run } from "./util.ts";
 import {
@@ -76,6 +77,8 @@ export interface EngineOptions {
   ios?: Ctx["ios"];
   /** Expo に公開する道具（試験では偽物。false なら届けない。なければ実際の eas-cli を使う） */
   expo?: ExpoTool | false;
+  /** iPhone に入れる道具（試験では偽物。false なら入れない。なければこの Mac の Xcode・devicectl を使う） */
+  iphone?: IphoneTool | false;
   /** 道具が入っているかの確かめ（試験用） */
   checkTool?: Ctx["checkTool"];
   /** 接続の認証情報の保存庫（Mac のキーチェーン。Q112） */
@@ -213,6 +216,14 @@ export class Engine {
               tryouts,
               onChange: (projectId) => this.bus.emit({ topic: "tryout", projectId }),
               mask: (text) => maskText(opts.store.db, text),
+            }),
+      iphone:
+        opts.iphone === false
+          ? undefined
+          : new IphoneInstalls({
+              tool: opts.iphone ?? new MacIphone(),
+              copy: copyTree,
+              onChange: (projectId) => this.bus.emit({ topic: "tryout", projectId: projectId ?? undefined }),
             }),
       db: opts.store.db,
       bus: this.bus,
