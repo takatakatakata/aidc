@@ -450,11 +450,31 @@ export function xcodeHelpersIn(ps: string, since?: number): number[] {
   );
 }
 
-/** AIDC が Xcode のプロジェクトを組み立てるサンドボックス。書けるのは work と Mac の一時フォルダ（AIDC 自身のものを除く）、通信なし */
+/**
+ * Unity の組み立ての部品（il2cpp）が、自分のプロセスどうしの連絡に使うソケット（技術検証 M20 t4）。Mac の一時フォルダにはほかのアプリの
+ * ソケットもあるため、フォルダごとではなく、名前の形で許す
+ */
+const il2cppSockets = (macTmp: string) => {
+  // sandbox の決まりの正規表現は、回数の指定（{8} など）が効かない
+  const dir = macTmp.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (/["\n\r]/.test(dir)) throw new Error("一時フォルダの名前に、使えない文字があります");
+  return [
+    `^${dir}/[a-z0-9]+\\.[a-z0-9]+/ipc_[0-9]+_(htc|cth)_[0-9]+$`,
+    `^${dir}/dotnet-diagnostic-[0-9]+-[0-9]+-socket$`,
+  ];
+};
+
+/**
+ * AIDC が Xcode のプロジェクトを組み立てるサンドボックス。書けるのは work と Mac の一時フォルダ（AIDC 自身のものを除く）。
+ * 通信は、Unity の組み立ての部品どうしの連絡（Mac の中のソケット）のほかはなし
+ */
 export function xcodeBuildProfile(o: { work: string; macTmp: string; ownTmp: string; denyRead: string[] }): string {
   return `(version 1)
 (allow default)
 (deny network*)
+(allow network-bind network-outbound ${il2cppSockets(o.macTmp)
+    .flatMap((r) => [`(local unix-socket (path-regex #"${r}"))`, `(remote unix-socket (path-regex #"${r}"))`])
+    .join(" ")})
 (deny file-write*)
 (allow file-write* (subpath ${quote(o.macTmp)}) (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
 (deny file-write* (subpath ${quote(o.ownTmp)}))
@@ -695,16 +715,16 @@ export class MacIphone implements IphoneTool {
   async build(project: string, work: string, signal: AbortSignal) {
     const env = await this.env();
     const home = this.o.home ?? homedir();
-    const tmp = join(work, "tmp");
-    await mkdir(tmp, { recursive: true });
+    // 一時フォルダは Mac の決まったもの。work の中は深く、Unity の組み立ての部品のソケットの名前が上限（約100字）を超える（技術検証 M20 t4）
+    const macTmp = macTempDir();
     const profile = xcodeBuildProfile({
       work,
-      macTmp: macTempDir(),
+      macTmp,
       ownTmp: ownTmpDir(),
       denyRead: [...(this.o.denyRead ?? []), ...CREDENTIAL_DIRS.map((d) => join(home, d)), join(home, ".expo")],
     });
     const fenced = (args: string[]) => ["-p", profile, "/usr/bin/xcrun", "xcodebuild", "-project", project, ...args];
-    const o = { env: { ...env, TMPDIR: tmp }, signal, timeoutMs: 10 * 60_000 };
+    const o = { env: { ...env, TMPDIR: `${macTmp}/` }, signal, timeoutMs: 10 * 60_000 };
     const list = await this.run(SANDBOX_EXEC, fenced(["-list", "-json"]), o);
     let schemes: string[] = [];
     try {

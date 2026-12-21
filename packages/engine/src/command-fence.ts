@@ -98,6 +98,9 @@ export const CREDENTIAL_DIRS = [
   ".docker/config.json",
   "Library/Keychains",
   ".expo",
+  // Unity Hub のログインと、Unity のライセンス（M20）
+  "Library/Application Support/UnityHub",
+  "Library/Unity/licenses",
 ];
 
 /**

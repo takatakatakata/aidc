@@ -355,6 +355,19 @@ describe("iPhone に入れる：Xcode のプロジェクトを AIDC が組み立
       denyRead: ["/data", "/Users/ceo/.ssh"],
     });
     expect(p).toContain("(deny network*)");
+    // Unity の組み立ての部品どうしの連絡だけを、名前の形で許す（一時フォルダのほかのアプリのソケットには届かせない）
+    const nets = p.split("\n").filter((l) => l.startsWith("(allow network"));
+    expect(nets).toHaveLength(1);
+    const allowed = [...(nets[0] ?? "").matchAll(/\(local unix-socket \(path-regex #"([^"]+)"\)\)/g)].map(
+      (m) => new RegExp(m[1] ?? ""),
+    );
+    const ok = (s: string) => allowed.some((r) => r.test(s));
+    expect(ok("/T/hkfsmssc.0em/ipc_87274_htc_0")).toBe(true);
+    expect(ok("/T/hkfsmssc.0em/ipc_87274_cth_0")).toBe(true);
+    expect(ok("/T/dotnet-diagnostic-87274-1766-socket")).toBe(true);
+    expect(ok("/T/vscode-git-0123.sock")).toBe(false);
+    expect(ok("/private/tmp/com.apple.launchd.x/Listeners")).toBe(false);
+    expect(nets[0]).not.toContain("subpath");
     // あとの決まりが勝つため、一時フォルダ → AIDC 自身のもの（断る）→ 写し（許す）の順に書く
     const order = [
       '(subpath "/T")',
