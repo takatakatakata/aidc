@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, writeFi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "@aidc/store";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProject, Engine, queries, requestProject } from "../src/index.ts";
 import {
   checkIosApp,
@@ -414,6 +414,9 @@ describe("iPhone に入れる：プロジェクトから", () => {
     return { store, engine, id, runId, manager, root: workspaceDir(engine.ctx, runId), tool, until };
   }
   const left = () => readdirSync(ownTmpDir()).filter((f) => f.startsWith("aidc-iphone-"));
+  // 片付けは「入れ終わった」の知らせのあとに進むため、Mac が混んでいても、終わるまで待って確かめる
+  const cleaned = (before: string[]) =>
+    vi.waitFor(() => expect(left().filter((f) => !before.includes(f))).toEqual([]), { timeout: 5000 });
 
   it("添えた .app を、用意・署名・取り付け・起動の順に入れ、業務履歴に残す。写しは残さない", async () => {
     const s = setup(fakeIphoneTool({ needsPrepare: true }));
@@ -440,7 +443,7 @@ describe("iPhone に入れる：プロジェクトから", () => {
     };
     expect(h.summary).toContain("「3D ゲーム」を iPhone（iPhone 17）に入れて起動した");
     expect(`${h.summary}${h.data}`).not.toMatch(/FAKETEAM|FAKE-UDID|FAKE-ID/);
-    expect(left()).toEqual(before);
+    await cleaned(before);
   });
 
   it("添えた Xcode のプロジェクトを、写して組み立ててから署名して入れ、組み立てたアプリの大きさを残す", async () => {
@@ -465,7 +468,7 @@ describe("iPhone に入れる：プロジェクトから", () => {
     };
     // 大きさは、添えたプロジェクトではなく、組み立てたアプリのもの
     expect(JSON.parse(h.data).bytes).toBeGreaterThan(56);
-    expect(left()).toEqual(before);
+    await cleaned(before);
   });
 
   it("組み立てられなければ、理由を示して入れない", async () => {
