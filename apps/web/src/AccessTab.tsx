@@ -18,7 +18,7 @@ import { Notice } from "./ui.tsx";
 
 // 設定 › アクセス権限（要件「設定 › アクセス権限」）：AIDC の機能のうち、社員の作業がどこまで届くかを決めるもの。
 // 専用フォルダに選べる場所、AIDC の道具を渡す操作と接続のオン・オフ、外部への送信と送信先（Q114）、安全装置（Q113）。
-// 外部ツールの準備と接続（Chrome・iOS シミュレーター・Xcode と iPhone・Godot・GitHub・Expo）は設定 › 外部ツール（v0.117）。
+// 外部ツールの準備と接続（Chrome・iOS シミュレーター・Xcode と iPhone・Godot・Unity・GitHub・Expo）は設定 › 外部ツール（v0.117）。
 // Claude Code 自体の設定（権限モード、サンドボックス、道具、Web とコマンド）は設定 › Claude Code（v0.108）。
 // 社員の権限は人事 › 部署の管理と社員の詳細で扱う（Q110・Q121）
 

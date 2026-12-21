@@ -1,0 +1,315 @@
+// AIDC が Unity のプロジェクトに置く C#（要件 Q122 (11)・(12)、技術検証 M20 t2・t5〜t7）。
+// Assets/AidcTools/ に置き、AIDC の道具が Unity を動かすたびに、いまの AIDC の中身にそろえる。
+// - Editor/AidcTools.cs：壊れた参照の確かめ、素材の取り込み、書き出し（どの描画の仕組みでも動くよう、Unity 本体だけを使う）
+// - AidcShot.cs：Mac 版だけに入り、AIDC が -aidcShot を付けて起動したときだけ、画面を写して終える
+// - SETUP_CS：新しいプロジェクトを作るときだけ置く（URP の設定。終わったら AIDC が消す）
+// 識別の番号（GUID）は決めておく。写しで同時に進むステップがそれぞれ作っても、取り込みで食い違わないようにするため
+
+export const TOOLS_DIR = "Assets/AidcTools";
+
+const meta = (guid: string, folder = false) =>
+  `fileFormatVersion: 2\nguid: ${guid}\n${folder ? "folderAsset: yes\nDefaultImporter:" : "MonoImporter:"}\n  externalObjects: {}\n${
+    folder ? "" : "  serializedVersion: 2\n  defaultReferences: []\n  executionOrder: 0\n  icon: {instanceID: 0}\n"
+  }  userData: \n  assetBundleName: \n  assetBundleVariant: \n`;
+
+const HEAD =
+  "// AIDC が置いたファイルです。AIDC が Unity を動かすたびに、いまの中身にそろえます（書き換えても元に戻ります）\n";
+
+const TOOLS_CS = `${HEAD}using System;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace Aidc
+{
+    public static class Tools
+    {
+        static void Say(string s) => Console.WriteLine("AIDC " + s);
+        static string Arg(string name)
+        {
+            var a = Environment.GetCommandLineArgs();
+            var i = Array.IndexOf(a, name);
+            return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
+        }
+
+        /// 場面・プレハブ・マテリアル・後処理の、壊れた参照と、誤りを出さずに効かない設定を数える
+        public static void Check()
+        {
+            var bad = 0;
+            void Bad(string s) { bad++; Say("NG " + s); }
+            string[] Find(string filter) => AssetDatabase.FindAssets(filter, new[] { "Assets" }).Select(AssetDatabase.GUIDToAssetPath).Distinct().ToArray();
+            void Objects(string path, GameObject[] all)
+            {
+                var missing = all.Sum(GameObjectUtility.GetMonoBehavioursWithMissingScriptCount);
+                var prefabs = all.Where(PrefabUtility.IsAnyPrefabInstanceRoot).ToArray();
+                var broken = prefabs.Count(PrefabUtility.IsPrefabAssetMissing);
+                var noMesh = all.Count(g => g.TryGetComponent<MeshFilter>(out var f) && f.sharedMesh == null);
+                var noMat = all.Count(g => g.TryGetComponent<MeshRenderer>(out var r) && r.sharedMaterials.Any(m => m == null));
+                Say($"{path} オブジェクト={all.Length} プレハブ={prefabs.Length} 光={all.Count(g => g.GetComponent<Light>())}");
+                if (missing > 0) Bad($"{path} 失われたスクリプト {missing}");
+                if (broken > 0) Bad($"{path} 失われたプレハブ {broken}");
+                if (noMesh > 0) Bad($"{path} 形のない MeshFilter {noMesh}");
+                if (noMat > 0) Bad($"{path} マテリアルのない Renderer {noMat}");
+            }
+            GameObject[] Tree(GameObject root) => root.GetComponentsInChildren<Transform>(true).Select(t => t.gameObject).ToArray();
+            foreach (var path in Find("t:Scene"))
+            {
+                var s = EditorSceneManager.OpenScene(path);
+                Objects(path, s.GetRootGameObjects().SelectMany(Tree).ToArray());
+            }
+            foreach (var path in Find("t:Prefab"))
+            {
+                var p = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (p == null) Bad($"{path} を読めません"); else Objects(path, Tree(p));
+            }
+            foreach (var path in Find("t:Material"))
+            {
+                var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (m == null || m.shader == null || m.shader.name == "Hidden/InternalErrorShader") Bad($"{path} のシェーダーがありません（ピンク色になります）");
+            }
+            foreach (var path in Find("t:ScriptableObject"))
+            {
+                var o = AssetDatabase.LoadMainAssetAtPath(path);
+                if (o == null) continue;
+                var name = o.GetType().Name;
+                var so = new SerializedObject(o);
+                if (name == "UniversalRendererData" && so.FindProperty("postProcessData")?.objectReferenceValue == null)
+                    Bad($"{path} に PostProcessData がつながっていません（Bloom などの後処理が効きません）");
+                var list = name == "VolumeProfile" ? so.FindProperty("components") : null;
+                if (list == null) continue;
+                var empty = Enumerable.Range(0, list.arraySize).Count(i => list.GetArrayElementAtIndex(i).objectReferenceValue == null);
+                if (empty > 0) Bad($"{path} の効果 {empty} 件が空です（AssetDatabase.AddObjectToAsset でファイルに入れてください）");
+            }
+            var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).ToArray();
+            if (scenes.Length == 0) Bad("書き出す場面（EditorBuildSettings.scenes）がありません");
+            foreach (var s in scenes) if (!File.Exists(s.path)) Bad($"書き出す場面 {s.path} がありません");
+            Say(bad == 0 ? "CHECK OK 壊れた参照はありません" : $"CHECK NG {bad} 件");
+        }
+
+        /// .unitypackage を取り込む。取り込みはこのメソッドのあとに進むため、-quit を付けずに動かし、AIDC_EXIT を見て AIDC が止める。
+        /// 素材に C# があると、途中で読み込み直されて知らせ（importPackageCompleted）が失われるため、控えを残して見張り続ける
+        const string BeforeFile = "Temp/aidc-import-before.txt";
+        static double quietSince;
+
+        public static void Import()
+        {
+            File.WriteAllLines(BeforeFile, AssetDatabase.GetAllAssetPaths());
+            SessionState.SetBool("aidc.import", true);
+            AssetDatabase.importPackageCompleted += n => SessionState.SetBool("aidc.imported", true);
+            AssetDatabase.importPackageFailed += (n, e) => { Say($"IMPORT NG {n} {e}"); End(4); };
+            AssetDatabase.importPackageCancelled += n => { Say($"IMPORT NG {n} 取りやめになりました"); End(4); };
+            AssetDatabase.ImportPackage(Arg("-aidcPackage"), false);
+            Watch();
+        }
+
+        [InitializeOnLoadMethod]
+        static void Watch()
+        {
+            if (!SessionState.GetBool("aidc.import", false)) return;
+            quietSince = EditorApplication.timeSinceStartup;
+            EditorApplication.update -= Tick;
+            EditorApplication.update += Tick;
+        }
+
+        static void Tick()
+        {
+            var now = EditorApplication.timeSinceStartup;
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating) { quietSince = now; return; }
+            if (now - quietSince < 3) return;
+            var before = File.ReadAllLines(BeforeFile).ToHashSet();
+            var added = AssetDatabase.GetAllAssetPaths().Where(p => p.StartsWith("Assets/") && !before.Contains(p) && !AssetDatabase.IsValidFolder(p)).ToArray();
+            var told = SessionState.GetBool("aidc.imported", false);
+            if (!told && added.Length == 0 && now - quietSince < 30) return;
+            if (!told && added.Length == 0) { Say("IMPORT NG 取り込まれませんでした"); End(4); return; }
+            Say($"IMPORT OK 新しいファイル={added.Length} C#={added.Count(p => p.EndsWith(".cs"))} プレハブ={added.Count(p => p.EndsWith(".prefab"))}");
+            foreach (var d in added.Select(p => string.Join("/", p.Split('/').Take(3))).Distinct().Take(20)) Say("  " + d);
+            if (EditorUtility.scriptCompilationFailed) { Say("IMPORT NG 取り込んだあと、C# のコンパイルに失敗しています"); End(5); return; }
+            End(0);
+        }
+
+        static void End(int code)
+        {
+            EditorApplication.update -= Tick;
+            SessionState.SetBool("aidc.import", false);
+            AssetDatabase.SaveAssets();
+            Console.WriteLine("AIDC_EXIT " + code);
+        }
+
+        public static void BuildMac()
+        {
+            var name = string.Concat(PlayerSettings.productName.Split(Path.GetInvalidFileNameChars())).Trim();
+            Build(BuildTarget.StandaloneOSX, $"Build/mac/{(name == "" ? "Game" : name)}.app");
+        }
+
+        public static void BuildIos() => Build(BuildTarget.iOS, "Build/ios");
+
+        static void Build(BuildTarget target, string path)
+        {
+            var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+            if (scenes.Length == 0) throw new Exception("書き出す場面がありません。EditorBuildSettings.scenes に場面を入れてください");
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            var r = BuildPipeline.BuildPlayer(scenes, path, target, BuildOptions.None);
+            Say($"BUILD {r.summary.result} {path} 誤り={r.summary.totalErrors} 警告={r.summary.totalWarnings} 大きさ={r.summary.totalSize / 1024 / 1024}MB");
+            if (r.summary.result != BuildResult.Succeeded) throw new Exception("書き出せませんでした");
+        }
+    }
+}
+`;
+
+const SHOT_CS = `${HEAD}// Mac 版だけに入ります。AIDC が -aidcShot を付けて起動したときのほかは、何もしません
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+using System;
+using System.Collections;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+
+namespace Aidc
+{
+    public class Shot : MonoBehaviour
+    {
+        static string Arg(string name)
+        {
+            var a = Environment.GetCommandLineArgs();
+            var i = Array.IndexOf(a, name);
+            return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot()
+        {
+            if (Arg("-aidcShot") == null) return;
+            // 前面にない窓でも進める（既定では止まったままになる）
+            Application.runInBackground = true;
+            if (Application.targetFrameRate <= 0) Application.targetFrameRate = 60;
+            var go = new GameObject("AidcShot");
+            DontDestroyOnLoad(go);
+            go.AddComponent<Shot>().StartCoroutine(Run(Arg("-aidcShot")));
+        }
+
+        static IEnumerator Run(string dir)
+        {
+            var size = (Arg("-aidcSize") ?? "1280x720").Split('x').Select(int.Parse).ToArray();
+            var rt = new RenderTexture(size[0], size[1], 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var n = 0;
+            foreach (var at in (Arg("-aidcAt") ?? "2").Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)))
+            {
+                while (Time.realtimeSinceStartup < at) yield return null;
+                yield return new WaitForEndOfFrame();
+                n++;
+                var cam = Camera.main != null ? Camera.main : Camera.allCameras.OrderByDescending(c => c.depth).FirstOrDefault();
+                if (cam == null) { Console.WriteLine($"AIDC SHOT NG {at}秒：カメラがありません"); continue; }
+                // 窓がないと、画面に重ねる UI は描かれない。写す間だけ、カメラの前に置いて描かせる
+                var over = FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Where(c => c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay).ToArray();
+                var target = cam.targetTexture;
+                cam.targetTexture = rt;
+                foreach (var c in over) { c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.01f; }
+                Canvas.ForceUpdateCanvases();
+                for (var i = 0; i < 3; i++) cam.Render();
+                RenderTexture.active = rt;
+                var t = new Texture2D(size[0], size[1], TextureFormat.RGB24, false);
+                t.ReadPixels(new Rect(0, 0, size[0], size[1]), 0, 0);
+                t.Apply();
+                RenderTexture.active = null;
+                cam.targetTexture = target;
+                foreach (var c in over) { c.renderMode = RenderMode.ScreenSpaceOverlay; c.worldCamera = null; }
+                File.WriteAllBytes(Path.Combine(dir, n + ".png"), t.EncodeToPNG());
+                Destroy(t);
+                Console.WriteLine($"AIDC SHOT OK {at}秒 場面={UnityEngine.SceneManagement.SceneManager.GetActiveScene().name} カメラ={cam.name} UI={over.Length}");
+            }
+            Console.WriteLine("AIDC_EXIT 0");
+            Application.Quit(0);
+        }
+    }
+}
+#endif
+`;
+
+/** 新しいプロジェクトの設定（URP・リニア・最初の場面）。終わったら消す */
+export const SETUP_FILE = "Assets/AidcTools/Editor/AidcSetup.cs";
+export const SETUP_CS = `using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace Aidc
+{
+    public static class Setup
+    {
+        public static void Run()
+        {
+            Directory.CreateDirectory("Assets/Settings");
+            Directory.CreateDirectory("Assets/Scenes");
+            var data = ScriptableObject.CreateInstance<UniversalRendererData>();
+            // これをつながないと、Bloom などの後処理が、誤りも出ずに効かない
+            data.postProcessData = AssetDatabase.LoadAssetAtPath<PostProcessData>("Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset");
+            AssetDatabase.CreateAsset(data, "Assets/Settings/Renderer.asset");
+            var urp = UniversalRenderPipelineAsset.Create(data);
+            urp.supportsHDR = true;
+            urp.msaaSampleCount = 4;
+            urp.shadowDistance = 60;
+            AssetDatabase.CreateAsset(urp, "Assets/Settings/Urp.asset");
+            GraphicsSettings.defaultRenderPipeline = urp;
+            var level = QualitySettings.GetQualityLevel();
+            for (var i = 0; i < QualitySettings.names.Length; i++) { QualitySettings.SetQualityLevel(i); QualitySettings.renderPipeline = urp; }
+            QualitySettings.SetQualityLevel(level);
+            PlayerSettings.colorSpace = ColorSpace.Linear;
+            // 入力は、新しい仕組み（Input System）とこれまでの Input のどちらでも書けるようにする
+            var settings = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset")[0]);
+            settings.FindProperty("activeInputHandler").intValue = 2;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+            EditorSceneManager.SaveScene(scene, "Assets/Scenes/Main.unity");
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene("Assets/Scenes/Main.unity", true) };
+            AssetDatabase.SaveAssets();
+            System.Console.WriteLine("AIDC SETUP OK");
+        }
+    }
+}
+`;
+
+/** プロジェクトに置くファイル（場所 → 中身）。.meta は、なければ置く */
+export const TOOL_FILES: Record<string, string> = {
+  [`${TOOLS_DIR}/Editor/AidcTools.cs`]: TOOLS_CS,
+  [`${TOOLS_DIR}/AidcShot.cs`]: SHOT_CS,
+};
+export const TOOL_METAS: Record<string, string> = {
+  [`${TOOLS_DIR}.meta`]: meta("a1dc0000000000000000000000000001", true),
+  [`${TOOLS_DIR}/Editor.meta`]: meta("a1dc0000000000000000000000000002", true),
+  [`${TOOLS_DIR}/Editor/AidcTools.cs.meta`]: meta("a1dc0000000000000000000000000003"),
+  [`${TOOLS_DIR}/AidcShot.cs.meta`]: meta("a1dc0000000000000000000000000004"),
+};
+
+/** 新しいプロジェクトに入れる、Unity に同梱された部品 */
+export const NEW_PACKAGES = [
+  "com.unity.render-pipelines.universal",
+  "com.unity.ugui",
+  "com.unity.inputsystem",
+  "com.unity.cinemachine",
+  "com.unity.timeline",
+];
+/** 新しいプロジェクトに入れる、Unity の本体の機能（版は 1.0.0 と決まっている） */
+export const NEW_MODULES = [
+  ..."ai animation assetbundle audio cloth director imageconversion imgui jsonserialize particlesystem physics physics2d".split(
+    " ",
+  ),
+  ..."screencapture terrain terrainphysics tilemap ui uielements unitywebrequest vehicles video wind".split(" "),
+].map((m) => `com.unity.modules.${m}`);
+
+export const GITIGNORE = `# Unity が作り直せるもの（AIDC）
+/Library/
+/Temp/
+/Logs/
+/UserSettings/
+/Build/
+/obj/
+*.csproj
+*.sln
+*.slnx
+`;

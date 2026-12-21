@@ -26,6 +26,8 @@ import { now, OperationError, one } from "./util.ts";
 
 /** 入れられるアプリの大きさの上限 */
 export const IPHONE_MAX_BYTES = 2 * 1024 ** 3;
+/** Xcode のプロジェクトのフォルダの上限。Unity の書き出しは、中身がほとんどなくても約800MB ある（技術検証 M20 t4） */
+export const IPHONE_PROJECT_MAX_BYTES = 8 * 1024 ** 3;
 /** 1回の入れる作業の時間の上限 */
 const JOB_MS = 15 * 60_000;
 /** 状態の確かめを使い回す時間 */
@@ -406,9 +408,9 @@ export function checkIosProject(root: string, folder: string): { project: string
       } else if (e.isDirectory()) walk(at);
       else if (e.isFile()) {
         bytes += statSync(at).size;
-        if (bytes > IPHONE_MAX_BYTES)
+        if (bytes > IPHONE_PROJECT_MAX_BYTES)
           throw new IphoneError(
-            `プロジェクトのフォルダが大きすぎます（${IPHONE_MAX_BYTES / 1024 ** 3}GB まで。Xcode のプロジェクトは、ほかのものと分けたフォルダに書き出してください）`,
+            `プロジェクトのフォルダが大きすぎます（${IPHONE_PROJECT_MAX_BYTES / 1024 ** 3}GB まで。Xcode のプロジェクトは、ほかのものと分けたフォルダに書き出してください）`,
           );
       }
     }

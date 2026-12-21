@@ -10,7 +10,8 @@ import {
 } from "../../packages/engine/src/iphone.ts";
 import { copyTree } from "../../packages/engine/src/tryout.ts";
 
-const root = join(import.meta.dirname, "out", "ios");
+// 2つめの引数：書き出したプロジェクトのあるフォルダ（省くと t2 の書き出し）
+const root = process.argv[3] ?? join(import.meta.dirname, "out", "ios");
 const t0 = Date.now();
 const sec = () => `${Math.round((Date.now() - t0) / 100) / 10}s`;
 const tool = new MacIphone();

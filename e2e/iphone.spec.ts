@@ -40,6 +40,7 @@ test("iPhone に入れる：準備の様子と Godot を見て、プロジェク
       AIDC_VAULT: "memory",
       AIDC_IPHONE: "fake",
       AIDC_GODOT: "fake",
+      AIDC_UNITY: "fake",
     },
   });
   const shot = async (page: Page, name: string) => {
@@ -79,6 +80,20 @@ test("iPhone に入れる：準備の様子と Godot を見て、プロジェク
     await shot(win, "iphone-1b-godot.png");
     await godot.getByRole("button", { name: "確かめ直す" }).click();
     await expect(godot).toContainText("使えます");
+
+    // Unity：使える状態と、スキル、CEO への注意
+    const unity = win.getByRole("region", { name: "Unity" });
+    await expect(unity).toContainText("使えます");
+    await expect(unity).toContainText("6000.7.1f1");
+    await expect(unity).toContainText("サンドボックスの外で動きます");
+    await unity.getByText("社員に付けるスキル「unity」").click();
+    await expect(unity.locator("pre")).toContainText("name: unity");
+    await expect(unity.getByRole("textbox")).toHaveCount(0);
+    await unity.getByText("社員に付けるスキル「unity」").click();
+    await unity.scrollIntoViewIfNeeded();
+    await shot(win, "iphone-1c-unity.png");
+    await unity.getByRole("button", { name: "確かめ直す" }).click();
+    await expect(unity).toContainText("使えます");
     await win.keyboard.press("Escape");
 
     const org = await api<{ departments: { id: string; name: string }[] }>(win, "GET", "/api/org");

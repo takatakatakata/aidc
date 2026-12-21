@@ -11,6 +11,7 @@ import { capabilitiesOf, capabilityLabel, capabilityList } from "./permissions.t
 import { currentPlan, employeeRows, parseDeps, projectRow, tasksOf } from "./queries.ts";
 import { settingValue } from "./setting-values.ts";
 import { describeSteps, readySteps } from "./steps.ts";
+import { type UnityUse, unityFor } from "./unity.ts";
 import { all, one } from "./util.ts";
 
 // 社員に渡す指示文を組み立てる。共通スキル → 個別スキル → 立場と道具の使い方 の順（要件定義書「共通スキルと個別スキル」）。
@@ -282,6 +283,41 @@ function godotLines(use: GodotUse | undefined, fence: Fence): string[] {
   ];
 }
 
+/** Unity の使い方（Q122 (11)）。条件は Godot と同じ。member：Unity を動かす道具を持つのはメンバーだけ */
+export function unityBlock(use: UnityUse | undefined, caps: readonly string[], fence: Fence, member = true): string[] {
+  const u = unityFor(use, caps, fence);
+  if (!u) return [];
+  if (!member)
+    return [
+      "",
+      "【Unity】",
+      "- あなたは Unity を動かせません。確かめるときは、メンバーが専用フォルダに書き出した Mac 版（Build/mac/）を capture_game で写して見ます。直しはメンバーに返します。",
+    ];
+  return [
+    "",
+    "【Unity】",
+    `- この Mac には Unity ${u.version} が入っています。Unity はコマンドからは動きません（サンドボックスの中では動かず、外での実行も申請しません）。AIDC の道具 run_unity（mcp__aidc__run_unity）で動かします。`,
+    "- Unity を使う仕事では、始める前に必ず Skill の道具で、AIDC のスキル「aidc-tools:unity」を読み、その手順に従います。",
+    "- 見た目は、run_unity で書き出した Mac 版を capture_game（mcp__aidc__capture_game）で写し、Read で絵を見て確かめます。",
+    "- Xcode の組み立て（xcodebuild）はしません。iPhone 向けは Xcode のプロジェクトまでを書き出し、組み立ては CEO が「iPhone に入れる」を押したときに AIDC が行います。",
+  ];
+}
+
+/** 部長に伝える、この Mac の Unity（Q122 (11)）。使える状態でなければ何も伝えない */
+function unityLines(use: UnityUse | undefined, fence: Fence): string[] {
+  if (!use) return [];
+  if (fence === "standard")
+    return [
+      `Unity：この Mac に Unity ${use.version} が入っているが、このプロジェクトのサンドボックス（「作業フォルダだけ」）では使えない。要るならCEOに、プロジェクトのサンドボックスを「広い」にするよう message_ceo で相談する`,
+    ];
+  return [
+    `Unity：この Mac に Unity ${use.version} が入っている。権限「Bash」を持つメンバーが使え、AIDC の道具（run_unity・capture_game）とスキル「unity」が必ず付く。大型・写実寄りの 3D ゲームに向く（小さなゲームや、ブラウザで遊べることが要るゲームには向かない。CEOの希望を優先する）`,
+    "Unity のプロジェクトは、同時に動かせる Unity が1つで、初めの取り込みと書き出しに数分かかる。計画では、最初のステップで1人がプロジェクトを作り、場面ごと・仕組みごとにフォルダを分けて書いてよい場所を割り当て、最後に統合して書き出すステップを置く（書き出したものは git に入らず、専用フォルダに残るのは統合のステップで書き出したものだけ）",
+    "Unity のゲームは、iPhone 向けの Xcode のプロジェクト（Build/ios/Unity-iPhone.xcodeproj。組み立ては AIDC が行う）を set_launch で添える。Mac 版（.app）は set_launch の対象外なので、CEOが遊ぶときの場所（Finder で開く）と、サンドボックスの外で動くことを完了の報告に書く",
+    "購入する素材が要るときは、CEOに頼む（request_decision）。CEOが自分で購入してダウンロードし、専用フォルダに .unitypackage を置くと、メンバーが取り込める",
+  ];
+}
+
 /**
  * 部長が成果を自分で確かめるときの動き方（Q120）。確かめる道具を持つときだけ伝える。
  * 成果のファイルの書き換えは AIDC が sandbox で止める（新しいファイルを作ることまでは止められないため、ここで伝える）
@@ -437,7 +473,7 @@ export function managerSystem(db: DatabaseSync, employeeId: string, departmentId
   };
 }
 
-export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string, godot?: GodotUse) {
+export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string, godot?: GodotUse, unity?: UnityUse) {
   const r = one<{ project_id: string; phase: string }>(
     db,
     "SELECT project_id, phase FROM project_runs WHERE id = ?",
@@ -503,9 +539,10 @@ export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string
     lines.push(
       "メンバーに CEOのスキル・プラグイン・MCPが要るときは、付いている人に任せる。誰にも付いていなければ、権限の依頼でCEOに頼む（skill:<名前>・plugin:<名前>・mcp:<名前>）",
     );
-    lines.push(...godotLines(godot, fenceOf(db, runId)));
+    lines.push(...godotLines(godot, fenceOf(db, runId)), ...unityLines(unity, fenceOf(db, runId)));
     lines.push(...toolBlock(mine));
     lines.push(...godotBlock(godot, mine, fenceOf(db, runId)));
+    lines.push(...unityBlock(unity, mine, fenceOf(db, runId), false));
     lines.push(...managerCheckBlock(mine, fenceOf(db, runId)));
     const pending = all<{ seq: number; handle: string; capability: string; status: string }>(
       db,
@@ -610,7 +647,7 @@ export function memberSystem(db: DatabaseSync, employeeId: string, departmentId:
   };
 }
 
-export function memberPrompt(db: DatabaseSync, taskId: string, godot?: GodotUse) {
+export function memberPrompt(db: DatabaseSync, taskId: string, godot?: GodotUse, unity?: UnityUse) {
   const t = one<{
     run_id: string;
     step_id: string;
@@ -677,6 +714,7 @@ export function memberPrompt(db: DatabaseSync, taskId: string, godot?: GodotUse)
     ...devBlock(db, caps, fenceOf(db, t.run_id)),
     ...iosBlock(caps, fenceOf(db, t.run_id)),
     ...godotBlock(godot, caps, fenceOf(db, t.run_id)),
+    ...unityBlock(unity, caps, fenceOf(db, t.run_id)),
     "",
     "【プロジェクト】",
     r ? projectBlock(db, r.project_id) : "",

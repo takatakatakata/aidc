@@ -1143,6 +1143,27 @@ export interface GodotSetupView {
   checkedAt: string;
 }
 
+/** 設定 › 外部ツールの「Unity」（Q122 (11)）。CEO が Unity Hub で入れた Unity を AIDC が確かめたもの */
+export interface UnitySetupView {
+  /** 社員に使わせられるか（Unity 6 の正式版・iOS と Mac の部品・ライセンスがある） */
+  usable: boolean;
+  hub: boolean;
+  /** 使う版（例：6000.7.1f1）と本体の場所 */
+  version: string | null;
+  path: string | null;
+  /** ほかに入っている版 */
+  others: string[];
+  ios: boolean;
+  mac: boolean;
+  /** ライセンスのファイルがあるか（中身は読まない） */
+  license: boolean;
+  /** 足りないものと入れ方（CEO が行うもの） */
+  missing: string[];
+  /** AIDC が持つスキル「unity」の中身（編集できない） */
+  skill: string;
+  checkedAt: string;
+}
+
 /** プロジェクトの「iPhone に入れる」 */
 export interface IphoneInfo {
   /** 入れられるアプリ（部長が添えた、種類 ios の動かし方） */

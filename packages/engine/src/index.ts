@@ -254,5 +254,16 @@ export {
   tryInfo,
   tryPartitions,
 } from "./tryout.ts";
+export {
+  fakeUnity,
+  planUnity,
+  readUnity,
+  UnityChecks,
+  type UnityFacts,
+  type UnityUse,
+  unityFor,
+  unitySetupView,
+} from "./unity.ts";
+export { UNITY_SKILL, UNITY_SKILL_NAME } from "./unity-skill.ts";
 export { usageOf } from "./usage.ts";
 export { OperationError, STALE_MESSAGE } from "./util.ts";

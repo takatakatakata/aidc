@@ -6,9 +6,11 @@ import {
   fakeGodot,
   fakeIos,
   fakeIphoneTool,
+  fakeUnity,
   GodotChecks,
   settingValue,
   tryPartitions,
+  UnityChecks,
 } from "@aidc/engine";
 import {
   fakeTailscale,
@@ -129,6 +131,8 @@ async function boot() {
       ...(process.env.AIDC_IPHONE === "fake" ? { iphone: fakeIphoneTool({ needsPrepare: true }) } : {}),
       // この Mac の「アプリケーション」フォルダの Godot を確かめる。画面の試験では、見ずに使える状態の偽物を使う（Q122 (10)）
       godot: process.env.AIDC_GODOT === "fake" ? fakeGodot() : new GodotChecks(),
+      // 同じく Unity（Q122 (11)）
+      unity: process.env.AIDC_UNITY === "fake" ? fakeUnity() : new UnityChecks(),
       // スマホに配る画面（ウィンドウと同じビルド）。e2e では Tailscale を使わない
       webDir: join(__dirname, "renderer"),
       ...(process.env.AIDC_TAILSCALE === "off" ? { tailscale: false as const } : {}),

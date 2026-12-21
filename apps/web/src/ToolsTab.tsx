@@ -7,6 +7,7 @@ import { GodotSettings } from "./GodotApp.tsx";
 import { IosSetup } from "./IosSetup.tsx";
 import { IphoneSettings, Row } from "./IphoneApp.tsx";
 import { ToolSection } from "./ToolSection.tsx";
+import { UnitySettings } from "./UnityApp.tsx";
 import { Notice } from "./ui.tsx";
 
 // 設定 › 外部ツール（要件「設定 › 外部ツール」、v0.117）：AIDC が使う外部のツールとサービスの、準備の状態と接続。
@@ -24,6 +25,7 @@ export function ToolsTab() {
       <IosSetup />
       <IphoneSettings />
       <GodotSettings />
+      <UnitySettings />
       <GithubSettings />
       <ExpoSettings />
     </>

@@ -12,8 +12,10 @@ import {
   waitingFor,
 } from "@aidc/shared";
 import { callAdvisorTool } from "./advisor.ts";
+import { APP_SHOT_DIR, captureApp, captureResultText, normalizeCaptureInput } from "./app-capture.ts";
 import { BrowserInputError, checkInBrowser, normalizeInput, resultText, SHOT_DIR } from "./browser.ts";
 import { callGithubTool, githubToolDefs, isGithubTool } from "./github.ts";
+import type { GodotUse } from "./godot.ts";
 import { IOS_SHOT_DIR, IosInputError, iosResultText, normalizeIosInput } from "./ios.ts";
 import { findReadable, listForAgent, readForAgent } from "./library.ts";
 import { checkTool, TOOL_NAME } from "./mac-tools.ts";
@@ -45,6 +47,15 @@ import { currentPlan, employeeByHandle, employeeById, employeeRows, projectRow }
 import { settingValue } from "./settings.ts";
 import { describeSteps, nextStepsAdvice, readySteps, syncApprovalPhase } from "./steps.ts";
 import { launchCheckText, setLaunches, TryError } from "./tryout.ts";
+import type { UnityUse } from "./unity.ts";
+import {
+  normalizeUnityInput,
+  UNITY_ACTIONS,
+  UNITY_LIMIT_SECONDS,
+  UnityInputError,
+  type UnityScope,
+  unityResultText,
+} from "./unity-run.ts";
 import { all, newId, now, one, run, tx } from "./util.ts";
 import { callerDir } from "./workspaces.ts";
 
@@ -75,6 +86,10 @@ export type Caller = {
   stopServer?: (port: number) => boolean;
   /** iOS での確認（check_on_ios）を渡しているか。権限「iOS での確認」があり、手元のサーバーを許すときだけ（Q119） */
   ios?: boolean;
+  /** Unity を動かす（run_unity）を渡しているか。使う Unity と、囲いの範囲（Q122 (11)。メンバーだけ） */
+  unity?: { use: UnityUse; scope: Omit<UnityScope, "root"> };
+  /** ゲームの画面を写す（capture_game）を渡しているか（Q122 (12)） */
+  capture?: { denyRead: string[]; allowRead: string[]; godot?: GodotUse };
   /** その実行の中止の知らせ（時間のかかる道具を止める） */
   signal?: AbortSignal;
   /** 作業フォルダ（権限プロンプトで、相対パスを直し、書いてよい場所の外を見分ける。Q123） */
@@ -195,6 +210,68 @@ export const IOS_TOOL: ToolDef = {
           '{ "elements": true }（画面の要素の一覧。名前と位置）。60個まで。書かなければ、開けるかだけを確かめる',
         items: { type: "object" },
       },
+    },
+  },
+};
+
+/** Unity を動かす（Unity が使える状態で、条件に合うメンバーにだけ渡す。Q122 (11)） */
+export const UNITY_TOOL: ToolDef = {
+  name: "run_unity",
+  description:
+    "Unity を画面なしで1回動かす。sandbox の中のコマンドでは Unity が動かないため、AIDC が自分のサンドボックスで囲んで代わりに動かす。外への通信はできない。" +
+    "action：create（新しいプロジェクトを URP で作る）、run（編集用の静的メソッドを動かす。method を省くと、取り込みと C# のコンパイルだけを確かめる）、" +
+    "import（.unitypackage を取り込む）、check（場面・プレハブ・マテリアルの壊れた参照を確かめる）、build（EditorBuildSettings の場面を書き出す）。" +
+    `コンパイルの誤り・例外と、Console.WriteLine で「AIDC 」から始めて書いた行を返す。ふつう10〜60秒、初めての取り込みと書き出しは1〜6分かかる（1回${UNITY_LIMIT_SECONDS / 60}分まで）。同時に動かせるのは1つで、ほかの社員が使っていれば順番を待つ。始める前に、スキル「aidc-tools:unity」を読む。`,
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: { type: "string", enum: [...UNITY_ACTIONS] },
+      project: {
+        ...str,
+        description: "Unity のプロジェクトのフォルダ（作業フォルダの中の場所。省くと作業フォルダそのもの）",
+      },
+      method: {
+        ...str,
+        description:
+          "run で動かすメソッド（例：BuildScene.Run。Assets の Editor フォルダに置いたクラスの、public static で引数のないもの）",
+      },
+      package: { ...str, description: "import で取り込む .unitypackage の、作業フォルダの中の場所" },
+      target: {
+        type: "string",
+        enum: ["mac", "ios"],
+        description:
+          "build の書き出し先（既定 mac）。mac は Build/mac/、ios は Build/ios/（Xcode のプロジェクト）に書き出す",
+      },
+      graphics: { type: "boolean", description: "run で GPU を使う（ライトマップを焼くときなど。既定 false）" },
+    },
+    required: ["action"],
+  },
+};
+
+/** ゲームの画面を写す（Unity か Godot が使える状態で、条件に合う社員にだけ渡す。Q122 (12)） */
+export const CAPTURE_TOOL: ToolDef = {
+  name: "capture_game",
+  description:
+    "run_unity で書き出した Mac 版のゲーム（.app）か、Godot のプロジェクトを、窓を見せずに動かし、指定した時刻の画面を写す。" +
+    "sandbox の中のコマンドでは画面を使えないため、AIDC が代わりに動かす。通信はできず、保存したものは残らない。キーやタッチの操作はできない（確かめたい場面は、args で渡した引数を見て、ゲームがそこから始まるように作る）。" +
+    `写しは作業フォルダの ${APP_SHOT_DIR}/ に置かれ、Read で見られる。`,
+  inputSchema: {
+    type: "object",
+    properties: {
+      app: { ...str, description: "書き出した Mac 版の場所（例：Build/mac/Game.app）" },
+      godot: {
+        ...str,
+        description:
+          "app の代わりに、Godot のプロジェクト（project.godot のあるフォルダ。先に --import で取り込んでおく）",
+      },
+      at: {
+        type: "array",
+        items: { type: "number" },
+        description: "写す時刻。起動からの秒（0.5〜90、8個まで。既定 [3]）",
+      },
+      width: { type: "integer", description: "幅（既定 1280）" },
+      height: { type: "integer", description: "高さ（既定 720）" },
+      args: { type: "array", items: str, description: "ゲームに渡す引数（20個まで）" },
     },
   },
 };
@@ -571,8 +648,8 @@ export const MEMBER_TOOLS: ToolDef[] = [
 ];
 
 // 資料室を読む道具は部長とメンバーの両方に渡す
-MANAGER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL, STOP_SERVER_TOOL, IOS_TOOL);
-MEMBER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL, STOP_SERVER_TOOL, IOS_TOOL);
+MANAGER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL, STOP_SERVER_TOOL, IOS_TOOL, CAPTURE_TOOL);
+MEMBER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL, STOP_SERVER_TOOL, IOS_TOOL, UNITY_TOOL, CAPTURE_TOOL);
 
 /** その実行に見せる道具（ブラウザでの確認・サーバーを止める・iOS での確認は、権限があるときだけ） */
 export function toolsOf(caller: Caller): ToolDef[] {
@@ -581,6 +658,8 @@ export function toolsOf(caller: Caller): ToolDef[] {
     ...(caller.browser ? [] : [BROWSER_TOOL]),
     ...(caller.servers ? [] : [STOP_SERVER_TOOL]),
     ...(caller.ios ? [] : [IOS_TOOL]),
+    ...(caller.unity ? [] : [UNITY_TOOL]),
+    ...(caller.capture ? [] : [CAPTURE_TOOL]),
   ]);
   const base = list.filter((t) => !hidden.has(t));
   const withGithub = caller.github ? [...base, ...githubToolDefs(caller.github)] : base;
@@ -642,6 +721,8 @@ export async function callToolAsync(
   }
   if (name === LAUNCH_TOOL.name && caller.role === "manager") return attachLaunch(ctx, caller, input ?? {});
   if (name === IOS_TOOL.name && caller.role !== "advisor") return checkOnIos(ctx, caller, input ?? {});
+  if (name === UNITY_TOOL.name && caller.role === "member") return runUnity(ctx, caller, input ?? {});
+  if (name === CAPTURE_TOOL.name && caller.role !== "advisor") return captureGame(ctx, caller, input ?? {});
   if (name !== BROWSER_TOOL.name || caller.role === "advisor") return callTool(ctx, caller, name, input);
   if (!caller.browser)
     return {
@@ -726,6 +807,51 @@ async function checkOnIos(ctx: Ctx, caller: Caller, input: Record<string, unknow
   }
 }
 
+/** Unity を動かす（Q122 (11)） */
+async function runUnity(ctx: Ctx, caller: Caller, input: Record<string, unknown>): Promise<ToolResult> {
+  if (!caller.unity || !ctx.unityHost)
+    return { text: "この作業では Unity を使えません。report_blocker で部長に知らせてください", isError: true };
+  try {
+    const root = callerDir(ctx, caller);
+    const o = normalizeUnityInput(root, input);
+    const r = await ctx.unityHost.run(caller.unity.use, { ...caller.unity.scope, root }, o, caller.signal);
+    addHistory(ctx, {
+      kind: `tool:${UNITY_TOOL.name}`,
+      summary: `Unity を動かした：${o.action}${o.method ? ` ${o.method}` : ""}（${r.code === 0 ? "成功" : "失敗"}、${r.seconds}秒）`,
+      actorId: caller.employeeId,
+      runId: caller.runId,
+      taskId: caller.taskId,
+      data: { input, code: r.code, seconds: r.seconds, timedOut: r.timedOut },
+    });
+    return { text: unityResultText(o, r), ...(r.code !== 0 && { isError: true }) };
+  } catch (e) {
+    if (e instanceof UnityInputError) return { text: e.message, isError: true };
+    throw e;
+  }
+}
+
+/** ゲームの画面を写す（Q122 (12)） */
+async function captureGame(ctx: Ctx, caller: Caller, input: Record<string, unknown>): Promise<ToolResult> {
+  if (!caller.capture) return { text: "この作業ではゲームの画面を写せません", isError: true };
+  try {
+    const root = callerDir(ctx, caller);
+    const o = normalizeCaptureInput(root, input);
+    const r = await (ctx.captureApp ?? captureApp)(root, o, { ...caller.capture, signal: caller.signal });
+    addHistory(ctx, {
+      kind: `tool:${CAPTURE_TOOL.name}`,
+      summary: `ゲームの画面を写した：${r.shots.length}枚（${r.seconds}秒）`,
+      actorId: caller.employeeId,
+      runId: caller.runId,
+      taskId: caller.taskId,
+      data: { input, shots: r.shots, seconds: r.seconds },
+    });
+    return { text: captureResultText(root, o, r), ...(!r.ok && { isError: true }) };
+  } catch (e) {
+    if (e instanceof UnityInputError) return { text: e.message, isError: true };
+    throw e;
+  }
+}
+
 const text = (v: unknown, label: string) => {
   if (typeof v !== "string" || !v.trim()) throw new MissingFields([label]);
   return v.trim();
@@ -773,7 +899,7 @@ function workspaceFile(ctx: Ctx, caller: Caller, runId: string, file: string) {
 export function callTool(ctx: Ctx, caller: Caller, name: string, input: Record<string, unknown>): ToolResult {
   if (caller.role === "advisor") return callAdvisorTool(ctx, caller, name, input);
   const allowed = toolsOf(caller).some(
-    (t) => t.name === name && t !== BROWSER_TOOL && t !== IOS_TOOL && t !== LAUNCH_TOOL,
+    (t) => t.name === name && ![BROWSER_TOOL, IOS_TOOL, LAUNCH_TOOL, UNITY_TOOL, CAPTURE_TOOL].includes(t),
   );
   if (!allowed) return { text: `この道具は使えません：${name}`, isError: true };
   try {

@@ -8,6 +8,7 @@ import {
   type MessageKind,
   type PermissionScope,
 } from "@aidc/shared";
+import type { captureApp } from "./app-capture.ts";
 import type { checkInBrowser } from "./browser.ts";
 import type { ChangeBus } from "./bus.ts";
 import type { SecretVault } from "./connections.ts";
@@ -23,6 +24,8 @@ import { company, currentPlan, employeeRows, latestRun } from "./queries.ts";
 import { afterRunEnded } from "./schedule.ts";
 import { maskText, textOf } from "./secrets.ts";
 import type { Tryouts } from "./tryout.ts";
+import type { UnityChecks } from "./unity.ts";
+import type { UnityHost } from "./unity-run.ts";
 import { all, newId, now, one, run } from "./util.ts";
 import { cleanupWorkspaces } from "./workspaces.ts";
 
@@ -50,6 +53,11 @@ export interface Ctx {
   iphone?: IphoneInstalls;
   /** Godot の確かめ（Q122 (10)） */
   godot?: GodotChecks;
+  /** Unity の確かめと、Unity を動かす人（Q122 (11)） */
+  unity?: UnityChecks;
+  unityHost?: Pick<UnityHost, "run" | "stop">;
+  /** ゲームの画面を写す（試験では差し替える。Q122 (12)） */
+  captureApp?: typeof captureApp;
   /** 道具がこの Mac に入っているかの確かめ（試験では差し替える。Q118） */
   checkTool?: (command: string) => Promise<ToolCheck>;
   /** 接続の認証情報の保存庫（Mac のキーチェーン。なければ接続を登録できない。Q112） */

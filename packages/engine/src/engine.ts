@@ -11,7 +11,7 @@ import { outsideEntries, resultEntries, stepArea } from "./areas.ts";
 import { BROWSER_LIMIT_SECONDS } from "./browser.ts";
 import { ChangeBus } from "./bus.ts";
 import { claudeToolsFor } from "./claude-tools.ts";
-import { fenceOf, fencePlan, otherProjectFolders } from "./command-fence.ts";
+import { type FenceInput, fenceOf, fencePlan, otherProjectFolders } from "./command-fence.ts";
 import { holdRun, pauseForBudget, usedMinutes } from "./commands.ts";
 import { githubLevels } from "./connections.ts";
 import { commandEnv, freePort, type Listener, ServerWatch } from "./devenv.ts";
@@ -56,6 +56,9 @@ import { macTempDir, ownTmpDir } from "./temp.ts";
 import { type Caller, callTool, callToolAsync, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
 import { purgeExpiredTrash } from "./trash.ts";
 import { copyTree, Tryouts } from "./tryout.ts";
+import { type UnityChecks, type UnityUse, unityFor } from "./unity.ts";
+import { UNITY_LIMIT_SECONDS, UNITY_WAIT_SECONDS, UnityHost } from "./unity-run.ts";
+import { UNITY_SKILL, UNITY_SKILL_NAME } from "./unity-skill.ts";
 import { clearLimited, markLimited, recordLimit } from "./usage.ts";
 import { all, newId, now, OperationError, one, run } from "./util.ts";
 import {
@@ -86,6 +89,11 @@ export interface EngineOptions {
    * フォルダを見る）を渡す。試験がこの Mac に入っている Godot に左右されないよう、既定では見ない
    */
   godot?: GodotChecks | false;
+  /** Unity の確かめ（Godot と同じく、なければ使わない） */
+  unity?: UnityChecks | false;
+  /** Unity を動かす人とゲームの画面を写す人（試験では偽物） */
+  unityHost?: Ctx["unityHost"];
+  captureApp?: Ctx["captureApp"];
   /** 道具が入っているかの確かめ（試験用） */
   checkTool?: Ctx["checkTool"];
   /** 接続の認証情報の保存庫（Mac のキーチェーン。Q112） */
@@ -113,9 +121,12 @@ export interface EngineOptions {
 /** 終わり方。時間の上限で止めたものは timeout にする */
 /**
  * AIDC の道具の返事を Claude Code が待つ時間。書かないと60秒で打ち切られる（2.1.337 で確かめた）ため、
- * いちばん長い iOS での確認（順番待ち＋確認＋端末の片付け）とブラウザでの確認より長くする
+ * いちばん長いもの（Unity を動かす道具の順番待ち＋実行、iOS での確認の順番待ち＋確認＋端末の片付けなど）より長くする
  */
-export const TOOL_TIMEOUT_MS = (Math.max(IOS_WAIT_SECONDS + IOS_LIMIT_SECONDS, BROWSER_LIMIT_SECONDS) + 90) * 1000;
+export const TOOL_TIMEOUT_MS =
+  (Math.max(IOS_WAIT_SECONDS + IOS_LIMIT_SECONDS, BROWSER_LIMIT_SECONDS, UNITY_WAIT_SECONDS + UNITY_LIMIT_SECONDS) +
+    90) *
+  1000;
 
 type RunEnd = FinishReason | "timeout";
 /** 時間の上限で止めたときの合図（AbortController の reason） */
@@ -233,6 +244,9 @@ export class Engine {
               onChange: (projectId) => this.bus.emit({ topic: "tryout", projectId: projectId ?? undefined }),
             }),
       godot: opts.godot || undefined,
+      unity: opts.unity || undefined,
+      unityHost: opts.unity ? (opts.unityHost ?? new UnityHost()) : undefined,
+      captureApp: opts.captureApp,
       db: opts.store.db,
       bus: this.bus,
       dataDir: opts.dataDir,
@@ -520,6 +534,7 @@ export class Engine {
     if (this.minuteTimer) clearInterval(this.minuteTimer);
     for (const r of this.running.values()) r.ac.abort();
     while (this.running.size > 0) await new Promise((r) => setTimeout(r, 50));
+    this.ctx.unityHost?.stop();
     await Promise.all([this.ctx.ios?.stop(), this.ctx.expo?.close(), this.ctx.tryouts?.stop()]);
   }
 
@@ -696,13 +711,16 @@ export class Engine {
     const fresh = !one<{ id: string }>(db, "SELECT id FROM agent_runs WHERE session_id = ? LIMIT 1", session);
     const system = managerSystem(db, dept.manager_id, r.department_id);
     const godot = (await this.ctx.godot?.check())?.use;
+    const unity = this.ctx.unity?.check().use;
     const result = await this.invoke({
       employeeId: dept.manager_id,
       runId: job.runId,
       role: "manager",
       eventId: job.eventId,
-      prompt: (ev?.interrupted ? INTERRUPTED_MANAGER : "") + handover + managerPrompt(db, job.runId, job.body, godot),
+      prompt:
+        (ev?.interrupted ? INTERRUPTED_MANAGER : "") + handover + managerPrompt(db, job.runId, job.body, godot, unity),
       godot,
+      unity,
       system: system.text,
       skillVersion: system.skillVersion,
       personalSkillVersion: system.personalSkillVersion,
@@ -1056,6 +1074,7 @@ export class Engine {
     // コードの仕事で同時に進むステップは、写しの作業用ブランチで作業し、先に終えたステップのブランチを取り込む（M13 段階C）
     const place = this.prepareWorkspace(job.runId, job.taskId, t.step_id, t.assignee_id, say);
     const godot = (await this.ctx.godot?.check())?.use;
+    const unity = this.ctx.unity?.check().use;
     const result = await this.invoke({
       employeeId: t.assignee_id,
       runId: job.runId,
@@ -1066,9 +1085,10 @@ export class Engine {
       prompt:
         (t.interrupted ? INTERRUPTED_MEMBER : "") +
         (t.resume_note ? `${t.resume_note}\n\n` : "") +
-        memberPrompt(db, job.taskId, godot) +
+        memberPrompt(db, job.taskId, godot, unity) +
         (place?.note ? `\n\n${place.note}` : ""),
       godot,
+      unity,
       system: system.text,
       skillVersion: system.skillVersion,
       personalSkillVersion: system.personalSkillVersion,
@@ -1392,6 +1412,8 @@ export class Engine {
     prompt: string;
     /** この Mac で使える Godot（Q122 (10)）。条件に合えば、AIDC のスキル「godot」を付ける */
     godot?: GodotUse;
+    /** この Mac で使える Unity（Q122 (11)）。条件に合えば、Unity を動かす道具とスキル「unity」を渡す */
+    unity?: UnityUse;
     system: string;
     skillVersion?: number;
     personalSkillVersion?: number;
@@ -1551,7 +1573,7 @@ export class Engine {
       );
       // Expo にログインしていると、ホームフォルダの .expo にその情報が残る（Q119）
       const expoHome = join(homedir(), ".expo");
-      const plan = fencePlan({
+      const fenceInput: FenceInput = {
         fence,
         external,
         home: homedir(),
@@ -1561,9 +1583,25 @@ export class Engine {
         otherFolders: a.runId ? otherProjectFolders(db, a.runId) : [],
         macTmp: macTempDir(),
         ownTmp: ownTmpDir(),
-      });
+      };
+      const plan = fencePlan(fenceInput);
       const denyWrite = [...areaDeny, ...plan.denyWrite];
       caller.askDomains = plan.askDomains;
+      // Unity を動かす道具と、ゲームの画面を写す道具（Q122 (11)・(12)）。AIDC が自分のサンドボックスで囲むので、
+      // 読ませない場所は、プロジェクトがサンドボックスなしでも「広い」と同じにする
+      const on = perm.sandbox && a.role !== "advisor";
+      const godot = on ? godotFor(a.godot, a.capabilities, fence) : undefined;
+      const unity = on ? unityFor(a.unity, a.capabilities, fence) : undefined;
+      if (godot || unity) {
+        const w = fencePlan({ ...fenceInput, fence: "wide" });
+        const seal = { denyRead: w.denyRead, allowRead: w.allowRead };
+        caller.capture = { ...seal, godot };
+        if (unity && a.role === "member")
+          caller.unity = {
+            use: unity,
+            scope: { ...seal, denyWrite: areaDeny.map(realOf), main: a.runId && workspaceDir(this.ctx, a.runId) },
+          };
+      }
       // コマンドの環境：道具の一時ファイルを作業フォルダに置かせる。手元のサーバーを許すときは、社員ごとのポートを渡す
       const port = servers ? await freePort().catch(() => undefined) : undefined;
       const env = {
@@ -1578,7 +1616,10 @@ export class Engine {
           : claudeToolsFor(db, a.capabilities, {
               dir: toolsDir,
               external: externalMode(db),
-              own: godotFor(a.godot, a.capabilities, fence) ? [{ name: GODOT_SKILL_NAME, content: GODOT_SKILL }] : [],
+              own: [
+                ...(godot ? [{ name: GODOT_SKILL_NAME, content: GODOT_SKILL }] : []),
+                ...(unity ? [{ name: UNITY_SKILL_NAME, content: UNITY_SKILL }] : []),
+              ],
             });
       for await (const e of this.opts.agent.run({
         prompt: a.prompt,

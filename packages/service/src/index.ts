@@ -14,6 +14,7 @@ import {
   type IphoneTool,
   type SecretVault,
   settingValue,
+  type UnityChecks,
 } from "@aidc/engine";
 import type { BackupInfo, BackupReason, BackupsResponse, RestoreReport, ServiceConnection } from "@aidc/shared";
 import {
@@ -90,6 +91,8 @@ export interface StartOptions {
   iphone?: IphoneTool | false;
   /** Godot の確かめ（試験では偽物。false なら確かめない） */
   godot?: GodotChecks | false;
+  /** Unity の確かめ（試験では偽物。false なら使わない） */
+  unity?: UnityChecks | false;
   /** GitHub の API と git の差し替え（試験用） */
   github?: GithubDeps;
 }
@@ -170,6 +173,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       expo: opts.expo,
       iphone: opts.iphone,
       godot: opts.godot,
+      unity: opts.unity,
     });
   let engine = newEngine(store);
   if (updateBackup) {

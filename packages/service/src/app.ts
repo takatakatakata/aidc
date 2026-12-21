@@ -120,6 +120,7 @@ import {
   trashItems,
   tryInfo,
   unassign,
+  unitySetupView,
   updateCompany,
   updateDepartment,
   updateProject,
@@ -905,6 +906,8 @@ export function createApp(deps: AppDeps) {
   // 設定 › 外部ツールの「Godot」（Q122 (10)）：CEO が入れた Godot の状態と、AIDC のスキル「godot」の中身
   app.get("/api/connections/chrome", (c) => c.json(chromeSetupView()));
   app.get("/api/connections/godot", async (c) => c.json(await godotSetupView(ctx(c), c.req.query("fresh") === "1")));
+  // 設定 › 外部ツールの「Unity」（Q122 (11)）
+  app.get("/api/connections/unity", (c) => c.json(unitySetupView(ctx(c), c.req.query("fresh") === "1")));
   app.delete("/api/connections/expo", (c) => {
     pcOnlyRoute(c, "接続の設定");
     deleteExpoAccount(ctx(c));
