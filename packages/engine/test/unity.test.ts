@@ -23,6 +23,7 @@ import { TOOL_METAS } from "../src/unity-files.ts";
 import {
   normalizeUnityInput,
   notableLines,
+  steadyFolders,
   UnityHost,
   type UnityOptions,
   unityHint,
@@ -342,6 +343,36 @@ describe("Unity を動かす", () => {
     expect(readFileSync(join(root, "g/.gitignore"), "utf8")).toBe("mine\n");
   });
 
+  it("フォルダの .meta の番号を場所から決め、別々に作った同じ親フォルダが統合でぶつからないようにする", async () => {
+    const meta = (root: string, p: string) => readFileSync(join(root, `${p}.meta`), "utf8");
+    const random = (n: string) => `fileFormatVersion: 2\nguid: ${n.repeat(32)}\nfolderAsset: yes\nDefaultImporter:\n`;
+    const made = async (n: string, action: UnityOptions["action"] = "run") => {
+      const root = project();
+      touch(root, "Assets/Old", "a.txt");
+      writeFileSync(join(root, "Assets/Old.meta"), random("9"));
+      touch(root, "Assets/Game", `${n}.cs`);
+      mkdirSync(join(root, "Assets/.hidden"));
+      symlinkSync(temp("unity-link"), join(root, "Assets/Link"));
+      // Unity は、動いている間に作ったフォルダに、でたらめな番号を付ける
+      const { h } = host(async () => {
+        mkdirSync(join(root, "Assets/Shared"));
+        writeFileSync(join(root, "Assets/Shared.meta"), random(n));
+        return done;
+      });
+      await h.run(USE, scope(root), opts({ action }));
+      return root;
+    };
+    const [a, b] = [await made("a"), await made("b")];
+    expect(meta(a, "Assets/Game")).toBe(meta(b, "Assets/Game"));
+    expect(meta(a, "Assets/Game")).toContain("folderAsset: yes");
+    expect(meta(a, "Assets/Shared")).toBe(meta(b, "Assets/Shared"));
+    // もとからあるものと、取り込んだ素材の番号は変えない。リンクと隠しフォルダには置かない
+    expect(meta(a, "Assets/Old")).toBe(random("9"));
+    expect(meta(await made("c", "import"), "Assets/Shared")).toBe(random("c"));
+    for (const p of ["Link", ".hidden"]) expect(existsSync(join(a, `Assets/${p}.meta`))).toBe(false);
+    expect(steadyFolders(temp("unity-none")).size).toBe(0);
+  });
+
   it("社員が置いたリンクの先には、AIDC のファイルを書かない", async () => {
     const root = project();
     const outside = temp("unity-out");
@@ -389,6 +420,8 @@ describe("Unity を動かす", () => {
     );
     expect(unityHint([], { code: null, timedOut: true })).toContain("20分");
     expect(unityHint(["x"], ng)).toBeUndefined();
+    const cut = { ...done, code: null, notable: [], log: "l" };
+    expect(unityResultText(opts(), cut)).toContain("Unity が途中で止まった");
     expect(
       notableLines([
         "Rebuilding Library because the asset database could not be found!",
@@ -452,6 +485,8 @@ describe("Unity を社員に使わせる", () => {
             { write: "ProjectSettings/ProjectVersion.txt", content: "x" },
             { tool: "run_unity", input: { action: "check" } },
             { write: "g.md", content: "g" },
+            // 書き出したもの（.app など）はフォルダなので、報告のファイルには入れられないことを伝える
+            { tool: "submit_report", input: { summary: "作りました", files: ["ProjectSettings"] } },
             { tool: "submit_report", input: { summary: "作りました", files: ["g.md"] } },
           ],
         },
@@ -506,7 +541,7 @@ describe("Unity を社員に使わせる", () => {
       await engine.step();
       const last = (key: string) => agent.requests.find((r) => r.replayKey === `t/${key}`) as AgentRunRequest;
       const history = db.prepare("SELECT summary FROM history WHERE kind = 'tool:run_unity'").all();
-      return { engine, boss: last("misaki-02"), ren: last("ren-01"), history };
+      return { engine, boss: last("misaki-02"), ren: last("ren-01"), history, results: agent.results["ren-01"] };
     }
 
     const wide = await go({ fence: "wide", caps: ["command"] });
@@ -523,6 +558,7 @@ describe("Unity を社員に使わせる", () => {
     expect(scope.allowRead[0]).toContain("workspaces");
     expect(wide.history).toEqual([{ summary: "Unity を動かした：check（成功、1秒）" }]);
     seen.wide = wide.ren.allowedTools ?? [];
+    expect(wide.results?.join("\n")).toContain("ProjectSettings はフォルダです");
 
     // サンドボックスなしのプロジェクトでも、Unity に読ませない場所は同じ
     const none = await go({ fence: "none", caps: ["command"] });

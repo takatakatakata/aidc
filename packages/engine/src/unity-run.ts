@@ -1,8 +1,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -18,7 +20,16 @@ import { osRun, sleep } from "./ios-sim.ts";
 import { copyTree } from "./tryout.ts";
 import { bundledPackage, isUnityProject, type UnityUse } from "./unity.ts";
 import { runSealed, type SealedResult, sealPlaces, sealProfile } from "./unity-fence.ts";
-import { GITIGNORE, NEW_MODULES, NEW_PACKAGES, SETUP_CS, SETUP_FILE, TOOL_FILES, TOOL_METAS } from "./unity-files.ts";
+import {
+  GITIGNORE,
+  meta,
+  NEW_MODULES,
+  NEW_PACKAGES,
+  SETUP_CS,
+  SETUP_FILE,
+  TOOL_FILES,
+  TOOL_METAS,
+} from "./unity-files.ts";
 
 // Unity を動かす道具（要件 Q122 (11)、技術検証 M20 t2・t3・t5・t7）。社員のコマンドの中では Unity が動かないため、
 // AIDC が自分のサンドボックス（unity-fence.ts）で囲んで、社員の代わりに画面なしで動かす。
@@ -240,6 +251,36 @@ export function putTools(root: string, project: string) {
   for (const [p, t] of Object.entries(TOOL_METAS)) put(p, t, true);
 }
 
+/**
+ * Assets の中のフォルダの .meta の番号を、フォルダの場所から決める。Unity はその都度でたらめな番号を付けるため、写しで同時に進む
+ * 2人が同じ親フォルダ（Assets/Game など）の下で作ると、統合のときに必ずぶつかる（M20 段階C の通しで分かった）。
+ * known がなければ（動かす前）、.meta のないフォルダに置く。あれば（動かしたあと）、新しくできたフォルダのものだけを直す
+ */
+export function steadyFolders(dir: string, known?: Set<string>): Set<string> {
+  const found = new Set<string>();
+  const walk = (rel: string) => {
+    for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+      // リンクの先は見ない。. で始まるものと ~ で終わるものは、Unity も取り込まない
+      if (!e.isDirectory() || e.name.startsWith(".") || e.name.endsWith("~")) continue;
+      const at = `${rel}/${e.name}`;
+      found.add(at);
+      const path = join(dir, `${at}.meta`);
+      const guid = createHash("md5")
+        .update(`aidc:${at.normalize("NFC")}`)
+        .digest("hex");
+      const st = lstatSync(path, { throwIfNoEntry: false });
+      if (!st) writeFileSync(path, meta(guid, true), { flag: "wx" });
+      else if (known && !known.has(at) && st.isFile()) {
+        const text = readFileSync(path, "utf8");
+        if (text.includes("folderAsset: yes")) writeFileSync(path, text.replace(/^guid: \w+$/m, `guid: ${guid}`));
+      }
+      walk(at);
+    }
+  };
+  if (lstatSync(join(dir, "Assets"), { throwIfNoEntry: false })?.isDirectory()) walk("Assets");
+  return found;
+}
+
 /** 新しいプロジェクトのもと（設定は、このあと Unity の中で AIDC の C# が行う） */
 export function putProject(root: string, project: string, use: UnityUse) {
   const deps: Record<string, string> = {};
@@ -324,8 +365,11 @@ export class UnityHost {
         );
       if (o.action === "create") putProject(root, o.project, use);
       putTools(root, o.project);
+      const folders = steadyFolders(dir);
       await this.warmLibrary(scope, root, o.project, signal);
       const r = await this.once(use, scope, dir, o, signal);
+      // 取り込んだ素材のフォルダは、素材の番号のままにする
+      if (o.action !== "import") steadyFolders(dir, folders);
       if (o.action === "create")
         for (const f of [SETUP_FILE, `${SETUP_FILE}.meta`]) rmSync(join(dir, f), { force: true });
       const { path, rel } = shotFile(root, UNITY_LOG_DIR, `${o.action}.log`);
@@ -420,7 +464,7 @@ export function unityResultText(o: UnityOptions, r: UnityResult): string {
       ? `${what}が終わりました（${r.seconds}秒）。`
       : r.aborted
         ? `${what}を止めました。`
-        : `${what}に失敗しました（${r.timedOut ? "時間切れ" : `終わりの番号 ${r.code}`}、${r.seconds}秒）。`;
+        : `${what}に失敗しました（${r.timedOut ? "時間切れ" : r.code === null ? "Unity が途中で止まった" : `終わりの番号 ${r.code}`}、${r.seconds}秒）。`;
   return [
     head,
     ...(r.hint ? [r.hint] : []),

@@ -190,7 +190,7 @@ export async function captureApp(
       ...new Set(
         r.lines
           .map((l) => l.trim())
-          .filter((l) => /^AIDC SHOT|Exception:|^(SCRIPT |USER )?ERROR|^Shader error|missing|NullReference/i.test(l)),
+          .filter((l) => /^AIDC |Exception:|^(SCRIPT |USER )?ERROR|^Shader error|missing|NullReference/i.test(l)),
       ),
     ];
     return {

@@ -7,7 +7,7 @@
 
 export const TOOLS_DIR = "Assets/AidcTools";
 
-const meta = (guid: string, folder = false) =>
+export const meta = (guid: string, folder = false) =>
   `fileFormatVersion: 2\nguid: ${guid}\n${folder ? "folderAsset: yes\nDefaultImporter:" : "MonoImporter:"}\n  externalObjects: {}\n${
     folder ? "" : "  serializedVersion: 2\n  defaultReferences: []\n  executionOrder: 0\n  icon: {instanceID: 0}\n"
   }  userData: \n  assetBundleName: \n  assetBundleVariant: \n`;
@@ -254,7 +254,13 @@ namespace Aidc
             urp.supportsHDR = true;
             urp.msaaSampleCount = 4;
             urp.shadowDistance = 60;
+            urp.shadowCascadeCount = 2;
             AssetDatabase.CreateAsset(urp, "Assets/Settings/Urp.asset");
+            // 柔らかい影は、C# の口が読み取りだけなので、保存した値を直す
+            var asset = new SerializedObject(urp);
+            var soft = asset.FindProperty("m_SoftShadowsSupported");
+            if (soft != null) soft.boolValue = true;
+            asset.ApplyModifiedPropertiesWithoutUndo();
             GraphicsSettings.defaultRenderPipeline = urp;
             var level = QualitySettings.GetQualityLevel();
             for (var i = 0; i < QualitySettings.names.Length; i++) { QualitySettings.SetQualityLevel(i); QualitySettings.renderPipeline = urp; }

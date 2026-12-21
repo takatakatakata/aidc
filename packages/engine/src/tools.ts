@@ -253,7 +253,7 @@ export const CAPTURE_TOOL: ToolDef = {
   name: "capture_game",
   description:
     "run_unity で書き出した Mac 版のゲーム（.app）か、Godot のプロジェクトを、窓を見せずに動かし、指定した時刻の画面を写す。" +
-    "sandbox の中のコマンドでは画面を使えないため、AIDC が代わりに動かす。通信はできず、保存したものは残らない。キーやタッチの操作はできない（確かめたい場面は、args で渡した引数を見て、ゲームがそこから始まるように作る）。" +
+    "sandbox の中のコマンドでは画面を使えないため、AIDC が代わりに動かす。通信はできず、保存したものは残らない。ゲームが「AIDC 」から始めて書いた行（Unity は Debug.Log、Godot は print）と、例外・エラーも返す。キーやタッチの操作はできない（確かめたい場面は、args で渡した引数を見て、ゲームがそこから始まるように作る）。" +
     `写しは作業フォルダの ${APP_SHOT_DIR}/ に置かれ、Read で見られる。`,
   inputSchema: {
     type: "object",
@@ -892,7 +892,12 @@ function workspaceFile(ctx: Ctx, caller: Caller, runId: string, file: string) {
   if (!existsSync(target)) throw new ToolError(`作業フォルダに ${file} がありません`);
   const rel = relative(root, realpathSync(target));
   if (rel.startsWith("..") || isAbsolute(rel)) throw new ToolError("作業フォルダの外のファイルは扱えません");
-  if (!statSync(join(root, rel)).isFile()) throw new ToolError(`${file} はファイルではありません`);
+  const st = statSync(join(root, rel));
+  if (st.isDirectory())
+    throw new ToolError(
+      `${file} はフォルダです。ファイルだけを指定してください。書き出したアプリや Xcode のプロジェクト（.app・.xcodeproj）はフォルダなので、報告の文に場所を書きます`,
+    );
+  if (!st.isFile()) throw new ToolError(`${file} はファイルではありません`);
   return join(root, rel);
 }
 
