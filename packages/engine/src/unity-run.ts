@@ -175,6 +175,10 @@ export function unityHint(lines: string[], r: { code: number | null; timedOut: b
     return "このプロジェクトを、ほかの Unity（CEO が開いているものなど）が開いています。閉じるまで動かせません。report_blocker で部長に知らせてください。";
   if (r.code !== 0 && !r.timedOut && LICENSE_NG.test(text))
     return "Unity のライセンスを確かめられませんでした。CEO が Unity Hub を開いてログインし、ライセンスを有効にする必要があります。report_blocker で部長に知らせてください。";
+  if (r.code !== 0 && /An error occurred while resolving packages/.test(text)) {
+    const names = [...new Set([...text.matchAll(/^\s+([a-z0-9-]+(?:\.[a-z0-9_-]+)+): /gm)].map((m) => m[1]))];
+    return `Packages/manifest.json に、入れられない部品があります${names.length ? `（${names.join("、")}）` : ""}。Unity は外へ通信できないため、使えるのは Unity に同梱されたものだけです。その行を外し、使っている所を同梱のもので置き換えてください。`;
+  }
   if (r.timedOut) return `時間の上限（${UNITY_LIMIT_SECONDS / 60}分）で止めました。処理を分けてください。`;
   return undefined;
 }
@@ -281,6 +285,64 @@ export function steadyFolders(dir: string, known?: Set<string>): Set<string> {
   return found;
 }
 
+/**
+ * 素材を取り込む前の、プロジェクトの設定を控える。素材には設定ごと入っているものがあり、そのままだと、描き方の設定が変わったり、
+ * 通信しないと入らない部品が manifest.json に足されて、次から Unity が動かなくなったりする（M20 段階C。買った素材で分かった）。
+ * 返す関数は、変わった設定を戻し、素材が求める部品のうち Unity に同梱されたものだけを足して、社員に伝える行を返す
+ */
+export function keepSettings(dir: string, use: UnityUse): () => string[] {
+  const MANIFEST = "Packages/manifest.json";
+  const read = (rel: string) => {
+    const path = join(dir, rel);
+    return lstatSync(path, { throwIfNoEntry: false })?.isFile() ? readFileSync(path, "utf8") : undefined;
+  };
+  const put = (rel: string, text: string) => {
+    // 取り込みの間に置かれたリンクの先には書かない（フォルダごとリンクに替えられていたときも）
+    if (!lstatSync(join(dir, dirname(rel)), { throwIfNoEntry: false })?.isDirectory()) return;
+    rmSync(join(dir, rel), { force: true, recursive: true });
+    writeFileSync(join(dir, rel), text, { flag: "wx" });
+  };
+  const parse = (text?: string): Record<string, string> => {
+    try {
+      return (JSON.parse(text ?? "") as { dependencies?: Record<string, string> }).dependencies ?? {};
+    } catch {
+      return {};
+    }
+  };
+  const settings = lstatSync(join(dir, "ProjectSettings"), { throwIfNoEntry: false })?.isDirectory()
+    ? readdirSync(join(dir, "ProjectSettings")).map((f) => `ProjectSettings/${f}`)
+    : [];
+  const before = new Map([MANIFEST, "Packages/packages-lock.json", ...settings].map((rel) => [rel, read(rel)]));
+  return () => {
+    const had = parse(before.get(MANIFEST));
+    const wants = Object.entries(parse(read(MANIFEST))).filter(([name]) => !(name in had));
+    const changed: string[] = [];
+    for (const [rel, text] of before) {
+      if (text === undefined || read(rel) === text) continue;
+      put(rel, text);
+      if (rel.startsWith("ProjectSettings/")) changed.push(basename(rel));
+    }
+    const add = wants.flatMap(([name]) => {
+      const v = bundledPackage(use, name);
+      return v ? [[name, name.startsWith("com.unity.modules.") ? "1.0.0" : v] as const] : [];
+    });
+    if (add.length) {
+      const all = JSON.parse(before.get(MANIFEST) ?? "{}") as Record<string, unknown>;
+      put(MANIFEST, `${JSON.stringify({ ...all, dependencies: { ...had, ...Object.fromEntries(add) } }, null, 2)}\n`);
+    }
+    const none = wants.filter(([name]) => !add.some(([n]) => n === name));
+    return [
+      ...(changed.length ? [`AIDC 素材が変えたプロジェクトの設定を、元に戻しました：${changed.join("、")}`] : []),
+      ...(add.length ? [`AIDC 素材が求める部品を足しました：${add.map(([n, v]) => `${n} ${v}`).join("、")}`] : []),
+      ...(none.length
+        ? [
+            `AIDC 素材が求める部品のうち、Unity に同梱されていないため入れなかったもの：${none.map(([n, v]) => `${n} ${v}`).join("、")}。これを使うマテリアルなどは、URP の Lit などに置き換えてください`,
+          ]
+        : []),
+    ];
+  };
+}
+
 /** 新しいプロジェクトのもと（設定は、このあと Unity の中で AIDC の C# が行う） */
 export function putProject(root: string, project: string, use: UnityUse) {
   const deps: Record<string, string> = {};
@@ -367,7 +429,9 @@ export class UnityHost {
       putTools(root, o.project);
       const folders = steadyFolders(dir);
       await this.warmLibrary(scope, root, o.project, signal);
+      const settle = o.action === "import" ? keepSettings(dir, use) : undefined;
       const r = await this.once(use, scope, dir, o, signal);
+      const notes = settle?.() ?? [];
       // 取り込んだ素材のフォルダは、素材の番号のままにする
       if (o.action !== "import") steadyFolders(dir, folders);
       if (o.action === "create")
@@ -378,7 +442,7 @@ export class UnityHost {
       const hint = unityHint(r.lines, r);
       return {
         ...r,
-        notable: notableLines(r.lines),
+        notable: [...notableLines(r.lines), ...notes],
         log: rel,
         ...(hint && { hint }),
         ...(built && { output: join(o.project, built) }),

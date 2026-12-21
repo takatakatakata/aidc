@@ -1,5 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentRunRequest } from "@aidc/agent";
@@ -21,6 +30,7 @@ import {
 import { runSealed, type SealInput, sealProfile } from "../src/unity-fence.ts";
 import { TOOL_METAS } from "../src/unity-files.ts";
 import {
+  keepSettings,
   normalizeUnityInput,
   notableLines,
   steadyFolders,
@@ -373,6 +383,50 @@ describe("Unity を動かす", () => {
     expect(steadyFolders(temp("unity-none")).size).toBe(0);
   });
 
+  it("素材が書き換えた設定を元に戻し、求める部品は Unity に同梱されたものだけを足す", async () => {
+    const editor = temp("unity-editor");
+    const ugui = join(editor, "Unity.app/Contents/Resources/PackageManager/BuiltInPackages/com.unity.ugui");
+    mkdirSync(ugui, { recursive: true });
+    writeFileSync(join(ugui, "package.json"), '{"version":"2.7.0"}');
+    const use = { ...USE, dir: editor };
+    const deps = (o: Record<string, string>) => JSON.stringify({ dependencies: o });
+    const make = () => {
+      const root = project();
+      mkdirSync(join(root, "Packages"));
+      writeFileSync(join(root, "Packages/manifest.json"), deps({ "com.unity.modules.audio": "1.0.0" }));
+      writeFileSync(join(root, "ProjectSettings/GraphicsSettings.asset"), "urp");
+      return root;
+    };
+    const root = make();
+    const { h } = host(async () => {
+      const wants = { "com.unity.ugui": "1.0.0", "com.unity.toonshader": "0.10.2-preview" };
+      writeFileSync(join(root, "Packages/manifest.json"), deps(wants));
+      writeFileSync(join(root, "ProjectSettings/GraphicsSettings.asset"), "built-in");
+      return done;
+    });
+    const r = await h.run(use, scope(root), opts({ action: "import" }));
+    expect(JSON.parse(readFileSync(join(root, "Packages/manifest.json"), "utf8")).dependencies).toEqual({
+      "com.unity.modules.audio": "1.0.0",
+      "com.unity.ugui": "2.7.0",
+    });
+    expect(readFileSync(join(root, "ProjectSettings/GraphicsSettings.asset"), "utf8")).toBe("urp");
+    const said = r.notable.join("\n");
+    expect(said).toContain("元に戻しました：GraphicsSettings.asset");
+    expect(said).toContain("足しました：com.unity.ugui 2.7.0");
+    expect(said).toMatch(/入れなかったもの：com\.unity\.toonshader 0\.10\.2-preview/);
+
+    // 変わらなければ何も言わない。フォルダごとリンクに替えられていたら、その先には書かない
+    const same = make();
+    expect(keepSettings(same, use)()).toEqual([]);
+    const settle = keepSettings(same, use);
+    const away = temp("unity-away");
+    writeFileSync(join(away, "GraphicsSettings.asset"), "外");
+    rmSync(join(same, "ProjectSettings"), { recursive: true });
+    symlinkSync(away, join(same, "ProjectSettings"));
+    settle();
+    expect(readFileSync(join(away, "GraphicsSettings.asset"), "utf8")).toBe("外");
+  });
+
   it("社員が置いたリンクの先には、AIDC のファイルを書かない", async () => {
     const root = project();
     const outside = temp("unity-out");
@@ -420,6 +474,13 @@ describe("Unity を動かす", () => {
     );
     expect(unityHint([], { code: null, timedOut: true })).toContain("20分");
     expect(unityHint(["x"], ng)).toBeUndefined();
+    const parts = [
+      "An error occurred while resolving packages:",
+      "  Project has invalid dependencies:",
+      "    com.unity.toonshader: Cannot connect to 'packages.unity.com' (error code: ENOTFOUND).",
+    ];
+    expect(unityHint(parts, { code: null, timedOut: false })).toContain("（com.unity.toonshader）");
+    expect(unityHint(parts, { code: 0, timedOut: false })).toBeUndefined();
     const cut = { ...done, code: null, notable: [], log: "l" };
     expect(unityResultText(opts(), cut)).toContain("Unity が途中で止まった");
     expect(

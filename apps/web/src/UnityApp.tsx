@@ -78,8 +78,11 @@ export function UnitySettings() {
           )}
           <p className="muted">
             社員が作ったプロジェクトをあなたが Unity で開くと、社員の書いた C#
-            がサンドボックスの外で動きます。購入した素材は、あなたが .unitypackage
-            をプロジェクトのフォルダに置くと、社員が取り込めます。
+            がサンドボックスの外で動きます。アセットストアの素材を使わせるときは、Unity の「Package Manager」の「My
+            Assets」で「Download」を押し、できた .unitypackage
+            をプロジェクトのフォルダに写します。社員が取り込みます。ファイルは
+            <code>~/Library/Unity/Asset Store-5.x</code> の中に入ります（Finder
+            の「移動」›「フォルダへ移動」で開けます）。
           </p>
           <details className="godot-skill">
             <summary>社員に付けるスキル「unity」（AIDC が用意したもの。編集できません）</summary>
