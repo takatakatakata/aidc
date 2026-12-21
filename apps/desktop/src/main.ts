@@ -92,6 +92,11 @@ if (restoreAt >= 0) {
     );
   }
 } else if (!app.requestSingleInstanceLock()) {
+  // ターミナルから起動したときは、何も言わずに終わらず、理由とやり方を示す
+  if (!app.isPackaged)
+    console.log(
+      "AIDC がすでに動いているため、起動しませんでした。メニューバーの「AIDCを終了」で終了してから、もう一度実行してください。\n動かしたまま別に開くときは、データの保存先を分けます：AIDC_DATA_DIR=/tmp/aidc-try pnpm start",
+    );
   app.quit();
 } else {
   app.on("second-instance", () => showWindow());
