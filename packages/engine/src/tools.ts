@@ -57,7 +57,7 @@ import {
   unityResultText,
 } from "./unity-run.ts";
 import { all, newId, now, one, run, tx } from "./util.ts";
-import { callerDir } from "./workspaces.ts";
+import { callerDir, tidyAfterDone } from "./workspaces.ts";
 
 const CAPABILITY_HELP =
   "web、command、browser、ios、github:<owner/repo>:<read・branch・main・release>、skill:<名前>・plugin:<名前>・mcp:<名前> のいずれか";
@@ -253,7 +253,7 @@ export const CAPTURE_TOOL: ToolDef = {
   name: "capture_game",
   description:
     "run_unity で書き出した Mac 版のゲーム（.app）か、Godot のプロジェクトを、窓を見せずに動かし、指定した時刻の画面を写す。" +
-    "sandbox の中のコマンドでは画面を使えないため、AIDC が代わりに動かす。通信はできず、保存したものは残らない。ゲームが「AIDC 」から始めて書いた行（Unity は Debug.Log、Godot は print）と、例外・エラーも返す。キーやタッチの操作はできない（確かめたい場面は、args で渡した引数を見て、ゲームがそこから始まるように作る）。" +
+    "sandbox の中のコマンドでは画面を使えないため、AIDC が代わりに動かす。通信はできず、保存したものは残らない。ゲームが「AIDC 」から始めて書いた行（Unity は Debug.Log、Godot は print）と、例外・エラーも返す。キーやタッチの操作はできない（確かめたい場面は、args で渡した引数を見て、ゲームがそこから始まるように作る）。Unity の Mac 版は、写しても遊びが止まらないので、動きの続きを見るときは、1回の起動で時刻を並べて写す（起動が少ないほど速い）。" +
     `写しは作業フォルダの ${APP_SHOT_DIR}/ に置かれ、Read で見られる。`,
   inputSchema: {
     type: "object",
@@ -1430,6 +1430,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         throw new ToolError(`ステップ${step.seq}の成果がまだ受理されていません。review_work で受理してください`);
       if (!step.needsApproval) {
         run(ctx.db, "UPDATE plan_steps SET status = 'done' WHERE id = ?", step.id);
+        tidyAfterDone(ctx, r.id);
         syncApprovalPhase(ctx, r.id);
         ctx.bus.emit({ topic: "projects", projectId: r.project_id }, { topic: "org" });
         const done = { ...p, steps: p.steps.map((s) => (s.id === step.id ? { ...s, status: "done" as const } : s)) };

@@ -253,10 +253,15 @@ const SHOT_CS = `${HEAD}// Mac 版だけに入ります。AIDC が -aidcShot を
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
 
 namespace Aidc
 {
@@ -278,41 +283,91 @@ namespace Aidc
             if (Application.targetFrameRate <= 0) Application.targetFrameRate = 60;
             var go = new GameObject("AidcShot");
             DontDestroyOnLoad(go);
-            go.AddComponent<Shot>().StartCoroutine(Run(Arg("-aidcShot")));
+            var shot = go.AddComponent<Shot>();
+            var size = (Arg("-aidcSize") ?? "1280x720").Split('x').Select(int.Parse).ToArray();
+            shot.w = size[0];
+            shot.h = size[1];
+            shot.rt = new RenderTexture(shot.w, shot.h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            shot.rt.Create();
+            shot.Aim();
+            if (shot.cam != null) shot.cam.Render();
+            shot.StartCoroutine(shot.Run(Arg("-aidcShot")));
         }
 
-        static IEnumerator Run(string dir)
+        int w, h, pending;
+        RenderTexture rt;
+        Camera cam;
+        readonly List<Canvas> moved = new List<Canvas>();
+
+        // 写すあいだは、起動から終わりまで、カメラを写しの大きさの絵に描かせ、画面に重ねる UI もカメラの前に置く。
+        // 窓のない起動では画面に重ねる UI が描かれず、写すときだけ切り替えると、縦横の比と UI の位置が1回遅れて変わるため。
+        // 初めて描く大きさの準備（数秒かかる）は、起動のときに一度描いて済ませる
+        void LateUpdate() => Aim();
+
+        void Aim()
         {
-            var size = (Arg("-aidcSize") ?? "1280x720").Split('x').Select(int.Parse).ToArray();
-            var rt = new RenderTexture(size[0], size[1], 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var c = Camera.main != null ? Camera.main : Camera.allCameras.Where(x => x.targetTexture == null || x.targetTexture == rt).OrderByDescending(x => x.depth).FirstOrDefault();
+            if (c == null) return;
+            if (c != cam)
+            {
+                if (cam != null) { cam.targetTexture = null; cam.ResetAspect(); }
+                cam = c;
+            }
+            if (cam.targetTexture != rt) cam.targetTexture = rt;
+            cam.aspect = (float)w / h;
+            foreach (var x in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (!x.isRootCanvas || x.renderMode != RenderMode.ScreenSpaceOverlay) continue;
+                x.renderMode = RenderMode.ScreenSpaceCamera;
+                x.planeDistance = cam.nearClipPlane + 0.01f;
+                moved.Add(x);
+            }
+            moved.RemoveAll(x => x == null);
+            foreach (var x in moved) if (x.worldCamera != cam) x.worldCamera = cam;
+        }
+
+        IEnumerator Run(string dir)
+        {
             var n = 0;
             foreach (var at in (Arg("-aidcAt") ?? "2").Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)))
             {
                 while (Time.realtimeSinceStartup < at) yield return null;
                 yield return new WaitForEndOfFrame();
-                n++;
-                var cam = Camera.main != null ? Camera.main : Camera.allCameras.OrderByDescending(c => c.depth).FirstOrDefault();
+                var file = Path.Combine(dir, ++n + ".png");
+                var t0 = Time.realtimeSinceStartup;
+                var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
                 if (cam == null) { Console.WriteLine($"AIDC SHOT NG {at}秒：カメラがありません"); continue; }
-                // 窓がないと、画面に重ねる UI は描かれない。写す間だけ、カメラの前に置いて描かせる
-                var over = FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Where(c => c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay).ToArray();
-                var target = cam.targetTexture;
-                cam.targetTexture = rt;
-                foreach (var c in over) { c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.01f; }
+                // 窓のない起動では、カメラはひとりでは描かないため、写す時だけ描かせる
+                Aim();
                 Canvas.ForceUpdateCanvases();
-                for (var i = 0; i < 3; i++) cam.Render();
-                RenderTexture.active = rt;
-                var t = new Texture2D(size[0], size[1], TextureFormat.RGB24, false);
-                t.ReadPixels(new Rect(0, 0, size[0], size[1]), 0, 0);
-                t.Apply();
-                RenderTexture.active = null;
-                cam.targetTexture = target;
-                foreach (var c in over) { c.renderMode = RenderMode.ScreenSpaceOverlay; c.worldCamera = null; }
-                File.WriteAllBytes(Path.Combine(dir, n + ".png"), t.EncodeToPNG());
-                Destroy(t);
-                Console.WriteLine($"AIDC SHOT OK {at}秒 場面={UnityEngine.SceneManagement.SceneManager.GetActiveScene().name} カメラ={cam.name} UI={over.Length}");
+                cam.Render();
+                pending++;
+                // 読み出しを待たずに遊びを進め、届いてから、遊びと別のスレッドで PNG にして書く
+                AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32, r =>
+                {
+                    if (r.hasError) { Console.WriteLine($"AIDC SHOT NG {at}秒：絵を読み出せませんでした"); pending--; return; }
+                    var raw = r.GetData<byte>().ToArray();
+                    Task.Run(() =>
+                    {
+                        try { File.WriteAllBytes(file, Png(raw, w, h)); }
+                        catch (Exception e) { Console.WriteLine($"AIDC SHOT NG {at}秒：{e.Message}"); }
+                        finally { Interlocked.Decrement(ref pending); }
+                    });
+                });
+                Console.WriteLine($"AIDC SHOT OK {at}秒（写した時刻 {t0:F2}秒） 場面={scene} カメラ={cam.name} UI={moved.Count}");
             }
+            var limit = Time.realtimeSinceStartup + 20;
+            while (Volatile.Read(ref pending) > 0 && Time.realtimeSinceStartup < limit) yield return null;
             Console.WriteLine("AIDC_EXIT 0");
             Application.Quit(0);
+        }
+
+        /** 読み出した RGBA（下の行から）を、透けのない PNG にする。Unity の PNG 化はスレッドから呼べる */
+        static byte[] Png(byte[] rgba, int w, int h)
+        {
+            var rgb = new byte[w * h * 3];
+            for (int i = 0, j = 0; i < w * h; i++, j += 3) { rgb[j] = rgba[i * 4]; rgb[j + 1] = rgba[i * 4 + 1]; rgb[j + 2] = rgba[i * 4 + 2]; }
+            return ImageConversion.EncodeArrayToPNG(rgb, GraphicsFormat.R8G8B8_UNorm, (uint)w, (uint)h).ToArray();
         }
     }
 }

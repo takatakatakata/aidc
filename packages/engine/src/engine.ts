@@ -1352,6 +1352,7 @@ export class Engine {
         if (e.kind === "text" && !e.parentToolUseId) text = e.text;
         if (e.kind === "limit") {
           recordLimit(db, e.status, e.windows);
+          run(db, "UPDATE agent_runs SET usage = ? WHERE id = ?", JSON.stringify(e.windows), agentRunId);
           this.bus.emit({ topic: "usage" });
         }
         if (e.kind === "finished") {
@@ -1684,6 +1685,7 @@ export class Engine {
         if (e.kind === "tool" && e.name === "Bash" && caller.confirm) recordCommand(this.ctx, caller, e.input);
         if (e.kind === "limit") {
           recordLimit(db, e.status, e.windows);
+          run(db, "UPDATE agent_runs SET usage = ? WHERE id = ?", JSON.stringify(e.windows), agentRunId);
           this.bus.emit({ topic: "usage" });
         }
         if (e.kind === "finished") {

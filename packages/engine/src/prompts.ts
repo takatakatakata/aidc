@@ -283,6 +283,10 @@ function godotLines(use: GodotUse | undefined, fence: Fence): string[] {
   ];
 }
 
+/** 見た目の数の目安の扱い（M20 段階C：数に合わせる直しで計画を2回足した） */
+const VISUAL_GOALS =
+  "- 見た目の数の目安（暗い点の割合、明るさの比など）は、写した絵を見る助けで、合否そのものではありません。目安を決めるときは、ぶつかったときの優先の順も一緒に決めます。目安と、写した絵で見た見た目がぶつかったら、見た目を優先します。目安だけを満たすための直しを重ねません。";
+
 /** Unity の使い方（Q122 (11)）。条件は Godot と同じ。member：Unity を動かす道具を持つのはメンバーだけ */
 export function unityBlock(use: UnityUse | undefined, caps: readonly string[], fence: Fence, member = true): string[] {
   const u = unityFor(use, caps, fence);
@@ -292,6 +296,7 @@ export function unityBlock(use: UnityUse | undefined, caps: readonly string[], f
       "",
       "【Unity】",
       "- あなたは Unity を動かせません。確かめるときは、メンバーが専用フォルダに書き出した Mac 版（Build/mac/）を capture_game で写して見ます。直しはメンバーに返します。",
+      VISUAL_GOALS,
     ];
   return [
     "",
@@ -299,6 +304,7 @@ export function unityBlock(use: UnityUse | undefined, caps: readonly string[], f
     `- この Mac には Unity ${u.version} が入っています。Unity はコマンドからは動きません（サンドボックスの中では動かず、外での実行も申請しません）。AIDC の道具 run_unity（mcp__aidc__run_unity）で動かします。`,
     "- Unity を使う仕事では、始める前に必ず Skill の道具で、AIDC のスキル「aidc-tools:unity」を読み、その手順に従います。",
     "- 見た目は、run_unity で書き出した Mac 版を capture_game（mcp__aidc__capture_game）で写し、Read で絵を見て確かめます。",
+    VISUAL_GOALS,
     "- Xcode の組み立て（xcodebuild）はしません。iPhone 向けは Xcode のプロジェクトまでを書き出し、組み立ては CEO が「iPhone に入れる」を押したときに AIDC が行います。",
   ];
 }

@@ -101,6 +101,10 @@ test("並列の計画書：計画書の確認とプロジェクトの詳細に�
     await expect(sum).toContainText("依頼待ち 1件");
     await expect(sum).toContainText("部長の確認待ち 2件");
     await expect(detail.getByText("作業中のステップ")).toBeVisible();
+    // 仕事の重さは料金でなく利用枠で示す（要件 Q083）。試験の応答には利用枠の状態がないため「—」
+    await expect(detail.getByText("利用枠の上限で止まった")).toBeVisible();
+    await expect(detail.getByText("週の枠（始め → 今）")).toBeVisible();
+    await expect(detail.getByText("同じ期間のほかの利用も含む")).toBeVisible();
     const flow = detail.getByRole("group", { name: "ステップの流れ" });
     const card = (n: number) => flow.locator(`[data-seq="${n}"]`);
     const states = ["done", "review", "review", "ready", "waiting", "waiting"];

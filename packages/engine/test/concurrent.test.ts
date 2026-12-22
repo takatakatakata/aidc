@@ -691,6 +691,66 @@ describe("コードの作業場所（段階C）", () => {
     expect(git(folder, "status", "--porcelain")).toBe("?? design.md");
   });
 
+  it("終わったステップの写しは、作り直せるキャッシュを消し、専用フォルダに取り込まれたら写しごと消す", async () => {
+    const folder = repo();
+    // Unity の Library のような、git が無視する作り直せるキャッシュ
+    writeFileSync(join(folder, ".gitignore"), "Library/\n");
+    git(folder, "add", ".gitignore");
+    git(folder, "commit", "-q", "-m", "無視するもの");
+    const g1 = gate();
+    const g2 = gate();
+    const g3 = gate();
+    const t = setup({
+      "misaki-01": { actions: [PLAN] },
+      "misaki-02": { actions: [ask(1), ask(2)] },
+      "ren-01": { hold: g1.p, actions: report("src/ui/a.js") },
+      "aoi-01": { hold: g2.p, actions: report("src/store/b.js") },
+      "misaki-03": { actions: both },
+      "misaki-04": { actions: both },
+      "ren-02": { hold: g3.p, actions: report("index.html") },
+      "misaki-05": {
+        actions: [
+          ...accept(3),
+          { tool: "report_completion", input: { summary: "完成", assessment: "動く：満たす", record: "# 実績書" } },
+        ],
+      },
+    });
+    const pid = t.start("Webアプリ", folder);
+    await t.until("計画の確認依頼", () => t.done("misaki-01"));
+    t.approvePlan();
+    await t.until("2人の作業", () => t.ran("ren-01") && t.ran("aoi-01"));
+    const [s1, s2] = t.db.prepare("SELECT id FROM plan_steps ORDER BY seq").all() as { id: string }[];
+    const w1 = join(folder, ".aidc/work", s1?.id ?? "");
+    const w2 = join(folder, ".aidc/work", s2?.id ?? "");
+    mkdirSync(join(w1, "Library"), { recursive: true });
+    writeFileSync(join(w1, "Library/cache.bin"), "x");
+    g1.open();
+    await t.until("ステップ1の完了", () => t.done("misaki-03"));
+    // ステップ1は終わったが、まだ専用フォルダに取り込まれていない：キャッシュだけ消し、成果は部長が読めるように残す
+    expect(existsSync(join(w1, "Library"))).toBe(false);
+    expect(existsSync(join(w1, "src/ui/a.js"))).toBe(true);
+    expect(existsSync(w2)).toBe(true);
+    g2.open();
+    await t.until("統合の開始", () => t.ran("ren-02"));
+    // 統合が専用フォルダに取り込んだので、写しは両方とも消え、ブランチは残る
+    expect(existsSync(w1)).toBe(false);
+    expect(existsSync(w2)).toBe(false);
+    expect(readFileSync(join(folder, "src/ui/a.js"), "utf8")).toContain("src/ui/a.js");
+    expect(git(folder, "branch", "--list", "aidc/*").replace(/[ *]/g, "").split("\n")).toEqual([
+      "aidc/1-step1",
+      "aidc/1-step2",
+    ]);
+    const notes = t.db
+      .prepare("SELECT body FROM messages WHERE kind = 'system' AND body LIKE '%片付けました%'")
+      .all() as { body: string }[];
+    expect(notes.map((n) => n.body)).toEqual([
+      "専用フォルダに取り込み終えたステップの作業場所（写し）を片付けました：ステップ1、ステップ2",
+    ]);
+    g3.open();
+    await t.until("完了", () => t.project(pid)?.status === "completed");
+    expect(existsSync(join(folder, ".aidc/work"))).toBe(false);
+  });
+
   it("利用者の commit されていない変更と取り込むファイルが重なれば、上書きせずに取り込まず、統合の担当に知らせる", async () => {
     const folder = repo();
     // 利用者が専用フォルダで、保存のステップと同じファイルを書きかけている

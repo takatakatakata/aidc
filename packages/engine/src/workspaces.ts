@@ -305,7 +305,70 @@ export function prepareStep(
     .map((n) => steps.find((x) => x.seq === n))
     .filter((x): x is StepRow => Boolean(x?.branch));
   if (deps.length) notes.push(...mergeInto(main, cwd, deps, notices));
+  // 取り込み終えたステップの写しを片付ける（Unity では写し1つが 2GB を超える。M20 段階C）
+  const runId = one<{ run_id: string }>(db, "SELECT run_id FROM plans WHERE id = ?", s.plan_id)?.run_id;
+  if (runId) {
+    const t = tidyWorkspaces(db, main, runId);
+    if (t.removed.length)
+      notices.push(
+        `専用フォルダに取り込み終えたステップの作業場所（写し）を片付けました：${t.removed.map((n) => `ステップ${n}`).join("、")}`,
+      );
+  }
   return { cwd, note: notes.join("\n"), notices };
+}
+
+/** 作り直せるキャッシュのフォルダ（git が無視しているときだけ消す）。Unity と Godot */
+const CACHE_DIRS = ["Library", "Temp", "Logs", "obj", ".godot"];
+
+/**
+ * 終わったステップの写しを片付ける。作業用ブランチが専用フォルダの今の状態に取り込まれていれば写しごと消し、
+ * まだなら、作り直せるキャッシュ（Unity の Library など）だけを消して、成果のファイルは部長が読めるように残す。
+ * 変更はその前に commit して専用フォルダへ渡すので、ブランチは残る
+ */
+export function tidyWorkspaces(
+  db: DatabaseSync,
+  main: string,
+  runId: string,
+): { removed: number[]; trimmed: number[] } {
+  const removed: number[] = [];
+  const trimmed: number[] = [];
+  if (!isRepo(main)) return { removed, trimmed };
+  const steps = all<StepRow>(
+    db,
+    `SELECT ${STEP_COLS.split(", ")
+      .map((c) => `s.${c}`)
+      .join(
+        ", ",
+      )} FROM plan_steps s JOIN plans p ON p.id = s.plan_id WHERE p.run_id = ? AND s.workdir != '' AND s.status = 'done'`,
+    runId,
+  );
+  for (const s of steps) {
+    const dir = join(main, s.workdir);
+    try {
+      if (!existsSync(dir)) {
+        run(db, "UPDATE plan_steps SET workdir = '' WHERE id = ?", s.id);
+        continue;
+      }
+      collectStep(main, s);
+      if (!git(dir, ["status", "--porcelain"]).trim() && ok(main, ["merge-base", "--is-ancestor", s.branch, "HEAD"])) {
+        rmSync(dir, { recursive: true, force: true });
+        run(db, "UPDATE plan_steps SET workdir = '' WHERE id = ?", s.id);
+        removed.push(s.seq);
+        continue;
+      }
+      let cut = false;
+      for (const c of CACHE_DIRS) {
+        if (existsSync(join(dir, c)) && ok(dir, ["check-ignore", "-q", c])) {
+          rmSync(join(dir, c), { recursive: true, force: true });
+          cut = true;
+        }
+      }
+      if (cut) trimmed.push(s.seq);
+    } catch {
+      // 取り込めないときは写しを残す（完了のときの片付けで、もう一度取り込む）
+    }
+  }
+  return { removed, trimmed };
 }
 
 /** 作業場所（専用フォルダか写し）に、先に終えたステップのブランチを順に取り込む。ぶつかったら止めて直し方を返す */
@@ -403,6 +466,15 @@ export function cleanupWorkspaces(db: DatabaseSync, main: string, runId: string)
   const work = join(main, WORK_DIR);
   if (existsSync(work) && readdirSync(work).length === 0) rmSync(work, { recursive: true, force: true });
   return problems;
+}
+
+/** ステップが終わったときの片付け（専用フォルダが見つからないときなどは何もしない） */
+export function tidyAfterDone(ctx: Ctx, runId: string) {
+  try {
+    tidyWorkspaces(ctx.db, workspaceDir(ctx, runId), runId);
+  } catch {
+    // 片付けは、次のステップの始めと完了のときにもう一度行う
+  }
 }
 
 /** 道具を呼んだ社員の作業場所（メンバーのステップに写しがあればその写し、なければ専用フォルダ） */

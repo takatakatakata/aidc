@@ -1227,6 +1227,14 @@ export const migrations: readonly Migration[] = [
           AND (data LIKE '%"packages"%' OR data LIKE '%"service:%');
     `,
   },
+  {
+    version: 35,
+    description:
+      "AIの実行ごとに、実行の中で届いた利用枠の状態を残す（プロジェクトの利用枠の使い方を示すため。M20 段階C）",
+    sql: `
+      ALTER TABLE agent_runs ADD COLUMN usage TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

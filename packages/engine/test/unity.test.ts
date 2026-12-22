@@ -325,6 +325,11 @@ describe("Unity を動かす", () => {
     expect(profile).toContain(`(deny file-write* (subpath "${join(root, "Assets/Other")}"))`);
     expect(profile).not.toContain(`"${join(root, "Library")}"`);
     expect(readFileSync(join(root, "Assets/AidcTools/Editor/AidcTools.cs"), "utf8")).toContain("class Tools");
+    // 写しは、読み出しを待たず、PNG にするのも遊びと別のスレッド（写すたびに遊びが止まらない。M20 段階C）
+    const shot = readFileSync(join(root, "Assets/AidcTools/AidcShot.cs"), "utf8");
+    expect(shot).toContain("AsyncGPUReadback.Request");
+    expect(shot).toContain("Task.Run");
+    expect(shot).not.toContain("ReadPixels");
     // 番号は決めておき、写しで進むステップどうしで食い違わない
     expect(new Set(Object.values(TOOL_METAS).map((m) => /guid: (\w{32})\n/.exec(m)?.[1])).size).toBe(4);
     expect(r.notable).toEqual(["Assets/A.cs(3,5): error CS0103: The name 'x' does not exist", "AIDC hello"]);
@@ -505,12 +510,17 @@ describe("Unity を社員に使わせる", () => {
       /6000\.7\.1f1[\s\S]*run_unity[\s\S]*aidc-tools:unity/,
     );
     expect(unityBlock(USE, ["command"], "wide", false).join("\n")).toContain("あなたは Unity を動かせません");
+    // 見た目の数の目安は、部長にもメンバーにも「見た目を優先する」と伝える
+    for (const member of [true, false])
+      expect(unityBlock(USE, ["command"], "wide", member).join("\n")).toContain("見た目を優先します");
+    expect(UNITY_SKILL).not.toContain("assets/LICENSES.md");
     expect(unityBlock(USE, ["command"], "standard")).toEqual([]);
     for (const w of [
       "PostProcessData",
       "AddObjectToAsset",
       ".meta",
-      "assets/LICENSES.md",
+      "docs/LICENSES.md",
+      "ぶつかったら",
       "Unity-iPhone.xcodeproj",
       "xcodebuild",
     ])

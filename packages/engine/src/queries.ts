@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { LIMIT_REACHED } from "@aidc/agent";
 import type {
   Appearance,
   Assignment,
@@ -17,6 +18,7 @@ import type {
   RoleDetail,
   RoundSummary,
   RunPhase,
+  RunUsage,
   Schedule,
   ScheduleSlot,
   Task,
@@ -711,17 +713,56 @@ export function projects(db: DatabaseSync): ProjectSummary[] {
   );
 }
 
+/** 回の AI の使い方：実行の回数、利用枠の上限で止まった回数と時間、週の枠の使用率の始めと今（要件 Q083） */
+export function runUsage(db: DatabaseSync, runId: string): RunUsage {
+  const rows = all<{
+    reason: string;
+    error: string;
+    started_at: string;
+    ended_at: string | null;
+    usage: string;
+    cost_usd: number | null;
+  }>(
+    db,
+    "SELECT reason, error, started_at, ended_at, usage, cost_usd FROM agent_runs WHERE run_id = ? ORDER BY started_at",
+    runId,
+  );
+  let limitStops = 0;
+  let limitMs = 0;
+  const week: number[] = [];
+  rows.forEach((a, i) => {
+    // 枠の名前の入る文言を上限と見分けられなかった版の記録（M20 段階C の見本）も、文言から数える
+    if (a.reason === "limit" || (a.reason === "error" && LIMIT_REACHED.test(a.error))) {
+      limitStops++;
+      // 止まっていた時間：上限で止まった実行の終わりから、次の実行の始まりまで（まだなければ今まで）
+      const from = Date.parse(a.ended_at ?? a.started_at);
+      const next = rows.slice(i + 1).find((b) => Date.parse(b.started_at) >= from);
+      limitMs += Math.max(0, (next ? Date.parse(next.started_at) : Date.now()) - from);
+    }
+    try {
+      const w = (JSON.parse(a.usage || "[]") as { name?: string; utilization?: number }[]).find(
+        (x) => x.name === "seven_day" && typeof x.utilization === "number",
+      );
+      if (w?.utilization !== undefined) week.push(Math.round(w.utilization * 100));
+    } catch {
+      // 読めない記録は使わない
+    }
+  });
+  return {
+    runs: rows.length,
+    costUsd: rows.reduce((n, a) => n + (a.cost_usd ?? 0), 0),
+    limitStops,
+    limitMinutes: Math.round(limitMs / 60_000),
+    week: week.length ? { first: week[0] ?? 0, last: week.at(-1) ?? 0 } : null,
+  };
+}
+
 export function project(db: DatabaseSync, id: string): ProjectDetail | undefined {
   const p = projectRow(db, id);
   if (!p || p.deleted_at) return undefined;
   const r = latestRun(db, id);
   let run: ProjectRun | null = null;
   if (r) {
-    const usage = one<{ n: number; cost: number | null }>(
-      db,
-      "SELECT count(*) AS n, sum(cost_usd) AS cost FROM agent_runs WHERE run_id = ?",
-      r.id,
-    );
     run = {
       id: r.id,
       seq: r.seq,
@@ -736,7 +777,7 @@ export function project(db: DatabaseSync, id: string): ProjectDetail | undefined
         0,
       tasks: tasksOf(db, r.id),
       documents: documentsOfRun(db, r.id),
-      usage: { runs: usage?.n ?? 0, costUsd: usage?.cost ?? 0 },
+      usage: runUsage(db, r.id),
     };
   }
   const waiting = one<{ slot_at: string | null; created_at: string }>(

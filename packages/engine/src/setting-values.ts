@@ -99,7 +99,7 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   "run.totalMinutes": { default: "180", check: int(30, 1440), label: "1回のプロジェクトの総実行時間の上限（分）" },
   "run.onPause": { default: "finish", check: oneOf(["finish", "now"]), label: "中断したときの実行中の作業" },
   "run.resumeOnStart": { default: "auto", check: oneOf(["auto", "hold"]), label: "起動したときの再開" },
-  "run.showCost": { default: "1", check: flag, label: "参考の料金を表示する" },
+  "run.showCost": { default: "0", check: flag, label: "参考の料金を表示する" },
   "office.names": { default: "always", check: oneOf(["always", "hover"]), label: "オフィスの名前の札" },
   "office.bubbles": { default: "1", check: flag, label: "社員の状態の吹き出し" },
   "office.motion": { default: "1", check: flag, label: "社員を動かす" },

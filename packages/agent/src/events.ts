@@ -73,8 +73,9 @@ const resultText = (c: unknown): string =>
       : "";
 
 const NOT_LOGGED_IN = /not logged in|please run \/login/i;
-/** 利用枠の上限に達したときの文言（例：「Claude AI usage limit reached|1765000000」「You've hit your limit · resets 3pm」） */
-const LIMIT_REACHED = /usage limit|hit your limit|limit reached|rate limit/i;
+/** 利用枠の上限に達したときの文言（例：「Claude AI usage limit reached|1765000000」「You've hit your limit · resets 3pm」
+ *  「You've hit your 5-hour limit · resets 5am (Asia/Tokyo)」。枠の名前が入る形は M20 段階C で見つかった） */
+export const LIMIT_REACHED = /usage limit|hit your (?:[\w-]+ )?limit|limit reached|rate limit/i;
 export const NOT_LOGGED_IN_MESSAGE =
   "Claude Code にログインしていません。ターミナルで claude を起動し、/login でログインしてください";
 

@@ -23,6 +23,7 @@ export {
   type AgentEvent,
   createLineParser,
   type FinishReason,
+  LIMIT_REACHED,
   type LimitWindow,
   NOT_LOGGED_IN_MESSAGE,
   type StreamMessage,

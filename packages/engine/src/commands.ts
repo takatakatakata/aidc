@@ -44,6 +44,7 @@ import { settingValue } from "./setting-values.ts";
 import { nextStepsAdvice, syncApprovalPhase } from "./steps.ts";
 import { moveToTrash, projectDocuments } from "./trash.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
+import { tidyAfterDone } from "./workspaces.ts";
 
 // CEOの操作。画面（PC・スマホ）は API からここを呼ぶ。
 // 状態の版（version）が合わない操作は、先に別の操作が反映されたものとして断る。
@@ -456,6 +457,7 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput, checke
         if (!step) throw new OperationError("ステップが見つかりません", 404);
         if (input.decision === "approve") {
           run(ctx.db, "UPDATE plan_steps SET status = 'done' WHERE id = ?", step.id);
+          tidyAfterDone(ctx, r.id);
           close("approved");
           syncApprovalPhase(ctx, r.id);
           say(`${at} ステップ${step.seq}「${step.title}」を承認しました。${comment}`.trim());

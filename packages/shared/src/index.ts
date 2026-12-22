@@ -904,7 +904,20 @@ export interface ProjectRun {
   proposedPlan: Plan | null;
   tasks: Task[];
   documents: DocumentInfo[];
-  usage: { runs: number; costUsd: number };
+  usage: RunUsage;
+}
+
+/** 回の AI の使い方（要件 Q083。サブスクリプションでは料金でなく利用枠の上限が仕事を止めるため、枠の使い方を示す） */
+export interface RunUsage {
+  /** AI の実行の回数 */
+  runs: number;
+  /** API で実行した場合の参考の料金（請求される額ではない） */
+  costUsd: number;
+  /** 利用枠の上限で止まった回数と、止まっていたおよその時間（分） */
+  limitStops: number;
+  limitMinutes: number;
+  /** 週の枠の使用率（%）。回の最初と最後の実行で届いた値。同じ期間のほかの利用も含む。届いていなければ null */
+  week: { first: number; last: number } | null;
 }
 
 export interface ProjectDetail extends ProjectSummary {

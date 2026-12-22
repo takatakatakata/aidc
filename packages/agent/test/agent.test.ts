@@ -47,7 +47,12 @@ describe("toEvents", () => {
   });
 
   it("利用枠の上限で止まった結果を limit とし、利用枠の状態を読み取る", () => {
-    for (const text of ["Claude AI usage limit reached|1765000000", "You've hit your limit · resets 3pm"]) {
+    for (const text of [
+      "Claude AI usage limit reached|1765000000",
+      "You've hit your limit · resets 3pm",
+      "You've hit your 5-hour limit · resets 5am (Asia/Tokyo)",
+      "You've hit your weekly limit · resets Dec 27",
+    ]) {
       expect(toEvents({ type: "result", subtype: "success", is_error: true, result: text })[0]).toMatchObject({
         kind: "finished",
         ok: false,

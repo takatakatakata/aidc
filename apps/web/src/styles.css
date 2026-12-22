@@ -1285,6 +1285,12 @@ html:is(.phone, .tablet) .ask-docs .file {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.figures dd small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
 /* 計画書のステップのフロー図（Q078・Q045）。札は HTML、矢印は SVG */
 .pflow-toggle {
   margin: 0 0 8px;

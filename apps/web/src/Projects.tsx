@@ -668,6 +668,20 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
                 <dt>AIの実行</dt>
                 <dd>{run.usage.runs}回</dd>
               </div>
+              <div>
+                <dt>利用枠の上限で止まった</dt>
+                <dd>
+                  {run.usage.limitStops}回
+                  {run.usage.limitStops > 0 && <small>合わせて約{minutesText(run.usage.limitMinutes)}</small>}
+                </dd>
+              </div>
+              <div>
+                <dt>週の枠（{run.endedAt ? "始め → 終わり" : "始め → 今"}）</dt>
+                <dd>
+                  {run.usage.week ? `${run.usage.week.first}% → ${run.usage.week.last}%` : "—"}
+                  <small>同じ期間のほかの利用も含む</small>
+                </dd>
+              </div>
             </dl>
           )}
 
@@ -1221,4 +1235,10 @@ export function RequestToDepartment({ id, onBack }: { id: string } & Back) {
       <Notice text={error} />
     </Sheet>
   );
+}
+
+/** 分を「X時間Y分」に */
+function minutesText(m: number): string {
+  const h = Math.floor(m / 60);
+  return h ? `${h}時間${m % 60 ? `${m % 60}分` : ""}` : `${m}分`;
 }

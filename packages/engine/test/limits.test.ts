@@ -116,6 +116,12 @@ describe("利用枠の上限", () => {
     expect(queries.project(db, pid)?.phase).toBe("plan_review");
     expect(db.prepare("SELECT limited_until FROM usage_state").get()).toEqual({ limited_until: null });
     expect(usageOf(db, undefined).waiting).toEqual([]);
+    // プロジェクトの詳細：上限で止まった回数と、実行の中で届いた週の枠の使用率（要件 Q083）
+    expect(queries.project(db, pid)?.run?.usage).toMatchObject({
+      runs: 2,
+      limitStops: 1,
+      week: { first: 42, last: 42 },
+    });
   });
 
   it("リセット予定が分からないまま上限で止まったら、しばらく待ってから試す", async () => {
