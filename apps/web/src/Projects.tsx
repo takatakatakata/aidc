@@ -1,4 +1,5 @@
 import {
+  type AssetShelf,
   afterLabel,
   checkSchedule,
   type DocumentInfo,
@@ -13,6 +14,7 @@ import {
   type TrashCheck,
 } from "@aidc/shared";
 import { useEffect, useState } from "react";
+import { AssetPicker, ProjectAssets } from "./Assets.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { ExpoSection } from "./ExpoGo.tsx";
@@ -148,6 +150,8 @@ const EMPTY: ProjectInput = { title: "", body: "", goal: "", completionApproval:
 interface ProjectDraftData {
   form: ProjectInput;
   refDocs: PickedRef[];
+  /** 使う素材（素材棚の id。Q126） */
+  assets?: string[];
   recurring: boolean;
   folder: string;
   schedule: Schedule;
@@ -157,6 +161,7 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
   const { nav } = useApp();
   const [form, setForm] = useState<ProjectInput>(EMPTY);
   const [refDocs, setRefDocs] = useState<PickedRef[]>([]);
+  const [assets, setAssets] = useState<string[]>([]);
   const [recurring, setRecurring] = useState(false);
   const [folder, setFolder] = useState("");
   const [schedule, setSchedule] = useState<Schedule>(() => defaultSchedule());
@@ -177,6 +182,7 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
           notes: p.notes,
         });
         setRefDocs(p.refDocs);
+        setAssets(p.assets.map((a) => a.id));
         setRecurring(Boolean(p.schedule));
         setFolder(p.folder);
         if (p.schedule) setSchedule(p.schedule);
@@ -197,10 +203,11 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
       form.refs?.trim() ||
       form.notes?.trim() ||
       refDocs.length ||
+      assets.length ||
       folder ||
       recurring
     ),
-    data: () => ({ form, refDocs, recurring, folder, schedule }),
+    data: () => ({ form, refDocs, assets, recurring, folder, schedule }),
     load: async (d) => {
       const notes: string[] = [];
       setForm({ ...EMPTY, ...d.form });
@@ -212,6 +219,10 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
         else notes.push(`参考資料「${r.title}」はゴミ箱に移されたか削除されたため、外しました。`);
       }
       setRefDocs(kept);
+      // 棚から外した素材は外す
+      const shelf = await call<AssetShelf>("GET", "/api/assets").catch(() => undefined);
+      const ids = new Set(shelf?.assets.map((a) => a.id));
+      setAssets((d.assets ?? []).filter((x) => ids.has(x)));
       setRecurring(Boolean(d.recurring));
       setFolder(window.aidc?.pickFolder ? (d.folder ?? "") : "");
       setSchedule(d.schedule ?? defaultSchedule());
@@ -230,6 +241,7 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
       const body = {
         ...form,
         refDocs: refDocs.map((r) => r.id),
+        assets,
         schedule: recurring ? schedule : null,
         // 専用フォルダはPCでだけ選ぶ。選べない画面では送らず、いまの指定のままにする
         ...(window.aidc?.pickFolder ? { folder } : {}),
@@ -330,6 +342,21 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
               placeholder="資料室にないもの（Webのページなど）と、参考にしてほしい点"
             />
           </div>
+        </Field>
+        <Field
+          label="使う素材"
+          id="pf-assets"
+          optional
+          help="資料室の「素材」に入れた素材から、このプロジェクトで社員に使わせるものを選びます。依頼したあとも、プロジェクトの詳細から変えられます"
+        >
+          <AssetPicker
+            id="pf-assets"
+            value={assets}
+            onChange={(v) => {
+              setAssets(v);
+              draft.touch();
+            }}
+          />
         </Field>
         <Field
           label="専用フォルダ"
@@ -806,6 +833,7 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
           )}
 
           <ProjectPermission project={p} />
+          <ProjectAssets project={p} />
 
           <section className="pd-sec">
             <h3>プロジェクトの内容</h3>

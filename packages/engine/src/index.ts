@@ -15,6 +15,15 @@ export {
   threads,
   withdrawProposal,
 } from "./advisor.ts";
+export {
+  ASSET_STORE_DIR,
+  addAsset,
+  assetShelf,
+  changeProjectAssets,
+  findDownloads,
+  removeAsset,
+  updateAsset,
+} from "./assets.ts";
 export { chromeSetupView } from "./browser.ts";
 export { ChangeBus } from "./bus.ts";
 export {

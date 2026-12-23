@@ -10,6 +10,7 @@ import { APPLICATION_TYPE_LABEL } from "@aidc/shared";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { AssetShelfView } from "./Assets.tsx";
 import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { DOCUMENT_KIND, personName, when } from "./labels.ts";
@@ -58,7 +59,8 @@ export function LibrarySheet({ place: initial, onBack }: { place?: string } & Ba
   const [place, setPlace] = useState(initial);
   const trash = useLive<TrashItem[]>("/api/trash", ["library"]);
   const inTrash = place === "trash";
-  const current = inTrash ? undefined : (places.data?.find((p) => p.id === place) ?? places.data?.[0]);
+  const inAssets = place === "assets";
+  const current = inTrash || inAssets ? undefined : (places.data?.find((p) => p.id === place) ?? places.data?.[0]);
   const docs = useLive<DocumentInfo[]>(current ? `/api/library/${current.id}` : null, ["library", "projects"]);
   const [adding, setAdding] = useState(false);
   const apps = useLive<ApplicationSummary[]>(
@@ -101,6 +103,18 @@ export function LibrarySheet({ place: initial, onBack }: { place?: string } & Ba
         <button
           type="button"
           role="tab"
+          aria-selected={inAssets}
+          className={inAssets ? "active" : ""}
+          onClick={() => {
+            setPlace("assets");
+            setAdding(false);
+          }}
+        >
+          素材
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={inTrash}
           className={inTrash ? "active" : ""}
           onClick={() => {
@@ -113,6 +127,7 @@ export function LibrarySheet({ place: initial, onBack }: { place?: string } & Ba
         </button>
       </div>
       {inTrash && <TrashView items={trash.data} error={trash.error} />}
+      {inAssets && <AssetShelfView />}
       <Notice text={places.error ?? docs.error} />
       {current && (
         <div className="lib-head">

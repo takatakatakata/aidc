@@ -1,10 +1,10 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ReplayConnector } from "@aidc/agent";
 import { Engine } from "@aidc/engine";
-import type { HealthResponse, Org, ProjectDetail } from "@aidc/shared";
+import type { AssetShelf, HealthResponse, Org, ProjectDetail } from "@aidc/shared";
 import { openStore } from "@aidc/store";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp, startService } from "../src/index.ts";
@@ -94,6 +94,36 @@ describe("組織とプロジェクトのAPI", () => {
     expect((await post("Bearer secret")).status).toBe(401);
     expect((await post("Bearer nope")).status).toBe(401);
     expect((await app.request("/mcp")).status).toBe(405);
+  });
+
+  it("素材棚：Unity のダウンロードを出し、棚に入れてプロジェクトで選べる（Q126）", async () => {
+    const home = mkdtempSync(join(tmpdir(), "aidc-api-home-"));
+    const pkg = join(home, "Library/Unity/Asset Store-5.x/Pub/Cat/Ruins.unitypackage");
+    mkdirSync(join(pkg, ".."), { recursive: true });
+    writeFileSync(pkg, "p");
+    process.env.AIDC_ASSET_HOME = home;
+    try {
+      const shelf = (await (await call("GET", "/api/assets")).json()) as AssetShelf;
+      expect(shelf.downloads.map((d) => d.name)).toEqual(["Ruins"]);
+      const res = await call("POST", "/api/assets", { path: pkg, license: "標準の規約" });
+      expect(res.status).toBe(201);
+      const { id } = (await res.json()) as { id: string };
+      const after = (await (await call("GET", "/api/assets")).json()) as AssetShelf;
+      expect(after).toMatchObject({
+        downloads: [],
+        assets: [{ id, name: "Ruins", place: "~/Library/Unity/Asset Store-5.x/Pub/Cat/Ruins.unitypackage" }],
+      });
+      const p = (await (
+        await call("POST", "/api/projects", { title: "遺跡", body: "b", goal: "g", completionApproval: true })
+      ).json()) as ProjectDetail;
+      const put = await call("PUT", `/api/projects/${p.id}/assets`, { assets: [id], version: p.version });
+      expect(((await put.json()) as ProjectDetail).assets.map((a) => a.name)).toEqual(["Ruins"]);
+      expect((await call("DELETE", `/api/assets/${id}`, { version: 1 })).status).toBe(409);
+      expect((await call("PATCH", `/api/assets/${id}`, { version: 1, memo: "壁" })).status).toBe(200);
+    } finally {
+      delete process.env.AIDC_ASSET_HOME;
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });
 

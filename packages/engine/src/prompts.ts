@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Fence } from "@aidc/shared";
 import { afterLabel, concurrentWith, describeSchedule, isToolCapability, stepList } from "@aidc/shared";
+import { assetsBlock } from "./assets.ts";
 import { fenceOf } from "./command-fence.ts";
 import { githubConnection, githubEnabled } from "./connections.ts";
 import { type GodotUse, godotFor } from "./godot.ts";
@@ -342,7 +343,7 @@ function unityLines(use: UnityUse | undefined, fence: Fence): string[] {
     `Unity：この Mac に Unity ${use.version} が入っている。権限「Bash」を持つメンバーが使え、AIDC の道具（run_unity・capture_game）とスキル「unity」が必ず付く。大型・写実寄りの 3D ゲームに向く（小さなゲームや、ブラウザで遊べることが要るゲームには向かない。CEOの希望を優先する）`,
     "Unity のプロジェクトは、同時に動かせる Unity が1つで、初めの取り込みと書き出しに数分かかる。計画では、最初のステップで1人がプロジェクトを作り、場面ごと・仕組みごとにフォルダを分けて書いてよい場所を割り当て、最後に統合して書き出すステップを置く（書き出したものは git に入らず、専用フォルダに残るのは統合のステップで書き出したものだけ）",
     "Unity のゲームは、iPhone 向けの Xcode のプロジェクト（Build/ios/Unity-iPhone.xcodeproj。組み立ては AIDC が行う）を set_launch で添える。Mac 版（.app）は set_launch の対象外なので、CEOが遊ぶときの場所（Finder で開く）と、サンドボックスの外で動くことを完了の報告に書く",
-    "購入する素材が要るときは、CEOに頼む（request_decision）。CEOが自分で購入してダウンロードし、専用フォルダに .unitypackage を置くと、メンバーが取り込める",
+    "購入する素材が要るときは、CEOに頼む（request_decision）。CEOが自分で購入してダウンロードし、資料室の「素材」（素材棚）に入れて、プロジェクトの「使う素材」で選ぶと、メンバーが名前で取り込める（依頼したあとでも足せる）。選ばれた素材は指示文の「使う素材」に出る",
   ];
 }
 
@@ -462,6 +463,7 @@ export function projectBlock(db: DatabaseSync, projectId: string) {
     OUTSIDE,
     p.refs && `参考資料：${p.refs}`,
     refDocsBlock(db, projectId),
+    assetsBlock(db, projectId),
     p.notes && `補足：${p.notes}`,
   ]
     .filter(Boolean)

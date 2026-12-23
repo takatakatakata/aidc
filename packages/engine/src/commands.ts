@@ -17,6 +17,7 @@ import {
   normalizeSchedule,
   REQUEST_STATUS_LABEL,
 } from "@aidc/shared";
+import { setProjectAssets } from "./assets.ts";
 import { operationDecisionText } from "./github.ts";
 import { setProjectRefs } from "./library.ts";
 import { checkTool, type ToolCheck } from "./mac-tools.ts";
@@ -135,6 +136,7 @@ export function createProject(ctx: Ctx, input: ProjectInput) {
     projectId: id,
   });
   if (input?.refDocs !== undefined) setProjectRefs(ctx, id, input.refDocs);
+  if (input?.assets !== undefined) setProjectAssets(ctx, id, input.assets);
   ctx.bus.emit({ topic: "projects", projectId: id });
   return id;
 }
@@ -162,6 +164,7 @@ export function updateProject(ctx: Ctx, id: string, input: ProjectInput & { vers
     id,
   );
   if (input?.refDocs !== undefined) setProjectRefs(ctx, id, input.refDocs);
+  if (input?.assets !== undefined) setProjectAssets(ctx, id, input.assets);
   ctx.bus.emit({ topic: "projects", projectId: id });
 }
 
@@ -177,6 +180,7 @@ export function deleteProject(ctx: Ctx, id: string, version: unknown, opts: { tr
   let trashed = 0;
   if (cur?.status === "draft") {
     run(ctx.db, "DELETE FROM project_refs WHERE project_id = ?", id);
+    run(ctx.db, "DELETE FROM project_assets WHERE project_id = ?", id);
     run(ctx.db, "DELETE FROM projects WHERE id = ?", id);
   } else if (cur?.status === "completed" || cur?.status === "cancelled") {
     pcOnly(ctx, "完了・中止したプロジェクトの削除");

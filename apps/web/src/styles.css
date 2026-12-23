@@ -5759,3 +5759,21 @@ html.phone .cap-lack {
   gap: 4px 16px;
   margin: 4px 0 0 24px;
 }
+
+/* 素材棚（Q126） */
+.asset-downloads li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+td .asset-sub {
+  display: block;
+}
+.doc-name .tool-tag,
+.checks .tool-tag,
+ul.plain .tool-tag {
+  margin-left: 8px;
+}

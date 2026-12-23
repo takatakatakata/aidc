@@ -672,6 +672,8 @@ export interface ProjectInput {
   schedule?: Schedule | null;
   /** 専用フォルダ（PCで選ぶ。空なら回ごとの作業フォルダ。送らなければ変えない） */
   folder?: string;
+  /** 使う素材（素材棚の素材の id。送らなければ変えない。Q126） */
+  assets?: string[];
 }
 
 export interface ProjectSummary {
@@ -944,6 +946,67 @@ export interface ProjectDetail extends ProjectSummary {
   permissionMode: PermissionMode | "";
   /** サンドボックスの上書き（空なら会社全体の既定。Q124） */
   fence: Fence | "";
+  /** 使う素材（Q126） */
+  assets: ProjectAsset[];
+}
+
+// ── 素材棚（Q126） ─────────────────────
+
+/** unitypackage は .unitypackage のファイル、folder はフォルダ */
+export type AssetKind = "unitypackage" | "folder";
+/** 元のファイルの状態：ok・missing（見つからない）・changed（登録したときから大きさか日時が変わった） */
+export type AssetState = "ok" | "missing" | "changed";
+
+export interface AssetInfo {
+  id: string;
+  name: string;
+  kind: AssetKind;
+  /** 元の場所（ホームフォルダは ~ で示す） */
+  place: string;
+  source: string;
+  license: string;
+  memo: string;
+  /** 登録したとき（か、CEOが確かめたとき）の大きさ（バイト） */
+  size: number;
+  state: AssetState;
+  /** 使っているプロジェクト（削除したものを除く） */
+  projects: { id: string; title: string; status: ProjectStatus }[];
+  version: number;
+}
+
+/** Unity でダウンロード済みで、まだ棚にない素材 */
+export interface AssetDownload {
+  path: string;
+  name: string;
+  publisher: string;
+  category: string;
+  size: number;
+  mtime: string;
+}
+
+export interface AssetShelf {
+  assets: AssetInfo[];
+  downloads: AssetDownload[];
+}
+
+export interface AssetInput {
+  /** 登録のとき：元の場所（.unitypackage のファイルかフォルダ） */
+  path?: string;
+  name?: string;
+  source?: string;
+  license?: string;
+  memo?: string;
+  /** 編集のとき：いまの版 */
+  version?: number;
+  /** 編集のとき：元の大きさと日時の控えを新しくする（「確かめた」） */
+  recheck?: boolean;
+}
+
+export interface ProjectAsset {
+  id: string;
+  name: string;
+  kind: AssetKind;
+  state: AssetState;
 }
 
 // ── 権限プロンプトと権限モード（Q123） ─────────────────────

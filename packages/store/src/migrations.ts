@@ -1235,6 +1235,36 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE agent_runs ADD COLUMN usage TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    version: 36,
+    description: "素材棚：会社に登録した素材と、プロジェクトで使う素材（Q126、M21）",
+    sql: `
+      -- 素材。kind は unitypackage（.unitypackage のファイル）か folder（フォルダ）。path は元の場所（読むだけ）。
+      -- size・mtime は登録したとき（か、CEOが「確かめた」とき）の控え。元が変わったかを示すのに使う
+      CREATE TABLE assets (
+        id         TEXT PRIMARY KEY,
+        name       TEXT NOT NULL UNIQUE,
+        kind       TEXT NOT NULL CHECK (kind IN ('unitypackage', 'folder')),
+        path       TEXT NOT NULL UNIQUE,
+        source     TEXT NOT NULL DEFAULT '',
+        license    TEXT NOT NULL DEFAULT '',
+        memo       TEXT NOT NULL DEFAULT '',
+        size       INTEGER NOT NULL DEFAULT 0,
+        mtime      TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        version    INTEGER NOT NULL DEFAULT 1
+      ) STRICT;
+
+      -- プロジェクトで使う素材（依頼したあとも変えられる）
+      CREATE TABLE project_assets (
+        project_id TEXT NOT NULL REFERENCES projects(id),
+        asset_id   TEXT NOT NULL REFERENCES assets(id),
+        added_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        PRIMARY KEY (project_id, asset_id)
+      ) STRICT;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;
