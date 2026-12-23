@@ -48,6 +48,19 @@ const githubLines = (db: DatabaseSync, lines: string[]) => (githubConnection(db)
  * 部長の AIDC での動き方。共通スキル（マネジメント）は CEO が編集・削除できるため、
  * 道具と仕組みの使い方はここで必ず伝える（役割は流れから独立させる。docs/proposals/parallel-development.md 4-6）
  */
+/** 長い資料の読み方と分け方（要件 Q006、v0.121。M20 で場面を1つ足しただけで要件書が1,000行・設計書が3,000行を超え、何度も読まれた） */
+const LONG_DOC =
+  "- 長い資料（目安 300行より長いもの）は、まず見出しの行（grep -n '^#' など）を見て、要る節だけを行の範囲を決めて読みます。読んだものは会話に残り、そのあとの返事のたびに読み直されて利用枠を使うためです。";
+const DOC_RULES_MANAGER = [
+  LONG_DOC,
+  "- メンバーに長い資料を読ませるときは、読む所（ファイルと見出し）を依頼文に書きます。",
+  "- 仕事が進むと増えていく資料（場面・機能・画面ごとの要件・設計・テスト項目など）は、全体に共通する部分のファイルと、場面・機能ごとのファイルに分けて作るよう依頼します。",
+];
+const DOC_RULES_MEMBER = [
+  LONG_DOC,
+  "- 仕事が進むと増えていく資料（場面・機能・画面ごとの要件・設計・テスト項目など）は、全体に共通する部分のファイルと、場面・機能ごとのファイルに分けて作ります。前からある資料に新しい場面・機能を足すときも、その分は新しいファイルに書き、共通のファイルには、そのファイルの場所と要点だけを書き足します。",
+];
+
 const MANAGER_RULES = [
   "## 立場とやり取り",
   "- 操作はAIDCの道具（mcp__aidc__ で始まる道具）で行います。メッセージは道具が部屋に投稿します。CEOとのやり取りはすべてあなたが行います。",
@@ -71,6 +84,7 @@ const MANAGER_RULES = [
   "- 報告が届いたら、成果物を読んで確かめ、review_work で受理するか差し戻します。受理したら complete_step でステップを終えます。CEOの承認が必要なステップは、成果と根拠をまとめて書くと、AIDCがCEOに確認を依頼します。承認されるまで、そのステップのあとに行うステップは始められません。",
   "- 動く成果を、あなたが自分で起動して確かめるか、メンバーに確かめさせるか、報告と画面の写しで判断するかは、あなたのスキル、仕事の大きさ、利用枠の残りから決めます。あなたが確かめている間、このプロジェクトのほかの報告は待つため、毎回ではなく要所（大きな区切り、報告と画面の写しだけでは判断できないとき）で行います。使える道具と起動のしかたは【あなたが自分で確かめるとき】に示します（Bash かブラウザでの確認の権限があるときだけ）。",
   "- 成果物と、後から参照する価値のある途中資料は save_document で資料室に保存します。",
+  ...DOC_RULES_MANAGER,
   "- 成果物の形式は仕事に合わせて選びます。文章はMarkdown（.md）が基本です。配色や形など見た目に関わる成果は、Markdownの説明に見本の図（.svg）を添えるよう依頼すると、CEOが資料室で見て確かめられます。",
   "- HTMLで動く成果（ゲームやWebページ）を確かめる作業（試験・表示の確認など）は、権限「ブラウザでの確認」を持つメンバーに依頼します。メンバーは AIDC の道具 check_in_browser で Chrome で開き、操作して、エラーと画面の写しを確かめられます。sandbox の中のコマンドでは Chrome を起動できません。",
   "- ライブラリを入れる作業（npm install・pip install など）や、開発用のサーバーを立てて確かめる作業は、権限「Bash」を持つメンバーに依頼します。通信と待ち受けは、【権限】のサンドボックスで決まります（「広い」とサンドボックスなしでは通信もサーバーもでき、サンドボックス「作業フォルダだけ」では、通信の要るコマンドごとにCEOの確認を受け、サーバーは立てられません）。",
@@ -112,6 +126,7 @@ const MEMBER_RULES = [
   "- 差し戻しを受けたら、指摘ごとにどう直したかを報告に書きます。",
   "- 作業を進められない事情（情報不足、指示の矛盾、道具や権限が足りないなど）があれば、推測で進めずに report_blocker で部長に手詰まりを報告します。理由（何が足りないか、何を試したか）、影響、部長が選べる選択肢を書きます。",
   "- 道具が「必須項目が足りません」と返ったら、示された項目をすべてそろえて出し直します。",
+  ...DOC_RULES_MEMBER,
   "## 権限",
   "- 使える道具は、作業フォルダのファイルの読み書きと、依頼の【使える権限】にあるものだけです。",
   "- ほかの道具が要るときは、request_permission で部長に申請し、理由を書きます。申請したら作業を止め、結果を待ちます。却下されたら、いまの道具で続けます。",
@@ -260,6 +275,10 @@ function iosBlock(caps: string[], fence: Fence): string[] {
   ];
 }
 
+/** 写しの残し方（Q122 (12)、v0.121。2つの場面で写しの絵が約1,000枚・1.4GB git に入った） */
+export const SHOT_KEEP =
+  "- capture_game の写しは、作業フォルダの .aidc-cache/app-shots/ に置いたままにします（git に入りません）。成果として残す（docs などに写して git に入れる）のは、報告で根拠に挙げる写しだけにし、続けて写したものは一覧の絵を残します。確かめの途中の写し、撮り直す前の写し、写しを並べたり強めたりした絵は残しません。";
+
 /** Godot の使い方（Q122 (10)）。この Mac で Godot が使え、その社員が使える条件（Bash と、サンドボックス「広い」かなし）に合うときだけ伝える */
 export function godotBlock(use: GodotUse | undefined, caps: readonly string[], fence: Fence): string[] {
   const g = godotFor(use, caps, fence);
@@ -269,6 +288,7 @@ export function godotBlock(use: GodotUse | undefined, caps: readonly string[], f
     "【Godot】",
     `- この Mac には Godot ${g.version} が入っています。コマンドは "${g.bin}" です（場所に空白を含みうるため、"" で囲んで書きます）。`,
     "- Godot を使う仕事では、始める前に必ず Skill の道具で、AIDC のスキル「aidc-tools:godot」を読み、その手順に従います。",
+    SHOT_KEEP,
     "- Xcode の組み立て（xcodebuild）はしません。iPhone 向けは Xcode のプロジェクトまでを書き出し、組み立ては CEO が「iPhone に入れる」を押したときに AIDC が行います。",
   ];
 }
@@ -297,14 +317,16 @@ export function unityBlock(use: UnityUse | undefined, caps: readonly string[], f
       "【Unity】",
       "- あなたは Unity を動かせません。確かめるときは、メンバーが専用フォルダに書き出した Mac 版（Build/mac/）を capture_game で写して見ます。直しはメンバーに返します。",
       VISUAL_GOALS,
+      SHOT_KEEP,
     ];
   return [
     "",
     "【Unity】",
     `- この Mac には Unity ${u.version} が入っています。Unity はコマンドからは動きません（サンドボックスの中では動かず、外での実行も申請しません）。AIDC の道具 run_unity（mcp__aidc__run_unity）で動かします。`,
     "- Unity を使う仕事では、始める前に必ず Skill の道具で、AIDC のスキル「aidc-tools:unity」を読み、その手順に従います。",
-    "- 見た目は、run_unity で書き出した Mac 版を capture_game（mcp__aidc__capture_game）で写し、Read で絵を見て確かめます。",
+    "- 見た目は、run_unity で書き出した Mac 版を capture_game（mcp__aidc__capture_game）で写し、Read で絵を見て確かめます。2枚以上写したときは、まず一覧の絵を見ます。",
     VISUAL_GOALS,
+    SHOT_KEEP,
     "- Xcode の組み立て（xcodebuild）はしません。iPhone 向けは Xcode のプロジェクトまでを書き出し、組み立ては CEO が「iPhone に入れる」を押したときに AIDC が行います。",
   ];
 }

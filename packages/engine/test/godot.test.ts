@@ -114,6 +114,7 @@ describe("Godot を社員に使わせる", () => {
     expect(block).toContain(`"${USE.bin}"`);
     expect(block).toContain("aidc-tools:godot");
     expect(block).toContain("xcodebuild");
+    expect(block).toContain(".aidc-cache/app-shots/ に置いたまま");
     expect(godotBlock(USE, ["command"], "standard")).toEqual([]);
   });
 

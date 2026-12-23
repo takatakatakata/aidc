@@ -254,7 +254,7 @@ export const CAPTURE_TOOL: ToolDef = {
   description:
     "run_unity で書き出した Mac 版のゲーム（.app）か、Godot のプロジェクトを、窓を見せずに動かし、指定した時刻の画面を写す。" +
     "sandbox の中のコマンドでは画面を使えないため、AIDC が代わりに動かす。通信はできず、保存したものは残らない。ゲームが「AIDC 」から始めて書いた行（Unity は Debug.Log、Godot は print）と、例外・エラーも返す。キーやタッチの操作はできない（確かめたい場面は、args で渡した引数を見て、ゲームがそこから始まるように作る）。Unity の Mac 版は、写しても遊びが止まらないので、動きの続きを見るときは、1回の起動で時刻を並べて写す（起動が少ないほど速い）。" +
-    `写しは作業フォルダの ${APP_SHOT_DIR}/ に置かれ、Read で見られる。`,
+    `写しは作業フォルダの ${APP_SHOT_DIR}/ に置かれ、Read で見られる（git には入らない）。2枚以上写したときは、小さく並べた一覧の絵も1枚返すので、まず一覧を見て、細かく見たいものだけ元の絵を読む（Read した絵は会話に残り、そのあとの返事のたびに読み直されて利用枠を使う）。`,
   inputSchema: {
     type: "object",
     properties: {
@@ -843,7 +843,7 @@ async function captureGame(ctx: Ctx, caller: Caller, input: Record<string, unkno
       actorId: caller.employeeId,
       runId: caller.runId,
       taskId: caller.taskId,
-      data: { input, shots: r.shots, seconds: r.seconds },
+      data: { input, shots: r.shots, ...(r.sheet && { sheet: r.sheet }), seconds: r.seconds },
     });
     return { text: captureResultText(root, o, r), ...(!r.ok && { isError: true }) };
   } catch (e) {

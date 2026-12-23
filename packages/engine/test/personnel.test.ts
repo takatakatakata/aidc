@@ -544,6 +544,12 @@ describe("役割管理", () => {
     ]) {
       expect(manager).toContain(t);
     }
+    // 長い資料は要る節だけを読み、増えていく資料は場面・機能ごとに分ける（Q006、v0.121）
+    for (const text of [member, manager]) {
+      expect(text).toContain("要る節だけを行の範囲を決めて読みます");
+      expect(text).toContain("場面・機能ごとのファイルに分けて作");
+    }
+    expect(manager).toContain("読む所（ファイルと見出し）を依頼文に書きます");
   });
 });
 

@@ -110,7 +110,7 @@ godot --headless --path . --export-debug iOS ios/Game.ipa
 - Godot はプロジェクトのフォルダの中の画像などをすべて取り込み、書き出しに入れます。書き出し先（\`build/\`・\`ios/\`）と、画像を置いた資料のフォルダ（\`docs/\` など）には、空の \`.gdignore\` を置いて取り込ませません。置かないと、書き出したものの中の画像まで取り込み、\`index.pck\` が大きくなります。
 - 書き出しは数秒で終わります。終了コードが 0 でも、できたものを確かめます：\`build/web/index.pck\` が空でないこと、\`build/web/index.wasm\` があること（約 30MB）、\`ios/Game.xcodeproj\` と \`ios/Game.pck\` があること。
 - 書き出しの記録に出る \`get_system_ca_certificates\` のエラーは、キーチェーンを読めないという知らせで、書き出しには影響しません。
-- 見た目は、AIDC の道具 \`capture_game\`（\`{ "godot": "<project.godot のあるフォルダ>", "at": [2, 6] }\`）で写し、\`Read\` で見て直します。Web 版では出ない Forward+ の描き方（影・反射・後処理）も写せます。操作はできません。
+- 見た目は、AIDC の道具 \`capture_game\`（\`{ "godot": "<project.godot のあるフォルダ>", "at": [2, 6] }\`）で写し、\`Read\` で見て直します（2枚以上写したときは、まず一覧の絵を見る）。Web 版では出ない Forward+ の描き方（影・反射・後処理）も写せます。操作はできません。
 - 遊び方の確かめは Web 版で行います（権限「ブラウザでの確認」があれば check_in_browser の file で \`build/web/index.html\` を開く）。
 - 操作は check_in_browser の \`drag\`（マウスを押したまま動かす）と \`touch\`（指で押す・なぞる）で試します。どちらも本物の入力として Godot に届きます。ページの中で作った出来事（\`dispatchEvent\` の mousemove など）は Godot に届かないので、それで代えたり、届かせるための細工を足したりしません。
 - 読み込みに数秒かかります。開いたら \`{ "wait": 4 }\` ほど待ってから操作します。

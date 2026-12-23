@@ -16,7 +16,7 @@ import { openStore } from "@aidc/store";
 import { afterEach, describe, expect, it } from "vitest";
 import { GODOT_SHOT, normalizeCaptureInput } from "../src/app-capture.ts";
 import { createProject, decide, Engine, queries, requestProject } from "../src/index.ts";
-import { unityBlock } from "../src/prompts.ts";
+import { SHOT_KEEP, unityBlock } from "../src/prompts.ts";
 import { CAPTURE_TOOL, type Caller, callToolAsync, toolsOf, UNITY_TOOL } from "../src/tools.ts";
 import {
   fakeUnity,
@@ -525,8 +525,14 @@ describe("Unity を社員に使わせる", () => {
     );
     expect(unityBlock(USE, ["command"], "wide", false).join("\n")).toContain("あなたは Unity を動かせません");
     // 見た目の数の目安は、部長にもメンバーにも「見た目を優先する」と伝える
-    for (const member of [true, false])
-      expect(unityBlock(USE, ["command"], "wide", member).join("\n")).toContain("見た目を優先します");
+    for (const member of [true, false]) {
+      const text = unityBlock(USE, ["command"], "wide", member).join("\n");
+      expect(text).toContain("見た目を優先します");
+      // 写しは一時の置き場に置いたままにし、git に入れるのは根拠に挙げる写しだけ（v0.121）
+      expect(text).toContain(SHOT_KEEP);
+    }
+    expect(UNITY_SKILL).toContain("まず一覧を見て");
+    expect(CAPTURE_TOOL.description).toContain("一覧の絵");
     expect(UNITY_SKILL).not.toContain("assets/LICENSES.md");
     expect(unityBlock(USE, ["command"], "standard")).toEqual([]);
     for (const w of [

@@ -6,6 +6,7 @@ import { CACHE_DIR } from "./devenv.ts";
 import type { GodotUse } from "./godot.ts";
 import { osRun } from "./ios-sim.ts";
 import { asDict, asText, parsePlist } from "./plist.ts";
+import { makeSheet } from "./png-sheet.ts";
 import { runSealed, sealPlaces, sealProfile } from "./unity-fence.ts";
 import { insideRoot, UnityInputError } from "./unity-run.ts";
 
@@ -34,6 +35,10 @@ export interface CaptureOptions {
 
 export interface CaptureResult {
   shots: string[];
+  /** 写せた絵の時刻（shots と同じ順） */
+  times?: number[];
+  /** 2枚以上写せたとき、小さく並べた一覧の絵（v0.121） */
+  sheet?: string;
   /** 起動できて、頼んだ枚数を写せたか */
   ok: boolean;
   timedOut: boolean;
@@ -174,6 +179,8 @@ export async function captureApp(
       exitLine: /^AIDC_EXIT (\d+)/,
     });
     const shots: string[] = [];
+    const times: number[] = [];
+    const pngs: Buffer[] = [];
     const name = basename(o.app ?? o.godot ?? "app", ".app").replace(/[^\p{L}\p{N}_-]+/gu, "-") || "app";
     o.at.forEach((at, i) => {
       // ゲームが置いたものなので、リンクや別のものなら写さない
@@ -185,7 +192,17 @@ export async function captureApp(
       const { path, rel } = shotFile(real, APP_SHOT_DIR, `${name}-${at}s.png`);
       writeFileSync(path, png);
       shots.push(rel);
+      times.push(at);
+      pngs.push(png);
     });
+    // 一覧の絵：社員が1枚ずつ読まずに済むように（Read した絵は会話に残り、利用枠を使い続ける）
+    let sheet: string | undefined;
+    const sheetPng = makeSheet(pngs);
+    if (sheetPng) {
+      const f = shotFile(real, APP_SHOT_DIR, `${name}-sheet-${times[0]}s-${times.at(-1)}s.png`);
+      writeFileSync(f.path, sheetPng);
+      sheet = f.rel;
+    }
     const notable = [
       ...new Set(
         r.lines
@@ -195,6 +212,8 @@ export async function captureApp(
     ];
     return {
       shots,
+      times,
+      ...(sheet && { sheet }),
       ok: shots.length === o.at.length,
       timedOut: r.timedOut,
       seconds: r.seconds,
@@ -212,7 +231,14 @@ export function captureResultText(root: string, o: CaptureOptions, r: CaptureRes
       ? `${what} を動かして写しました（${r.seconds}秒）。`
       : `${what} を写せませんでした（${r.shots.length}/${o.at.length}枚、${r.timedOut ? "時間切れ" : `${r.seconds}秒`}）。`,
     ...r.shots.map((x) => `- ${x}`),
-    ...(r.shots.length ? ["Read で絵を見て確かめてください。"] : []),
+    ...(r.sheet
+      ? [
+          `一覧の絵：${r.sheet}（${r.shots.length}枚を左上から右へ、時刻の順：${(r.times ?? []).map((s) => `${s}秒`).join("・")}）`,
+          "まず一覧の絵を Read で見て、細かく見たいものだけ元の絵を Read で見てください。Read した絵は会話に残り、そのあとの返事のたびに読み直されて利用枠を使います。",
+        ]
+      : r.shots.length
+        ? ["Read で絵を見て確かめてください。"]
+        : []),
     ...(!r.shots.length && o.app
       ? ['Unity の Mac 版は、AIDC の unity の道具（action: "build"）で書き出したものだけを写せます。']
       : []),
