@@ -290,7 +290,6 @@ namespace Aidc
             shot.rt = new RenderTexture(shot.w, shot.h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             shot.rt.Create();
             shot.Aim();
-            if (shot.cam != null) shot.cam.Render();
             shot.StartCoroutine(shot.Run(Arg("-aidcShot")));
         }
 
@@ -300,8 +299,7 @@ namespace Aidc
         readonly List<Canvas> moved = new List<Canvas>();
 
         // 写すあいだは、起動から終わりまで、カメラを写しの大きさの絵に描かせ、画面に重ねる UI もカメラの前に置く。
-        // 窓のない起動では画面に重ねる UI が描かれず、写すときだけ切り替えると、縦横の比と UI の位置が1回遅れて変わるため。
-        // 初めて描く大きさの準備（数秒かかる）は、起動のときに一度描いて済ませる
+        // 窓のない起動では画面に重ねる UI が描かれず、写すときだけ切り替えると、縦横の比と UI の位置が1回遅れて変わるため
         void LateUpdate() => Aim();
 
         void Aim()
@@ -328,19 +326,26 @@ namespace Aidc
 
         IEnumerator Run(string dir)
         {
+            var times = (Arg("-aidcAt") ?? "2").Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
             var n = 0;
-            foreach (var at in (Arg("-aidcAt") ?? "2").Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)))
+            var end = new WaitForEndOfFrame();
+            while (n < times.Length)
             {
-                while (Time.realtimeSinceStartup < at) yield return null;
-                yield return new WaitForEndOfFrame();
-                var file = Path.Combine(dir, ++n + ".png");
+                yield return end;
+                // 窓のない起動では、カメラはひとりでは描かない。写す時だけ描かせると、その場面やその場所を初めて描く準備
+                // （シェーダー・草や木・描く先の絵）が写す1コマにまとまって遊びが止まり、fps の記録が落ちる。
+                // ふつうのゲームと同じに毎コマ描かせ、写す時は、そのコマの読み出しを頼むだけにする
+                if (cam == null) Aim();
+                if (cam != null)
+                {
+                    Canvas.ForceUpdateCanvases();
+                    cam.Render();
+                }
                 var t0 = Time.realtimeSinceStartup;
-                var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+                if (t0 < times[n]) continue;
+                var at = times[n];
+                var file = Path.Combine(dir, ++n + ".png");
                 if (cam == null) { Console.WriteLine($"AIDC SHOT NG {at}秒：カメラがありません"); continue; }
-                // 窓のない起動では、カメラはひとりでは描かないため、写す時だけ描かせる
-                Aim();
-                Canvas.ForceUpdateCanvases();
-                cam.Render();
                 pending++;
                 // 読み出しを待たずに遊びを進め、届いてから、遊びと別のスレッドで PNG にして書く
                 AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32, r =>
@@ -354,6 +359,7 @@ namespace Aidc
                         finally { Interlocked.Decrement(ref pending); }
                     });
                 });
+                var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
                 Console.WriteLine($"AIDC SHOT OK {at}秒（写した時刻 {t0:F2}秒） 場面={scene} カメラ={cam.name} UI={moved.Count}");
             }
             var limit = Time.realtimeSinceStartup + 20;

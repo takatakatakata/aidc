@@ -28,7 +28,7 @@ import {
   unityVersion,
 } from "../src/unity.ts";
 import { runSealed, type SealInput, sealProfile } from "../src/unity-fence.ts";
-import { TOOL_METAS } from "../src/unity-files.ts";
+import { TOOL_FILES, TOOL_METAS } from "../src/unity-files.ts";
 import {
   keepSettings,
   normalizeUnityInput,
@@ -338,6 +338,20 @@ describe("Unity を動かす", () => {
     expect(log).not.toContain("secret-ish");
     expect(unityResultText(o, r)).toMatch(/^実行に失敗しました（終わりの番号 1、3秒）。\n\nAssets\/A\.cs/);
     expect(licensing).toEqual({ started: 1, stopped: 1 });
+  });
+
+  it("写しの C# は毎コマ描き、写す時刻には、そのコマの読み出しを頼むだけにする", () => {
+    // 窓のない起動ではカメラはひとりでは描かない。写す時だけ描くと、初めて描く準備（シェーダーなど）が写す1コマにまとまり、
+    // 遊びが止まって fps の記録が落ちる（要件 v0.120。試作 spikes/m20/shot-fps.mjs）
+    const shot = TOOL_FILES["Assets/AidcTools/AidcShot.cs"] ?? "";
+    const run = shot.slice(shot.indexOf("IEnumerator Run("), shot.indexOf("static byte[] Png("));
+    expect(shot.match(/\.Render\(\)/g)).toHaveLength(1);
+    expect(run).toMatch(/while \(n < times\.Length\)\s*\{\s*yield return end;/);
+    const render = run.indexOf("cam.Render()");
+    const due = run.indexOf("if (t0 < times[n]) continue;");
+    expect(render).toBeGreaterThan(0);
+    expect(due).toBeGreaterThan(render);
+    expect(run.indexOf("AsyncGPUReadback.Request")).toBeGreaterThan(due);
   });
 
   it("新しいプロジェクトのもとを置き、設定の C# は終わったら消す。すでにある .gitignore は変えない", async () => {
