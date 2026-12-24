@@ -33,9 +33,9 @@ type Raw = Record<string, unknown>;
 export const EDIT_KINDS = ["edit_project", "edit_department", "edit_role", "edit_employee"] as const;
 export const isEditKind = (k: unknown): k is EditOp["kind"] => EDIT_KINDS.includes(k as EditOp["kind"]);
 
-const MODELS = ["opus", "sonnet", "haiku"];
+const MODELS = ["fable", "opus", "sonnet", "haiku"];
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
-const MODEL: Record<string, string> = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
+const MODEL: Record<string, string> = { fable: "Fable", opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
 const EFFORT: Record<string, string> = { low: "低", medium: "中", high: "高", xhigh: "より高", max: "最大" };
 const TARGET: Record<EditOp["kind"], string> = {
   edit_project: "プロジェクト",

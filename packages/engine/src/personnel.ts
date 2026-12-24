@@ -29,7 +29,7 @@ import { activeRun, employeeById } from "./queries.ts";
 import { moveToTrash } from "./trash.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
 
-const MODELS = ["opus", "sonnet", "haiku"];
+const MODELS = ["fable", "opus", "sonnet", "haiku"];
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 /** 役職に対応し、削除できない役割 */
 export const FIXED_ROLES = ["role_executive", "role_advisor", "role_management"];
@@ -56,7 +56,7 @@ export function pcOnly(ctx: Ctx, what: string) {
 function model(v: unknown): string | null {
   if (v === null || v === undefined || v === "") return null;
   if (typeof v !== "string" || !MODELS.includes(v))
-    throw new OperationError("モデルは Opus・Sonnet・Haiku から選んでください");
+    throw new OperationError("モデルは Fable・Opus・Sonnet・Haiku から選んでください");
   return v;
 }
 function effort(v: unknown): string | null {

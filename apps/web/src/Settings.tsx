@@ -61,6 +61,7 @@ const shownTab = (k: Tab) => {
 
 const MODELS = [
   ["", "指定しない（Claude Code の既定）"],
+  ["fable", "Fable"],
   ["opus", "Opus"],
   ["sonnet", "Sonnet"],
   ["haiku", "Haiku"],
@@ -432,7 +433,7 @@ function AiTab({ value, set }: TabProps) {
         <h3>初期のモデルと effort レベル</h3>
         <p>
           役割に推奨値がない社員に使います。社員ごとに決めたモデルと effort
-          レベルがあれば、そちらを優先します。利用可能なモデルは Opus・Sonnet・Haiku です。
+          レベルがあれば、そちらを優先します。利用可能なモデルは Fable・Opus・Sonnet・Haiku です。
         </p>
         <ModelFields who="manager" label="管理役（部長）" value={value} set={set} />
         <ModelFields who="member" label="実務役（メンバー）" value={value} set={set} />

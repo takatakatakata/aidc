@@ -204,7 +204,7 @@ describe("設定と実行の記録", () => {
 
     expect(() => updateSettings(engine.ctx, { values: { "run.retries": "9" }, version: 0 })).toThrow(/0〜5/);
     expect(() => updateSettings(engine.ctx, { values: { "ai.manager.model": "gpt" }, version: 0 })).toThrow(
-      /opus・sonnet・haiku/,
+      /fable・opus・sonnet・haiku/,
     );
     expect(() => updateSettings(engine.ctx, { values: { "run.retries": "3" }, version: 5 })).toThrow(/ほかの画面/);
 

@@ -9,7 +9,7 @@ import { one } from "./util.ts";
 
 type Key = keyof SettingsValues;
 
-const MODELS = ["", "opus", "sonnet", "haiku"];
+const MODELS = ["", "fable", "opus", "sonnet", "haiku"];
 const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"];
 
 const int = (min: number, max: number) => (v: string) =>

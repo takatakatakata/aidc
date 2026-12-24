@@ -300,6 +300,9 @@ describe("編集と解雇、IDの再利用", () => {
     unassign(ctx, d, y, emp(db, y).version);
     editEmployee(ctx, y, { skill: "字幕の表記に厳しい。", model: "sonnet", version: emp(db, y).version });
     expect(emp(db, y)).toMatchObject({ skill: "字幕の表記に厳しい。", skillVersion: 2, model: "sonnet" });
+    editEmployee(ctx, y, { model: "fable", version: emp(db, y).version });
+    expect(emp(db, y)).toMatchObject({ model: "fable" });
+    expect(() => editEmployee(ctx, y, { model: "gpt", version: emp(db, y).version })).toThrow(/Fable・Opus/);
     const ceo = org(db).company.ceoId;
     expect(() => dismiss(ctx, ceo, emp(db, ceo).version)).toThrow("CEOは解雇できません");
     const adv = org(db).employees.find((e) => e.position === "advisor");

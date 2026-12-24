@@ -66,7 +66,7 @@ const COLS: [SortKey, string][] = [
   ["model", "モデル"],
 ];
 const POS_ORDER: Record<Position, number> = { ceo: 0, advisor: 1, manager: 2, member: 3 };
-const MODEL_ORDER = ["opus", "sonnet", "haiku"];
+const MODEL_ORDER = ["fable", "opus", "sonnet", "haiku"];
 const EFFORT_ORDER = ["max", "xhigh", "high", "medium", "low"];
 
 function sortValue(e: Employee, k: SortKey): string | number {

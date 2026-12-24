@@ -82,7 +82,7 @@ export const REQUEST_KIND: Record<CeoRequestKind, string> = REQUEST_KIND_LABEL;
 
 export const REQUEST_STATUS: Record<CeoRequestStatus, string> = REQUEST_STATUS_LABEL;
 
-export const MODEL_LABEL: Record<string, string> = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
+export const MODEL_LABEL: Record<string, string> = { fable: "Fable", opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
 export const EFFORT_LABEL: Record<string, string> = {
   low: "低い",
   medium: "中くらい",

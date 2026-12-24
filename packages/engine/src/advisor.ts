@@ -56,7 +56,7 @@ import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./
 // プロジェクトの作成（未依頼）、役割の作成と、すでにある部署・役割・プロジェクト・社員の編集を
 // 「操作の案」として用意する。案はCEOが確認して実行する。
 
-const MODEL: Record<string, string> = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
+const MODEL: Record<string, string> = { fable: "Fable", opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
 const EFFORT: Record<string, string> = { low: "低", medium: "中", high: "高", xhigh: "より高", max: "最大" };
 const POSITION: Record<string, string> = { ceo: "CEO", advisor: "相談役", manager: "部長", member: "メンバー" };
 const PROJECT_STATUS: Record<string, string> = {
@@ -676,7 +676,7 @@ export const ADVISOR_TOOLS: ToolDef[] = [
 operations は上から順に実行する。使える kind：
 - create_department：部署の作成。name（部署名）、domain（担当領域）、policy（方針、省略可）。部署は権限を持たない（権限は社員が1人ずつ持つ）
 - create_role：メンバーの役割の作成。name、skill（共通スキルの Markdown。見出しは「できること」「仕事のしかた」「成果の確かめ方」。下の「共通スキルの書き方」に沿う）、model・effort（推奨値）
-- hire：新規雇用。name（日本人の氏名、姓と名の間に半角スペース）、kana（ひらがなの読み）、handle（英小文字・数字と「.」「-」）、position（member か manager）、role（メンバーの役割の名前。役割管理の一覧か、同じ案で作る役割）、department（所属部署の名前。同じ案で作る部署も指せる。未配属なら省略）、model（opus・sonnet・haiku。省略すると役割の推奨値）、effort（low・medium・high・max）、profile（担当業務と人材像）、skill（個別スキル。共通スキルとの差分だけ）、look（見た目。gender は 女性 か 男性。ほかは省略可で、省略すると自動で決まる。style（髪型。${PARTS.style.join("・")}）、outfit（服。${PARTS.outfit.join("・")}）、glasses（${PARTS.glasses.join("・")}）、hair（髪の色）・skin（肌の色）・eyeColor（目の色）・outfitColor（服の色）。色は「黒」「茶」「紺」のような名前で書く）、capabilities（社員の権限。その社員が常に持つもの全部。部長もメンバーも同じ項目で、web・command・browser・ios と、設定で使わせてよいとしたスキル・プラグイン・MCP（skill:<名前>・plugin:<名前>・mcp:<名前>）から。iOS での確認 ios には command も要る。省略すると web・command・browser の3つ）
+- hire：新規雇用。name（日本人の氏名、姓と名の間に半角スペース）、kana（ひらがなの読み）、handle（英小文字・数字と「.」「-」）、position（member か manager）、role（メンバーの役割の名前。役割管理の一覧か、同じ案で作る役割）、department（所属部署の名前。同じ案で作る部署も指せる。未配属なら省略）、model（fable・opus・sonnet・haiku。省略すると役割の推奨値）、effort（low・medium・high・max）、profile（担当業務と人材像）、skill（個別スキル。共通スキルとの差分だけ）、look（見た目。gender は 女性 か 男性。ほかは省略可で、省略すると自動で決まる。style（髪型。${PARTS.style.join("・")}）、outfit（服。${PARTS.outfit.join("・")}）、glasses（${PARTS.glasses.join("・")}）、hair（髪の色）・skin（肌の色）・eyeColor（目の色）・outfitColor（服の色）。色は「黒」「茶」「紺」のような名前で書く）、capabilities（社員の権限。その社員が常に持つもの全部。部長もメンバーも同じ項目で、web・command・browser・ios と、設定で使わせてよいとしたスキル・プラグイン・MCP（skill:<名前>・plugin:<名前>・mcp:<名前>）から。iOS での確認 ios には command も要る。省略すると web・command・browser の3つ）
 - assign：未配属の社員を部署に配属。handle、department
 - project_draft：プロジェクトの作成（未依頼のまま作る。部署への依頼はCEOが行う）。title、body（内容）、goal（目標・合格条件）、completion_approval（完了にCEOの承認が要るか。既定 true）、refs（参考資料）、notes（補足）。専用フォルダ（成果物を置く場所）は案に含められない。作ったあとに、CEOがPCでプロジェクトの編集から選ぶ。選ばなければ AIDC が用意する作業フォルダに置かれ、依頼したあとは変えられない
 - edit_department：すでにある部署の編集。department（いまの部署名）と、変える項目だけ：name（新しい部署名）、domain、policy
@@ -931,7 +931,7 @@ function organizationText(db: DatabaseSync): string {
 
 // ── 操作の案 ─────────────────────────────
 
-const MODELS = ["opus", "sonnet", "haiku"];
+const MODELS = ["fable", "opus", "sonnet", "haiku"];
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const caps = (v: unknown): Capability[] =>
   Array.isArray(v) ? [...new Set(v.filter((c): c is Capability => isBasicCapability(c)))] : [];
