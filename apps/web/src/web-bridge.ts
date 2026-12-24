@@ -1,5 +1,6 @@
 import type { AidcBridge, ApiResult, ChangeEvent } from "@aidc/shared";
 import { connection, markOffline, markOnline, onConnection } from "./connection.ts";
+import { fetchWithin, REPLY_WAIT_MS } from "./fetch-within.ts";
 
 // スマホ・タブレットの画面の橋渡し（要件「スマホ・タブレットからの操作」）。PCでは Electron のメインが合言葉を付けて中継するが、
 // スマホ・タブレットでは同じ実行サービスに、登録した端末の合言葉（クッキー。画面のスクリプトからは読めない）を付けて直接つなぐ。
@@ -49,7 +50,7 @@ export function webBridge(): AidcBridge {
     if (probing) return;
     probing = setInterval(async () => {
       try {
-        const res = await fetch("/api/health", { credentials: "same-origin" });
+        const res = await fetchWithin("/api/health", { credentials: "same-origin" });
         if (res.status === 502 || res.status === 504) return;
         markOnline();
       } catch {
@@ -81,7 +82,7 @@ export function webBridge(): AidcBridge {
     source.addEventListener("error", () => {
       lost = true;
       // 届くかを確かめる（EventSource は自分でつなぎ直すが、つながらない間を画面に示す）
-      void fetch("/api/health", { credentials: "same-origin" })
+      void fetchWithin("/api/health", { credentials: "same-origin" })
         .then((res) => {
           if (res.status === 502 || res.status === 504) throw new Error("PCに接続できません");
           markOnline();
@@ -115,12 +116,16 @@ export function webBridge(): AidcBridge {
         if (verified) headers[VERIFY_HEADER] = verified;
         let res: Response;
         try {
-          res = await fetch(path, {
-            method,
-            credentials: "same-origin",
-            headers,
-            body: body === undefined ? undefined : JSON.stringify(body),
-          });
+          res = await fetchWithin(
+            path,
+            {
+              method,
+              credentials: "same-origin",
+              headers,
+              body: body === undefined ? undefined : JSON.stringify(body),
+            },
+            method === "GET" ? REPLY_WAIT_MS : 0,
+          );
         } catch {
           markOffline();
           probe();

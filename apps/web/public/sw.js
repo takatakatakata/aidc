@@ -37,15 +37,55 @@ const shell = (url) =>
     /^\/(assets\/|icon-|manifest\.webmanifest$)/.test(url.pathname) ||
     !/\.[a-z0-9]+$/i.test(url.pathname));
 
+// PCの Tailscale が止まっている・PCが眠っているときは、要求が失敗せずに返事を待ち続けることがある（iPhone で
+// 画面が真っ白のままになる）。決まった時間で見切って、覚えている入れ物を出す
+const WAIT_MS = 4000;
+// （画面を開く要求 mode: navigate には signal を付けられないため、待つのをやめるだけにする）
+const fetchWithin = (req, ms) =>
+  new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error("PCに接続できません")), ms);
+    fetch(req).then(
+      (res) => {
+        clearTimeout(t);
+        resolve(res);
+      },
+      (err) => {
+        clearTimeout(t);
+        reject(err);
+      },
+    );
+  });
+
+// 名前に中身の印が付いたスクリプト・スタイル（/assets/）は中身が変わらないので、覚えていればそれを出す
+self.addEventListener("fetch", (e) => {
+  const req = e.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (!shell(url) || !url.pathname.startsWith("/assets/")) return;
+  e.respondWith(
+    caches.match(req).then(
+      (hit) =>
+        hit ??
+        fetchWithin(req, WAIT_MS * 2).then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            void caches.open(CACHE).then((c) => c.put(req, copy));
+          }
+          return res;
+        }),
+    ),
+  );
+});
+
 // まずPCから取り、届かなければ覚えている入れ物を出す
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (!shell(url)) return;
+  if (!shell(url) || url.pathname.startsWith("/assets/")) return;
   const nav = req.mode === "navigate";
   e.respondWith(
-    fetch(req)
+    fetchWithin(req, WAIT_MS)
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();
