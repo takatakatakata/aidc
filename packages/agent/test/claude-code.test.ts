@@ -8,9 +8,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   type AgentEvent,
   buildArgs,
+  buildEnv,
   ClaudeCodeConnector,
   DEFAULT_TOOLS,
   describeStatus,
+  HOOK_TOOLS,
   isClaudeProcess,
   NOT_LOGGED_IN_MESSAGE,
   parseAuthStatus,
@@ -99,6 +101,78 @@ describe("buildArgs", () => {
   });
 });
 
+describe("UltraCode（Q127）", () => {
+  const settingsOf = (args: string[]) => JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}");
+  const base = {
+    prompt: "x",
+    cwd: "/w",
+    tools: ["Read", "Write", "Edit", "Glob", "Grep"],
+    allowedTools: ["mcp__aidc__submit_report"],
+  };
+
+  it("workflow を渡すと、Workflow の道具を確認なしで使わせ、UltraCode を有効にし、同時に動く数を抑える", () => {
+    const request = {
+      ...base,
+      effort: "high" as const,
+      workflow: { sizeGuideline: "small" as const, maxConcurrentAgents: 4 },
+    };
+    const args = buildArgs(request);
+    expect(args[args.indexOf("--tools") + 1]).toBe("Read,Write,Edit,Glob,Grep,Workflow");
+    expect(args[args.indexOf("--allowedTools") + 1]).toBe("mcp__aidc__submit_report,Workflow");
+    // Agent は渡さない（メンバーへの依頼は AIDC が起動する）
+    expect(args[args.indexOf("--tools") + 1]).not.toMatch(/Agent/);
+    expect(settingsOf(args)).toEqual({
+      autoMemoryEnabled: false,
+      ultracode: true,
+      enableWorkflows: true,
+      workflowSizeGuideline: "small",
+    });
+    // effort は社員の値のまま（--effort ultracode は使わない）
+    expect(args[args.indexOf("--effort") + 1]).toBe("high");
+    expect(buildEnv(request)).toEqual({ CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS: "4" });
+    // 他の環境変数と合わせて渡す
+    expect(buildEnv({ ...request, env: { GIT_AUTHOR_NAME: "美咲" } })).toEqual({
+      GIT_AUTHOR_NAME: "美咲",
+      CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS: "4",
+    });
+  });
+
+  it("規模の目安と同時に動く数をそのまま渡し、Workflow を二重に足さない", () => {
+    const args = buildArgs({
+      ...base,
+      tools: ["Read", "Workflow"],
+      allowedTools: ["Workflow"],
+      workflow: { sizeGuideline: "large", maxConcurrentAgents: 16 },
+    });
+    expect(args[args.indexOf("--tools") + 1]).toBe("Read,Workflow");
+    expect(args[args.indexOf("--allowedTools") + 1]).toBe("Workflow");
+    expect(settingsOf(args).workflowSizeGuideline).toBe("large");
+    expect(
+      buildEnv({ ...base, workflow: { sizeGuideline: "large", maxConcurrentAgents: 16 } })
+        ?.CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS,
+    ).toBe("16");
+  });
+
+  it("workflow を渡すと、AIDC へのフックを AIDC の道具にも掛ける（サブエージェントからの呼び出しを断るため）", () => {
+    const hooked = { ...base, hookCommand: "curl x" };
+    const matcher = (args: string[]) =>
+      (settingsOf(args).hooks as { PreToolUse: { matcher: string }[] }).PreToolUse[0]?.matcher;
+    expect(matcher(buildArgs({ ...hooked, workflow: { sizeGuideline: "small", maxConcurrentAgents: 4 } }))).toBe(
+      `${HOOK_TOOLS}|mcp__aidc__.*`,
+    );
+    expect(matcher(buildArgs(hooked))).toBe(HOOK_TOOLS);
+  });
+
+  it("workflow を渡さなければ、Workflow も UltraCode の設定も環境変数も足さない", () => {
+    const args = buildArgs(base);
+    expect(args[args.indexOf("--tools") + 1]).toBe("Read,Write,Edit,Glob,Grep");
+    expect(args[args.indexOf("--allowedTools") + 1]).toBe("mcp__aidc__submit_report");
+    expect(settingsOf(args)).toEqual({ autoMemoryEnabled: false });
+    expect(buildEnv(base)).toBeUndefined();
+    expect(buildEnv({ ...base, env: { A: "1" } })).toEqual({ A: "1" });
+  });
+});
+
 describe("ログインの状態", () => {
   it("表示に要る項目だけを取り出し、メールアドレスは残さない", () => {
     const info = parseAuthStatus('{"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"max","email":"a@b.c"}');
@@ -150,7 +224,7 @@ describe("ClaudeCodeConnector（偽の claude で確かめる）", () => {
     readFileSync(log, "utf8")
       .split("\n")
       .filter(Boolean)
-      .map((l) => JSON.parse(l) as { args?: string[]; prompt?: string; grandchild?: number });
+      .map((l) => JSON.parse(l) as { args?: string[]; prompt?: string; grandchild?: number; maxAgents?: string });
 
   it("指示文を標準入力で渡し、結果を受け取る", async () => {
     const events = await collect(new ClaudeCodeConnector(fake).run({ prompt: "こんにちは", cwd: tmpdir() }));
@@ -158,6 +232,18 @@ describe("ClaudeCodeConnector（偽の claude で確かめる）", () => {
     // 再起動のときに残ったものを止められるよう、プロセスの番号を知らせる
     expect(events[0]).toMatchObject({ kind: "process", pid: expect.any(Number) });
     expect(events.at(-1)).toMatchObject({ kind: "finished", ok: true, reason: "completed", result: "完了" });
+  });
+
+  it("UltraCode のときは、同時に動く数を環境変数で claude に渡す（Q127）", async () => {
+    await collect(
+      new ClaudeCodeConnector(fake).run({
+        prompt: "x",
+        cwd: tmpdir(),
+        workflow: { sizeGuideline: "medium", maxConcurrentAgents: 8 },
+      }),
+    );
+    expect(records()[0]?.maxAgents).toBe("8");
+    expect(records()[0]?.args).toContain("Read,Write,Edit,Glob,Grep,Workflow");
   });
 
   it("中断すると、claude が起動したコマンドも残さず止める", async () => {

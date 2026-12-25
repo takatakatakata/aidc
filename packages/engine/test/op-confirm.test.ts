@@ -17,6 +17,8 @@ import {
   permissionPrompt,
   policyRules,
   revokeOpRule,
+  SUBAGENT_AIDC_MESSAGE,
+  SUBAGENT_CWD_MESSAGE,
   setProjectPermissionMode,
   withdrawForRun,
 } from "../src/op-confirm.ts";
@@ -319,6 +321,46 @@ describe("確認の道具", () => {
     const r = await permissionPrompt(ctx, caller({ role: "advisor" }), { tool_name: "Bash", input: { command: "ls" } });
     expect(parse(r).behavior).toBe("deny");
     expect(opConfirms(db)).toHaveLength(0);
+  });
+});
+
+describe("ワークフローのサブエージェント（Q127）", () => {
+  const sub = (cwd: string, extra: Record<string, unknown> = {}) => ({
+    agent_type: "workflow-subagent",
+    agent_id: "a1",
+    cwd,
+    ...extra,
+  });
+  const decisionOf = (r: Record<string, unknown>) =>
+    (r.hookSpecificOutput as { permissionDecision?: string; permissionDecisionReason?: string } | undefined) ?? {};
+
+  it("AIDC の道具はサブエージェントからは断り、社員本人からは何もしない", async () => {
+    const { ctx, cwd, caller } = await setup();
+    const call = { tool_name: "mcp__aidc__submit_report", tool_input: { summary: "済み" } };
+    expect(decisionOf(await hookDecision(ctx, caller(), { ...call, ...sub(cwd) }))).toMatchObject({
+      permissionDecision: "deny",
+      permissionDecisionReason: SUBAGENT_AIDC_MESSAGE,
+    });
+    expect(await hookDecision(ctx, caller(), { ...call, cwd })).toEqual({});
+  });
+
+  it("作業フォルダの外（worktree など）に移ったサブエージェントの操作は断る", async () => {
+    const { ctx, cwd, caller } = await setup();
+    const call = { tool_name: "Read", tool_input: { file_path: "a.md" } };
+    expect(
+      decisionOf(await hookDecision(ctx, caller(), { ...call, ...sub(join(cwd, ".claude", "worktrees", "wf_1-0")) })),
+    ).toMatchObject({ permissionDecision: "deny", permissionDecisionReason: SUBAGENT_CWD_MESSAGE });
+    // 作業フォルダの中なら、いつもの判断に任せる
+    expect(await hookDecision(ctx, caller(), { ...call, ...sub(cwd) })).toEqual({});
+  });
+
+  it("サブエージェントのコマンドを操作の記録に残す", async () => {
+    const { db, ctx, cwd, caller } = await setup();
+    await hookDecision(ctx, caller(), { tool_name: "Bash", tool_input: { command: "npm test" }, ...sub(cwd) });
+    const h = all<{ summary: string; data: string }>(db, "SELECT summary, data FROM history WHERE kind = 'op:command'");
+    expect(h).toEqual([
+      { summary: "サブエージェントがコマンド：npm test", data: expect.stringContaining('"subagent":"a1"') },
+    ]);
   });
 });
 

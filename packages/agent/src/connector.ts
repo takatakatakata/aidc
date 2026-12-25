@@ -69,6 +69,12 @@ export interface AgentRunRequest {
    * allowLocalBinding ならこの Mac の中で待ち受けられる（127.0.0.1 の他のサーバーにもつながる）
    */
   network?: { allowedDomains: string[]; allowLocalBinding?: boolean };
+  /**
+   * UltraCode（Workflow の道具でサブエージェントを並列・段階的に動かす。Q127）を使わせる。渡すと Workflow の道具を
+   * 確認なしで使わせ、UltraCode を有効にする。sizeGuideline は規模の目安（強制ではない）、maxConcurrentAgents は
+   * 1つのワークフローで同時に動くサブエージェントの数（技術検証 UltraCode t1）
+   */
+  workflow?: { sizeGuideline: "small" | "medium" | "large"; maxConcurrentAgents: number };
   /** Claude Code に足す環境変数（git の commit の作者など。ログイン情報は渡さない） */
   env?: Record<string, string | undefined>;
   /**

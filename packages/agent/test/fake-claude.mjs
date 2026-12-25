@@ -23,7 +23,7 @@ process.stdin.on("data", (d) => {
 });
 process.stdin.on("end", () => {
   const log = (o) => process.env.FAKE_LOG && appendFileSync(process.env.FAKE_LOG, `${JSON.stringify(o)}\n`);
-  log({ args, prompt });
+  log({ args, prompt, maxAgents: process.env.CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS });
   out({ type: "system", subtype: "init", session_id: "fake-1", model: "claude-haiku-5-5", tools: ["Read"] });
   if (prompt.includes("待って")) {
     // 時間のかかるコマンドを子として起動し、中断を待つ（本物の Bash の道具と同じく、子は SIGINT を受け取らない）

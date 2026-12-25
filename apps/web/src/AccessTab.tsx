@@ -22,13 +22,18 @@ import { Notice } from "./ui.tsx";
 // Claude Code 自体の設定（権限モード、サンドボックス、道具、Web とコマンド）は設定 › Claude Code（v0.108）。
 // 社員の権限は人事 › 部署の管理と社員の詳細で扱う（Q110・Q121）
 
-// Claude Code のツール（WebSearch・WebFetch・Bash）を渡す操作（設定 › Claude Code）
+// Claude Code のツール（WebSearch・WebFetch・Bash・UltraCode）を渡す操作（設定 › Claude Code）
 const CLAUDE_CODE_CAPS = [
   ["web", "WebSearch・WebFetch", "Claude Code の WebSearch と WebFetch で、検索サービスで調べ、Webのページを読む"],
   [
     "command",
     "Bash",
     "Claude Code の Bash で、作業フォルダの中のコマンドをサンドボックスの中で実行する。どこへ書け、どこへ通信できるかは、下のサンドボックスで決まる",
+  ],
+  [
+    "ultracode",
+    "UltraCode",
+    "社員が1回の作業の中で、Claude Code の Workflow でサブエージェントを並列に動かせるようにします。サブエージェントは社員と同じ道具・書いてよい場所の中で動きます。利用枠を多く使います。オンにしたあと、人事で社員に付けます。規模は設定 › 実行管理で決めます",
   ],
 ] as const;
 
@@ -341,7 +346,7 @@ function Capabilities({
       <h3>{list === CLAUDE_CODE_CAPS ? "Claude Code の操作" : "AIDC の操作と接続"}</h3>
       <p className="muted">
         {list === CLAUDE_CODE_CAPS
-          ? "社員に Claude Code のツール（WebSearch・WebFetch・Bash）を渡す操作の、アプリ全体のオン・オフです。"
+          ? "社員に Claude Code のツール（WebSearch・WebFetch・Bash・UltraCode）を渡す操作の、アプリ全体のオン・オフです。"
           : "社員に AIDC の道具を渡す操作と、接続した外部ツールの、アプリ全体のオン・オフです。"}
         外した操作は、社員・プロジェクトの権限にあっても使わせず、権限の追加の依頼も受け付けません。権限の設定は書き換えないため、ここで戻せば元どおり使えます。
       </p>

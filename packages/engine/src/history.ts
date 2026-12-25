@@ -255,6 +255,7 @@ export function historyDetail(db: DatabaseSync, id: number): HistoryDetail | und
         permissions: string;
         status: "running" | "completed" | "failed" | "aborted";
         cost_usd: number | null;
+        subagent_tokens: number | null;
         started_at: string;
         ended_at: string | null;
         result: string;
@@ -278,6 +279,7 @@ export function historyDetail(db: DatabaseSync, id: number): HistoryDetail | und
       capabilities,
       status: r.status,
       costUsd: r.cost_usd,
+      ...(r.subagent_tokens !== null && r.subagent_tokens !== undefined && { subagentTokens: r.subagent_tokens }),
       startedAt: r.started_at,
       endedAt: r.ended_at,
     };

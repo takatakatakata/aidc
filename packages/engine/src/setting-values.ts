@@ -4,7 +4,13 @@
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { isBasicCapability, isToolCapability, type SettingsValues } from "@aidc/shared";
+import {
+  isBasicCapability,
+  isToolCapability,
+  type SettingsValues,
+  WORKFLOW_SIZES,
+  type WorkflowSize,
+} from "@aidc/shared";
 import { one } from "./util.ts";
 
 type Key = keyof SettingsValues;
@@ -36,11 +42,11 @@ function folderList(v: string) {
   return undefined;
 }
 
-/** アプリ全体で実行できる操作：web・command・browser・ios・github のカンマ区切り（空ならどれも使わない） */
+/** アプリ全体で実行できる操作：web・command・browser・ios・ultracode・github のカンマ区切り（空ならどれも使わない） */
 const capabilitySet = (v: string) =>
   v === "" || v.split(",").every((c) => isBasicCapability(c) || c === "github")
     ? undefined
-    : "WebSearch・WebFetch（web）・Bash（command）・ブラウザでの確認（browser）・iOS での確認（ios）・GitHub（github）から選んでください";
+    : "WebSearch・WebFetch（web）・Bash（command）・ブラウザでの確認（browser）・iOS での確認（ios）・UltraCode（ultracode）・GitHub（github）から選んでください";
 
 /** 使わせてよいスキル・プラグイン・MCP（Q125）：skill:<名前> などの JSON の配列。300個まで */
 function toolList(v: string) {
@@ -96,6 +102,8 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   "app.resident": { default: "1", check: flag, label: "メニューバーに常駐する" },
   "app.updateCheck": { default: "1", check: flag, label: "新しい版を確かめる" },
   "run.taskMinutes": { default: "30", check: int(5, 240), label: "1回の作業の時間の上限（分）" },
+  // 既定の「小」は CEO の決定（docs/proposals/ultracode.md 6-4）
+  "run.workflowSize": { default: "small", check: oneOf([...WORKFLOW_SIZES]), label: "UltraCode の規模" },
   "run.totalMinutes": { default: "180", check: int(30, 1440), label: "1回のプロジェクトの総実行時間の上限（分）" },
   "run.onPause": { default: "finish", check: oneOf(["finish", "now"]), label: "中断したときの実行中の作業" },
   "run.resumeOnStart": { default: "auto", check: oneOf(["auto", "hold"]), label: "起動したときの再開" },
@@ -134,6 +142,12 @@ export const KEYS = Object.keys(SETTINGS) as Key[];
 
 export function settingValue(db: DatabaseSync, key: Key): string {
   return one<{ value: string }>(db, "SELECT value FROM settings WHERE key = ?", key)?.value ?? SETTINGS[key].default;
+}
+
+/** UltraCode の規模（Q127）。保存した値が分からなければ既定の小 */
+export function workflowSize(db: DatabaseSync): WorkflowSize {
+  const v = settingValue(db, "run.workflowSize");
+  return (WORKFLOW_SIZES as readonly string[]).includes(v) ? (v as WorkflowSize) : "small";
 }
 
 export function settingsVersion(db: DatabaseSync): number {

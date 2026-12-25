@@ -1265,6 +1265,15 @@ export const migrations: readonly Migration[] = [
       ) STRICT;
     `,
   },
+  {
+    version: 37,
+    description:
+      "AIの実行ごとに、サブエージェント（UltraCode のワークフロー）が使ったトークン数を残す（料金に入らないため。Q127、M22）",
+    sql: `
+      -- 記録のない実行（ワークフローを使わなかった実行と、前の版の実行）は NULL
+      ALTER TABLE agent_runs ADD COLUMN subagent_tokens INTEGER;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

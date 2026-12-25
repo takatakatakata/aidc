@@ -33,6 +33,18 @@ export type AgentEvent =
   | { kind: "tool"; id?: string; name: string; input: unknown; parentToolUseId?: string }
   | { kind: "tool-result"; toolUseId?: string; isError: boolean; text: string }
   | { kind: "limit"; status?: string; windows: LimitWindow[] }
+  /**
+   * 裏で動く作業（UltraCode のワークフローなど。Q127）の始まり・途中経過・終わり。tokens はサブエージェントの
+   * それまでのトークン数の合計（result の料金には入らない。技術検証 UltraCode t1）
+   */
+  | {
+      kind: "background";
+      taskId: string;
+      state: "started" | "progress" | "done";
+      status?: string;
+      description?: string;
+      tokens?: number;
+    }
   | {
       kind: "finished";
       ok: boolean;
@@ -79,6 +91,13 @@ export const LIMIT_REACHED = /usage limit|hit your (?:[\w-]+ )?limit|limit reach
 export const NOT_LOGGED_IN_MESSAGE =
   "Claude Code にログインしていません。ターミナルで claude を起動し、/login でログインしてください";
 
+/** 裏で動く作業の知らせ（system の subtype）と、イベントの state の対応 */
+const BACKGROUND_STATE: Record<string, "started" | "progress" | "done" | undefined> = {
+  task_started: "started",
+  task_progress: "progress",
+  task_notification: "done",
+};
+
 /** 1つのメッセージを0個以上のイベントに変換する */
 export function toEvents(m: StreamMessage): AgentEvent[] {
   if (m.type === "system" && m.subtype === "init") {
@@ -88,6 +107,30 @@ export function toEvents(m: StreamMessage): AgentEvent[] {
         sessionId: str(m.session_id),
         model: str(m.model),
         tools: Array.isArray(m.tools) ? (m.tools as string[]) : undefined,
+      },
+    ];
+  }
+  // 裏で動く作業：task_started → task_progress（何回か）→ task_notification（完了の知らせ）。task_updated は
+  // task_notification と同じ内容なので読まない（技術検証 UltraCode t1）
+  const state = m.type === "system" ? BACKGROUND_STATE[m.subtype ?? ""] : undefined;
+  const taskId = str(m.task_id);
+  // 始まりの知らせは task_type でワークフロー（local_workflow）だけにする。裏で動かしたコマンド（手元のサーバーなど）の
+  // タスクまで数えると、終わらないサーバーが残った作業を「ワークフローが動いている」とみなして切り上げられなくなる
+  const taskType = str(m.task_type);
+  if (state && taskId && !(state === "started" && taskType !== undefined && taskType !== "local_workflow")) {
+    const usage = (m.usage ?? {}) as { total_tokens?: unknown };
+    // 完了の知らせには description がなく、summary（「Dynamic workflow "…" completed」など）に入る
+    const description = str(m.description) ?? (state === "done" ? str(m.summary) : undefined);
+    const status = str(m.status);
+    const tokens = num(usage.total_tokens);
+    return [
+      {
+        kind: "background",
+        taskId,
+        state,
+        ...(status !== undefined && { status }),
+        ...(description !== undefined && { description }),
+        ...(tokens !== undefined && { tokens }),
       },
     ];
   }

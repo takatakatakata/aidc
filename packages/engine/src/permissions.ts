@@ -51,6 +51,7 @@ export function capabilityLabel(c: string) {
   if (c === "command") return "Bash";
   if (c === "browser") return "ブラウザでの確認";
   if (c === "ios") return "iOS での確認";
+  if (c === "ultracode") return "UltraCode";
   // 前の版の権限（v0.108 で除いた）。記録を示すためだけに名前を残す
   if (c === "packages") return "ライブラリの取得（除いた権限）";
   if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」の閲覧（除いた権限）`;
@@ -241,7 +242,8 @@ export function judgeText(r: JudgeReason) {
 /**
  * 権限から、Claude Code に渡す道具・許可する道具・sandbox の要否・ブラウザでの確認と iOS での確認の可否を組み立てる。
  * コマンドの通信と待ち受け（手元のサーバー）は、権限ではなくサンドボックスの選択で決める（Q117・Q124。v0.108）。
- * iOS での確認（Q119）は、その社員の手元のサーバーを開くため、起動のときに待ち受けを許すサンドボックスかどうかで絞る
+ * iOS での確認（Q119）は、その社員の手元のサーバーを開くため、起動のときに待ち受けを許すサンドボックスかどうかで絞る。
+ * UltraCode（Q127）は workflow で返し、起動のときに Workflow の道具と --settings の項目を足す（Workflow は確認なしで許す）
  */
 export function toolsFor(db: DatabaseSync, caps: Capability[]) {
   const tools = new Set<string>();
@@ -249,6 +251,7 @@ export function toolsFor(db: DatabaseSync, caps: Capability[]) {
   let sandbox = false;
   let browser = false;
   let ios = false;
+  let workflow = false;
   // どこから持たせた権限でも、アプリ全体で止めているものは渡さない（設定 › Claude Code・アクセス権限）
   const app = appCapabilities(db);
   const external = externalAllowed(db);
@@ -270,7 +273,10 @@ export function toolsFor(db: DatabaseSync, caps: Capability[]) {
     } else if (c === "ios") {
       // シミュレーターは sandbox の中では動かせないため、AIDC の道具（check_on_ios）が、別のサンドボックスで閉じ込めて動かす
       ios = true;
+    } else if (c === "ultracode") {
+      // Workflow の道具は起動のしかたと合わせて渡す（--tools・--allowedTools・--settings。packages/agent の buildArgs）
+      workflow = true;
     }
   }
-  return { tools: [...tools], allowed: [...allowed], sandbox, browser, ios: ios && sandbox };
+  return { tools: [...tools], allowed: [...allowed], sandbox, browser, ios: ios && sandbox, workflow };
 }

@@ -37,6 +37,27 @@ export const ASK_UNSANDBOXED_HOOK = askHook(true);
 /** AIDC に問い合わせるフックを掛ける道具 */
 export const HOOK_TOOLS = "Bash|Write|Edit|MultiEdit|NotebookEdit|WebFetch|Read|Glob|Grep";
 
+/** UltraCode で渡す道具（Q127） */
+export const WORKFLOW_TOOL = "Workflow";
+
+/**
+ * UltraCode のときにフックを掛け足す道具。ワークフローのサブエージェントが AIDC の道具（報告・依頼など）を呼んだら
+ * AIDC がフックで断る（サブエージェントは親の MCP の道具を引き継ぐため。Q127）
+ */
+export const WORKFLOW_HOOK_TOOLS = "|mcp__aidc__.*";
+
+/**
+ * Claude Code に足す環境変数を組み立てる。UltraCode のときは、1つのワークフローで同時に動くサブエージェントの数を抑える
+ * （既定は min(16, CPU数−2)。技術検証 UltraCode t1）。足すものがなければ undefined（親の環境をそのまま使う）
+ */
+export function buildEnv(request: AgentRunRequest): Record<string, string | undefined> | undefined {
+  if (!request.workflow) return request.env;
+  return {
+    ...request.env,
+    CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS: String(request.workflow.maxConcurrentAgents),
+  };
+}
+
 /** 中断の合図（SIGINT）から、残ったものをまとめて止めるまでの待ち時間 */
 const ABORT_GRACE_MS = 5_000;
 
@@ -58,7 +79,9 @@ export function buildArgs(request: AgentRunRequest): string[] {
   if (request.model) args.push("--model", request.model);
   if (request.effort) args.push("--effort", request.effort);
   const tools = request.tools ?? DEFAULT_TOOLS;
-  args.push("--tools", [...tools, ...(cc?.skills && !tools.includes("Skill") ? ["Skill"] : [])].join(","));
+  // UltraCode：Workflow は --tools に入れたときだけ使える（技術検証 UltraCode t1）。Agent は足さない（メンバーへの依頼は AIDC が起動する）
+  const workflow = request.workflow && !tools.includes(WORKFLOW_TOOL) ? [WORKFLOW_TOOL] : [];
+  args.push("--tools", [...tools, ...(cc?.skills && !tools.includes("Skill") ? ["Skill"] : []), ...workflow].join(","));
   // 書いてよい場所（M13 段階C）：場所の中への書き込みだけを許可の決まりで許し、外は確認なしで断る（技術検証 c-area）。
   // 決まりは絶対パス（// で始める）で書く。相対で書くと、どの階層の同じ名前にも当たるため
   const area = (request.writeArea ?? []).flatMap((p) => {
@@ -74,6 +97,8 @@ export function buildArgs(request: AgentRunRequest): string[] {
     ...area,
     ...(cc?.skills ? ["Skill"] : []),
     ...(cc?.allow ?? []),
+    // ワークフローの起動は、権限を付けたことを承認とみなして確認なしで許す（Q127。起動したことは操作の記録に残す）
+    ...(request.workflow && !request.allowedTools?.includes(WORKFLOW_TOOL) ? [WORKFLOW_TOOL] : []),
   ];
   if (allowed.length) args.push("--allowedTools", allowed.join(","));
   // ファイルの道具に読ませない場所（AIDC の合言葉や保存データ。M15）
@@ -101,6 +126,14 @@ export function buildArgs(request: AgentRunRequest): string[] {
       // 組み込みのプラグインが持つスキルも消す（t4 で残ったもの）
       skillOverrides: { design: "off", doctor: "off", "plugin-authoring": "off" },
     });
+  // UltraCode を常に有効にする。--effort ultracode は effort を変えるため使わない。Pro では Workflows が既定で off のため
+  // enableWorkflows も入れる（技術検証 UltraCode t1）
+  if (request.workflow)
+    Object.assign(settings, {
+      ultracode: true,
+      enableWorkflows: true,
+      workflowSizeGuideline: request.workflow.sizeGuideline,
+    });
   if (cc?.mcp && !("all" in cc.mcp))
     settings.allowedMcpServers = [
       { serverName: "aidc" },
@@ -116,7 +149,7 @@ export function buildArgs(request: AgentRunRequest): string[] {
   // ないときは grep のフックで確認に回す
   if (request.hookCommand)
     hooks.push({
-      matcher: HOOK_TOOLS,
+      matcher: request.workflow ? HOOK_TOOLS + WORKFLOW_HOOK_TOOLS : HOOK_TOOLS,
       hooks: [
         {
           type: "command",
@@ -300,9 +333,10 @@ export class ClaudeCodeConnector implements AgentConnector {
       return;
     }
     // 新しいプロセスのグループで起動し、止めるときはグループごと止める（T3）
+    const env = buildEnv(request);
     const child = spawn(command, buildArgs(request), {
       cwd: request.cwd,
-      ...(request.env && { env: { ...process.env, ...request.env } }),
+      ...(env && { env: { ...process.env, ...env } }),
       stdio: ["pipe", "pipe", "pipe"],
       detached: true,
     });

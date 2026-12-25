@@ -324,6 +324,35 @@ describe("openStore", () => {
     s.close();
   });
 
+  it("サブエージェントのトークン数の列を足し、前の版の実行は NULL のまま残す（版37）", () => {
+    const path = tempDb();
+    const before = openStore(
+      path,
+      migrations.filter((m) => m.version < 37),
+    );
+    before.db.exec("PRAGMA foreign_keys = OFF");
+    before.db
+      .prepare(
+        "INSERT INTO agent_runs (id, employee_id, status, cost_usd, started_at) VALUES ('a1', 'e', 'completed', 0.2, '2026-12-25T00:00:00Z')",
+      )
+      .run();
+    before.close();
+    const after = openStore(path);
+    expect(after.schemaVersion()).toBe(LATEST_SCHEMA_VERSION);
+    after.db.exec("PRAGMA foreign_keys = OFF");
+    after.db
+      .prepare(
+        "INSERT INTO agent_runs (id, employee_id, status, cost_usd, subagent_tokens, started_at) VALUES ('a2', 'e', 'completed', 0.1, 12345, '2026-12-25T00:00:01Z')",
+      )
+      .run();
+    const rows = after.db.prepare("SELECT id, subagent_tokens FROM agent_runs ORDER BY id").all();
+    expect(rows.map((r) => ({ ...r }))).toEqual([
+      { id: "a1", subagent_tokens: null },
+      { id: "a2", subagent_tokens: 12345 },
+    ]);
+    after.close();
+  });
+
   it("アプリより新しい版のデータは開かない", () => {
     const path = tempDb();
     openStore(path, [

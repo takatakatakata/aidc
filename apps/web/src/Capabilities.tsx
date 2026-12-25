@@ -2,6 +2,7 @@ import {
   BASIC_CAPABILITIES,
   type BasicCapability,
   type Capability,
+  CLAUDE_CODE_CAPABILITIES,
   type Department,
   type Employee,
   GITHUB_LEVEL_LABEL,
@@ -282,7 +283,13 @@ export function DeptCapabilities({ d, members }: { d: Department; members: Emplo
       </table>
       {(BASIC_CAPABILITIES.some(off) || (repos.length > 0 && gh.data && !gh.data.enabled)) && (
         <p className="muted small">
-          停止中の権限は、設定 › アクセス権限で、アプリ全体で止めています。選べるようにするには、先にそちらで選びます。
+          停止中の権限は、
+          {BASIC_CAPABILITIES.some((c) => off(c) && CLAUDE_CODE_CAPABILITIES.includes(c))
+            ? BASIC_CAPABILITIES.some((c) => off(c) && !CLAUDE_CODE_CAPABILITIES.includes(c))
+              ? "設定 › Claude Code と設定 › アクセス権限"
+              : "設定 › Claude Code"
+            : "設定 › アクセス権限"}
+          で、アプリ全体で止めています。選べるようにするには、先にそちらで選びます。
         </p>
       )}
       {lacking.length > 0 && (

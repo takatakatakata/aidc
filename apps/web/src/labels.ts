@@ -104,6 +104,7 @@ export function capabilityLabel(c: string) {
   if (c === "browser") return "ブラウザでの確認";
   if (c === "packages") return "ライブラリの取得（除いた権限）";
   if (c === "ios") return "iOS での確認";
+  if (c === "ultracode") return "UltraCode";
   if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」の閲覧（除いた権限）`;
   const t = splitToolCapability(c);
   if (t) return t.name === "*" ? `${TOOL_KIND_LABEL[t.kind]}（すべて）` : `${TOOL_KIND_LABEL[t.kind]}「${t.name}」`;
@@ -111,6 +112,12 @@ export function capabilityLabel(c: string) {
   if (g) return `GitHub「${g.repo}」：${GITHUB_LEVEL_LABEL[g.level]}`;
   return c;
 }
+
+/** トークン数を桁区切りで（「12,345トークン」） */
+export const tokensText = (n: number) => `${n.toLocaleString("ja-JP")}トークン`;
+
+/** UltraCode のサブエージェントが使ったトークン数の注記。記録がない・0 のときは空（Q127） */
+export const subagentText = (n: number | null | undefined) => (n ? `うちサブエージェント ${tokensText(n)}` : "");
 
 /** 権限の短い呼び名（一覧の見出しや、並べて書くとき） */
 export const shortCapability = (c: string) => capabilityLabel(c).replace("（sandbox の中）", "");

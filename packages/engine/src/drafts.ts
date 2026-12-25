@@ -32,6 +32,8 @@ const CAP_TEXT: Record<BasicCapability, string> = {
   command: "Bash",
   browser: "ブラウザでの確認（作業フォルダの HTML を Chrome で開いて確かめる）",
   ios: "iOS での確認（Expo で作ったアプリを iOS シミュレーターで開いて確かめる。Bash と合わせて使う）",
+  ultracode:
+    "UltraCode（Workflow の道具でサブエージェントを並列・段階的に動かし、網羅的な調査やレビューを確かめ合いながら進める。利用枠を多く使う）",
 };
 
 /** 雇用の案を頼む指示文 */

@@ -8,7 +8,7 @@ import { type GodotUse, godotFor } from "./godot.ts";
 import { EXPO_GO } from "./ios.ts";
 import { projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
-import { capabilitiesOf, capabilityLabel, capabilityList } from "./permissions.ts";
+import { appCapabilities, capabilitiesOf, capabilityLabel, capabilityList } from "./permissions.ts";
 import { currentPlan, employeeRows, parseDeps, projectRow, tasksOf } from "./queries.ts";
 import { settingValue } from "./setting-values.ts";
 import { describeSteps, readySteps } from "./steps.ts";
@@ -162,6 +162,33 @@ export function toolBlock(caps: readonly string[]): string[] {
           "- MCP の道具（mcp__ で始まるもの）は、外のサービスに読み書きします。依頼の範囲のことだけに使い、送ったものと場所を報告に書きます。",
         ]
       : []),
+  ];
+}
+
+/**
+ * UltraCode（Workflow の道具。Q127）の使い方。権限があり、アプリ全体で止めていないときだけ伝える。
+ * 決まり（道具・書いてよい場所・フック・サンドボックスはサブエージェントにも効く）は仕組みで守り、ここでは動き方を伝える
+ */
+export function ultracodeBlock(db: DatabaseSync, caps: readonly string[], member: boolean): string[] {
+  if (!caps.includes("ultracode") || !appCapabilities(db).includes("ultracode")) return [];
+  const common = [
+    "",
+    "【UltraCode（Workflow の道具）】",
+    "- Workflow の道具で、サブエージェント（agent）を並列・段階的に動かせます。網羅的に調べる、確かめ合う価値のある作業にだけ使い、小さな作業では使いません（利用枠を多く使います）。",
+    "- サブエージェントが使える道具・場所は、あなたと同じです。isolation: 'worktree' は使いません（作業フォルダの中に別の場所が作られ、書き込みが止められます）。",
+  ];
+  if (member)
+    return [
+      ...common,
+      "- 並列に動かす agent には、書いてよい場所の中で重ならないファイルを1つずつ割り当てます（同じファイルを2つの agent に書かせません）。",
+      "- ワークフローを起動したら、完了の知らせを待ちます。完了の知らせを受けてから、できたファイルを自分で確かめ、submit_report で報告します。完了の前に報告しないでください。",
+      "- 範囲の外の操作が要るときの扱いは、ワークフローの中でも今までどおりです（AIDC がCEOに確認します）。",
+    ];
+  return [
+    ...common,
+    "- あなたのワークフローの agent は、あなたと同じ読み取りの道具だけを持ちます。計画づくりやレビューの下調べを並列にするときに使います。",
+    "- 書き込みが要る作業は、今までどおり request_work でメンバーに依頼します。",
+    "- ワークフローを起動したら、完了の知らせを受けてから、次の AIDC の道具を呼びます。",
   ];
 }
 
@@ -576,6 +603,7 @@ export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string
     );
     lines.push(...godotLines(godot, fenceOf(db, runId)), ...unityLines(unity, fenceOf(db, runId)));
     lines.push(...toolBlock(mine));
+    lines.push(...ultracodeBlock(db, mine, false));
     lines.push(...godotBlock(godot, mine, fenceOf(db, runId)));
     lines.push(...unityBlock(unity, mine, fenceOf(db, runId), false));
     lines.push(...managerCheckBlock(mine, fenceOf(db, runId)));
@@ -744,8 +772,9 @@ export function memberPrompt(db: DatabaseSync, taskId: string, godot?: GodotUse,
     "",
     "【使える権限】",
     `作業フォルダのファイルの読み書き${caps.map((c) => `、${capabilityLabel(c)}`).join("")}`,
-    "ほかの道具が要るときは、request_permission で部長に申請します（web、command、browser、ios、CEOのスキル・プラグイン・MCP は skill:<名前>・plugin:<名前>・mcp:<名前>）。",
+    "ほかの道具が要るときは、request_permission で部長に申請します（web、command、browser、ios、ultracode、CEOのスキル・プラグイン・MCP は skill:<名前>・plugin:<名前>・mcp:<名前>）。",
     ...toolBlock(caps),
+    ...ultracodeBlock(db, caps, true),
     ...devBlock(db, caps, fenceOf(db, t.run_id)),
     ...iosBlock(caps, fenceOf(db, t.run_id)),
     ...godotBlock(godot, caps, fenceOf(db, t.run_id)),

@@ -2,7 +2,7 @@ import type { HistoryCategory, HistoryDetail, HistoryItem, HistoryResponse, Proj
 import { useEffect, useId, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
-import { capabilityLabel, modelText, TASK, when } from "./labels.ts";
+import { capabilityLabel, modelText, TASK, tokensText, when } from "./labels.ts";
 import { Notice, Sheet } from "./ui.tsx";
 
 // 記録 › 業務履歴。会社全体の指示・報告・実行・承認・雇用を、部署・プロジェクト・種類・キーワードで絞り込む。
@@ -120,6 +120,12 @@ function HistoryRow({ h }: { h: HistoryItem }) {
                             {r.endedAt ? ` 〜 ${when(r.endedAt)}` : ""}）
                           </span>
                         </dd>
+                        {r.subagentTokens ? (
+                          <>
+                            <dt>サブエージェント</dt>
+                            <dd className="num">{tokensText(r.subagentTokens)}</dd>
+                          </>
+                        ) : null}
                       </>
                     )}
                   </dl>

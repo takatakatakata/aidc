@@ -30,6 +30,12 @@ export type Turn = {
   result?: string;
   /** 終わりに知らせる料金（Claude Code と同じく、続けた会話では会話の通算） */
   costUsd?: number;
+  /**
+   * UltraCode のワークフロー（Q127）。道具を呼んだあと、Workflow を呼んで裏のタスクを始め、起動した回の result を出し、
+   * 完了の知らせ（done が false なら出さずに終わる）のあとに最後の result を出す。input を書くと、Workflow の入力をそれにする
+   * （保存したファイルや名前での起動）
+   */
+  workflow?: { script: string; input?: Record<string, unknown>; tokens?: number; done?: boolean };
 };
 
 export class TurnConnector implements AgentConnector {
@@ -138,6 +144,30 @@ export class TurnConnector implements AgentConnector {
     if (turn.gate) {
       this.onHung?.();
       await turn.gate;
+    }
+    if (turn.workflow) {
+      yield {
+        kind: "tool",
+        id: "toolu_wf",
+        name: "Workflow",
+        input: turn.workflow.input ?? { script: turn.workflow.script },
+      };
+      yield { kind: "background", taskId: "wf1", state: "started", description: "ワークフロー" };
+      yield {
+        kind: "finished",
+        ok: true,
+        result: "ワークフローを起動しました",
+        ...(turn.costUsd !== undefined && { costUsd: turn.costUsd }),
+      };
+      yield { kind: "background", taskId: "wf1", state: "progress", tokens: 10 };
+      if (turn.workflow.done === false) return;
+      yield {
+        kind: "background",
+        taskId: "wf1",
+        state: "done",
+        status: "completed",
+        ...(turn.workflow.tokens !== undefined && { tokens: turn.workflow.tokens }),
+      };
     }
     yield {
       kind: "finished",

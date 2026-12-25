@@ -4,6 +4,7 @@
 // フック（PreToolUse）からも問い合わせを受け、決まりに当たる操作は分類器より先に通し、書いてよい場所の外への書き込みは断る。
 
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import type { OpConfirm, OpRule, OpScope, PermissionMode } from "@aidc/shared";
 import { addHistory, addManagerEvent, type Ctx } from "./ops.ts";
@@ -19,6 +20,28 @@ export const OP_WAIT_MS = 30 * 60_000;
 /** 社員に返す、区切るときの文 */
 export const PAUSE_MESSAGE =
   "CEOの返事を待っています。作業はここで止め、ほかの方法を試さずに終了してください。返事が来たら、AIDC が続きから再開します。";
+
+/** フックの入力の agent_type で、ワークフローのサブエージェントを表す値（技術検証 UltraCode t1） */
+export const WORKFLOW_SUBAGENT = "workflow-subagent";
+/** サブエージェントが AIDC の道具を呼んだときに返す文（Q127） */
+export const SUBAGENT_AIDC_MESSAGE =
+  "AIDC の道具（報告・依頼・申請など）はワークフローの中からは呼べません。結果をワークフローの戻り値として返してください。ワークフローを起動した社員が、完了の知らせを受けてから呼びます。";
+/** サブエージェントが作業フォルダの外（worktree など）で作業しようとしたときに返す文（Q127） */
+export const SUBAGENT_CWD_MESSAGE =
+  "AIDC ではワークフローの agent を worktree など別の作業場所で動かせません。isolation を付けずに、作業フォルダの中で重ならないファイルを分担してください。";
+
+/** 2つの場所が同じフォルダか（シンボリックリンクをたどって比べる） */
+function samePlace(a: string, b: string | undefined): boolean {
+  if (!b) return true;
+  const real = (p: string) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return resolve(p);
+    }
+  };
+  return real(a) === real(b);
+}
 
 const FILE_WRITE = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 const FILE_READ = new Set(["Read", "Glob", "Grep", "LS"]);
@@ -78,6 +101,14 @@ export function opOf(tool: string, input: Record<string, unknown>, cwd?: string)
     } catch {}
     label = "Web のページを読む";
     target = host;
+  } else if (tool === "Workflow") {
+    // ワークフロー（Q127）は確認なしで許すが、万一確認に回ったときに、スクリプトの全文を印にしない（「今後も許可」が効くように）
+    // スクリプトを渡さず、保存したファイル（scriptPath）や名前（name）で起動したときは、その指定を印にする
+    const script = s(input.script) || JSON.stringify(input ?? {});
+    const meta = workflowMeta(script);
+    detail = meta.name ? `${meta.name}${meta.description ? `：${meta.description}` : ""}` : script.slice(0, 2000);
+    label = "ワークフローを起動する";
+    target = meta.name || script;
   } else {
     detail = JSON.stringify(input ?? {}).slice(0, 2000);
     label = `道具「${tool}」を使う`;
@@ -85,6 +116,26 @@ export function opOf(tool: string, input: Record<string, unknown>, cwd?: string)
   }
   const key = createHash("sha256").update(`${tool}\0${target}`).digest("hex");
   return { tool, key, label, detail, reason, unsandboxed, domains, path };
+}
+
+/** ワークフローのスクリプトの meta（名前・説明・段階の題）。正規表現で抜き出し、見つからない項目は空にする（Q127） */
+export function workflowMeta(script: string): { name: string; description: string; phases: string[] } {
+  const start = script.search(/export\s+const\s+meta\s*=\s*\{/);
+  if (start < 0) return { name: "", description: "", phases: [] };
+  const block = script.slice(start, start + 4000);
+  // 引用符（" ' `）で囲んだ文字列。2つ目のかっこが中身
+  const str = String.raw`(["'\x60])((?:\\.|(?!\1)[^\\])*)\1`;
+  const phasesPart = /\bphases\s*:\s*\[([\s\S]*?)\]/.exec(block);
+  const rest = phasesPart ? block.replace(phasesPart[0], "") : block;
+  const field = (key: string) => new RegExp(String.raw`\b${key}\s*:\s*${str}`).exec(rest)?.[2]?.trim() ?? "";
+  const phases: string[] = [];
+  if (phasesPart) {
+    const body = phasesPart[1] ?? "";
+    const titled = [...body.matchAll(new RegExp(String.raw`\btitle\s*:\s*${str}`, "g"))].map((m) => m[2] ?? "");
+    const items = titled.length ? titled : [...body.matchAll(new RegExp(str, "g"))].map((m) => m[2] ?? "");
+    for (const t of items) if (t.trim()) phases.push(t.trim().slice(0, 100));
+  }
+  return { name: field("name").slice(0, 200), description: field("description").slice(0, 300), phases };
 }
 
 /** その回の権限モード（プロジェクトの上書きがなければ会社全体の既定） */
@@ -202,10 +253,30 @@ export async function hookDecision(
   if (caller.role === "advisor" || !caller.runId) return {};
   const tool = s(event.tool_name);
   const input = (event.tool_input ?? {}) as Record<string, unknown>;
-  const op = opOf(tool, input, caller.cwd);
   const out = (decision: "allow" | "deny", reason: string) => ({
     hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: decision, permissionDecisionReason: reason },
   });
+  // ワークフローのサブエージェント（Q127）。フックの入力の agent_type で見分ける（技術検証 UltraCode t1・t2）
+  const subagent = event.agent_type === WORKFLOW_SUBAGENT;
+  // AIDC の道具（報告・依頼・申請など）は社員本人だけが呼ぶ。サブエージェントが呼ぶと、ワークフローの完了の前に報告が出うる
+  if (tool.startsWith("mcp__aidc__")) return subagent ? out("deny", SUBAGENT_AIDC_MESSAGE) : {};
+  if (subagent) {
+    // isolation: 'worktree' などで作業フォルダの外の写しに移ったサブエージェントは止める（写しと枝が作業フォルダの git に残るため）
+    if (s(event.cwd) && !samePlace(s(event.cwd), caller.cwd)) return out("deny", SUBAGENT_CWD_MESSAGE);
+    // サブエージェントのコマンドは社員の stream-json に出ないので、ここで操作の記録に残す（Q123 (7)）
+    if (tool === "Bash" && typeof input.command === "string") {
+      const outside = input.dangerouslyDisableSandbox === true;
+      addHistory(ctx, {
+        kind: "op:command",
+        summary: `サブエージェントが${outside ? "サンドボックスの外で" : ""}コマンド：${input.command.slice(0, 300)}`,
+        actorId: caller.employeeId,
+        runId: caller.runId,
+        taskId: caller.taskId,
+        data: { unsandboxed: outside, subagent: s(event.agent_id) },
+      });
+    }
+  }
+  const op = opOf(tool, input, caller.cwd);
   if (outsideArea(caller, op)) return out("deny", AREA_MESSAGE);
   // サンドボックスの外で実行する指定と許可するドメインの追加は、ここでCEOに確認して答えを返す。auto モードの分類器は、フックが「確認に回す」と
   // 返しても先に断ることがあるため（M18 段階Bの終わりの確認）、分類器より先に効くフックの答え（許可・拒否）で決める

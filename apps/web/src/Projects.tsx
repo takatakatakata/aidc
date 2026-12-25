@@ -30,6 +30,7 @@ import {
   personName,
   projectState,
   STEP,
+  subagentText,
   TASK,
   waitsForCeo,
   when,
@@ -693,7 +694,10 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
               </div>
               <div>
                 <dt>AIの実行</dt>
-                <dd>{run.usage.runs}回</dd>
+                <dd>
+                  {run.usage.runs}回
+                  {run.usage.subagentTokens ? <small>{subagentText(run.usage.subagentTokens)}</small> : null}
+                </dd>
               </div>
               <div>
                 <dt>利用枠の上限で止まった</dt>

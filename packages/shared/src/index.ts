@@ -372,10 +372,11 @@ export interface RoleInput {
  * 権限の単位。部署・社員・プロジェクトの権限をこの単位で扱う（Q110）。
  * web = WebSearch・WebFetch、command = Bash、browser = ブラウザでの確認（作業フォルダの HTML を Chrome で開く）、
  * ios = iOS での確認（その社員が立てた Expo のサーバーを、サンドボックスをかけたシミュレーターの Expo Go で開く。command と合わせ、
- * 待ち受けを許すサンドボックス（「広い」・サンドボックスなし）で使う。Q119）、github:<owner/repo>:<段階> = GitHub の接続の権限（Q112）。
+ * 待ち受けを許すサンドボックス（「広い」・サンドボックスなし）で使う。Q119）、github:<owner/repo>:<段階> = GitHub の接続の権限（Q112）、
+ * ultracode = UltraCode（Workflow の道具でサブエージェントを並列・段階的に動かす。Q127）。
  * ライブラリの取得（packages）と外部サービスの閲覧（service:）は v0.108 で除いた（サンドボックスと WebSearch・WebFetch で足りるため。保存データの版34で外した）
  */
-export type Capability = "web" | "command" | "browser" | "ios" | `github:${string}` | ToolCapability;
+export type Capability = "web" | "command" | "browser" | "ios" | "ultracode" | `github:${string}` | ToolCapability;
 
 /**
  * スキル・プラグイン・MCP の権限（Q125）：skill:<名前>・plugin:<名前@マーケットプレイス>・mcp:<名前>。
@@ -513,14 +514,15 @@ export interface EffectiveCapability {
 }
 
 /** 社員の権限で選べる基本の権限（部長もメンバーも同じ） */
-export const BASIC_CAPABILITIES = ["web", "command", "browser", "ios"] as const;
+export const BASIC_CAPABILITIES = ["web", "command", "browser", "ios", "ultracode"] as const;
 /** Claude Code のツールを渡す基本の権限（設定 › Claude Code）。ほかの基本の権限は AIDC の道具を渡す（設定 › アクセス権限） */
 export type BasicCapability = (typeof BASIC_CAPABILITIES)[number];
-export const CLAUDE_CODE_CAPABILITIES: readonly BasicCapability[] = ["web", "command"];
+export const CLAUDE_CODE_CAPABILITIES: readonly BasicCapability[] = ["web", "command", "ultracode"];
 export const isBasicCapability = (c: unknown): c is BasicCapability =>
   typeof c === "string" && (BASIC_CAPABILITIES as readonly string[]).includes(c);
 
-/** 雇用のときに初めから選んでおく権限（部長もメンバーも同じ。アプリ全体で止めているものは除いて使う。Q121） */
+/** 雇用のときに初めから選んでおく権限（部長もメンバーも同じ。アプリ全体で止めているものは除いて使う。Q121）。
+ * UltraCode は利用枠を多く使うため入れない（Q127） */
 export const DEFAULT_CAPABILITIES: readonly Capability[] = ["web", "command", "browser"];
 
 /** 合わせて要る権限（iOS での確認は Bash。Q121） */
@@ -915,6 +917,8 @@ export interface RunUsage {
   runs: number;
   /** API で実行した場合の参考の料金（請求される額ではない） */
   costUsd: number;
+  /** うちサブエージェント（UltraCode のワークフロー）が使ったトークン数。料金には入らない。記録がなければ省く（Q127） */
+  subagentTokens?: number;
   /** 利用枠の上限で止まった回数と、止まっていたおよその時間（分） */
   limitStops: number;
   limitMinutes: number;
@@ -1641,7 +1645,14 @@ export interface UsageResponse {
   /** 利用枠待ちの仕事（上限に達していないときは空） */
   waiting: WaitingJob[];
   /** 今日の利用量（部署・相談役ごと）。料金はAPIで実行した場合の参考値 */
-  today: { departmentId: string | null; name: string; runs: number; costUsd: number }[];
+  today: {
+    departmentId: string | null;
+    name: string;
+    runs: number;
+    costUsd: number;
+    /** うちサブエージェント（UltraCode）が使ったトークン数。記録がなければ省く（Q127） */
+    subagentTokens?: number;
+  }[];
 }
 
 /** 設定の項目（キー → 値。値はすべて文字列で保存する） */
@@ -1667,6 +1678,8 @@ export interface SettingsValues {
   "app.updateCheck": string;
   /** 1回の作業（AIを1回動かす）の時間の上限（分） */
   "run.taskMinutes": string;
+  /** UltraCode の規模：small 小／medium 中／large 大（WorkflowSize。Q127） */
+  "run.workflowSize": string;
   /** 1回のプロジェクトでAIを動かした時間の合計の上限（分）。再開するとそこから数え直す */
   "run.totalMinutes": string;
   /** 中断したときの実行中の作業：finish 結果を受け取ってから止める／now すぐに止める */
@@ -1689,7 +1702,7 @@ export interface SettingsValues {
   "office.listFilter": string;
   /** 専用フォルダに選べる場所（JSON の配列。空なら制限しない） */
   "access.folders": string;
-  /** アプリ全体で実行できる操作（web・command・browser・ios・github をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
+  /** アプリ全体で実行できる操作（web・command・browser・ios・ultracode・github をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
   "access.capabilities": string;
   /** 外部への送信：all 権限のとおり／read 読むだけにする（書く・送る操作を止める）／none すべて止める */
   "access.external": string;
@@ -1715,6 +1728,12 @@ export interface SettingsValues {
   /** 時間帯の判定に使うタイムゾーン（空ならPCのタイムゾーン） */
   "notify.timeZone": string;
 }
+
+/** UltraCode の規模（設定 › 実行管理。Claude Code の workflowSizeGuideline に渡す。Q127） */
+export type WorkflowSize = "small" | "medium" | "large";
+export const WORKFLOW_SIZES: readonly WorkflowSize[] = ["small", "medium", "large"];
+/** UltraCode の規模ごとの、1つのワークフローで同時に動くサブエージェントの数（CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS） */
+export const WORKFLOW_MAX_CONCURRENT: Record<WorkflowSize, number> = { small: 4, medium: 8, large: 16 };
 
 export interface SettingsChange {
   version: number;
@@ -1783,6 +1802,8 @@ export interface HistoryDetail {
     capabilities: string[];
     status: "running" | "completed" | "failed" | "aborted";
     costUsd: number | null;
+    /** サブエージェント（UltraCode のワークフロー）が使ったトークン数。記録がなければ省く（Q127） */
+    subagentTokens?: number;
     startedAt: string;
     endedAt: string | null;
   };

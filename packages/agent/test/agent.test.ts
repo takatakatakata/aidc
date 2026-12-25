@@ -83,6 +83,65 @@ describe("toEvents", () => {
       },
     ]);
   });
+
+  it("UltraCode のワークフローの始まり・途中経過・完了の知らせを background に変換する（技術検証 UltraCode t1 の記録）", () => {
+    // t1 の記録（spikes/ultracode/out/t1/stream.jsonl）の行から、要る項目だけを残したもの
+    const base = { type: "system", task_id: "wyswako7x", run_id: "0my2wlmqf-997c66a4", tool_use_id: "toolu_01YTrf28" };
+    expect(
+      toEvents({
+        ...base,
+        subtype: "task_started",
+        description: "a.txt と forbidden/b.txt を作る 2 agent を並列で1回実行する",
+        task_type: "local_workflow",
+        workflow_name: "two-agent-parallel",
+      }),
+    ).toEqual([
+      {
+        kind: "background",
+        taskId: "wyswako7x",
+        state: "started",
+        description: "a.txt と forbidden/b.txt を作る 2 agent を並列で1回実行する",
+      },
+    ]);
+    expect(
+      toEvents({
+        ...base,
+        subtype: "task_progress",
+        description: "Run: agent-B",
+        usage: { total_tokens: 5336, tool_uses: 1, duration_ms: 870 },
+        last_tool_name: "agent-B",
+        summary: "a.txt と forbidden/b.txt を作る 2 agent を並列で1回実行する",
+      }),
+    ).toEqual([
+      { kind: "background", taskId: "wyswako7x", state: "progress", description: "Run: agent-B", tokens: 5336 },
+    ]);
+    // task_updated は完了の知らせと同じ内容なので、background にしない
+    expect(
+      toEvents({ ...base, subtype: "task_updated", patch: { status: "completed", end_time: 1798198393818 } })[0]?.kind,
+    ).toBe("other");
+    expect(
+      toEvents({
+        ...base,
+        subtype: "task_notification",
+        status: "completed",
+        summary: 'Dynamic workflow "a.txt と forbidden/b.txt を作る 2 agent を並列で1回実行する" completed',
+        usage: { total_tokens: 11181, tool_uses: 5, duration_ms: 3047 },
+      }),
+    ).toEqual([
+      {
+        kind: "background",
+        taskId: "wyswako7x",
+        state: "done",
+        status: "completed",
+        description: 'Dynamic workflow "a.txt と forbidden/b.txt を作る 2 agent を並列で1回実行する" completed',
+        tokens: 11181,
+      },
+    ]);
+    // task_id のない知らせは読まない
+    expect(toEvents({ type: "system", subtype: "task_progress" })[0]?.kind).toBe("other");
+    // ワークフローでない裏のタスク（run_in_background のコマンドなど）の始まりは background にしない
+    expect(toEvents({ ...base, subtype: "task_started", task_type: "local_bash" })[0]?.kind).toBe("other");
+  });
 });
 
 describe("ReplayConnector", () => {
@@ -215,6 +274,35 @@ describe("記録した実物の出力", () => {
     const last = (await play("permission-denied")).at(-1);
     expect(last).toMatchObject({ kind: "finished", ok: true });
     expect(last?.kind === "finished" && last.denied?.map((d) => d.tool)).toEqual(expect.arrayContaining(["Write"]));
+  });
+
+  it("UltraCode のワークフローを再生し、裏の作業の知らせと2回の結果を順に返す（Q127）", async () => {
+    const events = await play("ultracode-workflow");
+    expect(events.filter((e) => e.kind === "started")).toHaveLength(2);
+    expect(events.find((e) => e.kind === "tool")).toMatchObject({ kind: "tool", name: "Workflow" });
+    const bg = events.flatMap((e) => (e.kind === "background" ? [e] : []));
+    expect(bg.map((e) => e.state)).toEqual([
+      "started",
+      "progress",
+      "progress",
+      "progress",
+      "progress",
+      "progress",
+      "progress",
+      "done",
+    ]);
+    expect(new Set(bg.map((e) => e.taskId))).toEqual(new Set(["wqbfigxem"]));
+    expect(bg.at(-1)).toMatchObject({ state: "done", status: "completed", tokens: 10408 });
+    // 1回目の result（起動しました）の後に、完了の知らせを受けた2回目の result が来る。料金にサブエージェントの分は入らない
+    const finished = events.flatMap((e) => (e.kind === "finished" ? [e] : []));
+    expect(finished).toHaveLength(2);
+    expect(finished[0]?.result).toMatch(/起動しました/);
+    expect(finished[1]).toMatchObject({ ok: true, costUsd: finished[0]?.costUsd });
+    expect(finished[1]?.result).toMatch(/確認済み/);
+    // 1回目の result も、完了の知らせと2回目の回が終わった後に届く（技術検証 UltraCode t2）
+    expect(events.findIndex((e) => e.kind === "background" && e.state === "done")).toBeLessThan(
+      events.indexOf(finished[0] as AgentEvent),
+    );
   });
 
   it("部長が AIDC の道具でメンバーに依頼し、範囲外の依頼は断られる", async () => {

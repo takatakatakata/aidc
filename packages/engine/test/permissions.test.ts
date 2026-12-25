@@ -7,7 +7,7 @@ import type { Capability } from "@aidc/shared";
 import { migrate, migrations, openStore } from "@aidc/store";
 import { describe, expect, it } from "vitest";
 import { createProject, decide, Engine, hire, queries, requestProject } from "../src/index.ts";
-import { judge, toolsFor } from "../src/permissions.ts";
+import { capabilityLabel, defaultCapabilities, judge, parseCapability, toolsFor } from "../src/permissions.ts";
 import { settingValue } from "../src/setting-values.ts";
 import { updateSettings } from "../src/settings.ts";
 import { type Turn, TurnConnector } from "./turns.ts";
@@ -436,6 +436,96 @@ describe("権限が足りないとき", () => {
     decide(t.ctx, d.id, { decision: "choose", choice: 0, version: d.version });
     await t.engine.step();
     expect(t.last("misaki-03")?.prompt).toMatch(/「社内だけ」を選びました（影響：外部に出ない）/);
+  });
+});
+
+describe("UltraCode の権限（Q127）", () => {
+  const setApp = (db: DatabaseSync, caps: string) =>
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('access.capabilities', ?)").run(caps);
+
+  it("名前と読み取り。アプリ全体の既定は off で、雇用のときに初めから選ぶ権限にも入らない", async () => {
+    const t = await setup({ "misaki-01": { actions: [PLAN] } });
+    expect(capabilityLabel("ultracode")).toBe("UltraCode");
+    expect(parseCapability(" ultracode ")).toBe("ultracode");
+    expect(settingValue(t.db, "access.capabilities")).toBe("web,command,browser");
+    expect(defaultCapabilities(t.db)).not.toContain("ultracode");
+    setApp(t.db, "web,command,browser,ultracode");
+    expect(defaultCapabilities(t.db)).toEqual(["web", "command", "browser"]);
+  });
+
+  it("アプリ全体で有効にしたときだけ workflow を返す。Claude Code の道具の名前はここでは足さない", async () => {
+    const t = await setup({ "misaki-01": { actions: [PLAN] } });
+    expect(toolsFor(t.db, ["ultracode"])).toEqual({
+      tools: [],
+      allowed: [],
+      sandbox: false,
+      browser: false,
+      ios: false,
+      workflow: false,
+    });
+    expect(toolsFor(t.db, ["web"]).workflow).toBe(false);
+    setApp(t.db, "web,ultracode");
+    expect(toolsFor(t.db, ["ultracode"]).workflow).toBe(true);
+    expect(toolsFor(t.db, ["web"]).workflow).toBe(false);
+    // 外部への送信を止めても使える（サブエージェントの道具は社員の道具の中に収まるため）
+    t.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('access.external', 'none')").run();
+    expect(toolsFor(t.db, ["web", "ultracode"])).toMatchObject({ tools: [], workflow: true });
+  });
+
+  it("社員の権限に付けても、アプリ全体で止めていれば実際に使える権限に入らない", async () => {
+    const t = await setup({ "misaki-01": { actions: [PLAN] } }, { caps: ["web", "ultracode"] });
+    expect(t.detail("ren")?.capabilities).toEqual(["web", "ultracode"]);
+    expect(t.detail("ren")?.effective).toEqual([{ capability: "web", from: ["employee"] }]);
+    setApp(t.db, "web,command,browser,ultracode");
+    expect(t.detail("ren")?.effective).toEqual([
+      { capability: "web", from: ["employee"] },
+      { capability: "ultracode", from: ["employee"] },
+    ]);
+  });
+
+  it("申請（メンバー→部長→CEO）で UltraCode を持たせられる。止めているあいだは依頼を受け付けない", async () => {
+    const turns = () => ({
+      "misaki-01": { actions: [PLAN] },
+      "misaki-02": { actions: [req()] },
+      "ren-01": {
+        actions: [{ tool: "request_permission", input: { capability: "ultracode", reason: "網羅的に調べたい" } }],
+      },
+      "misaki-03": {
+        actions: [
+          {
+            tool: "request_decision",
+            input: { title: "UltraCode", situation: "網羅的に調べる", recommendation: "この社員に常に", step: 1 },
+          },
+        ],
+      },
+      "misaki-04": { actions: [] },
+      "ren-02": { actions: REPORT },
+    });
+    // アプリ全体で止めているとき：申請は部長に届くが、CEOには依頼できない
+    const off = await setup(turns(), { caps: [] });
+    await off.engine.step();
+    await off.engine.step();
+    expect(off.task()?.stateReason).toMatch(/申請：UltraCode（部長の確認待ち）/);
+    expect(judge(off.db, "", "ultracode")).toEqual({ ok: false, reason: "app" });
+    await off.engine.step();
+    expect(off.last("misaki-03")?.prompt).toMatch(/「UltraCode」（ultracode）を使う申請/);
+    expect(off.agent.results["misaki-03"]?.[0]).toMatch(/^NG .*アプリ全体で止めている操作/);
+
+    // 有効にしているとき：CEOが選んだ先に持たせる
+    const t = await setup(turns(), { caps: [] });
+    setApp(t.db, "web,command,browser,ultracode");
+    expect(judge(t.db, "", "ultracode")).toEqual({ ok: true });
+    await t.engine.step();
+    await t.engine.step();
+    await t.engine.step();
+    expect(t.agent.results["misaki-03"]?.[0]).toMatch(/^OK request_decision/);
+    const d = t.open("decision");
+    if (!d) throw new Error("決裁依頼がありません");
+    decide(t.ctx, d.id, { decision: "choose", choice: 1, version: d.version });
+    expect(t.detail("ren")?.capabilities).toEqual(["ultracode"]);
+    expect(t.detail("ren")?.effective).toEqual([{ capability: "ultracode", from: ["employee"] }]);
+    const perm = t.db.prepare("SELECT capability, status, scope FROM permission_requests").get();
+    expect(perm).toEqual({ capability: "ultracode", status: "approved", scope: "employee" });
   });
 });
 

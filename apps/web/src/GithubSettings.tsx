@@ -518,7 +518,9 @@ export function CapabilityChecks({ value, onChange }: { value: Capability[]; onC
             ? `${CLAUDE_CODE_CAPABILITIES.includes(c) ? "設定 › Claude Code" : "設定 › アクセス権限"}でアプリ全体で止めています${value.includes(c) ? "（選んだものは残っています）" : ""}`
             : c === "ios"
               ? "Bash と合わせて使い、サンドボックスが「広い」かサンドボックスなしのプロジェクトで使えます"
-              : undefined;
+              : c === "ultracode"
+                ? "1回の作業の中でサブエージェントを並列に動かします。利用枠を多く使います"
+                : undefined;
           return (
             <li key={c}>
               <label className="cap-row">

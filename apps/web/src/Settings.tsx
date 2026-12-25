@@ -1,4 +1,4 @@
-import type { AgentStatus, SettingsResponse, SettingsValues } from "@aidc/shared";
+import { type AgentStatus, type SettingsResponse, type SettingsValues, WORKFLOW_MAX_CONCURRENT } from "@aidc/shared";
 import { useEffect, useId, useState } from "react";
 import {
   AccessTab,
@@ -88,6 +88,7 @@ export const SETTING_LABELS: Record<Key, string> = {
   "app.resident": "メニューバーに常駐する",
   "app.updateCheck": "新しい版を確かめる",
   "run.taskMinutes": "1回の作業の時間の上限",
+  "run.workflowSize": "UltraCode の規模",
   "run.totalMinutes": "1回のプロジェクトの総実行時間の上限",
   "run.onPause": "中断したときの実行中の作業",
   "run.resumeOnStart": "起動したときの再開",
@@ -293,6 +294,7 @@ function show(k: Key, v: string) {
   if (k === "run.onPause") return ON_PAUSE.find(([x]) => x === v)?.[1] ?? v;
   if (k === "run.resumeOnStart") return RESUME.find(([x]) => x === v)?.[1] ?? v;
   if (k === "run.showCost") return v === "1" ? "表示する" : "表示しない";
+  if (k === "run.workflowSize") return WORKFLOW_SIZE.find(([x]) => x === v)?.[1] ?? v;
   if (k === "office.names") return v === "hover" ? "マウスを当てたとき" : "常に表示";
   if (k === "office.bubbles") return v === "1" ? "表示する" : "表示しない";
   if (k === "office.motion") return v === "1" ? "動かす" : "止める";
@@ -319,6 +321,12 @@ const ON_PAUSE = [
 const RESUME = [
   ["auto", "自動で続ける"],
   ["hold", "中断して待つ"],
+] as const;
+/** UltraCode の規模（Q127）。同時に動く数は WORKFLOW_MAX_CONCURRENT と合わせる */
+const WORKFLOW_SIZE = [
+  ["small", "小"],
+  ["medium", "中"],
+  ["large", "大"],
 ] as const;
 const PLATE = [
   ["status", "部署名と進み具合"],
@@ -725,6 +733,16 @@ function RunTab({ value, set }: TabProps) {
           max={1440}
           unit="分"
           help="1回のプロジェクト（定期プロジェクトでは回）でAIを動かした時間の合計の上限（30〜1440分）。達したらプロジェクトを中断して受信箱で知らせます。再開すると、そこから数え直します"
+          value={value}
+          set={set}
+        />
+      </section>
+      <section className="section">
+        <h3>UltraCode</h3>
+        <Choice
+          k="run.workflowSize"
+          options={WORKFLOW_SIZE}
+          help={`UltraCode の権限を持つ社員が、1回の作業の中でサブエージェントを並列に動かすときの規模の目安。1つのワークフローで同時に動くのは、小は${WORKFLOW_MAX_CONCURRENT.small}件まで、中は${WORKFLOW_MAX_CONCURRENT.medium}件まで、大は${WORKFLOW_MAX_CONCURRENT.large}件まで。既定は小。大きくすると利用枠を早く使います`}
           value={value}
           set={set}
         />

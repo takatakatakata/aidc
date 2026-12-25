@@ -117,9 +117,9 @@ function waitingJobs(db: DatabaseSync): WaitingJob[] {
 function todayUsage(db: DatabaseSync): UsageResponse["today"] {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
-  return all<{ dept: string | null; name: string | null; runs: number; cost: number | null }>(
+  return all<{ dept: string | null; name: string | null; runs: number; cost: number | null; sub: number | null }>(
     db,
-    `SELECT r.department_id AS dept, d.name, count(*) AS runs, sum(a.cost_usd) AS cost
+    `SELECT r.department_id AS dept, d.name, count(*) AS runs, sum(a.cost_usd) AS cost, sum(a.subagent_tokens) AS sub
        FROM agent_runs a LEFT JOIN project_runs r ON r.id = a.run_id LEFT JOIN departments d ON d.id = r.department_id
       WHERE a.started_at >= ?
       GROUP BY r.department_id ORDER BY runs DESC`,
@@ -129,6 +129,8 @@ function todayUsage(db: DatabaseSync): UsageResponse["today"] {
     name: u.name ?? "相談役",
     runs: u.runs,
     costUsd: u.cost ?? 0,
+    // UltraCode のサブエージェントのトークン数（Q127）。使った実行がなければ載せない
+    ...(u.sub !== null && { subagentTokens: u.sub }),
   }));
 }
 

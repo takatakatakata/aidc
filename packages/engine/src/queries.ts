@@ -723,9 +723,10 @@ export function runUsage(db: DatabaseSync, runId: string): RunUsage {
     ended_at: string | null;
     usage: string;
     cost_usd: number | null;
+    subagent_tokens: number | null;
   }>(
     db,
-    "SELECT reason, error, started_at, ended_at, usage, cost_usd FROM agent_runs WHERE run_id = ? ORDER BY started_at",
+    "SELECT reason, error, started_at, ended_at, usage, cost_usd, subagent_tokens FROM agent_runs WHERE run_id = ? ORDER BY started_at",
     runId,
   );
   let limitStops = 0;
@@ -752,6 +753,10 @@ export function runUsage(db: DatabaseSync, runId: string): RunUsage {
   return {
     runs: rows.length,
     costUsd: rows.reduce((n, a) => n + (a.cost_usd ?? 0), 0),
+    // UltraCode のサブエージェントのトークン数（料金には入らない。Q127）。使った回がなければ載せない
+    ...(rows.some((a) => a.subagent_tokens !== null) && {
+      subagentTokens: rows.reduce((n, a) => n + (a.subagent_tokens ?? 0), 0),
+    }),
     limitStops,
     limitMinutes: Math.round(limitMs / 60_000),
     week: week.length ? { first: week[0] ?? 0, last: week.at(-1) ?? 0 } : null,

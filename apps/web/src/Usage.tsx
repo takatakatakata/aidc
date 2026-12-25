@@ -1,7 +1,7 @@
 import type { SettingsResponse, UsageResponse, UsageWindow } from "@aidc/shared";
 import { useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
-import { when } from "./labels.ts";
+import { subagentText, when } from "./labels.ts";
 import { Notice, Sheet } from "./ui.tsx";
 
 // CEO業務 › 利用枠（要件「利用枠の表示」）。ツールバーの円形の表示（中央に使用率）から開く。
@@ -189,7 +189,10 @@ export function UsageSheet({ onBack }: { onBack?: () => void }) {
                   {u.today.map((t) => (
                     <tr key={t.departmentId ?? "other"}>
                       <td>{t.name}</td>
-                      <td className="num">{t.runs}回</td>
+                      <td className="num">
+                        {t.runs}回
+                        {t.subagentTokens ? <div className="muted small">{subagentText(t.subagentTokens)}</div> : null}
+                      </td>
                       {cost && <td className="num">{t.costUsd > 0 ? `$${t.costUsd.toFixed(2)}` : UNKNOWN}</td>}
                     </tr>
                   ))}

@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { WORKFLOW_MAX_CONCURRENT } from "@aidc/shared";
 import { openStore, type Store } from "@aidc/store";
 import { describe, expect, it } from "vitest";
 import {
@@ -21,6 +22,7 @@ import {
   updateSettings,
   usedMinutes,
 } from "../src/index.ts";
+import { settingValue, workflowSize } from "../src/setting-values.ts";
 import { type Turn, TurnConnector } from "./turns.ts";
 
 // 設定 › 実行管理の残りの項目とアクセス権限（M7⑥）
@@ -252,6 +254,27 @@ describe("アクセス権限", () => {
     expect(() => t.set({ "access.capabilities": "web" }, "スマホ")).toThrow(/PCで行います/);
     expect(() => t.set({ "ai.manager.model": "opus" }, "スマホ")).toThrow(/AI接続.*PCで行います/);
     expect(t.set({ "office.motion": "0" }, "スマホ").values["office.motion"]).toBe("0");
+  });
+
+  it("UltraCode（Q127）：アプリ全体の上限に足せる。規模は小・中・大で、既定は小", () => {
+    const t = setup({});
+    expect(appCapabilities(t.db)).not.toContain("ultracode");
+    expect(t.set({ "access.capabilities": "web,command,browser,ultracode" }).values["access.capabilities"]).toBe(
+      "web,command,browser,ultracode",
+    );
+    expect(appCapabilities(t.db)).toContain("ultracode");
+    expect(() => t.set({ "access.capabilities": "web,ultra" })).toThrow(/UltraCode（ultracode）/);
+    expect(settingValue(t.db, "run.workflowSize")).toBe("small");
+    expect(workflowSize(t.db)).toBe("small");
+    expect(t.set({ "run.workflowSize": "large" }).values["run.workflowSize"]).toBe("large");
+    expect(workflowSize(t.db)).toBe("large");
+    expect(WORKFLOW_MAX_CONCURRENT[workflowSize(t.db)]).toBe(16);
+    expect(() => t.set({ "run.workflowSize": "huge" })).toThrow(/small・medium・large/);
+    // スマホからも変えられる（実行管理の項目）
+    expect(t.set({ "run.workflowSize": "medium" }, "スマホ").values["run.workflowSize"]).toBe("medium");
+    // 保存した値が壊れていても既定の小で動かす
+    t.db.prepare("UPDATE settings SET value = 'huge' WHERE key = 'run.workflowSize'").run();
+    expect(workflowSize(t.db)).toBe("small");
   });
 });
 

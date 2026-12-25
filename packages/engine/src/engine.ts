@@ -4,7 +4,15 @@ import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { AgentConnector, AgentRunRequest, Effort, FinishReason } from "@aidc/agent";
-import type { AuthorityDraft, AuthorityDraftInput, Capability, Fence, HireDraft, HireDraftInput } from "@aidc/shared";
+import {
+  type AuthorityDraft,
+  type AuthorityDraftInput,
+  type Capability,
+  type Fence,
+  type HireDraft,
+  type HireDraftInput,
+  WORKFLOW_MAX_CONCURRENT,
+} from "@aidc/shared";
 import type { Store } from "@aidc/store";
 import { ADVISOR_TOOLS, advisorHandover, advisorOf, advisorPrompt, advisorSystem, ensureThread } from "./advisor.ts";
 import { outsideEntries, resultEntries, stepArea } from "./areas.ts";
@@ -35,6 +43,7 @@ import {
   policyRules,
   withdrawForRun,
   withdrawStale,
+  workflowMeta,
 } from "./op-confirm.ts";
 import {
   addHistory,
@@ -52,6 +61,7 @@ import { restoredAt } from "./restore.ts";
 import { tickSchedules } from "./schedule.ts";
 import { installMasker, maskText } from "./secrets.ts";
 import { backfillAppearance, seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
+import { workflowSize } from "./setting-values.ts";
 import { settingsVersion, settingValue } from "./settings.ts";
 import { macTempDir, ownTmpDir } from "./temp.ts";
 import { type Caller, callTool, callToolAsync, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
@@ -1459,7 +1469,7 @@ export class Engine {
     const runStarted = Date.now();
     const perm = a.runId
       ? toolsFor(db, a.capabilities)
-      : { tools: [], allowed: [], sandbox: false, browser: false, ios: false };
+      : { tools: [], allowed: [], sandbox: false, browser: false, ios: false, workflow: false };
     // サンドボックスの選択（Q124）。相談役はコマンドを持たない
     const fence: Fence = a.runId && a.role !== "advisor" ? fenceOf(db, a.runId) : "standard";
     const external = settingValue(db, "access.external");
@@ -1467,6 +1477,12 @@ export class Engine {
     const servers = perm.sandbox && fence !== "standard";
     const github = a.runId && a.role !== "advisor" ? githubLevels(a.capabilities) : {};
     const githubTools = githubToolDefs(github).map((t) => `mcp__aidc__${t.name}`);
+    // UltraCode（Q127）：権限のある部長・メンバーの起動だけで渡す（相談役と案づくりには渡さない）。規模は設定 › 実行管理
+    const size = workflowSize(db);
+    const workflow: AgentRunRequest["workflow"] =
+      perm.workflow && a.runId && a.role !== "advisor"
+        ? { sizeGuideline: size, maxConcurrentAgents: WORKFLOW_MAX_CONCURRENT[size] }
+        : undefined;
     // 社員ごとのモデルと effort レベルがなければ、設定の管理役・実務役の初期値を使う（要件「認証と利用枠」）。相談役は管理役の値
     const kind = a.role === "member" ? "member" : "manager";
     const model = me.model || settingValue(db, `ai.${kind}.model`) || null;
@@ -1544,6 +1560,11 @@ export class Engine {
     let cost: number | undefined;
     let workdir = "";
     const deniedPaths: string[] = [];
+    // UltraCode のワークフロー（Q127）：裏で動いているタスク、終わったタスクの数、サブエージェントのトークン数の合計
+    const background = new Set<string>();
+    let backgroundDone = 0;
+    let finishedCount = 0;
+    let subagentTokens: number | undefined;
     let watch: ServerWatch | undefined;
     let runEnded: (() => void) | undefined;
     try {
@@ -1629,6 +1650,7 @@ export class Engine {
         prompt: a.prompt,
         cwd,
         ...(claudeTools && { claudeTools }),
+        ...(workflow && { workflow }),
         model: model ?? undefined,
         effort: (effort ?? undefined) as Effort | undefined,
         tools: [...a.builtinTools, ...perm.tools],
@@ -1686,12 +1708,25 @@ export class Engine {
         if (e.kind === "text" && !e.parentToolUseId) text = e.text;
         // 操作の記録：実行しようとしたコマンド（Q123 (7)）
         if (e.kind === "tool" && e.name === "Bash" && caller.confirm) recordCommand(this.ctx, caller, e.input);
+        // 操作の記録：起動したワークフロー（確認なしで許すため、名前・説明・段階を残す。Q127）
+        if (e.kind === "tool" && e.name === "Workflow" && !e.parentToolUseId) recordWorkflow(this.ctx, caller, e.input);
+        if (e.kind === "background") {
+          if (e.state === "started") background.add(e.taskId);
+          if (e.state === "done") {
+            // 始まりを見ていないタスク（ワークフローでない裏のコマンドなど）の知らせでは、切り上げの判断を変えない
+            if (background.delete(e.taskId)) backgroundDone++;
+            if (e.tokens !== undefined) subagentTokens = (subagentTokens ?? 0) + e.tokens;
+          }
+        }
         if (e.kind === "limit") {
           recordLimit(db, e.status, e.windows);
           run(db, "UPDATE agent_runs SET usage = ? WHERE id = ?", JSON.stringify(e.windows), agentRunId);
           this.bus.emit({ topic: "usage" });
         }
         if (e.kind === "finished") {
+          finishedCount++;
+          // ワークフローを使った回では result が2回以上来る（起動した回と、完了の知らせを受けた回）。結果の文・成否・料金は
+          // 最後のものを使う（料金は会話の通算で、どの result も同じ値。前の回の分は最後に1回だけ引く）
           ok = e.ok;
           reason = e.reason ?? (e.ok ? "completed" : "error");
           error = e.error ?? "";
@@ -1702,9 +1737,11 @@ export class Engine {
           // Claude Code は、裏で動かしたコマンド（手元のサーバーなど）が残っていると、最後の返答のあとも終わるのを
           // 10分ほど待つ。報告を出し終えた作業では待たずに切り上げる（読むのをやめると接続がグループごと止め、
           // 残ったサーバーは下の見張りが止める）。まだ報告していないときは、裏の試験などの続きがありうるので待つ
-          if (e.ok && a.taskId && !this.taskRunning(a.taskId)) break;
+          // ワークフローが裏で動いている間と、完了の知らせを受けた回の result がまだ来ていない間は切り上げない（Q127）
+          const settled = background.size === 0 && finishedCount > backgroundDone;
+          if (settled && e.ok && a.taskId && !this.taskRunning(a.taskId)) break;
           // 部長は、自分で立てたサーバーだけが残っていれば待たずに切り上げる（ほかの報告を待たせないため。Q120）
-          if (e.ok && a.role === "manager" && watch?.ports().length) break;
+          if (settled && e.ok && a.role === "manager" && watch?.ports().length) break;
         }
       }
     } catch (e) {
@@ -1724,6 +1761,13 @@ export class Engine {
       if (perm.sandbox && a.capabilities.includes("command"))
         void this.ctx.iphone?.o.tool.stopHelpers(runStarted).catch(() => {});
     }
+    // ワークフローの完了の知らせが来ないまま終わったら、中断として扱う（止めたときも Claude Code は成功の result を返す。
+    // 技術検証 UltraCode t2）
+    if (background.size > 0) {
+      ok = false;
+      if (reason === "completed") reason = "error";
+      error ||= "ワークフローが完了する前に実行が終わりました";
+    }
     const timedOut = !ok && ac.signal.aborted && ac.signal.reason === TIMEOUT;
     if (timedOut) {
       reason = "timeout";
@@ -1734,12 +1778,13 @@ export class Engine {
     if (cost !== undefined) cost = ownCost(db, agentRunId, cost);
     run(
       db,
-      "UPDATE agent_runs SET status = ?, reason = ?, result = ?, error = ?, cost_usd = ?, ended_at = ? WHERE id = ?",
+      "UPDATE agent_runs SET status = ?, reason = ?, result = ?, error = ?, cost_usd = ?, subagent_tokens = ?, ended_at = ? WHERE id = ?",
       ok ? "completed" : timedOut ? "failed" : reason === "aborted" || ac.signal.aborted ? "aborted" : "failed",
       ac.signal.aborted && !ok && !timedOut ? "aborted" : reason,
       text,
       error,
       cost ?? null,
+      subagentTokens ?? null,
       now(),
       agentRunId,
     );
@@ -1749,7 +1794,12 @@ export class Engine {
       actorId: a.employeeId,
       runId: a.runId,
       taskId: a.taskId,
-      data: { agentRunId, cost, ...(a.threadId && { threadId: a.threadId }) },
+      data: {
+        agentRunId,
+        cost,
+        ...(subagentTokens !== undefined && { subagentTokens }),
+        ...(a.threadId && { threadId: a.threadId }),
+      },
     });
     this.bus.emit({ topic: "org" }, { topic: "runs" }, { topic: "usage" });
     if (!ok && ac.signal.aborted && !timedOut) reason = "aborted";
@@ -1779,6 +1829,25 @@ function recordCommand(ctx: Ctx, caller: Caller, input: unknown) {
     runId: caller.runId,
     taskId: caller.taskId,
     data: { unsandboxed: outside },
+  });
+}
+
+/** 操作の記録：社員が起動したワークフロー（Q127）。スクリプトの meta の名前・説明・段階を残す */
+function recordWorkflow(ctx: Ctx, caller: Caller, input: unknown) {
+  // 保存したスクリプトのファイル（scriptPath）や名前（name）での起動も、確認なしで許すため記録から漏らさない
+  const raw = (input ?? {}) as { script?: unknown };
+  const script = typeof raw.script === "string" ? raw.script : JSON.stringify(raw);
+  const meta = workflowMeta(script);
+  const summary = meta.name
+    ? `ワークフロー：${meta.name}${meta.description ? `（${meta.description}）` : ""}${meta.phases.length ? ` 段階：${meta.phases.join("・")}` : ""}`
+    : `ワークフロー：${script.slice(0, 200)}`;
+  addHistory(ctx, {
+    kind: "op:workflow",
+    summary: summary.slice(0, 500),
+    actorId: caller.employeeId,
+    runId: caller.runId,
+    taskId: caller.taskId,
+    data: meta.name ? { name: meta.name, description: meta.description, phases: meta.phases } : {},
   });
 }
 

@@ -1,11 +1,14 @@
 export {
   type AuthInfo,
   buildArgs,
+  buildEnv,
   ClaudeCodeConnector,
   DEFAULT_TOOLS,
   describeStatus,
+  HOOK_TOOLS,
   isClaudeProcess,
   parseAuthStatus,
+  WORKFLOW_TOOL,
 } from "./claude-code.ts";
 export {
   type FoundMcp,
