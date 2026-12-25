@@ -528,7 +528,159 @@ export function findReadable(db: DatabaseSync, runId: string, titles: string[]) 
   return { found, missing };
 }
 
-const MAX_CHARS = 30_000;
+/**
+ * read_document で1回に返す本文の上限（字）。Claude Code は MCP の道具の結果が大きいと切り詰める
+ * （既定 25,000 トークン）ため、日本語でも十分に収まる大きさにする（要件 Q006、v0.124）
+ */
+export const READ_LIMIT = 12_000;
+/** 範囲を省いて長い資料を読んだときに添える見出しの一覧の上限（字） */
+const OUTLINE_LIMIT = 4_000;
+
+export interface ReadRange {
+  /** 読み始める行（1から） */
+  fromLine?: number;
+  /** 読み終わる行（その行を含む） */
+  toLine?: number;
+  /** 本文ではなく見出しの一覧（行番号付き）を返す */
+  outline?: boolean;
+}
+
+interface Heading {
+  line: number;
+  level: number;
+  text: string;
+}
+
+/** Markdown の見出し（# から始まる行。コードの囲みの中は除く）を行番号付きで取り出す */
+export function headingsOf(lines: string[]): Heading[] {
+  const out: Heading[] = [];
+  let fence = "";
+  lines.forEach((l, i) => {
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(l)?.[1];
+    if (f) {
+      if (!fence) fence = f;
+      else if (f[0] === fence[0] && f.length >= fence.length) fence = "";
+      return;
+    }
+    if (fence) return;
+    const h = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(l);
+    if (h?.[1] && h[2]) out.push({ line: i + 1, level: h[1].length, text: h[2] });
+  });
+  return out;
+}
+
+/** 見出しの一覧を上限に収める。収まらなければ深い見出しから省き、それでも収まらなければ途中で切る */
+function outlineText(hs: Heading[], limit: number): string {
+  const row = (h: Heading) => `${h.line}行目 ${"#".repeat(h.level)} ${h.text}`;
+  const deepest = Math.max(...hs.map((h) => h.level));
+  for (let level = deepest; level >= 1; level--) {
+    const rows = hs.filter((h) => h.level <= level).map(row);
+    const text = rows.join("\n");
+    if (rows.length && text.length <= limit)
+      return level === deepest ? text : `${text}\n（見出しが多いため、${"#".repeat(level)} までを示しました）`;
+  }
+  const top = Math.min(...hs.map((h) => h.level));
+  const kept: string[] = [];
+  let len = 0;
+  for (const h of hs.filter((x) => x.level === top)) {
+    const r = row(h);
+    if (len + r.length + 1 > limit) break;
+    kept.push(r);
+    len += r.length + 1;
+  }
+  const last = hs.filter((x) => x.level === top)[kept.length];
+  return `${kept.join("\n")}\n（見出しが多いため、ここまで。続きは outline: true と from_line: ${last?.line ?? ""} で見られます）`;
+}
+
+/** from 行目から to 行目までを、上限に収まる所（行の区切り）まで取る。1行目だけで上限を超えるときは、その行を途中で切る */
+function takeLines(lines: string[], from: number, to: number, limit: number) {
+  const kept: string[] = [];
+  let len = 0;
+  let end = from - 1;
+  for (let i = from; i <= to; i++) {
+    const l = lines[i - 1] ?? "";
+    if (len + l.length + 1 > limit) {
+      if (!kept.length) return { text: l.slice(0, limit), to: i, cutLine: true };
+      break;
+    }
+    kept.push(l);
+    len += l.length + 1;
+    end = i;
+  }
+  return { text: kept.join("\n"), to: end, cutLine: false };
+}
+
+const chars = (n: number) => `${n.toLocaleString("ja-JP")}字`;
+
+/**
+ * 文字の資料の本文を、行の範囲・見出しの一覧に合わせて返す（要件 Q006、v0.124）。
+ * 範囲を省いて上限より長いときは、全体の行数・字数、見出しの一覧、先頭の一部を返し、範囲を決めて読み直すよう案内する
+ */
+export function readText(
+  body: string,
+  range: ReadRange = {},
+  limit = READ_LIMIT,
+): { ok: true; text: string } | { ok: false; text: string } {
+  const lines = body.split("\n");
+  if (lines.length > 1 && lines.at(-1) === "") lines.pop();
+  const total = lines.length;
+  const size = `全${total.toLocaleString("ja-JP")}行・${chars(body.length)}`;
+  const ranged = range.fromLine !== undefined || range.toLine !== undefined;
+  const from = range.fromLine ?? 1;
+  const to = Math.min(range.toLine ?? total, total);
+  if (from < 1) return { ok: false, text: "from_line は1以上にしてください" };
+  if (from > total) return { ok: false, text: `この資料は${size}です。from_line は${total}以下にしてください` };
+  if (to < from) return { ok: false, text: "to_line は from_line 以上にしてください" };
+  const where = ranged ? `${from}〜${to}行目の` : "";
+
+  if (range.outline) {
+    const hs = headingsOf(lines).filter((h) => h.line >= from && h.line <= to);
+    if (!hs.length)
+      return {
+        ok: true,
+        text: `${size}。${where}見出しはありません。from_line・to_line で行の範囲を決めて読んでください。`,
+      };
+    return {
+      ok: true,
+      text: `${size}。${where}見出しの一覧（行番号付き）：\n${outlineText(hs, limit)}\n\n要る節を from_line・to_line で読んでください。`,
+    };
+  }
+
+  if (!ranged) {
+    if (body.length <= limit) return { ok: true, text: body };
+    const hs = headingsOf(lines);
+    const outline = hs.length
+      ? `見出しの一覧（行番号付き）：\n${outlineText(hs, OUTLINE_LIMIT)}`
+      : "見出しはありません。";
+    const part = takeLines(lines, 1, total, Math.max(limit - outline.length - 600, Math.floor(limit / 4)));
+    return {
+      ok: true,
+      text: [
+        `長い資料のため（${size}。1回に返すのは${chars(limit)}まで）、見出しの一覧と先頭の${part.to}行だけを返します。続きは from_line・to_line で行の範囲を決めて読んでください。見出しだけを見るときは outline: true を付けます。`,
+        "",
+        outline,
+        "",
+        `--- 1〜${part.to}行目 ---`,
+        part.text,
+        `--- ${part.cutLine ? `${part.to}行目の途中まで（長い行のため）` : `${part.to}行目まで`}。続きは from_line: ${part.to + 1} ---`,
+      ].join("\n"),
+    };
+  }
+
+  const part = takeLines(lines, from, to, limit);
+  const notes: string[] = [];
+  if (part.cutLine) notes.push(`${part.to}行目は長いため、先頭の${chars(limit)}だけを返しました。`);
+  if (part.to < to)
+    notes.push(
+      `1回に返すのは${chars(limit)}までのため、${part.to}行目までを返しました。続きは from_line: ${part.to + 1} で読めます。`,
+    );
+  else if (to < total) notes.push(`この資料は${total}行目まであります。`);
+  else notes.push("資料の最後まで返しました。");
+  return {
+    ok: true,
+    text: `${from}〜${part.to}行目（${size}）：\n${part.text}\n\n（${notes.join("")}）`,
+  };
+}
 
 /**
  * read_document：読める資料の本文を返す。文字の資料は本文を、PDF・画像・動画などは
@@ -539,6 +691,7 @@ export function readForAgent(
   caller: { runId: string; employeeId: string; taskId?: string },
   title: string,
   version?: number,
+  range: ReadRange = {},
 ): { ok: true; text: string } | { ok: false; text: string } {
   const docs = readableDocuments(ctx.db, caller.runId);
   const d = docs.find((x) => x.title === title) ?? docs.filter((x) => x.title.includes(title)).at(0);
@@ -564,23 +717,22 @@ export function readForAgent(
     v = version;
   }
   if (!existsSync(path)) return { ok: false, text: "資料のファイルが見つかりませんでした" };
+  const head = `資料「${d.title}」（${d.place}・第${v}版）`;
+  const type = fileTypeOf(path);
+  const res = readsAsText(type) ? readText(readFileSync(path, "utf8"), range) : undefined;
+  if (res && !res.ok) return res;
+  // 長い資料を何度かに分けて読んでも、利用状況には1回として残す
   run(
     ctx.db,
-    "INSERT INTO document_uses (document_id, version, employee_id, run_id) VALUES (?, ?, ?, ?)",
+    `INSERT INTO document_uses (document_id, version, employee_id, run_id)
+      SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (SELECT 1 FROM document_uses
+        WHERE document_id = ?1 AND version = ?2 AND employee_id = ?3 AND run_id = ?4)`,
     d.id,
     v,
     caller.employeeId,
     caller.runId,
   );
-  const head = `資料「${d.title}」（${d.place}・第${v}版）`;
-  const type = fileTypeOf(path);
-  if (readsAsText(type)) {
-    const body = readFileSync(path, "utf8");
-    return {
-      ok: true,
-      text: `${head}\n\n${body.length > MAX_CHARS ? `${body.slice(0, MAX_CHARS)}\n（長いため、ここまで）` : body}`,
-    };
-  }
+  if (res) return { ok: true, text: `${head}\n\n${res.text}` };
   // 専用フォルダ（利用者が用意したコードのコピーなど）では、中身と混ざらないよう .aidc/参考資料 に置く
   const sub = projectFolder(ctx.db, caller.runId) ? join(".aidc", "参考資料") : "参考資料";
   const dir = join(callerDir(ctx, caller), sub);

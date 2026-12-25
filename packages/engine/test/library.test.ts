@@ -16,7 +16,7 @@ import {
   requestProject,
   updateProject,
 } from "../src/index.ts";
-import { listForAgent, readableDocuments, readForAgent } from "../src/library.ts";
+import { headingsOf, listForAgent, READ_LIMIT, readableDocuments, readForAgent, readText } from "../src/library.ts";
 import { saveDocument, workspaceDir } from "../src/ops.ts";
 import { TurnConnector } from "./turns.ts";
 
@@ -188,6 +188,132 @@ describe("資料室", () => {
     expect(saved.text).toContain("第1版");
     const doc = queries.project(s.db, startRunProject(s, runId))?.run?.documents.find((d) => d.title === "表紙");
     expect(doc).toMatchObject({ fileType: "image", size: 4 });
+  });
+});
+
+/** 06 の資料に似せた長い資料（1,915行。節ごとに見出し、各行に行番号の印） */
+function longDoc(lines = 1915) {
+  const out: string[] = [];
+  for (let i = 1; i <= lines; i++) {
+    if (i === 1) out.push("# ゲームの企画書");
+    else if (i % 100 === 2) out.push(`## 第${Math.ceil(i / 100)}章`);
+    else if (i % 50 === 2) out.push(`### 節${i}`);
+    else out.push(`行${i}：広いフィールドを歩き、敵と戦い、町で買い物をする。`.padEnd(40, "。"));
+  }
+  return `${out.join("\n")}\n`;
+}
+
+describe("長い資料を範囲で読む（Q006、v0.124）", () => {
+  it("見出しはコードの囲みの中を除き、行番号付きで取り出す", () => {
+    const lines = ["# 表題", "本文", "```md", "# 囲みの中", "```", "## 節 ##", "#タグ"];
+    expect(headingsOf(lines)).toEqual([
+      { line: 1, level: 1, text: "表題" },
+      { line: 6, level: 2, text: "節" },
+    ]);
+  });
+
+  it("上限より短い資料は、範囲を省くと本文をそのまま返す", () => {
+    expect(readText("# 表題\n本文\n")).toEqual({ ok: true, text: "# 表題\n本文\n" });
+  });
+
+  it("範囲を省いて長い資料を読むと、行数・見出しの一覧・先頭の一部と、続きの行番号を返す", () => {
+    const body = longDoc();
+    const r = readText(body);
+    expect(r.ok).toBe(true);
+    expect(r.text.length).toBeLessThanOrEqual(READ_LIMIT);
+    expect(r.text).toContain("全1,915行");
+    expect(r.text).toContain("1行目 # ゲームの企画書");
+    expect(r.text).toContain("1902行目 ## 第20章");
+    expect(r.text).toContain("行3：");
+    expect(r.text).not.toContain("行1900：");
+    expect(r.text).toMatch(/続きは from_line: \d+ ---$/);
+  });
+
+  it("続きの行番号をたどると、上限を超えずに最後の行まで1行も欠けずに読める", () => {
+    const body = longDoc();
+    const lines = body.trimEnd().split("\n");
+    const got: string[] = [];
+    let from = 1;
+    for (let guard = 0; guard < 100; guard++) {
+      const r = readText(body, { fromLine: from });
+      expect(r.ok).toBe(true);
+      expect(r.text.length).toBeLessThanOrEqual(READ_LIMIT + 200);
+      const m = /^(\d+)〜(\d+)行目（[^）]*）：\n([\s\S]*)\n\n（[^\n]*）$/.exec(r.text);
+      if (!m) throw new Error(r.text.slice(0, 200));
+      expect(Number(m[1])).toBe(from);
+      got.push(...(m[3] ?? "").split("\n"));
+      const next = /続きは from_line: (\d+)/.exec(r.text)?.[1];
+      if (!next) {
+        expect(r.text).toContain("資料の最後まで返しました");
+        break;
+      }
+      from = Number(next);
+    }
+    expect(got).toEqual(lines);
+  });
+
+  it("範囲を指定すると、その行だけを返し、範囲の外れは理由を返す", () => {
+    const body = longDoc();
+    const r = readText(body, { fromLine: 1900, toLine: 1902 });
+    expect(r.text).toMatch(/^1900〜1902行目（全1,915行・/);
+    expect(r.text).toContain("行1900：");
+    expect(r.text).toContain("## 第20章");
+    expect(r.text).not.toContain("行1903：");
+    expect(r.text).toContain("1915行目まであります");
+    expect(readText(body, { fromLine: 2000 })).toMatchObject({ ok: false });
+    expect(readText(body, { fromLine: 0 })).toMatchObject({ ok: false });
+    expect(readText(body, { fromLine: 10, toLine: 5 })).toMatchObject({ ok: false });
+    // to_line が行数を超えても最後の行までにする
+    expect(readText(body, { fromLine: 1915, toLine: 3000 }).text).toContain("資料の最後まで返しました");
+  });
+
+  it("outline: true は見出しだけを返し、範囲で絞れる。見出しがなければそう伝える", () => {
+    const body = longDoc();
+    const all = readText(body, { outline: true }).text;
+    expect(all).toContain("1行目 # ゲームの企画書");
+    expect(all).toContain("1852行目 ### 節1852");
+    expect(all).not.toContain("行3：");
+    const part = readText(body, { outline: true, fromLine: 1800, toLine: 1915 }).text;
+    expect(part).toContain("1800〜1915行目の見出しの一覧");
+    expect(part).toContain("1802行目 ## 第19章");
+    expect(part).not.toContain("1702行目");
+    expect(readText("本文だけ\n", { outline: true }).text).toContain("見出しはありません");
+  });
+
+  it("見出しが上限に収まらないときは深い見出しから省き、1行が上限を超えるときはその行を途中で切る", () => {
+    const many = Array.from({ length: 400 }, (_, i) => (i % 2 ? `### 小見出し${i}` : `## 見出し${i}`)).join("\n");
+    const o = readText(many, { outline: true }, 4000).text;
+    expect(o).toContain("## 見出し0");
+    expect(o).not.toContain("### 小見出し1");
+    expect(o).toContain("## までを示しました");
+    // いちばん浅い見出しだけでも収まらなければ途中で切り、続きの見方を示す
+    const cut = readText(many, { outline: true }, 1000).text;
+    expect(cut).toMatch(/ここまで。続きは outline: true と from_line: \d+ で見られます/);
+    const r = readText(`${"あ".repeat(500)}\n次の行`, { fromLine: 1 }, 100);
+    expect(r.text).toContain("1行目は長いため");
+    expect(r.text).toContain("続きは from_line: 2");
+  });
+
+  it("道具：参考資料の長い資料を範囲で読め、何度に分けて読んでも利用状況は1回にまとめる", () => {
+    const s = setup();
+    const spec = addDocument(s.ctx, { place: s.dev, title: "06 ゲームの企画書", body: longDoc() });
+    const { runId } = startRun(s, [spec.id]);
+    const caller = { role: "manager" as const, employeeId: managerOf(s), runId, agentRunId: "" };
+    const head = callTool(s.ctx, caller, "read_document", { title: "06 ゲームの企画書" });
+    expect(head.text).toContain("資料「06 ゲームの企画書」（開発部の資料室・第1版）");
+    expect(head.text).toContain("1902行目 ## 第20章");
+    const tail = callTool(s.ctx, caller, "read_document", {
+      title: "06 ゲームの企画書",
+      from_line: 1900,
+      to_line: "1915",
+    });
+    expect(tail.text).toContain("行1915：");
+    expect(tail.text).toContain("資料の最後まで返しました");
+    const outline = callTool(s.ctx, caller, "read_document", { title: "06 ゲームの企画書", outline: true });
+    expect(outline.text).toContain("見出しの一覧（行番号付き）");
+    const bad = callTool(s.ctx, caller, "read_document", { title: "06 ゲームの企画書", from_line: 5000 });
+    expect(bad.isError).toBe(true);
+    expect(documentDetail(s.db, spec.id)?.uses).toHaveLength(1);
   });
 });
 

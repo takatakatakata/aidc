@@ -607,12 +607,21 @@ const LIBRARY_TOOLS: ToolDef[] = [
   {
     name: "read_document",
     description:
-      "資料を読む。文字の資料は本文を返す。PDF・画像・動画などは作業フォルダの「参考資料」にコピーして置き場所を返す。",
+      "資料を読む。文字の資料は本文を返す。1回に返すのは12,000字までで、長い資料は outline: true で見出しの一覧（行番号付き）を見てから、from_line・to_line で要る節を読む。範囲を省いて長い資料を読むと、見出しの一覧と先頭の一部だけを返す。PDF・画像・動画などは作業フォルダの「参考資料」にコピーして置き場所を返す。",
     inputSchema: {
       type: "object",
       properties: {
         title: { ...str, description: "資料名（list_documents の「」の中）" },
         version: { type: "integer", description: "版（省くと読める最新の版）" },
+        from_line: { type: "integer", description: "読み始める行（1から。省くと1行目から）" },
+        to_line: {
+          type: "integer",
+          description: "読み終わる行（その行を含む。省くと最後まで。上限を超える分は続きの行番号を返す）",
+        },
+        outline: {
+          type: "boolean",
+          description: "true なら本文ではなく見出しの一覧を行番号付きで返す（from_line・to_line で範囲を絞れる）",
+        },
       },
       required: ["title"],
     },
@@ -919,6 +928,12 @@ async function captureGame(ctx: Ctx, caller: Caller, input: Record<string, unkno
 const text = (v: unknown, label: string) => {
   if (typeof v !== "string" || !v.trim()) throw new MissingFields([label]);
   return v.trim();
+};
+
+/** 行番号の引数（数か数の文字。それ以外は省いたものとする） */
+const lineArg = (v: unknown) => {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : Number.NaN;
+  return Number.isFinite(n) ? Math.trunc(n) : undefined;
 };
 
 const LEAD_MENTION = /^(?:(?:<@[\w-]+>|@[a-z0-9][a-z0-9.-]*)[ \t　]*)+/;
@@ -1536,6 +1551,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         { runId: r.id, employeeId: caller.employeeId },
         typeof input.title === "string" ? input.title.trim() : "",
         typeof input.version === "number" ? input.version : undefined,
+        { fromLine: lineArg(input.from_line), toLine: lineArg(input.to_line), outline: input.outline === true },
       );
       if (!res.ok) throw new ToolError(res.text);
       return res.text;
