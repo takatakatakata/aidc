@@ -1670,12 +1670,12 @@
 
 <section id="m23">
   <h2>M23 部署が実機で確かめる</h2>
-  <p>状態：2026年12月27日に、CEO の方針（細かい確かめは部署の中で済ませ、CEO は遊んで気になる所を伝えるだけ）を受けて案（<code>docs/proposals/device-check.md</code>）を作り、要件定義書 v0.126 の Q128 と関係する Q に反映した。案の6章の2つ（許可の置き場、部署が入れられるか）は推奨で作り、CEO の確認を待つ。</p>
+  <p>状態：2026年12月27日に、CEO の方針（細かい確かめは部署の中で済ませ、CEO は遊んで気になる所を伝えるだけ）を受けて案（<code>docs/proposals/device-check.md</code>）を作り、要件定義書 v0.126 の Q128 と関係する Q に反映した。同じ日に、CEO が案の6章の2つを推奨のとおりに決めた（許可はプロジェクトの詳細で端末を選び、PC からだけ変える。部署は部長が set_launch で添えた iPhone アプリだけを自分で入れられる）。</p>
   <p>ねらい：部署が、この Mac にケーブルでつないだ CEO の iPhone・iPad の実機で、作ったアプリを引数付きで起動し、終わるのを待って、アプリの保存領域から記録と写しを持ち帰る。Mac 版の <code>capture_game</code> の実機版。ゲーム開発部の回ごとの CEO の確かめ（約2時間）を、遊んで気になる所を伝えるだけにする。</p>
   <h3>作るもの</h3>
   <ul>
     <li>AIDC の道具 <code>check_on_device</code>（実機で確かめる）：入れる（任意）・起動（引数）・待つ（上限つき、過ぎたら止める）・持ち帰る。持ち帰ったものとアプリの出力は <code>.aidc-cache/device/</code> に置き、社員が Read で読む。</li>
-    <li>プロジェクトの「実機での確かめ」：使ってよい端末を CEO が選ぶ（保存データの版 38、<code>projects.devices</code>）。端末は UDID から作った印で覚える。足すのは PC だけ。</li>
+    <li>プロジェクトの「実機での確かめ」：使ってよい端末を CEO が選ぶ（保存データの版 38、<code>projects.devices</code>）。端末は UDID から作った印で覚える。変えるのは PC だけ。</li>
     <li>端末の選び方：<code>planIphone</code> に端末の印を渡せるようにし、「iPhone に入れる」でも入れる先を選べる。実機を使う作業は AIDC 全体で1つ。</li>
     <li>指示文：道具を渡すときだけ、引数で場面を選ばせる・アプリが自分で終わる・記録を Documents に書く・ロックのときは部長から CEO に頼む、を足す。</li>
     <li><code>capture_game</code> の引数の制限を、AIDC が使うもの（<code>-aidcShot</code>・<code>-aidcAt</code>・<code>-aidcSize</code>・<code>-batchmode</code>・<code>-logFile</code>）だけにする。</li>
@@ -1690,7 +1690,7 @@
   </ul>
   <h3>CEOの確認と作業</h3>
   <ul>
-    <li>始める前：案の6章の2つの判断。</li>
+    <li>始める前：案の6章の2つの判断（2026年12月27日に決定）。</li>
     <li>段階の終わり：端末を電源につなぎ、自動ロックを「なし」にして、プロジェクトの「実機での確かめ」で端末を選ぶ。部署に確かめを頼み、持ち帰った記録を見る。</li>
   </ul>
   <h3>作業リスト</h3>
@@ -1932,8 +1932,8 @@
     <tr><th scope="row">UltraCode の持たせ方</th><td>決定（2026年12月25日。CEOの確認済み）</td><td>基本の権限の1つ <code>ultracode</code> にする（要件定義書 v0.125 の Q127）。比べた案：社員の項目（モデル・effort と並べる）。配属中は変えられず、プロジェクトの間だけ持たせることもできないため採らなかった。権限にすると、アプリ全体の上限・社員・プロジェクトの間だけの権限・権限の申請の仕組みにそのまま乗る。アプリ全体の既定は off（利用枠を多く使うため、CEO が設定 › Claude Code で on にしてから付ける）。部長とメンバーの両方に渡す（比べた案：まずメンバーだけ。部長のサブエージェントは読み取りの道具だけなので、計画づくりやレビューの下調べを並列にする使い方になる）。相談役と案づくりには渡さない（道具を持たないため）。ワークフローの起動は、権限を付けたことを承認とみなして確認なしで許し、操作の記録に <code>meta</code> の名前・説明・段階を残す（比べた案：起動のたびに受信箱で CEO が確認する。サブエージェントの操作は社員と同じ範囲に収まり、範囲の外は今までどおり確認に回るため、起動そのものを止める意味が小さい）。</td></tr>
     <tr><th scope="row">UltraCode の有効のしかた</th><td>検証済み（M22 技術検証 t1）</td><td>Claude Code 2.1.337 で <code>spikes/ultracode/t1-run.sh</code> を使って確かめた（記録は <code>spikes/ultracode/out/t1/</code>）。<code>-p</code> では <code>--tools</code> に <code>Workflow</code> を入れたときだけ Workflow が使える。UltraCode は <code>--settings</code> の <code>{"ultracode":true}</code> で有効になり、<code>--setting-sources ""</code> の下でも効き、<code>--effort</code> は社員の値のまま保てる。比べた案：<code>--effort ultracode</code>（effort が xhigh に変わるため使わない）、標準入力の文に「ultracode」と書く（<code>-p</code> では効かない）。親の <code>--tools</code> の絞りと PreToolUse フックはサブエージェントにも効き、フックの入力には <code>agent_type: "workflow-subagent"</code> と <code>agent_id</code> が入るので、サブエージェントの操作として記録できる。<code>Agent</code> は足さない（メンバーへの依頼は AIDC が起動するため）。規模の目安 <code>workflowSizeGuideline</code> の既定は小（CEOの確認済み。比べた案：中）。同時に動く数は <code>CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS</code> で4に抑える。技術検証 t2（<code>spikes/ultracode/t2-*</code>）で、サブエージェントの範囲外の操作も <code>--permission-prompt-tool</code> に回ること（入力に agent の区別は入らない）、<code>isolation: 'worktree'</code> の写しは作業フォルダの中の <code>.claude/worktrees/</code> に作られること、グループへの SIGINT でサブエージェントも止まり子プロセスが残らないことを確かめた。サブエージェントは親の MCP の道具も引き継ぐため、UltraCode のときはフックを <code>mcp__aidc__.*</code> にも掛け、サブエージェント（<code>agent_type</code>）からの AIDC の道具の呼び出しと、作業フォルダの外（worktree）での操作を断る。サブエージェントのコマンドはフックで操作の記録に残す。Pro で <code>enableWorkflows:true</code> が効くかは未確認。</td></tr>
     <tr><th scope="row">ワークフローの監視と利用量</th><td>検証済み（M22 技術検証 t1）。作りは段階E</td><td>stream-json に system の <code>task_started</code> → <code>task_progress</code>（<code>usage.total_tokens</code> など）→ <code>task_updated</code> → <code>task_notification</code>（<code>status</code>、<code>usage</code> の <code>total_tokens</code>・<code>tool_uses</code>・<code>duration_ms</code>）が流れ、その後に2回目の init が出る。<code>result</code> は2回出るが、1回目（「起動しました」）も2回目の回が終わった後に続けて届く（技術検証 t2）。中断したときは完了の知らせが出ず、1回目の <code>result</code> だけが成功の形で届くため、完了の知らせを受けていないワークフローがあれば完了として扱わない。いまの作り（最初の <code>result</code> で報告済みなら読むのをやめてグループを止める）のままだと、裏のワークフローごと止まるため、<code>task_started</code> から <code>task_notification</code> までは読むのをやめず、結果の文は最後の <code>result</code> を使う。<code>result</code> の <code>total_cost_usd</code> にはサブエージェントの分が入らないため、<code>task_notification</code> の <code>usage.total_tokens</code> をサブエージェントのトークン数として実行記録に足し（保存データの版 37）、利用量の画面に「うちサブエージェント」として出す（比べた案：料金の見積もりだけを出す。サブエージェントの分が抜け、利用量が少なく出るため採らない）。タスク時間はワークフローを含めたプロセス全体に効かせ、並行数はプロセスごとに数える。</td></tr>
-    <tr><th scope="row">実機での確かめの許し方</th><td>仮置き（2026年12月27日。CEO の確認待ち）</td><td>プロジェクトの詳細で、使ってよい端末を CEO が選ぶ（要件定義書 v0.126 の Q128）。比べた案：基本の権限の1つにする。実機は CEO の物で、どの端末を使うかをプロジェクトごとに決めたいため、社員ごとの権限にはしない（ほかのプロジェクトでも使えてしまう）。端末は UDID を保存せず、UDID から作った印（sha256 の先頭12文字）で覚える。外部への送信が「権限のとおり」のときだけ渡す（実機のアプリは Mac のサンドボックスで囲めず通信できるため）。</td></tr>
-    <tr><th scope="row">部署が実機に入れること</th><td>仮置き（2026年12月27日。CEO の確認待ち）</td><td>道具の <code>install</code> で、部署が自分で新しい版を入れられるようにする。入れ方は CEO の「iPhone に入れる」と同じ（AIDC のサンドボックスの中で組み立て、プロジェクトの ID で署名）。入れられないと、直すたびに CEO が押す手間が残り、細かい確かめを部署の中で済ませる方針に合わないため。比べた案：起動と持ち帰りだけ。</td></tr>
+    <tr><th scope="row">実機での確かめの許し方</th><td>決定（2026年12月27日。CEOの確認済み）</td><td>プロジェクトの詳細で、使ってよい端末を CEO が選ぶ。PC からだけ変えられる（要件定義書 v0.126 の Q128）。比べた案：基本の権限の1つにする。実機は CEO の物で、どの端末を使うかをプロジェクトごとに決めたいため、社員ごとの権限にはしない（ほかのプロジェクトでも使えてしまう）。端末は UDID を保存せず、UDID から作った印（sha256 の先頭12文字）で覚える。外部への送信が「権限のとおり」のときだけ渡す（実機のアプリは Mac のサンドボックスで囲めず通信できるため）。</td></tr>
+    <tr><th scope="row">部署が実機に入れること</th><td>決定（2026年12月27日。CEOの確認済み）</td><td>道具の <code>install</code> で、部署が自分で新しい版を入れられるようにする。対象は部長が <code>set_launch</code>（kind ios）で添えた iPhone アプリだけ。入れ方は CEO の「iPhone に入れる」と同じ（AIDC のサンドボックスの中で組み立て、プロジェクトの ID で署名）。入れられないと、直すたびに CEO が押す手間が残り、細かい確かめを部署の中で済ませる方針に合わないため。比べた案：起動と持ち帰りだけ。</td></tr>
     <tr><th scope="row">実機で待つ方法と止め方</th><td>決定（2026年12月27日。devicectl の説明で確認、実機は段階 G）</td><td><code>devicectl device process launch --console --terminate-existing</code> で起動し、アプリが終わるまで待つ（標準出力も読める）。上限を過ぎたら devicectl に SIGINT を送る（説明のとおり、止められる合図はアプリに渡る）。比べた案：起動だけして <code>device info processes</code> を数秒ごとに見る（問い合わせが多く、出力が読めない）。</td></tr>
     <tr><th scope="row">capture_game の引数の制限</th><td>決定（2026年12月27日）</td><td>断るのを AIDC が使う <code>-aidcShot</code>・<code>-aidcAt</code>・<code>-aidcSize</code>・<code>-batchmode</code>・<code>-logFile</code> だけにした。<code>-aidc</code> で始まる引数をすべて断っていたため、スキル「unity」の例の <code>-aidcScene</code> や、実機と同じ <code>-aidcBench</code> を渡せなかった。</td></tr>
   </tbody></table></div>
