@@ -46,6 +46,12 @@ export interface CaptureResult {
   notable: string[];
 }
 
+/**
+ * AIDC が写すのに使う引数（Unity の AidcShot.cs と Godot の台本が読む）。社員の引数で上書きさせない。
+ * -aidc で始まるほかの引数（-aidcScene・-aidcBench など、ゲームが自分で決めたもの）は通す（v0.126）
+ */
+export const RESERVED_ARG = /^-{1,2}(aidc(Shot|At|Size)|aidc-(dir|at)|batchmode|logFile)(=|$)/i;
+
 export function normalizeCaptureInput(root: string, i: Record<string, unknown>): CaptureOptions {
   const app = typeof i.app === "string" && i.app.trim() ? insideRoot(root, i.app.trim(), "app") : undefined;
   const godot = typeof i.godot === "string" && i.godot.trim() ? insideRoot(root, i.godot.trim(), "godot") : undefined;
@@ -66,9 +72,9 @@ export function normalizeCaptureInput(root: string, i: Record<string, unknown>):
     return n;
   };
   const args = Array.isArray(i.args) ? i.args.map(String) : [];
-  if (args.length > 20 || args.some((a) => a.length > 200 || a.includes("\0") || /^-(aidc|batchmode|logFile)/i.test(a)))
+  if (args.length > 20 || args.some((a) => a.length > 200 || a.includes("\0") || RESERVED_ARG.test(a)))
     throw new UnityInputError(
-      "args は20個まで、1つ200字までです（-aidc・-batchmode・-logFile で始まるものは使えません）",
+      "args は20個まで、1つ200字までです（AIDC が写すのに使う -aidcShot・-aidcAt・-aidcSize・-batchmode・-logFile は使えません。-aidcScene のような自分で決めた引数は使えます）",
     );
   return {
     ...(app && { app }),

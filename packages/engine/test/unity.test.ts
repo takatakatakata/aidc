@@ -263,6 +263,12 @@ describe("Unity を動かす道具の入力", () => {
     bad({ godot: "gd", at: [91] }, /at は/);
     bad({ godot: "gd", width: 9999 }, /width/);
     bad({ app: "Build/mac/G.app", args: ["-aidcShot"] }, /args/);
+    bad({ app: "Build/mac/G.app", args: ["-aidcAt", "1"] }, /args/);
+    bad({ godot: "gd", args: ["--aidc-dir=/tmp/x"] }, /args/);
+    bad({ app: "Build/mac/G.app", args: ["-logFile"] }, /args/);
+    // ゲームが自分で決めた -aidc の引数（スキル「unity」の例と、実機で使うもの）は通す（v0.126）
+    const own = ["-aidcScene", "Boss", "-aidcBench", "All", "--aidcAuto", "idle", "-aidcShotgun"];
+    expect(normalizeCaptureInput(root, { app: "Build/mac/G.app", args: own }).args).toEqual(own);
     expect(GODOT_SHOT).toContain("force_draw");
   });
 });
