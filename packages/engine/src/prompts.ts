@@ -321,7 +321,7 @@ export function deviceBlock(given: boolean | undefined, member: boolean): string
   return [
     "",
     "【実機で確かめる】",
-    "- CEO がこのプロジェクトで、この Mac にケーブルでつないだ iPhone・iPad（実機）を使うことを許しています。check_on_device（mcp__aidc__check_on_device）で、このプロジェクトのアプリを実機で起動し、終わるのを待って、アプリの保存領域から記録と写しを持ち帰れます。開けるか、fps、場面ごとの測定などの細かい確かめは、CEO に頼まずに部署の中で済ませます。CEO には、遊んで気になる所を伝えてもらうだけにします。",
+    "- CEO がこのプロジェクトで、この Mac につないだ（ケーブルか同じ Wi-Fi）iPhone・iPad（実機）を使うことを許しています。check_on_device（mcp__aidc__check_on_device）で、このプロジェクトのアプリを実機で起動し、終わるのを待って、アプリの保存領域から記録と写しを持ち帰れます。開けるか、fps、場面ごとの測定などの細かい確かめは、CEO に頼まずに部署の中で済ませます。CEO には、遊んで気になる所を伝えてもらうだけにします。",
     member
       ? "- 新しい版は、部長が set_launch（kind ios）で添えた場所（例：Build/ios/Unity-iPhone.xcodeproj）に書き出し、install でその場所を書くと、AIDC が組み立てと署名をして入れます。ほかの場所のものは入れられません。あなたは xcodebuild も署名もしません。"
       : "- あなたは直しをメンバーに返します。確かめのために、入っている版を起動したり、記録を持ち帰ったりはできます（install で新しい版を入れるのは、メンバーに任せます）。メンバーが入れられるのは、あなたが set_launch（kind ios）で添えた iPhone アプリだけなので、Xcode のプロジェクトの場所が決まったら、完了の前でも早めに添えます。",

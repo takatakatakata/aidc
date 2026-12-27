@@ -1193,7 +1193,7 @@ export interface IphoneSetupView {
 
 /**
  * 端末（Q128）。key は UDID から作った印で、UDID と端末の名前は返さない。
- * ready：ペアリング済み・デベロッパモードがオン・つながっている
+ * ready：iOS 17 以降・ペアリング済み・デベロッパモードがオン・つながっている（ケーブルか同じ Wi-Fi）
  */
 export interface IphoneDeviceView {
   key: string;
@@ -1202,6 +1202,8 @@ export interface IphoneDeviceView {
   connected: boolean;
   paired: boolean;
   developerMode: boolean;
+  /** iOS 17 より古く、使えない（v0.127。iOS を上げるよう示す） */
+  tooOld?: boolean;
   ready: boolean;
   /** 開発用のプロファイルに入っているか（入っていなければ、入れるときに AIDC が用意する） */
   inProfile: boolean;

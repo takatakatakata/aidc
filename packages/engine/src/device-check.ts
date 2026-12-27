@@ -22,7 +22,7 @@ import { ownTmp } from "./temp.ts";
 import { now, OperationError, one, run } from "./util.ts";
 
 // 部署が実機で確かめる（要件 Q128、開発計画 M23、docs/proposals/device-check.md）。
-// この Mac にケーブルでつないだ CEO の iPhone・iPad で、プロジェクトのアプリ（AIDC がプロジェクトごとに決めた ID のもの）
+// この Mac につないだ（ケーブルか同じ Wi-Fi）CEO の iPhone・iPad で、プロジェクトのアプリ（AIDC がプロジェクトごとに決めた ID のもの）
 // だけを引数付きで起動し、終わるのを待って、アプリの保存領域から記録と写しを持ち帰る。Mac 版の capture_game の実機版。
 // - 使ってよい端末は、CEO がプロジェクトごとに選ぶ（UDID から作った印で覚える）。外部への送信が「権限のとおり」のときだけ
 // - 実機を使う作業は、CEO の「iPhone に入れる」と合わせて AIDC 全体で同時に1つ
@@ -159,7 +159,7 @@ export function launchProblem(log: string): string {
     return "アプリが端末に入っていないようです。install で入れてから起動してください";
   if (/developer mode/i.test(log)) return XCODE_HOW.devMode;
   if (/unavailable|not connected|disconnected|could not be found|timed out/i.test(log))
-    return "端末とつながりませんでした。部長に伝えてください（部長は CEO に、端末をケーブルでつなぎ、ロックを外すよう頼みます）";
+    return "端末とつながりませんでした。部長に伝えてください（部長は CEO に、端末をケーブルか同じ Wi-Fi でつなぎ、ロックを外すよう頼みます）";
   return "アプリを起動できませんでした";
 }
 
@@ -348,7 +348,13 @@ export async function checkOnDevice(
       throw e;
     }
     if (!deviceReady(device)) {
-      const how = !device.paired ? XCODE_HOW.pair : !device.developerMode ? XCODE_HOW.devMode : XCODE_HOW.connect;
+      const how = device.tooOld
+        ? XCODE_HOW.old
+        : !device.paired
+          ? XCODE_HOW.pair
+          : !device.developerMode
+            ? XCODE_HOW.devMode
+            : XCODE_HOW.connect;
       return {
         text: `${device.model} を使えません：${how}。部長に伝えてください（部長は CEO に頼みます）`,
         isError: true,

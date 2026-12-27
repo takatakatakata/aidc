@@ -72,6 +72,8 @@ export interface IphoneDevice {
   paired: boolean;
   developerMode: boolean;
   connected: boolean;
+  /** iOS 17 より古く、devicectl で扱えない（v0.127） */
+  tooOld?: boolean;
 }
 
 /** この Mac の署名と iPhone の準備の様子（ID を含む。engine の外に出さない） */
@@ -102,8 +104,14 @@ const iso = (t: number) => new Date(t).toISOString();
 export const deviceKey = (udid: string) =>
   createHash("sha256").update(`aidc-device:${udid}`).digest("hex").slice(0, 12);
 
-/** 端末が使える状態か（ペアリング済み・デベロッパモードがオン・つながっている） */
-export const deviceReady = (d: IphoneDevice) => d.paired && d.developerMode && d.connected;
+/** 端末が使える状態か（iOS 17 以降・ペアリング済み・デベロッパモードがオン・つながっている） */
+export const deviceReady = (d: IphoneDevice) => !d.tooOld && d.paired && d.developerMode && d.connected;
+
+/** devicectl が扱えない古い端末か（ペアリングが対応外か、iOS 17 より前。v0.127） */
+export function tooOldDevice(pairingState: unknown, os: string): boolean {
+  const major = Number.parseInt(os, 10);
+  return pairingState === "unsupported" || (Number.isFinite(major) && major < 17);
+}
 
 export const XCODE_HOW = {
   xcode: "Xcode を App Store から入れてください",
@@ -114,8 +122,10 @@ export const XCODE_HOW = {
   pair: "Xcode › Window › Devices and Simulators で iPhone を選び、ペアリングを済ませてください",
   devMode:
     "iPhone の 設定 › プライバシーとセキュリティ › デベロッパモード をオンにしてください（iPhone が再起動します）",
-  connect: "iPhone をこの Mac にケーブルでつないでください",
-  picked: "選んだ端末が見つかりません。ケーブルでつないでから、確かめ直してください",
+  old: "この端末は iOS が古く（17 より前）、AIDC から使えません。端末の 設定 › 一般 › ソフトウェアアップデート で iOS 17 以降に上げ、ケーブルでつないで信頼し直してください",
+  connect:
+    "iPhone をこの Mac にケーブルでつなぐか、Mac と同じ Wi-Fi につないでロックを外してください（Wi-Fi は、一度ケーブルでつないで信頼した端末だけ）",
+  picked: "選んだ端末が見つかりません。ケーブルか同じ Wi-Fi でつないでから、確かめ直してください",
 };
 
 /** 端末がロックされていて起動できないときの案内（Q128 (5)） */
@@ -133,10 +143,13 @@ export function planIphone(f: IphoneFacts, at = Date.now(), pick?: string): { vi
   const team = f.team && !f.team.free ? f.team.id : undefined;
   const certs = f.certs.filter((c) => c.team === team && c.expires > at + MARGIN_MS);
   if (team && !certs.length) missing.push(XCODE_HOW.cert);
-  const devices = [...f.devices].sort((a, b) => Number(b.connected) - Number(a.connected));
+  // 使えるもの（iOS 17 以降でつながっている）を先に
+  const usableFirst = (d: IphoneDevice) => Number(!d.tooOld) * 2 + Number(d.connected);
+  const devices = [...f.devices].sort((a, b) => usableFirst(b) - usableFirst(a));
   const device = pick ? devices.find((d) => deviceKey(d.udid) === pick) : devices[0];
   if (f.xcode) {
     if (!device) missing.push(pick && devices.length ? XCODE_HOW.picked : XCODE_HOW.device);
+    else if (device.tooOld) missing.push(XCODE_HOW.old);
     else if (!device.paired) missing.push(XCODE_HOW.pair);
     else if (!device.developerMode) missing.push(XCODE_HOW.devMode);
     else if (!device.connected) missing.push(XCODE_HOW.connect);
@@ -177,6 +190,7 @@ export function planIphone(f: IphoneFacts, at = Date.now(), pick?: string): { vi
         connected: d.connected,
         paired: d.paired,
         developerMode: d.developerMode,
+        ...(d.tooOld && { tooOld: true }),
         ready: deviceReady(d),
         inProfile: usable.some((p) => p.devices.includes(d.udid)),
       }),
@@ -231,14 +245,16 @@ export function readDevices(json: string): IphoneDevice[] {
     const cp = (o.connectionProperties ?? {}) as Record<string, unknown>;
     if (hw.platform !== "iOS" || hw.reality !== "physical") continue;
     if (typeof o.identifier !== "string" || typeof hw.udid !== "string") continue;
+    const os = String(dp.osVersionNumber ?? "").slice(0, 20);
     out.push({
       identifier: o.identifier,
       udid: hw.udid,
       model: String(hw.marketingName ?? hw.deviceType ?? "iPhone").slice(0, 40),
-      os: String(dp.osVersionNumber ?? "").slice(0, 20),
+      os,
       paired: cp.pairingState === "paired",
       developerMode: dp.developerModeStatus === "enabled",
       connected: cp.tunnelState === "connected" || typeof cp.transportType === "string",
+      ...(tooOldDevice(cp.pairingState, os) && { tooOld: true }),
     });
   }
   return out;
@@ -250,7 +266,7 @@ export function deviceErrorText(out: string): string {
   if (/developer mode/i.test(out)) return XCODE_HOW.devMode;
   if (/not paired|pairing/i.test(out)) return XCODE_HOW.pair;
   if (/unavailable|not connected|disconnected|no device|could not be found|timed out/i.test(out))
-    return "iPhone とつながりませんでした。ケーブルでつなぎ、ロックを外して、もう一度押してください";
+    return "iPhone とつながりませんでした。ケーブルか同じ Wi-Fi でつなぎ、ロックを外して、もう一度押してください";
   if (/storage|space|disk full/i.test(out)) return "iPhone の空き容量が足りません";
   if (/provision|profile|signature|entitlement|code ?sign/i.test(out))
     return "署名が iPhone に受け入れられませんでした。設定 › 外部ツールの「Xcode と iPhone」で状態を確かめ直してください";

@@ -23,14 +23,19 @@ const STATE: Record<Exclude<IphoneJobState, "done" | "failed">, string> = {
 };
 
 /** 端末の状態の言い方 */
+/** iOS の版（古い端末では分からないことがある）と状態 */
+const deviceText = (d: IphoneDeviceView) => `${d.os ? `iOS ${d.os}・` : ""}${deviceState(d)}`;
+
 const deviceState = (d: IphoneDeviceView) =>
-  !d.paired
-    ? "ペアリングしていません"
-    : !d.developerMode
-      ? "デベロッパモードがオフです"
-      : d.connected
-        ? "つながっています"
-        : "つながっていません";
+  d.tooOld
+    ? "iOS 17 以降に上げると使えます"
+    : !d.paired
+      ? "ペアリングしていません"
+      : !d.developerMode
+        ? "デベロッパモードがオフです"
+        : d.connected
+          ? "つながっています"
+          : "つながっていません";
 
 /** 確かめの間に端末を止めないための案内（Q128 (5)） */
 export const LOCK_NOTE =
@@ -72,8 +77,9 @@ export function IphoneSection({ projectId }: { projectId: string }) {
     <section className="pd-sec iphone" aria-label="iPhone に入れる">
       <h3>iPhone に入れる</h3>
       <p className="muted small">
-        社員が組み立てたアプリを、AIDC が署名して、この Mac にケーブルでつないだ iPhone に入れて起動します。Web
-        版ではなく iPhone のアプリとして動きます。成果のファイルは変わりません。
+        社員が組み立てたアプリを、AIDC が署名して、この Mac にケーブルか同じ Wi-Fi でつないだ iPhone
+        に入れて起動します（Wi-Fi はケーブルより時間がかかります）。Web 版ではなく iPhone
+        のアプリとして動きます。成果のファイルは変わりません。
       </p>
       <Notice text={error} />
       {apps.length > 1 && !working && (
@@ -109,9 +115,7 @@ export function IphoneSection({ projectId }: { projectId: string }) {
               />
               <span>
                 {d.model}
-                <span className="sub">
-                  iOS {d.os}・{deviceState(d)}
-                </span>
+                <span className="sub">{deviceText(d)}</span>
               </span>
             </label>
           ))}
@@ -248,7 +252,7 @@ export function IphoneSettings() {
                   key={x.key}
                   name="iPhone・iPad"
                   ok={x.ready}
-                  text={`${x.model}・iOS ${x.os}・${deviceState(x)}${x.inProfile ? "" : "（プロファイルに入っていません。入れるときに用意します）"}`}
+                  text={`${x.model}・${deviceText(x)}${x.inProfile ? "" : "（プロファイルに入っていません。入れるときに用意します）"}`}
                 />
               ))
             )}
@@ -307,7 +311,7 @@ export function ProjectDevices({
     <Field
       label="実機での確かめ"
       id={`${id}-h`}
-      help={`選んだ端末（この Mac にケーブルでつないだ iPhone・iPad）で、このプロジェクトの部長とメンバーが、アプリを入れて起動し、記録と写しを持ち帰れます。起動するのは、このプロジェクトのアプリだけです。実機のアプリは通信を止められないため、外部への送信が「権限のとおり」のときだけ使えます。${LOCK_NOTE}`}
+      help={`選んだ端末（この Mac にケーブルか同じ Wi-Fi でつないだ iPhone・iPad。iOS 17 以降）で、このプロジェクトの部長とメンバーが、アプリを入れて起動し、記録と写しを持ち帰れます。起動するのは、このプロジェクトのアプリだけです。実機のアプリは通信を止められないため、外部への送信が「権限のとおり」のときだけ使えます。${LOCK_NOTE}`}
     >
       <div id={`${id}-h`}>
         {!shown && (
@@ -343,9 +347,7 @@ export function ProjectDevices({
                   />
                   <span>
                     {d.model}
-                    <span className="sub">
-                      iOS {d.os}・{deviceState(d)}
-                    </span>
+                    <span className="sub">{deviceText(d)}</span>
                   </span>
                 </label>
               );

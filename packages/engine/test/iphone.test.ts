@@ -131,7 +131,14 @@ describe("iPhone に入れる：準備の様子", () => {
     expect(missing({ devices: [] })[0]).toContain("ケーブルでつなぎ");
     expect(missing({ devices: [{ ...d, paired: false }] })[0]).toContain("ペアリング");
     expect(missing({ devices: [{ ...d, developerMode: false }] })[0]).toContain("デベロッパモード");
-    expect(missing({ devices: [{ ...d, connected: false }] })[0]).toContain("つないでください");
+    expect(missing({ devices: [{ ...d, connected: false }] })[0]).toContain("同じ Wi-Fi");
+    // iOS 17 より古い端末は、iOS を上げるよう示す（v0.127）。使える端末があれば、そちらを先に選ぶ
+    const old = { ...d, udid: "UDID-OLD", os: "", paired: false, developerMode: false, connected: false, tooOld: true };
+    expect(missing({ devices: [old] })[0]).toContain("iOS 17 以降に上げ");
+    const both = planIphone(facts({ devices: [old, d] }), NOW);
+    expect(both.view.missing).toEqual([]);
+    expect(both.view.devices.map((x) => x.tooOld ?? false)).toEqual([false, true]);
+    expect(both.view.devices[1]?.ready).toBe(false);
     expect(planIphone(facts({ xcode: false }), NOW).use).toBeUndefined();
   });
 
@@ -187,6 +194,22 @@ describe("iPhone に入れる：準備の様子", () => {
             deviceProperties: { developerModeStatus: "disabled" },
             hardwareProperties: { platform: "iOS", reality: "physical", udid: "UDID-2", deviceType: "iPad" },
           },
+          {
+            identifier: "ID-3",
+            connectionProperties: { pairingState: "unsupported", tunnelState: "unavailable" },
+            deviceProperties: {},
+            hardwareProperties: { platform: "iOS", reality: "physical", udid: "UDID-3", deviceType: "iPad" },
+          },
+          {
+            identifier: "ID-4",
+            connectionProperties: {
+              pairingState: "paired",
+              transportType: "localNetwork",
+              tunnelState: "disconnected",
+            },
+            deviceProperties: { developerModeStatus: "enabled", osVersionNumber: "16.7.10" },
+            hardwareProperties: { platform: "iOS", reality: "physical", udid: "UDID-4", deviceType: "iPhone" },
+          },
           { identifier: "W", hardwareProperties: { platform: "watchOS", reality: "physical", udid: "W" } },
         ],
       },
@@ -209,6 +232,27 @@ describe("iPhone に入れる：準備の様子", () => {
         paired: false,
         developerMode: false,
         connected: false,
+      },
+      {
+        identifier: "ID-3",
+        udid: "UDID-3",
+        model: "iPad",
+        os: "",
+        paired: false,
+        developerMode: false,
+        connected: false,
+        tooOld: true,
+      },
+      {
+        identifier: "ID-4",
+        udid: "UDID-4",
+        model: "iPhone",
+        os: "16.7.10",
+        paired: true,
+        developerMode: true,
+        // 同じ Wi-Fi で見えている端末も、つながっているとする
+        connected: true,
+        tooOld: true,
       },
     ]);
     expect(JSON.stringify(readDevices(json))).not.toContain("名前の入った端末");

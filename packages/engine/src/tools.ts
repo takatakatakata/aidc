@@ -317,7 +317,7 @@ export const CAPTURE_TOOL: ToolDef = {
 export const DEVICE_TOOL: ToolDef = {
   name: "check_on_device",
   description:
-    "この Mac にケーブルでつないだ CEO の iPhone・iPad（実機）で、このプロジェクトの iPhone アプリを動かして確かめる。sandbox の中のコマンドでは実機を使えないため、AIDC が代わりに行う。" +
+    "この Mac につないだ（ケーブルか同じ Wi-Fi）CEO の iPhone・iPad（実機）で、このプロジェクトの iPhone アプリを動かして確かめる。sandbox の中のコマンドでは実機を使えないため、AIDC が代わりに行う。" +
     "install を書くと、先に、部長が set_launch（kind ios）で添えた iPhone アプリ（Xcode のプロジェクトか実機向けの .app）を、AIDC が組み立て・署名して入れる（1〜数分。中身はいまの作業場所のもの）。そのあと args を付けて起動し、アプリが自分で終わるのを seconds まで待ち（過ぎたら止める）、アプリの保存領域から pull の場所を持ち帰る。launch: false で、起動せずに持ち帰るだけもできる（CEO が遊んだあとの記録を読むときなど）。" +
     `持ち帰ったものとアプリの出力は作業フォルダの ${DEVICE_DIR}/ に置かれ、Read で読める（画像も見られる。git には入らない）。アプリが「AIDC 」から始めて書いた行と例外・エラーも返す。` +
     "起動するのは、このプロジェクトのアプリ（AIDC が決めた ID のもの）だけ。タップなどの操作は送れないので、確かめたい場面や測定は、引数を見てアプリが自分で始め、終わったら自分で終わるように作る。記録はアプリの Documents の下に書く。" +
