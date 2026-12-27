@@ -1,7 +1,8 @@
-import type { IphoneInfo, IphoneJobState, IphoneSetupView } from "@aidc/shared";
-import { useState } from "react";
+import type { IphoneDeviceView, IphoneInfo, IphoneJobState, IphoneSetupView, ProjectDetail } from "@aidc/shared";
+import { useId, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
 import { when } from "./labels.ts";
+import { Field } from "./Projects.tsx";
 import { isPhone } from "./phone.ts";
 import { ToolSection } from "./ToolSection.tsx";
 import { Icon, Notice } from "./ui.tsx";
@@ -21,9 +22,29 @@ const STATE: Record<Exclude<IphoneJobState, "done" | "failed">, string> = {
   launching: "iPhone で起動しています",
 };
 
+/** 端末の状態の言い方 */
+const deviceState = (d: IphoneDeviceView) =>
+  !d.paired
+    ? "ペアリングしていません"
+    : !d.developerMode
+      ? "デベロッパモードがオフです"
+      : d.connected
+        ? "つながっています"
+        : "つながっていません";
+
+/** 確かめの間に端末を止めないための案内（Q128 (5)） */
+export const LOCK_NOTE =
+  "端末がロックされていると起動できません。確かめの間は、端末を電源につなぎ、設定 › 画面表示と明るさ › 自動ロック を「なし」にしてください。";
+
 /** プロジェクトの詳細の「iPhone に入れる」。入れられるアプリがなければ出さない */
 export function IphoneSection({ projectId }: { projectId: string }) {
   const res = useLive<IphoneInfo>(`/api/projects/${projectId}/iphone`, ["tryout", "projects"]);
+  const pcSide = !isPhone();
+  // 入れる先を選ぶため、つないだ端末を見る（PC で、入れられるアプリがあるときだけ。v0.126）
+  const setup = useLive<IphoneSetupView>(pcSide && res.data?.apps.length ? "/api/connections/iphone" : null, [
+    "settings",
+  ]);
+  const [target, setTarget] = useState<string>();
   const [chosen, setChosen] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -33,11 +54,13 @@ export function IphoneSection({ projectId }: { projectId: string }) {
   const { apps, job, blocked } = info;
   const index = chosen < apps.length ? chosen : 0;
   const working = job && job.state !== "done" && job.state !== "failed";
+  const devices = setup.data?.devices ?? [];
+  const device = devices.find((d) => d.key === target) ?? devices.find((d) => d.ready) ?? devices[0];
   const install = async () => {
     setBusy(true);
     setError(undefined);
     try {
-      await call("POST", `/api/projects/${projectId}/iphone`, { index });
+      await call("POST", `/api/projects/${projectId}/iphone`, { index, ...(device && { device: device.key }) });
     } catch (e) {
       setError(errorText(e));
     }
@@ -72,6 +95,27 @@ export function IphoneSection({ projectId }: { projectId: string }) {
           {apps[0]?.title}
           <span className="sub">{apps[0]?.folder}</span>
         </p>
+      )}
+      {pc && devices.length > 1 && !working && (
+        <fieldset className="try-list">
+          <legend className="muted small">入れる端末を選んでください</legend>
+          {devices.map((d) => (
+            <label key={d.key} className="try-item">
+              <input
+                type="radio"
+                name={`iphone-device-${projectId}`}
+                checked={d.key === device?.key}
+                onChange={() => setTarget(d.key)}
+              />
+              <span>
+                {d.model}
+                <span className="sub">
+                  iOS {d.os}・{deviceState(d)}
+                </span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
       )}
       {working && (
         <p role="status">
@@ -151,7 +195,7 @@ export function IphoneSettings() {
       id="iphone"
       title="Xcode と iPhone"
       ready={s ? s.missing.length === 0 : undefined}
-      purpose="社員が作った Xcode のプロジェクト（Godot の書き出しなど）を、プロジェクトの詳細の「iPhone に入れる」で、AIDC が組み立てて署名し、この Mac につないだ iPhone に入れるために使います。署名の鍵はこの Mac のキーチェーンにあり、社員には使わせません。チームの ID・証明書の名前・端末の名前は、画面・記録に出さず、保存しません。"
+      purpose="社員が作った Xcode のプロジェクト（Godot の書き出しなど）を、プロジェクトの詳細の「iPhone に入れる」で、AIDC が組み立てて署名し、この Mac につないだ iPhone・iPad に入れるために使います。プロジェクトの「実機での確かめ」で端末を選ぶと、部署が自分で入れて起動し、記録を持ち帰れます。署名の鍵はこの Mac のキーチェーンにあり、社員には使わせません。チームの ID・証明書の名前・端末の名前は、画面・記録に出さず、保存しません。"
       steps={IPHONE_STEPS}
     >
       <Notice text={error ?? res.error} />
@@ -192,24 +236,24 @@ export function IphoneSettings() {
                   : "ありません（入れるときに用意します）"
               }
             />
-            <Row
-              name="iPhone"
-              ok={Boolean(d?.connected && d.paired && d.developerMode)}
-              text={
-                !d
-                  ? "つながっていません"
-                  : `${d.model}・iOS ${d.os}・${
-                      !d.paired
-                        ? "ペアリングしていません"
-                        : !d.developerMode
-                          ? "デベロッパモードがオフです"
-                          : d.connected
-                            ? "つながっています"
-                            : "つながっていません"
-                    }`
-              }
-            />
+            {(s.devices ?? []).length === 0 ? (
+              <Row
+                name="iPhone・iPad"
+                ok={Boolean(d?.connected && d.paired && d.developerMode)}
+                text={d ? `${d.model}・iOS ${d.os}` : "つながっていません"}
+              />
+            ) : (
+              s.devices.map((x) => (
+                <Row
+                  key={x.key}
+                  name="iPhone・iPad"
+                  ok={x.ready}
+                  text={`${x.model}・iOS ${x.os}・${deviceState(x)}${x.inProfile ? "" : "（プロファイルに入っていません。入れるときに用意します）"}`}
+                />
+              ))
+            )}
           </ul>
+          <p className="muted small">{LOCK_NOTE}</p>
           {s.missing.length > 0 && (
             <ul className="iphone-missing">
               {s.missing.map((m) => (
@@ -234,5 +278,99 @@ export function Row({ name, ok, text }: { name: string; ok: boolean; text: strin
         <span className={ok ? "muted" : "ios-missing"}>{text}</span>
       </div>
     </li>
+  );
+}
+
+/**
+ * プロジェクトの「実機での確かめ」（Q128 (2)）。部署が使ってよい端末を選ぶ。端末を足すのは PC だけで、外すのはスマホからも行える
+ */
+export function ProjectDevices({
+  project: p,
+  busy,
+  act,
+}: {
+  project: ProjectDetail;
+  busy: boolean;
+  act: (f: () => Promise<unknown>) => Promise<void>;
+}) {
+  const id = useId();
+  // 端末を確かめるのは、選んだ端末があるときと、CEO が「端末を選ぶ」を押したときだけ（キーチェーンと devicectl を読むため）
+  const [open, setOpen] = useState(false);
+  const shown = open || p.devices.length > 0;
+  const res = useLive<IphoneSetupView>(shown ? "/api/connections/iphone" : null, ["settings"]);
+  const pc = !isPhone();
+  const known = res.data?.devices ?? [];
+  const away = res.data ? p.devices.filter((k) => !known.some((d) => d.key === k)) : [];
+  const put = (devices: string[]) => act(() => call("PUT", `/api/projects/${p.id}/devices`, { devices }));
+  const toggle = (key: string, on: boolean) => void put(on ? [...p.devices, key] : p.devices.filter((k) => k !== key));
+  return (
+    <Field
+      label="実機での確かめ"
+      id={`${id}-h`}
+      help={`選んだ端末（この Mac にケーブルでつないだ iPhone・iPad）で、このプロジェクトの部長とメンバーが、アプリを入れて起動し、記録と写しを持ち帰れます。起動するのは、このプロジェクトのアプリだけです。実機のアプリは通信を止められないため、外部への送信が「権限のとおり」のときだけ使えます。${LOCK_NOTE}`}
+    >
+      <div id={`${id}-h`}>
+        {!shown && (
+          <p className="muted small">
+            使いません。
+            {pc && (
+              <button type="button" className="btn sm" onClick={() => setOpen(true)}>
+                端末を選ぶ
+              </button>
+            )}
+          </p>
+        )}
+        {shown && <Notice text={res.error} />}
+        {shown && !res.data && !res.error && <p className="muted small">つないだ端末を確かめています…</p>}
+        {res.data && known.length === 0 && (
+          <p className="muted small">
+            つないだことのある端末がありません。設定 › 外部ツールの「Xcode と iPhone」で確かめてください。
+          </p>
+        )}
+        {known.length > 0 && (
+          <fieldset className="try-list">
+            <legend className="muted small">部署が使ってよい端末</legend>
+            {known.map((d) => {
+              const on = p.devices.includes(d.key);
+              return (
+                <label key={d.key} className="try-item">
+                  <input
+                    type="checkbox"
+                    className="chk"
+                    checked={on}
+                    disabled={busy || (!on && !pc)}
+                    onChange={(e) => toggle(d.key, e.target.checked)}
+                  />
+                  <span>
+                    {d.model}
+                    <span className="sub">
+                      iOS {d.os}・{deviceState(d)}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </fieldset>
+        )}
+        {away.length > 0 && (
+          <p className="muted small">
+            いまつながっていない端末が{away.length}台選ばれています。
+            <button
+              type="button"
+              className="btn sm"
+              disabled={busy}
+              onClick={() => void put(p.devices.filter((k) => !away.includes(k)))}
+            >
+              外す
+            </button>
+          </p>
+        )}
+        {!pc && (
+          <p className="muted small">
+            端末を足す操作は、端末をつないだ PC で行います。外すことはこの端末からもできます。
+          </p>
+        )}
+      </div>
+    </Field>
   );
 }

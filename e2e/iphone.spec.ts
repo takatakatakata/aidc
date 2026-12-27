@@ -142,6 +142,22 @@ test("iPhone に入れる：準備の様子と Godot を見て、プロジェク
     expect(h.map((x) => x.summary)).toEqual([
       expect.stringContaining("「3D ゲーム」を iPhone（iPhone 17）に入れて起動した"),
     ]);
+
+    // 実機での確かめ（Q128）：CEO が端末を選ぶと、部署がその端末を使えるようになる。端末の識別子は出さない
+    const perm = win.getByRole("region", { name: "権限プロンプト" });
+    await expect(perm).toContainText("実機での確かめ");
+    await perm.getByRole("button", { name: "端末を選ぶ" }).click();
+    const pick = perm.getByRole("checkbox", { name: /iPhone 17/ });
+    // 保存してから印が付く（状態は実行サービスが持つ）
+    await pick.click();
+    await expect(pick).toBeChecked();
+    await expect(perm).toContainText("自動ロック を「なし」");
+    await expect(perm).not.toContainText("FAKE");
+    await perm.scrollIntoViewIfNeeded();
+    await shot(win, "iphone-4-devices.png");
+    expect(db.prepare("SELECT summary FROM history WHERE kind = 'project_devices'").all()).toEqual([
+      { summary: "「3D ゲーム」で、部署が実機で確かめるときに使ってよい端末を1台にした" },
+    ]);
     db.close();
   } finally {
     await app.close();

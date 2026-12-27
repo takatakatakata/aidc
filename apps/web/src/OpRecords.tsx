@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { FENCE_KEEPS, FENCES, PERMISSION_MODES } from "./AccessTab.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
+import { ProjectDevices } from "./IphoneApp.tsx";
 import { personName, when } from "./labels.ts";
 import { SCOPES } from "./OpConfirmCard.tsx";
 import { Field } from "./Projects.tsx";
@@ -61,6 +62,7 @@ export function ProjectPermission({ project: p }: { project: ProjectDetail }) {
         </div>
       </Field>
       <ProjectFence project={p} busy={busy} act={act} />
+      <ProjectDevices project={p} busy={busy} act={act} />
       <h4 className="sub-h">許可ルール</h4>
       {list.length === 0 ? (
         <p className="muted">「この作業の間」「このプロジェクトでは今後も」で許した操作はありません。</p>
