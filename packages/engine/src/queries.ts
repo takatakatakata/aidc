@@ -474,6 +474,19 @@ interface ProjectRow {
   folder: string;
   permission_mode: string;
   fence: string;
+  devices: string;
+}
+
+/** 実機での確かめに使ってよい端末の印（Q128）。JSON の並び。読めないものは空とする */
+export function deviceKeys(text: string | undefined): string[] {
+  try {
+    const v = JSON.parse(text || "[]") as unknown;
+    return Array.isArray(v)
+      ? [...new Set(v.filter((x): x is string => typeof x === "string" && /^[0-9a-f]{12}$/.test(x)))]
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 /** 定期実行の設定（通常のプロジェクトは undefined） */
@@ -815,6 +828,7 @@ export function project(db: DatabaseSync, id: string): ProjectDetail | undefined
     folder: p.folder,
     permissionMode: p.permission_mode === "ask" || p.permission_mode === "auto" ? p.permission_mode : "",
     fence: p.fence === "standard" || p.fence === "wide" || p.fence === "none" ? p.fence : "",
+    devices: deviceKeys(p.devices),
   };
 }
 

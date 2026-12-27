@@ -70,6 +70,7 @@ export {
   exportHistory,
   historyCountBefore,
 } from "./data.ts";
+export { checkOnDevice, normalizeDeviceInput, projectDevices, setProjectDevices } from "./device-check.ts";
 export {
   approveDevice,
   authenticateDevice,
@@ -146,6 +147,7 @@ export {
   checkIosApp,
   checkIosLaunch,
   checkIosProject,
+  deviceKey,
   fakeIphoneTool,
   IphoneError,
   IphoneInstalls,

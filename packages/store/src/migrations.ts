@@ -1274,6 +1274,15 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE agent_runs ADD COLUMN subagent_tokens INTEGER;
     `,
   },
+  {
+    version: 38,
+    description: "実機での確かめ：プロジェクトで使ってよい端末（Q128、M23）",
+    sql: `
+      -- 端末の印（UDID から作った sha256 の先頭12文字）の JSON の並び。空の並びなら部署は実機を使わない。
+      -- UDID と端末の名前は保存しない
+      ALTER TABLE projects ADD COLUMN devices TEXT NOT NULL DEFAULT '[]';
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

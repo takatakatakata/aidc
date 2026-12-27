@@ -24,6 +24,7 @@ import { type FenceInput, fenceOf, fencePlan, otherProjectFolders } from "./comm
 import { holdRun, pauseForBudget, usedMinutes } from "./commands.ts";
 import { githubLevels } from "./connections.ts";
 import { commandEnv, freePort, type Listener, ServerWatch } from "./devenv.ts";
+import { DEVICE_LIMIT_SECONDS, DEVICE_WAIT_SECONDS, deviceCheckAllowed } from "./device-check.ts";
 import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
 import { ExpoDeliveries, type ExpoTool, easTool } from "./expo-go.ts";
 import { githubToolDefs } from "./github.ts";
@@ -135,7 +136,12 @@ export interface EngineOptions {
  * いちばん長いもの（Unity を動かす道具の順番待ち＋実行、iOS での確認の順番待ち＋確認＋端末の片付けなど）より長くする
  */
 export const TOOL_TIMEOUT_MS =
-  (Math.max(IOS_WAIT_SECONDS + IOS_LIMIT_SECONDS, BROWSER_LIMIT_SECONDS, UNITY_WAIT_SECONDS + UNITY_LIMIT_SECONDS) +
+  (Math.max(
+    IOS_WAIT_SECONDS + IOS_LIMIT_SECONDS,
+    BROWSER_LIMIT_SECONDS,
+    UNITY_WAIT_SECONDS + UNITY_LIMIT_SECONDS,
+    DEVICE_WAIT_SECONDS + DEVICE_LIMIT_SECONDS,
+  ) +
     90) *
   1000;
 
@@ -729,7 +735,9 @@ export class Engine {
       role: "manager",
       eventId: job.eventId,
       prompt:
-        (ev?.interrupted ? INTERRUPTED_MANAGER : "") + handover + managerPrompt(db, job.runId, job.body, godot, unity),
+        (ev?.interrupted ? INTERRUPTED_MANAGER : "") +
+        handover +
+        managerPrompt(db, job.runId, job.body, godot, unity, deviceCheckAllowed(this.ctx, job.runId)),
       godot,
       unity,
       system: system.text,
@@ -1096,7 +1104,7 @@ export class Engine {
       prompt:
         (t.interrupted ? INTERRUPTED_MEMBER : "") +
         (t.resume_note ? `${t.resume_note}\n\n` : "") +
-        memberPrompt(db, job.taskId, godot, unity) +
+        memberPrompt(db, job.taskId, godot, unity, deviceCheckAllowed(this.ctx, job.runId)) +
         (place?.note ? `\n\n${place.note}` : ""),
       godot,
       unity,
@@ -1627,6 +1635,8 @@ export class Engine {
       }
       // 素材を使う道具（Q126）：プロジェクトで使う素材が選ばれているメンバーに渡す
       if (a.role === "member" && a.runId && runHasAssets(db, a.runId)) caller.assets = true;
+      // 実機で確かめる道具（Q128）：CEO がプロジェクトで端末を許し、外部への送信が「権限のとおり」のとき、部長とメンバーに渡す
+      if (a.role !== "advisor" && a.runId && deviceCheckAllowed(this.ctx, a.runId)) caller.device = true;
       // コマンドの環境：道具の一時ファイルを作業フォルダに置かせる。手元のサーバーを許すときは、社員ごとのポートを渡す
       const port = servers ? await freePort().catch(() => undefined) : undefined;
       const env = {

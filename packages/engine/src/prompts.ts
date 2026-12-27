@@ -312,6 +312,26 @@ function iosBlock(caps: string[], fence: Fence): string[] {
 export const SHOT_KEEP =
   "- capture_game の写しは、作業フォルダの .aidc-cache/app-shots/ に置いたままにします（git に入りません）。成果として残す（docs などに写して git に入れる）のは、報告で根拠に挙げる写しだけにし、続けて写したものは一覧の絵を残します。確かめの途中の写し、撮り直す前の写し、写しを並べたり強めたりした絵は残しません。";
 
+/**
+ * 実機で確かめる（Q128）。CEO がプロジェクトで端末を許し、道具を渡すときだけ伝える。
+ * 安全と AIDC での動き方に関わるため、共通スキルではなくここに置く
+ */
+export function deviceBlock(given: boolean | undefined, member: boolean): string[] {
+  if (!given) return [];
+  return [
+    "",
+    "【実機で確かめる】",
+    "- CEO がこのプロジェクトで、この Mac にケーブルでつないだ iPhone・iPad（実機）を使うことを許しています。check_on_device（mcp__aidc__check_on_device）で、このプロジェクトのアプリを実機で起動し、終わるのを待って、アプリの保存領域から記録と写しを持ち帰れます。開けるか、fps、場面ごとの測定などの細かい確かめは、CEO に頼まずに部署の中で済ませます。CEO には、遊んで気になる所を伝えてもらうだけにします。",
+    member
+      ? "- 新しい版は install（Xcode のプロジェクト。例：Build/ios/Unity-iPhone.xcodeproj）で AIDC が組み立てと署名をして入れます。あなたは xcodebuild も署名もしません。"
+      : "- あなたは直しをメンバーに返します。確かめのために、入っている版を起動したり、記録を持ち帰ったりはできます（install で新しい版を入れるのは、メンバーに任せます）。",
+    "- タップなどの操作は送れません。確かめたい場面や測定は、引数（args）を見てアプリが自分で始め、終わったら自分で終わる（Unity なら Application.Quit()）ように作ります。引数がなければ、ふつうに始まるようにします。記録はアプリの Documents の下（例：Documents/AidcLogs）に書き、pull で持ち帰って Read で読みます。",
+    "- 実機は AIDC 全体で同時に1つしか使えません。確かめはまとめて1回で行い、短い確かめを何度も繰り返しません。seconds は、測定にかかる時間より少し長くします。",
+    "- 端末がロックされていると起動できません。起動できなかったときは、何度も試さずに部長に伝えます（部長は CEO に、ロックを外し、自動ロックを「なし」にするよう頼みます）。",
+    "- 持ち帰ったものは .aidc-cache/device/ に置いたままにします（git に入りません）。成果に残すのは、報告で根拠に挙げるものだけにします。報告には、使った端末の機種、引数、結果、確かめていないこと（音、手に持った感じ、操作の手ざわり）を書きます。",
+  ];
+}
+
 /** Godot の使い方（Q122 (10)）。この Mac で Godot が使え、その社員が使える条件（Bash と、サンドボックス「広い」かなし）に合うときだけ伝える */
 export function godotBlock(use: GodotUse | undefined, caps: readonly string[], fence: Fence): string[] {
   const g = godotFor(use, caps, fence);
@@ -535,7 +555,14 @@ export function managerSystem(db: DatabaseSync, employeeId: string, departmentId
   };
 }
 
-export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string, godot?: GodotUse, unity?: UnityUse) {
+export function managerPrompt(
+  db: DatabaseSync,
+  runId: string,
+  eventBody: string,
+  godot?: GodotUse,
+  unity?: UnityUse,
+  device?: boolean,
+) {
   const r = one<{ project_id: string; phase: string }>(
     db,
     "SELECT project_id, phase FROM project_runs WHERE id = ?",
@@ -606,6 +633,7 @@ export function managerPrompt(db: DatabaseSync, runId: string, eventBody: string
     lines.push(...ultracodeBlock(db, mine, false));
     lines.push(...godotBlock(godot, mine, fenceOf(db, runId)));
     lines.push(...unityBlock(unity, mine, fenceOf(db, runId), false));
+    lines.push(...deviceBlock(device, false));
     lines.push(...managerCheckBlock(mine, fenceOf(db, runId)));
     const pending = all<{ seq: number; handle: string; capability: string; status: string }>(
       db,
@@ -710,7 +738,7 @@ export function memberSystem(db: DatabaseSync, employeeId: string, departmentId:
   };
 }
 
-export function memberPrompt(db: DatabaseSync, taskId: string, godot?: GodotUse, unity?: UnityUse) {
+export function memberPrompt(db: DatabaseSync, taskId: string, godot?: GodotUse, unity?: UnityUse, device?: boolean) {
   const t = one<{
     run_id: string;
     step_id: string;
@@ -779,6 +807,7 @@ export function memberPrompt(db: DatabaseSync, taskId: string, godot?: GodotUse,
     ...iosBlock(caps, fenceOf(db, t.run_id)),
     ...godotBlock(godot, caps, fenceOf(db, t.run_id)),
     ...unityBlock(unity, caps, fenceOf(db, t.run_id)),
+    ...deviceBlock(device, true),
     "",
     "【プロジェクト】",
     r ? projectBlock(db, r.project_id) : "",

@@ -1,12 +1,13 @@
+import { spawn } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import type { IphoneInfo, IphoneJobState, IphoneSetupView, Launch } from "@aidc/shared";
+import type { IphoneDeviceView, IphoneInfo, IphoneJobState, IphoneSetupView, Launch } from "@aidc/shared";
 import { CREDENTIAL_DIRS } from "./command-fence.ts";
 import { quote, SANDBOX_EXEC } from "./fence.ts";
-import { osRun, type Runner } from "./ios-sim.ts";
+import { osRun, type Runner, sleep } from "./ios-sim.ts";
 import { xcodeDeveloperDir } from "./mac-tools.ts";
 import { addHistory, type Ctx, ceoId, workspaceDir } from "./ops.ts";
 import { asDict, asList, asText, type PlistValue, parsePlist, plistXml } from "./plist.ts";
@@ -94,7 +95,17 @@ export interface IphoneUse {
 
 const iso = (t: number) => new Date(t).toISOString();
 
-const XCODE_HOW = {
+/**
+ * 端末の印（Q128）。UDID は保存せず、画面・API にも出さないため、UDID から作った短い印で端末を覚える。
+ * CEO が入れる先や、プロジェクトで部署が使ってよい端末を選ぶのに使う
+ */
+export const deviceKey = (udid: string) =>
+  createHash("sha256").update(`aidc-device:${udid}`).digest("hex").slice(0, 12);
+
+/** 端末が使える状態か（ペアリング済み・デベロッパモードがオン・つながっている） */
+export const deviceReady = (d: IphoneDevice) => d.paired && d.developerMode && d.connected;
+
+export const XCODE_HOW = {
   xcode: "Xcode を App Store から入れてください",
   team: "Xcode › Settings › Apple Accounts で、開発者登録をした Apple ID でログインしてください",
   free: "有料の開発者登録（Apple Developer Program）のチームが要ります。無料のアカウントでは入れられません",
@@ -104,10 +115,17 @@ const XCODE_HOW = {
   devMode:
     "iPhone の 設定 › プライバシーとセキュリティ › デベロッパモード をオンにしてください（iPhone が再起動します）",
   connect: "iPhone をこの Mac にケーブルでつないでください",
+  picked: "選んだ端末が見つかりません。ケーブルでつないでから、確かめ直してください",
 };
 
-/** 確かめた様子から、画面に示すものと使うものを決める */
-export function planIphone(f: IphoneFacts, at = Date.now()): { view: IphoneSetupView; use?: IphoneUse } {
+/** 端末がロックされていて起動できないときの案内（Q128 (5)） */
+export const LOCK_HOW =
+  "端末のロックを外してください。確かめの間は、端末を電源につなぎ、設定 › 画面表示と明るさ › 自動ロック を「なし」にしておくと、途中で止まりません";
+
+/**
+ * 確かめた様子から、画面に示すものと使うものを決める。pick は使う端末の印（v0.126。省くと、つながっている最初の1台）
+ */
+export function planIphone(f: IphoneFacts, at = Date.now(), pick?: string): { view: IphoneSetupView; use?: IphoneUse } {
   const missing: string[] = [];
   if (!f.xcode) missing.push(XCODE_HOW.xcode);
   else if (!f.team) missing.push(XCODE_HOW.team);
@@ -116,9 +134,9 @@ export function planIphone(f: IphoneFacts, at = Date.now()): { view: IphoneSetup
   const certs = f.certs.filter((c) => c.team === team && c.expires > at + MARGIN_MS);
   if (team && !certs.length) missing.push(XCODE_HOW.cert);
   const devices = [...f.devices].sort((a, b) => Number(b.connected) - Number(a.connected));
-  const device = devices[0];
+  const device = pick ? devices.find((d) => deviceKey(d.udid) === pick) : devices[0];
   if (f.xcode) {
-    if (!device) missing.push(XCODE_HOW.device);
+    if (!device) missing.push(pick && devices.length ? XCODE_HOW.picked : XCODE_HOW.device);
     else if (!device.paired) missing.push(XCODE_HOW.pair);
     else if (!device.developerMode) missing.push(XCODE_HOW.devMode);
     else if (!device.connected) missing.push(XCODE_HOW.connect);
@@ -151,6 +169,18 @@ export function planIphone(f: IphoneFacts, at = Date.now()): { view: IphoneSetup
           developerMode: device.developerMode,
         }
       : null,
+    devices: devices.map(
+      (d): IphoneDeviceView => ({
+        key: deviceKey(d.udid),
+        model: d.model,
+        os: d.os,
+        connected: d.connected,
+        paired: d.paired,
+        developerMode: d.developerMode,
+        ready: deviceReady(d),
+        inProfile: usable.some((p) => p.devices.includes(d.udid)),
+      }),
+    ),
     missing,
     willPrepare: !missing.length && !covering,
     checkedAt: iso(at),
@@ -506,6 +536,47 @@ export interface IphoneTool {
   sign(app: string, bundleId: string, use: Required<IphoneUse>, signal: AbortSignal): Promise<void>;
   install(app: string, device: IphoneDevice, signal: AbortSignal): Promise<void>;
   launch(bundleId: string, device: IphoneDevice, signal: AbortSignal): Promise<void>;
+  /** 引数を付けて起動し、アプリが終わるのを seconds まで待つ。過ぎたら止める（Q128） */
+  runApp(
+    bundleId: string,
+    device: IphoneDevice,
+    o: { args: string[]; seconds: number; signal: AbortSignal },
+  ): Promise<AppRun>;
+  /** アプリの保存領域の source（Documents/… など）を、Mac の空のフォルダ to に持ち帰る（Q128） */
+  pull(bundleId: string, device: IphoneDevice, source: string, to: string, signal: AbortSignal): Promise<void>;
+  /** 出力から、端末の名前・識別子・チームの ID などを伏せる */
+  mask(text: string): string;
+}
+
+/** 実機で起動した結果（Q128） */
+export interface AppRun {
+  /** 起動できたか */
+  launched: boolean;
+  /** アプリが自分で終わったか（false なら、時間の上限か中止で止めた） */
+  exited: boolean;
+  seconds: number;
+  /** アプリの標準出力・標準エラー（伏せたもの） */
+  output: string;
+  /** 起動できなかったときの、devicectl の出力（伏せたもの） */
+  log?: string;
+}
+
+/** アプリの出力として残す上限（文字） */
+const MAX_OUTPUT = 2 * 1024 ** 2;
+
+/**
+ * devicectl の起動（--console）の結果を読む。JSON の出力があれば、それで起動できたかを決める
+ * （--console ではアプリの出力と devicectl の出力が混ざるため、文字では決めない）
+ */
+export function readLaunch(json: string, o: { code: number | null; stopped: boolean }): boolean {
+  try {
+    const v = JSON.parse(json) as { error?: unknown; result?: unknown; info?: { outcome?: unknown } };
+    if (v.error || v.info?.outcome === "failed") return false;
+    if (v.result || v.info?.outcome === "success") return true;
+  } catch {
+    // 止めたときは JSON が書かれないことがある
+  }
+  return o.stopped || o.code === 0;
 }
 
 const PROFILE_DIRS = (home: string) => [
@@ -835,6 +906,98 @@ export class MacIphone implements IphoneTool {
       { env: await this.env(), signal, timeoutMs: 60_000 },
     );
   }
+
+  async runApp(bundleId: string, device: IphoneDevice, o: { args: string[]; seconds: number; signal: AbortSignal }) {
+    const env = await this.env();
+    const work = await ownTmp("aidc-device-");
+    const json = join(work, "launch.json");
+    const started = Date.now();
+    try {
+      // --console：アプリが終わるまで待ち、アプリの出力をつなぐ。devicectl が受けた SIGINT はアプリに渡る
+      const r = await new Promise<{ code: number | null; out: string; stopped: boolean }>((done) => {
+        const child = spawn(
+          "/usr/bin/xcrun",
+          [
+            "devicectl",
+            "device",
+            "process",
+            "launch",
+            "--device",
+            device.identifier,
+            "--terminate-existing",
+            "--console",
+            "--json-output",
+            json,
+            bundleId,
+            ...o.args,
+          ],
+          { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] },
+        );
+        let out = "";
+        let stopped = false;
+        let kill: NodeJS.Timeout | undefined;
+        const add = (b: Buffer) => {
+          out += b.toString("utf8");
+          if (out.length > MAX_OUTPUT) out = out.slice(-MAX_OUTPUT);
+        };
+        child.stdout.on("data", add);
+        child.stderr.on("data", add);
+        const stop = () => {
+          if (stopped) return;
+          stopped = true;
+          child.kill("SIGINT");
+          kill = setTimeout(() => child.kill("SIGKILL"), 5000);
+        };
+        const timer = setTimeout(stop, o.seconds * 1000);
+        if (o.signal.aborted) stop();
+        o.signal.addEventListener("abort", stop, { once: true });
+        const end = (code: number | null) => {
+          clearTimeout(timer);
+          clearTimeout(kill);
+          o.signal.removeEventListener("abort", stop);
+          done({ code, out, stopped });
+        };
+        child.on("error", () => end(-1));
+        child.on("close", end);
+      });
+      const launched = readLaunch(await readFile(json, "utf8").catch(() => ""), r);
+      const output = this.mask(r.out);
+      return {
+        launched,
+        exited: launched && !r.stopped,
+        seconds: Math.round((Date.now() - started) / 1000),
+        output: launched ? output : "",
+        ...(!launched && { log: output.trim().slice(-3000) }),
+      };
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
+  }
+
+  async pull(bundleId: string, device: IphoneDevice, source: string, to: string, signal: AbortSignal) {
+    await this.must(
+      "/usr/bin/xcrun",
+      [
+        "devicectl",
+        "device",
+        "copy",
+        "from",
+        "--device",
+        device.identifier,
+        "--domain-type",
+        "appDataContainer",
+        "--domain-identifier",
+        bundleId,
+        "--source",
+        source,
+        "--destination",
+        to,
+        "--quiet",
+      ],
+      `${source} を持ち帰れませんでした（ない場所か、端末とつながっていません）`,
+      { env: await this.env(), signal, timeoutMs: 5 * 60_000 },
+    );
+  }
 }
 
 /** 中身を確かめられる、最小の実機向けのアプリ（偽の道具と試験用） */
@@ -862,9 +1025,19 @@ export async function writeFakeApp(app: string, exe = basename(app, ".app")): Pr
   return app;
 }
 
-/** 画面の試験と単体試験の道具（何も入れず、流れだけをたどる）。needsPrepare：プロファイルに iPhone がまだ入っていない */
+/**
+ * 画面の試験と単体試験の道具（何も入れず、流れだけをたどる）。needsPrepare：プロファイルに iPhone がまだ入っていない。
+ * container：アプリの保存領域にあるもの（場所 → 中身。pull で写す）。run：起動の結果の上書き。ipad：2台目に iPad をつなぐ
+ */
 export function fakeIphoneTool(
-  o: { facts?: Partial<IphoneFacts>; needsPrepare?: boolean; fail?: "install" | "launch" | "prepare" | "build" } = {},
+  o: {
+    facts?: Partial<IphoneFacts>;
+    needsPrepare?: boolean;
+    fail?: "install" | "launch" | "prepare" | "build" | "pull";
+    container?: Record<string, string>;
+    run?: Partial<AppRun>;
+    ipad?: boolean;
+  } = {},
 ) {
   const far = Date.now() + 365 * 24 * 60 * 60_000;
   const device: IphoneDevice = {
@@ -872,6 +1045,15 @@ export function fakeIphoneTool(
     udid: "FAKE-UDID",
     model: "iPhone 17",
     os: "26.3.1",
+    paired: true,
+    developerMode: true,
+    connected: true,
+  };
+  const ipad: IphoneDevice = {
+    identifier: "FAKE-ID-2",
+    udid: "FAKE-UDID-2",
+    model: "iPad mini (A17 Pro)",
+    os: "26.2",
     paired: true,
     developerMode: true,
     connected: true,
@@ -891,13 +1073,13 @@ export function fakeIphoneTool(
             team: "FAKETEAM01",
             appId: "FAKETEAM01.*",
             expires: far,
-            devices: prepared ? [device.udid] : [],
+            devices: prepared ? [device.udid, ipad.udid] : [],
             certs: ["F".repeat(40)],
             development: true,
             entitlements: { "get-task-allow": true },
           },
         ],
-        devices: [device],
+        devices: o.ipad ? [device, ipad] : [device],
         ...o.facts,
       };
     },
@@ -918,14 +1100,39 @@ export function fakeIphoneTool(
     async sign(app, bundleId) {
       calls.push(`sign ${basename(app)} ${bundleId}`);
     },
-    async install(app) {
-      calls.push(`install ${basename(app)}`);
+    async install(app, d) {
+      calls.push(d.model === device.model ? `install ${basename(app)}` : `install ${basename(app)} ${d.model}`);
       if (o.fail === "install")
         throw new IphoneError("iPhone のロックを外して、もう一度押してください", "Device is locked");
     },
     async launch(bundleId) {
       calls.push(`launch ${bundleId}`);
       if (o.fail === "launch") throw new IphoneError("iPhone のロックを外して、もう一度押してください");
+    },
+    async runApp(bundleId, d, r) {
+      calls.push(`run ${bundleId} ${d.model} ${r.args.join(" ")}`.trim());
+      return {
+        launched: true,
+        exited: true,
+        seconds: 3,
+        output: `AIDC BOOT ok\nUnityEngine: ${d.udid} ${d.identifier}\nNullReferenceException: x\n`,
+        ...o.run,
+      };
+    },
+    async pull(bundleId, d, source, to) {
+      calls.push(`pull ${source}`);
+      if (o.fail === "pull") throw new IphoneError(`${source} を持ち帰れませんでした`);
+      // devicectl と同じく、送り先のフォルダの中に、持ち帰ったものの名前で置く
+      const entries = Object.entries(o.container ?? {}).filter(([k]) => k === source || k.startsWith(`${source}/`));
+      if (!entries.length) throw new IphoneError(`${source} を持ち帰れませんでした`);
+      for (const [k, v] of entries) {
+        const at = join(to, basename(source), k.slice(source.length + 1));
+        await mkdir(dirname(at), { recursive: true });
+        await writeFile(k === source ? join(to, basename(source)) : at, v);
+      }
+    },
+    mask(text) {
+      return maskSigning(text, ["FAKE-UDID-2", "FAKE-UDID", "FAKE-ID-2", "FAKE-ID", "FAKETEAM01", "CEO の iPhone"]);
     },
   };
   return tool;
@@ -945,8 +1152,16 @@ interface Job {
   ac: AbortController;
 }
 
+/** 部署が実機で確かめている作業（Q128）。実機を使う作業は、入れる作業と合わせて同時に1つ */
+export interface DeviceCheck {
+  projectId: string;
+  title: string;
+  startedAt: string;
+}
+
 export class IphoneInstalls {
   job?: Job;
+  check?: DeviceCheck;
   private cache?: { at: number; facts: IphoneFacts };
   constructor(
     readonly o: {
@@ -956,18 +1171,102 @@ export class IphoneInstalls {
     },
   ) {}
 
-  /** 署名と iPhone の準備の様子 */
-  async setup(fresh = false) {
+  get tool() {
+    return this.o.tool;
+  }
+
+  /** この Mac の署名と端末の様子（使い回す） */
+  async facts(fresh = false) {
     if (fresh || !this.cache || Date.now() - this.cache.at > SETUP_CACHE_MS) {
       const facts = await this.o.tool.facts();
       this.cache = { at: Date.now(), facts };
     }
-    return planIphone(this.cache.facts);
+    return this.cache.facts;
   }
 
+  /** 署名と iPhone の準備の様子。pick は使う端末の印 */
+  async setup(fresh = false, pick?: string) {
+    return planIphone(await this.facts(fresh), Date.now(), pick);
+  }
+
+  /** 入れる作業の途中か */
   busy() {
     const s = this.job?.state;
     return Boolean(s && s !== "done" && s !== "failed");
+  }
+
+  /** 実機を使っているか（入れる作業か、部署の確かめ） */
+  deviceBusy() {
+    return this.busy() || Boolean(this.check);
+  }
+
+  /**
+   * 部署の確かめで実機を使い始める（Q128 (4)）。ほかの作業が終わるのを waitMs まで待つ。返した関数で終える
+   */
+  async acquire(c: Omit<DeviceCheck, "startedAt">, waitMs: number, signal?: AbortSignal): Promise<() => void> {
+    const until = Date.now() + waitMs;
+    while (this.deviceBusy()) {
+      if (signal?.aborted) throw new IphoneError("中止しました");
+      if (Date.now() > until)
+        throw new IphoneError(
+          `ほかの作業が実機を使っていて、${Math.round(waitMs / 60_000)}分待っても終わりませんでした。あとで、もう一度呼んでください`,
+        );
+      await sleep(1000, signal);
+    }
+    const mine: DeviceCheck = { ...c, startedAt: now() };
+    this.check = mine;
+    this.o.onChange(c.projectId);
+    return () => {
+      if (this.check !== mine) return;
+      this.check = undefined;
+      this.cache = undefined;
+      this.o.onChange(c.projectId);
+    };
+  }
+
+  /**
+   * 写して（プロジェクトなら組み立てて）確かめ、署名して入れる。プロファイルに端末がなければ先に用意する。
+   * 入れる作業と、部署の確かめ（Q128）の両方で使う。step は進み具合
+   */
+  async installApp(
+    first: IphoneUse,
+    source: { kind: "app" | "project"; path: string },
+    bundleId: string,
+    signal: AbortSignal,
+    step: (s: IphoneJobState) => void = () => {},
+  ): Promise<{ bytes: number }> {
+    let use: IphoneUse | undefined = first;
+    if (!use.profile) {
+      step("preparing");
+      await this.o.tool.prepare(use.team, use.device, signal);
+      use = (await this.setup(true, deviceKey(use.device.udid))).use;
+      if (!use?.profile)
+        throw new IphoneError(
+          "開発用のプロファイルに、つないだ端末が入りませんでした。設定 › 外部ツールの「Xcode と iPhone」で状態を確かめてください",
+        );
+    }
+    const work = await ownTmp("aidc-iphone-");
+    try {
+      let app: string;
+      if (source.kind === "project") {
+        // プロジェクトのフォルダごと写し、AIDC のサンドボックスの中で組み立てる（技術検証 M19 t7）
+        step("building");
+        const src = join(work, "src");
+        await this.o.copy(dirname(source.path), src, signal);
+        app = await this.o.tool.build(join(src, basename(source.path)), work, signal);
+      } else {
+        app = join(work, basename(source.path));
+        await this.o.copy(source.path, app, signal);
+      }
+      const checked = await checkIosApp(work, relative(work, app));
+      step("signing");
+      await this.o.tool.sign(app, bundleId, use as Required<IphoneUse>, signal);
+      step("installing");
+      await this.o.tool.install(app, use.device, signal);
+      return { bytes: checked.bytes };
+    } finally {
+      await rm(work, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+    }
   }
 
   private set(job: Job, v: Partial<Job>) {
@@ -976,11 +1275,22 @@ export class IphoneInstalls {
     this.o.onChange(job.projectId);
   }
 
-  /** 入れ始める（裏で進め、知らせで画面に伝える） */
+  /** 入れ始める（裏で進め、知らせで画面に伝える）。device は入れる先の端末の印（省くと、つながっている最初の1台） */
   start(
-    p: { projectId: string; title: string; source: { kind: "app" | "project"; path: string }; bundleId: string },
+    p: {
+      projectId: string;
+      title: string;
+      source: { kind: "app" | "project"; path: string };
+      bundleId: string;
+      device?: string;
+    },
     done: (model: string, bytes: number) => void,
   ) {
+    if (this.check)
+      throw new OperationError(
+        `部署が実機で確かめています（「${this.check.title}」）。終わってから、もう一度押してください`,
+        409,
+      );
     if (this.busy()) {
       if (this.job?.projectId === p.projectId) throw new OperationError("iPhone に入れています", 409, true);
       throw new OperationError(
@@ -1005,42 +1315,16 @@ export class IphoneInstalls {
     this.o.onChange(p.projectId);
     const signal = AbortSignal.any([job.ac.signal, AbortSignal.timeout(JOB_MS)]);
     void (async () => {
-      let work: string | undefined;
       try {
-        const first = await this.setup(true);
-        let use = first.use;
+        const first = await this.setup(true, p.device);
+        const use = first.use;
         if (!use) throw new IphoneError(first.view.missing[0] ?? "iPhone に入れる準備ができていません");
         this.set(job, { model: use.device.model });
-        if (!use.profile) {
-          this.set(job, { state: "preparing" });
-          await this.o.tool.prepare(use.team, use.device, signal);
-          use = (await this.setup(true)).use;
-          if (!use?.profile)
-            throw new IphoneError(
-              "開発用のプロファイルに、つないだ iPhone が入りませんでした。設定 › 外部ツールの「Xcode と iPhone」で状態を確かめてください",
-            );
-        }
-        work = await ownTmp("aidc-iphone-");
-        let app: string;
-        if (p.source.kind === "project") {
-          // プロジェクトのフォルダごと写し、AIDC のサンドボックスの中で組み立てる（技術検証 M19 t7）
-          this.set(job, { state: "building" });
-          const src = join(work, "src");
-          await this.o.copy(dirname(p.source.path), src, signal);
-          app = await this.o.tool.build(join(src, basename(p.source.path)), work, signal);
-        } else {
-          app = join(work, basename(p.source.path));
-          await this.o.copy(p.source.path, app, signal);
-        }
-        const checked = await checkIosApp(work, relative(work, app));
-        this.set(job, { state: "signing" });
-        await this.o.tool.sign(app, p.bundleId, use as Required<IphoneUse>, signal);
-        this.set(job, { state: "installing" });
-        await this.o.tool.install(app, use.device, signal);
+        const { bytes } = await this.installApp(use, p.source, p.bundleId, signal, (state) => this.set(job, { state }));
         this.set(job, { state: "launching" });
         await this.o.tool.launch(p.bundleId, use.device, signal);
         this.set(job, { state: "done", finishedAt: now() });
-        done(use.device.model, checked.bytes);
+        done(use.device.model, bytes);
       } catch (e) {
         if (this.job !== job) return;
         if (!(e instanceof IphoneError)) console.error("[iphone]", e);
@@ -1056,7 +1340,6 @@ export class IphoneInstalls {
           log: e instanceof IphoneError ? e.log : "",
         });
       } finally {
-        if (work) await rm(work, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
         this.cache = undefined;
       }
     })();
@@ -1100,9 +1383,11 @@ export function iphoneInfo(ctx: Ctx, projectId: string): IphoneInfo {
     apps: apps.map((l) => ({ title: l.title, folder: l.folder })),
     blocked: !ctx.iphone
       ? "この AIDC では iPhone に入れられません"
-      : job && !mine && ctx.iphone.busy()
-        ? `「${job.title}」を iPhone に入れています。終わると使えます`
-        : null,
+      : ctx.iphone.check
+        ? `部署が実機で確かめています（「${ctx.iphone.check.title}」）。終わると使えます`
+        : job && !mine && ctx.iphone.busy()
+          ? `「${job.title}」を iPhone に入れています。終わると使えます`
+          : null,
     job: mine
       ? {
           state: mine.state,
@@ -1118,7 +1403,12 @@ export function iphoneInfo(ctx: Ctx, projectId: string): IphoneInfo {
 }
 
 /** 入れ始める（PC からだけ。入口で確かめる） */
-export async function installIphone(ctx: Ctx, projectId: string, index: unknown): Promise<IphoneInfo> {
+export async function installIphone(
+  ctx: Ctx,
+  projectId: string,
+  index: unknown,
+  device?: unknown,
+): Promise<IphoneInfo> {
   if (!ctx.iphone) throw new OperationError("この AIDC では iPhone に入れられません", 404);
   const p = projectRow(ctx.db, projectId);
   if (!p || p.deleted_at) throw new OperationError("プロジェクトが見つかりません", 404);
@@ -1133,7 +1423,8 @@ export async function installIphone(ctx: Ctx, projectId: string, index: unknown)
     throw e;
   }
   const bundleId = iphoneBundleId(projectId);
-  ctx.iphone.start({ projectId, title: l.title, source: checked, bundleId }, (model, bytes) => {
+  const pick = typeof device === "string" && /^[0-9a-f]{12}$/.test(device) ? device : undefined;
+  ctx.iphone.start({ projectId, title: l.title, source: checked, bundleId, device: pick }, (model, bytes) => {
     addHistory(ctx, {
       kind: "project_iphone_installed",
       summary: `「${l.title}」を iPhone（${model}）に入れて起動した（${(bytes / 1e6).toFixed(1)}MB）`,

@@ -950,6 +950,8 @@ export interface ProjectDetail extends ProjectSummary {
   permissionMode: PermissionMode | "";
   /** サンドボックスの上書き（空なら会社全体の既定。Q124） */
   fence: Fence | "";
+  /** 実機での確かめに使ってよい端末の印（空なら使わない。Q128） */
+  devices: string[];
   /** 使う素材（Q126） */
   assets: ProjectAsset[];
 }
@@ -1178,13 +1180,31 @@ export interface IphoneSetupView {
   certificate: { expires: string } | null;
   /** 開発用のプロファイル（チーム共通のもの）。device：つないだ iPhone を含むか */
   profile: { expires: string; device: boolean } | null;
-  /** つないだ iPhone */
+  /** つないだ iPhone（入れる先。選んでいなければ、つながっている最初の1台） */
   device: { model: string; os: string; connected: boolean; paired: boolean; developerMode: boolean } | null;
+  /** つないだことのある iPhone・iPad（v0.126。CEO が入れる先と、部署が実機で確かめる端末を選ぶ。Q128） */
+  devices: IphoneDeviceView[];
   /** 足りないものと直し方（CEO が行うもの） */
   missing: string[];
   /** プロファイルを AIDC が用意してから入れるか */
   willPrepare: boolean;
   checkedAt: string;
+}
+
+/**
+ * 端末（Q128）。key は UDID から作った印で、UDID と端末の名前は返さない。
+ * ready：ペアリング済み・デベロッパモードがオン・つながっている
+ */
+export interface IphoneDeviceView {
+  key: string;
+  model: string;
+  os: string;
+  connected: boolean;
+  paired: boolean;
+  developerMode: boolean;
+  ready: boolean;
+  /** 開発用のプロファイルに入っているか（入っていなければ、入れるときに AIDC が用意する） */
+  inProfile: boolean;
 }
 
 export type IphoneJobState =

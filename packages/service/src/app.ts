@@ -80,6 +80,7 @@ import {
   postCeoMessage,
   postToAdvisor,
   prepareExpo,
+  projectDevices,
   projectDocuments,
   proposalOf,
   publishExpo,
@@ -107,6 +108,7 @@ import {
   setCompanyTools,
   setDepartmentCapabilities,
   setPasskey,
+  setProjectDevices,
   setProjectFence,
   setProjectPermissionMode,
   setPush,
@@ -630,7 +632,17 @@ export function createApp(deps: AppDeps) {
   app.get("/api/projects/:id/iphone", (c) => c.json(iphoneInfo(ctx(c), c.req.param("id"))));
   app.post("/api/projects/:id/iphone", async (c) => {
     pcOnlyRoute(c, "iPhone に入れる操作");
-    return c.json(await installIphone(ctx(c), c.req.param("id"), (await json(c)).index), 201);
+    const b = await json(c);
+    return c.json(await installIphone(ctx(c), c.req.param("id"), b.index, b.device), 201);
+  });
+  // 部署が実機で確かめるときに使ってよい端末（Q128）。端末を足すのはPCで行い、外すのはスマホからも行える
+  app.put("/api/projects/:id/devices", async (c) => {
+    const b = await json(c);
+    const keys: unknown = b.devices;
+    const before = projectDevices(db(), c.req.param("id"));
+    if (Array.isArray(keys) && keys.some((k) => !before.includes(k))) pcOnlyRoute(c, "実機を使う端末を足す操作");
+    setProjectDevices(ctx(c), c.req.param("id"), keys);
+    return c.json(queries.project(db(), c.req.param("id")));
   });
 
   // 中断・再開・中止（PCとスマホから同時に操作されうるため、プロジェクトの版を確かめる）

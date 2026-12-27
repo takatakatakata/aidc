@@ -15,6 +15,13 @@ import { callAdvisorTool } from "./advisor.ts";
 import { APP_SHOT_DIR, captureApp, captureResultText, normalizeCaptureInput } from "./app-capture.ts";
 import { AssetError, assetForRun, stageUnityPackage, useAsset } from "./assets.ts";
 import { BrowserInputError, checkInBrowser, normalizeInput, resultText, SHOT_DIR } from "./browser.ts";
+import {
+  checkOnDevice,
+  DEVICE_DIR,
+  DEVICE_RUN_SECONDS,
+  DeviceInputError,
+  normalizeDeviceInput,
+} from "./device-check.ts";
 import { callGithubTool, githubToolDefs, isGithubTool } from "./github.ts";
 import type { GodotUse } from "./godot.ts";
 import { IOS_SHOT_DIR, IosInputError, iosResultText, normalizeIosInput } from "./ios.ts";
@@ -91,6 +98,8 @@ export type Caller = {
   unity?: { use: UnityUse; scope: Omit<UnityScope, "root"> };
   /** ゲームの画面を写す（capture_game）を渡しているか（Q122 (12)） */
   capture?: { denyRead: string[]; allowRead: string[]; godot?: GodotUse };
+  /** 実機で確かめる（check_on_device）を渡しているか。CEO がプロジェクトで端末を許したときだけ（Q128） */
+  device?: boolean;
   /** 素材を使う（use_asset）を渡しているか。プロジェクトで使う素材が選ばれているメンバーの実行（Q126） */
   assets?: boolean;
   /** その実行の中止の知らせ（時間のかかる道具を止める） */
@@ -300,6 +309,40 @@ export const CAPTURE_TOOL: ToolDef = {
       width: { type: "integer", description: "幅（既定 1280）" },
       height: { type: "integer", description: "高さ（既定 720）" },
       args: { type: "array", items: str, description: "ゲームに渡す引数（20個まで）" },
+    },
+  },
+};
+
+/** 実機で確かめる（CEO がプロジェクトで端末を許したときだけ渡す。Q128） */
+export const DEVICE_TOOL: ToolDef = {
+  name: "check_on_device",
+  description:
+    "この Mac にケーブルでつないだ CEO の iPhone・iPad（実機）で、このプロジェクトの iPhone アプリを動かして確かめる。sandbox の中のコマンドでは実機を使えないため、AIDC が代わりに行う。" +
+    "install を書くと、先に Xcode のプロジェクト（.xcodeproj）か実機向けの .app を AIDC が組み立て・署名して入れる（1〜数分）。そのあと args を付けて起動し、アプリが自分で終わるのを seconds まで待ち（過ぎたら止める）、アプリの保存領域から pull の場所を持ち帰る。launch: false で、起動せずに持ち帰るだけもできる（CEO が遊んだあとの記録を読むときなど）。" +
+    `持ち帰ったものとアプリの出力は作業フォルダの ${DEVICE_DIR}/ に置かれ、Read で読める（画像も見られる。git には入らない）。アプリが「AIDC 」から始めて書いた行と例外・エラーも返す。` +
+    "起動するのは、このプロジェクトのアプリ（AIDC が決めた ID のもの）だけ。タップなどの操作は送れないので、確かめたい場面や測定は、引数を見てアプリが自分で始め、終わったら自分で終わるように作る。記録はアプリの Documents の下に書く。" +
+    "端末がロックされていると起動できない。そのときは部長に伝える（部長が CEO に、ロックを外し、自動ロックを「なし」にするよう頼む）。実機は AIDC 全体で同時に1つしか使えないため、ほかの作業が使っていれば終わるまで待つ。",
+  inputSchema: {
+    type: "object",
+    properties: {
+      device: { ...str, description: "使う端末の機種の名前（例：iPad、iPhone 17）。使える端末が1台なら省ける" },
+      install: {
+        ...str,
+        description:
+          "先に入れるもの。作業フォルダの中の Xcode のプロジェクト（例：Build/ios/Unity-iPhone.xcodeproj）か、実機向けの .app",
+      },
+      launch: { type: "boolean", description: "起動するか（既定 true）。false なら持ち帰るだけ" },
+      args: { type: "array", items: str, description: 'アプリに渡す引数（20個まで。例：["-aidcBench", "All"]）' },
+      seconds: {
+        type: "integer",
+        description: `アプリが自分で終わるのを待つ上限（5〜${DEVICE_RUN_SECONDS}秒、既定 120）。過ぎたら止める`,
+      },
+      pull: {
+        type: "array",
+        items: str,
+        description:
+          "持ち帰る場所。アプリの保存領域の中の、Documents・Library・tmp から始まるファイルかフォルダ（8か所まで。例：Documents/AidcLogs）",
+      },
     },
   },
 };
@@ -685,8 +728,17 @@ export const MEMBER_TOOLS: ToolDef[] = [
 ];
 
 // 資料室を読む道具は部長とメンバーの両方に渡す
-MANAGER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL, STOP_SERVER_TOOL, IOS_TOOL, CAPTURE_TOOL);
-MEMBER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL, STOP_SERVER_TOOL, IOS_TOOL, UNITY_TOOL, CAPTURE_TOOL, USE_ASSET_TOOL);
+MANAGER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL, STOP_SERVER_TOOL, IOS_TOOL, CAPTURE_TOOL, DEVICE_TOOL);
+MEMBER_TOOLS.push(
+  ...LIBRARY_TOOLS,
+  BROWSER_TOOL,
+  STOP_SERVER_TOOL,
+  IOS_TOOL,
+  UNITY_TOOL,
+  CAPTURE_TOOL,
+  DEVICE_TOOL,
+  USE_ASSET_TOOL,
+);
 
 /** その実行に見せる道具（ブラウザでの確認・サーバーを止める・iOS での確認は、権限があるときだけ） */
 export function toolsOf(caller: Caller): ToolDef[] {
@@ -697,6 +749,7 @@ export function toolsOf(caller: Caller): ToolDef[] {
     ...(caller.ios ? [] : [IOS_TOOL]),
     ...(caller.unity ? [] : [UNITY_TOOL]),
     ...(caller.capture ? [] : [CAPTURE_TOOL]),
+    ...(caller.device ? [] : [DEVICE_TOOL]),
     ...(caller.assets ? [] : [USE_ASSET_TOOL]),
   ]);
   const base = list.filter((t) => !hidden.has(t));
@@ -761,6 +814,7 @@ export async function callToolAsync(
   if (name === IOS_TOOL.name && caller.role !== "advisor") return checkOnIos(ctx, caller, input ?? {});
   if (name === UNITY_TOOL.name && caller.role === "member") return runUnity(ctx, caller, input ?? {});
   if (name === CAPTURE_TOOL.name && caller.role !== "advisor") return captureGame(ctx, caller, input ?? {});
+  if (name === DEVICE_TOOL.name && caller.role !== "advisor") return checkDevice(ctx, caller, input ?? {});
   if (name === USE_ASSET_TOOL.name && caller.role === "member") return useAssetTool(ctx, caller, input ?? {});
   if (name !== BROWSER_TOOL.name || caller.role === "advisor") return callTool(ctx, caller, name, input);
   if (!caller.browser)
@@ -921,6 +975,18 @@ async function captureGame(ctx: Ctx, caller: Caller, input: Record<string, unkno
     return { text: captureResultText(root, o, r), ...(!r.ok && { isError: true }) };
   } catch (e) {
     if (e instanceof UnityInputError) return { text: e.message, isError: true };
+    throw e;
+  }
+}
+
+/** 実機で確かめる（Q128） */
+async function checkDevice(ctx: Ctx, caller: Caller, input: Record<string, unknown>): Promise<ToolResult> {
+  if (!caller.device) return { text: "この作業では実機を使えません", isError: true };
+  try {
+    const o = normalizeDeviceInput(input);
+    return await checkOnDevice(ctx, caller, callerDir(ctx, caller), o);
+  } catch (e) {
+    if (e instanceof DeviceInputError) return { text: e.message, isError: true };
     throw e;
   }
 }
