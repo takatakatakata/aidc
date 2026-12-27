@@ -318,7 +318,7 @@ export const DEVICE_TOOL: ToolDef = {
   name: "check_on_device",
   description:
     "この Mac にケーブルでつないだ CEO の iPhone・iPad（実機）で、このプロジェクトの iPhone アプリを動かして確かめる。sandbox の中のコマンドでは実機を使えないため、AIDC が代わりに行う。" +
-    "install を書くと、先に Xcode のプロジェクト（.xcodeproj）か実機向けの .app を AIDC が組み立て・署名して入れる（1〜数分）。そのあと args を付けて起動し、アプリが自分で終わるのを seconds まで待ち（過ぎたら止める）、アプリの保存領域から pull の場所を持ち帰る。launch: false で、起動せずに持ち帰るだけもできる（CEO が遊んだあとの記録を読むときなど）。" +
+    "install を書くと、先に、部長が set_launch（kind ios）で添えた iPhone アプリ（Xcode のプロジェクトか実機向けの .app）を、AIDC が組み立て・署名して入れる（1〜数分。中身はいまの作業場所のもの）。そのあと args を付けて起動し、アプリが自分で終わるのを seconds まで待ち（過ぎたら止める）、アプリの保存領域から pull の場所を持ち帰る。launch: false で、起動せずに持ち帰るだけもできる（CEO が遊んだあとの記録を読むときなど）。" +
     `持ち帰ったものとアプリの出力は作業フォルダの ${DEVICE_DIR}/ に置かれ、Read で読める（画像も見られる。git には入らない）。アプリが「AIDC 」から始めて書いた行と例外・エラーも返す。` +
     "起動するのは、このプロジェクトのアプリ（AIDC が決めた ID のもの）だけ。タップなどの操作は送れないので、確かめたい場面や測定は、引数を見てアプリが自分で始め、終わったら自分で終わるように作る。記録はアプリの Documents の下に書く。" +
     "端末がロックされていると起動できない。そのときは部長に伝える（部長が CEO に、ロックを外し、自動ロックを「なし」にするよう頼む）。実機は AIDC 全体で同時に1つしか使えないため、ほかの作業が使っていれば終わるまで待つ。",
@@ -327,9 +327,9 @@ export const DEVICE_TOOL: ToolDef = {
     properties: {
       device: { ...str, description: "使う端末の機種の名前（例：iPad、iPhone 17）。使える端末が1台なら省ける" },
       install: {
-        ...str,
+        type: ["boolean", "string"],
         description:
-          "先に入れるもの。作業フォルダの中の Xcode のプロジェクト（例：Build/ios/Unity-iPhone.xcodeproj）か、実機向けの .app",
+          "先に入れるもの。部長が set_launch で添えた iPhone アプリの場所（例：Build/ios/Unity-iPhone.xcodeproj）。添えたものが1つなら true でよい",
       },
       launch: { type: "boolean", description: "起動するか（既定 true）。false なら持ち帰るだけ" },
       args: { type: "array", items: str, description: 'アプリに渡す引数（20個まで。例：["-aidcBench", "All"]）' },

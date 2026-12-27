@@ -282,7 +282,7 @@ export function Row({ name, ok, text }: { name: string; ok: boolean; text: strin
 }
 
 /**
- * プロジェクトの「実機での確かめ」（Q128 (2)）。部署が使ってよい端末を選ぶ。端末を足すのは PC だけで、外すのはスマホからも行える
+ * プロジェクトの「実機での確かめ」（Q128 (2)）。部署が使ってよい端末を選ぶ。変えるのは PC だけ（CEO の決定）
  */
 export function ProjectDevices({
   project: p,
@@ -338,7 +338,7 @@ export function ProjectDevices({
                     type="checkbox"
                     className="chk"
                     checked={on}
-                    disabled={busy || (!on && !pc)}
+                    disabled={busy || !pc}
                     onChange={(e) => toggle(d.key, e.target.checked)}
                   />
                   <span>
@@ -352,7 +352,7 @@ export function ProjectDevices({
             })}
           </fieldset>
         )}
-        {away.length > 0 && (
+        {away.length > 0 && pc && (
           <p className="muted small">
             いまつながっていない端末が{away.length}台選ばれています。
             <button
@@ -365,11 +365,7 @@ export function ProjectDevices({
             </button>
           </p>
         )}
-        {!pc && (
-          <p className="muted small">
-            端末を足す操作は、端末をつないだ PC で行います。外すことはこの端末からもできます。
-          </p>
-        )}
+        {!pc && <p className="muted small">端末を変える操作は、端末をつないだ PC で行います。</p>}
       </div>
     </Field>
   );

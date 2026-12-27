@@ -1357,7 +1357,8 @@ const launchesOf = (text: string): Launch[] => {
   }
 };
 
-function iosApps(ctx: Ctx, projectId: string) {
+/** 部長が set_launch（kind ios）で添えた iPhone アプリ（いちばん新しい回） */
+export function iosApps(ctx: Ctx, projectId: string) {
   const r = latestRun(ctx.db, projectId);
   if (!r) return { r, apps: [] as Launch[] };
   const given = launchesOf(

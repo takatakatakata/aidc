@@ -635,13 +635,10 @@ export function createApp(deps: AppDeps) {
     const b = await json(c);
     return c.json(await installIphone(ctx(c), c.req.param("id"), b.index, b.device), 201);
   });
-  // 部署が実機で確かめるときに使ってよい端末（Q128）。端末を足すのはPCで行い、外すのはスマホからも行える
+  // 部署が実機で確かめるときに使ってよい端末（Q128）。変えるのはPCだけ（CEO の決定）
   app.put("/api/projects/:id/devices", async (c) => {
-    const b = await json(c);
-    const keys: unknown = b.devices;
-    const before = projectDevices(db(), c.req.param("id"));
-    if (Array.isArray(keys) && keys.some((k) => !before.includes(k))) pcOnlyRoute(c, "実機を使う端末を足す操作");
-    setProjectDevices(ctx(c), c.req.param("id"), keys);
+    pcOnlyRoute(c, "実機を使う端末の変更");
+    setProjectDevices(ctx(c), c.req.param("id"), (await json(c)).devices);
     return c.json(queries.project(db(), c.req.param("id")));
   });
 

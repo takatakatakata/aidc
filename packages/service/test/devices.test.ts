@@ -97,19 +97,19 @@ describe("実機での確かめの端末", () => {
   const t = setup();
   afterAll(() => t.done());
 
-  it("実機を使う端末を足すのはPCだけ。外すのはスマホからもできる（Q128）", async () => {
+  it("実機を使う端末を変えるのはPCだけ（Q128。CEO の決定）", async () => {
     const { device } = await t.pair("実機の試験");
     await t.approve(device);
     const { id } = t.project();
     const key = "0123456789ab";
     const add = await t.phone("PUT", `/api/projects/${id}/devices`, { devices: [key] });
     expect(add.status).toBe(403);
-    expect(((await add.json()) as { error: string }).error).toBe("実機を使う端末を足す操作はPCで行います");
+    expect(((await add.json()) as { error: string }).error).toBe("実機を使う端末の変更はPCで行います");
     expect(
       ((await (await t.pc("PUT", `/api/projects/${id}/devices`, { devices: [key] })).json()) as ProjectDetail).devices,
     ).toEqual([key]);
-    const off = await t.phone("PUT", `/api/projects/${id}/devices`, { devices: [] });
-    expect(off.status).toBe(200);
+    expect((await t.phone("PUT", `/api/projects/${id}/devices`, { devices: [] })).status).toBe(403);
+    const off = await t.pc("PUT", `/api/projects/${id}/devices`, { devices: [] });
     expect(((await off.json()) as ProjectDetail).devices).toEqual([]);
     expect((await t.pc("PUT", `/api/projects/${id}/devices`, { devices: ["UDID-そのもの"] })).status).toBe(400);
   });

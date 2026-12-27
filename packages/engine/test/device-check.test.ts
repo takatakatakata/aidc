@@ -52,6 +52,7 @@ describe("実機で確かめる：入力と端末の選び方", () => {
       seconds: 120,
       pull: ["Documents/AidcLogs"],
     });
+    expect(normalizeDeviceInput({ install: true, launch: false }).install).toBe(true);
     expect(normalizeDeviceInput({ launch: false, pull: ["Library/x.txt"], device: " iPad " })).toMatchObject({
       launch: false,
       device: "iPad",
@@ -272,12 +273,24 @@ describe("実機で確かめる：プロジェクトから", () => {
     expect(s.engine.ctx.iphone?.check).toBeUndefined();
   });
 
-  it("install で、Xcode のプロジェクトを組み立てて署名し、選んだ端末に入れてから起動する", async () => {
+  it("install で入れられるのは、部長が set_launch で添えた iPhone アプリだけ。組み立てて署名し、選んだ端末に入れて起動する", async () => {
     const s = setup();
     setProjectDevices(s.engine.ctx, s.id, [PAD]);
-    mkdirSync(join(s.root, "ios", "Game.xcodeproj"), { recursive: true });
-    writeFileSync(join(s.root, "ios", "Game.xcodeproj", "project.pbxproj"), "// !$*UTF8*$!\n{}\n");
-    const r = await callToolAsync(s.engine.ctx, s.member, "check_on_device", { install: "ios/Game.xcodeproj" });
+    for (const name of ["Game", "Other"]) {
+      mkdirSync(join(s.root, "ios", `${name}.xcodeproj`), { recursive: true });
+      writeFileSync(join(s.root, "ios", `${name}.xcodeproj`, "project.pbxproj"), "// !$*UTF8*$!\n{}\n");
+    }
+    const call = (i: Record<string, unknown>) => callToolAsync(s.engine.ctx, s.member, "check_on_device", i);
+    expect((await call({ install: true })).text).toMatch(/set_launch（kind ios）で iPhone アプリを添えていない/);
+    const added = await callToolAsync(s.engine.ctx, { ...s.member, role: "manager" }, "set_launch", {
+      items: [{ title: "3D ゲーム", folder: "ios/Game.xcodeproj", device: "iphone", kind: "ios" }],
+    });
+    expect(added.isError).toBeFalsy();
+    const other = await call({ install: "ios/Other.xcodeproj" });
+    expect(other).toMatchObject({ isError: true });
+    expect(other.text).toContain("部長が set_launch で添えた iPhone アプリの場所を書いてください：ios/Game.xcodeproj");
+    expect(s.tool.calls).toEqual([]);
+    const r = await call({ install: true });
     expect(r.isError).toBeFalsy();
     const bundle = iphoneBundleId(s.id);
     expect(s.tool.calls).toEqual([

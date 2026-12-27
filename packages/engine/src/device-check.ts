@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 import { shotFile } from "./browser.ts";
@@ -10,11 +10,12 @@ import {
   deviceReady,
   type IphoneDevice,
   IphoneError,
+  iosApps,
   iphoneBundleId,
   LOCK_HOW,
   XCODE_HOW,
 } from "./iphone.ts";
-import { addHistory, type Ctx } from "./ops.ts";
+import { addHistory, type Ctx, workspaceDir } from "./ops.ts";
 import { externalMode } from "./permissions.ts";
 import { deviceKeys } from "./queries.ts";
 import { ownTmp } from "./temp.ts";
@@ -45,8 +46,11 @@ export class DeviceInputError extends Error {}
 export interface DeviceOptions {
   /** 使う端末の機種の名前（例：iPad）。省くと、つながっている許された端末が1台ならそれ */
   device?: string;
-  /** 先に入れるもの（作業フォルダの中の .xcodeproj か .app） */
-  install?: string;
+  /**
+   * 先に入れるもの。部長が set_launch（kind ios）で添えた iPhone アプリだけ（CEO の決定。Q128 (1)）。
+   * true なら添えたもの（1つのとき）、文字なら添えたものの場所
+   */
+  install?: string | true;
   launch: boolean;
   args: string[];
   /** アプリが終わるのを待つ上限（秒） */
@@ -60,9 +64,10 @@ const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 export function normalizeDeviceInput(i: Record<string, unknown>): DeviceOptions {
   const device = text(i.device);
   if (device.length > 40) throw new DeviceInputError("device には、機種の名前（例：iPad、iPhone 17）を書いてください");
-  const install = text(i.install).replace(/^\.\//, "").replace(/\/+$/, "");
-  if (install && (install.startsWith("/") || install.split("/").includes("..")))
-    throw new DeviceInputError("install には、作業フォルダの中の .xcodeproj か .app の場所を書いてください");
+  const install: string | true | undefined =
+    i.install === true ? true : text(i.install).replace(/^\.\//, "").replace(/\/+$/, "") || undefined;
+  if (typeof install === "string" && (install.startsWith("/") || install.split("/").includes("..")))
+    throw new DeviceInputError("install には、部長が set_launch で添えた iPhone アプリの場所か true を書いてください");
   const args = Array.isArray(i.args) ? i.args.map(String) : [];
   if (args.length > 20 || args.some((a) => a.length > 200 || a.includes("\0")))
     throw new DeviceInputError("args は20個まで、1つ200字までです");
@@ -229,7 +234,7 @@ export function deviceCheckAllowed(ctx: Ctx, runId: string): boolean {
 }
 
 /**
- * プロジェクトで使ってよい端末を変える（Q128 (2)）。足すかどうか（PC でだけ行う）の確かめは呼ぶ側（API）で行う。
+ * プロジェクトで使ってよい端末を変える（Q128 (2)）。PC でだけ行う（CEO の決定）。その確かめは呼ぶ側（API）で行う。
  * 返すのは、足した端末があるか
  */
 export function setProjectDevices(ctx: Ctx, projectId: string, keys: unknown): { added: boolean } {
@@ -286,11 +291,29 @@ export async function checkOnDevice(
   const allowed = projectDevices(ctx.db, pr.project_id);
   if (!allowed.length)
     return { text: "CEO がこのプロジェクトで実機を使うことを許していません。部長に伝えてください", isError: true };
-  // 入れるものは、待つ前に確かめる（誤りなら順番を取らない）
+  // 入れるものは、待つ前に確かめる（誤りなら順番を取らない）。入れられるのは、部長が set_launch（kind ios）で添えた
+  // iPhone アプリだけ（CEO の決定。Q128 (1)）。社員が作業している場所にあればそれを、なければ回の作業場所のものを入れる
   let source: Awaited<ReturnType<typeof checkIosLaunch>> | undefined;
+  let installed: string | undefined;
   if (o.install) {
+    const { r, apps } = iosApps(ctx, pr.project_id);
+    const folders = apps.map((a) => a.folder.replace(/^\.\//, "").replace(/\/+$/, ""));
+    if (!r || !folders.length)
+      return {
+        text: "部長が set_launch（kind ios）で iPhone アプリを添えていないため、入れられません。部長に、Xcode のプロジェクトの場所を set_launch で添えるよう頼んでください",
+        isError: true,
+      };
+    const folder =
+      o.install === true ? (folders.length === 1 ? folders[0] : undefined) : folders.find((f) => f === o.install);
+    if (!folder)
+      return {
+        text: `install には、部長が set_launch で添えた iPhone アプリの場所を書いてください：${folders.join("、")}`,
+        isError: true,
+      };
+    installed = folder;
+    const here = existsSync(join(root, folder)) ? root : workspaceDir(ctx, r.id);
     try {
-      source = await checkIosLaunch(realpathSync(root), o.install);
+      source = await checkIosLaunch(realpathSync(here), folder);
     } catch (e) {
       if (e instanceof IphoneError) return { text: `install：${e.message}`, isError: true };
       throw e;
@@ -315,7 +338,7 @@ export async function checkOnDevice(
   let failed = false;
   let pulledFiles = 0;
   let appRun: AppRun | undefined;
-  let installed: number | undefined;
+  let bytes: number | undefined;
   try {
     const facts = await iphone.facts(true);
     try {
@@ -341,8 +364,8 @@ export async function checkOnDevice(
           isError: true,
         };
       try {
-        installed = (await iphone.installApp(plan.use, source, bundleId, signal)).bytes;
-        lines.push(`- 入れました：${o.install}（${size(installed)}）`);
+        bytes = (await iphone.installApp(plan.use, source, bundleId, signal)).bytes;
+        lines.push(`- 入れました：${installed}（${size(bytes)}）`);
         done.push("入れた");
       } catch (e) {
         if (!(e instanceof IphoneError)) throw e;
@@ -441,7 +464,7 @@ export async function checkOnDevice(
       data: {
         model: device.model,
         os: device.os,
-        ...(o.install && { install: o.install, bytes: installed }),
+        ...(installed && { install: installed, bytes }),
         ...(o.launch && { args: o.args, seconds: appRun?.seconds, exited: appRun?.exited ?? false }),
         ...(o.pull.length && { pull: o.pull, files: pulledFiles }),
       },
