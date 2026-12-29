@@ -717,6 +717,12 @@ export function MarkdownView({ text }: { text: string }) {
               <span>{children}</span>
             ),
           img: ({ alt }) => <span className="muted">［画像：{alt || "名前なし"}］</span>,
+          // 幅の広い表は本文からはみ出さないよう、表だけ横にスクロールさせる
+          table: ({ children }) => (
+            <div className="md-table">
+              <table>{children}</table>
+            </div>
+          ),
         }}
       >
         {text}

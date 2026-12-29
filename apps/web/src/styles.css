@@ -2813,8 +2813,16 @@ ul.plain li {
 .doc-body.md > :first-child {
   margin-top: 0;
 }
-.doc-body.md :is(p, ul, ol, table, pre, blockquote) {
+.doc-body.md {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.doc-body.md :is(p, ul, ol, .md-table, pre, blockquote) {
   margin: 0 0 12px;
+}
+.doc-body.md .md-table {
+  max-width: 100%;
+  overflow-x: auto;
 }
 .doc-body.md :is(ul, ol) {
   padding-left: 24px;
@@ -2826,6 +2834,8 @@ ul.plain li {
   border: 1px solid var(--line);
   padding: 4px 8px;
   text-align: left;
+  vertical-align: top;
+  min-width: 4em;
 }
 .doc-body.md th {
   font-weight: 600;
