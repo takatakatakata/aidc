@@ -49,6 +49,7 @@ interface AssetRow {
   source: string;
   license: string;
   memo: string;
+  category: string;
   size: number;
   mtime: string;
   version: number;
@@ -131,7 +132,7 @@ export function findDownloads(home = homedir()): AssetDownload[] {
 function rows(db: DatabaseSync) {
   return all<AssetRow>(
     db,
-    "SELECT id, name, kind, path, source, license, memo, size, mtime, version FROM assets ORDER BY name COLLATE NOCASE",
+    "SELECT id, name, kind, path, source, license, memo, category, size, mtime, version FROM assets ORDER BY name COLLATE NOCASE",
   );
 }
 
@@ -157,6 +158,7 @@ export function assetShelf(db: DatabaseSync, home = homedir()): AssetShelf {
       source: r.source,
       license: r.license,
       memo: r.memo,
+      category: r.category,
       size: r.size,
       state: stateOf(r),
       projects: usedBy(db, r.id),
@@ -171,6 +173,13 @@ const text = (v: unknown, max: number, label: string) => {
   if (s.length > max) throw new OperationError(`${label}は${max}字までにしてください`);
   return s;
 };
+
+/** 分類（キャラクター・背景・効果・音・UI など。自由に書ける。要件 Q126 (7)） */
+function readCategory(v: unknown) {
+  const s = text(v, 40, "分類");
+  if (/[\n\r]/.test(s)) throw new OperationError("分類は1行にしてください");
+  return s;
+}
 
 function readName(db: DatabaseSync, v: unknown, self?: string) {
   const name = text(v, 80, "名前");
@@ -216,8 +225,8 @@ export function addAsset(ctx: Ctx, input: AssetInput, home = homedir()) {
   const id = newId("ast");
   run(
     ctx.db,
-    `INSERT INTO assets (id, name, kind, path, source, license, memo, size, mtime, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO assets (id, name, kind, path, source, license, memo, category, size, mtime, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     name,
     kind,
@@ -225,6 +234,7 @@ export function addAsset(ctx: Ctx, input: AssetInput, home = homedir()) {
     source,
     text(input?.license, 2000, "ライセンス"),
     text(input?.memo, 2000, "用途のメモ"),
+    readCategory(input?.category),
     m.size,
     m.mtime,
     now(),
@@ -243,7 +253,7 @@ export function addAsset(ctx: Ctx, input: AssetInput, home = homedir()) {
 function assetRow(db: DatabaseSync, id: string) {
   return one<AssetRow>(
     db,
-    "SELECT id, name, kind, path, source, license, memo, size, mtime, version FROM assets WHERE id = ?",
+    "SELECT id, name, kind, path, source, license, memo, category, size, mtime, version FROM assets WHERE id = ?",
     id,
   );
 }
@@ -263,12 +273,13 @@ export function updateAsset(ctx: Ctx, id: string, input: AssetInput) {
   }
   run(
     ctx.db,
-    `UPDATE assets SET name = ?, source = ?, license = ?, memo = ?, size = ?, mtime = ?, updated_at = ?,
+    `UPDATE assets SET name = ?, source = ?, license = ?, memo = ?, category = ?, size = ?, mtime = ?, updated_at = ?,
        version = version + 1 WHERE id = ?`,
     name,
     input.source === undefined ? cur.source : text(input.source, 400, "入手先"),
     input.license === undefined ? cur.license : text(input.license, 2000, "ライセンス"),
     input.memo === undefined ? cur.memo : text(input.memo, 2000, "用途のメモ"),
+    input.category === undefined ? cur.category : readCategory(input.category),
     size,
     mtime,
     now(),

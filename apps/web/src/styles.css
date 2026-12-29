@@ -5982,3 +5982,193 @@ html:is(.phone, .tablet) .doc-chips > .link {
   border: 1px solid var(--line);
   border-radius: 4px;
 }
+
+/* ── 素材の札・検索・絞り込み（要件 Q126 (7)、v0.128。M24）───────── */
+.asset-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.asset-filters select {
+  width: auto;
+  height: 32px;
+}
+.asset-filters .check {
+  margin: 0;
+}
+.asset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(224px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.asset-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+}
+button.asset-card {
+  cursor: pointer;
+}
+button.asset-card:hover {
+  border-color: var(--line-strong);
+  background: var(--hover);
+}
+.asset-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.asset-card.on,
+button.asset-card.on:hover {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+}
+.asset-card.fresh {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.asset-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+.asset-card.on .asset-icon {
+  color: var(--accent);
+  background: var(--surface);
+}
+.asset-tick {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+}
+.asset-tick svg {
+  width: 12px;
+  height: 12px;
+}
+.asset-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.asset-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.asset-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.asset-sub .tool-tag {
+  margin: 0;
+}
+.asset-memo {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.asset-pick .asset-grid {
+  max-height: 320px;
+  overflow: auto;
+}
+.asset-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 32px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--accent-weak);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.chip svg {
+  width: 12px;
+  height: 12px;
+  color: var(--text-2);
+}
+.chip:hover svg {
+  color: var(--text);
+}
+.chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.asset-downloads .check {
+  margin: 0;
+}
+.asset-bulk li {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.asset-form .btns {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+/* 横に開く別の画面（登録と編集。押した場所から動かずに書ける） */
+.scrim:has(> .sheet.side) {
+  justify-content: flex-end;
+  padding: 0;
+}
+.sheet.side {
+  width: min(480px, 100%);
+  min-height: 100%;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+}
+html:is(.phone, .tablet) .chip {
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 22px;
+}
+.field .asset-filters select {
+  width: auto;
+  min-width: 0;
+}
+.field .asset-filters .fb-search input {
+  width: 184px;
+}

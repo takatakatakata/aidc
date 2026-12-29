@@ -14,6 +14,8 @@ test("素材を棚に入れ、プロジェクトで選び、依頼の前でも�
   const pkgDir = join(home, "Library", "Unity", "Asset Store-5.x", "Ruins Co", "3D Models");
   mkdirSync(pkgDir, { recursive: true });
   writeFileSync(join(pkgDir, "Stylized Ruins.unitypackage"), "p");
+  writeFileSync(join(pkgDir, "Ruins Props.unitypackage"), "pp");
+  writeFileSync(join(pkgDir, "Ruins Sky.unitypackage"), "ppp");
   const steps = join(root, "足音");
   mkdirSync(steps);
   writeFileSync(join(steps, "step.wav"), "w");
@@ -36,21 +38,43 @@ test("素材を棚に入れ、プロジェクトで選び、依頼の前でも�
     await win.getByRole("tab", { name: "素材" }).click();
     await expect(win.getByText("素材はまだありません。")).toBeVisible();
 
-    // Unity でダウンロード済みの素材を棚に入れる（入手先は発行元から）
+    // Unity でダウンロード済みの素材を棚に入れる。登録の欄は横に開き、入手先は発行元から、ライセンスは標準の規約を入れておく
     await win.getByRole("button", { name: "「Stylized Ruins」を棚に入れる" }).click();
     const form = win.getByRole("form", { name: "素材を棚に入れる" });
     await expect(form.getByLabel("入手先")).toHaveValue("Unity アセットストア（Ruins Co）");
-    await form.getByLabel("ライセンス").fill("アセットストアの標準の規約");
+    await expect(form.getByLabel("ライセンス")).toHaveValue("Standard Unity Asset Store EULA");
+    await form.getByLabel("分類").fill("背景");
     await form.getByRole("button", { name: "棚に入れる" }).click();
-    await expect(win.getByRole("row", { name: /Stylized Ruins/ })).toContainText("アセットストアの標準の規約");
+    await expect(form).toBeHidden();
+    await expect(win.getByRole("button", { name: "「Stylized Ruins」を編集" })).toContainText("背景");
+
+    // 残りの2件は、探して選び、まとめて棚に入れる
+    await win.getByRole("searchbox", { name: "ダウンロード済みの素材を探す" }).fill("sky");
+    await expect(win.getByRole("checkbox", { name: "「Ruins Props」を選ぶ" })).toHaveCount(0);
+    await win.getByRole("checkbox", { name: "「Ruins Sky」を選ぶ" }).check();
+    await win.getByRole("searchbox", { name: "ダウンロード済みの素材を探す" }).fill("");
+    await win.getByRole("checkbox", { name: "「Ruins Props」を選ぶ" }).check();
+    await win.getByRole("button", { name: "選んだ2件をまとめて棚に入れる" }).click();
+    const bulk = win.getByRole("form", { name: "まとめて棚に入れる" });
+    await expect(bulk.getByLabel(/ライセンス/)).toHaveValue("Standard Unity Asset Store EULA");
+    await bulk.getByLabel(/分類/).fill("小物");
+    if (process.env.AIDC_SHOTS) await win.screenshot({ path: join(process.env.AIDC_SHOTS, "asset-bulk.png") });
+    await bulk.getByRole("button", { name: "2件を棚に入れる" }).click();
+    await expect(bulk).toBeHidden();
+    await expect(win.getByRole("button", { name: "「Ruins Props」を編集" })).toContainText("小物");
     await expect(win.getByText("Unity でダウンロード済み（まだ棚にない）")).toHaveCount(0);
+
+    // 分類で絞り込める
+    await win.getByRole("combobox", { name: "分類" }).selectOption("小物");
+    await expect(win.getByRole("button", { name: /を編集$/ })).toHaveCount(2);
+    await win.getByRole("combobox", { name: "分類" }).selectOption("");
 
     // フォルダの素材を棚に入れる
     await win.getByRole("button", { name: "フォルダを登録" }).click();
     await expect(win.getByLabel("名前（社員が指定に使う）")).toHaveValue("足音");
     await win.getByLabel("ライセンス").fill("CC0");
     await win.getByRole("form", { name: "素材を棚に入れる" }).getByRole("button", { name: "棚に入れる" }).click();
-    await expect(win.getByRole("row", { name: /足音/ })).toContainText("フォルダ");
+    await expect(win.getByRole("button", { name: "「足音」を編集" })).toContainText("フォルダ");
 
     // プロジェクトの作成で選ぶ
     await win.getByRole("button", { name: "閉じる" }).click();
@@ -58,7 +82,15 @@ test("素材を棚に入れ、プロジェクトで選び、依頼の前でも�
     await win.getByLabel("プロジェクト名").fill("遺跡の3つ目の場面");
     await win.getByRole("textbox", { name: "内容" }).fill("場面を足す");
     await win.getByLabel("目標・合格条件").fill("遊べる");
-    await win.getByRole("checkbox", { name: /Stylized Ruins/ }).check();
+    // 札を探して押すと選ばれ、上の「選んだ素材」に出る
+    await win.getByRole("searchbox", { name: /素材を探す/ }).fill("stylized");
+    await win.getByRole("button", { name: /Stylized Ruins/, pressed: false }).click();
+    await expect(win.getByText("選んだ素材 1件")).toBeVisible();
+    if (process.env.AIDC_SHOTS) {
+      await win.getByText("選んだ素材 1件").scrollIntoViewIfNeeded();
+      await win.screenshot({ path: join(process.env.AIDC_SHOTS, "asset-picker.png") });
+    }
+    await win.getByRole("searchbox", { name: /素材を探す/ }).fill("");
     await win.getByRole("button", { name: "作成する" }).click();
     const sec = win.getByRole("region", { name: "使う素材" });
     await expect(sec).toContainText("Stylized Ruins");
@@ -66,13 +98,16 @@ test("素材を棚に入れ、プロジェクトで選び、依頼の前でも�
 
     // 詳細から変える
     await sec.getByRole("button", { name: "使う素材を変える" }).click();
-    await sec.getByRole("checkbox", { name: /足音/ }).check();
+    await sec.getByRole("button", { name: /足音/, pressed: false }).click();
+    await expect(sec.getByRole("button", { name: "「足音」を外す" })).toBeVisible();
     await sec.getByRole("button", { name: "保存する" }).click();
     await expect(sec.getByRole("listitem")).toHaveText([/Stylized Ruins/, /足音/]);
 
     // 素材棚で、使っているプロジェクトが分かり、使っている間は外せない
     await sec.getByRole("button", { name: "素材棚を開く" }).click();
-    await win.getByRole("row", { name: /足音/ }).click();
+    await expect(win.getByRole("button", { name: "「足音」を編集" })).toBeVisible();
+    if (process.env.AIDC_SHOTS) await win.screenshot({ path: join(process.env.AIDC_SHOTS, "asset-shelf.png") });
+    await win.getByRole("button", { name: "「足音」を編集" }).click();
     await expect(win.getByText("「遺跡の3つ目の場面」が使っているため、棚から外せません。")).toBeVisible();
     await expect(win.getByRole("button", { name: "棚から外す" })).toBeDisabled();
   } finally {

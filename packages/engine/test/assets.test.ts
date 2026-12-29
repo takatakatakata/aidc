@@ -89,8 +89,19 @@ describe("素材棚", () => {
 
   it("フォルダは中のファイルを合わせて測り、リンクは数えない。登録できない場所を断る", () => {
     const s = setup();
-    const id = addAsset(s.ctx, { path: s.folder, license: "CC0", memo: "足音" }, s.home);
-    expect(assetShelf(s.db, s.home).assets[0]).toMatchObject({ id, kind: "folder", name: "足音", size: 12 });
+    const id = addAsset(s.ctx, { path: s.folder, license: "CC0", memo: "足音", category: " 音 " }, s.home);
+    expect(assetShelf(s.db, s.home).assets[0]).toMatchObject({
+      id,
+      kind: "folder",
+      name: "足音",
+      size: 12,
+      category: "音",
+    });
+    // 分類は編集で変えられ、1行・40字まで（要件 Q126 (7)）
+    updateAsset(s.ctx, id, { category: "効果", version: 1 });
+    expect(assetShelf(s.db, s.home).assets[0]?.category).toBe("効果");
+    expect(() => updateAsset(s.ctx, id, { category: "a\nb", version: 2 })).toThrow(/1行/);
+    expect(() => updateAsset(s.ctx, id, { category: "あ".repeat(41), version: 2 })).toThrow(/40字/);
     const bad = (path: string, msg: RegExp) => expect(() => addAsset(s.ctx, { path }, s.home)).toThrow(msg);
     bad(join(s.home, "secret.txt"), /\.unitypackage のファイルかフォルダ/);
     bad(s.home, /ホームフォルダ/);

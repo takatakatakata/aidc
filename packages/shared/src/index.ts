@@ -981,6 +981,8 @@ export interface AssetInfo {
   source: string;
   license: string;
   memo: string;
+  /** 分類（キャラクター・背景・効果・音・UI など。自由に書ける。Q126 (7)） */
+  category: string;
   /** 登録したとき（か、CEOが確かめたとき）の大きさ（バイト） */
   size: number;
   state: AssetState;
@@ -1011,6 +1013,7 @@ export interface AssetInput {
   source?: string;
   license?: string;
   memo?: string;
+  category?: string;
   /** 編集のとき：いまの版 */
   version?: number;
   /** 編集のとき：元の大きさと日時の控えを新しくする（「確かめた」） */
