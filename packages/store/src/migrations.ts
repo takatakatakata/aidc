@@ -1283,6 +1283,34 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE projects ADD COLUMN devices TEXT NOT NULL DEFAULT '[]';
     `,
   },
+  {
+    version: 39,
+    description:
+      "大きなプロジェクトの見やすさ：部長が勧める承認、資料の場所とCEO向けの印、依頼に添える資料、素材の分類（Q129、M24）",
+    sql: `
+      -- 部長が計画書で「CEOの承認を勧める」としたステップ。needs_approval はCEOが承認で選んだ結果のまま
+      ALTER TABLE plan_steps ADD COLUMN approval_hint INTEGER NOT NULL DEFAULT 0;
+      -- 作業フォルダの中の場所（docs/test/R5/結果.md など）。資料室のフォルダの表示に使う。場所のない資料は ''
+      ALTER TABLE documents ADD COLUMN path TEXT NOT NULL DEFAULT '';
+      -- CEOが判断や確認に使う資料（部長・CEOが付け外しし、CEOへの依頼に添えた資料には AIDC が付ける）
+      ALTER TABLE documents ADD COLUMN for_ceo INTEGER NOT NULL DEFAULT 0;
+      -- 今ある成果物は、提出したときの作業フォルダの中の場所から埋める
+      UPDATE documents SET path = (
+        SELECT s.file FROM task_submissions s WHERE s.document_id = documents.id ORDER BY s.created_at DESC LIMIT 1
+      ) WHERE EXISTS (SELECT 1 FROM task_submissions s WHERE s.document_id = documents.id);
+      -- CEOへの依頼に添えた資料（依頼のカードの「見る資料」）
+      CREATE TABLE ceo_request_documents (
+        request_id  TEXT NOT NULL REFERENCES ceo_requests(id) ON DELETE CASCADE,
+        document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+        version     INTEGER NOT NULL,
+        seq         INTEGER NOT NULL,
+        PRIMARY KEY (request_id, document_id)
+      ) STRICT;
+      CREATE INDEX ceo_request_documents_doc ON ceo_request_documents(document_id);
+      -- 素材の分類（キャラクター・背景・効果・音・UI など。自由に書ける）
+      ALTER TABLE assets ADD COLUMN category TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

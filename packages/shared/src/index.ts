@@ -7,6 +7,7 @@ export * from "./diff.ts";
 export * from "./look.ts";
 export * from "./look-paint.ts";
 export * from "./office-sprite.ts";
+export * from "./plan-approval.ts";
 export * from "./plan-flow.ts";
 export * from "./roles.ts";
 
@@ -718,7 +719,10 @@ export interface PlanStep {
   assigneeId: string | null;
   deliverable: string;
   checkMethod: string;
+  /** CEOが承認で選んだ「CEOの承認」（提出したばかりの計画書では false） */
   needsApproval: boolean;
+  /** 部長が計画書で「CEOの承認を勧める」としたステップ（要件 Q060、v0.128） */
+  approvalHint: boolean;
   status: StepStatus;
   returnCount: number;
   /** 先に終える必要があるステップの番号（自分より小さい番号だけ。空は最初から始められる。Q045） */
@@ -1704,6 +1708,8 @@ export interface SettingsValues {
   "run.workflowSize": string;
   /** 1回のプロジェクトでAIを動かした時間の合計の上限（分）。再開するとそこから数え直す */
   "run.totalMinutes": string;
+  /** 計画書の確認で、部長が勧めるステップにはじめから承認の印を付ける（要件 Q060、v0.128） */
+  "run.approvalHint": string;
   /** 中断したときの実行中の作業：finish 結果を受け取ってから止める／now すぐに止める */
   "run.onPause": string;
   /** 起動したときの再開：auto 自動で続ける／hold 中断して待つ */

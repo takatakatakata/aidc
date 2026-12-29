@@ -13,6 +13,7 @@ const step = (seq: number, after: number[], status: Step["status"], assigneeId: 
   deliverable: "",
   checkMethod: "",
   needsApproval: false,
+  approvalHint: false,
   status,
   returnCount: 0,
   after,

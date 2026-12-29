@@ -438,6 +438,11 @@ export const MANAGER_TOOLS: ToolDef[] = [
                 description:
                   "計画の変更のときだけ使う。いまの計画書で完了したステップの番号を書くと、その成果を引き継ぎ、完了として扱う",
               },
+              ceo_approval: {
+                type: "boolean",
+                description:
+                  "CEOの承認を勧めるステップなら true（回の終わりの承認や、CEOが遊んで・使って確かめるステップなど）。承認が要るかはCEOが計画書の確認で決め、勧めたステップにははじめから印が付く",
+              },
             },
             required: ["title", "detail", "assignee", "deliverable", "check_method"],
           },
@@ -1306,6 +1311,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           after: afterOf(s.after, i),
           area: areaOf(s.area, i),
           carried: carriedStep(s.carry_over, i),
+          hint: s.ceo_approval === true,
         };
       });
       function areaOf(v: unknown, i: number) {
@@ -1361,8 +1367,8 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         const stepId = newId("step");
         run(
           ctx.db,
-          `INSERT INTO plan_steps (id, plan_id, seq, title, detail, assignee_id, deliverable, check_method, status, return_count, depends_on, area)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO plan_steps (id, plan_id, seq, title, detail, assignee_id, deliverable, check_method, status, return_count, depends_on, area, approval_hint)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           stepId,
           planId,
           i + 1,
@@ -1376,6 +1382,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           JSON.stringify(s.after),
           // 読み取った形（「、」でつなぐ）で残す。メンバーの実行に渡すときに同じ決まりで読み直す
           s.area.join("、"),
+          s.hint && !s.carried ? 1 : 0,
         );
         // 引き継いだステップは、作業用ブランチと作業場所も引き継ぐ（統合のステップが取り込めるように。M13 段階C）
         if (s.carried) {

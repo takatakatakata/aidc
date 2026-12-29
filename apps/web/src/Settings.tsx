@@ -90,6 +90,7 @@ export const SETTING_LABELS: Record<Key, string> = {
   "run.taskMinutes": "1回の作業の時間の上限",
   "run.workflowSize": "UltraCode の規模",
   "run.totalMinutes": "1回のプロジェクトの総実行時間の上限",
+  "run.approvalHint": "部長が勧める承認のステップ",
   "run.onPause": "中断したときの実行中の作業",
   "run.resumeOnStart": "起動したときの再開",
   "run.showCost": "参考の料金の表示",
@@ -294,6 +295,7 @@ function show(k: Key, v: string) {
   if (k === "run.onPause") return ON_PAUSE.find(([x]) => x === v)?.[1] ?? v;
   if (k === "run.resumeOnStart") return RESUME.find(([x]) => x === v)?.[1] ?? v;
   if (k === "run.showCost") return v === "1" ? "表示する" : "表示しない";
+  if (k === "run.approvalHint") return v === "1" ? "はじめから印を付ける" : "印を付けない";
   if (k === "run.workflowSize") return WORKFLOW_SIZE.find(([x]) => x === v)?.[1] ?? v;
   if (k === "office.names") return v === "hover" ? "マウスを当てたとき" : "常に表示";
   if (k === "office.bubbles") return v === "1" ? "表示する" : "表示しない";
@@ -733,6 +735,17 @@ function RunTab({ value, set }: TabProps) {
           max={1440}
           unit="分"
           help="1回のプロジェクト（定期プロジェクトでは回）でAIを動かした時間の合計の上限（30〜1440分）。達したらプロジェクトを中断して受信箱で知らせます。再開すると、そこから数え直します"
+          value={value}
+          set={set}
+        />
+      </section>
+      <section className="section">
+        <h3>計画書の確認</h3>
+        <Toggle
+          k="run.approvalHint"
+          on="はじめから印を付ける"
+          off="印を付けない"
+          help="部長が計画書で「CEOの承認を勧める」としたステップに、確認の画面を開いた時から承認の印を付けます。計画の変更では、これによらず、前の版で選んだステップ（まだ終わっていないもの）に印を付けます。印はいつでも外せます"
           value={value}
           set={set}
         />

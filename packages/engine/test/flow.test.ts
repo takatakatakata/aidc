@@ -323,7 +323,15 @@ describe("一連の流れ（依頼から完了まで）", () => {
         changed([writing, { ...research, carry_over: 1 }]),
         changed([{ ...research, carry_over: 1 }, { ...writing, title: "執筆（例を多めに）" }, review]),
       ],
-      "misaki-04": [changed([{ ...research, carry_over: 1 }, writing, review, { ...review, title: "再レビュー" }])],
+      // 部長は承認を勧めるステップに ceo_approval を付ける。引き継いだステップには付かない（要件 Q060、v0.128）
+      "misaki-04": [
+        changed([
+          { ...research, carry_over: 1, ceo_approval: true },
+          writing,
+          { ...review, ceo_approval: true },
+          { ...review, title: "再レビュー" },
+        ]),
+      ],
       "misaki-05": [{ tool: "request_work", input: { step: 2, instruction: "書いて" } }],
     });
     const pid = createProject(ctx, { title: "x", body: "x", goal: "x", completionApproval: true });
@@ -364,6 +372,8 @@ describe("一連の流れ（依頼から完了まで）", () => {
     const change2 = queries.requests(db).find((r) => r.kind === "plan_review" && r.status === "open");
     if (!change2) throw new Error("no change request");
     const steps = queries.project(db, pid)?.run?.proposedPlan?.steps ?? [];
+    expect(steps.map((s) => s.approvalHint)).toEqual([false, false, true, false]);
+    expect(steps.some((s) => s.needsApproval)).toBe(false);
     decide(ctx, change2.id, { decision: "approve", version: change2.version, approvalStepIds: [steps[1]?.id ?? ""] });
     run = queries.project(db, pid)?.run;
     expect(run?.plan).toMatchObject({ revision: 3, status: "approved" });

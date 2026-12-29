@@ -105,6 +105,8 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   // 既定の「小」は CEO の決定（docs/proposals/ultracode.md 6-4）
   "run.workflowSize": { default: "small", check: oneOf([...WORKFLOW_SIZES]), label: "UltraCode の規模" },
   "run.totalMinutes": { default: "180", check: int(30, 1440), label: "1回のプロジェクトの総実行時間の上限（分）" },
+  // 既定のオンは CEO の決定（docs/proposals/large-project-ui.md 3）
+  "run.approvalHint": { default: "1", check: flag, label: "部長が勧めるステップにはじめから承認の印を付ける" },
   "run.onPause": { default: "finish", check: oneOf(["finish", "now"]), label: "中断したときの実行中の作業" },
   "run.resumeOnStart": { default: "auto", check: oneOf(["auto", "hold"]), label: "起動したときの再開" },
   "run.showCost": { default: "0", check: flag, label: "参考の料金を表示する" },

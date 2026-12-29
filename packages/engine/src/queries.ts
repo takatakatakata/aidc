@@ -553,6 +553,7 @@ function withSteps(db: DatabaseSync, p: PlanRow): Plan {
     deliverable: string;
     check_method: string;
     needs_approval: number;
+    approval_hint: number;
     status: Plan["steps"][number]["status"];
     return_count: number;
     depends_on: string;
@@ -584,6 +585,7 @@ function withSteps(db: DatabaseSync, p: PlanRow): Plan {
       deliverable: s.deliverable,
       checkMethod: s.check_method,
       needsApproval: s.needs_approval === 1,
+      approvalHint: s.approval_hint === 1,
       status: s.status,
       returnCount: s.return_count,
       after: parseDeps(s.depends_on),

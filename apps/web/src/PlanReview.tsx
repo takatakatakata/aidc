@@ -1,4 +1,11 @@
-import { afterLabel, type ProjectDetail } from "@aidc/shared";
+import {
+  APPROVAL_ORIGIN,
+  type ApprovalOrigin,
+  afterLabel,
+  initialApprovals,
+  type ProjectDetail,
+  type SettingsResponse,
+} from "@aidc/shared";
 import { useEffect, useState } from "react";
 import { useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
@@ -9,7 +16,7 @@ import { Notice, Sheet } from "./ui.tsx";
 
 /**
  * 計画書の確認。ステップごとに「CEOの承認が必要か」を選んで承認するか、指摘を付けて差し戻す。
- * 部長の提案（承認が必要なステップ）を初期値にする。
+ * 初期値は、前に承認した版でCEOが選んだステップ（計画の変更）と、部長が勧めたステップ（設定 › 実行管理。要件 Q060）
  */
 export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: () => void }) {
   const { org, inbox, nav } = useApp();
@@ -21,16 +28,32 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
   // 確認するのは依頼に付いた計画書。実行中の計画の変更なら、いまの計画書とは別の版になる
   const plan = [run?.proposedPlan, run?.plan].find((p) => p && p.id === request?.planId) ?? run?.plan;
   const change = Boolean(run?.proposedPlan && run.proposedPlan.id === request?.planId);
+  const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
   const [approval, setApproval] = useState<Set<string>>(new Set());
+  const [origins, setOrigins] = useState<Map<string, ApprovalOrigin>>(new Map());
   const [comment, setComment] = useState("");
   const planId = plan?.id;
+  const open = request?.status === "open" && plan?.id === request.planId;
+  const ready = Boolean(plan && settings.data);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 計画書が変わったときだけ初期値に戻す
   useEffect(() => {
-    if (plan) setApproval(new Set(plan.steps.filter((s) => s.needsApproval && s.status !== "done").map((s) => s.id)));
-  }, [planId]);
+    if (!plan || !settings.data) return;
+    if (!open) {
+      // 決めたあとの計画書は、CEOが選んだとおりに示す
+      setApproval(new Set(plan.steps.filter((s) => s.needsApproval && s.status !== "done").map((s) => s.id)));
+      setOrigins(new Map());
+      return;
+    }
+    const first = initialApprovals(
+      plan.steps,
+      change ? run?.plan?.steps : undefined,
+      settings.data.values["run.approvalHint"] !== "0",
+    );
+    setApproval(new Set(first.keys()));
+    setOrigins(first);
+  }, [planId, open, ready]);
 
   const decision = useDecide(request, () => (onBack ? onBack() : nav.close()));
-  const open = request?.status === "open" && plan?.id === request.planId;
 
   const footer = open ? (
     <>
@@ -79,7 +102,12 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
               {change && "完了済み（引き継ぎ）のステップは完了として示します。"}
             </p>
             <PlanFlow plan={plan} label="計画書のステップの流れ" />
-            <p>CEOの承認が必要なステップに印を付けます。印を付けたステップは、終わったところでCEOの承認を待ちます。</p>
+            <p>
+              CEOの承認が必要なステップに印を付けます。印を付けたステップは、終わったところでCEOの承認を待ちます。
+              {open &&
+                origins.size > 0 &&
+                "前の版で選んだステップと部長が勧めたステップには、はじめから印を付けています。"}
+            </p>
             <table className="t">
               <thead>
                 <tr>
@@ -129,6 +157,9 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
                             }}
                           />
                           必要
+                          {origins.has(s.id) && (
+                            <span className="muted small nowrap">{APPROVAL_ORIGIN[origins.get(s.id) ?? "hint"]}</span>
+                          )}
                         </label>
                       )}
                     </td>
