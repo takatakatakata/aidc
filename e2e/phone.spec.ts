@@ -143,6 +143,26 @@ test("スマホ幅：登録して受信箱から始まり、影響の大きい�
     await expect(form.getByText("ほかの端末でこの下書きが保存されています")).toBeVisible();
     await form.getByRole("button", { name: "最新の内容を読み込む" }).click();
     await expect(form.getByLabel("プロジェクト名")).toHaveValue("スマホで直した下書き");
+
+    // 写しを撮るときだけ：スマホ幅で、報告に添えた資料（CEO向けだけ出し、ほかを畳む）と、プロジェクトの資料のフォルダの表示
+    const shots = process.env.AIDC_SHOTS;
+    if (shots) {
+      await form.getByRole("button", { name: "閉じる" }).first().click();
+      await tabs.getByRole("button", { name: "Message" }).click();
+      await phone
+        .getByRole("button", { name: /企画部/ })
+        .first()
+        .click();
+      const chips = phone.locator(".doc-chips").first();
+      await expect(chips).toBeVisible({ timeout: 90_000 });
+      await chips.scrollIntoViewIfNeeded();
+      await phone.screenshot({ path: join(shots, "phone-message.png") });
+      await tabs.getByRole("button", { name: "プロジェクト" }).click();
+      await phone.getByText("新人向けに『良い議事録の書き方』を1ページにまとめる").first().click();
+      const crumbs = phone.getByRole("navigation", { name: "現在地" });
+      await crumbs.scrollIntoViewIfNeeded();
+      await phone.screenshot({ path: join(shots, "phone-docs.png") });
+    }
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });
