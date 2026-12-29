@@ -198,6 +198,7 @@
   <li><a href="#m21">M21 素材棚</a></li>
   <li><a href="#m22">M22 UltraCode</a></li>
   <li><a href="#m23">M23 部署が実機で確かめる</a></li>
+  <li><a href="#m24">M24 大きなプロジェクトの見やすさ</a></li>
   <li><a href="#after">初版の後</a></li>
   <li><a href="#workflow">進め方</a></li>
   <li><a href="#risks">懸念と対策</a></li>
@@ -1708,6 +1709,47 @@
   </table></div>
 </section>
 
+<section id="m24">
+  <h2>M24 大きなプロジェクトの見やすさ</h2>
+  <p>状態：2026年12月30日に、ゲーム開発部の大きなプロジェクト（第1〜5回、ステップ78）を通して CEO が挙げた7つの点から案（<code>docs/proposals/large-project-ui.md</code>）を作り、CEO が推奨のとおりに進めると決めた。要件定義書 v0.128 の Q129 と、Q060・Q080・Q126 の書き直しに反映した。</p>
+  <p>ねらい：資料が数百件、1つの報告に資料が数十件になっても、CEO が目当ての資料を探せ、自分が読む資料が分かる。計画が変わるたびに承認の印を付け直さずに済む。重い操作をスマホで誤って押さない。</p>
+  <h3>作るもの</h3>
+  <ul>
+    <li>ボタン：Message の部屋の見出しから中断・中止を外す。プロジェクトの詳細の「中止する」を小さくし、離して置く。「プロジェクトを依頼」は進行中の部署に出さない。</li>
+    <li>承認の印：計画書のステップに「CEO の承認を勧める」（<code>submit_plan</code> の欄、<code>plan_steps.needs_approval</code>）。設定 › 実行管理の「部長が勧めるステップに、はじめから承認の印を付ける」（既定はオン）。計画の変更で、前の版の CEO の印を同じ題のステップに引き継ぐ。印の出どころを示す。</li>
+    <li>資料のフォルダ表示：資料に作業フォルダの中の場所（<code>documents.path</code>）を持たせ、今ある資料は題の末尾の（…）から読み取る。フォルダとファイルのアイコン、現在地、検索、画像の見本、表の表示との切り替え。資料室とプロジェクトの資料で同じ部品を使う。</li>
+    <li>CEO向けの印：<code>documents.for_ceo</code>。部長の道具で付け外し、CEO への依頼に添えた資料には自動で付ける。依頼に資料を添える欄。報告のメッセージで CEO 向け以外を畳む。依頼のカードに「見る資料」。</li>
+    <li>素材：札の並び、検索、種類と分類の絞り込み、選んだ素材の表示。素材の「分類」（<code>assets.category</code>）。登録と編集は横に開く画面。ダウンロード済みの素材をまとめて棚に入れる。</li>
+  </ul>
+  <h3>完了の条件</h3>
+  <ul>
+    <li>Message の部屋に中断・中止のボタンがなく、進行中の部署に「プロジェクトを依頼」が出ない。</li>
+    <li>部長が勧めたステップと、前の版で CEO が選んだステップに、計画書の確認を開いた時から印が付いている（設定をオフにすると部長の推奨は付かない）。</li>
+    <li>今ある資料が、場所に応じたフォルダに入って見える。検索で見つかる。</li>
+    <li>報告のメッセージに CEO 向けの資料だけが出て、ほかは畳まれる。</li>
+    <li>素材を検索・絞り込みで選べ、登録の欄を開いても一覧の位置が動かない。</li>
+    <li>単体試験・e2e と <code>pnpm check</code> が通る。スマホの幅でも崩れない。</li>
+  </ul>
+  <h3>CEOの確認と作業</h3>
+  <ul>
+    <li>始める前：案の7つの推奨（2026年12月30日に決定）。</li>
+    <li>段階の終わり：新しい版で、資料室・プロジェクトの資料・Message・計画書の確認・素材棚を見て、気になる所を伝える。</li>
+  </ul>
+  <h3>作業リスト</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">段階</th><th scope="col">作業</th><th scope="col">完了の条件</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">A</th><td>要件定義書 v0.128・案・開発計画（2026年12月30日）</td><td>CEO の確認</td></tr>
+    <tr><th scope="row">B</th><td>中断・中止と「プロジェクトを依頼」のボタン</td><td>型・整形、e2e</td></tr>
+    <tr><th scope="row">C</th><td>承認の印：道具の欄・指示文・設定・前の版からの引き継ぎ・確認の画面</td><td>単体試験</td></tr>
+    <tr><th scope="row">D</th><td>保存データの新しい版（資料の場所・CEO向け・素材の分類）と、フォルダの表示</td><td>単体試験</td></tr>
+    <tr><th scope="row">E</th><td>CEO向けの印・依頼に添える資料・メッセージの畳み</td><td>単体試験</td></tr>
+    <tr><th scope="row">F</th><td>素材の札・検索・分類・横の画面・まとめて登録</td><td>型・整形</td></tr>
+    <tr><th scope="row">G</th><td>画面の試験とスマホの幅での確かめ、CEO の確認</td><td>e2e、CEO の確認</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
 <section id="log">
   <h2>判断記録</h2>
   <div class="table-wrap stack" tabindex="0" role="region" aria-label="判断記録">
@@ -1936,6 +1978,10 @@
     <tr><th scope="row">部署が実機に入れること</th><td>決定（2026年12月27日。CEOの確認済み）</td><td>道具の <code>install</code> で、部署が自分で新しい版を入れられるようにする。対象は部長が <code>set_launch</code>（kind ios）で添えた iPhone アプリだけ。入れ方は CEO の「iPhone に入れる」と同じ（AIDC のサンドボックスの中で組み立て、プロジェクトの ID で署名）。入れられないと、直すたびに CEO が押す手間が残り、細かい確かめを部署の中で済ませる方針に合わないため。比べた案：起動と持ち帰りだけ。</td></tr>
     <tr><th scope="row">実機で待つ方法と止め方</th><td>決定（2026年12月27日。devicectl の説明で確認、実機は段階 G）</td><td><code>devicectl device process launch --console --terminate-existing</code> で起動し、アプリが終わるまで待つ（標準出力も読める）。上限を過ぎたら devicectl に SIGINT を送る（説明のとおり、止められる合図はアプリに渡る）。比べた案：起動だけして <code>device info processes</code> を数秒ごとに見る（問い合わせが多く、出力が読めない）。</td></tr>
     <tr><th scope="row">capture_game の引数の制限</th><td>決定（2026年12月27日）</td><td>断るのを AIDC が使う <code>-aidcShot</code>・<code>-aidcAt</code>・<code>-aidcSize</code>・<code>-batchmode</code>・<code>-logFile</code> だけにした。<code>-aidc</code> で始まる引数をすべて断っていたため、スキル「unity」の例の <code>-aidcScene</code> や、実機と同じ <code>-aidcBench</code> を渡せなかった。</td></tr>
+    <tr><th scope="row">承認の印を前の版から引き継ぐ</th><td>決定（M24。2026年12月30日。CEO の確認済み）</td><td>計画の変更のたびに CEO が印を付け直していた。部長の推奨（設定で切り替え）に加えて、前に承認した版で CEO が選び、まだ終わっていないステップの印を、同じ題のステップに引き継ぐ。計画の変更でステップの番号が振り直されるため、番号ではなく題で見分ける。</td></tr>
+    <tr><th scope="row">CEO が読む資料の見分け方</th><td>決定（M24。2026年12月30日。CEO の確認済み）</td><td>色分けではなく、緑の「CEO向け」の印1つにする。画面の決まり（アクセント色は緑1色）を保ち、緑を「CEO が見るもの」の意味にそろえる。種類はアイコンの形で見分ける。</td></tr>
+    <tr><th scope="row">資料のフォルダの作り方</th><td>決定（M24。2026年12月30日）</td><td>CEO が手でフォルダを作るのではなく、プロジェクト・回・作業フォルダの中の場所から自動で分ける。場所は資料に持たせ（<code>documents.path</code>）、今ある資料は題の末尾の（…）から読み取る。手で分ける機能は、自動で足りない時に考える。</td></tr>
+    <tr><th scope="row">中断・中止を置く場所</th><td>決定（M24。2026年12月30日。CEO の確認済み）</td><td>Message の部屋の見出しから外し、プロジェクトの詳細に置く。スマホで重い操作を誤って押さないため。部屋の見出しのプロジェクト名から詳細を開ける。</td></tr>
   </tbody></table></div>
 </section>
 
