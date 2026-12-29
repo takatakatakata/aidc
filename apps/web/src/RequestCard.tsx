@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ToolApplicationActions, ToolApplicationFields } from "./ApplicationCard.tsx";
 import { ApiError, call, errorText } from "./api.ts";
 import { useApp } from "./context.tsx";
+import { DocChips } from "./FileBrowser.tsx";
 import { personName, REQUEST_KIND, REQUEST_STATUS, when } from "./labels.ts";
 import { Icon, Notice } from "./ui.tsx";
 
@@ -48,22 +49,7 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
         <span className="kind ceo">{REQUEST_KIND[request.kind]}</span>
         <b>{request.title}</b>
       </div>
-      {request.documents.length > 0 && (
-        <ul className="ask-docs" aria-label="確認する資料">
-          {request.documents.map((d) => (
-            <li key={d.documentId}>
-              <button
-                type="button"
-                className="file"
-                onClick={() => nav.open({ kind: "document", id: d.documentId, version: d.version })}
-              >
-                <Icon name="file" />
-                {d.title}（第{d.version}版）
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <DocChips docs={request.documents} label="確認する資料" />
 
       {!compact && !toolApp && request.body && <p className="ask-body">{request.body}</p>}
       {open && request.kind === "plan_review" && (

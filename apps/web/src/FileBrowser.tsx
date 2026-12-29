@@ -56,6 +56,7 @@ export function FileBrowser({
   place,
   rootLabel,
   label = "資料",
+  onOpen,
 }: {
   docs: DocumentInfo[];
   /** 資料を置くフォルダ（置き場所の区切りと、作業フォルダの中の場所） */
@@ -63,6 +64,8 @@ export function FileBrowser({
   /** 現在地のいちばん上の名前 */
   rootLabel: string;
   label?: string;
+  /** 資料を開く（省くと最新の版を開く） */
+  onOpen?: (d: DocumentInfo) => void;
 }) {
   const { nav } = useApp();
   const [at, setAt] = useState<string[]>([]);
@@ -79,7 +82,7 @@ export function FileBrowser({
     setAt(next);
     setQuery("");
   };
-  const open = (d: DocumentInfo) => nav.open({ kind: "document", id: d.id });
+  const open = onOpen ?? ((d: DocumentInfo) => nav.open({ kind: "document", id: d.id }));
   // 現在地がなくなった（資料を消したなど）ときは、いちばん上に戻す
   const gone = at.length > 0 && here.folders.length === 0 && here.files.length === 0;
   useEffect(() => {
@@ -296,5 +299,44 @@ function Entries({
         </li>
       ))}
     </ul>
+  );
+}
+
+const reportPlace = (d: DocumentInfo): Placement => ({ base: [], rest: restOf(d) });
+
+/**
+ * メッセージと依頼のカードに添えた資料（要件 Q129 (4)）。CEO向けの資料だけをファイルで出し、ほかは「ほかに◯件」と畳む。
+ * 押すとフォルダの表示で開く。CEO向けがなく、3件までなら全部出す。資料は添えた版で開く
+ */
+export function DocChips({ docs, label }: { docs: DocumentInfo[]; label: string }) {
+  const { nav } = useApp();
+  const [open, setOpen] = useState(false);
+  if (docs.length === 0) return null;
+  const ceo = docs.filter((d) => d.forCeo);
+  const shown = ceo.length === 0 && docs.length <= 3 ? docs : ceo;
+  const rest = docs.filter((d) => !shown.includes(d));
+  const show = (d: DocumentInfo) => nav.open({ kind: "document", id: d.id, version: d.version });
+  return (
+    <div className="doc-chips">
+      {shown.length > 0 && (
+        <ul className="ask-docs" aria-label={label}>
+          {shown.map((d) => (
+            <li key={d.id}>
+              <button type="button" className="file" title={d.title} onClick={() => show(d)}>
+                <Icon name={fileIcon(d)} />
+                {displayName(d)}（第{d.version}版）
+                {d.forCeo && <span className="ceo-mark">CEO向け</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rest.length > 0 && (
+        <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "ほかの資料を閉じる" : `${shown.length > 0 ? "ほかに" : "資料"} ${rest.length}件`}
+        </button>
+      )}
+      {open && <FileBrowser docs={rest} place={reportPlace} rootLabel={label} onOpen={show} />}
+    </div>
   );
 }

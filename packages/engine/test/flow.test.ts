@@ -133,9 +133,13 @@ describe("一連の流れ（依頼から完了まで）", () => {
       ],
       "misaki-07": [
         { tool: "review_work", input: { step: 2, decision: "accept", comment: "直りました" } },
-        { tool: "complete_step", input: { step: 2, summary: "日付を修正" } },
+        { tool: "complete_step", input: { step: 2, summary: "日付を修正", documents: ["ない.md"] } },
+        { tool: "complete_step", input: { step: 2, summary: "日付を修正", documents: ["guide.md"] } },
       ],
-      "misaki-08": [{ tool: "request_work", input: { step: 3, instruction: "guide.md をレビューして review.md に" } }],
+      "misaki-08": [
+        { tool: "mark_for_ceo", input: { documents: ["research.md"] } },
+        { tool: "request_work", input: { step: 3, instruction: "guide.md をレビューして review.md に" } },
+      ],
       "yamato-01": [
         { write: "review.md", content: "合格\n" },
         { tool: "submit_report", input: { summary: "合格です", files: ["review.md"] } },
@@ -214,8 +218,19 @@ describe("一連の流れ（依頼から完了まで）", () => {
     await engine.step(); // 部長が受理して出し直す
     const stage2 = queries.requests(db).find((r) => r.kind === "stage_approval" && r.status === "open");
     if (!stage2) throw new Error("承認段階の依頼がありません");
+    // 部長が依頼に添えた資料はCEO向けになり、依頼のカードの先頭に出る。回にない資料は断られる（要件 Q129 (3)）
+    expect(agent.results["misaki-07"]?.[1]).toMatch(/^NG .*ない\.md/);
+    expect(stage2.documents[0]).toMatchObject({ title: "執筆（guide.md）", forCeo: true, path: "guide.md" });
+    expect(stage2.documents.filter((d) => d.title === "執筆（guide.md）")).toHaveLength(1);
     decide(ctx, stage2.id, { decision: "approve", version: stage2.version });
     await engine.step(); // 部長がステップ3を依頼
+    expect(agent.results["misaki-08"]?.[0]).toMatch(/^OK .*CEO向けの印を付けました/);
+    // 報告のメッセージに添えた資料は、印の付いた物がわかる（CEO向けだけを出し、ほかを畳む）
+    const reportDocs = queries
+      .messages(db, dept.id)
+      .filter((m) => m.kind === "report")
+      .flatMap((m) => m.attachments);
+    expect(reportDocs.find((d) => d.title === "調査（research.md）")?.forCeo).toBe(true);
     await engine.step(); // yamato がレビュー
     await engine.step(); // 部長が受理、資料を保存、完了を報告
     const done = agent.results["misaki-09"] ?? [];

@@ -206,6 +206,31 @@ export function createCeoRequest(
   return id;
 }
 
+/** 資料に「CEO向け」の印を付ける・外す（要件 Q129 (3)） */
+export function markForCeo(ctx: Ctx, ids: readonly string[], forCeo: boolean) {
+  for (const id of ids)
+    run(ctx.db, "UPDATE documents SET for_ceo = ? WHERE id = ? AND for_ceo <> ?", forCeo ? 1 : 0, id, forCeo ? 1 : 0);
+  if (ids.length) ctx.bus.emit({ topic: "library" });
+}
+
+/** CEOへの依頼に資料を添える。添えた資料はCEO向けにする（要件 Q129 (3)） */
+export function attachToRequest(ctx: Ctx, requestId: string, docs: readonly { id: string; version: number }[]) {
+  for (const [i, d] of docs.entries())
+    run(
+      ctx.db,
+      "INSERT OR IGNORE INTO ceo_request_documents (request_id, document_id, version, seq) VALUES (?, ?, ?, ?)",
+      requestId,
+      d.id,
+      d.version,
+      i,
+    );
+  markForCeo(
+    ctx,
+    docs.map((d) => d.id),
+    true,
+  );
+}
+
 export function setPhase(ctx: Ctx, runId: string, phase: string) {
   run(ctx.db, "UPDATE project_runs SET phase = ?, version = version + 1 WHERE id = ?", phase, runId);
   const r = one<{ project_id: string; department_id: string }>(

@@ -27,7 +27,7 @@ import { describeSchedule, readAppearance } from "@aidc/shared";
 import { projectAssets } from "./assets.ts";
 import { toolList } from "./claude-tools.ts";
 import { fenceOfProject } from "./command-fence.ts";
-import { documentsOfRun, projectRefs } from "./library.ts";
+import { documentsAt, documentsOfRun, projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
 import { capabilityList, effectiveCapabilities } from "./permissions.ts";
 import {
@@ -887,10 +887,22 @@ interface RequestRow {
   decided_device: string | null;
 }
 
-/** 確認の対象の資料。承認段階はそのステップで提出された資料（資料ごとに最後に提出した版）、完了承認は回の成果物 */
+/**
+ * 確認の対象の資料。部長が依頼に添えた資料（Q129）を先に、承認段階はそのステップで提出された資料
+ * （資料ごとに最後に提出した版）、完了承認は回の成果物
+ */
 function requestDocuments(db: DatabaseSync, r: RequestRow): CeoRequest["documents"] {
+  const attached = all<{ id: string; version: number }>(
+    db,
+    "SELECT document_id AS id, version FROM ceo_request_documents WHERE request_id = ? ORDER BY seq",
+    r.id,
+  );
+  return documentsAt(db, [...attached, ...relatedDocuments(db, r)]);
+}
+
+function relatedDocuments(db: DatabaseSync, r: RequestRow): { id: string; version: number }[] {
   type Row = { document_id: string; version: number; title: string };
-  const map = (rows: Row[]) => rows.map((a) => ({ documentId: a.document_id, version: a.version, title: a.title }));
+  const map = (rows: Row[]) => rows.map((a) => ({ id: a.document_id, version: a.version }));
   if (r.kind === "stage_approval" && r.step_id)
     return map(
       all<Row>(
@@ -975,12 +987,15 @@ export function messages(db: DatabaseSync, departmentId: string): Message[] {
   ).map((m) => ({
     attachments:
       m.kind === "report" && m.task_id
-        ? all<{ document_id: string; version: number; title: string }>(
+        ? documentsAt(
             db,
-            `SELECT s.document_id, s.version, d.title FROM task_submissions s JOIN documents d ON d.id = s.document_id
-              WHERE s.task_id = ? ORDER BY s.created_at, d.title`,
-            m.task_id,
-          ).map((a) => ({ documentId: a.document_id, version: a.version, title: a.title }))
+            all<{ id: string; version: number }>(
+              db,
+              `SELECT s.document_id AS id, s.version FROM task_submissions s JOIN documents d ON d.id = s.document_id
+                WHERE s.task_id = ? ORDER BY s.created_at, d.title`,
+              m.task_id,
+            ),
+          ).map((d) => ({ ...d, title: show(d.title) }))
         : [],
     id: m.id,
     departmentId: m.department_id,

@@ -14,6 +14,7 @@ import {
   libraryPlaces,
   queries,
   requestProject,
+  setForCeo,
   updateProject,
 } from "../src/index.ts";
 import { headingsOf, listForAgent, READ_LIMIT, readableDocuments, readForAgent, readText } from "../src/library.ts";
@@ -314,6 +315,20 @@ describe("長い資料を範囲で読む（Q006、v0.124）", () => {
     const bad = callTool(s.ctx, caller, "read_document", { title: "06 ゲームの企画書", from_line: 5000 });
     expect(bad.isError).toBe(true);
     expect(documentDetail(s.db, spec.id)?.uses).toHaveLength(1);
+  });
+});
+
+describe("CEO向けの印（要件 Q129 (3)）", () => {
+  it("CEOが資料の画面で付け外しでき、ゴミ箱の資料や誤った値は断る", () => {
+    const s = setup();
+    const a = addDocument(s.ctx, { place: "company", title: "見る手順", body: "# 手順" });
+    expect(documentDetail(s.db, a.id)?.forCeo).toBe(false);
+    setForCeo(s.ctx, a.id, true);
+    expect(documentDetail(s.db, a.id)?.forCeo).toBe(true);
+    setForCeo(s.ctx, a.id, false);
+    expect(documentDetail(s.db, a.id)?.forCeo).toBe(false);
+    expect(() => setForCeo(s.ctx, a.id, "yes")).toThrow(/true か false/);
+    expect(() => setForCeo(s.ctx, "doc_none", true)).toThrow(/見つかりません/);
   });
 });
 

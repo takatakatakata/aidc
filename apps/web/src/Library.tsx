@@ -426,6 +426,8 @@ export function DocumentSheet({ id, version: initial, onBack }: { id: string; ve
   const shown = d?.versions.find((v) => v.version === d.shownVersion);
   const [check, setCheck] = useState<TrashCheck>();
   const [err, setErr] = useState<string>();
+  /** 押した直後の印（保存を待たずに見せる） */
+  const [forCeo, setForCeo] = useState<boolean>();
   const startTrash = async () => {
     setErr(undefined);
     try {
@@ -481,6 +483,24 @@ export function DocumentSheet({ id, version: initial, onBack }: { id: string; ve
     >
       <Notice text={res.error ?? err} />
       {d?.trashedAt && <p className="muted">この資料はゴミ箱にあります。</p>}
+      {d && !d.trashedAt && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={forCeo ?? d.forCeo}
+            onChange={(e) => {
+              const on = e.target.checked;
+              setErr(undefined);
+              setForCeo(on);
+              call("PUT", `/api/documents/${id}/for-ceo`, { forCeo: on }).catch((x) => {
+                setForCeo(undefined);
+                setErr(errorText(x));
+              });
+            }}
+          />
+          CEO向け（メッセージで畳まずに出す）
+        </label>
+      )}
       {d && d.versions.length > 1 && (
         <div className="field inline">
           <label htmlFor="doc-ver">版</label>

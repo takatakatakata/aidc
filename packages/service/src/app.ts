@@ -107,6 +107,7 @@ import {
   sendTryNote,
   setCompanyTools,
   setDepartmentCapabilities,
+  setForCeo,
   setPasskey,
   setProjectDevices,
   setProjectFence,
@@ -1168,6 +1169,11 @@ export function createApp(deps: AppDeps) {
   // ゴミ箱（要件「資料の削除とゴミ箱」）
   const idsOf = (b: Record<string, unknown>) =>
     Array.isArray(b.ids) ? b.ids.filter((x): x is string => typeof x === "string") : [];
+  // CEO向けの印（要件 Q129 (3)）
+  app.put("/api/documents/:id/for-ceo", async (c) => {
+    setForCeo(ctx(c), c.req.param("id"), (await json(c)).forCeo);
+    return c.json(documentDetail(db(), c.req.param("id")));
+  });
   app.post("/api/documents/trash-check", async (c) => c.json(trashCheck(db(), idsOf(await json(c)))));
   app.post("/api/documents/trash", async (c) => c.json(moveToTrash(ctx(c), idsOf(await json(c)))));
   app.get("/api/trash", (c) => c.json(trashItems(db())));

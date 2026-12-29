@@ -25,18 +25,20 @@ import {
 import { callGithubTool, githubToolDefs, isGithubTool } from "./github.ts";
 import type { GodotUse } from "./godot.ts";
 import { IOS_SHOT_DIR, IosInputError, iosResultText, normalizeIosInput } from "./ios.ts";
-import { findReadable, listForAgent, readForAgent } from "./library.ts";
+import { findReadable, findRunDocuments, listForAgent, readForAgent } from "./library.ts";
 import { checkTool, TOOL_NAME } from "./mac-tools.ts";
 import { tokenize } from "./names.ts";
 import { PROMPT_TOOL, permissionPrompt } from "./op-confirm.ts";
 import {
   addHistory,
   addManagerEvent,
+  attachToRequest,
   type Ctx,
   ceoId,
   createCeoRequest,
   finishCancelled,
   finishRun,
+  markForCeo,
   postMessage,
   saveDocument,
   setPhase,
@@ -136,6 +138,13 @@ class MissingFields extends ToolError {
 }
 
 const str = { type: "string" };
+/** CEOに見てほしい資料（要件 Q129 (3)）。依頼のカードに出し、資料にCEO向けの印を付ける */
+const CEO_DOCS = {
+  type: "array",
+  items: str,
+  description:
+    "CEOに見てほしい資料（作業フォルダの中の場所か資料名。資料室に保存した物）。依頼のカードに出し、CEO向けの印を付ける。結果のまとめ・手順・見比べの図など、CEOが判断や確認に使う物だけにする",
+};
 const stepNo = { type: "integer", minimum: 1, description: "計画書のステップの番号（1から）" };
 
 const COUNT_TOOL: ToolDef = {
@@ -499,8 +508,22 @@ export const MANAGER_TOOLS: ToolDef[] = [
       properties: {
         step: stepNo,
         summary: { ...str, description: "成果の要点と根拠（CEOが確認するときに読む）" },
+        documents: CEO_DOCS,
       },
       required: ["step", "summary"],
+    },
+  },
+  {
+    name: "mark_for_ceo",
+    description:
+      "この回の資料に「CEO向け」の印を付ける（外す）。CEOのメッセージでは、印の付いた資料だけがファイルで出て、ほかは畳まれる。結果のまとめ・手順・見比べの図など、CEOが判断や確認に使う物に付ける。コードや途中の写しには付けない。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        documents: { ...CEO_DOCS, description: "資料（作業フォルダの中の場所か資料名）" },
+        for_ceo: { type: "boolean", description: "印を外すときだけ false" },
+      },
+      required: ["documents"],
     },
   },
   {
@@ -525,6 +548,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
       properties: {
         body: { ...str, description: "連絡の内容。判断を求めるときは選択肢と影響を書く" },
         question: { type: "boolean", description: "CEOの回答が必要か" },
+        documents: CEO_DOCS,
       },
       required: ["body"],
     },
@@ -540,6 +564,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
         summary: { ...str, description: "成果の要約" },
         assessment: { ...str, description: "目標・合格条件ごとの達成状況と根拠。確認できなかった項目と残課題" },
         record: { ...str, description: "プロジェクト実績書（Markdown）" },
+        documents: CEO_DOCS,
       },
       required: ["summary", "assessment", "record"],
     },
@@ -577,6 +602,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
           description: "選択肢（2つ以上）。権限の追加を依頼するときは省略する",
         },
         recommendation: { ...str, description: "あなたの推奨と理由" },
+        documents: CEO_DOCS,
         step: { ...stepNo, description: "メンバーの権限の申請をCEOに上げるときの、ステップの番号" },
         capability: {
           ...str,
@@ -1244,8 +1270,29 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       "SELECT * FROM tasks WHERE step_id = ? ORDER BY attempt DESC LIMIT 1",
       stepId,
     );
+  /** CEOに見てほしい資料（道具の documents）を回の資料から探す（Q129 (3)） */
+  const ceoDocs = (v: unknown) => {
+    const refs = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+    const { found, missing } = findRunDocuments(ctx.db, r.id, refs);
+    if (missing.length)
+      throw new ToolError(
+        `次の資料はこの回の資料にありません：${missing.join("、")}。save_document で資料室に保存してから、作業フォルダの中の場所か資料名で指定してください`,
+      );
+    return found;
+  };
 
   switch (name) {
+    case "mark_for_ceo": {
+      const found = ceoDocs(input.documents);
+      if (!found.length) throw new MissingFields(["documents（資料）"]);
+      const on = input.for_ceo !== false;
+      markForCeo(
+        ctx,
+        found.map((d) => d.id),
+        on,
+      );
+      return `${found.map((d) => `「${d.title}」`).join("")}${on ? "にCEO向けの印を付けました" : "のCEO向けの印を外しました"}`;
+    }
     case "submit_plan": {
       const change = r.phase === "running";
       if (!change && r.phase !== "planning") {
@@ -1576,12 +1623,18 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
     case "complete_step": {
       const { plan: p, step } = approvedStep(input.step);
       const summary = text(input.summary, "summary（成果の要点と根拠）");
+      const attach = ceoDocs(input.documents);
       if (step.status === "done") throw new ToolError(`ステップ${step.seq}はすでに終わっています`);
       if (step.status === "awaiting_approval") throw new ToolError(`ステップ${step.seq}はCEOの承認待ちです`);
       const last = latestTask(step.id);
       if (last?.status !== "accepted")
         throw new ToolError(`ステップ${step.seq}の成果がまだ受理されていません。review_work で受理してください`);
       if (!step.needsApproval) {
+        markForCeo(
+          ctx,
+          attach.map((d) => d.id),
+          true,
+        );
         run(ctx.db, "UPDATE plan_steps SET status = 'done' WHERE id = ?", step.id);
         tidyAfterDone(ctx, r.id);
         syncApprovalPhase(ctx, r.id);
@@ -1599,6 +1652,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         body: summary,
         stepId: step.id,
       });
+      attachToRequest(ctx, reqId, attach);
       syncApprovalPhase(ctx, r.id);
       say(
         "ceo_request",
@@ -1652,6 +1706,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
 
     case "message_ceo": {
       const body = text(input.body, "body（連絡の内容）");
+      const attach = ceoDocs(input.documents);
       if (input.question === true) {
         // 止まったあとのやり直しで同じ質問を二重に出さない（T3）
         const same = one<{ id: string }>(
@@ -1669,6 +1724,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           title: `質問：${body.slice(0, 40)}`,
           body,
         });
+        attachToRequest(ctx, reqId, attach);
         say("ceo_request", `@${ceoHandle} ${body}`, { requestId: reqId });
         return "CEOに質問しました。回答が届いたらお知らせします。回答が必要な作業はここで止めてください。";
       }
@@ -1680,7 +1736,12 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         caller.employeeId,
       );
       if (lastSaid?.body === tokenize(ctx.db, text_)) return "同じ内容をすでにCEOに連絡しています。";
-      say("text", text_, { mentions: [ceo] });
+      markForCeo(
+        ctx,
+        attach.map((d) => d.id),
+        true,
+      );
+      say("text", text_, { mentions: [ceo], ...(attach[0] ? { documentId: attach[0].id } : {}) });
       return "CEOに連絡しました。";
     }
 
@@ -1699,6 +1760,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       const summary = text(input.summary, "summary（成果の要約）");
       const assessment = text(input.assessment, "assessment（達成状況と根拠）");
       const record = text(input.record, "record（プロジェクト実績書）");
+      const attach = ceoDocs(input.documents);
       const project = projectRow(ctx.db, r.project_id);
       const doc = saveDocument(ctx, {
         departmentId: r.department_id,
@@ -1718,6 +1780,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           title: `完了の承認：${project.title}`,
           body,
         });
+        attachToRequest(ctx, reqId, attach);
         setPhase(ctx, r.id, "completion_review");
         say("ceo_request", `@${ceoHandle} すべてのステップが終わりました。完了の承認をお願いします。\n${body}`, {
           requestId: reqId,
@@ -1728,7 +1791,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       say("report", `@${ceoHandle} プロジェクトが完了しました。\n${body}`, { documentId: doc.id, mentions: [ceo] });
       // 回を終えると未対応の依頼を取り下げるため、完了の報告は終えたあとに置く（CEOが確認するまで受信箱に残す）
       finishRun(ctx, r.id, "completed");
-      createCeoRequest(ctx, {
+      const reportId = createCeoRequest(ctx, {
         runId: r.id,
         departmentId: r.department_id,
         fromId: caller.employeeId,
@@ -1736,6 +1799,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         title: `完了の報告：${project?.title ?? ""}`,
         body,
       });
+      attachToRequest(ctx, reportId, attach);
       return "完了を報告しました。プロジェクトは完了です。";
     }
 

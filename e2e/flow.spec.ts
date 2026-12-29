@@ -93,7 +93,8 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
           await card.evaluate((el) => el.scrollIntoView({ block: "start" }));
           await win.screenshot({ path: join(process.env.AIDC_SHOTS, "stage-docs.png") });
         }
-        const docName = ((await doc.textContent()) ?? "").replace(/（第\d+版）$/, "");
+        // 札にはファイルの名前を出し、資料の名前は title に持つ（要件 Q129）
+        const docName = (await doc.getAttribute("title")) ?? "";
         await doc.click();
         const sheet = win.getByRole("dialog", { name: docName });
         await expect(sheet.getByText(/の資料室・.*・第\d+版/)).toBeVisible();

@@ -1466,10 +1466,10 @@ export interface CeoRequest {
   /** 人員の追加依頼の内容 */
   staffing: StaffingData | null;
   /**
-   * 確認の対象の資料（要件定義書 Q060・Q047）。承認段階はそのステップで提出された資料と提出した版、
-   * 完了承認はその回の成果物。ほかの依頼では空
+   * 確認の対象の資料（要件定義書 Q060・Q047）。部長が依頼に添えた資料（CEO向け。Q129）を先に、
+   * 承認段階はそのステップで提出された資料と提出した版、完了承認はその回の成果物。version は添えた版
    */
-  documents: { documentId: string; version: number; title: string }[];
+  documents: DocumentInfo[];
   version: number;
   createdAt: string;
   decidedAt: string | null;
@@ -1515,8 +1515,8 @@ export interface Message {
   taskId: string | null;
   requestId: string | null;
   documentId: string | null;
-  /** 報告で提出した成果物（提出したときの版） */
-  attachments: { documentId: string; version: number; title: string }[];
+  /** 報告で提出した成果物（version は提出したときの版） */
+  attachments: DocumentInfo[];
   /** オフィスで特別な動きにする投稿の目印（celebrate：プロジェクトの完了の労い） */
   tag?: "celebrate";
   createdAt: string;

@@ -168,6 +168,7 @@ export {
   documentDetail,
   documentsIn,
   places as libraryPlaces,
+  setForCeo,
   setProjectRefs,
   versionFile,
 } from "./library.ts";

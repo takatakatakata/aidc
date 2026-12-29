@@ -5957,3 +5957,28 @@ ul.plain .tool-tag {
     width: 100%;
   }
 }
+/* メッセージと依頼のカードに添えた資料：CEO向けだけを出し、ほかは畳む（要件 Q129 (4)） */
+.doc-chips {
+  margin-top: 4px;
+}
+.doc-chips .ask-docs {
+  margin-top: 4px;
+}
+.doc-chips .ceo-mark {
+  margin: 0 0 0 4px;
+}
+.doc-chips > .link {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 24px;
+}
+html:is(.phone, .tablet) .doc-chips > .link {
+  min-height: 44px;
+}
+.doc-chips .fb {
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}

@@ -49,6 +49,9 @@ test("会社の資料室に資料を追加して読み、ゴミ箱に移して�
     await win.getByRole("button", { name: /表現ルール/ }).click();
     await expect(win.getByRole("heading", { name: "表現ルール", level: 1 })).toBeVisible();
     await expect(win.getByRole("listitem").filter({ hasText: "敬体で書く" })).toBeVisible();
+    // CEO向けの印を付ける（要件 Q129 (3)）
+    await win.getByRole("checkbox", { name: /CEO向け/ }).check();
+    await expect(win.getByRole("checkbox", { name: /CEO向け/ })).toBeChecked();
 
     // ゴミ箱に移す（確認してから）
     await win.getByRole("button", { name: "ゴミ箱に移す" }).click();
@@ -68,6 +71,8 @@ test("会社の資料室に資料を追加して読み、ゴミ箱に移して�
     await expect(win.getByText("ゴミ箱は空です。")).toBeVisible();
     await win.getByRole("tab", { name: /会社の資料室（1）/ }).click();
     await expect(win.getByRole("button", { name: /表現ルール/ })).toBeVisible();
+    // CEO向けの資料は「CEO向け」のフォルダにも集まる
+    await expect(win.getByRole("button", { name: /CEO向け.*1件/ })).toBeVisible();
     // 表の表示に切り替えられる
     await win.getByRole("button", { name: "表で表示" }).click();
     await expect(win.getByRole("row", { name: /表現ルール/ })).toBeVisible();

@@ -12,7 +12,7 @@ import type {
   ProjectRefDoc,
 } from "@aidc/shared";
 import { applicationType } from "@aidc/shared";
-import { addHistory, type Ctx, ceoId, projectFolder, safeFileName, saveDocument } from "./ops.ts";
+import { addHistory, type Ctx, ceoId, markForCeo, projectFolder, safeFileName, saveDocument } from "./ops.ts";
 import { pcOnly } from "./personnel.ts";
 import { all, OperationError, one, run } from "./util.ts";
 import { callerDir } from "./workspaces.ts";
@@ -176,6 +176,37 @@ export function documentsOfRun(db: DatabaseSync, runId: string): DocumentInfo[] 
 export function documentInfo(db: DatabaseSync, id: string): DocumentInfo | undefined {
   const d = one<DocRow>(db, `${SELECT} WHERE d.id = ?`, id);
   return d ? info(d) : undefined;
+}
+
+const SELECT_AT = `SELECT d.*, v.path AS file_path, v.size, p.title AS project_title, r.seq AS run_seq
+  FROM documents d
+  JOIN document_versions v ON v.document_id = d.id AND v.version = ?
+  LEFT JOIN projects p ON p.id = d.project_id
+  LEFT JOIN project_runs r ON r.id = d.run_id
+  WHERE d.id = ? AND d.trashed_at IS NULL`;
+
+/**
+ * 添えた資料（報告で提出した版、CEOへの依頼に添えた版）。版は指定したもの。ゴミ箱の資料は除く。
+ * メッセージと依頼のカードで、CEO向けの資料だけを出し、ほかを畳むのに使う（要件 Q129 (4)）
+ */
+export function documentsAt(db: DatabaseSync, list: readonly { id: string; version: number }[]): DocumentInfo[] {
+  const out: DocumentInfo[] = [];
+  const seen = new Set<string>();
+  for (const x of list) {
+    if (seen.has(x.id)) continue;
+    seen.add(x.id);
+    const d = one<DocRow>(db, SELECT_AT, x.version, x.id);
+    if (d) out.push({ ...info(d), version: x.version });
+  }
+  return out;
+}
+
+/** CEOが資料の画面で「CEO向け」の印を付け外しする（要件 Q129 (3)） */
+export function setForCeo(ctx: Ctx, id: string, forCeo: unknown) {
+  if (typeof forCeo !== "boolean") throw new OperationError("forCeo（CEO向けか）を true か false で指定してください");
+  const d = one<{ id: string }>(ctx.db, "SELECT id FROM documents WHERE id = ? AND trashed_at IS NULL", id);
+  if (!d) throw new OperationError("資料が見つかりません", 404);
+  markForCeo(ctx, [id], forCeo);
 }
 
 /** 版のファイル（画面の表示とダウンロード）。版を省くと最新 */
@@ -530,6 +561,37 @@ export function findReadable(db: DatabaseSync, runId: string, titles: string[]) 
     const d = docs.find((x) => x.title === t) ?? docs.filter((x) => x.title.includes(t)).at(0);
     if (d) found.push(d);
     else missing.push(t);
+  }
+  return { found, missing };
+}
+
+const tidyRef = (s: string) =>
+  s
+    .trim()
+    .replace(/\\/g, "/")
+    .replace(/^(\.\/|\/)+/, "");
+
+/**
+ * 回の資料を、作業フォルダの中の場所か資料名で探す（CEO向けの印と、CEOへの依頼に添える資料。要件 Q129 (3)）。
+ * 場所・名前が同じもの、場所の末尾が同じもの、名前を含むものの順に探す
+ */
+export function findRunDocuments(db: DatabaseSync, runId: string, refs: string[]) {
+  const docs = all<{ id: string; version: number; title: string; path: string }>(
+    db,
+    "SELECT id, version, title, path FROM documents WHERE run_id = ? AND trashed_at IS NULL ORDER BY updated_at DESC",
+    runId,
+  );
+  const found: { id: string; version: number; title: string }[] = [];
+  const missing: string[] = [];
+  for (const raw of refs) {
+    const ref = tidyRef(raw);
+    if (!ref) continue;
+    const d =
+      docs.find((x) => tidyRef(x.path) === ref || x.title === ref) ??
+      docs.find((x) => x.path && tidyRef(x.path).endsWith(`/${ref}`)) ??
+      docs.find((x) => x.title.includes(ref));
+    if (!d) missing.push(raw.trim());
+    else if (!found.some((f) => f.id === d.id)) found.push(d);
   }
   return { found, missing };
 }

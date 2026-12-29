@@ -89,7 +89,7 @@ describe.runIf(existsSync(scenario))("記録した応答での一連の流れ（
     for (const r of shown) {
       expect(r.documents.length, `${r.title}に資料が添えてある`).toBeGreaterThan(0);
       for (const d of r.documents) {
-        const row = db.prepare("SELECT title, version, kind FROM documents WHERE id = ?").get(d.documentId) as {
+        const row = db.prepare("SELECT title, version, kind FROM documents WHERE id = ?").get(d.id) as {
           title: string;
           version: number;
           kind: string;
@@ -106,7 +106,7 @@ describe.runIf(existsSync(scenario))("記録した応答での一連の流れ（
         "SELECT DISTINCT s.document_id AS id FROM task_submissions s JOIN tasks t ON t.id = s.task_id WHERE t.step_id = ?",
       )
       .all(step.id) as { id: string }[];
-    expect(stage?.documents.map((d) => d.documentId).sort()).toEqual(submitted.map((s) => s.id).sort());
+    expect(stage?.documents.map((d) => d.id).sort()).toEqual(submitted.map((s) => s.id).sort());
 
     // すべての記録を使い切っている（記録より先に止まったり、余計な実行をしたりしていない）
     const recorded = readdirSync(scenario).filter((f) => f.endsWith(".jsonl")).length;
