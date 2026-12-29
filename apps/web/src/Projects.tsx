@@ -5,6 +5,7 @@ import {
   type DocumentInfo,
   defaultSchedule,
   formatRun,
+  type Placement,
   type ProjectDetail,
   type ProjectInput,
   type ProjectSummary,
@@ -18,6 +19,7 @@ import { AssetPicker, ProjectAssets } from "./Assets.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { ExpoSection } from "./ExpoGo.tsx";
+import { FileBrowser, restOf } from "./FileBrowser.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
 import { IphoneSection } from "./IphoneApp.tsx";
 import { type PickedRef, RefPicker } from "./Library.tsx";
@@ -832,7 +834,7 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
           {run && run.documents.length > 0 && (
             <section className="pd-sec">
               <h3>資料</h3>
-              <DocumentList docs={run.documents} />
+              <FileBrowser docs={run.documents} place={runPlace} rootLabel="この回の資料" />
             </section>
           )}
 
@@ -1082,24 +1084,8 @@ function RecurringApprovals({ project: p }: { project: ProjectDetail }) {
   );
 }
 
-function DocumentList({ docs }: { docs: DocumentInfo[] }) {
-  const { org, nav } = useApp();
-  return (
-    <ul className="docs">
-      {docs.map((d) => (
-        <li key={d.id}>
-          <button type="button" className="file" onClick={() => nav.open({ kind: "document", id: d.id })}>
-            <Icon name="file" />
-            {d.title}
-          </button>
-          <span className="muted">
-            {DOCUMENT_KIND[d.kind]}・第{d.version}版・{personName(org, d.authorId)}・{when(d.updatedAt)}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
+/** プロジェクトの詳細の資料のフォルダ：作業フォルダの中の場所（要件 Q129） */
+const runPlace = (d: DocumentInfo): Placement => ({ base: [], rest: restOf(d) });
 
 // ── 部署に依頼 ─────────────────────────────
 

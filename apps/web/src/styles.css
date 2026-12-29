@@ -5791,3 +5791,169 @@ td .asset-sub {
 ul.plain .tool-tag {
   margin-left: 8px;
 }
+
+/* ── 資料のフォルダの表示（要件 Q129、v0.128。M24）───────── */
+.fb {
+  display: grid;
+  gap: 12px;
+}
+.fb-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 13px;
+}
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.crumb-sep {
+  color: var(--text-3);
+}
+.fb-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-3);
+}
+.fb-search input {
+  border: 0;
+  outline: 0;
+  width: 184px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: none;
+}
+.fb-search:focus-within {
+  border-color: var(--accent);
+}
+.fb .fb-view {
+  margin-bottom: 0;
+}
+.fb .fb-view button {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+}
+.fb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fb-item {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+.fb-item:hover {
+  background: var(--hover);
+}
+.fb-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.fb-thumb {
+  display: grid;
+  place-items: center;
+  height: 88px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-3);
+  overflow: hidden;
+}
+.fb-thumb.folder {
+  border-color: transparent;
+  background: none;
+}
+.fb-thumb .i {
+  width: 32px;
+  height: 32px;
+}
+.fb-thumb.folder .i {
+  width: 48px;
+  height: 48px;
+}
+.fb-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.fb-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.fb-sub {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--text-3);
+}
+/* CEOが読む資料の印（緑1色。要件 Q129 (3)） */
+.ceo-mark {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--accent);
+  background: var(--accent-weak);
+  vertical-align: middle;
+}
+.doc-name .ceo-mark {
+  margin: 0 0 0 4px;
+}
+.fb-item.ceo .fb-thumb {
+  border-color: var(--accent);
+}
+.fb-item.ceo .fb-thumb.folder {
+  color: var(--accent);
+}
+@media (max-width: 720px) {
+  .fb-grid {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  }
+  .fb-search {
+    flex: 1 1 100%;
+  }
+  .fb-search input {
+    width: 100%;
+  }
+}

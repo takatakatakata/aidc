@@ -1640,7 +1640,9 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         title,
         kind,
         authorId: caller.employeeId,
-        ...(file ? { file: workspaceFile(ctx, caller, r.id, file) } : { body: text(input.body, "file か body") }),
+        ...(file
+          ? { file: workspaceFile(ctx, caller, r.id, file), path: file }
+          : { body: text(input.body, "file か body") }),
       });
       if (doc.unchanged)
         return `資料室の「${title}」（第${doc.version}版）と同じ内容のため、新しい版は作りませんでした。`;
@@ -2143,6 +2145,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           kind: "deliverable",
           authorId: caller.employeeId,
           file: workspaceFile(ctx, caller, r.id, f),
+          path: f,
         });
         run(
           ctx.db,

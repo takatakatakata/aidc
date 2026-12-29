@@ -273,6 +273,8 @@ export function saveDocument(
     body?: string;
     /** コピーするファイル（絶対パス）。body の代わり */
     file?: string;
+    /** 作業フォルダの中の場所（資料室のフォルダの表示に使う。要件 Q129） */
+    path?: string;
   },
 ) {
   // 文章のファイルは、資料室に保存する時点で機密値を伏せる（要件定義書 Q018）
@@ -308,15 +310,22 @@ export function saveDocument(
   const path = join(dir, fileName);
   writeFileSync(path, content);
   if (existing) {
-    run(ctx.db, "UPDATE documents SET version = ?, updated_at = ? WHERE id = ?", version, now(), id);
+    run(
+      ctx.db,
+      "UPDATE documents SET version = ?, updated_at = ?, path = coalesce(?, path) WHERE id = ?",
+      version,
+      now(),
+      d.path ?? null,
+      id,
+    );
   } else {
     const projectId = d.runId
       ? one<{ project_id: string }>(ctx.db, "SELECT project_id FROM project_runs WHERE id = ?", d.runId)?.project_id
       : undefined;
     run(
       ctx.db,
-      `INSERT INTO documents (id, department_id, run_id, project_id, title, kind, author_id, version)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
+      `INSERT INTO documents (id, department_id, run_id, project_id, title, kind, author_id, version, path)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
       id,
       d.departmentId,
       d.runId,
@@ -324,6 +333,7 @@ export function saveDocument(
       d.title,
       d.kind,
       d.authorId,
+      d.path ?? "",
     );
   }
   run(

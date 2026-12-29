@@ -6,13 +6,14 @@ import type {
   TrashCheck,
   TrashItem,
 } from "@aidc/shared";
-import { APPLICATION_TYPE_LABEL } from "@aidc/shared";
+import { APPLICATION_TYPE_LABEL, type Placement } from "@aidc/shared";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AssetShelfView } from "./Assets.tsx";
 import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
+import { FileBrowser, restOf } from "./FileBrowser.tsx";
 import { DOCUMENT_KIND, personName, when } from "./labels.ts";
 import { isPhone } from "./phone.ts";
 import { remarkSwatch } from "./swatch.ts";
@@ -44,6 +45,23 @@ export function sizeText(n: number) {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
+/**
+ * 資料室のフォルダ（要件 Q129 (2)）：プロジェクト › 回（回が2つ以上あるときだけ）› 作業フォルダの中の場所
+ */
+function libraryPlace(docs: DocumentInfo[]) {
+  const runs = new Map<string, Set<string>>();
+  for (const d of docs) {
+    if (d.projectId && d.runId) runs.set(d.projectId, (runs.get(d.projectId) ?? new Set()).add(d.runId));
+  }
+  return (d: DocumentInfo): Placement => {
+    // プロジェクトのない資料（CEOが足した資料など）はいちばん上。解体した部署の資料は「旧〇〇部」に置く
+    if (!d.projectId) return { base: d.folder ? [d.folder] : [], rest: [] };
+    const base = [d.projectTitle ?? "削除したプロジェクト"];
+    if ((runs.get(d.projectId)?.size ?? 0) > 1 && d.runSeq) base.push(`第${d.runSeq}回`);
+    return { base, rest: restOf(d) };
+  };
+}
+
 /** 置き場所の中の区切り：回の資料はプロジェクトと回ごと、利用申請書は専用の置き場、ほかは部署（会社）の資料 */
 function groupOf(d: DocumentInfo) {
   if (d.kind === "application") return "利用申請書";
@@ -67,14 +85,9 @@ export function LibrarySheet({ place: initial, onBack }: { place?: string } & Ba
     current && current.id !== "company" ? `/api/library/${current.id}/applications` : null,
     ["library", "inbox", "projects"],
   );
-  const groups = useMemo(() => {
-    const m = new Map<string, DocumentInfo[]>();
-    for (const d of docs.data ?? []) {
-      if (d.kind === "application") continue; // 利用申請書は専用の置き場に出す
-      m.set(groupOf(d), [...(m.get(groupOf(d)) ?? []), d]);
-    }
-    return [...m.entries()];
-  }, [docs.data]);
+  // 利用申請書は専用の置き場に出す
+  const rows = useMemo(() => (docs.data ?? []).filter((d) => d.kind !== "application"), [docs.data]);
+  const placeOf = useMemo(() => libraryPlace(rows), [rows]);
   return (
     <Sheet
       title="資料室"
@@ -145,14 +158,7 @@ export function LibrarySheet({ place: initial, onBack }: { place?: string } & Ba
         </div>
       )}
       {current && adding && <AddDocument place={current} onDone={() => setAdding(false)} />}
-      {current && docs.data?.length === 0 && <p className="empty">資料はまだありません。</p>}
-      {current &&
-        groups.map(([g, rows]) => (
-          <section key={g} className="section">
-            <h3>{g}</h3>
-            <DocTable rows={rows} />
-          </section>
-        ))}
+      {current && docs.data && <FileBrowser key={current.id} docs={rows} place={placeOf} rootLabel={current.name} />}
       {current && (apps.data?.length ?? 0) > 0 && (
         <section className="section">
           <h3>利用申請書</h3>
@@ -259,51 +265,6 @@ function TrashView({ items, error }: { items?: TrashItem[]; error?: string }) {
         </table>
       )}
     </>
-  );
-}
-
-function DocTable({ rows }: { rows: DocumentInfo[] }) {
-  const { org, nav } = useApp();
-  const open = (d: DocumentInfo) => nav.open({ kind: "document", id: d.id });
-  return (
-    <table className="t">
-      <thead>
-        <tr>
-          <th scope="col">名前</th>
-          <th scope="col">種類</th>
-          <th scope="col">作成</th>
-          <th scope="col" className="num">
-            版
-          </th>
-          <th scope="col">更新</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((d) => (
-          <tr
-            key={d.id}
-            className="rowlink"
-            tabIndex={0}
-            onClick={() => open(d)}
-            onKeyDown={(e) => e.key === "Enter" && open(d)}
-          >
-            <td>
-              <span className="doc-name">
-                <Icon name="file" />
-                {d.title}
-              </span>
-              <span className="muted small">
-                {FILE_TYPE[d.fileType]}・{sizeText(d.size)}
-              </span>
-            </td>
-            <td className="nowrap">{DOCUMENT_KIND[d.kind]}</td>
-            <td className="nowrap">{personName(org, d.authorId)}</td>
-            <td className="num">第{d.version}版</td>
-            <td className="nowrap">{when(d.updatedAt)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
   );
 }
 

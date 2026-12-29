@@ -132,6 +132,10 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
     await expect(list.getByRole("row", { name: new RegExp(`${TITLE}.*完了`) })).toBeVisible({ timeout: 20_000 });
     await list.getByRole("button", { name: TITLE }).click();
     const detail = win.getByRole("dialog", { name: TITLE });
+    if (process.env.AIDC_SHOTS) {
+      await detail.getByRole("navigation", { name: "現在地" }).scrollIntoViewIfNeeded();
+      await win.screenshot({ path: join(process.env.AIDC_SHOTS, "project-docs.png") });
+    }
     await detail.getByRole("listitem").filter({ hasText: "実績書" }).getByRole("button").first().click();
     await expect(win.getByRole("dialog").getByText(/の資料室・実績書・第1版/)).toBeVisible();
   } finally {

@@ -45,8 +45,8 @@ test("会社の資料室に資料を追加して読み、ゴミ箱に移して�
     await win.getByLabel("本文（Markdown）").fill("# 表現ルール\n\n- 敬体で書く\n- 数字は半角");
     await win.getByRole("button", { name: "追加する" }).click();
 
-    // Markdown を整形して表示する
-    await win.getByRole("row", { name: /表現ルール/ }).click();
+    // 資料はアイコンで並ぶ（要件 Q129）。Markdown を整形して表示する
+    await win.getByRole("button", { name: /表現ルール/ }).click();
     await expect(win.getByRole("heading", { name: "表現ルール", level: 1 })).toBeVisible();
     await expect(win.getByRole("listitem").filter({ hasText: "敬体で書く" })).toBeVisible();
 
@@ -67,7 +67,11 @@ test("会社の資料室に資料を追加して読み、ゴミ箱に移して�
     await row.getByRole("button", { name: "元に戻す" }).click();
     await expect(win.getByText("ゴミ箱は空です。")).toBeVisible();
     await win.getByRole("tab", { name: /会社の資料室（1）/ }).click();
+    await expect(win.getByRole("button", { name: /表現ルール/ })).toBeVisible();
+    // 表の表示に切り替えられる
+    await win.getByRole("button", { name: "表で表示" }).click();
     await expect(win.getByRole("row", { name: /表現ルール/ })).toBeVisible();
+    await win.getByRole("button", { name: "アイコンで表示" }).click();
   } finally {
     await close();
   }
@@ -91,7 +95,7 @@ test("見た目の資料：Markdownの色の番号に色見本が付き、図（
 
     await win.getByRole("navigation", { name: "ツールバー" }).getByRole("button", { name: "資料室" }).click();
     await win.getByRole("tab", { name: /会社の資料室/ }).click();
-    await win.getByRole("row", { name: /アート方針/ }).click();
+    await win.getByRole("button", { name: /アート方針/ }).click();
     const md = win.locator(".doc-body.md");
     await expect(md.getByRole("table")).toBeVisible();
     await expect(md.locator(".sw")).toHaveCount(2);
@@ -101,7 +105,7 @@ test("見た目の資料：Markdownの色の番号に色見本が付き、図（
     await win.getByRole("button", { name: "戻る" }).click();
     await win.getByRole("tab", { name: /会社の資料室/ }).click();
 
-    await win.getByRole("row", { name: /配色見本/ }).click();
+    await win.getByRole("button", { name: /配色見本/ }).click();
     const img = win.getByRole("img", { name: "配色見本" });
     await expect(img).toBeVisible();
     await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);

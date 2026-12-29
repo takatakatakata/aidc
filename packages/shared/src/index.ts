@@ -4,6 +4,7 @@ import type { Appearance, LookSpec } from "./look.ts";
 import type { Schedule } from "./schedule.ts";
 
 export * from "./diff.ts";
+export * from "./doc-tree.ts";
 export * from "./look.ts";
 export * from "./look-paint.ts";
 export * from "./office-sprite.ts";
@@ -794,6 +795,10 @@ export interface DocumentInfo {
   runSeq: number | null;
   /** 会社の資料室の中の区切り（解体した部署の「旧〇〇部」など） */
   folder: string;
+  /** 作業フォルダの中の場所（docs/test/R5/結果.md など）。場所のない資料は ''（要件 Q129、v0.128） */
+  path: string;
+  /** CEOが判断や確認に使う資料（要件 Q129 (3)） */
+  forCeo: boolean;
   authorId: string | null;
   version: number;
   createdAt: string;

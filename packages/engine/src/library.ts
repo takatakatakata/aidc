@@ -87,13 +87,17 @@ interface DocRow {
   created_at: string;
   updated_at: string;
   trashed_at: string | null;
+  /** 作業フォルダの中の場所（documents.path。場所のない資料は ''） */
   path: string;
+  for_ceo: number;
+  /** 最新の版のファイル（document_versions.path） */
+  file_path: string;
   size: number;
   project_title: string | null;
   run_seq: number | null;
 }
 
-const SELECT = `SELECT d.*, v.path, v.size, p.title AS project_title, r.seq AS run_seq
+const SELECT = `SELECT d.*, v.path AS file_path, v.size, p.title AS project_title, r.seq AS run_seq
   FROM documents d
   JOIN document_versions v ON v.document_id = d.id AND v.version = d.version
   LEFT JOIN projects p ON p.id = d.project_id
@@ -111,7 +115,7 @@ const sizeOf = (path: string, size: number) => {
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? "";
 
 function info(d: DocRow): DocumentInfo {
-  const name = fileName(d.path);
+  const name = fileName(d.file_path);
   return {
     id: d.id,
     title: d.title,
@@ -122,13 +126,15 @@ function info(d: DocRow): DocumentInfo {
     projectTitle: d.project_title,
     runSeq: d.run_seq,
     folder: d.folder,
+    path: d.path,
+    forCeo: d.for_ceo === 1,
     authorId: d.author_id,
     version: d.version,
     createdAt: d.created_at,
     updatedAt: d.updated_at,
     fileName: name,
     fileType: fileTypeOf(name),
-    size: sizeOf(d.path, d.size),
+    size: sizeOf(d.file_path, d.size),
     trashedAt: d.trashed_at,
   };
 }
@@ -461,7 +467,7 @@ export function readableDocuments(db: DatabaseSync, runId: string): Readable[] {
     place: d.department_id ? `${d.dept}の資料室` : d.folder ? `会社の資料室・${d.folder}` : "会社の資料室",
     ref: refIds.has(d.id),
     pinned: false,
-    path: d.path,
+    path: d.file_path,
     projectTitle: d.project_title,
     runSeq: d.run_seq,
   }));
