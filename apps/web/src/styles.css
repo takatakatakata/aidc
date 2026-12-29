@@ -576,6 +576,10 @@ table.people td:nth-child(3) {
   gap: 8px;
   margin-top: 8px;
 }
+/* 中止は元に戻せないため、中断から離して右の端に置く */
+.controls .ctl-cancel {
+  margin-left: auto;
+}
 .controls.confirm {
   display: block;
   padding: 12px;

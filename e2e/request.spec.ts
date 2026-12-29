@@ -67,9 +67,15 @@ test("部署の側から未依頼のプロジェクトを依頼でき、業務�
     await sheet.getByRole("button", { name: "依頼する" }).click();
     await expect(win.getByRole("dialog", { name: "議事録の手引き" })).toBeVisible();
     await expect(win.getByRole("button", { name: "部署に依頼" })).toHaveCount(0);
+    await win.getByRole("button", { name: "閉じる" }).click();
+
+    // 進行中の部署の部屋には、依頼の入口も中断・中止も出さない（要件 Q079・Q080、v0.128）
+    await expect(panel.getByRole("button", { name: "議事録の手引き" }).first()).toBeVisible();
+    await expect(panel.getByRole("button", { name: "プロジェクトを依頼" })).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: "中断する" })).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: "中止する" })).toHaveCount(0);
 
     // 業務履歴：要約を押すと詳細が開く。部長の実行には接続先・モデル・設定の版が出る
-    await win.getByRole("button", { name: "閉じる" }).click();
     await toolbar(win).getByRole("button", { name: "全体進捗" }).click();
     await win.getByRole("button", { name: "業務履歴を見る" }).click();
     const history = win.getByRole("dialog", { name: "業務履歴" });

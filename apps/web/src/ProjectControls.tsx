@@ -16,8 +16,8 @@ export const controllable = (p: Target | undefined): p is Target =>
   Boolean(p && p.status === "requested" && !p.cancelling && (Boolean(p.recurring) || inRound(p)));
 
 /**
- * プロジェクトの中断・再開・中止のボタン。部署の部屋の見出しとプロジェクトの詳細に置く。
- * 中止は元に戻せないため、確認してから行う
+ * プロジェクトの中断・再開・中止のボタン。プロジェクトの詳細に置く（要件 Q080。v0.128 で Message の部屋から外した）。
+ * 中止は元に戻せないため、確認してから行う。誤って押さないよう、中止は小さくして中断から離して置く
  */
 export function ProjectControls({ project, onDone }: { project: Target; onDone?: () => void }) {
   const [confirm, setConfirm] = useState(false);
@@ -82,7 +82,7 @@ export function ProjectControls({ project, onDone }: { project: Target; onDone?:
           中断する
         </button>
       )}
-      <button type="button" className="btn danger quiet" disabled={busy} onClick={() => setConfirm(true)}>
+      <button type="button" className="btn sm danger quiet ctl-cancel" disabled={busy} onClick={() => setConfirm(true)}>
         中止する
       </button>
       <Notice text={error} />

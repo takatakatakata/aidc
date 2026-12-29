@@ -6,7 +6,6 @@ import { Composer, Sender, SenderLabel } from "./Chat.tsx";
 import { type MessageTarget, useApp } from "./context.tsx";
 import { isOpen, MESSAGE_KIND, personName, projectState, when } from "./labels.ts";
 import { isOpenOp, OpConfirmCard } from "./OpConfirmCard.tsx";
-import { ProjectControls } from "./ProjectControls.tsx";
 import { isPhone } from "./phone.ts";
 import { RequestCard } from "./RequestCard.tsx";
 import { Icon, Mentions, Notice } from "./ui.tsx";
@@ -396,7 +395,8 @@ export function Room({ departmentId }: { departmentId: string }) {
             ) : (
               <span>進行中のプロジェクトはありません</span>
             )}
-            {dept?.managerId && (
+            {/* 進行中（中断中を含む）の部署には通常のプロジェクトを依頼できないため出さない（要件 Q079・v0.128） */}
+            {dept?.managerId && !dept.activeProjectId && (
               <button
                 type="button"
                 className="btn sm"
@@ -407,7 +407,6 @@ export function Room({ departmentId }: { departmentId: string }) {
             )}
           </div>
         )}
-        {project && !dept?.dissolved && <ProjectControls project={project} onDone={() => void projects.reload()} />}
       </div>
       <div className="timeline" aria-live="polite">
         <Notice text={messages.error} />

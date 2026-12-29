@@ -315,7 +315,8 @@ function DeptDetail({ d, caps }: { d: Department; caps?: boolean }) {
             <button type="button" className="btn sm" onClick={() => nav.message({ departmentId: d.id })}>
               Messageの部屋を開く
             </button>
-            {!editing && d.managerId && (
+            {/* 進行中の部署に依頼できるのは定期プロジェクトだけで、それはプロジェクトの詳細から依頼する（要件 v0.128） */}
+            {!editing && d.managerId && !d.activeProjectId && (
               <button
                 type="button"
                 className="btn sm"
