@@ -113,21 +113,20 @@ export function OpConfirmCard({ confirm: c, slot }: { confirm: OpConfirm; slot?:
         </p>
       )}
       {c.status === "open" && c.waitUntil && (
-        <p className="from">
-          {when(c.waitUntil)} まで社員が返事を待ちます。過ぎたら作業を区切り、答えると続きから再開します。
-        </p>
+        <p className="from">{when(c.waitUntil)} まで待ちます。過ぎても、答えると続きから再開します。</p>
       )}
       {c.status === "paused" && (
         <p className="from">返事を待つ時間を過ぎたため、作業を区切っています。答えると続きから再開します。</p>
       )}
       {open && (
         <>
-          <fieldset className="ask-options" aria-label="許可の範囲">
+          <fieldset className="ask-options tight" aria-label="許可の範囲">
             {SCOPES.map(([k, label, note]) => (
               <label key={k} className={scope === k ? "opt on" : "opt"}>
                 <input type="radio" name={`scope-${c.id}`} checked={scope === k} onChange={() => setScope(k)} />
                 <span>{label}</span>
-                <span className="impact">{scopeNote(c, k, note)}</span>
+                {/* 範囲を選ぶと、何が通るようになるかをその場に示す */}
+                {scope === k && <span className="impact">{scopeNote(c, k, note)}</span>}
               </label>
             ))}
           </fieldset>

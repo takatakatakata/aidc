@@ -11,8 +11,8 @@ import { setSwitchGuard } from "./phone.ts";
 import { OfflineBar, type OpenLink, PC_ONLY_LIST, PC_ONLY_NOTE, ThisDevice, useOpenLinks } from "./RemoteParts.tsx";
 import { RequestCard } from "./RequestCard.tsx";
 import { TopSheet, useSheetStack } from "./Sheets.tsx";
-import { PhoneRow, TabBar, TabPanel, WithMore } from "./ui.tsx";
-import { useShownOpen } from "./useShown.ts";
+import { Icon, PhoneRow, TabBar, TabPanel, WithMore } from "./ui.tsx";
+import { useProjectTitles, useShownOpen } from "./useShown.ts";
 import { VerifyDialog } from "./Verify.tsx";
 
 // スマホの画面（要件「スマホ・タブレットからの操作」、スマホ版の画面モック）。
@@ -55,10 +55,13 @@ const PEOPLE: [string, string, SheetState][] = [
 
 type Room = { departmentId: string } | { advisor: true; threadId?: string };
 
+/** 通知の案内を閉じたことを、この端末に残す */
+const HINT_KEY = "aidc.push-hint-closed";
+
 export function PhoneMain({ device }: { device: Device }) {
   const [tab, setTab] = useState<PhoneTab>("inbox");
   const [room, setRoom] = useState<Room | null>(null);
-  const [hint, setHint] = useState(!standalone());
+  const [hint, setHint] = useState(() => !standalone() && localStorage.getItem(HINT_KEY) !== "1");
   const org = useLive<Org>("/api/org", ["org"]);
   const inbox = useLive<CeoRequest[]>("/api/inbox", ["inbox"]);
   const ops = useLive<OpConfirm[]>("/api/op-confirms", ["inbox"]);
@@ -143,13 +146,22 @@ export function PhoneMain({ device }: { device: Device }) {
         )}
         <main className={tab === "message" && room ? "ph-main ph-room-main" : "ph-main"} hidden={overlay}>
           {hint && tab === "inbox" && (
-            <div className="ph-hint" role="status">
-              <p className="ph-hint-text">
-                通知を受けるには、Safari
-                の共有ボタンから「ホーム画面に追加」し、ホーム画面のアイコンから開いてください。
-              </p>
-              <button type="button" className="btn sm" onClick={() => setHint(false)}>
-                閉じる
+            <div className="ph-hint">
+              <div className="ph-hint-text">
+                <WithMore more="Safari の共有ボタンから「ホーム画面に追加」し、ホーム画面のアイコンから開くと、設定で通知をオンにできます。">
+                  <span>通知はホーム画面に追加すると使えます</span>
+                </WithMore>
+              </div>
+              <button
+                type="button"
+                className="btn quiet icon"
+                aria-label="通知の案内を閉じる"
+                onClick={() => {
+                  localStorage.setItem(HINT_KEY, "1");
+                  setHint(false);
+                }}
+              >
+                <Icon name="close" />
               </button>
             </div>
           )}
@@ -207,6 +219,7 @@ function Inbox({ open, error, loaded, focus }: { open: number; error?: string; l
   const { inbox, ops } = useApp();
   const [all, setAll] = useState(false);
   const visible = useShownOpen(inbox);
+  const titles = useProjectTitles();
   const list = (inbox ?? []).filter((r) => all || visible(r) || r.id === focus);
   const opList = (ops ?? []).filter((c) => all || isOpenOp(c) || c.id === focus);
   const has = list.some((r) => r.id === focus) || opList.some((c) => c.id === focus);
@@ -215,17 +228,20 @@ function Inbox({ open, error, loaded, focus }: { open: number; error?: string; l
   }, [focus, has]);
   return (
     <>
-      <section className="ph-count" aria-label="対応待ちの件数">
-        <span className="ph-count-num">{loaded ? open : "–"}</span>
-        <span className="ph-count-label">件の対応待ち</span>
-      </section>
-      <div className="seg ph-seg">
-        <button type="button" className={all ? "" : "active"} aria-pressed={!all} onClick={() => setAll(false)}>
-          対応待ち
-        </button>
-        <button type="button" className={all ? "active" : ""} aria-pressed={all} onClick={() => setAll(true)}>
-          すべて
-        </button>
+      <div className="ph-inbox-head">
+        <section className="ph-count" aria-label="対応待ちの件数">
+          <span className="ph-count-num">{loaded ? open : "–"}</span>
+          <span className="ph-count-label">件の対応待ち</span>
+        </section>
+        {/* biome-ignore lint/a11y/useSemanticElements: 表示を絞るボタンの並び */}
+        <div className="seg" role="group" aria-label="表示する依頼">
+          <button type="button" className={all ? "" : "active"} aria-pressed={!all} onClick={() => setAll(false)}>
+            対応待ち
+          </button>
+          <button type="button" className={all ? "active" : ""} aria-pressed={all} onClick={() => setAll(true)}>
+            すべて
+          </button>
+        </div>
       </div>
       {error && (
         <p className="ph-error" role="alert">
@@ -241,7 +257,7 @@ function Inbox({ open, error, loaded, focus }: { open: number; error?: string; l
         ))}
         {list.map((r) => (
           <div key={r.id} id={`req-${r.id}`} className={r.id === focus ? "ph-card focus" : "ph-card"}>
-            <RequestCard request={r} />
+            <RequestCard request={r} projectTitle={titles.get(r.projectId ?? "")} />
           </div>
         ))}
       </div>
@@ -319,7 +335,7 @@ function RoomView({ room, onRoom }: { room: Room; onRoom(r: Room | null): void }
 /** スマホで開ける設定と確認の画面。PCでだけ変更できる項目はPCで行う */
 const SETTINGS_LINKS: [string, string, SheetState][] = [
   ["使用量", "5時間ごとの枠・週の枠の使用率とリセット予定", { kind: "usage" }],
-  ["全体進捗", "部署ごとのプロジェクトの進み具合", { kind: "overview" }],
+  ["全体進捗", "今動いているプロジェクトの状態", { kind: "overview" }],
   ["資料室", "成果物と参考資料", { kind: "library" }],
   ["業務履歴", "組織と設定の変更の記録", { kind: "history" }],
   ["設定", "実行管理・通知設定・会社情報", { kind: "settings", tab: "run" }],

@@ -716,6 +716,7 @@ function summary(db: DatabaseSync, p: ProjectRow): ProjectSummary {
     version: p.version,
     createdAt: p.created_at,
     updatedAt: p.updated_at,
+    endedAt: p.status === "completed" || p.status === "cancelled" ? (r?.ended_at ?? p.updated_at) : null,
   };
 }
 

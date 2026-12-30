@@ -1305,9 +1305,6 @@ html:is(.phone, .tablet) .ask-docs .file {
   background: var(--accent);
 }
 /* 計画書のステップのフロー図（Q078・Q045）。札は HTML、矢印は SVG */
-.pflow-toggle {
-  margin: 0 0 8px;
-}
 .pflow-sum {
   display: flex;
   flex-wrap: wrap;
@@ -2197,9 +2194,10 @@ td.end {
   font-weight: 600;
 }
 /* 項目名の横の「?」と、押すと開く補足（要件 Q132 (4)） */
+/* 印は文の並びにそろえる（文字の大きさや行の高さが違っても、文の中心に来る） */
 .with-more {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   gap: 4px;
 }
 .with-more > p {
@@ -2210,39 +2208,45 @@ td.end {
   font-size: 13px;
   font-weight: 600;
 }
-.field > .with-more > .more-q {
-  margin-top: 8px;
-}
 .more-q {
   position: relative;
+  display: inline-grid;
   flex: none;
-  width: 20px;
-  height: 20px;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  top: 3px;
   padding: 0;
-  border: 1px solid var(--line-strong);
+  border: 0;
   border-radius: 50%;
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1;
+  background: none;
+  color: var(--text-3);
   cursor: pointer;
 }
-/* 押せる範囲は32px、スマホとタブレットは44px */
+.more-q svg.i {
+  width: 16px;
+  height: 16px;
+}
+/* 押せる範囲は28px、スマホとタブレットは44px */
 .more-q::after {
   content: "";
   position: absolute;
-  inset: -7px;
+  inset: -6px;
+}
+/* 選ぶ箱が付いた1行の項目は、箱に引かれてずれるので中央にそろえる */
+.with-more:has(> label > input) {
+  align-items: center;
+}
+.with-more:has(> label > input) > .more-q {
+  top: 0;
 }
 html:is(.phone, .tablet) .more-q::after {
-  inset: -13px;
+  inset: -14px;
 }
 .more-q:hover {
-  background: var(--hover);
+  color: var(--text);
 }
 .more-q[aria-expanded="true"] {
-  border-color: var(--accent);
-  background: var(--accent-weak);
   color: var(--accent);
 }
 .more-q:focus-visible {
@@ -3749,47 +3753,6 @@ ul.refs li {
 }
 
 /* ---------- 全体進捗 ---------- */
-.ov-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px 32px;
-  margin-bottom: 24px;
-}
-.ov-main {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-.ov-label {
-  font-size: 13px;
-  color: var(--text-2);
-  margin-right: 8px;
-}
-.ov-num {
-  font-size: 32px;
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.ov-unit {
-  font-size: 13px;
-  color: var(--text-2);
-}
-.ov-sub {
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 0 12px;
-  margin: 0 0 0 auto;
-  font-size: 13px;
-}
-.ov-sub dt {
-  color: var(--text-3);
-}
-.ov-sub dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
 td.ov-ceo {
   color: var(--accent);
   font-weight: 600;
@@ -4224,13 +4187,19 @@ html.phone body {
 .btn.ph-btn {
   justify-content: center;
   width: 100%;
-  height: 48px;
+  height: 36px;
   margin-top: 16px;
-  font-size: 16px;
 }
+/* 見た目はPCと同じ32px。押せる範囲は上下に広げて44pxにする */
 html.phone :where(.btn) {
-  min-height: 44px;
+  position: relative;
+  min-height: 32px;
   font-size: 14px;
+}
+html.phone .btn::after {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
 }
 
 /* ---------- プロジェクトの詳細（Q078、v0.131） ---------- */
@@ -4533,9 +4502,11 @@ html.phone .act-slot .btns {
   flex: 1;
   margin: 0;
 }
+html.phone .sheet > footer .btn {
+  min-height: 36px;
+}
 html.phone .act-slot .btns .btn {
   flex: 1;
-  min-height: 44px;
   justify-content: center;
 }
 html.phone .ask-goal,
@@ -4548,9 +4519,6 @@ html.phone .set-line {
 html.phone .set-line h3 {
   grid-column: 1 / -1;
   font-size: 12px;
-}
-html.phone :is(.set-row, .desk-nav, .sheet-banner, .sheet-acts) .btn {
-  min-height: 44px;
 }
 html.phone .set-more {
   margin-left: 0;
@@ -4619,13 +4587,33 @@ html.phone .ph-sheet-root .sheet > footer {
   bottom: calc(57px + env(safe-area-inset-bottom));
   margin: 16px -16px 0;
 }
+/* 枠はボタンに付け、上下の余白で押せる範囲を44pxに広げる */
 html.phone .seg {
   max-width: 100%;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
   overflow-x: auto;
 }
 html.phone .seg button {
-  min-height: 44px;
+  position: relative;
+  flex: none;
+  min-height: 32px;
+  border: 1px solid var(--line-strong);
+  border-left-width: 0;
   white-space: nowrap;
+}
+html.phone .seg button:first-child {
+  border-left-width: 1px;
+  border-radius: 6px 0 0 6px;
+}
+html.phone .seg button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+html.phone .seg button::after {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
 }
 html.phone .t {
   display: block;
@@ -6634,4 +6622,403 @@ html:is(.phone, .tablet) .chip {
 }
 .field .asset-filters .fb-search input {
   width: 184px;
+}
+
+/* ---------- 毎日使う画面（段階2） ---------- */
+/* 長い本文を行数で切る。続きはその場に開く */
+.clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.clamp.open {
+  display: block;
+}
+.clamp-more {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+}
+.ask-from {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+.room-head.with-act {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.room-head.with-act .seg,
+.ph-inbox-head .seg {
+  margin: 0;
+}
+/* 依頼のコメントは1行から始め、書くと伸びる */
+.ask .ask-input {
+  min-height: 32px;
+  padding: 5px 8px;
+  field-sizing: content;
+}
+html.phone .ask .ask-input {
+  min-height: 44px;
+  padding: 9px 12px;
+}
+.ask-options.tight {
+  gap: 0;
+}
+.ask-options.tight .opt {
+  padding: 4px 8px;
+  border-color: transparent;
+}
+.ask-options.tight .opt.on {
+  border-color: var(--accent);
+}
+html.phone .ask-options.tight .opt {
+  min-height: 44px;
+  align-content: center;
+}
+.seg.sm button {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.thread.th-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.thread.th-new svg.i {
+  width: 12px;
+  height: 12px;
+}
+/* 計画書の確認 */
+.plan-result {
+  order: -2;
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+}
+.act-slot.plan-act .btns {
+  flex-wrap: nowrap;
+}
+.ps-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.ps-head .link {
+  font-size: 13px;
+}
+.ps-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.ps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px 208px;
+  align-items: center;
+  gap: 0 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.ps-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.ps-name:hover b {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ps-name b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ps-name svg.i {
+  align-self: center;
+  width: 16px;
+  height: 16px;
+  color: var(--text-2);
+}
+.ps-name[aria-expanded="true"] svg.i {
+  transform: rotate(180deg);
+}
+.ps-out {
+  margin: 0 0 0 24px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ps-more {
+  grid-column: 1 / -1;
+  margin: 8px 0 0 24px;
+  padding: 12px;
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+.ov-idle {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 24px;
+}
+.ov-idle b {
+  margin-right: 8px;
+  font-weight: 600;
+}
+/* スマホ */
+.ph-inbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.ph-inbox-head .ph-count {
+  margin: 0;
+}
+.ph-inbox-head .ph-count-num {
+  font-size: 32px;
+  line-height: 44px;
+}
+html.phone .ph-hint {
+  align-items: center;
+  margin-bottom: 8px;
+  padding: 0 0 0 12px;
+}
+html.phone .ps {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 8px;
+}
+html.phone .ps-main {
+  grid-column: 1 / -1;
+}
+html.phone .ps-name {
+  min-height: 44px;
+  align-items: center;
+}
+html.phone .ps-ask .inline-check,
+html.phone .ps-head .link {
+  min-height: 44px;
+}
+html.phone .ps-who {
+  margin-left: 24px;
+}
+html.phone .clamp-more {
+  min-height: 44px;
+  margin-top: 0;
+}
+html.phone .plan-act .ask-input {
+  flex-basis: 100%;
+  min-height: 44px;
+}
+
+/* プロジェクト一覧の絞り込み */
+.pl-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+.pl-bar .seg {
+  margin: 0;
+}
+.seg-n {
+  margin-left: 4px;
+  color: var(--text-3);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+html.phone .pl-bar .seg button {
+  padding: 0 8px;
+}
+html.phone .pl-bar .fb-search {
+  flex: 1 0 100%;
+}
+/* 札の中で、文字を上下の中央に置く */
+.t .state {
+  display: inline-block;
+}
+.pl-more {
+  margin: 16px auto 0;
+}
+.pd-steps-h {
+  margin-top: 24px;
+}
+/* 全体進捗のボード */
+.board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(144px, 1fr));
+  align-items: start;
+  gap: 12px;
+  overflow-x: auto;
+}
+.lane {
+  min-height: 240px;
+  padding: 12px 8px 8px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.lane h3 {
+  display: flex;
+  gap: 8px;
+  margin: 0 4px 8px;
+  font-size: 13px;
+}
+.lane h3 .num {
+  color: var(--text-3);
+  font-weight: 400;
+}
+.lane.ceo h3,
+.lane.ceo h3 .num {
+  color: var(--accent);
+  font-weight: 600;
+}
+.bd-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bd-card {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+/* 狭い列でも、進み具合の棒が札からはみ出さない */
+.bd-card .progress {
+  display: flex;
+  width: 100%;
+}
+.bd-card .progress .bar {
+  flex: 0 1 96px;
+  width: auto;
+  min-width: 24px;
+}
+.bd-card:hover {
+  border-color: var(--line-strong);
+}
+.bd-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.bd-card b {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.bd-ask {
+  color: var(--accent);
+  font-weight: 600;
+}
+.bd-sub,
+.bd-empty {
+  color: var(--text-3);
+}
+.bd-empty {
+  margin: 4px;
+  font-size: 12px;
+}
+.bd-all {
+  margin: 8px 4px 4px;
+  font-size: 12px;
+}
+.ov-idle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+}
+html.phone .bd-card {
+  font-size: 13px;
+}
+html.phone .bd-card b {
+  font-size: 14px;
+}
+
+/* 送信欄の上の縁。引くと高さが変わる */
+.composer-grip {
+  position: absolute;
+  z-index: 1;
+  top: -6px;
+  right: 0;
+  left: 0;
+  height: 16px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.composer-grip::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  width: 32px;
+  height: 4px;
+  margin-left: -16px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+.composer-grip:hover::before {
+  background: var(--text-3);
+}
+.composer-grip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+html.phone .composer-grip,
+html.tablet .composer-grip {
+  top: -26px;
+  height: 44px;
+}
+html.phone .composer-grip::before,
+html.tablet .composer-grip::before {
+  top: 30px;
+}
+/* 「。」の後ろの空きがあるので、間を詰める */
+.composer .hint .with-more {
+  gap: 0;
+}
+html.phone .pd .tabbar {
+  gap: 0;
+}
+html.phone .pd .tabbar button {
+  padding: 8px;
+}
+html.phone .ov-idle .link {
+  min-height: 44px;
+}
+/* 16pxより小さいと、iPhone が入力のときに画面を拡大する */
+html.phone .composer textarea {
+  font-size: 16px;
 }

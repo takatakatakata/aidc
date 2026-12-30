@@ -19,7 +19,7 @@ export function ToolSection({
   ready: boolean | undefined;
   /** 何に使うか。1文 */
   purpose: ReactNode;
-  /** 「?」で開く補足 */
+  /** 「i」で開く補足 */
   more: ReactNode;
   /** 接続の手順（CEO が行うこと）。準備ができていないときは開いて示し、できているときはたたむ */
   steps: ReactNode[];

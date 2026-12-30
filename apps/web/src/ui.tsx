@@ -1,4 +1,4 @@
-import { Children, type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
+import { Children, type ReactNode, type Ref, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 // 線のアイコン（絵文字は使わない）
@@ -37,6 +37,7 @@ const PATHS = {
   building: "M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M2 21h20M8 7h4M8 11h4M8 15h4",
   chart: "M3 3v18h18M8 17v-6M13 17V7M18 17v-4",
   help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.5v.4M12 16.5h.01",
+  info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.5M12 7.5h.01",
   grip: "M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01",
   sortUp: "M6 15l6-6 6 6",
   sortDown: "M6 9l6 6 6-6",
@@ -344,7 +345,50 @@ export function TabPanel({ id, value, children }: { id: string; value: string; c
 }
 
 /**
- * 補足（要件 Q132 (4)）。項目名や見出しの横に「?」を置き、押すとその場に続きを開く。
+ * 長い本文を決まった行数で切り、「続きを読む」でその場に全部を開く。収まるときは何も足さない。
+ * 全文を読む画面へのボタンがすぐ下にあるときは、more を外す
+ */
+export function Clamp({ lines, more = true, children }: { lines: number; more?: boolean; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || open) return;
+    const check = () => setLong(el.scrollHeight > el.clientHeight + 4);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [open]);
+  return (
+    <>
+      <div
+        ref={box}
+        id={id}
+        className={open ? "clamp open" : "clamp"}
+        style={{ WebkitLineClamp: open ? undefined : lines }}
+      >
+        {children}
+      </div>
+      {long && more && (
+        <button
+          type="button"
+          className="link clamp-more"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "たたむ" : "続きを読む"}
+        </button>
+      )}
+    </>
+  );
+}
+
+/**
+ * 補足（要件 Q132 (4)）。項目名や見出しの横に「i」の印を置き、押すとその場に続きを開く。
  * 危険、費用と使用制限、元に戻せないこと、入力できる範囲、操作できない理由は補足に入れず、いつも見える説明に書く
  */
 export function WithMore({ more, children }: { more?: ReactNode; children: ReactNode }) {
@@ -363,7 +407,7 @@ export function WithMore({ more, children }: { more?: ReactNode; children: React
           aria-controls={open ? id : undefined}
           onClick={() => setOpen(!open)}
         >
-          ?
+          <Icon name="info" />
         </button>
       </div>
       {open && (
@@ -375,7 +419,7 @@ export function WithMore({ more, children }: { more?: ReactNode; children: React
   );
 }
 
-/** 節の見出しと、2行までの説明。続きは「?」の補足に入れる */
+/** 節の見出しと、2行までの説明。続きは「i」の補足に入れる */
 export function SectionHead({
   title,
   id,

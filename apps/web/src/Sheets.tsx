@@ -88,7 +88,7 @@ export function TopSheet({ stack, onBack }: { stack: SheetState[]; onBack?: () =
   if (!top) return null;
   switch (top.kind) {
     case "projects":
-      return <ProjectList key={stack.length} onBack={onBack} />;
+      return <ProjectList key={stack.length} filter={top.filter} onBack={onBack} />;
     case "project":
       return <ProjectDetailSheet key={top.id} id={top.id} onBack={onBack} />;
     case "form":

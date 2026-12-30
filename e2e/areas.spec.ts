@@ -80,8 +80,11 @@ test("作業場所を分ける：同時に進む2人は作業用ブランチで�
     await openInbox(win);
     await win.getByRole("region", { name: "Message" }).getByRole("button", { name: "計画書を確認" }).first().click();
     const review = win.getByRole("dialog", { name: "計画書の確認" });
-    await expect(review.getByRole("row", { name: /画面.*最初から.*src\/ui\// })).toBeVisible();
-    await expect(review.getByRole("row", { name: /保存.*最初から.*src\/store\// })).toBeVisible();
+    await review.getByRole("button", { name: "詳細をすべて開く" }).click();
+    await expect(review.getByRole("listitem").filter({ hasText: /画面[\s\S]*最初から[\s\S]*src\/ui\// })).toBeVisible();
+    await expect(
+      review.getByRole("listitem").filter({ hasText: /保存[\s\S]*最初から[\s\S]*src\/store\// }),
+    ).toBeVisible();
     await review.getByRole("button", { name: "承認", exact: true }).click();
     await expect(review).toBeHidden();
 
@@ -99,7 +102,7 @@ test("作業場所を分ける：同時に進む2人は作業用ブランチで�
       .click();
     await win.getByRole("dialog", { name: "プロジェクト" }).getByRole("button", { name: TITLE }).click();
     const detail = win.getByRole("dialog", { name: TITLE });
-    const card = (n: number) => detail.getByRole("group", { name: "ステップの流れ" }).locator(`[data-seq="${n}"]`);
+    const card = (n: number) => detail.getByRole("group", { name: "ワークフロー" }).locator(`[data-seq="${n}"]`);
     await expect(card(2)).toHaveAttribute("data-state", "working");
 
     // 画面（終えた）：作業用ブランチは専用フォルダに残り、場所の外の README.md への書き込みを止めた記録

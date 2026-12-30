@@ -10,11 +10,11 @@ import { useEffect, useState } from "react";
 import { useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { useKept } from "./kept-text.ts";
-import { personHandle, personName, REQUEST_STATUS } from "./labels.ts";
+import { personName, REQUEST_STATUS } from "./labels.ts";
 import { MessageText } from "./Markdown.tsx";
 import { PlanFlow } from "./PlanFlow.tsx";
 import { useDecide } from "./RequestCard.tsx";
-import { Notice, Sheet, useNeedText } from "./ui.tsx";
+import { Icon, Notice, Sheet, useNeedText } from "./ui.tsx";
 
 /**
  * 計画書の確認。ステップごとに「CEOの承認が必要か」を選んで承認するか、指摘を付けて差し戻す。
@@ -33,6 +33,8 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
   const [approval, setApproval] = useState<Set<string>>(new Set());
   const [origins, setOrigins] = useState<Map<string, ApprovalOrigin>>(new Map());
+  /** 詳細を開いているステップ */
+  const [shown, setShown] = useState<Set<string>>(new Set());
   const [comment, setComment] = useKept(`request:${requestId}`);
   const planId = plan?.id;
   const open = request?.status === "open" && plan?.id === request.planId;
@@ -62,27 +64,49 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
   });
 
   const back = useNeedText(comment, "直してほしい点を、コメントに書いてください。");
+  const waits = (plan?.steps ?? []).filter((x) => x.status !== "done" && approval.has(x.id)).map((x) => x.seq);
   const footer = open ? (
-    <>
-      <span className="note-left">差し戻すときは、直してほしい点をコメントに書きます。</span>
-      <button
-        type="button"
-        className="btn"
-        disabled={decision.busy}
-        onClick={back.press(() => decision.decide({ decision: "return", comment }))}
-      >
-        差し戻し
-      </button>
-      <button
-        type="button"
-        className="btn primary"
-        disabled={decision.busy}
-        onClick={() => void decision.decide({ decision: "approve", comment, approvalStepIds: [...approval] })}
-      >
-        承認
-      </button>
-    </>
+    <div className="act-slot plan-act">
+      {/* 途中でどこで止まるかを、選んだ印に合わせて示す */}
+      <p className="plan-result" role="status">
+        CEOの承認を待つステップ：{waits.length ? waits.join("、") : "なし"}
+      </p>
+      {back.note}
+      <Notice text={decision.error?.text} />
+      <textarea
+        ref={back.ref}
+        className="ask-input"
+        aria-label="コメント"
+        placeholder="コメント（差し戻すときは必ず書きます）"
+        value={comment}
+        onChange={(e) => setComment(e.target.value)}
+      />
+      <div className="btns">
+        <button
+          type="button"
+          className="btn"
+          disabled={decision.busy}
+          onClick={back.press(() => decision.decide({ decision: "return", comment }))}
+        >
+          差し戻し
+        </button>
+        <button
+          type="button"
+          className="btn primary"
+          disabled={decision.busy}
+          onClick={() => void decision.decide({ decision: "approve", comment, approvalStepIds: [...approval] })}
+        >
+          承認
+        </button>
+      </div>
+    </div>
   ) : undefined;
+  const allOpen = Boolean(plan?.steps.length) && plan?.steps.every((x) => shown.has(x.id));
+  const toggle = (set: Set<string>, id: string) => {
+    const next = new Set(set);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  };
 
   return (
     <Sheet
@@ -103,91 +127,91 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
             <MessageText text={plan.summary} />
           </div>
           <div className="section">
-            <h3>ステップ</h3>
+            <h3>ワークフロー</h3>
             <p className="muted small">
               矢印の順に進みます。同じ列のステップは、同時に進められます。
               {change && "完了済み（引き継ぎ）のステップは完了として示します。"}
             </p>
-            <PlanFlow plan={plan} label="計画書のステップの流れ" />
-            <p>
+            <PlanFlow plan={plan} label="計画書のワークフロー" />
+          </div>
+          <div className="section">
+            <div className="ps-head">
+              <h3>CEOの承認を待つステップ</h3>
+              <button
+                type="button"
+                className="link"
+                onClick={() => setShown(allOpen ? new Set() : new Set(plan.steps.map((x) => x.id)))}
+              >
+                {allOpen ? "詳細をすべてたたむ" : "詳細をすべて開く"}
+              </button>
+            </div>
+            <p className="muted small">
               印を付けたステップは、終わったところでCEOの承認を待ちます。
               {open && origins.size > 0 && "前の版で選んだものと部長が勧めたものには、印を付けてあります。"}
             </p>
-            <table className="t">
-              <thead>
-                <tr>
-                  <th>No.</th>
-                  <th>ステップ</th>
-                  <th>先に完了するステップ</th>
-                  <th>担当</th>
-                  <th>成果物・確認方法</th>
-                  <th>書いてよい場所</th>
-                  <th>CEOの承認</th>
-                </tr>
-              </thead>
-              <tbody>
-                {plan.steps.map((s) => (
-                  <tr key={s.id}>
-                    <td className="num">{s.seq}</td>
-                    <td>
-                      <b className="strong">{s.title}</b>
-                      {s.detail && <MessageText className="sub" text={s.detail} />}
-                    </td>
-                    <td className="nowrap">{afterLabel(s.after)}</td>
-                    <td className="nowrap">
-                      {s.assigneeId ? personName(org, s.assigneeId) : <span className="state wait">人員待ち</span>}
-                      <div className="handle">{personHandle(org, s.assigneeId)}</div>
-                    </td>
-                    <td>
-                      <div className="pre">{s.deliverable}</div>
-                      <div className="sub pre">確認：{s.checkMethod}</div>
-                    </td>
-                    <td>{s.area ? <span className="path">{s.area}</span> : <span className="muted">指定なし</span>}</td>
-                    <td>
-                      {s.status === "done" ? (
-                        <span className="muted nowrap">完了済み（引き継ぎ）</span>
-                      ) : (
-                        <label className="inline-check">
-                          <input
-                            type="checkbox"
-                            className="chk"
-                            checked={approval.has(s.id)}
-                            disabled={!open}
-                            aria-label={`ステップ${s.seq}にCEOの承認を求める`}
-                            onChange={(e) => {
-                              const next = new Set(approval);
-                              if (e.target.checked) next.add(s.id);
-                              else next.delete(s.id);
-                              setApproval(next);
-                            }}
-                          />
-                          必要
-                          {origins.has(s.id) && (
-                            <span className="muted small nowrap">{APPROVAL_ORIGIN[origins.get(s.id) ?? "hint"]}</span>
-                          )}
-                        </label>
+            <ul className="ps-list">
+              {plan.steps.map((s) => (
+                <li key={s.id} className="ps">
+                  <div className="ps-main">
+                    <button
+                      type="button"
+                      className="ps-name"
+                      aria-expanded={shown.has(s.id)}
+                      onClick={() => setShown(toggle(shown, s.id))}
+                    >
+                      <Icon name="sortDown" />
+                      <span className="num">{s.seq}</span>
+                      <b>{s.title}</b>
+                    </button>
+                    {!shown.has(s.id) && <p className="ps-out">成果物：{s.deliverable}</p>}
+                  </div>
+                  <span className="ps-who">
+                    {s.assigneeId ? personName(org, s.assigneeId) : <span className="state wait">人員待ち</span>}
+                  </span>
+                  <span className="ps-ask">
+                    {s.status === "done" ? (
+                      <span className="muted">完了済み（引き継ぎ）</span>
+                    ) : (
+                      <label className="inline-check">
+                        <input
+                          type="checkbox"
+                          className="chk"
+                          checked={approval.has(s.id)}
+                          disabled={!open}
+                          aria-label={`ステップ${s.seq}にCEOの承認を求める`}
+                          onChange={() => setApproval(toggle(approval, s.id))}
+                        />
+                        CEOの承認
+                        {origins.has(s.id) && (
+                          <span className="muted small nowrap">{APPROVAL_ORIGIN[origins.get(s.id) ?? "hint"]}</span>
+                        )}
+                      </label>
+                    )}
+                  </span>
+                  {shown.has(s.id) && (
+                    <dl className="ask-fields ps-more">
+                      {s.detail && (
+                        <>
+                          <dt>内容</dt>
+                          <dd>
+                            <MessageText text={s.detail} />
+                          </dd>
+                        </>
                       )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      <dt>成果物</dt>
+                      <dd className="pre">{s.deliverable}</dd>
+                      <dt>確認方法</dt>
+                      <dd className="pre">{s.checkMethod}</dd>
+                      <dt>先に完了するステップ</dt>
+                      <dd>{afterLabel(s.after)}</dd>
+                      <dt>書いてよい場所</dt>
+                      <dd>{s.area ? <span className="path">{s.area}</span> : "指定なし"}</dd>
+                    </dl>
+                  )}
+                </li>
+              ))}
+            </ul>
           </div>
-          {open && (
-            <div className="section">
-              <h3>コメント</h3>
-              <textarea
-                ref={back.ref}
-                className="wide-input"
-                aria-label="コメント"
-                placeholder="例：ステップ2の見本は、社内の定例会議を題材にしてください。"
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-              />
-              {back.note}
-            </div>
-          )}
-          <Notice text={decision.error?.text} />
         </>
       )}
     </Sheet>

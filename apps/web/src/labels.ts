@@ -5,6 +5,7 @@ import type {
   CeoRequestStatus,
   DocumentInfo,
   MessageKind,
+  OpConfirm,
   Org,
   Position,
   ProjectSummary,
@@ -60,6 +61,21 @@ export function projectState(
 /** CEOの対応を待っている段階か */
 export const waitsForCeo = (phase: RunPhase | null) =>
   phase === "plan_review" || phase === "awaiting_approval" || phase === "completion_review";
+
+/** プロジェクトごとの、CEOの対応待ちの件数（依頼と権限プロンプト） */
+export const ceoItems = (p: ProjectSummary, ops: OpConfirm[] | undefined) =>
+  p.openRequests +
+  (ops ?? []).filter((c) => c.projectId === p.id && (c.status === "open" || c.status === "paused")).length;
+
+/** 一覧と全体進捗の並び：CEOの対応待ち → 中断中 → 進行中 → 次の回を待っている → 未依頼 → 完了・中止 */
+export function projectRank(p: ProjectSummary, ops: OpConfirm[] | undefined): number {
+  if (p.status === "draft") return 4;
+  if (p.status !== "requested") return 5;
+  if (ceoItems(p, ops) > 0 || waitsForCeo(p.phase)) return 0;
+  if (p.paused) return 1;
+  const between = p.recurring && (!p.phase || p.phase === "completed" || p.phase === "cancelled");
+  return between && !p.waiting ? 3 : 2;
+}
 
 export const STEP: Record<StepStatus, string> = {
   pending: "未着手",

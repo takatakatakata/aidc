@@ -79,7 +79,9 @@ fs.writeFileSync(out + "/metadata.json", "{}");
     // 登録するまでは押せず、どこで登録するかを示す
     const open = async () => {
       await toolbar(win).getByRole("button", { name: "プロジェクト一覧", exact: true }).click();
-      await win.getByRole("dialog", { name: "プロジェクト" }).getByRole("button", { name: "くらげタップ" }).click();
+      const list = win.getByRole("dialog", { name: "プロジェクト" });
+      await list.getByRole("button", { name: /^完了/ }).click();
+      await list.getByRole("button", { name: "くらげタップ" }).click();
       return win.getByRole("region", { name: "Expo に公開" });
     };
     let sec = await open();

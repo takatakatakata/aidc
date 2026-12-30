@@ -7,7 +7,7 @@ import { DocChips } from "./FileBrowser.tsx";
 import { useKept } from "./kept-text.ts";
 import { personName, REQUEST_KIND, REQUEST_STATUS, when } from "./labels.ts";
 import { MessageText } from "./Markdown.tsx";
-import { ActionButtons, ActionPlace, Notice, useNeedText } from "./ui.tsx";
+import { ActionButtons, ActionPlace, Clamp, Notice, useNeedText } from "./ui.tsx";
 
 /** CEOへの依頼を判断する。stale のときは最新の状態を読み直す */
 export function useDecide(request: CeoRequest | undefined, onDone?: () => void) {
@@ -32,6 +32,9 @@ export function useDecide(request: CeoRequest | undefined, onDone?: () => void) 
   return { busy, error, decide, clearError: () => setError(undefined) };
 }
 
+/** 本文を何行まで見せるか。計画書は確認の画面で全文を読むので短く、ほかはここで読んで決めるので長くする */
+export const bodyLines = (kind: CeoRequest["kind"]) => (kind === "plan_review" ? 3 : 6);
+
 /**
  * メッセージと受信箱とプロジェクトの詳細に出す、CEOへの依頼の枠。ここから承認・差し戻し・回答する。
  * プロジェクトの詳細（project）では、操作を画面の下に止めた帯（slot）に出し、目標・合格条件を添える（要件 Q078 (3)）
@@ -40,11 +43,14 @@ export function RequestCard({
   request,
   compact,
   project,
+  projectTitle,
   slot,
 }: {
   request: CeoRequest;
   compact?: boolean;
   project?: { goal: string };
+  /** 受信箱で、どのプロジェクトの依頼かを示す */
+  projectTitle?: string;
   slot?: HTMLElement | null;
 }) {
   const { org, nav } = useApp();
@@ -63,13 +69,34 @@ export function RequestCard({
   const toolApp =
     request.application && applicationType(request.application) !== "service" ? request.application : null;
   const label = `${REQUEST_KIND[request.kind]}：${request.title}`;
+  // 種類の札と同じ言葉で始まる題名は、札を残して省く
+  const prefix = `${REQUEST_KIND[request.kind]}：`;
+  const title = request.title.startsWith(prefix) ? request.title.slice(prefix.length) : request.title;
+  const dept = project ? undefined : org?.departments.find((d) => d.id === request.departmentId)?.name;
 
   return (
     <article className={open ? "ask open" : "ask"} aria-label={label}>
       <div className="ask-head">
         <span className="kind ceo">{REQUEST_KIND[request.kind]}</span>
-        <b>{request.title}</b>
+        <b>{title}</b>
       </div>
+      {open && !compact && (
+        <p className="ask-from">
+          {[dept, `${personName(org, request.fromId)}から`, when(request.createdAt)].filter(Boolean).join("・")}
+        </p>
+      )}
+      {!compact && !project && request.projectId && projectTitle && projectTitle !== title && (
+        <p className="ask-from">
+          プロジェクト：
+          <button
+            type="button"
+            className="link"
+            onClick={() => request.projectId && nav.open({ kind: "project", id: request.projectId })}
+          >
+            {projectTitle}
+          </button>
+        </p>
+      )}
       {open && project && (request.kind === "stage_approval" || request.kind === "completion_approval") && (
         <p className="ask-goal">
           <b>目標・合格条件</b>
@@ -78,7 +105,11 @@ export function RequestCard({
       )}
       <DocChips docs={request.documents} label="確認する資料" />
 
-      {!compact && !toolApp && request.body && <MessageText className="ask-body" text={request.body} />}
+      {!compact && !toolApp && request.body && (
+        <Clamp lines={bodyLines(request.kind)} more={request.kind !== "plan_review"}>
+          <MessageText className="ask-body" text={request.body} />
+        </Clamp>
+      )}
       {open && request.kind === "plan_review" && (
         <ActionPlace slot={slot}>
           {slot && <span className="note-left">ステップごとに、CEOの承認が必要かを選べます。</span>}
@@ -125,15 +156,6 @@ export function RequestCard({
             {request.kind === "stage_approval" && !project && !cancelling && (
               <button type="button" className="btn danger quiet" disabled={busy} onClick={() => setCancelling(true)}>
                 中止
-              </button>
-            )}
-            {request.projectId && !project && (
-              <button
-                type="button"
-                className="btn quiet"
-                onClick={() => request.projectId && nav.open({ kind: "project", id: request.projectId })}
-              >
-                プロジェクトを開く
               </button>
             )}
           </ActionButtons>
@@ -366,15 +388,6 @@ export function RequestCard({
             >
               確認しました
             </button>
-            {request.projectId && !project && (
-              <button
-                type="button"
-                className="btn quiet"
-                onClick={() => request.projectId && nav.open({ kind: "project", id: request.projectId })}
-              >
-                プロジェクトを開く
-              </button>
-            )}
           </div>
         </ActionPlace>
       )}
@@ -390,7 +403,6 @@ export function RequestCard({
           {request.comment && `：${request.comment}`}
         </p>
       )}
-      {open && <p className="from">{personName(org, request.fromId)}から</p>}
       <ActionPlace slot={error ? slot : undefined}>
         <Notice text={error?.text} />
       </ActionPlace>

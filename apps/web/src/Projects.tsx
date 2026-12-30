@@ -15,7 +15,7 @@ import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
 import { type PickedRef, RefPicker } from "./Library.tsx";
-import { deptName, personName, projectState, waitsForCeo, when } from "./labels.ts";
+import { ceoItems, deptName, personName, projectRank, projectState, waitsForCeo, when } from "./labels.ts";
 import { currentLayout } from "./phone.ts";
 import { ScheduleEditor } from "./Schedule.tsx";
 import { Icon, Notice, PhoneRow, Sheet, WithMore } from "./ui.tsx";
@@ -25,30 +25,41 @@ type Back = { onBack?: () => void };
 // ── 一覧 ─────────────────────────────
 
 const FILTERS = [
-  { key: "all", label: "すべて", test: () => true },
+  { key: "active", label: "依頼中", test: (p: ProjectSummary) => p.status === "requested" },
   { key: "draft", label: "未依頼", test: (p: ProjectSummary) => p.status === "draft" },
-  { key: "active", label: "依頼済み", test: (p: ProjectSummary) => p.status === "requested" },
-  {
-    key: "done",
-    label: "完了・中止",
-    test: (p: ProjectSummary) => p.status === "completed" || p.status === "cancelled",
-  },
+  { key: "completed", label: "完了", test: (p: ProjectSummary) => p.status === "completed" },
+  { key: "cancelled", label: "中止", test: (p: ProjectSummary) => p.status === "cancelled" },
+  { key: "all", label: "すべて", test: () => true },
 ] as const;
+type Filter = (typeof FILTERS)[number]["key"];
+/** 一度に出す件数。続きは「さらに表示」で足す */
+const PAGE = 30;
 
-export function ProjectList({ onBack }: Back) {
-  const { org, nav } = useApp();
+export function ProjectList({ filter: asked, onBack }: Back & { filter?: string }) {
+  const { org, nav, ops } = useApp();
   const list = useLive<ProjectSummary[]>("/api/projects", ["projects"]);
   const settings = useLive<SettingsResponse>("/api/settings", []);
-  const [chosen, setFilter] = useState<(typeof FILTERS)[number]["key"]>();
+  const [chosen, setFilter] = useState<Filter | undefined>(FILTERS.find((f) => f.key === asked)?.key);
   // 選ぶまでは、設定 › オフィス表示の既定の絞り込み
-  const initial = FILTERS.find((f) => f.key === settings.data?.values["office.listFilter"])?.key ?? "all";
+  const initial = FILTERS.find((f) => f.key === settings.data?.values["office.listFilter"])?.key ?? "active";
   const filter = chosen ?? initial;
-  const rows = (list.data ?? []).filter(FILTERS.find((f) => f.key === filter)?.test ?? (() => true));
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(PAGE);
+  const all = list.data ?? [];
+  // CEOの対応待ちを上に集める。同じ並びの中では、届いた順（新しいものが上）のまま
+  const words = query.trim().toLowerCase();
+  const found = all
+    .filter(FILTERS.find((f) => f.key === filter)?.test ?? (() => true))
+    .filter((p) => !words || `${p.title} ${deptName(org, p.departmentId)}`.toLowerCase().includes(words))
+    .map((p) => ({ p, rank: projectRank(p, ops), asks: ceoItems(p, ops) }))
+    .sort((a, b) => a.rank - b.rank);
+  const rows = found.slice(0, limit);
+  // 終わったものに、CEOの対応はない
+  const ended = filter === "completed" || filter === "cancelled";
 
   return (
     <Sheet
       title="プロジェクト"
-      sub="作成したプロジェクトを部署に依頼します"
       onClose={nav.close}
       onBack={onBack}
       wide
@@ -59,34 +70,56 @@ export function ProjectList({ onBack }: Back) {
         </button>
       }
     >
-      <div className="seg">
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            className={filter === f.key ? "active" : ""}
-            aria-pressed={filter === f.key}
-            onClick={() => setFilter(f.key)}
-          >
-            {f.label}
-          </button>
-        ))}
+      <div className="pl-bar">
+        {/* biome-ignore lint/a11y/useSemanticElements: 表示を絞るボタンの並び */}
+        <div className="seg" role="group" aria-label="状態で絞り込む">
+          {FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              className={filter === f.key ? "active" : ""}
+              aria-pressed={filter === f.key}
+              onClick={() => {
+                setFilter(f.key);
+                setLimit(PAGE);
+              }}
+            >
+              {f.label}
+              <span className="seg-n">{all.filter(f.test).length}</span>
+            </button>
+          ))}
+        </div>
+        <label className="fb-search">
+          <Icon name="search" />
+          <input
+            type="search"
+            aria-label="プロジェクトを探す"
+            placeholder="名前・部署で探す"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setLimit(PAGE);
+            }}
+          />
+        </label>
       </div>
       <Notice text={list.error} />
       {list.data && rows.length === 0 && (
         <p className="empty">
           {list.data.length === 0
             ? "まだプロジェクトがありません。「プロジェクトを作成」から始めます。"
-            : "該当するプロジェクトはありません。"}
+            : words || filter === "all"
+              ? "該当するプロジェクトはありません。"
+              : `${FILTERS.find((f) => f.key === filter)?.label}のプロジェクトはありません。`}
         </p>
       )}
       {rows.length > 0 && currentLayout() === "phone" && (
         <ul className="ph-rows">
-          {rows.map((p) => (
+          {rows.map(({ p, asks }) => (
             <PhoneRow
               key={p.id}
               title={p.title}
-              sub={<ProjectSub p={p} />}
+              sub={<ProjectSub p={p} asks={asks} />}
               onClick={() => nav.open({ kind: "project", id: p.id })}
             />
           ))}
@@ -98,46 +131,50 @@ export function ProjectList({ onBack }: Back) {
             <tr>
               <th>プロジェクト名</th>
               <th>状態</th>
+              {!ended && <th>CEOの対応</th>}
               <th>部署</th>
-              <th>定期実行</th>
               <th>ステップ</th>
-              <th>CEOの対応</th>
               <th>更新</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((p) => (
+            {rows.map(({ p, asks }) => (
               <tr key={p.id}>
                 <td>
                   <button type="button" className="link" onClick={() => nav.open({ kind: "project", id: p.id })}>
                     {p.title}
                   </button>
+                  {p.recurring && <div className="sub">定期実行：{p.recurring}</div>}
                 </td>
                 <td className="nowrap">
                   <span className={waitsForCeo(p.phase) ? "state wait" : "state"}>{projectState(p)}</span>
                 </td>
+                {!ended && <td className={asks ? "num ov-ceo" : "num"}>{asks ? `${asks}件` : "—"}</td>}
                 <td className="nowrap">{deptName(org, p.departmentId)}</td>
-                <td>{p.recurring || <span className="muted">なし</span>}</td>
                 <td className="num nowrap">{p.stepsTotal ? `${p.stepsDone} / ${p.stepsTotal}` : "—"}</td>
-                <td className="num">{p.openRequests ? `${p.openRequests}件` : "—"}</td>
                 <td className="nowrap muted">{when(p.updatedAt)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      {found.length > rows.length && (
+        <button type="button" className="btn pl-more" onClick={() => setLimit(limit + PAGE)}>
+          さらに表示（残り{found.length - rows.length}件）
+        </button>
+      )}
     </Sheet>
   );
 }
 
 /** スマホの一覧の補足：状態、部署、定期実行、ステップ、CEOの対応、更新。値のない項目は出さない */
-function ProjectSub({ p }: { p: ProjectSummary }) {
+function ProjectSub({ p, asks }: { p: ProjectSummary; asks: number }) {
   const { org } = useApp();
   const facts = [
+    asks > 0 && `CEOの対応 ${asks}件`,
     p.departmentId && deptName(org, p.departmentId),
     p.recurring,
     p.stepsTotal > 0 && `ステップ ${p.stepsDone}/${p.stepsTotal}`,
-    p.openRequests > 0 && `CEOの対応 ${p.openRequests}件`,
     `更新 ${when(p.updatedAt)}`,
   ].filter(Boolean);
   return (
@@ -493,7 +530,7 @@ export function Field({
   optional?: boolean;
   /** いつも見せる説明。1文、全角40字まで */
   help?: string;
-  /** 「?」で開く補足 */
+  /** 「i」で開く補足 */
   more?: React.ReactNode;
   children: React.ReactNode;
 }) {

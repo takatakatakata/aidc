@@ -94,7 +94,7 @@ test("同時に動かす：3人が同時に作業中になり、報告で表示�
     await win.getByRole("dialog", { name: "プロジェクト" }).getByRole("button", { name: TITLE }).click();
     const detail = win.getByRole("dialog", { name: TITLE });
     const sum = detail.getByRole("list", { name: "実行中のステップ" });
-    const flow = detail.getByRole("group", { name: "ステップの流れ" });
+    const flow = detail.getByRole("group", { name: "ワークフロー" });
     const card = (n: number) => flow.locator(`[data-seq="${n}"]`);
     await expect(sum).toContainText("作業中 3件");
     for (const n of [1, 2, 3]) await expect(card(n)).toHaveAttribute("data-state", "working");

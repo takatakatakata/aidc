@@ -76,10 +76,7 @@ export function AdvisorRoom({ threadId, onThread }: { threadId?: string; onThrea
     <>
       <div className="room-head">
         <h2>相談役</h2>
-        <p>
-          {adv ? `${adv.name} @${adv.handle}（相談役）` : "相談役"}
-          に何でも相談できます。部長やメンバーには指示しません。
-        </p>
+        <p>何でも相談できます。部長やメンバーには指示しません。</p>
         <div className="threads" role="tablist" aria-label="相談のスレッド">
           {(list.data ?? []).map((t) => (
             <span key={t.id} className={t.id === current?.id ? "thread th active" : "thread th"}>
@@ -106,6 +103,7 @@ export function AdvisorRoom({ threadId, onThread }: { threadId?: string; onThrea
             </span>
           ))}
           <button type="button" className="thread th-new" onClick={() => void fresh()}>
+            <Icon name="plus" />
             新しい相談
           </button>
         </div>
@@ -185,7 +183,7 @@ export function AdvisorRoom({ threadId, onThread }: { threadId?: string; onThrea
           people={adv ? [adv] : []}
           peopleLabel="相談役の部屋にいる人"
           placeholder="相談役に相談する（例：このプロジェクトを評価して）"
-          hint="操作の案は、あなたが確認してから実行します。「@」で宛先の候補が出ます。"
+          hint="操作の案は、あなたが確認してから実行します。"
           onSend={async (body) => {
             await call("POST", `/api/advisor/threads/${current.id}/messages`, { body });
           }}

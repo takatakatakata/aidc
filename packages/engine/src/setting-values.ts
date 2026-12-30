@@ -116,8 +116,8 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   "office.plate": { default: "status", check: oneOf(["status", "name"]), label: "部署の札" },
   "office.start": { default: "all", check: area, label: "最初に開くエリア" },
   "office.listFilter": {
-    default: "all",
-    check: oneOf(["all", "draft", "active", "done"]),
+    default: "active",
+    check: oneOf(["active", "draft", "completed", "cancelled", "all"]),
     label: "プロジェクト一覧の既定の絞り込み",
   },
   "access.folders": { default: "[]", check: folderList, label: "専用フォルダに選べる場所" },
@@ -143,7 +143,10 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
 export const KEYS = Object.keys(SETTINGS) as Key[];
 
 export function settingValue(db: DatabaseSync, key: Key): string {
-  return one<{ value: string }>(db, "SELECT value FROM settings WHERE key = ?", key)?.value ?? SETTINGS[key].default;
+  const value = one<{ value: string }>(db, "SELECT value FROM settings WHERE key = ?", key)?.value;
+  // v0.133 で「完了・中止」を2つに分けた。前の版で選んでいたら「完了」で開く
+  if (key === "office.listFilter" && value === "done") return "completed";
+  return value ?? SETTINGS[key].default;
 }
 
 /** UltraCode の規模（Q127）。保存した値が分からなければ既定の小 */

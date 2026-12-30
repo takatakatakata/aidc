@@ -1,10 +1,10 @@
 import type { Employee, Org } from "@aidc/shared";
-import { useRef, useState } from "react";
+import { type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import { Avatar } from "./Avatar.tsx";
 import { errorText } from "./api.ts";
 import { POSITION } from "./labels.ts";
 import { isPhone } from "./phone.ts";
-import { Notice } from "./ui.tsx";
+import { Notice, WithMore } from "./ui.tsx";
 
 // 部署の部屋と相談役の部屋で使う、送信者の表示と送信欄
 
@@ -33,8 +33,14 @@ export function SenderLabel({ org, id }: { org?: Org; id: string }) {
 export const roleLabel = (e: Employee) =>
   e.dismissed ? "解雇済み" : e.position === "member" ? e.roleName : POSITION[e.position];
 
+/** 送信欄の高さ。下は2行分、上は画面の半分まで */
+const MIN_H = 56;
+const maxHeight = () => Math.max(MIN_H, Math.round(window.innerHeight / 2));
+const fit = (h: number) => Math.min(maxHeight(), Math.max(MIN_H, Math.round(h)));
+
 /**
- * 送信欄。「@」の後の入力で、部屋にいる人を候補に出す（ID・名前・役割で絞り込む）。
+ * 送信欄。文の長さに合わせて伸びる。上の縁を引くと好きな高さにでき、ダブルクリックで自動に戻る。
+ * 「@」の後の入力で、部屋にいる人を候補に出す（ID・名前・役割で絞り込む）。
  * ↑↓で選び、Enter・Tab・クリックで「@ID」を入れる。Esc で閉じる。送信は Command（Ctrl）+ Enter
  */
 export function Composer({
@@ -84,6 +90,25 @@ export function Composer({
       el.setSelectionRange(pos, pos);
     });
   };
+  // 手で決めた高さ。なければ文の長さに合わせる
+  const [height, setHeight] = useState<number>();
+  const [shown, setShown] = useState(MIN_H);
+  const drag = useRef<{ y: number; h: number }>(undefined);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 文が変わるたびに測り直す
+  useLayoutEffect(() => {
+    const el = ta.current;
+    if (!el) return;
+    el.style.height = "0";
+    const next = height ?? fit(el.scrollHeight + 2);
+    el.style.height = `${next}px`;
+    setShown(next);
+  }, [body, height]);
+  const onDrag = (e: PointerEvent) => {
+    if (drag.current) setHeight(fit(drag.current.h + drag.current.y - e.clientY));
+  };
+  const endDrag = () => {
+    drag.current = undefined;
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const send = async () => {
@@ -93,6 +118,7 @@ export function Composer({
     try {
       await onSend(body);
       setBody("");
+      setHeight(undefined);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -101,6 +127,34 @@ export function Composer({
   };
   return (
     <div className="composer">
+      {/* biome-ignore lint/a11y/useSemanticElements: 引いて動かす境目。hr は操作できない */}
+      <div
+        className="composer-grip"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="入力欄の高さ"
+        aria-valuemin={MIN_H}
+        aria-valuemax={maxHeight()}
+        aria-valuenow={shown}
+        title="上下に引くと、入力欄の高さが変わります"
+        tabIndex={0}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { y: e.clientY, h: shown };
+        }}
+        onPointerMove={onDrag}
+        onPointerUp={(e) => {
+          onDrag(e);
+          endDrag();
+        }}
+        onPointerCancel={endDrag}
+        onDoubleClick={() => setHeight(undefined)}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+          e.preventDefault();
+          setHeight(fit(shown + (e.key === "ArrowUp" ? 24 : -24)));
+        }}
+      />
       {mention && (
         <div className="mention-pop" role="listbox" id="mention-pop" aria-label="メンションの候補">
           <div className="mp-head">{peopleLabel}</div>
@@ -176,8 +230,9 @@ export function Composer({
         </button>
       </form>
       <div className="hint">
-        {hint}
-        {isPhone() ? "" : "（Command + Enter でも送信できます）"}
+        <WithMore more={`「@」で宛先の候補が出ます。${isPhone() ? "" : "Command + Enter でも送信できます。"}`}>
+          <span>{hint}</span>
+        </WithMore>
       </div>
       <Notice text={error} />
     </div>

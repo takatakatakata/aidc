@@ -133,9 +133,9 @@ describe("部署の中での並列作業（段階A 依存のある計画書）",
     await engine.step(); // @ren：設計
     await engine.step(); // 部長：設計を受理し、計画を変える
     expect(agent.results["misaki-03"]?.[2]).toMatch(/^OK/);
-    // CEOへの知らせに、ステップごとの依存が添えられる
+    // CEOへの知らせは確認のお願いだけ。概要とステップは計画書で読む（v0.133）
     const msgs = queries.messages(t.db, t.deptId);
-    expect(msgs.at(-1)?.body).toMatch(/5\. 統合（@ren）・ステップ2・3のあと/);
+    expect(msgs.at(-1)?.body).toBe("@ceo 計画を変更したいので、計画書（第2版）を出し直しました。確認をお願いします。");
     t.approvePlan();
     expect(t.steps().map((s) => [s.seq, s.after, s.area, s.status])).toEqual([
       [1, [], "", "done"],

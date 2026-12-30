@@ -298,3 +298,12 @@ describe("安全装置", () => {
     expect(withConn[4]?.state).toBe("GitHub「a/b」：版の印 1日1回まで、書き込み 1時間に10件まで");
   });
 });
+
+describe("プロジェクト一覧の既定の絞り込み（v0.133）", () => {
+  it("はじめは依頼中。前の版で「完了・中止」を選んでいたら「完了」で開き、もう選べない", () => {
+    const store = openStore(":memory:");
+    expect(settingValue(store.db, "office.listFilter")).toBe("active");
+    store.db.prepare("INSERT INTO settings (key, value) VALUES ('office.listFilter', 'done')").run();
+    expect(settingValue(store.db, "office.listFilter")).toBe("completed");
+  });
+});

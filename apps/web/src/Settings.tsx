@@ -335,10 +335,11 @@ const PLATE = [
   ["name", "部署名だけ"],
 ] as const;
 export const LIST_FILTER = [
-  ["all", "すべて"],
+  ["active", "依頼中"],
   ["draft", "未依頼"],
-  ["active", "依頼済み"],
-  ["done", "完了・中止"],
+  ["completed", "完了"],
+  ["cancelled", "中止"],
+  ["all", "すべて"],
 ] as const;
 
 /** いくつかから1つを選ぶ（押したものが選ばれる） */
@@ -773,7 +774,7 @@ function RunTab({ value, set }: TabProps) {
           k="run.workflowSize"
           options={WORKFLOW_SIZE}
           help="大きくすると、使用制限に早く達します。"
-          more={`UltraCode の権限を持つ社員が、1回の作業の中でサブエージェントを並列に動かすときの目安です。1つのワークフローで同時に動くのは、小は${WORKFLOW_MAX_CONCURRENT.small}件まで、中は${WORKFLOW_MAX_CONCURRENT.medium}件まで、大は${WORKFLOW_MAX_CONCURRENT.large}件まで。既定は小です。`}
+          more={`UltraCode の権限を持つ社員が、1回の作業の中でサブエージェントを並列に動かすときの目安です。UltraCode のワークフロー1つで同時に動くのは、小は${WORKFLOW_MAX_CONCURRENT.small}件まで、中は${WORKFLOW_MAX_CONCURRENT.medium}件まで、大は${WORKFLOW_MAX_CONCURRENT.large}件まで。既定は小です。`}
           value={value}
           set={set}
         />

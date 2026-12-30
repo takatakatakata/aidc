@@ -3,7 +3,7 @@ import { createContext, useContext } from "react";
 
 /** 重ねて開くシート */
 export type SheetState =
-  | { kind: "projects" }
+  | { kind: "projects"; filter?: string }
   | { kind: "project"; id: string }
   | { kind: "form"; id?: string }
   | { kind: "request"; id: string }

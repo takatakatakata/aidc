@@ -34,7 +34,7 @@ test("部署の側から未依頼のプロジェクトを依頼でき、業務�
     await expect(win.getByRole("button", { name: "部署に依頼" })).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();
     await toolbar(win).getByRole("button", { name: "プロジェクト一覧" }).click();
-    await win.getByRole("button", { name: "未依頼", exact: true }).click();
+    await win.getByRole("button", { name: /^未依頼/ }).click();
     await expect(win.getByText("議事録の手引き")).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();
 

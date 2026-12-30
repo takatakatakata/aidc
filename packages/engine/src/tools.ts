@@ -3,7 +3,6 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import type { ApplicationData, Capability, GithubLevel, PermissionAsk, StaffingData } from "@aidc/shared";
 import {
   APPLICATION_TYPE_LABEL,
-  afterLabel,
   applicationType,
   areaProblem,
   parseAfter,
@@ -1373,8 +1372,6 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         if ("error" in parsed) throw new ToolError(parsed.error);
         return parsed.after;
       }
-      // 1つ前のあと、の並びでない依存があれば、知らせに全ステップの依存を添える
-      const branched = resolved.some((s, i) => s.after.join() !== (i === 0 ? "" : String(i)));
       function carriedStep(n: unknown, i: number) {
         if (n === undefined || n === null) return undefined;
         if (!before) throw new ToolError("carry_over は、実行中に計画を変更するときだけ使えます");
@@ -1454,12 +1451,8 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       setPhase(ctx, r.id, "plan_review");
       say(
         "ceo_request",
-        `@${ceoHandle} ${change ? "計画を変更したいので、" : ""}計画書${revision > 1 ? `（第${revision}版）` : ""}を${change ? "出し直しました" : "作りました"}。確認をお願いします。\n${summary}\n${resolved
-          .map(
-            (s, i) =>
-              `${i + 1}. ${s.title}（${s.assignee ? `@${s.assignee.handle}` : "人員待ち"}）${branched ? `・${afterLabel(s.after)}` : ""}${s.carried ? "：完了済み（引き継ぎ）" : ""}`,
-          )
-          .join("\n")}`,
+        // 概要とステップは計画書で読めるので、メッセージに書き写さない（要件 v0.133）
+        `@${ceoHandle} ${change ? "計画を変更したいので、" : ""}計画書${revision > 1 ? `（第${revision}版）` : ""}を${change ? "出し直しました" : "作りました"}。確認をお願いします。`,
         { requestId: reqId },
       );
       return `計画書（第${revision}版、${resolved.length}ステップ${carriedSeqs.length ? `、うち${carriedSeqs.length}ステップは完了済みとして引き継ぎ` : ""}）をCEOに提出しました。CEOの確認を待ってください。承認されるまで、いまの計画書のまま止まります。今回の作業はここで終えてください。`;

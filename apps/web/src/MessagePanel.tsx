@@ -9,9 +9,9 @@ import { isOpen, MESSAGE_KIND, personName, projectState, when } from "./labels.t
 import { MessageText } from "./Markdown.tsx";
 import { isOpenOp, OpConfirmCard } from "./OpConfirmCard.tsx";
 import { isPhone } from "./phone.ts";
-import { RequestCard } from "./RequestCard.tsx";
-import { Icon, Notice } from "./ui.tsx";
-import { useShownOpen } from "./useShown.ts";
+import { bodyLines, RequestCard } from "./RequestCard.tsx";
+import { Clamp, Icon, Notice } from "./ui.tsx";
+import { useProjectTitles, useShownOpen } from "./useShown.ts";
 
 export type { MessageTarget };
 
@@ -299,28 +299,19 @@ function Inbox({ focusId }: { focusId?: string }) {
   const { inbox, ops } = useApp();
   const [all, setAll] = useState(false);
   const visible = useShownOpen(inbox);
+  const titles = useProjectTitles();
   const list = (inbox ?? []).filter((r) => all || visible(r) || r.id === focusId);
   const opList = (ops ?? []).filter((c) => all || isOpenOp(c) || c.id === focusId);
   return (
     <>
-      <div className="room-head">
+      <div className="room-head with-act">
         <h2>受信箱</h2>
-        <p>部長からCEOへの依頼（計画書の確認・承認・質問・報告）と、社員の権限プロンプト</p>
-        <div className="threads">
-          <button
-            type="button"
-            className={all ? "thread" : "thread active"}
-            aria-pressed={!all}
-            onClick={() => setAll(false)}
-          >
+        {/* biome-ignore lint/a11y/useSemanticElements: 表示を絞るボタンの並び */}
+        <div className="seg sm" role="group" aria-label="表示する依頼">
+          <button type="button" className={all ? "" : "active"} aria-pressed={!all} onClick={() => setAll(false)}>
             対応待ち
           </button>
-          <button
-            type="button"
-            className={all ? "thread active" : "thread"}
-            aria-pressed={all}
-            onClick={() => setAll(true)}
-          >
+          <button type="button" className={all ? "active" : ""} aria-pressed={all} onClick={() => setAll(true)}>
             すべて
           </button>
         </div>
@@ -334,7 +325,7 @@ function Inbox({ focusId }: { focusId?: string }) {
         ))}
         {list.map((r) => (
           <div key={r.id} className={r.id === focusId ? "inbox-entry focus" : "inbox-entry"}>
-            <RequestCard request={r} />
+            <RequestCard request={r} projectTitle={titles.get(r.projectId ?? "")} />
           </div>
         ))}
       </div>
@@ -436,7 +427,13 @@ export function Room({ departmentId }: { departmentId: string }) {
                   )}
                   <span>{when(m.createdAt)}</span>
                 </div>
-                <MessageText className="m-text" text={m.body} handles={handles} me={ceoHandle} />
+                {m.kind === "ceo_request" ? (
+                  <Clamp lines={bodyLines(inbox?.find((x) => x.id === m.requestId)?.kind ?? "report")}>
+                    <MessageText className="m-text" text={m.body} handles={handles} me={ceoHandle} />
+                  </Clamp>
+                ) : (
+                  <MessageText className="m-text" text={m.body} handles={handles} me={ceoHandle} />
+                )}
                 {m.kind === "ceo_request" &&
                   m.requestId &&
                   (() => {
@@ -472,7 +469,7 @@ export function Room({ departmentId }: { departmentId: string }) {
           placeholder={
             boss ? `@${boss.handle} へ送信（${dept?.name}の部長）` : "部長への指示や質問を書きます（@ID でメンション）"
           }
-          hint="メンバーへの指示は部長を経由します。「@」で宛先の候補が出ます。"
+          hint="メンバーへの指示は、部長を経由します。"
           onSend={async (body) => {
             await call("POST", `/api/rooms/${departmentId}/messages`, { body });
           }}

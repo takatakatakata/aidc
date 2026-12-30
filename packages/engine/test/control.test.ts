@@ -138,7 +138,7 @@ describe("中止", () => {
     await t.agent.hung;
     cancelProject(t.ctx, t.pid, t.project().version, "方針が変わったため");
     await running;
-    expect(t.project()).toMatchObject({ cancelling: true, status: "requested" });
+    expect(t.project()).toMatchObject({ cancelling: true, status: "requested", endedAt: null });
     expect(t.project().run?.tasks[0]).toMatchObject({ status: "cancelled", state: "取消" });
     expect(queries.requests(t.db).filter((r) => r.status === "open")).toHaveLength(0);
     // 中止の受付のあとは、再開・中断・二重の中止はできない
@@ -151,6 +151,8 @@ describe("中止", () => {
     expect(t.agent.results["misaki-03"]?.[1]).toMatch(/^OK .*中止しました/);
     const p = t.project();
     expect(p).toMatchObject({ status: "cancelled", phase: "cancelled", cancelling: false });
+    // 全体進捗で終わった札を1日で外すために、終わった日時を返す（v0.133）
+    expect(Date.parse(p.endedAt ?? "")).toBeGreaterThan(0);
     const record = p.run?.documents.find((d) => d.kind === "record");
     expect(record?.title).toMatch(/（中止）$/);
     expect(queries.messages(t.db, t.dept.id)).toHaveLength(0);

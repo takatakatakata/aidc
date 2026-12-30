@@ -708,6 +708,8 @@ export interface ProjectSummary {
   version: number;
   createdAt: string;
   updatedAt: string;
+  /** 完了・中止した日時。まだなら null（全体進捗で、終わった札を1日で外す） */
+  endedAt: string | null;
 }
 
 export type StepStatus = "pending" | "in_progress" | "awaiting_approval" | "done";

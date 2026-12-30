@@ -76,7 +76,7 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
         await card.getByRole("button", { name: "計画書を確認" }).click();
         const review = win.getByRole("dialog", { name: /計画(書|の変更)の確認/ });
         const boxes = review.getByRole("checkbox");
-        await review.getByRole("table").waitFor();
+        await boxes.first().waitFor();
         const n = await boxes.count();
         let checked = 0;
         for (let j = 0; j < n; j++) if (await boxes.nth(j).isChecked()) checked++;
@@ -130,6 +130,8 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
     // 完了：一覧で完了になり、実績書が資料として開ける
     await dock.getByRole("button", { name: "プロジェクト一覧", exact: true }).click();
     const list = win.getByRole("dialog", { name: "プロジェクト" });
+    await expect(list.getByRole("button", { name: /^依頼中/ })).toHaveAttribute("aria-pressed", "true");
+    await list.getByRole("button", { name: /^完了/ }).click();
     await expect(list.getByRole("row", { name: new RegExp(`${TITLE}.*完了`) })).toBeVisible({ timeout: 20_000 });
     await list.getByRole("button", { name: TITLE }).click();
     const detail = win.getByRole("dialog", { name: TITLE });
@@ -192,7 +194,7 @@ test("進行中のプロジェクトを、詳細から中断・再開し、確�
     await detail.getByRole("menuitem", { name: "プロジェクトを中止" }).click();
     await detail.getByLabel(/中止の理由/).fill("方針が変わったため");
     await detail.getByRole("button", { name: "中止する" }).click();
-    await detail.getByRole("tab", { name: "成果" }).click();
+    await detail.getByRole("tab", { name: "成果物" }).click();
     await expect(detail.getByRole("listitem").filter({ hasText: "（中止）" })).toBeVisible({ timeout: 20_000 });
     await expect(dock.getByRole("button", { name: /Message\s*1/ })).toBeHidden();
   } finally {

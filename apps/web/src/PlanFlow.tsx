@@ -53,7 +53,7 @@ export function PlanFlow({
   tasks,
   stopped,
   departmentId,
-  label = "ステップの流れ",
+  label = "ワークフロー",
 }: {
   plan: Plan;
   /** なければ計画だけ（状態なし）の表示 */

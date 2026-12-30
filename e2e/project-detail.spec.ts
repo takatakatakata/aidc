@@ -122,7 +122,7 @@ test("プロジェクトの詳細で対応でき、書きかけのコメント�
     await expect(card.getByRole("textbox")).toHaveValue(COMMENT);
     await open();
     await expect(acts.getByRole("textbox")).toHaveValue(COMMENT);
-    await expect(detail.getByRole("tab", { name: "計画" })).toHaveAttribute("aria-selected", "true");
+    await expect(detail.getByRole("tab", { name: "ワークフロー" })).toHaveAttribute("aria-selected", "true");
 
     // 権限プロンプトも同じ場所に並び、1件ずつ答える
     const db = new DatabaseSync(join(dataDir, "aidc.sqlite"));
@@ -205,11 +205,13 @@ test("「…」のメニューとタブをキーボードで操作でき、Esc �
     await toolbar(win).getByRole("button", { name: "プロジェクト一覧", exact: true }).click();
     await win.getByRole("dialog", { name: "プロジェクト" }).getByRole("button", { name: TITLE }).click();
 
+    // ふだんはワークフローから開く。並びは、依頼内容、計画、ワークフロー、成果物、設定（v0.133）
+    await expect(detail.getByRole("tab")).toHaveText(["依頼内容", "計画", "ワークフロー", "成果物", "設定"]);
     const plan = detail.getByRole("tab", { name: "計画" });
     await plan.focus();
     await win.keyboard.press("ArrowRight");
-    await expect(detail.getByRole("tab", { name: "成果" })).toBeFocused();
-    await expect(detail.getByRole("tab", { name: "成果" })).toHaveAttribute("aria-selected", "true");
+    await expect(detail.getByRole("tab", { name: "ワークフロー" })).toBeFocused();
+    await expect(detail.getByRole("tab", { name: "ワークフロー" })).toHaveAttribute("aria-selected", "true");
     await win.keyboard.press("End");
     await expect(detail.getByRole("tabpanel", { name: "設定" })).toContainText("権限モード");
   } finally {

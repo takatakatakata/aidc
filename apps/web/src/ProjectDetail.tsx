@@ -54,15 +54,17 @@ function phaseSteps(completionApproval: boolean) {
   return steps;
 }
 
-/** 状態に合った、最初に開くタブ。終わったもの・完了承認待ちは成果から見る */
+/** 状態に合った、最初に開くタブ。ふだんはワークフロー、計画書ができるまでは依頼内容、終わったもの・完了承認待ちは成果物から見る */
 const firstTab = (p: ProjectDetail): ProjectTab =>
   p.run
     ? ["completion_review", "completed", "cancelled"].includes(p.run.phase)
       ? "out"
-      : "plan"
+      : p.run.plan
+        ? "flow"
+        : "body"
     : p.schedule
       ? "rounds"
-      : "plan";
+      : "body";
 
 export function ProjectDetailSheet({ id, onBack }: { id: string; onBack?: () => void }) {
   const { org, nav } = useApp();
@@ -79,7 +81,7 @@ export function ProjectDetailSheet({ id, onBack }: { id: string; onBack?: () => 
   const [tab, setTab] = useState(() => projectView(id).tab);
   const start = useRef<ProjectTab>(undefined);
   if (p && p.status !== "draft") start.current ??= firstTab(p);
-  const now = tab ?? start.current ?? "plan";
+  const now = tab ?? start.current ?? "flow";
   const choose = (t: ProjectTab) => {
     setTab(t);
     keepView(id, { tab: t });
@@ -171,7 +173,7 @@ export function ProjectDetailSheet({ id, onBack }: { id: string; onBack?: () => 
         <div className="pd">
           <Progress project={p} />
           <Desk desk={desk} project={p} slot={slot} />
-          <Tabs project={p} tab={now} onTab={choose} asked={desk.item?.request?.kind === "plan_review"} />
+          <Tabs project={p} tab={now} onTab={choose} />
         </div>
       )}
     </Sheet>
@@ -306,32 +308,23 @@ function Desk({
 // ── タブ ─────────────────────────────
 
 const TABS: [ProjectTab, string][] = [
-  ["plan", "計画"],
-  ["out", "成果"],
   ["body", "依頼内容"],
+  ["plan", "計画"],
+  ["flow", "ワークフロー"],
+  ["out", "成果物"],
   ["set", "設定"],
 ];
 
-/** asked：計画書の確認を上に出している（概要は同じ文なので、計画のタブでは省く） */
-function Tabs({
-  project: p,
-  tab,
-  onTab,
-  asked,
-}: {
-  project: ProjectDetail;
-  tab: ProjectTab;
-  onTab(t: ProjectTab): void;
-  asked: boolean;
-}) {
+function Tabs({ project: p, tab, onTab }: { project: ProjectDetail; tab: ProjectTab; onTab(t: ProjectTab): void }) {
   const id = useId();
   const tabs: [ProjectTab, string][] = p.schedule ? [...TABS, ["rounds", "定期実行"]] : TABS;
-  const now = tabs.some(([k]) => k === tab) ? tab : "plan";
+  const now = tabs.some(([k]) => k === tab) ? tab : "flow";
   return (
     <>
       <TabBar id={id} label="プロジェクトの内容" tabs={tabs} value={now} onChange={onTab} />
       <div className="pd-panel" role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${now}`}>
-        {now === "plan" && <PlanTab project={p} asked={asked} />}
+        {now === "plan" && <PlanTab project={p} />}
+        {now === "flow" && <FlowTab project={p} />}
         {now === "out" && <Results project={p} />}
         {now === "body" && <Body project={p} />}
         {now === "set" && <ProjectSettings project={p} />}
@@ -341,24 +334,40 @@ function Tabs({
   );
 }
 
-const STEPS_KEY = "aidc.planView";
+/** ワークフロー：ステップの流れと今の状態、使用量。進み具合を見るときに一番よく使う */
+function FlowTab({ project: p }: { project: ProjectDetail }) {
+  const { run } = p;
+  if (!run) return <p className="muted">まだ始まっていません。</p>;
+  const { plan } = run;
+  const stopped =
+    run.phase === "cancelled" ? "中止" : p.cancelling ? "中止の手続き中" : p.paused ? "中断中" : undefined;
+  return (
+    <>
+      {plan ? (
+        <section className="pd-sec">
+          {/* 承認された計画書だけ、ステップの状態（作業中・依頼待ちなど）を出す */}
+          <PlanFlow
+            plan={plan}
+            tasks={plan.status === "approved" ? (run.tasks ?? []) : undefined}
+            stopped={stopped}
+            departmentId={run.departmentId}
+          />
+        </section>
+      ) : (
+        <p className="muted">計画書はまだありません。部長が作成すると、ここに流れを表示します。</p>
+      )}
+      <Usage run={run} />
+    </>
+  );
+}
 
-/** 計画書とステップ、使用量 */
-function PlanTab({ project: p, asked }: { project: ProjectDetail; asked: boolean }) {
+/** 計画：計画書の概要と、ステップごとの成果物・担当・状態の表 */
+function PlanTab({ project: p }: { project: ProjectDetail }) {
   const { org, nav } = useApp();
-  const [stepsAs, setStepsAs] = useState<"flow" | "list">(localStorage.getItem(STEPS_KEY) === "list" ? "list" : "flow");
-  const pick = (v: "flow" | "list") => {
-    setStepsAs(v);
-    localStorage.setItem(STEPS_KEY, v);
-  };
   const { run } = p;
   const plan = run?.plan;
   if (!run) return <p className="muted">まだ始まっていません。</p>;
   const tasks = run.tasks ?? [];
-  // 承認された計画書だけ、ステップの状態（作業中・依頼待ちなど）を出す
-  const stepTasks = plan?.status === "approved" ? tasks : undefined;
-  const stopped =
-    run.phase === "cancelled" ? "中止" : p.cancelling ? "中止の手続き中" : p.paused ? "中断中" : undefined;
   // 承認した計画書の、確認したときの画面（承認が必要なステップの印や確認方法を見返す）
   const review = plan && p.requests.find((r) => r.kind === "plan_review" && r.planId === plan.id && !isOpen(r));
   return (
@@ -381,91 +390,68 @@ function PlanTab({ project: p, asked }: { project: ProjectDetail; asked: boolean
               </button>
             )}
           </h3>
-          {plan.summary && !asked && <MessageText className="lead" text={plan.summary} />}
-          {/* biome-ignore lint/a11y/useSemanticElements: 切り替えボタンの並び（見た目は他の画面の切り替えと同じ） */}
-          <div className="seg pflow-toggle" role="group" aria-label="ステップの表示">
-            <button
-              type="button"
-              className={stepsAs === "flow" ? "active" : ""}
-              aria-pressed={stepsAs === "flow"}
-              onClick={() => pick("flow")}
-            >
-              フロー
-            </button>
-            <button
-              type="button"
-              className={stepsAs === "list" ? "active" : ""}
-              aria-pressed={stepsAs === "list"}
-              onClick={() => pick("list")}
-            >
-              一覧
-            </button>
-          </div>
-          {stepsAs === "flow" ? (
-            <PlanFlow plan={plan} tasks={stepTasks} stopped={stopped} departmentId={run.departmentId} />
-          ) : (
-            <table className="t">
-              <thead>
-                <tr>
-                  <th>No.</th>
-                  <th>ステップ</th>
-                  <th>先に完了するステップ</th>
-                  <th>担当</th>
-                  <th>状態</th>
-                  <th>最新の依頼</th>
-                </tr>
-              </thead>
-              <tbody>
-                {plan.steps.map((s) => {
-                  const t = tasks.filter((x) => x.stepId === s.id).at(-1);
-                  return (
-                    <tr key={s.id}>
-                      <td className="num">{s.seq}</td>
-                      <td>
-                        {s.title}
-                        {s.needsApproval && <span className="mark">CEOの承認</span>}
-                        <div className="sub">成果物：{s.deliverable}</div>
-                        {s.area && <div className="sub">書いてよい場所：{s.area}</div>}
-                      </td>
-                      <td className="nowrap">{afterLabel(s.after)}</td>
-                      <td className="nowrap">
-                        {s.assigneeId ? personName(org, s.assigneeId) : <span className="state wait">人員待ち</span>}
-                        <div className="handle">{personHandle(org, s.assigneeId)}</div>
-                      </td>
-                      <td className="nowrap">
-                        {STEP[s.status]}
-                        {s.returnCount > 0 && <div className="sub">差し戻し{s.returnCount}回</div>}
-                      </td>
-                      <td>
-                        {t ? (
-                          <>
-                            <span className="nowrap">{`${t.blocker ? "手詰まり" : TASK[t.status]}（${t.attempt}回目）`}</span>
-                            {t.grants.length > 0 && (
-                              <div className="sub">権限：{t.grants.map(capabilityLabel).join("、")}</div>
-                            )}
-                            {(t.state === "確認待ち" || t.state === "失敗" || t.tries > 0) && t.stateReason && (
-                              <div className="sub">
-                                {t.state}
-                                {t.stateOwner ? `（${t.stateOwner}）` : ""}：
-                                {t.reviewingSince ? "部長が成果を確認しています" : t.stateReason}
-                              </div>
-                            )}
-                          </>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
+          {plan.summary && <MessageText className="lead" text={plan.summary} />}
+          <h3 className="pd-steps-h">ステップ</h3>
+          <table className="t">
+            <thead>
+              <tr>
+                <th>No.</th>
+                <th>ステップ</th>
+                <th>先に完了するステップ</th>
+                <th>担当</th>
+                <th>状態</th>
+                <th>最新の依頼</th>
+              </tr>
+            </thead>
+            <tbody>
+              {plan.steps.map((s) => {
+                const t = tasks.filter((x) => x.stepId === s.id).at(-1);
+                return (
+                  <tr key={s.id}>
+                    <td className="num">{s.seq}</td>
+                    <td>
+                      {s.title}
+                      {s.needsApproval && <span className="mark">CEOの承認</span>}
+                      <div className="sub">成果物：{s.deliverable}</div>
+                      {s.area && <div className="sub">書いてよい場所：{s.area}</div>}
+                    </td>
+                    <td className="nowrap">{afterLabel(s.after)}</td>
+                    <td className="nowrap">
+                      {s.assigneeId ? personName(org, s.assigneeId) : <span className="state wait">人員待ち</span>}
+                      <div className="handle">{personHandle(org, s.assigneeId)}</div>
+                    </td>
+                    <td className="nowrap">
+                      {STEP[s.status]}
+                      {s.returnCount > 0 && <div className="sub">差し戻し{s.returnCount}回</div>}
+                    </td>
+                    <td>
+                      {t ? (
+                        <>
+                          <span className="nowrap">{`${t.blocker ? "手詰まり" : TASK[t.status]}（${t.attempt}回目）`}</span>
+                          {t.grants.length > 0 && (
+                            <div className="sub">権限：{t.grants.map(capabilityLabel).join("、")}</div>
+                          )}
+                          {(t.state === "確認待ち" || t.state === "失敗" || t.tries > 0) && t.stateReason && (
+                            <div className="sub">
+                              {t.state}
+                              {t.stateOwner ? `（${t.stateOwner}）` : ""}：
+                              {t.reviewingSince ? "部長が成果を確認しています" : t.stateReason}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </section>
       ) : (
         <p className="muted">計画書はまだありません。部長が作成すると、ここに表示します。</p>
       )}
-      <Usage run={run} />
     </>
   );
 }
