@@ -49,7 +49,7 @@ export function stepView(
   if (!tasks) return step.status === "done" ? v("done", "完了", "引き継ぎ") : v("planned", afterLabel(step.after));
   if (step.status === "done") return v("done", "完了", task ? when(task.updatedAt) : "");
   if (opts.stopped) return v("stopped", opts.stopped);
-  if (step.status === "awaiting_approval") return v("approval", "CEOの承認待ち", "受信箱で確認");
+  if (step.status === "awaiting_approval") return v("approval", "CEOの承認待ち", "上の「CEOの対応」で確認");
   if (step.status === "pending") {
     const waits = waitingFor(step, steps);
     if (waits.length) return v("waiting", "待ち", `待ち：${waits.join("・")}`);

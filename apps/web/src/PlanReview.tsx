@@ -9,6 +9,7 @@ import {
 import { useEffect, useState } from "react";
 import { useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
+import { useKept } from "./kept-text.ts";
 import { personHandle, personName, REQUEST_STATUS } from "./labels.ts";
 import { MessageText } from "./Markdown.tsx";
 import { PlanFlow } from "./PlanFlow.tsx";
@@ -32,7 +33,7 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
   const [approval, setApproval] = useState<Set<string>>(new Set());
   const [origins, setOrigins] = useState<Map<string, ApprovalOrigin>>(new Map());
-  const [comment, setComment] = useState("");
+  const [comment, setComment] = useKept(`request:${requestId}`);
   const planId = plan?.id;
   const open = request?.status === "open" && plan?.id === request.planId;
   const ready = Boolean(plan && settings.data);
@@ -54,7 +55,11 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
     setOrigins(first);
   }, [planId, open, ready]);
 
-  const decision = useDecide(request, () => (onBack ? onBack() : nav.close()));
+  const decision = useDecide(request, () => {
+    setComment("");
+    if (onBack) onBack();
+    else nav.close();
+  });
 
   const footer = open ? (
     <>

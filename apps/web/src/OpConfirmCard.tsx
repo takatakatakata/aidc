@@ -2,8 +2,9 @@ import type { OpConfirm, OpScope } from "@aidc/shared";
 import { useState } from "react";
 import { ApiError, call, errorText } from "./api.ts";
 import { useApp } from "./context.tsx";
+import { useKept } from "./kept-text.ts";
 import { personName, when } from "./labels.ts";
-import { Notice } from "./ui.tsx";
+import { ActionButtons, ActionPlace, Notice } from "./ui.tsx";
 
 /** 権限プロンプト（Q123）：社員が範囲の外の操作をしようとしている。答えるまで社員は待つ（30分を過ぎたら作業を区切る） */
 
@@ -29,16 +30,18 @@ function scopeNote(c: { unsandboxed: boolean; domains: string[] }, k: OpScope, n
 
 export const isOpenOp = (c: OpConfirm) => c.status === "open" || c.status === "paused";
 
-function doneText(c: OpConfirm) {
+export function doneText(c: OpConfirm) {
   if (c.status === "allowed") return `${when(c.decidedAt)} に許可しました（${c.scope ? SCOPE_LABEL[c.scope] : ""}）`;
   if (c.status === "denied") return `${when(c.decidedAt)} に却下しました${c.comment ? `：${c.comment}` : ""}`;
   return "作業が止まったため、取り下げました";
 }
 
-export function OpConfirmCard({ confirm: c }: { confirm: OpConfirm }) {
+/** slot はプロジェクトの詳細の下に止めた帯（要件 Q078 (3)）。詳細の中ではプロジェクトの名前を省く */
+export function OpConfirmCard({ confirm: c, slot }: { confirm: OpConfirm; slot?: HTMLElement | null }) {
+  const inProject = slot !== undefined;
   const { org, nav, reloadOps } = useApp();
   const [scope, setScope] = useState<OpScope>("once");
-  const [comment, setComment] = useState("");
+  const [comment, setComment] = useKept(`op:${c.id}`);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; stale: boolean }>();
   const open = isOpenOp(c);
@@ -71,13 +74,24 @@ export function OpConfirmCard({ confirm: c }: { confirm: OpConfirm }) {
         <dd>
           {who}（{c.role === "manager" ? "部長" : "メンバー"}）
         </dd>
-        <dt>プロジェクト</dt>
-        <dd>
-          <button type="button" className="link" onClick={() => nav.open({ kind: "project", id: c.projectId })}>
-            {c.projectTitle}
-          </button>
-          {c.stepSeq !== null && `・ステップ${c.stepSeq}`}
-        </dd>
+        {inProject ? (
+          c.stepSeq !== null && (
+            <>
+              <dt>作業</dt>
+              <dd>ステップ{c.stepSeq}</dd>
+            </>
+          )
+        ) : (
+          <>
+            <dt>プロジェクト</dt>
+            <dd>
+              <button type="button" className="link" onClick={() => nav.open({ kind: "project", id: c.projectId })}>
+                {c.projectTitle}
+              </button>
+              {c.stepSeq !== null && `・ステップ${c.stepSeq}`}
+            </dd>
+          </>
+        )}
         {c.reason && (
           <>
             <dt>理由</dt>
@@ -117,25 +131,29 @@ export function OpConfirmCard({ confirm: c }: { confirm: OpConfirm }) {
               </label>
             ))}
           </fieldset>
-          <textarea
-            className="ask-input"
-            aria-label="却下の理由"
-            placeholder="却下するときは理由を書きます（社員に伝わります）"
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-          />
-          <div className="btns">
-            <button type="button" className="btn primary" disabled={busy} onClick={() => void answer(true)}>
-              許可
-            </button>
-            <button type="button" className="btn" disabled={busy} onClick={() => void answer(false)}>
-              却下
-            </button>
-          </div>
+          <ActionPlace slot={slot}>
+            <textarea
+              className="ask-input"
+              aria-label="却下の理由"
+              placeholder="却下するときは理由を書きます（社員に伝わります）"
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+            />
+            <ActionButtons slot={slot}>
+              <button type="button" className="btn primary" disabled={busy} onClick={() => void answer(true)}>
+                許可
+              </button>
+              <button type="button" className="btn" disabled={busy} onClick={() => void answer(false)}>
+                却下
+              </button>
+            </ActionButtons>
+          </ActionPlace>
         </>
       )}
       {!open && <p className="done">{doneText(c)}</p>}
-      <Notice text={error?.text} onRetry={error?.stale ? reloadOps : undefined} />
+      <ActionPlace slot={error ? slot : undefined}>
+        <Notice text={error?.text} onRetry={error?.stale ? reloadOps : undefined} />
+      </ActionPlace>
     </article>
   );
 }

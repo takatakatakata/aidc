@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { Children, type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 // 線のアイコン（絵文字は使わない）
 const PATHS = {
@@ -31,6 +32,7 @@ const PATHS = {
   fit: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
   expand: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
   shrink: "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
   list: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
   building: "M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M2 21h20M8 7h4M8 11h4M8 15h4",
   chart: "M3 3v18h18M8 17v-6M13 17V7M18 17v-4",
@@ -49,7 +51,10 @@ export function Icon({ name }: { name: keyof typeof PATHS }) {
   );
 }
 
-/** 画面の上に重ねるシート。見出し・内容・下の操作 */
+/**
+ * 画面の上に重ねるシート。見出し・内容・下の操作。
+ * fixed では見出しと下の操作を止め、内容だけを送る（要件 Q078。長い画面でも操作が隠れない）
+ */
 export function Sheet({
   title,
   sub,
@@ -57,6 +62,10 @@ export function Sheet({
   onBack,
   footer,
   wide,
+  fixed,
+  actions,
+  banner,
+  contentRef,
   className,
   children,
 }: {
@@ -66,6 +75,12 @@ export function Sheet({
   onBack?: () => void;
   footer?: ReactNode;
   wide?: boolean;
+  fixed?: boolean;
+  /** 見出しの右（閉じるの左）に置く操作 */
+  actions?: ReactNode;
+  /** 見出しのすぐ下に止めて出す確認や知らせ */
+  banner?: ReactNode;
+  contentRef?: Ref<HTMLDivElement>;
   className?: string;
   children: ReactNode;
 }) {
@@ -74,11 +89,22 @@ export function Sheet({
   useEffect(() => {
     ref.current?.focus();
   }, []);
+  // 押したボタンが送っている間だけ無効になると、キーボードの位置がシートの外（body）に外れる。そのときも Esc で閉じる
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      const top = [...document.querySelectorAll(".sheet")].at(-1);
+      if (e.key === "Escape" && e.target === document.body && top === ref.current) latest.current();
+    };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, []);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: 背景を押したら閉じる。キーボードでは Esc と「閉じる」で閉じられる
     <div className="scrim" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section
-        className={["sheet", wide && "wide", className].filter(Boolean).join(" ")}
+        className={["sheet", wide && "wide", fixed && "fix", className].filter(Boolean).join(" ")}
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}
@@ -101,13 +127,161 @@ export function Sheet({
             <h2 id={id}>{title}</h2>
             {sub && <p>{sub}</p>}
           </div>
+          {actions && <div className="sheet-acts">{actions}</div>}
           <button type="button" className="btn quiet icon close" onClick={onClose} aria-label="閉じる">
             <Icon name="close" />
           </button>
         </header>
-        <div className="content">{children}</div>
+        {banner && <div className="sheet-banner">{banner}</div>}
+        <div className="content" ref={contentRef}>
+          {children}
+        </div>
         {footer && <footer>{footer}</footer>}
       </section>
+    </div>
+  );
+}
+
+/**
+ * 対応の操作（コメントの欄とボタン）を置く場所。slot があれば、そこ（画面の下に止めた帯）に出す。
+ * 帯ではコメントの左から順に読めるよう、主な操作を右の端に置く。slot が null（まだ描かれていない）の間は出さない
+ */
+export function ActionPlace({ slot, children }: { slot?: HTMLElement | null; children: ReactNode }) {
+  if (slot === undefined) return <>{children}</>;
+  return slot && createPortal(children, slot);
+}
+
+export function ActionButtons({ slot, children }: { slot?: HTMLElement | null; children: ReactNode }) {
+  return <div className="btns">{slot === undefined ? children : Children.toArray(children).reverse()}</div>;
+}
+
+export interface MenuItem {
+  label: string;
+  danger?: boolean;
+  onSelect(): void;
+}
+
+/** 「…」（その他の操作）。上下の矢印で選び、Esc で閉じる */
+export function MoreMenu({ items, className }: { items: MenuItem[]; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    box.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  if (!items.length) return null;
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: 中のボタンから届くキーを受ける
+    <div
+      className={["more-ops", className].filter(Boolean).join(" ")}
+      ref={box}
+      onKeyDown={(e) => {
+        if (!open) return;
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          close();
+        } else if (e.key === "Tab") setOpen(false);
+        else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          const all = [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+          const at = all.indexOf(document.activeElement as HTMLElement);
+          all[(at + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
+        }
+      }}
+    >
+      <button
+        type="button"
+        ref={button}
+        className="btn quiet icon"
+        aria-label="その他の操作"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="more" />
+      </button>
+      {open && (
+        <div className="more-menu" role="menu" id={id}>
+          {items.map((m) => (
+            <button
+              key={m.label}
+              type="button"
+              role="menuitem"
+              className={m.danger ? "btn quiet danger" : "btn quiet"}
+              onClick={() => {
+                close();
+                m.onSelect();
+              }}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** タブ。左右の矢印で移る。中身は `<id>-panel` に置く */
+export function TabBar<T extends string>({
+  id,
+  label,
+  tabs,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  tabs: readonly (readonly [T, string])[];
+  value: T;
+  onChange(v: T): void;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  return (
+    <div className="tabbar" role="tablist" aria-label={label} ref={row}>
+      {tabs.map(([k, name], i) => (
+        <button
+          key={k}
+          type="button"
+          role="tab"
+          id={`${id}-${k}`}
+          aria-selected={k === value}
+          aria-controls={`${id}-panel`}
+          tabIndex={k === value ? 0 : -1}
+          onClick={() => onChange(k)}
+          onKeyDown={(e) => {
+            const to =
+              e.key === "ArrowRight"
+                ? (i + 1) % tabs.length
+                : e.key === "ArrowLeft"
+                  ? (i - 1 + tabs.length) % tabs.length
+                  : e.key === "Home"
+                    ? 0
+                    : e.key === "End"
+                      ? tabs.length - 1
+                      : -1;
+            const next = tabs[to];
+            if (!next) return;
+            e.preventDefault();
+            onChange(next[0]);
+            row.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus();
+          }}
+        >
+          {name}
+        </button>
+      ))}
     </div>
   );
 }

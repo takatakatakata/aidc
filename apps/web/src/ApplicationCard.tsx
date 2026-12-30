@@ -1,4 +1,5 @@
 import { type ApplicationData, applicationType, type DecisionInput } from "@aidc/shared";
+import { ActionButtons, ActionPlace } from "./ui.tsx";
 
 // この Mac への導入の依頼（Q118）。前の版の置き場の追加の申請（v0.108 で除いた）は、記録として内容だけを示す。
 // 外部サービスの閲覧の申請（同じく除いた）は RequestCard が描く
@@ -49,12 +50,14 @@ export function ToolApplicationActions({
   comment,
   setComment,
   decide,
+  slot,
 }: {
   a: ApplicationData;
   busy: boolean;
   comment: string;
   setComment(v: string): void;
   decide(input: Omit<DecisionInput, "version">): Promise<void>;
+  slot?: HTMLElement | null;
 }) {
   if (applicationType(a) !== "install")
     return (
@@ -69,31 +72,33 @@ export function ToolApplicationActions({
         AIDC と社員は、この Mac に何も入れません。あなたが入れてから「入れた」を押すと、AIDC
         が確認して、作業を続きから進めます。
       </p>
-      <textarea
-        className="ask-input"
-        aria-label="コメント（差し戻すときは理由）"
-        placeholder="コメント（差し戻すときは理由を書きます）"
-        value={comment}
-        onChange={(e) => setComment(e.target.value)}
-      />
-      <div className="btns">
-        <button
-          type="button"
-          className="btn primary"
-          disabled={busy}
-          onClick={() => void decide({ decision: "approve", comment })}
-        >
-          {busy ? "確認中…" : "入れた"}
-        </button>
-        <button
-          type="button"
-          className="btn"
-          disabled={busy || !comment.trim()}
-          onClick={() => void decide({ decision: "return", comment })}
-        >
-          差し戻し
-        </button>
-      </div>
+      <ActionPlace slot={slot}>
+        <textarea
+          className="ask-input"
+          aria-label="コメント（差し戻すときは理由）"
+          placeholder="コメント（差し戻すときは理由を書きます）"
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+        />
+        <ActionButtons slot={slot}>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy}
+            onClick={() => void decide({ decision: "approve", comment })}
+          >
+            {busy ? "確認中…" : "入れた"}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy || !comment.trim()}
+            onClick={() => void decide({ decision: "return", comment })}
+          >
+            差し戻し
+          </button>
+        </ActionButtons>
+      </ActionPlace>
     </>
   );
 }

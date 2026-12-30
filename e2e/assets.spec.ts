@@ -97,7 +97,7 @@ test("素材を棚に入れ、プロジェクトで選び、依頼の前でも�
     await expect(sec).not.toContainText("足音");
 
     // 詳細から変える
-    await sec.getByRole("button", { name: "使う素材を変える" }).click();
+    await sec.getByRole("button", { name: "使う素材を変更" }).click();
     await sec.getByRole("button", { name: /足音/, pressed: false }).click();
     await expect(sec.getByRole("button", { name: "「足音」を外す" })).toBeVisible();
     await sec.getByRole("button", { name: "保存", exact: true }).click();

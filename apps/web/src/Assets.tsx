@@ -1,8 +1,9 @@
 import type { AssetDownload, AssetInfo, AssetShelf, AssetState, ProjectDetail } from "@aidc/shared";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { ApiError, call, errorText, useLive } from "./api.ts";
+import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { sizeText } from "./Library.tsx";
+import { EditButtons, SettingRow } from "./SettingRow.tsx";
 import { Icon, Notice, Sheet } from "./ui.tsx";
 
 // 素材棚（要件 Q126）。資料室の「素材」に置く。登録・編集・棚から外すのはPCだけで、スマホとタブレットでは見るだけ。
@@ -695,68 +696,59 @@ export function AssetPicker({ value, onChange, id }: { value: string[]; onChange
 /** プロジェクトの詳細の「使う素材」。PCでは、完了・中止するまで変えられる */
 export function ProjectAssets({ project: p }: { project: ProjectDetail }) {
   const { nav } = useApp();
-  const id = useId();
-  const [picked, setPicked] = useState<string[]>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ text: string; stale: boolean }>();
   const open = p.status !== "completed" && p.status !== "cancelled";
-  if (!p.assets.length && !(open && canEdit())) return null;
+  const editable = open && canEdit();
+  if (!p.assets.length && !editable) return null;
+  return (
+    <SettingRow
+      label="使う素材"
+      value={
+        p.assets.length ? (
+          <ul className="plain">
+            {p.assets.map((a) => (
+              <li key={a.id}>
+                {a.name}
+                <span className="muted small"> {KIND[a.kind]}</span>
+                <StateTag state={a.state} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          "なし"
+        )
+      }
+      edit={editable ? (close) => <AssetsEdit project={p} close={close} /> : undefined}
+    >
+      {p.assets.length > 0 && (
+        <button type="button" className="link set-more" onClick={() => nav.open({ kind: "library", place: "assets" })}>
+          素材棚を開く
+        </button>
+      )}
+    </SettingRow>
+  );
+}
+
+function AssetsEdit({ project: p, close }: { project: ProjectDetail; close(): void }) {
+  const [picked, setPicked] = useState(() => p.assets.map((a) => a.id));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
   const save = async () => {
     setBusy(true);
     setError(undefined);
     try {
       await call("PUT", `/api/projects/${p.id}/assets`, { assets: picked, version: p.version });
-      setPicked(undefined);
+      close();
     } catch (e) {
-      setError({ text: errorText(e), stale: e instanceof ApiError && e.stale });
-    } finally {
+      setError(errorText(e));
       setBusy(false);
     }
   };
   return (
-    <section className="pd-sec" aria-labelledby={`${id}-h`}>
-      <h3 id={`${id}-h`}>使う素材</h3>
-      {picked ? (
-        <>
-          <AssetPicker value={picked} onChange={setPicked} />
-          <p className="muted small">変えた内容は、次に起動する社員から伝わります。</p>
-          <Notice text={error?.text} />
-          <div className="btns">
-            <button type="button" className="btn" onClick={() => setPicked(undefined)}>
-              キャンセル
-            </button>
-            <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
-              保存
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          {p.assets.length ? (
-            <ul className="plain">
-              {p.assets.map((a) => (
-                <li key={a.id}>
-                  {a.name}
-                  <span className="muted small"> {KIND[a.kind]}</span>
-                  <StateTag state={a.state} />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">選んでいません。</p>
-          )}
-          <div className="btns">
-            <button type="button" className="btn sm" onClick={() => nav.open({ kind: "library", place: "assets" })}>
-              素材棚を開く
-            </button>
-            {open && canEdit() && (
-              <button type="button" className="btn sm" onClick={() => setPicked(p.assets.map((a) => a.id))}>
-                使う素材を変える
-              </button>
-            )}
-          </div>
-        </>
-      )}
-    </section>
+    <>
+      <AssetPicker value={picked} onChange={setPicked} />
+      <p className="muted small">変えた内容は、次に起動する社員から伝わります。</p>
+      <EditButtons onCancel={close} onSave={() => void save()} disabled={busy} />
+      <Notice text={error} />
+    </>
   );
 }

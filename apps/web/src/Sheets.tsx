@@ -8,7 +8,9 @@ import { DocumentSheet, LibrarySheet } from "./Library.tsx";
 import { OverviewSheet } from "./Overview.tsx";
 import { HrSheet, PersonForm, PersonSheet } from "./Personnel.tsx";
 import { PlanReview } from "./PlanReview.tsx";
-import { ProjectDetailSheet, ProjectForm, ProjectList, RequestProjectTo, RequestToDepartment } from "./Projects.tsx";
+import { ProjectDetailSheet } from "./ProjectDetail.tsx";
+import { ProjectForm, ProjectList, RequestProjectTo, RequestToDepartment } from "./Projects.tsx";
+import { forgetView } from "./project-view.ts";
 import { RoleForm, RolesSheet } from "./Roles.tsx";
 import { SettingsSheet } from "./Settings.tsx";
 import { SetupSheet } from "./Setup.tsx";
@@ -42,7 +44,12 @@ export function useSheetStack({
   }, []);
   const nav = useMemo<Nav>(
     () => ({
-      open: (s) => leave(() => setStack((st) => [...st, s])),
+      open: (s) =>
+        leave(() => {
+          // 開き直したプロジェクトは、前に見ていたタブと位置ではなく、状態に合ったタブから見せる
+          if (s.kind === "project") forgetView(s.id);
+          setStack((st) => [...st, s]);
+        }),
       replace: (s) => leave(() => setStack((st) => [...st.slice(0, -1), s])),
       back: () => leave(() => setStack((st) => (st.length > rootRef.current.length ? st.slice(0, -1) : st))),
       close: () => leave(() => setStack(rootRef.current)),

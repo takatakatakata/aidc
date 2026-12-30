@@ -184,12 +184,15 @@ test("進行中のプロジェクトを、詳細から中断・再開し、確�
     await expect(detail.getByRole("button", { name: "中断", exact: true })).toBeVisible();
 
     // 中止は確認してから行う。やめると何も起きない
-    await detail.getByRole("button", { name: "中止", exact: true }).click();
+    await detail.getByRole("button", { name: "その他の操作" }).click();
+    await detail.getByRole("menuitem", { name: "プロジェクトを中止" }).click();
     await expect(detail.getByText(/中止したプロジェクトは再開できません/)).toBeVisible();
     await detail.getByRole("button", { name: "戻る（中止しない）" }).click();
-    await detail.getByRole("button", { name: "中止", exact: true }).click();
+    await detail.getByRole("button", { name: "その他の操作" }).click();
+    await detail.getByRole("menuitem", { name: "プロジェクトを中止" }).click();
     await detail.getByLabel(/中止の理由/).fill("方針が変わったため");
     await detail.getByRole("button", { name: "中止する" }).click();
+    await detail.getByRole("tab", { name: "成果" }).click();
     await expect(detail.getByRole("listitem").filter({ hasText: "（中止）" })).toBeVisible({ timeout: 20_000 });
     await expect(dock.getByRole("button", { name: /Message\s*1/ })).toBeHidden();
   } finally {

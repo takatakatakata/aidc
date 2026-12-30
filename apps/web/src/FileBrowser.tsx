@@ -304,6 +304,33 @@ function Entries({
 
 const reportPlace = (d: DocumentInfo): Placement => ({ base: [], rest: restOf(d) });
 
+/** 資料をファイルの札で並べる。押すと資料の画面を開く */
+export function DocButtons({
+  docs,
+  label,
+  onOpen,
+}: {
+  docs: DocumentInfo[];
+  label: string;
+  onOpen?: (d: DocumentInfo) => void;
+}) {
+  const { nav } = useApp();
+  const open = onOpen ?? ((d: DocumentInfo) => nav.open({ kind: "document", id: d.id }));
+  return (
+    <ul className="ask-docs" aria-label={label}>
+      {docs.map((d) => (
+        <li key={d.id}>
+          <button type="button" className="file" title={d.title} onClick={() => open(d)}>
+            <Icon name={fileIcon(d)} />
+            {displayName(d)}（第{d.version}版）
+            {d.forCeo && <span className="ceo-mark">CEO向け</span>}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * メッセージと依頼のカードに添えた資料（要件 Q129 (4)）。CEO向けの資料だけをファイルで出し、ほかは「ほかに◯件」と畳む。
  * 押すとフォルダの表示で開く。CEO向けがなく、3件までなら全部出す。資料は添えた版で開く
@@ -318,19 +345,7 @@ export function DocChips({ docs, label }: { docs: DocumentInfo[]; label: string 
   const show = (d: DocumentInfo) => nav.open({ kind: "document", id: d.id, version: d.version });
   return (
     <div className="doc-chips">
-      {shown.length > 0 && (
-        <ul className="ask-docs" aria-label={label}>
-          {shown.map((d) => (
-            <li key={d.id}>
-              <button type="button" className="file" title={d.title} onClick={() => show(d)}>
-                <Icon name={fileIcon(d)} />
-                {displayName(d)}（第{d.version}版）
-                {d.forCeo && <span className="ceo-mark">CEO向け</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {shown.length > 0 && <DocButtons docs={shown} label={label} onOpen={show} />}
       {rest.length > 0 && (
         <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? "ほかの資料を閉じる" : `${shown.length > 0 ? "ほかに" : "資料"} ${rest.length}件`}

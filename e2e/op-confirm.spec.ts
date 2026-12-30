@@ -82,41 +82,52 @@ test("権限プロンプトに受信箱から答え、今後も許可した操�
     // プロジェクトの詳細：許した操作を示し、取り消せる。権限モードを毎回聞くに変えられる
     await toolbar(win).getByRole("button", { name: "プロジェクト一覧", exact: true }).click();
     await win.getByRole("dialog", { name: "プロジェクト" }).getByRole("button", { name: "Go の道具" }).click();
-    const sec = win.getByRole("region", { name: "権限プロンプト" });
-    await expect(sec).toContainText("brew install go");
-    await expect(sec).toContainText("CEOが操作を許可（このプロジェクトでは今後も）");
-    await sec.scrollIntoViewIfNeeded();
+    await win.getByRole("tab", { name: "設定" }).click();
+    const row = (name: string) => win.getByRole("region", { name, exact: true });
+    await expect(row("許可ルール")).toContainText("brew install go");
+    await expect(row("操作の記録")).toContainText("CEOが操作を許可（このプロジェクトでは今後も）");
+    await row("許可ルール").scrollIntoViewIfNeeded();
     await shot(win, "op-2-project.png");
-    await sec.getByRole("button", { name: /の許可の取り消し/ }).click();
-    await expect(sec).toContainText("許した操作はありません");
-    await sec.getByRole("button", { name: "Manual（毎回CEOに聞く）" }).click();
-    await expect(sec.getByRole("button", { name: "Manual（毎回CEOに聞く）" })).toHaveAttribute("aria-pressed", "true");
-    const mode = db.prepare("SELECT permission_mode FROM projects WHERE id = ?").get(p.id) as {
-      permission_mode: string;
-    };
-    expect(mode.permission_mode).toBe("ask");
+    await row("許可ルール")
+      .getByRole("button", { name: /の許可の取り消し/ })
+      .click();
+    await expect(row("許可ルール")).toContainText("許した操作はありません");
+    // 選んだだけでは変わらず、「保存」で反映する
+    const mode = () =>
+      (db.prepare("SELECT permission_mode FROM projects WHERE id = ?").get(p.id) as { permission_mode: string })
+        .permission_mode;
+    await row("権限モード").getByRole("button", { name: "権限モードを変更" }).click();
+    await row("権限モード")
+      .getByRole("radio", { name: /Manual（毎回CEOに聞く）/ })
+      .check();
+    expect(mode()).toBe("");
+    await row("権限モード").getByRole("button", { name: "保存", exact: true }).click();
+    await expect(row("権限モード").getByRole("radio")).toHaveCount(0);
+    await expect(row("権限モード")).toContainText("Manual（毎回CEOに聞く）");
+    expect(mode()).toBe("ask");
 
     // サンドボックス（Q124）：既定は「広い」。サンドボックスなしは守られなくなるものを確かめてから選ぶ
     const fenceOf = () => (db.prepare("SELECT fence FROM projects WHERE id = ?").get(p.id) as { fence: string }).fence;
-    await expect(sec.getByRole("button", { name: "会社全体の既定（広い）" })).toHaveAttribute("aria-pressed", "true");
-    await sec.getByRole("button", { name: "サンドボックスなし", exact: true }).click();
-    const risk = sec.getByRole("region", { name: "このプロジェクトをサンドボックスなしにします" });
+    const fence = row("サンドボックス");
+    await expect(fence).toContainText("会社全体の既定（広い）");
+    await fence.getByRole("button", { name: "サンドボックスを変更" }).click();
+    await fence.getByRole("radio", { name: /^サンドボックスなし/ }).check();
+    const risk = fence.getByRole("region", { name: "このプロジェクトをサンドボックスなしにします" });
     await expect(risk).toContainText("AIDC の合言葉と保存データ");
-    await expect(risk.getByRole("button", { name: "サンドボックスなしにする" })).toBeDisabled();
+    const go = fence.getByRole("button", { name: "サンドボックスなしにする" });
+    await expect(go).toBeDisabled();
     await risk.scrollIntoViewIfNeeded();
     await shot(win, "op-3-fence-none.png");
     await risk.getByRole("checkbox", { name: "守られなくなるものを確認しました" }).check();
-    await risk.getByRole("button", { name: "サンドボックスなしにする" }).click();
-    await expect(sec.getByRole("button", { name: "サンドボックスなし", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await go.click();
+    await expect(fence.getByRole("radio")).toHaveCount(0);
+    await expect(fence).toContainText("サンドボックスなし");
     expect(fenceOf()).toBe("none");
-    await sec.getByRole("button", { name: "作業フォルダだけ", exact: true }).click();
-    await expect(sec.getByRole("button", { name: "作業フォルダだけ", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await fence.getByRole("button", { name: "サンドボックスを変更" }).click();
+    await fence.getByRole("radio", { name: /^作業フォルダだけ/ }).check();
+    await fence.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(fence).toContainText("作業フォルダだけ");
+    await expect(fence.getByRole("radio")).toHaveCount(0);
     expect(fenceOf()).toBe("standard");
     db.close();
   } finally {

@@ -144,17 +144,18 @@ test("iPhone に入れる：準備の様子と Godot を見て、プロジェク
     ]);
 
     // 実機での確認（Q128）：CEO が端末を選ぶと、部署がその端末を使えるようになる。端末の識別子は出さない
-    const perm = win.getByRole("region", { name: "権限プロンプト" });
-    await expect(perm).toContainText("実機での確認");
-    await perm.getByRole("button", { name: "端末を選ぶ" }).click();
+    await win.getByRole("tab", { name: "設定" }).click();
+    const perm = win.getByRole("region", { name: "実機での確認", exact: true });
+    await expect(perm).toContainText("使わない");
+    await perm.getByRole("button", { name: "実機での確認を変更" }).click();
     const pick = perm.getByRole("checkbox", { name: /iPhone 17/ });
-    // 保存してから印が付く（状態は実行サービスが持つ）
-    await pick.click();
-    await expect(pick).toBeChecked();
+    await pick.check();
     await expect(perm).toContainText("自動ロック を「なし」");
     await expect(perm).not.toContainText("FAKE");
     await perm.scrollIntoViewIfNeeded();
     await shot(win, "iphone-4-devices.png");
+    await perm.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(perm).toContainText("端末 1台");
     expect(db.prepare("SELECT summary FROM history WHERE kind = 'project_devices'").all()).toEqual([
       { summary: "「3D ゲーム」で、部署が実機で確認するときに使ってよい端末を1台にした" },
     ]);

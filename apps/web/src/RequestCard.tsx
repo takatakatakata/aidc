@@ -4,9 +4,10 @@ import { ToolApplicationActions, ToolApplicationFields } from "./ApplicationCard
 import { ApiError, call, errorText } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { DocChips } from "./FileBrowser.tsx";
+import { useKept } from "./kept-text.ts";
 import { personName, REQUEST_KIND, REQUEST_STATUS, when } from "./labels.ts";
 import { MessageText } from "./Markdown.tsx";
-import { Icon, Notice } from "./ui.tsx";
+import { ActionButtons, ActionPlace, Notice } from "./ui.tsx";
 
 /** CEOへの依頼を判断する。stale のときは最新の状態を読み直す */
 export function useDecide(request: CeoRequest | undefined, onDone?: () => void) {
@@ -31,13 +32,30 @@ export function useDecide(request: CeoRequest | undefined, onDone?: () => void) 
   return { busy, error, decide, clearError: () => setError(undefined) };
 }
 
-/** メッセージと受信箱に出す、CEOへの依頼の枠。ここから承認・差し戻し・回答する */
-export function RequestCard({ request, compact }: { request: CeoRequest; compact?: boolean }) {
+/**
+ * メッセージと受信箱とプロジェクトの詳細に出す、CEOへの依頼の枠。ここから承認・差し戻し・回答する。
+ * プロジェクトの詳細（project）では、操作を画面の下に止めた帯（slot）に出し、目標・合格条件を添える（要件 Q078 (3)）
+ */
+export function RequestCard({
+  request,
+  compact,
+  project,
+  slot,
+}: {
+  request: CeoRequest;
+  compact?: boolean;
+  project?: { goal: string };
+  slot?: HTMLElement | null;
+}) {
   const { org, nav } = useApp();
-  const [comment, setComment] = useState("");
-  const { busy, error, decide } = useDecide(request, () => setComment(""));
+  const [comment, setComment] = useKept(`request:${request.id}`);
+  const [picked, setPicked] = useKept(`request:${request.id}:choice`);
+  const { busy, error, decide } = useDecide(request, () => {
+    setComment("");
+    setPicked("");
+  });
   const [cancelling, setCancelling] = useState(false);
-  const [choice, setChoice] = useState<number>();
+  const choice = picked === "" ? undefined : Number(picked);
   const open = request.status === "open";
   // この Mac への導入と、前の版の置き場の追加（Q118）
   const toolApp =
@@ -50,23 +68,32 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
         <span className="kind ceo">{REQUEST_KIND[request.kind]}</span>
         <b>{request.title}</b>
       </div>
+      {open && project && (request.kind === "stage_approval" || request.kind === "completion_approval") && (
+        <p className="ask-goal">
+          <b>目標・合格条件</b>
+          <span className="pre">{project.goal}</span>
+        </p>
+      )}
       <DocChips docs={request.documents} label="確認する資料" />
 
       {!compact && !toolApp && request.body && <MessageText className="ask-body" text={request.body} />}
       {open && request.kind === "plan_review" && (
-        <div className="btns">
-          <button
-            type="button"
-            className="btn primary"
-            onClick={() => nav.open({ kind: "plan", requestId: request.id })}
-          >
-            計画書を確認
-          </button>
-        </div>
+        <ActionPlace slot={slot}>
+          {slot && <span className="note-left">ステップごとに、CEOの承認が必要かを選べます。</span>}
+          <div className="btns">
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => nav.open({ kind: "plan", requestId: request.id })}
+            >
+              計画書を確認
+            </button>
+          </div>
+        </ActionPlace>
       )}
 
       {open && (request.kind === "stage_approval" || request.kind === "completion_approval") && (
-        <>
+        <ActionPlace slot={slot}>
           <textarea
             className="ask-input"
             aria-label="コメント（差し戻すときは理由）"
@@ -74,7 +101,7 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
             value={comment}
             onChange={(e) => setComment(e.target.value)}
           />
-          <div className="btns">
+          <ActionButtons slot={slot}>
             <button
               type="button"
               className="btn primary"
@@ -91,12 +118,12 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
             >
               差し戻し
             </button>
-            {request.kind === "stage_approval" && !cancelling && (
+            {request.kind === "stage_approval" && !project && !cancelling && (
               <button type="button" className="btn danger quiet" disabled={busy} onClick={() => setCancelling(true)}>
                 中止
               </button>
             )}
-            {request.projectId && (
+            {request.projectId && !project && (
               <button
                 type="button"
                 className="btn quiet"
@@ -105,8 +132,8 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
                 プロジェクトを開く
               </button>
             )}
-          </div>
-        </>
+          </ActionButtons>
+        </ActionPlace>
       )}
 
       {open && request.kind === "stage_approval" && cancelling && (
@@ -138,7 +165,7 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
       )}
 
       {open && request.kind === "question" && (
-        <>
+        <ActionPlace slot={slot}>
           <textarea
             className="ask-input"
             aria-label="回答"
@@ -146,7 +173,7 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
             value={comment}
             onChange={(e) => setComment(e.target.value)}
           />
-          <div className="btns">
+          <ActionButtons slot={slot}>
             <button
               type="button"
               className="btn primary"
@@ -155,8 +182,8 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
             >
               回答
             </button>
-          </div>
-        </>
+          </ActionButtons>
+        </ActionPlace>
       )}
 
       {open && request.kind === "decision" && (
@@ -168,44 +195,53 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
                   type="radio"
                   name={`choice-${request.id}`}
                   checked={choice === i}
-                  onChange={() => setChoice(i)}
+                  onChange={() => setPicked(String(i))}
                 />
                 <span>{o.label}</span>
                 {o.impact && <span className="impact">{o.impact}</span>}
               </label>
             ))}
           </fieldset>
-          <textarea
-            className="ask-input"
-            aria-label="コメント（差し戻すときは理由）"
-            placeholder="コメント（差し戻すときは、見直してほしい点を書きます）"
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-          />
-          <div className="btns">
-            <button
-              type="button"
-              className="btn primary"
-              disabled={busy || choice === undefined}
-              onClick={() => void decide({ decision: "choose", choice, comment })}
-            >
-              決定
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={busy || !comment.trim()}
-              onClick={() => void decide({ decision: "return", comment })}
-            >
-              差し戻し
-            </button>
-          </div>
+          <ActionPlace slot={slot}>
+            <textarea
+              className="ask-input"
+              aria-label="コメント（差し戻すときは理由）"
+              placeholder="コメント（差し戻すときは、見直してほしい点を書きます）"
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+            />
+            <ActionButtons slot={slot}>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={busy || choice === undefined}
+                onClick={() => void decide({ decision: "choose", choice, comment })}
+              >
+                決定
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy || !comment.trim()}
+                onClick={() => void decide({ decision: "return", comment })}
+              >
+                差し戻し
+              </button>
+            </ActionButtons>
+          </ActionPlace>
         </>
       )}
 
       {toolApp && <ToolApplicationFields a={toolApp} />}
       {open && toolApp && (
-        <ToolApplicationActions a={toolApp} busy={busy} comment={comment} setComment={setComment} decide={decide} />
+        <ToolApplicationActions
+          a={toolApp}
+          busy={busy}
+          comment={comment}
+          setComment={setComment}
+          decide={decide}
+          slot={slot}
+        />
       )}
 
       {request.kind === "application" && request.application && !toolApp && (
@@ -255,54 +291,56 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
               人員待ちのステップ：{request.staffing.steps.map((n) => `ステップ${n}`).join("・")}
             </p>
           )}
-          <textarea
-            className="ask-input"
-            aria-label="部長へのコメント"
-            placeholder="部長へのコメント（任意）"
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-          />
-          <div className="btns">
-            <button
-              type="button"
-              className="btn primary"
-              onClick={() =>
-                nav.open({
-                  kind: "hire",
-                  departmentId: request.departmentId,
-                  roleId: request.staffing?.roleId ?? undefined,
-                  profile: request.staffing?.duties,
-                })
-              }
-            >
-              雇用を始める
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={busy}
-              onClick={() => void decide({ decision: "approve", comment })}
-            >
-              追加を完了
-            </button>
-            <button
-              type="button"
-              className="btn quiet"
-              disabled={busy}
-              onClick={() => void decide({ decision: "proceed", comment })}
-            >
-              雇用せずに進める
-            </button>
-            {request.departmentId && (
+          <ActionPlace slot={slot}>
+            <textarea
+              className="ask-input"
+              aria-label="部長へのコメント"
+              placeholder="部長へのコメント（任意）"
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+            />
+            <ActionButtons slot={slot}>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() =>
+                  nav.open({
+                    kind: "hire",
+                    departmentId: request.departmentId,
+                    roleId: request.staffing?.roleId ?? undefined,
+                    profile: request.staffing?.duties,
+                  })
+                }
+              >
+                雇用を始める
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => void decide({ decision: "approve", comment })}
+              >
+                追加を完了
+              </button>
               <button
                 type="button"
                 className="btn quiet"
-                onClick={() => request.departmentId && nav.open({ kind: "dept", id: request.departmentId })}
+                disabled={busy}
+                onClick={() => void decide({ decision: "proceed", comment })}
               >
-                部署の管理
+                雇用せずに進める
               </button>
-            )}
-          </div>
+              {request.departmentId && (
+                <button
+                  type="button"
+                  className="btn quiet"
+                  onClick={() => request.departmentId && nav.open({ kind: "dept", id: request.departmentId })}
+                >
+                  部署の管理
+                </button>
+              )}
+            </ActionButtons>
+          </ActionPlace>
           <p className="ask-note">
             雇用・配属（未配属の社員は部署の管理から追加）したら「追加を完了」を押すと、部長に伝わります。対応するまで、該当のステップは人員待ちです。
           </p>
@@ -310,25 +348,27 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
       )}
 
       {open && request.kind === "report" && (
-        <div className="btns">
-          <button
-            type="button"
-            className="btn primary"
-            disabled={busy}
-            onClick={() => void decide({ decision: "acknowledge" })}
-          >
-            確認しました
-          </button>
-          {request.projectId && (
+        <ActionPlace slot={slot}>
+          <div className="btns">
             <button
               type="button"
-              className="btn quiet"
-              onClick={() => request.projectId && nav.open({ kind: "project", id: request.projectId })}
+              className="btn primary"
+              disabled={busy}
+              onClick={() => void decide({ decision: "acknowledge" })}
             >
-              プロジェクトを開く
+              確認しました
             </button>
-          )}
-        </div>
+            {request.projectId && !project && (
+              <button
+                type="button"
+                className="btn quiet"
+                onClick={() => request.projectId && nav.open({ kind: "project", id: request.projectId })}
+              >
+                プロジェクトを開く
+              </button>
+            )}
+          </div>
+        </ActionPlace>
       )}
 
       {!open && (
@@ -343,7 +383,9 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
         </p>
       )}
       {open && <p className="from">{personName(org, request.fromId)}から</p>}
-      <Notice text={error?.text} />
+      <ActionPlace slot={error ? slot : undefined}>
+        <Notice text={error?.text} />
+      </ActionPlace>
     </article>
   );
 }

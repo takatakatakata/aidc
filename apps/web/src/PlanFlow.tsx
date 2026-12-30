@@ -184,13 +184,23 @@ export function PlanFlow({
               viewBox="0 0 8 8"
               refX="2"
               refY="4"
+              markerUnits="userSpaceOnUse"
               markerWidth="8"
               markerHeight="8"
               orient="auto"
             >
               <path d="M0,0 L8,4 L0,8 z" className="pflow-head done" />
             </marker>
-            <marker id="pflow-a" viewBox="0 0 8 8" refX="2" refY="4" markerWidth="8" markerHeight="8" orient="auto">
+            <marker
+              id="pflow-a"
+              markerUnits="userSpaceOnUse"
+              viewBox="0 0 8 8"
+              refX="2"
+              refY="4"
+              markerWidth="8"
+              markerHeight="8"
+              orient="auto"
+            >
               <path d="M0,0 L8,4 L0,8 z" className="pflow-head" />
             </marker>
           </defs>

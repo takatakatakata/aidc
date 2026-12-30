@@ -1,9 +1,9 @@
 import type { IphoneDeviceView, IphoneInfo, IphoneJobState, IphoneSetupView, ProjectDetail } from "@aidc/shared";
-import { useId, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
 import { when } from "./labels.ts";
-import { Field } from "./Projects.tsx";
 import { isPhone } from "./phone.ts";
+import { EditButtons, SettingRow } from "./SettingRow.tsx";
 import { ToolSection } from "./ToolSection.tsx";
 import { Icon, Notice } from "./ui.tsx";
 
@@ -292,83 +292,103 @@ export function ProjectDevices({
   project: p,
   busy,
   act,
+  notice,
 }: {
   project: ProjectDetail;
   busy: boolean;
-  act: (f: () => Promise<unknown>) => Promise<void>;
+  act: (f: () => Promise<unknown>) => Promise<boolean>;
+  notice: ReactNode;
 }) {
-  const id = useId();
-  // 端末を確かめるのは、選んだ端末があるときと、CEO が「端末を選ぶ」を押したときだけ（キーチェーンと devicectl を読むため）
-  const [open, setOpen] = useState(false);
-  const shown = open || p.devices.length > 0;
-  const res = useLive<IphoneSetupView>(shown ? "/api/connections/iphone" : null, ["settings"]);
-  const pc = !isPhone();
-  const known = res.data?.devices ?? [];
-  const away = res.data ? p.devices.filter((k) => !known.some((d) => d.key === k)) : [];
-  const put = (devices: string[]) => act(() => call("PUT", `/api/projects/${p.id}/devices`, { devices }));
-  const toggle = (key: string, on: boolean) => void put(on ? [...p.devices, key] : p.devices.filter((k) => k !== key));
   return (
-    <Field
+    <SettingRow
       label="実機での確認"
-      id={`${id}-h`}
-      help={`選んだ端末（この Mac にケーブルか同じ Wi-Fi でつないだ iPhone・iPad。iOS 17 以降）で、このプロジェクトの部長とメンバーが、アプリをインストールして起動し、記録とスクリーンショットを持ち帰れます。起動するのは、このプロジェクトのアプリだけです。実機のアプリは通信を止められないため、外部への送信が「権限のとおり」のときだけ使えます。${LOCK_NOTE}`}
-    >
-      <div id={`${id}-h`}>
-        {!shown && (
-          <p className="muted small">
-            使いません。
-            {pc && (
-              <button type="button" className="btn sm" onClick={() => setOpen(true)}>
-                端末を選ぶ
-              </button>
-            )}
-          </p>
-        )}
-        {shown && <Notice text={res.error} />}
-        {shown && !res.data && !res.error && <p className="muted small">つないだ端末を確認しています…</p>}
-        {res.data && known.length === 0 && (
-          <p className="muted small">
-            つないだことのある端末がありません。設定 › 外部ツールの「Xcode と iPhone」で確認してください。
-          </p>
-        )}
-        {known.length > 0 && (
-          <fieldset className="try-list">
-            <legend className="muted small">部署が使ってよい端末</legend>
-            {known.map((d) => {
-              const on = p.devices.includes(d.key);
-              return (
-                <label key={d.key} className="try-item">
-                  <input
-                    type="checkbox"
-                    className="chk"
-                    checked={on}
-                    disabled={busy || !pc}
-                    onChange={(e) => toggle(d.key, e.target.checked)}
-                  />
-                  <span>
-                    {d.model}
-                    <span className="sub">{deviceText(d)}</span>
-                  </span>
-                </label>
-              );
-            })}
-          </fieldset>
-        )}
-        {away.length > 0 && pc && (
-          <p className="muted small">
-            現在つながっていない端末が{away.length}台選ばれています。
-            <button
-              type="button"
-              className="btn sm"
-              disabled={busy}
-              onClick={() => void put(p.devices.filter((k) => !away.includes(k)))}
-            >
-              外す
-            </button>
-          </p>
-        )}
-        {!pc && <p className="muted small">端末を変える操作は、端末をつないだ PC で行います。</p>}
-      </div>
-    </Field>
+      value={
+        <>
+          {p.devices.length ? `端末 ${p.devices.length}台` : "使わない"}
+          {isPhone() && <span className="sub">端末を変える操作は、端末をつないだ PC で行います。</span>}
+        </>
+      }
+      edit={
+        isPhone()
+          ? undefined
+          : (close) => (
+              <>
+                <DevicesEdit
+                  value={p.devices}
+                  busy={busy}
+                  onCancel={close}
+                  onSave={(devices) =>
+                    void act(() => call("PUT", `/api/projects/${p.id}/devices`, { devices })).then(
+                      (ok) => ok && close(),
+                    )
+                  }
+                />
+                {notice}
+              </>
+            )
+      }
+    />
+  );
+}
+
+/** 端末を確かめるのは、開いたときだけ（キーチェーンと devicectl を読むため） */
+function DevicesEdit({
+  value,
+  busy,
+  onCancel,
+  onSave,
+}: {
+  value: string[];
+  busy: boolean;
+  onCancel(): void;
+  onSave(devices: string[]): void;
+}) {
+  const [picked, setPicked] = useState(value);
+  const res = useLive<IphoneSetupView>("/api/connections/iphone", ["settings"]);
+  const known = res.data?.devices ?? [];
+  const away = res.data ? picked.filter((k) => !known.some((d) => d.key === k)) : [];
+  return (
+    <>
+      <p className="muted small">
+        選んだ端末（この Mac にケーブルか同じ Wi-Fi でつないだ iPhone・iPad。iOS 17
+        以降）で、このプロジェクトの部長とメンバーが、アプリをインストールして起動し、記録とスクリーンショットを持ち帰れます。起動するのは、このプロジェクトのアプリだけです。実機のアプリは通信を止められないため、外部への送信が「権限のとおり」のときだけ使えます。
+        {LOCK_NOTE}
+      </p>
+      <Notice text={res.error} />
+      {!res.data && !res.error && <p className="muted small">つないだ端末を確認しています…</p>}
+      {res.data && known.length === 0 && (
+        <p className="muted small">
+          つないだことのある端末がありません。設定 › 外部ツールの「Xcode と iPhone」で確認してください。
+        </p>
+      )}
+      {known.length > 0 && (
+        <fieldset className="try-list">
+          <legend className="muted small">部署が使ってよい端末</legend>
+          {known.map((d) => (
+            <label key={d.key} className="try-item">
+              <input
+                type="checkbox"
+                className="chk"
+                checked={picked.includes(d.key)}
+                onChange={(e) => setPicked(e.target.checked ? [...picked, d.key] : picked.filter((k) => k !== d.key))}
+              />
+              <span>
+                {d.model}
+                <span className="sub">{deviceText(d)}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {away.length > 0 && (
+        <p className="muted small">
+          現在つながっていない端末が{away.length}台選ばれています。
+          <button type="button" className="btn sm" onClick={() => setPicked(picked.filter((k) => !away.includes(k)))}>
+            外す
+          </button>
+        </p>
+      )}
+      <EditButtons onCancel={onCancel} onSave={() => onSave(picked)} disabled={busy} />
+    </>
   );
 }
