@@ -147,7 +147,8 @@ test("設定の目次から実行・表示・ツール・権限・データを�
       .getByRole("button", { name: "人事", exact: true })
       .click();
     await win.getByRole("row", { name: /@ren/ }).click();
-    await win.getByRole("button", { name: "社員の権限を変える" }).click();
+    await win.getByRole("tab", { name: "権限", exact: true }).click();
+    await win.getByRole("button", { name: "社員の権限を変更" }).click();
     // GitHub もほかの権限と同じくチェックで選び、選ぶとリポジトリごとの段階を「読み取り」から選べる
     await expect(win.locator(".gh-cap select")).toHaveCount(0);
     await win.getByLabel("GitHub", { exact: true }).check();
@@ -156,22 +157,23 @@ test("設定の目次から実行・表示・ツール・権限・データを�
     await expect(gh.locator("option")).toHaveText(["なし", "読み取り", "書き込み", "マージ"]);
     await gh.selectOption({ label: "書き込み" });
     await win.getByRole("button", { name: "保存", exact: true }).click();
-    await expect(win.getByText(/、GitHub「acme\/app」：書き込み$/)).toBeVisible();
-    // 外部送信の制限を「すべて禁止」にしているため、実際に使える権限には入らない（設定は残る）
-    await expect(win.getByRole("listitem").filter({ hasText: "GitHub" })).toHaveCount(0);
+    // 外部送信の制限を「すべて禁止」にしているため、付与元に「会社全体でオフ」と示す（設定は残る）
+    await expect(win.getByRole("row", { name: "GitHub「acme/app」：書き込み 会社全体でオフ" })).toBeVisible();
     // 部署の一覧では、リポジトリごとに段階を選ぶ。マージを選ぶと、リスクと安全対策を示す（Q121）
-    await win.getByRole("button", { name: "部署の管理" }).click();
-    const caps = win.getByRole("region", { name: "部長とメンバーの権限" });
+    await win.getByRole("tab", { name: "概要", exact: true }).click();
+    await win.getByRole("button", { name: "企画部", exact: true }).last().click();
+    await win.getByRole("button", { name: "権限を変更", exact: true }).click();
+    const caps = win.getByRole("region", { name: "企画部の権限" });
     await expect(caps.getByLabel("小林 蓮：GitHub「acme/app」")).toHaveValue("branch");
     await expect(caps.getByLabel("全員：GitHub「acme/app」")).toHaveValue("mixed");
-    await expect(caps.getByText("停止中", { exact: true }).first()).toBeVisible();
+    await expect(caps.getByText("オフ", { exact: true }).first()).toBeVisible();
     await caps.getByLabel("中村 葵：GitHub「acme/app」").selectOption({ label: "マージ" });
     await expect(caps.getByText("リスク", { exact: true })).toBeVisible();
     if (process.env.AIDC_SHOTS) {
       await caps.evaluate((el) => el.scrollIntoView({ block: "start" }));
       await win.screenshot({ path: join(process.env.AIDC_SHOTS, "caps-github.png") });
     }
-    await caps.getByRole("button", { name: "キャンセル", exact: true }).click();
+    await win.getByRole("button", { name: "元に戻す", exact: true }).click();
     await win.getByRole("button", { name: "閉じる" }).click();
 
     // 画面への反映：部署の札は部署名だけ、使用量に料金を出さない、プロジェクト一覧は選んだ「未依頼」で開く

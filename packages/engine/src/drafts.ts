@@ -55,7 +55,7 @@ export function hirePrompt(db: DatabaseSync, input: HireDraftInput): string {
     ? one<{ name: string; domain: string }>(db, "SELECT name, domain FROM departments WHERE id = ?", input.departmentId)
     : undefined;
   const profile = String(input.profile ?? "").trim();
-  if (!profile) throw new OperationError("担当業務と人材像を入力してください");
+  if (!profile) throw new OperationError("担当業務を入力してください");
   const taken = all<{ handle: string }>(db, "SELECT handle FROM employees WHERE status = 'active'").map(
     (r) => r.handle,
   );

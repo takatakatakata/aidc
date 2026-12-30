@@ -1082,7 +1082,7 @@ function CompanyTab({ form, setForm }: { form: CompanyForm | undefined; setForm(
       <SectionHead
         title="会社情報"
         note="変更は、過去のメッセージも含むすべての表示に反映します。"
-        more="CEOの見た目は、社員台帳のCEOの詳細で変更できます。"
+        more="CEOの見た目は、「人事 › 社員」のCEOの詳細で変更できます。"
       />
       <Field label="会社名" id="co-name" required>
         <input id="co-name" type="text" value={v.name} onChange={(e) => change("name", e.target.value)} />

@@ -83,7 +83,7 @@ test("メンバーの人数に合わせて部屋が横に広がり、全員が�
     await win.screenshot({ path: test.info().outputPath("office-15-tablet.png") });
     await win.setViewportSize({ width: 1440, height: 900 });
 
-    // 16人目は断る。部署の管理では理由を示す
+    // 16人目は断る。人事 › 部署では理由を示す
     const r = await call(win, "POST", "/api/employees", {
       departmentId: dept.id,
       name: "試験 上限",
@@ -101,8 +101,12 @@ test("メンバーの人数に合わせて部屋が横に広がり、全員が�
       .getByRole("navigation", { name: "ツールバー" })
       .getByRole("button", { name: "人事", exact: true })
       .click();
-    await win.getByRole("button", { name: "部署の管理" }).click();
-    const add = win.getByRole("button", { name: "メンバーを追加" }).first();
+    await win.getByRole("tab", { name: "部署", exact: true }).click();
+    await win
+      .getByRole("navigation", { name: "部署" })
+      .getByRole("button", { name: /企画部/ })
+      .click();
+    const add = win.getByRole("button", { name: "メンバーを追加" });
     await expect(add).toBeDisabled();
     await expect(add).toHaveAttribute("title", "メンバーは15人までです");
   } finally {

@@ -58,7 +58,7 @@ const TOKEN_STEPS = [
 const GITHUB_STEPS = [
   "社員に許可するリポジトリを、GitHub で用意します。",
   "下の「トークンの作り方」に沿ってトークンを作成して貼り付け、許可するリポジトリと操作の上限を選んで保存します。",
-  "設定 › ツールで GitHub をオンにし、使う社員に GitHub の権限を付与します（人事の社員の詳細と部署の管理）。",
+  "設定 › ツールで GitHub をオンにし、使う社員に GitHub の権限を付与します（「人事」の社員の詳細か、部署の「権限を変更」）。",
 ];
 
 /** 設定 › ツールの「GitHub」（Q112、v0.117 でアクセス権限から移した）：接続の設定 */
@@ -536,7 +536,7 @@ export function CapabilityChecks({ value, onChange }: { value: Capability[]; onC
     <>
       <ul className="cap-list compact">
         {BASIC_CAPABILITIES.map((c) => {
-          // アプリ全体で止めているものは、理由を添えて新しくは選べなくする
+          // 会社全体でオフにしているものは、理由を添えて新しくは選べなくする
           const appOff = appCaps !== undefined && !appCaps.includes(c);
           const note = appOff
             ? `設定 › ツールで会社全体でオフにしています${value.includes(c) ? "（選んだものは残っています）" : ""}`

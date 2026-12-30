@@ -199,7 +199,7 @@ export function seedIfEmpty(db: DatabaseSync, kind: "empty" | "sample" = "empty"
 
 /**
  * 組み込みの役割の共通スキルを、AIDC の版に合わせる。新しい本文があれば次の版として足し、役割の版を上げる。
- * CEOが役割管理で編集した役割と、削除した役割は更新しない。
+ * CEOが人事 › 役割で編集した役割と、削除した役割は更新しない。
  */
 export function syncBuiltinSkills(db: DatabaseSync) {
   tx(db, () => {
@@ -216,7 +216,7 @@ export function syncBuiltinSkills(db: DatabaseSync) {
         "SELECT version, body, author_id FROM role_skills WHERE role_id = ? ORDER BY version DESC LIMIT 1",
         id,
       );
-      // CEOが役割管理で編集した共通スキルは、AIDCの更新で上書きしない
+      // CEOが人事 › 役割で編集した共通スキルは、AIDCの更新で上書きしない
       if (latest?.body === r.skill || latest?.author_id) continue;
       const version = (latest?.version ?? 0) + 1;
       run(db, "INSERT INTO role_skills (role_id, version, body) VALUES (?, ?, ?)", id, version, r.skill);

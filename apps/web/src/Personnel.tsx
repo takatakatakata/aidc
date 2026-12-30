@@ -3,7 +3,6 @@ import type {
   AuthorityDraft,
   Capability,
   Department,
-  EffectiveCapability,
   Employee,
   EmployeeDetail,
   EmployeeEditInput,
@@ -14,6 +13,7 @@ import type {
   Org,
   Position,
   Role,
+  RoleDetail,
   SettingsResponse,
 } from "@aidc/shared";
 import { DEFAULT_CAPABILITIES, lookSummary, MAX_MEMBERS, parseLookSpec, readAppearance } from "@aidc/shared";
@@ -22,17 +22,31 @@ import { Avatar, Figure } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { AssignCapabilities, MatchPrevious } from "./Capabilities.tsx";
 import { RoleToolsOff } from "./ClaudeTools.tsx";
-import { useApp } from "./context.tsx";
+import { useApp, usePlainGuard } from "./context.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
 import { CapabilityChecks } from "./GithubSettings.tsx";
 import { LookPanel, LookPicker } from "./LookPicker.tsx";
 import { capabilitiesLabel, capabilityLabel, EFFORT_LABEL, MODEL_LABEL, modelText, POSITION, when } from "./labels.ts";
 import { OpRecords } from "./OpRecords.tsx";
+import { peopleHead } from "./People.tsx";
 import { Field } from "./Projects.tsx";
 import { currentLayout, isPhone } from "./phone.ts";
-import { Icon, Notice, PhoneRow, SectionHead, Sheet, WithMore } from "./ui.tsx";
+import {
+  ActionPlace,
+  Icon,
+  type MenuItem,
+  MoreMenu,
+  Notice,
+  PhoneRow,
+  RadioList,
+  SectionHead,
+  Sheet,
+  TabBar,
+  TabPanel,
+  WithMore,
+} from "./ui.tsx";
 
-// 人事：社員台帳・社員の詳細・新規雇用・社員の編集・解雇（要件「雇用と社員の管理」「人事 › 社員台帳」）
+// 人事：社員・社員の詳細・新規雇用・社員の編集・解雇（要件「雇用と社員の管理」「人事 › 社員」）
 
 export const useRoles = () => useLive<Role[]>("/api/roles", ["org"]);
 
@@ -59,7 +73,7 @@ const personSub = (e: Employee) =>
   [...new Set([`@${e.handle}`, POSITION[e.position], e.roleName])].filter(Boolean).join("・") +
   (e.dismissedAt ? `・${when(e.dismissedAt)}` : "");
 
-// ── 社員台帳 ─────────────────────────────
+// ── 社員 ─────────────────────────────
 
 type SortKey = "name" | "handle" | "position" | "role" | "state" | "model";
 const COLS: [SortKey, string][] = [
@@ -146,140 +160,141 @@ export function HrSheet({ onBack }: { onBack?: () => void }) {
     },
   ];
   if (showDismissed) groups.push({ key: "dismissed", title: "解雇済み", list: dismissed.filter(hit) });
-  const none = (key: string) =>
-    needle ? "当てはまる社員はいません。" : key === "none" ? "未配属の社員はいません。" : "メンバーはいません。";
+  // 絞り込みで0名になった区切りと、0名の「未配属」は出さない。0名の部署は、追加できるように見出しだけを出す
+  const shown = groups.filter((g) => g.list.length > 0 || (!needle && g.dept));
   const toggle = (k: SortKey) =>
     setSort((s) => (s?.key === k ? { key: k, dir: s.dir === 1 ? -1 : 1 } : { key: k, dir: 1 }));
+  const heading = (g: (typeof groups)[number]) => (
+    <div className="mhead">
+      <h3>
+        {g.title}
+        <span className="sec-n">{g.list.length}名</span>
+      </h3>
+      {g.dept && <AddMembers dept={g.dept} />}
+    </div>
+  );
 
   return (
-    <Sheet
-      title="人事・社員台帳"
-      sub="雇用・配置はあなたが行います。部長は雇用・配置を行いません。"
-      onClose={nav.close}
-      onBack={onBack}
-      wide
-    >
+    <Sheet {...peopleHead("hr")} onClose={nav.close} onBack={onBack} wide>
       <div className="hr-bar">
-        <button type="button" className="btn primary" onClick={() => nav.open({ kind: "hire" })}>
-          <Icon name="plus" />
-          新規雇用
-        </button>
-        <button type="button" className="btn" onClick={() => nav.open({ kind: "dept" })}>
-          部署の管理
-        </button>
-        <button type="button" className="btn" onClick={() => nav.open({ kind: "roles" })}>
-          役割管理
-        </button>
         <input
           type="search"
           className="search-input"
-          placeholder="名前・ID・役割で絞り込む"
-          aria-label="名前・ID・役割で絞り込む"
+          placeholder="名前・ID・役割で検索"
+          aria-label="名前・ID・役割で検索"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
         {dismissed.length > 0 && (
-          <label className="switch push">
-            <input type="checkbox" checked={showDismissed} onChange={(e) => setShowDismissed(e.target.checked)} />
-            <span>解雇済みを表示（{dismissed.length}名）</span>
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              className="chk"
+              checked={showDismissed}
+              onChange={(e) => setShowDismissed(e.target.checked)}
+            />
+            <span>解雇済みも表示</span>
           </label>
         )}
+        <button type="button" className="btn primary push" onClick={() => nav.open({ kind: "hire" })}>
+          <Icon name="plus" />
+          新規雇用
+        </button>
       </div>
-      {currentLayout() === "phone" ? (
-        groups.map((g) => (
-          <section key={g.key} className="ph-group">
-            <div className="mhead">
-              <h3>
-                {g.title}（{g.list.length}名）
-              </h3>
-              {g.dept && <AddMembers dept={g.dept} />}
-            </div>
-            {g.list.length > 0 ? (
-              <ul className="ph-rows">
-                {g.list.map((e) => (
-                  <PhoneRow
-                    key={e.id}
-                    title={e.name}
-                    sub={personSub(e)}
-                    lead={<Avatar look={e.appearance} position={e.position} dimmed={e.dismissed} />}
-                    end={
-                      <span className={/待ち/.test(e.state) && !e.dismissed ? "ph-st on" : "ph-st"}>
-                        {e.dismissed ? "解雇済み" : e.state}
-                      </span>
-                    }
-                    gone={e.dismissed}
-                    onClick={() => nav.open({ kind: "person", id: e.id })}
-                  />
-                ))}
-              </ul>
-            ) : (
-              (needle || g.key !== "none") && <p className="muted small">{none(g.key)}</p>
-            )}
-          </section>
-        ))
-      ) : (
-        <>
-          <table className="t hrt mid">
-            <thead>
-              <tr>
-                {COLS.map(([k, label]) => (
-                  <th key={k} aria-sort={sort?.key === k ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
-                    <button type="button" className={sort?.key === k ? "sorth on" : "sorth"} onClick={() => toggle(k)}>
-                      {label}
-                      <Icon name={sort?.key === k ? (sort.dir === 1 ? "sortUp" : "sortDown") : "sortBoth"} />
-                    </button>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            {groups.map((g) => (
-              <tbody key={g.key}>
-                <tr className="grp">
-                  <td colSpan={6}>
-                    <div className="mhead">
-                      <h3>
-                        {g.title}（{g.list.length}名）
-                      </h3>
-                      {g.dept && <AddMembers dept={g.dept} />}
-                    </div>
-                  </td>
+      {shown.length === 0 && <p className="muted">当てはまる社員はいません。</p>}
+      {currentLayout() === "phone"
+        ? shown.map((g) => (
+            <section key={g.key} className="ph-group">
+              {heading(g)}
+              {g.list.length > 0 && (
+                <ul className="ph-rows">
+                  {g.list.map((e) => (
+                    <PhoneRow
+                      key={e.id}
+                      title={e.name}
+                      sub={personSub(e)}
+                      lead={<Avatar look={e.appearance} position={e.position} dimmed={e.dismissed} />}
+                      end={
+                        <span className={waiting(e) ? "ph-st on" : "ph-st"}>{e.dismissed ? "解雇済み" : e.state}</span>
+                      }
+                      gone={e.dismissed}
+                      onClick={() => nav.open({ kind: "person", id: e.id })}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+          ))
+        : shown.length > 0 && (
+            <table className="t hrt mid">
+              <thead>
+                <tr>
+                  {COLS.map(([k, label]) => (
+                    <th key={k} aria-sort={sort?.key === k ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+                      <button
+                        type="button"
+                        className={sort?.key === k ? "sorth on" : "sorth"}
+                        onClick={() => toggle(k)}
+                      >
+                        {label}
+                        <Icon name={sort?.key === k ? (sort.dir === 1 ? "sortUp" : "sortDown") : "sortBoth"} />
+                      </button>
+                    </th>
+                  ))}
                 </tr>
-                {sorted(g.list, sort).map((e) => (
-                  <tr
-                    key={e.id}
-                    className={e.dismissed ? "rowlink fired" : "rowlink"}
-                    tabIndex={0}
-                    onClick={() => nav.open({ kind: "person", id: e.id })}
-                    onKeyDown={(ev) => ev.key === "Enter" && nav.open({ kind: "person", id: e.id })}
-                  >
-                    <td className="nowrap">
-                      <NameWithAvatar e={e} />
-                    </td>
-                    <td className="handle">@{e.handle}</td>
-                    <td className="nowrap">{POSITION[e.position]}</td>
-                    <td className="nowrap">{e.roleName}</td>
-                    <td className="nowrap">{e.dismissed ? `解雇済み（${when(e.dismissedAt ?? "")}）` : e.state}</td>
-                    <td className="nowrap muted">{modelText(e)}</td>
+              </thead>
+              {shown.map((g) => (
+                <tbody key={g.key}>
+                  <tr className="grp">
+                    <td colSpan={6}>{heading(g)}</td>
                   </tr>
-                ))}
-                {g.list.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="muted">
-                      {none(g.key)}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            ))}
-          </table>
-          <p className="muted small">列の見出しを押すと並べ替え、行を押すと詳細を開きます。</p>
-        </>
-      )}
+                  {sorted(g.list, sort).map((e) => (
+                    <tr
+                      key={e.id}
+                      className={e.dismissed ? "rowlink fired" : "rowlink"}
+                      tabIndex={0}
+                      onClick={() => nav.open({ kind: "person", id: e.id })}
+                      onKeyDown={(ev) => ev.key === "Enter" && nav.open({ kind: "person", id: e.id })}
+                    >
+                      <td className="nowrap">
+                        <NameWithAvatar e={e} />
+                      </td>
+                      <td className="handle">@{e.handle}</td>
+                      <td className="nowrap">{POSITION[e.position]}</td>
+                      <td className="nowrap">{e.roleName}</td>
+                      <td className="nowrap">
+                        {e.dismissed ? `解雇済み（${when(e.dismissedAt ?? "")}）` : <StateText e={e} />}
+                      </td>
+                      <td className="nowrap muted">{e.model && modelText(e)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              ))}
+            </table>
+          )}
     </Sheet>
   );
 }
 
-// ── メンバーを追加（社員台帳・部署の管理で共通） ─────────────────────────────
+const waiting = (e: Employee) => /待ち/.test(e.state) && !e.dismissed;
+
+/** 状態。CEOを待っているものだけ緑にする。補足は作業中のときだけ（待ちの補足は状態と同じことを言うため） */
+export function StateText({
+  e,
+  brief,
+}: {
+  e: Employee /** 補足を出さない（担当中の作業がすぐ下にあるとき） */;
+  brief?: boolean;
+}) {
+  return (
+    <>
+      <span className={waiting(e) ? "st-on" : undefined}>{e.state}</span>
+      {e.stateDetail && !brief && !waiting(e) && <span className="muted">　{e.stateDetail}</span>}
+    </>
+  );
+}
+
+// ── メンバーを追加（人事の社員・部署で共通） ─────────────────────────────
 
 export function AddMembers({ dept, label = "メンバーを追加" }: { dept: Department; label?: string }) {
   const { org, nav } = useApp();
@@ -430,10 +445,15 @@ export function AddMembers({ dept, label = "メンバーを追加" }: { dept: De
 // ── 社員の詳細 ─────────────────────────────
 
 export function PersonSheet({ id, onBack }: { id: string; onBack?: () => void }) {
-  const { org, nav } = useApp();
+  const { org, nav, leave } = useApp();
   const p = useLive<EmployeeDetail>(`/api/employees/${id}`, ["org"]);
   const [confirm, setConfirm] = useState(false);
-  const [error, setError] = useState<string>();
+  const [tab, setTab] = useState<PersonTab>("about");
+  // 権限を変えている間だけ、下に「保存」を出す。社員の権限と、役割から付いたものは、片方ずつ変える
+  const [editing, setEditing] = useState<"caps" | "tools">();
+  const [dirty, setDirty] = useState(false);
+  usePlainGuard(dirty);
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const e = p.data;
   if (!e)
     return (
@@ -442,14 +462,15 @@ export function PersonSheet({ id, onBack }: { id: string; onBack?: () => void })
       </Sheet>
     );
   const dept = org?.departments.find((d) => d.id === e.departmentId && !d.dissolved);
+  const worker = e.position === "manager" || e.position === "member";
   const title = (
     <>
       {e.name} <span className="handle">@{e.handle}</span>
     </>
   );
-  const sub = e.dismissed
-    ? `解雇済み・${POSITION[e.position]}・${e.roleName}`
-    : `${POSITION[e.position]}・${e.roleName}・${deptLabel(org, e)}`;
+  const sub = [e.dismissed && "解雇済み", POSITION[e.position], worker && !e.dismissed && deptLabel(org, e)]
+    .filter(Boolean)
+    .join("・");
 
   if (confirm)
     return (
@@ -464,101 +485,146 @@ export function PersonSheet({ id, onBack }: { id: string; onBack?: () => void })
     );
 
   // 部長・メンバーは、特徴をコピーした別の社員として雇用できる（別の部署でも使いたいとき）
-  const copy = (e.position === "manager" || e.position === "member") && (
-    <button type="button" className="btn" onClick={() => nav.open({ kind: "hire", from: e.id })}>
-      同じ設定で雇用
-    </button>
-  );
-  const footer = e.dismissed ? (
+  const copy = () => nav.open({ kind: "hire", from: e.id });
+  const menu: MenuItem[] = e.dismissed
+    ? []
+    : [
+        ...(worker ? [{ label: "同じ設定で雇用", onSelect: copy }] : []),
+        ...(e.position === "ceo"
+          ? [{ label: "会社の設定を開く", onSelect: () => nav.open({ kind: "settings", tab: "company" }) }]
+          : []),
+        ...(worker
+          ? [
+              {
+                label: "解雇",
+                danger: true,
+                block: isPhone() ? "PCで行います" : e.dismissable ? undefined : "先に部署から外します",
+                onSelect: () => setConfirm(true),
+              },
+            ]
+          : []),
+      ];
+  const actions = (
     <>
-      <span className="note-left">業務履歴と資料の作成者には「{e.name}（解雇済み）」として残ります。</span>
-      <button type="button" className="btn primary" onClick={() => nav.open({ kind: "hire", from: e.id })}>
-        同じ設定で雇用
-      </button>
-    </>
-  ) : e.editable ? (
-    <>
-      {e.dismissable &&
-        (isPhone() ? (
-          <span className="note-left">解雇はPCで行います</span>
-        ) : (
-          <button type="button" className="btn danger note-left-btn" onClick={() => setConfirm(true)}>
-            解雇
+      {e.dismissed ? (
+        <button type="button" className="btn" onClick={copy}>
+          同じ設定で雇用
+        </button>
+      ) : (
+        e.editable && (
+          <button type="button" className="btn" onClick={() => nav.open({ kind: "person-edit", id: e.id })}>
+            編集
           </button>
-        ))}
-      {copy}
-      {e.position === "ceo" && (
-        <button type="button" className="btn" onClick={() => nav.open({ kind: "settings", tab: "company" })}>
-          会社の設定を開く
-        </button>
+        )
       )}
-      <button type="button" className="btn primary" onClick={() => nav.open({ kind: "person-edit", id: e.id })}>
-        編集
-      </button>
-    </>
-  ) : (
-    <>
-      <span className="note-left">{e.editBlock}</span>
-      {copy}
-      {dept && (
-        <button type="button" className="btn" onClick={() => nav.open({ kind: "dept", id: dept.id })}>
-          部署の管理
-        </button>
-      )}
+      <MoreMenu items={menu} />
     </>
   );
+  // CEOは人が担うため、権限もスキルもない
+  const tabs: [PersonTab, string][] = [
+    ["about", "概要"],
+    ...(worker ? ([["caps", "権限"]] as [PersonTab, string][]) : []),
+    ...(e.position !== "ceo" ? ([["skill", "スキル"]] as [PersonTab, string][]) : []),
+    ...(worker ? ([["log", "記録"]] as [PersonTab, string][]) : []),
+  ];
+  const go = (k: PersonTab) =>
+    leave(() => {
+      setEditing(undefined);
+      setTab(k);
+    });
 
   return (
-    <Sheet title={title} sub={sub} onClose={nav.close} onBack={onBack} footer={footer} wide>
-      <Notice text={error ?? p.error} onRetry={error ? () => setError(undefined) : undefined} />
-      <div className="person">
-        <Figure look={e.appearance} position={e.position} dimmed={e.dismissed} label={`${e.name}の見た目`} />
-        <dl className="kv detail">
-          <dt>名前</dt>
-          <dd>
-            {e.name}
-            {e.kana && <span className="muted">（{e.kana}）</span>}
-          </dd>
-          <dt>ID</dt>
-          <dd>@{e.handle}</dd>
-          {e.dismissed && e.originalHandle && e.originalHandle !== e.handle && (
+    <Sheet
+      title={title}
+      sub={sub}
+      onClose={nav.close}
+      onBack={onBack}
+      actions={actions}
+      tabs={tabs.length > 1 && <TabBar id="person" label="社員の詳細" tabs={tabs} value={tab} onChange={go} />}
+      footer={editing && <div className="foot-slot" ref={setSlot} />}
+      wide
+    >
+      <Notice text={p.error} />
+      <TabPanel id="person" value={tab}>
+        <div className="grouped">
+          {tab === "about" && (
             <>
-              <dt>元のID</dt>
-              <dd>
-                @{e.originalHandle}
-                <div className="muted small">新しい社員が @{e.originalHandle} を使ったため、IDを変えました。</div>
-              </dd>
+              <section className="section person">
+                <Figure look={e.appearance} position={e.position} dimmed={e.dismissed} label={`${e.name}の見た目`} />
+                <PersonAbout e={e} dept={dept} />
+              </section>
+              {e.assignments.length > 0 && <AssignmentHistory list={e.assignments} />}
             </>
           )}
-          {e.dismissed && (
+          {tab === "caps" && (
             <>
-              <dt>解雇</dt>
-              <dd>{when(e.dismissedAt ?? "")}</dd>
+              <OwnCapabilities
+                e={e}
+                editing={editing === "caps"}
+                locked={editing === "tools"}
+                onEdit={(on) => setEditing(on ? "caps" : undefined)}
+                onDirty={setDirty}
+                slot={slot}
+              />
+              <RoleTools
+                e={e}
+                locked={editing === "caps"}
+                onEdit={(on) => setEditing(on ? "tools" : undefined)}
+                onDirty={setDirty}
+                slot={slot}
+              />
             </>
           )}
-          <dt>役職</dt>
-          <dd>{POSITION[e.position]}</dd>
-          <dt>役割</dt>
-          <dd>
-            <button type="button" className="link" onClick={() => nav.open({ kind: "roles", id: e.roleId })}>
-              {e.roleName}
-            </button>
-          </dd>
-          {!e.dismissed && (
-            <>
-              <dt>所属</dt>
-              <dd>{deptLabel(org, e)}</dd>
-              <dt>状態</dt>
-              <dd>
-                {e.state}
-                {e.stateDetail && <span className="muted">（{e.stateDetail}）</span>}
-              </dd>
-              <dt>担当中の作業</dt>
-              <dd>
-                {e.work.length === 0 ? (
-                  <span className="muted">なし</span>
-                ) : (
-                  e.work.map((w) => (
+          {tab === "skill" && <PersonSkills e={e} />}
+          {tab === "log" && (
+            <section className="section">
+              <SectionHead title="操作の記録" note="実行したコマンド、止めた操作、権限プロンプトへの回答です。" />
+              <OpRecords employeeId={e.id} bare />
+            </section>
+          )}
+        </div>
+      </TabPanel>
+    </Sheet>
+  );
+}
+
+type PersonTab = "about" | "caps" | "skill" | "log";
+
+/** 概要：状態と担当を先に、変わりにくいものを後に置く。題名にある名前・ID・役職は繰り返さない */
+function PersonAbout({ e, dept }: { e: EmployeeDetail; dept?: Department }) {
+  const { org, nav } = useApp();
+  const worker = e.position === "manager" || e.position === "member";
+  return (
+    <div>
+      <dl className="kv detail stack">
+        {e.dismissed ? (
+          <>
+            <dt>解雇した日</dt>
+            <dd>
+              {when(e.dismissedAt ?? "")}
+              <div className="muted small">業務履歴と資料には「{e.name}（解雇済み）」と表示します。</div>
+            </dd>
+            {e.originalHandle && e.originalHandle !== e.handle && (
+              <>
+                <dt>元のID</dt>
+                <dd>
+                  @{e.originalHandle}
+                  <div className="muted small">新しい社員が @{e.originalHandle} を使ったため、IDを変えました。</div>
+                </dd>
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            <dt>状態</dt>
+            <dd className="now">
+              <StateText e={e} brief={e.work.length > 0} />
+            </dd>
+            {e.work.length > 0 && (
+              <>
+                <dt>担当中の作業</dt>
+                <dd>
+                  {e.work.map((w) => (
                     <div key={w.projectId + w.what}>
                       <button
                         type="button"
@@ -567,84 +633,113 @@ export function PersonSheet({ id, onBack }: { id: string; onBack?: () => void })
                       >
                         {w.projectTitle}
                       </button>
-                      <span className="muted">・{w.what}</span>
+                      <div className="muted small">{w.what}</div>
                     </div>
-                  ))
-                )}
-              </dd>
-            </>
-          )}
-          {e.position !== "ceo" && (
-            <>
-              <dt>モデル</dt>
-              <dd>{modelText(e)}</dd>
-            </>
-          )}
-          <dt>見た目</dt>
-          <dd>{e.appearance ? lookSummary(e.appearance) : <span className="muted">なし</span>}</dd>
-          <dt>共通スキル</dt>
-          <dd>
-            {e.position === "ceo" ? (
-              <span className="muted">なし（CEOは人が担います）</span>
-            ) : (
-              <button type="button" className="link" onClick={() => nav.open({ kind: "roles", id: e.roleId })}>
-                役割「{e.roleName}」の共通スキル 第{e.roleSkillVersion}版
-              </button>
+                  ))}
+                </dd>
+              </>
             )}
-          </dd>
-          {(e.position === "manager" || e.position === "member") && <OwnCapabilities e={e} />}
-          {(e.position === "manager" || e.position === "member") && <RoleTools e={e} />}
-          {e.position !== "ceo" && (
-            <>
-              <dt>個別スキル</dt>
-              <dd>
-                <span className="muted small">第{e.skillVersion}版</span>
-                <div className="skillbox pre">{e.skill || "（なし）"}</div>
-              </dd>
-            </>
-          )}
-          {e.profile && (
-            <>
-              <dt>担当業務と人材像</dt>
-              <dd className="pre">{e.profile}</dd>
-            </>
-          )}
-        </dl>
-      </div>
-      {e.assignments.length > 0 && (
-        <section className="section">
-          <h3>配置履歴</h3>
-          <table className="t">
-            <thead>
-              <tr>
-                <th>所属</th>
-                <th>役職</th>
-                <th>期間</th>
-                <th>理由</th>
-              </tr>
-            </thead>
-            <tbody>
-              {e.assignments.map((a) => (
-                <tr key={`${a.startedAt}-${a.departmentId}`}>
-                  <td className="nowrap">{a.departmentName}</td>
-                  <td className="nowrap">{POSITION[a.position]}</td>
-                  <td className="nowrap num">
-                    {when(a.startedAt)}〜{a.endedAt ? when(a.endedAt) : ""}
-                  </td>
-                  <td className="muted">{a.reason}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
-      {(e.position === "manager" || e.position === "member") && (
-        <section className="section">
-          <SectionHead title="操作の記録" note="実行したコマンド、止められた操作、権限プロンプトと答えです。" />
-          <OpRecords employeeId={e.id} bare />
-        </section>
-      )}
-    </Sheet>
+            {worker && (
+              <>
+                <dt>所属</dt>
+                <dd>
+                  {dept ? (
+                    <button type="button" className="link" onClick={() => nav.open({ kind: "dept", id: dept.id })}>
+                      {dept.name}
+                    </button>
+                  ) : (
+                    deptLabel(org, e)
+                  )}
+                </dd>
+              </>
+            )}
+          </>
+        )}
+        <dt>役割</dt>
+        <dd>
+          <button type="button" className="link" onClick={() => nav.open({ kind: "roles", id: e.roleId })}>
+            {e.roleName}
+          </button>
+        </dd>
+        {e.position !== "ceo" && (
+          <>
+            <dt>モデル</dt>
+            <dd>{e.model ? modelText(e) : "会社全体の既定"}</dd>
+          </>
+        )}
+        {e.kana && (
+          <>
+            <dt>読み</dt>
+            <dd>{e.kana}</dd>
+          </>
+        )}
+        {e.profile && (
+          <>
+            <dt>担当業務</dt>
+            <dd className="pre">{e.profile}</dd>
+          </>
+        )}
+      </dl>
+      {!e.dismissed && !e.editable && <p className="muted small person-block">{e.editBlock}</p>}
+    </div>
+  );
+}
+
+function AssignmentHistory({ list }: { list: EmployeeDetail["assignments"] }) {
+  return (
+    <section className="section">
+      <h3>配置履歴</h3>
+      <table className="t">
+        <thead>
+          <tr>
+            <th>所属</th>
+            <th>役職</th>
+            <th>期間</th>
+            <th>理由</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((a) => (
+            <tr key={`${a.startedAt}-${a.departmentId}`}>
+              <td className="nowrap">{a.departmentName}</td>
+              <td className="nowrap">{POSITION[a.position]}</td>
+              <td className="nowrap num">
+                {when(a.startedAt)}〜{a.endedAt ? when(a.endedAt) : ""}
+              </td>
+              <td className="muted">{a.reason}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+/** スキル：この社員だけの個別スキルと、役割の共通スキル */
+function PersonSkills({ e }: { e: EmployeeDetail }) {
+  const { nav } = useApp();
+  const role = useLive<RoleDetail>(`/api/roles/${e.roleId}`, ["org"]);
+  return (
+    <>
+      <section className="section">
+        <SectionHead
+          title="個別スキル"
+          note={`この社員だけの得意なことと注意点です。第${e.skillVersion}版`}
+          more="仕事のときは、共通スキルの後に渡します。"
+        />
+        {e.skill ? <div className="skillbox pre">{e.skill}</div> : <p className="muted">まだありません。</p>}
+      </section>
+      <section className="section">
+        <div className="mhead">
+          <SectionHead title="共通スキル" note={`役割「${e.roleName}」の社員に共通です。第${e.roleSkillVersion}版`} />
+          <button type="button" className="btn sm" onClick={() => nav.open({ kind: "roles", id: e.roleId })}>
+            役割を開く
+          </button>
+        </div>
+        <Notice text={role.error} />
+        {role.data && <div className="skillbox pre">{role.data.skill}</div>}
+      </section>
+    </>
   );
 }
 
@@ -685,7 +780,7 @@ function DismissConfirm({ e, onCancel, onDone }: { e: EmployeeDetail; onCancel()
         <h3>残るもの</h3>
         <ul className="del-list">
           <li>過去のメッセージ、作業の記録、配置履歴は残ります。表示は「{e.name}（解雇済み）」になります。</li>
-          <li>社員台帳の「解雇済みを表示」で確認でき、「同じ設定で雇用」で同じ設定の社員を雇用できます。</li>
+          <li>「人事 › 社員」の「解雇済みも表示」で確認でき、「同じ設定で雇用」で同じ設定の社員を雇用できます。</li>
         </ul>
       </section>
       <section className="section">
@@ -772,7 +867,7 @@ export function PersonForm({
   const [ready, setReady] = useState(!id && !from);
   // 下書きを開いたか、権限を自分で変えたか（初めから選ぶ権限で上書きしない）
   const capsTouched = useRef(false);
-  // 新規雇用で初めから選んでおく権限。アプリ全体で止めているものは除く（Q121）
+  // 新規雇用で初めから選んでおく権限。会社全体でオフにしているものは除く（Q121）
   const settings = useLive<SettingsResponse>(!id && !from ? "/api/settings" : null, ["settings"]);
   const appCaps = settings.data?.values["access.capabilities"];
   const [defaults, setDefaults] = useState<Capability[]>();
@@ -888,13 +983,25 @@ export function PersonForm({
   const deptBlock = (d: Department) =>
     form.position === "manager" ? (d.managerId ? "部長がいます" : undefined) : d.addBlock;
 
-  const missing = [
-    !form.appearance && "見た目を作ってください",
-    !form.name.trim() && "名前を入力してください",
-    !form.handle.trim() && "IDを入力してください",
-    handle?.problem,
-    !isCeo && !form.roleId && "役割を選んでください",
-  ].filter(Boolean) as string[];
+  // 書き足りないもの。押したときに、最初の1つの欄へ移して理由を示す（Q132 (6)）
+  const missing = (
+    [
+      [!isCeo && !form.roleId, "h-role", "役割を選んでください"],
+      [!form.name.trim(), "h-name", "名前を入力してください"],
+      [!form.handle.trim(), "h-id", "IDを入力してください"],
+      [handle?.problem, "h-id", handle?.problem],
+      [!form.appearance, "h-look", "見た目を作ってください"],
+    ] as const
+  ).filter(([no]) => no);
+  const [asked, setAsked] = useState(false);
+  const press = () => {
+    const first = missing[0];
+    setAsked(Boolean(first));
+    if (!first) return void submit();
+    const at = document.getElementById(first[1]);
+    at?.focus();
+    at?.scrollIntoView({ block: "nearest" });
+  };
 
   // 相談役に雇用の案を頼み、名前・読み・ID・個別スキルに入れる。見た目の案は「おまかせで作る」で使う
   const draft = async () => {
@@ -1024,38 +1131,98 @@ export function PersonForm({
     );
 
   const title = edit ? `${t?.name ?? "社員"}を編集` : from ? "同じ設定で雇用" : "新規雇用";
-  const sub = edit
-    ? "名前とIDは過去の表示にも反映し、ほかの変更は次の実行から使います。"
-    : "担当業務と人材像を書き、名前・ID・個別スキルを確認してから登録します。";
+  const worker = pos === "manager" || pos === "member";
+  const pickPosition = (p: "member" | "manager") => {
+    const mgmt = roleList.find((r) => r.id === "role_management");
+    setForm((f) => ({
+      ...f,
+      position: p,
+      roleId: p === "manager" ? "role_management" : "",
+      // 部長は役割「マネジメント」の推奨値にする（メンバーは役割を選び直したときに入る）
+      model: p === "manager" ? (mgmt?.model ?? f.model) : f.model,
+      effort: p === "manager" ? (mgmt?.effort ?? f.effort) : f.effort,
+      departmentId:
+        f.departmentId && depts.find((d) => d.id === f.departmentId && (p === "manager" ? d.managerId : d.addBlock))
+          ? null
+          : f.departmentId,
+    }));
+  };
+
+  const roleField = (
+    <Field
+      label="役割"
+      id="h-role"
+      help={pos === "member" ? undefined : `役職「${POSITION[pos]}」の役割は決まっています。`}
+      more="できることを、共通スキルとして役割ごとに持ちます。「人事 › 役割」で追加できます。"
+    >
+      <select id="h-role" value={form.roleId} disabled={pos !== "member"} onChange={(e) => pickRole(e.target.value)}>
+        {pos !== "member" && role && <option value={role.id}>{role.name}</option>}
+        {pos === "member" &&
+          choices.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+      </select>
+    </Field>
+  );
+  const nameFields = (
+    <>
+      <Field label="名前" id="h-name" required>
+        <input id="h-name" type="text" value={form.name} onChange={(e) => set("name", e.target.value)} />
+      </Field>
+      <div className="field">
+        <WithMore more="Message でのメンションに使います。">
+          <label htmlFor="h-id">
+            ID<span className="req">必須</span>
+          </label>
+        </WithMore>
+        <div>
+          <input
+            id="h-id"
+            type="text"
+            value={form.handle}
+            autoComplete="off"
+            onChange={(e) => set("handle", e.target.value.replace(/^@/, ""))}
+          />
+          {handle?.problem && form.handle ? (
+            <div className="help-in bad">{handle.problem}</div>
+          ) : (
+            <div className="help-in">半角の英小文字・数字・「.」「-」が使えます。</div>
+          )}
+          {handle?.reuse && (
+            <div className="help-in strong-note">
+              @{handle.handle} は解雇済みの{handle.reuse.name}のIDです。使うと、{handle.reuse.name}のIDは @
+              {handle.reuse.newHandle} に変わります。
+            </div>
+          )}
+        </div>
+      </div>
+      <Field label="読み" id="h-kana" optional more="名前の順に並べるときに使います。">
+        <input id="h-kana" type="text" value={form.kana} onChange={(e) => set("kana", e.target.value)} />
+      </Field>
+    </>
+  );
 
   return (
     <Sheet
       title={title}
-      sub={sub}
       onClose={nav.close}
       onBack={onBack}
       wide
       footer={
         <>
-          <span className="note-left" aria-live="polite">
-            {savedText(formDraft) || missing[0] || (lookSaved ? "見た目を保存しました" : "")}
+          <span className={asked && missing[0] ? "note-left foot-error" : "note-left"} aria-live="polite">
+            {(asked && missing[0]?.[2]) ||
+              savedText(formDraft) ||
+              (lookSaved ? "見た目を保存しました" : edit && !isCeo ? "名前とIDのほかは、次の実行から反映します" : "")}
           </span>
-          {!edit && (
-            <button type="button" className="btn quiet" onClick={() => nav.open({ kind: "roles" })}>
-              役割管理を開く
-            </button>
-          )}
           {!edit && <DraftSaveButton draft={formDraft} />}
           <button type="button" className="btn" onClick={onBack ?? nav.close}>
             キャンセル
           </button>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={!ready || missing.length > 0 || busy}
-            onClick={() => void submit()}
-          >
-            {edit ? "保存" : "この内容で雇用"}
+          <button type="button" className="btn primary" disabled={!ready || busy} onClick={press}>
+            {edit ? "保存" : "雇用"}
           </button>
         </>
       }
@@ -1072,158 +1239,97 @@ export function PersonForm({
             hints={hints}
             saves={edit}
           />
-          <div className="pf-main">
+          <div className="pf-main grouped">
             {!edit && (
-              <Field
-                label="所属部署"
-                id="h-dept"
-                help="進行中の部署には、部長が人員の追加を求めているときだけ配属できます。"
-              >
-                <select
+              <section className="section">
+                <h3>配属</h3>
+                <Field
+                  label="所属"
                   id="h-dept"
-                  value={form.departmentId ?? ""}
-                  onChange={(e) => set("departmentId", e.target.value || null)}
+                  more="プロジェクトが進行中の部署には、部長が人員の追加を求めているときだけ配属できます。"
                 >
-                  <option value="">未配属</option>
-                  {depts.map((d) => {
-                    const block = deptBlock(d);
-                    return (
-                      <option key={d.id} value={d.id} disabled={Boolean(block)}>
-                        {d.name}
-                        {block ? `（${block}）` : d.staffingOpen ? "（部長から人員の追加を求められています）" : ""}
-                      </option>
-                    );
-                  })}
-                </select>
-              </Field>
-            )}
-            {!edit && !from && (
-              <Field label="役職" id="h-pos">
-                <select
-                  id="h-pos"
-                  value={form.position}
-                  onChange={(e) => {
-                    const p = e.target.value as "member" | "manager";
-                    const mgmt = roleList.find((r) => r.id === "role_management");
-                    setForm((f) => ({
-                      ...f,
-                      position: p,
-                      roleId: p === "manager" ? "role_management" : "",
-                      // 部長は役割「マネジメント」の推奨値にする（メンバーは役割を選び直したときに入る）
-                      model: p === "manager" ? (mgmt?.model ?? f.model) : f.model,
-                      effort: p === "manager" ? (mgmt?.effort ?? f.effort) : f.effort,
-                      departmentId:
-                        f.departmentId &&
-                        depts.find((d) => d.id === f.departmentId && (p === "manager" ? d.managerId : d.addBlock))
-                          ? null
-                          : f.departmentId,
-                    }));
-                  }}
-                >
-                  <option value="member">メンバー</option>
-                  <option value="manager">部長</option>
-                </select>
-              </Field>
-            )}
-            {!edit && (
-              <div className="field">
-                <label htmlFor="h-profile">担当業務と人材像</label>
-                <div>
-                  <textarea
-                    id="h-profile"
-                    value={form.profile}
-                    placeholder="例：社内向けツールの動作テスト。合格条件に沿ってテスト項目を作り、結果を記録する。漏れのないテスト項目を作れる人。"
-                    onChange={(e) => set("profile", e.target.value)}
-                  />
-                  <div className="draft-row">
-                    <button
-                      type="button"
-                      className="btn sm"
-                      disabled={!form.profile.trim() || !form.roleId || drafting}
-                      onClick={() => void draft()}
-                    >
-                      {drafting ? "案を作っています…" : drafted ? "案を作り直す" : "案を作る"}
-                    </button>
-                    <span className="help-in" aria-live="polite">
-                      {drafting
-                        ? "相談役が案を作っています。数秒〜数十秒かかります。"
-                        : drafted
-                          ? "案を入れました。確認してから登録してください。"
-                          : "相談役が名前・読み・ID・個別スキル・見た目の案を作ります。"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-            <Field label="名前" id="h-name" required>
-              <input id="h-name" type="text" value={form.name} onChange={(e) => set("name", e.target.value)} />
-            </Field>
-            <Field label="読み" id="h-kana" optional help="社員台帳で名前の順に並べるときに使います。">
-              <input id="h-kana" type="text" value={form.kana} onChange={(e) => set("kana", e.target.value)} />
-            </Field>
-            <div className="field">
-              <label htmlFor="h-id">
-                ID<span className="req">必須</span>
-              </label>
-              <div>
-                <input
-                  id="h-id"
-                  type="text"
-                  value={form.handle}
-                  autoComplete="off"
-                  onChange={(e) => set("handle", e.target.value.replace(/^@/, ""))}
-                />
-                <WithMore more="Messageでのメンションに使います。">
-                  <div className="help-in">半角の英小文字・数字・「.」「-」が使えます。</div>
-                </WithMore>
-                {handle?.problem && form.handle && <div className="help-in bad">{handle.problem}</div>}
-                {handle?.reuse && (
-                  <div className="help-in strong-note">
-                    @{handle.handle} は解雇済みの{handle.reuse.name}のIDです。使うと、{handle.reuse.name}のIDは @
-                    {handle.reuse.newHandle} に変わります。
+                  <select
+                    id="h-dept"
+                    value={form.departmentId ?? ""}
+                    onChange={(e) => set("departmentId", e.target.value || null)}
+                  >
+                    <option value="">未配属</option>
+                    {depts.map((d) => {
+                      const block = deptBlock(d);
+                      return (
+                        <option key={d.id} value={d.id} disabled={Boolean(block)}>
+                          {d.name}
+                          {block ? `（${block}）` : d.staffingOpen ? "（部長が人員の追加を求めています）" : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </Field>
+                {!from && (
+                  <div className="field">
+                    <span className="lab">役職</span>
+                    <RadioList
+                      label="役職"
+                      options={[
+                        { value: "member", label: POSITION.member },
+                        { value: "manager", label: POSITION.manager },
+                      ]}
+                      value={form.position}
+                      onChange={pickPosition}
+                    />
                   </div>
                 )}
-              </div>
-            </div>
-            {isCeo ? (
-              <div className="field">
-                <span className="lab">役職・役割</span>
-                <div className="field-text">
-                  CEO・経営
-                  <div className="help-in">
-                    CEOは人が担うため、モデルやスキルは設定しません。会社名は「設定 › 会社」で変更します。
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <>
+                {roleField}
+              </section>
+            )}
+            <section className="section">
+              <h3>{edit ? "基本" : "人物"}</h3>
+              {!edit && (
                 <div className="field">
-                  <label htmlFor="h-role">役割</label>
+                  <WithMore more="相談役が、名前・読み・ID・個別スキル・見た目の案を入れます。">
+                    <label htmlFor="h-profile">
+                      担当業務<span className="req">任意</span>
+                    </label>
+                  </WithMore>
                   <div>
-                    <select
-                      id="h-role"
-                      value={form.roleId}
-                      disabled={pos !== "member"}
-                      onChange={(e) => pickRole(e.target.value)}
-                    >
-                      {pos !== "member" && role && <option value={role.id}>{role.name}</option>}
-                      {pos === "member" &&
-                        choices.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.name}
-                          </option>
-                        ))}
-                    </select>
-                    <div className="help-in">
-                      {pos === "member"
-                        ? "役割は役割管理で作成したものから選びます。"
-                        : `役職「${POSITION[pos]}」の役割は「${role?.name ?? ""}」に決まっています。`}
-                      {role && `共通スキルは役割「${role.name}」の第${role.skillVersion}版を使います。`}
+                    <textarea
+                      id="h-profile"
+                      className="short"
+                      value={form.profile}
+                      placeholder="例：社内ツールの動作テスト。漏れのないテスト項目を作れる人。"
+                      onChange={(e) => set("profile", e.target.value)}
+                    />
+                    <div className="draft-row">
+                      <button
+                        type="button"
+                        className="btn sm"
+                        disabled={!form.profile.trim() || !form.roleId || drafting}
+                        onClick={() => void draft()}
+                      >
+                        {drafting ? "案を作成中…" : drafted ? "案を作り直す" : "この内容から案を作る"}
+                      </button>
+                      <span className="help-in" aria-live="polite">
+                        {drafting
+                          ? "数秒〜数十秒かかります。"
+                          : drafted
+                            ? "案を入れました。内容を確認してください。"
+                            : "名前・IDなどを自動で入力します。"}
+                      </span>
                     </div>
                   </div>
                 </div>
+              )}
+              {nameFields}
+              {edit && worker && roleField}
+              {isCeo && <p className="muted small">会社名は「設定 › 会社」で変更します。</p>}
+            </section>
+            {!isCeo && (
+              <section className="section">
+                <h3>詳細設定</h3>
                 <div className="field">
-                  <span className="lab">モデル・effort レベル</span>
+                  <WithMore more={role?.model && `役割「${role.name}」の推奨は ${modelText(role)} です。`}>
+                    <span className="lab">モデル</span>
+                  </WithMore>
                   <div>
                     <div className="inline">
                       <select
@@ -1231,7 +1337,7 @@ export function PersonForm({
                         value={form.model ?? ""}
                         onChange={(e) => set("model", e.target.value || null)}
                       >
-                        <option value="">設定の初期値</option>
+                        <option value="">会社全体の既定</option>
                         {Object.entries(MODEL_LABEL).map(([k, v]) => (
                           <option key={k} value={k}>
                             {v}
@@ -1243,25 +1349,22 @@ export function PersonForm({
                         value={form.effort ?? ""}
                         onChange={(e) => set("effort", e.target.value || null)}
                       >
-                        <option value="">effort レベル 設定の初期値</option>
+                        <option value="">effort レベル：会社全体の既定</option>
                         {Object.entries(EFFORT_LABEL).map(([k, v]) => (
                           <option key={k} value={k}>
-                            effort レベル {v}
+                            effort レベル：{v}
                           </option>
                         ))}
                       </select>
                     </div>
-                    <div className="help-in">
-                      {role?.model ? `役割「${role.name}」の推奨は ${modelText(role)} です。` : ""}
-                      上位のモデルや高い effort レベルほど、使用量が増えます。
-                    </div>
+                    <div className="help-in">上位のモデルや高い effort レベルほど、使用量が増えます。</div>
                   </div>
                 </div>
                 <Field
                   label="個別スキル"
                   id="h-skill"
-                  optional={pos === "manager"}
-                  help="この社員だけの得意なこと・重点・注意点を書きます。"
+                  optional
+                  help="この社員だけの得意なことと注意点を書きます。"
                   more="仕事のときは、役割の共通スキルの後に渡します。"
                 >
                   <textarea
@@ -1271,7 +1374,7 @@ export function PersonForm({
                     onChange={(e) => set("skill", e.target.value)}
                   />
                 </Field>
-                {(pos === "manager" || pos === "member") && (
+                {worker && (
                   <AuthorityFields
                     manager={pos === "manager"}
                     departmentId={form.departmentId}
@@ -1284,7 +1387,7 @@ export function PersonForm({
                     }}
                   />
                 )}
-              </>
+              </section>
             )}
           </div>
         </div>
@@ -1295,40 +1398,57 @@ export function PersonForm({
 
 const SOURCE_LABEL = { role: "役割", employee: "社員", project: "プロジェクト" } as const;
 
-/** 実際に使える権限と出どころの一覧（Q110） */
-export function EffectiveList({ list }: { list: EffectiveCapability[] }) {
-  if (!list.length) return <span className="muted">ファイルの読み書きだけ</span>;
-  return (
-    <ul className="plain">
-      {list.map((c) => (
-        <li key={c.capability}>
-          {capabilityLabel(c.capability)}
-          <span className="muted small">（{c.from.map((f) => SOURCE_LABEL[f]).join("・")}）</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /** 役割から付いたスキル・プラグイン・MCP。この社員だけ外せる（Q125） */
-function RoleTools({ e }: { e: EmployeeDetail }) {
+function RoleTools({
+  e,
+  ...edit
+}: { e: EmployeeDetail } & Omit<Parameters<typeof RoleToolsOff>[0], "e" | "roleTools">) {
   const roles = useRoles();
   const tools = roles.data?.find((r) => r.id === e.roleId)?.tools ?? [];
   return (
-    <>
-      <dt>役割の道具</dt>
-      <dd>
-        <RoleToolsOff e={e} roleTools={tools} />
-      </dd>
-    </>
+    <section className="section">
+      <SectionHead
+        title="スキル・プラグイン・MCP"
+        note={`役割「${e.roleName}」に設定したものです。社員ごとに外せます。`}
+      />
+      <RoleToolsOff e={e} roleTools={tools} {...edit} />
+    </section>
   );
 }
 
-/** 社員の権限と、実際に使える権限。配属中でも社員の権限は変えられる（Q110） */
-export function OwnCapabilities({ e }: { e: EmployeeDetail }) {
+/** 社員の権限と、実際に使える権限を1つの表にする。配属中でも社員の権限は変えられる（Q110） */
+export function OwnCapabilities({
+  e,
+  editing,
+  locked,
+  onEdit,
+  onDirty,
+  slot,
+}: {
+  e: EmployeeDetail;
+  editing: boolean;
+  /** スキル・プラグイン・MCP を変えている間は、先にそちらを保存する */
+  locked: boolean;
+  onEdit(on: boolean): void;
+  onDirty(on: boolean): void;
+  slot: HTMLElement | null;
+}) {
   const [draft, setDraft] = useState<{ range: Capability[]; note: string }>();
+  const dirty =
+    editing &&
+    draft !== undefined &&
+    (draft.note !== e.authorityNote || [...draft.range].sort().join() !== [...e.capabilities].sort().join());
+  useEffect(() => {
+    onDirty(dirty);
+    return () => onDirty(false);
+  }, [dirty, onDirty]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const start = () => {
+    setDraft({ range: e.capabilities, note: e.authorityNote });
+    setError(undefined);
+    onEdit(true);
+  };
   const save = async () => {
     if (!draft) return;
     setBusy(true);
@@ -1339,63 +1459,79 @@ export function OwnCapabilities({ e }: { e: EmployeeDetail }) {
         ...(e.position === "manager" ? { authorityNote: draft.note } : {}),
         version: e.version,
       });
-      setDraft(undefined);
+      onEdit(false);
     } catch (err) {
       setError(errorText(err));
     } finally {
       setBusy(false);
     }
   };
+  // 社員に付けていても、会社全体でオフなら使えない
+  const stopped = e.capabilities.filter((c) => !e.effective.some((x) => x.capability === c));
+  const rows: [string, string][] = [
+    ...e.effective.map((c): [string, string] => [c.capability, c.from.map((f) => SOURCE_LABEL[f]).join("・")]),
+    ...stopped.map((c): [string, string] => [c, "会社全体でオフ"]),
+  ];
   return (
-    <>
-      <dt>社員の権限</dt>
-      <dd>
-        {draft ? (
-          <div className="edit-block">
-            <AuthorityFields
-              inline
-              manager={e.position === "manager"}
-              departmentId={e.departmentId}
-              value={draft.range}
-              note={draft.note}
-              onChange={(range, note) => setDraft({ range, note })}
-            />
-            <Notice text={error} />
-            <div className="row-end">
-              <button type="button" className="btn" onClick={() => setDraft(undefined)}>
-                キャンセル
-              </button>
-              <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
-                保存
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div>{capabilitiesLabel(e.capabilities)}</div>
-            {e.authorityNote && <div className="muted small pre">{e.authorityNote}</div>}
-            {!e.dismissed && (
-              <div>
-                <button
-                  type="button"
-                  className="btn sm"
-                  onClick={() => setDraft({ range: e.capabilities, note: e.authorityNote })}
-                >
-                  社員の権限を変える
-                </button>
-              </div>
-            )}
-          </>
+    <section className="section">
+      <div className="mhead">
+        <SectionHead
+          title="権限"
+          note="ファイルの読み書きのほかに使えるものです。"
+          more="役割・社員・プロジェクトに付与した権限を合わせています。会社全体でオフにしたものは使えません。異動しても、社員に付与した権限は変わりません。"
+        />
+        {!editing && !locked && !e.dismissed && (
+          <button type="button" className="btn sm" aria-label="社員の権限を変更" onClick={start}>
+            変更
+          </button>
         )}
-      </dd>
-      <dt>実際に使える権限</dt>
-      <dd>
-        <EffectiveList list={e.effective} />
-        <WithMore more="役割の道具、社員の権限、プロジェクトの権限（申請で足したもの）を合わせ、アプリ全体で止めているものを除いています。">
-          <div className="muted small">役割・社員・プロジェクトの権限を合わせたものです。</div>
-        </WithMore>
-      </dd>
-    </>
+      </div>
+      {editing && draft ? (
+        <>
+          <AuthorityFields
+            inline
+            manager={e.position === "manager"}
+            departmentId={e.departmentId}
+            value={draft.range}
+            note={draft.note}
+            onChange={(range, note) => setDraft({ range, note })}
+          />
+          <ActionPlace slot={slot}>
+            <span className="note-left">{error ? <span className="bad">{error}</span> : "次の実行から反映します"}</span>
+            <button type="button" className="btn" onClick={() => onEdit(false)}>
+              キャンセル
+            </button>
+            <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
+              保存
+            </button>
+          </ActionPlace>
+        </>
+      ) : (
+        <>
+          {rows.length === 0 ? (
+            <p className="muted">まだ付与していません。</p>
+          ) : (
+            <table className="t caps-own">
+              <thead>
+                <tr>
+                  <th>権限</th>
+                  <th>付与元</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(([c, from]) => (
+                  <tr key={c}>
+                    <td>{capabilityLabel(c)}</td>
+                    <td className="muted">{from}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {e.authorityNote && <p className="muted small pre">{e.authorityNote}</p>}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -1419,6 +1555,7 @@ export function AuthorityFields({
   note: string;
   onChange(range: Capability[], note: string): void;
 }) {
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState<string>();
   const [error, setError] = useState<string>();
@@ -1439,10 +1576,22 @@ export function AuthorityFields({
   const checks = (
     <>
       <CapabilityChecks value={value} onChange={(next) => onChange(next, note)} />
-      <div className="help-in">どの部署・プロジェクトでも使えます。異動してもついていきます。</div>
+      <div className="help-in">どの部署でも使えます。異動しても変わりません。</div>
       {manager && <MatchPrevious previousId={previousId} value={value} onChange={(next) => onChange(next, note)} />}
     </>
   );
+  if (!inline && !open)
+    return (
+      <div className="field">
+        <span className="lab">権限</span>
+        <div className="value-row">
+          <span>{capabilitiesLabel(value)}</span>
+          <button type="button" className="btn sm" aria-label="権限を変更" onClick={() => setOpen(true)}>
+            変更
+          </button>
+        </div>
+      </div>
+    );
   return (
     <>
       {manager && (
@@ -1476,7 +1625,7 @@ export function AuthorityFields({
         <div className="own-caps">{checks}</div>
       ) : (
         <div className="field">
-          <span className="lab">社員の権限</span>
+          <span className="lab">権限</span>
           <div>{checks}</div>
         </div>
       )}

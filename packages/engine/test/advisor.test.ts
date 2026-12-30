@@ -110,7 +110,7 @@ describe("相談役の部屋", () => {
     await engine.step();
     const out = agent.results["advisor-01"] ?? [];
     expect(out[0]).toMatch(/^OK get_organization: .*### 企画部/s);
-    expect(out[0]).toMatch(/役割（役割管理）/);
+    expect(out[0]).toMatch(/役割（人事 › 役割）/);
     expect(out[1]).toMatch(/^OK get_employee: 高橋 美咲（@misaki/);
     expect(out[2]).toMatch(/^OK get_role: 役割「調査」/);
     expect(out[3]).toMatch(/^OK list_projects/);
@@ -553,7 +553,7 @@ describe("相談役の編集の案", () => {
     const out = agent.results["advisor-01"] ?? [];
     expect(out[0]).toMatch(/^NG .*相談役自身は、相談役からは編集できません/);
     expect(out[1]).toMatch(/^NG .*役割「CEO補佐」は相談役自身の役割/);
-    expect(out[2]).toMatch(/^NG .*部署に配属中の社員は、権限のほかは編集できません/);
+    expect(out[2]).toMatch(/^NG .*配属中は権限だけ変更できます/);
     expect(out[3]).toMatch(/^NG .*CEOは名前・ID・見た目だけ/);
     expect(out[4]).toMatch(/^NG .*いまと違う値がありません/);
     expect(out[5]).toMatch(/^NG .*同じ対象の編集は、1つの操作にまとめて/);

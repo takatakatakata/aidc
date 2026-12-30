@@ -140,7 +140,7 @@ describe("雇用と配置", () => {
   it("見た目のない雇用・役割の自由入力・使えないIDは断る", () => {
     const { ctx } = setup();
     expect(() => hire(ctx, member({ appearance: null }))).toThrow("見た目を作ってください");
-    expect(() => hire(ctx, member({ roleId: "role_free" }))).toThrow("役割を役割管理の一覧から選んでください");
+    expect(() => hire(ctx, member({ roleId: "role_free" }))).toThrow("役割を「人事 › 役割」の一覧から選んでください");
     expect(() => hire(ctx, member({ roleId: "role_management" }))).toThrow("この役職では選べない役割です");
     expect(() => hire(ctx, member({ handle: "yui_1" }))).toThrow("「_」は使えません");
     expect(() => hire(ctx, member({ handle: "Yui" }))).toThrow("英小文字");
@@ -458,7 +458,7 @@ describe("プロジェクトの削除", () => {
   });
 });
 
-describe("役割管理", () => {
+describe("役割", () => {
   it("役割を作り、共通スキルを変えると版が上がる。使っている社員がいる役割と役職の役割は削除できない", () => {
     const { db, ctx } = setup();
     const r = createRole(ctx, { name: "翻訳", model: "sonnet", effort: "medium", skill: "# 翻訳\n自然な英語にする" });

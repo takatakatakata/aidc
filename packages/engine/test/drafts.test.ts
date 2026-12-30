@@ -69,7 +69,7 @@ describe("雇用の案", () => {
     const connector = new TurnConnector(turns);
     const { engine } = setup(connector);
     await expect(engine.draftHire({ profile: " ", roleId: "role_review", position: "member" })).rejects.toThrow(
-      "担当業務と人材像",
+      "担当業務を入力",
     );
     await expect(engine.draftHire({ profile: PROFILE, roleId: "nope", position: "member" })).rejects.toThrow("役割");
     expect(connector.requests).toHaveLength(0);

@@ -17,12 +17,12 @@ import {
 import { useEffect, useId, useRef, useState } from "react";
 import { Avatar } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
-import { useApp } from "./context.tsx";
+import { useApp, usePlainGuard } from "./context.tsx";
 import { CapabilityChecks, LEVEL_NOTES, LevelNote } from "./GithubSettings.tsx";
 import { capabilitiesLabel, capabilityLabel, missingReason, POSITION, shortCapability } from "./labels.ts";
-import { Notice } from "./ui.tsx";
+import { ActionPlace, Notice } from "./ui.tsx";
 
-// 社員の権限の付け方（要件 Q110・Q121）：部署の管理に置く「社員 × 権限」の一覧と、配属するときの確かめ。
+// 社員の権限の付け方（要件 Q110・Q121）：人事 › 部署に置く「社員 × 権限」の一覧と、配属するときの確かめ。
 // 権限は部長もメンバーも1人ずつ持つ。部署そのものは権限を持たない
 
 /** 社員が使えるスキル・プラグイン・MCP（役割・社員・プロジェクトから。Q125） */
@@ -76,8 +76,16 @@ function Cell({
   );
 }
 
-/** 部長とメンバーの権限の一覧。1人ずつでも、権限ごとに全員まとめてでも変えられる。「保存する」で確定する */
-export function DeptCapabilities({ d, members }: { d: Department; members: Employee[] }) {
+/** 部長とメンバーの権限の一覧。1人ずつでも、権限ごとに全員まとめてでも変えられる。「保存」で確定する */
+export function DeptCapabilities({
+  d,
+  members,
+  slot,
+}: {
+  d: Department;
+  members: Employee[];
+  slot: HTMLElement | null;
+}) {
   const gh = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
   const appCaps = settings.data?.values["access.capabilities"].split(",");
@@ -97,6 +105,7 @@ export function DeptCapabilities({ d, members }: { d: Department; members: Emplo
         ]),
       ),
     }));
+  usePlainGuard(changed.length > 0);
   const reset = () => {
     setDraft({});
     setError(undefined);
@@ -159,131 +168,131 @@ export function DeptCapabilities({ d, members }: { d: Department; members: Emplo
   if (!members.length) return <p className="muted">社員がいません。</p>;
   return (
     <>
-      <table className="t mid caps-t">
-        <thead>
-          <tr>
-            <th>社員</th>
-            {BASIC_CAPABILITIES.map((c) => (
-              <th key={c}>
-                {shortCapability(c)}
-                {off(c) && <small>停止中</small>}
-              </th>
-            ))}
-            {repos.map((r) => (
-              <th key={r}>
-                GitHub<small>{r}</small>
-                {gh.data && !gh.data.enabled && <small>停止中</small>}
-              </th>
-            ))}
-            <th>
-              スキル・プラグイン・MCP<small>役割と社員の詳細で付ける</small>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr className="all">
-            <th scope="row">全員</th>
-            {BASIC_CAPABILITIES.map((c) => {
-              const n = members.filter((e) => listOf(e).includes(c)).length;
-              return (
-                <td key={c}>
-                  <Cell
-                    label={`全員：${shortCapability(c)}`}
-                    title={`${shortCapability(c)}${off(c) ? "（アプリ全体で停止中）" : ""}`}
-                    checked={n === members.length}
-                    mixed={n > 0 && n < members.length}
-                    disabled={off(c) && n === 0}
-                    onChange={(on) => put(members, toggle(c, on && !off(c)))}
-                  />
-                </td>
-              );
-            })}
-            {repos.map((r) => {
-              const all = new Set(members.map((e) => levelOf(listOf(e), r) ?? ""));
-              const cur = all.size === 1 ? [...all][0] : "mixed";
-              return (
-                <td key={r}>
-                  <label className="cap-cell">
-                    <span className="cap-cell-t">GitHub「{r}」</span>
-                    <select
-                      aria-label={`全員：GitHub「${r}」`}
-                      value={cur}
-                      onChange={(e) => put(members, setLevel(r, e.target.value as GithubLevel | ""))}
-                    >
-                      {cur === "mixed" && (
-                        <option value="mixed" disabled>
-                          社員ごとに違う
-                        </option>
-                      )}
-                      <option value="">なし</option>
-                      {levels(r, cur && cur !== "mixed" ? cur : undefined).map((l) => (
-                        <option key={l} value={l}>
-                          {GITHUB_LEVEL_LABEL[l]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </td>
-              );
-            })}
-            <td />
-          </tr>
-          {members.map((e) => {
-            const list = listOf(e);
-            return (
-              <tr key={e.id} className={changed.includes(e) ? "changed" : undefined}>
-                <th scope="row">
-                  <span className="avname">
-                    <Avatar look={e.appearance} position={e.position} />
-                    <span>
-                      {e.name}
-                      <small>{POSITION[e.position]}</small>
-                    </span>
-                  </span>
+      <div className="table-scroll">
+        <table className="t mid caps-t">
+          <thead>
+            <tr>
+              <th>社員</th>
+              {BASIC_CAPABILITIES.map((c) => (
+                <th key={c}>
+                  {shortCapability(c)}
+                  {off(c) && <small>オフ</small>}
                 </th>
-                {BASIC_CAPABILITIES.map((c) => (
+              ))}
+              {repos.map((r) => (
+                <th key={r}>
+                  GitHub<small>{r}</small>
+                  {gh.data && !gh.data.enabled && <small>オフ</small>}
+                </th>
+              ))}
+              <th>
+                スキル・プラグイン・MCP<small>役割と社員の詳細で変更</small>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="all">
+              <th scope="row">全員</th>
+              {BASIC_CAPABILITIES.map((c) => {
+                const n = members.filter((e) => listOf(e).includes(c)).length;
+                return (
                   <td key={c}>
                     <Cell
-                      label={`${e.name}：${shortCapability(c)}`}
-                      title={`${shortCapability(c)}${off(c) ? "（アプリ全体で停止中）" : ""}`}
-                      checked={list.includes(c)}
-                      disabled={off(c) && !list.includes(c)}
-                      onChange={(on) => put([e], toggle(c, on))}
+                      label={`全員：${shortCapability(c)}`}
+                      title={`${shortCapability(c)}${off(c) ? "（会社全体でオフ）" : ""}`}
+                      checked={n === members.length}
+                      mixed={n > 0 && n < members.length}
+                      disabled={off(c) && n === 0}
+                      onChange={(on) => put(members, toggle(c, on && !off(c)))}
                     />
                   </td>
-                ))}
-                {repos.map((r) => {
-                  const cur = levelOf(list, r);
-                  return (
-                    <td key={r}>
-                      <label className="cap-cell">
-                        <span className="cap-cell-t">GitHub「{r}」</span>
-                        <select
-                          aria-label={`${e.name}：GitHub「${r}」`}
-                          value={cur ?? ""}
-                          onChange={(ev) => put([e], setLevel(r, ev.target.value as GithubLevel | ""))}
-                        >
-                          <option value="">なし</option>
-                          {levels(r, cur).map((l) => (
-                            <option key={l} value={l}>
-                              {GITHUB_LEVEL_LABEL[l]}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                );
+              })}
+              {repos.map((r) => {
+                const all = new Set(members.map((e) => levelOf(listOf(e), r) ?? ""));
+                const cur = all.size === 1 ? [...all][0] : "mixed";
+                return (
+                  <td key={r}>
+                    <label className="cap-cell">
+                      <span className="cap-cell-t">GitHub「{r}」</span>
+                      <select
+                        aria-label={`全員：GitHub「${r}」`}
+                        value={cur}
+                        onChange={(e) => put(members, setLevel(r, e.target.value as GithubLevel | ""))}
+                      >
+                        {cur === "mixed" && (
+                          <option value="mixed" disabled>
+                            社員ごとに違う
+                          </option>
+                        )}
+                        <option value="">なし</option>
+                        {levels(r, cur && cur !== "mixed" ? cur : undefined).map((l) => (
+                          <option key={l} value={l}>
+                            {GITHUB_LEVEL_LABEL[l]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </td>
+                );
+              })}
+              <td />
+            </tr>
+            {members.map((e) => {
+              const list = listOf(e);
+              return (
+                <tr key={e.id} className={changed.includes(e) ? "changed" : undefined}>
+                  <th scope="row">
+                    <span className="avname">
+                      <Avatar look={e.appearance} position={e.position} />
+                      <span>
+                        {e.name}
+                        <small>{POSITION[e.position]}</small>
+                      </span>
+                    </span>
+                  </th>
+                  {BASIC_CAPABILITIES.map((c) => (
+                    <td key={c}>
+                      <Cell
+                        label={`${e.name}：${shortCapability(c)}`}
+                        title={`${shortCapability(c)}${off(c) ? "（会社全体でオフ）" : ""}`}
+                        checked={list.includes(c)}
+                        disabled={off(c) && !list.includes(c)}
+                        onChange={(on) => put([e], toggle(c, on))}
+                      />
                     </td>
-                  );
-                })}
-                <td className="small">{toolsOf(e)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                  ))}
+                  {repos.map((r) => {
+                    const cur = levelOf(list, r);
+                    return (
+                      <td key={r}>
+                        <label className="cap-cell">
+                          <span className="cap-cell-t">GitHub「{r}」</span>
+                          <select
+                            aria-label={`${e.name}：GitHub「${r}」`}
+                            value={cur ?? ""}
+                            onChange={(ev) => put([e], setLevel(r, ev.target.value as GithubLevel | ""))}
+                          >
+                            <option value="">なし</option>
+                            {levels(r, cur).map((l) => (
+                              <option key={l} value={l}>
+                                {GITHUB_LEVEL_LABEL[l]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </td>
+                    );
+                  })}
+                  <td className="small">{toolsOf(e)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
       {(BASIC_CAPABILITIES.some(off) || (repos.length > 0 && gh.data && !gh.data.enabled)) && (
-        <p className="muted small">
-          選べない権限は、設定 › ツールで、会社全体でオフにしています。使うには、先にそちらでオンにします。
-        </p>
+        <p className="muted small">選べない権限は、会社全体でオフです。「設定 › ツール」でオンにできます。</p>
       )}
       {lacking.length > 0 && (
         <div className="cap-lack" role="status">
@@ -291,7 +300,7 @@ export function DeptCapabilities({ d, members }: { d: Department; members: Emplo
             {lacking.map(({ e, list }) => (
               <div key={e.id}>
                 {e.name}：{missingReason(listOf(e))}
-                {list.some((c) => off(c as BasicCapability)) && "（アプリ全体で止めています）"}
+                {list.some((c) => off(c as BasicCapability)) && "（会社全体でオフ）"}
               </div>
             ))}
           </div>
@@ -316,19 +325,17 @@ export function DeptCapabilities({ d, members }: { d: Department; members: Emplo
         </div>
       ))}
       <Notice text={error} onRetry={stale ? reset : undefined} />
-      <div className="row-end">
+      <ActionPlace slot={slot}>
         <span className="note-left" aria-live="polite">
-          {changed.length
-            ? `${changed.length}名の権限を変えています。保存すると、次の実行から使います。`
-            : "チェックを変えて「保存」を押します。次の実行から使います。"}
+          {changed.length ? `${changed.length}名の変更があります` : "次の実行から反映します"}
         </span>
         <button type="button" className="btn" disabled={!changed.length || busy} onClick={reset}>
-          キャンセル
+          元に戻す
         </button>
         <button type="button" className="btn primary" disabled={!changed.length || busy} onClick={() => void save()}>
           保存
         </button>
-      </div>
+      </ActionPlace>
     </>
   );
 }
@@ -365,7 +372,7 @@ export function AssignCapabilities({
       )}
       <div className="assign-act">
         <button type="button" className="btn sm" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-          {open ? "権限を閉じる" : "権限を変える"}
+          {open ? "権限を閉じる" : "権限を変更"}
         </button>
         <MatchPrevious previousId={previousId} value={value} onChange={onChange} />
       </div>

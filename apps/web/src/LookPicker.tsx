@@ -90,8 +90,7 @@ export function LookPanel({
       <h3 className="pf-h">
         見た目<span className="req">必須</span>
       </h3>
-      <Figure look={value} position={position} big label={value ? "できあがりの見た目" : undefined} />
-      {value && <p className="lksum">{lookSummary(value)}</p>}
+      <Figure look={value} position={position} big label={value ? `見た目：${lookSummary(value)}` : undefined} />
       <GenderButtons
         value={gender}
         onChange={(g) => {
@@ -100,7 +99,7 @@ export function LookPanel({
         }}
       />
       <div className="lk-acts">
-        <button type="button" className={value ? "btn" : "btn primary"} onClick={() => onChange(make())}>
+        <button type="button" id="h-look" className="btn" onClick={() => onChange(make())}>
           <Icon name="refresh" />
           おまかせで作る
         </button>
@@ -108,10 +107,7 @@ export function LookPanel({
           見た目を選ぶ
         </button>
       </div>
-      <p className="lkhelp">
-        「おまかせで作る」は、押すたびに違う組み合わせになります。
-        {saves && "「見た目を選ぶ」で決めた見た目は、すぐに保存されます。"}
-      </p>
+      {saves && <p className="lkhelp">「見た目を選ぶ」で決めると、すぐに保存します。</p>}
     </aside>
   );
 }

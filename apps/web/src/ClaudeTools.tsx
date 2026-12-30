@@ -11,7 +11,7 @@ import {
   type ToolKind,
   toolCapability,
 } from "@aidc/shared";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { capabilityLabel, when } from "./labels.ts";
 import { ActionPlace, Notice, SectionHead, WithMore } from "./ui.tsx";
@@ -72,7 +72,7 @@ export function choicesOf(view: ClaudeToolsView | undefined, kind: ToolKind) {
 }
 
 /**
- * 社員や役割に持たせる道具を選ぶ（権限の一覧の中の1行）。会社全体で使わせてよいものだけを選べ、種類ごとに「すべて」も選べる。
+ * 社員や役割に付与するものを選ぶ（権限の一覧の中の1行）。会社全体で使わせてよいものだけを選べ、種類ごとに「すべて」も選べる。
  * value には、ほかの権限が混ざっていてよい（道具だけを入れ替える）
  */
 export function ToolChecks({
@@ -212,7 +212,7 @@ export function CompanyTools({
         note="あなたの Claude Code から、社員に許可するものを選びます。使うには、役割か社員への付与も必要です。"
         more={
           <ul>
-            <li>付与は、人事の役割管理と社員の詳細で行います。</li>
+            <li>付与は、「人事」の役割と社員の詳細で行います。</li>
             <li>
               対象は、~/.claude/skills のスキル、Claude Code に追加したプラグインと MCP、claude.ai
               から同期したスキルとコネクタです。
@@ -381,19 +381,44 @@ function ToolRow({
   );
 }
 
-/** 社員の詳細：役割から付いた道具と、この社員だけ外す道具 */
-export function RoleToolsOff({ e, roleTools }: { e: EmployeeDetail; roleTools: ToolCapability[] }) {
+/** 社員の詳細：役割から付いたスキル・プラグイン・MCP と、この社員だけ外すもの */
+export function RoleToolsOff({
+  e,
+  roleTools,
+  locked,
+  onEdit,
+  onDirty,
+  slot,
+}: {
+  e: EmployeeDetail;
+  roleTools: ToolCapability[];
+  /** 社員の権限を変えている間は、先にそちらを保存する */
+  locked: boolean;
+  onEdit(on: boolean): void;
+  onDirty(on: boolean): void;
+  /** 「保存」を置く、画面の下の帯 */
+  slot: HTMLElement | null;
+}) {
   const [draft, setDraft] = useState<ToolCapability[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const off = draft ?? e.toolsOff;
-  if (!roleTools.length && !e.toolsOff.length) return <span className="muted">役割に付いた道具はありません</span>;
+  const dirty = draft !== undefined;
+  useEffect(() => {
+    onDirty(dirty);
+    return () => onDirty(false);
+  }, [dirty, onDirty]);
+  const change = (next: ToolCapability[] | undefined) => {
+    setDraft(next);
+    onEdit(next !== undefined);
+  };
+  if (!roleTools.length && !e.toolsOff.length) return <p className="muted">役割に設定したものはありません。</p>;
   const save = async () => {
     setBusy(true);
     setError(undefined);
     try {
       await call("PATCH", `/api/employees/${e.id}`, { toolsOff: off, version: e.version });
-      setDraft(undefined);
+      change(undefined);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -410,8 +435,8 @@ export function RoleToolsOff({ e, roleTools }: { e: EmployeeDetail; roleTools: T
                 type="checkbox"
                 className="chk"
                 checked={!off.includes(c)}
-                disabled={e.dismissed}
-                onChange={(ev) => setDraft(ev.target.checked ? off.filter((x) => x !== c) : [...off, c])}
+                disabled={e.dismissed || locked}
+                onChange={(ev) => change(ev.target.checked ? off.filter((x) => x !== c) : [...off, c])}
               />
               <span>{capabilityLabel(c)}</span>
               {!roleTools.includes(c) && <span className="muted small">（役割から外れています）</span>}
@@ -421,16 +446,16 @@ export function RoleToolsOff({ e, roleTools }: { e: EmployeeDetail; roleTools: T
       </ul>
       <Notice text={error} />
       {draft && (
-        <div className="row-end">
-          <button type="button" className="btn" onClick={() => setDraft(undefined)}>
+        <ActionPlace slot={slot}>
+          <span className="note-left">次の実行から反映します</span>
+          <button type="button" className="btn" onClick={() => change(undefined)}>
             キャンセル
           </button>
           <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
             保存
           </button>
-        </div>
+        </ActionPlace>
       )}
-      <div className="muted small">チェックを外すと、この社員だけ使わなくなります。</div>
     </div>
   );
 }

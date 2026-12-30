@@ -220,7 +220,7 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
         throw new AdvisorToolError(`役割「${name}」はありません。get_organization で役割の一覧を確かめてください`);
       if (r.position === "advisor")
         throw new AdvisorToolError(
-          `役割「${r.name}」は相談役自身の役割のため、相談役からは編集できません。CEOが人事の役割管理から直します`,
+          `役割「${r.name}」は相談役自身の役割のため、相談役からは編集できません。CEOが「人事 › 役割」から直します`,
         );
       const skill =
         one<{ body: string }>(
@@ -252,7 +252,7 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
       if (!e) throw new AdvisorToolError(`@${handle} の社員はいません。get_organization で確かめてください`);
       if (e.position === "advisor")
         throw new AdvisorToolError(
-          "相談役自身は、相談役からは編集できません。CEOが人事の社員台帳から直します（相談役が自分への指示を変えないため）",
+          "相談役自身は、相談役からは編集できません。CEOが「人事 › 社員」から直します（相談役が自分への指示を変えないため）",
         );
       const ceo = e.position === "ceo";
       const only = (k: string) => {
@@ -278,7 +278,7 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
         );
         if (role?.position !== "member")
           throw new AdvisorToolError(
-            `${label}：役割「${rn}」はメンバーの役割にありません。役割管理の一覧から選んでください`,
+            `${label}：役割「${rn}」はメンバーの役割にありません。「人事 › 役割」の一覧から選んでください`,
           );
         put("roleId", role.id, { label: "役割", before: e.roleName, after: role.name });
       }
@@ -287,9 +287,8 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
       if (only("effort") && typeof o.effort === "string" && EFFORTS.includes(o.effort))
         put("effort", o.effort, { label: "effort レベル", before: effortText(e.effort), after: effortText(o.effort) });
       if (only("profile")) {
-        const pr = long("profile", 4000, "担当業務と人材像", e.profile);
-        if (pr !== undefined)
-          put("profile", pr, { label: "担当業務と人材像", before: e.profile, after: pr, long: true });
+        const pr = long("profile", 4000, "担当業務", e.profile);
+        if (pr !== undefined) put("profile", pr, { label: "担当業務", before: e.profile, after: pr, long: true });
       }
       if (only("skill")) {
         const sk = long("skill", 20_000, "個別スキル", e.skill);

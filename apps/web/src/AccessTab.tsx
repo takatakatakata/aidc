@@ -14,7 +14,7 @@ import type { TabProps } from "./Settings.tsx";
 import { Notice, OpenRow, RadioList, SectionHead } from "./ui.tsx";
 
 // 設定の「権限」のまとまり：外部送信の制限と送信先（Q114）、権限モード、サンドボックス。専用フォルダに選べる場所は
-// 設定 › データ、安全対策（Q113）は使い方に出す。ツールの許可と準備は設定 › ツール。社員の権限は人事 › 部署の管理と社員の詳細で扱う（Q110・Q121）
+// 設定 › データ、安全対策（Q113）は使い方に出す。ツールの許可と準備は設定 › ツール。社員の権限は人事 › 部署と社員の詳細で扱う（Q110・Q121）
 
 // 会社全体で社員に使わせるツール。Claude Code と AIDC のどちらが動かすかでは分けず、人事の権限の一覧と同じ並びにする
 export const CAPS: readonly (readonly [string, string, string, string?])[] = [

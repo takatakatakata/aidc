@@ -1,5 +1,5 @@
 // 人事と組織の操作（要件定義書「雇用・配置・交代」「プロジェクト進行中の人員変更」「新規雇用」「社員の詳細・編集・解雇」
-// 「IDの再利用」「部署の管理」「部署の解体」「役割管理」「会社情報」）。CEOが人事の機能で行う。部長は雇用・配置を行わない。
+// 「IDの再利用」「人事 › 部署」「部署の解体」「人事 › 役割」「会社情報」）。CEOが人事の機能で行う。部長は雇用・配置を行わない。
 // どの操作も状態の版を確かめ（PCとスマホから同時に操作されうるため）、業務履歴の「雇用・配置」に残す。
 
 import type {
@@ -293,8 +293,8 @@ function placeInto(ctx: Ctx, e: EmpRow, dept: DeptRow, reason: string) {
 // ── 雇用 ─────────────────────────────
 
 /**
- * 新規雇用。役職はメンバーか部長（CEOと相談役は対象外）。役割は役割管理の一覧から選び、部長は「マネジメント」。
- * 見た目は必須。所属部署を選べば配属まで行う（配置の条件は部署の管理と同じ）
+ * 新規雇用。役職はメンバーか部長（CEOと相談役は対象外）。役割は人事 › 役割の一覧から選び、部長は「マネジメント」。
+ * 見た目は必須。所属部署を選べば配属まで行う（配置の条件はメンバーの追加と同じ）
  */
 export function hire(ctx: Ctx, input: HireInput): string {
   return tx(ctx.db, () => {
@@ -309,7 +309,7 @@ export function hire(ctx: Ctx, input: HireInput): string {
       "SELECT id, position, deleted_at FROM roles WHERE id = ?",
       roleId,
     );
-    if (!role || role.deleted_at) throw new OperationError("役割を役割管理の一覧から選んでください");
+    if (!role || role.deleted_at) throw new OperationError("役割を「人事 › 役割」の一覧から選んでください");
     if (role.position !== position) throw new OperationError("この役職では選べない役割です");
     const dept = input.departmentId ? deptRow(ctx, String(input.departmentId)) : undefined;
     if (input.departmentId && dept?.status !== "active") throw new OperationError("所属部署が見つかりません", 404);
@@ -367,7 +367,7 @@ export function hire(ctx: Ctx, input: HireInput): string {
 export function editBlock(e: { position: Position; department_id: string | null; status: string }) {
   if (e.status !== "active") return "解雇済みの社員は編集できません";
   if ((e.position === "manager" || e.position === "member") && e.department_id)
-    return "部署に配属中の社員は、権限のほかは編集できません。名前・役割・モデル・スキルなどを変えるときは、先に部署から外してください";
+    return "配属中は権限だけ変更できます。ほかの項目を変えるときや解雇するときは、先に部署から外します";
   return undefined;
 }
 
@@ -437,7 +437,7 @@ export function editEmployee(ctx: Ctx, id: string, input: EmployeeEditInput) {
           String(input.roleId),
         );
         if (!role || role.deleted_at || role.position !== "member")
-          throw new OperationError("役割を役割管理の一覧から選んでください");
+          throw new OperationError("役割を「人事 › 役割」の一覧から選んでください");
         set.role_id = String(input.roleId);
         changes.push(`役割 ${roleName(ctx, e.role_id)} → ${role.name}`);
       }

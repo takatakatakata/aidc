@@ -636,7 +636,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
     inputSchema: {
       type: "object",
       properties: {
-        role: { ...str, description: "必要な役割（例：テスト）。役割管理にある名前を使う" },
+        role: { ...str, description: "必要な役割（例：テスト）。「人事 › 役割」にある名前を使う" },
         duties: { ...str, description: "その人に任せる担当業務と、求める人材像（CEOが雇用の案を作るときに使う）" },
         reason: { ...str, description: "いまのメンバーでは足りない理由" },
         steps: {
@@ -2067,12 +2067,12 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       say(
         "ceo_request",
         `@${ceoHandle} 人員の追加をお願いします：役割「${role}」${where}
-担当業務と人材像：${duties}
+担当業務：${duties}
 理由：${reason}`,
         { requestId: reqId },
       );
       ctx.bus.emit({ topic: "projects", projectId: r.project_id }, { topic: "org" }, { topic: "inbox" });
-      return `CEOに人員の追加を依頼しました${roleRow ? "" : `（役割「${role}」は役割管理にないため、CEOが役割を選びます）`}。CEOが雇用・配属するか、雇用せずに進めるよう指示すると、出来事として届きます。それまで${where || "該当のステップ"}は人員待ちです。`;
+      return `CEOに人員の追加を依頼しました${roleRow ? "" : `（役割「${role}」は「人事 › 役割」にないため、CEOが役割を選びます）`}。CEOが雇用・配属するか、雇用せずに進めるよう指示すると、出来事として届きます。それまで${where || "該当のステップ"}は人員待ちです。`;
     }
 
     case "submit_application": {

@@ -446,7 +446,7 @@ export function createApp(deps: AppDeps) {
   // 組織
   app.get("/api/org", (c) => c.json(queries.org(db())));
 
-  // 人事 › 社員台帳・新規雇用・社員の詳細と編集・解雇
+  // 人事 › 社員・新規雇用・社員の詳細と編集・解雇
   const employee = (c: Context<Env>, id: string) => {
     const e = queries.employeeDetail(db(), id);
     return e ? c.json(e) : c.json({ error: "社員が見つかりません" }, 404);
@@ -483,7 +483,7 @@ export function createApp(deps: AppDeps) {
   app.post("/api/drafts/hire", async (c) => c.json(await engine().draftHire((await json(c)) as never)));
   app.post("/api/drafts/authority", async (c) => c.json(await engine().draftAuthority((await json(c)) as never)));
 
-  // 部署の管理
+  // 人事 › 部署
   app.post("/api/departments", async (c) => {
     const b = await json(c);
     const x = ctx(c);
@@ -517,7 +517,7 @@ export function createApp(deps: AppDeps) {
     return c.json(queries.org(db()).departments.find((d) => d.id === c.req.param("id")));
   });
 
-  // 人事 › 役割管理
+  // 人事 › 役割
   app.get("/api/roles", (c) => c.json(queries.roles(db())));
   app.get("/api/roles/:id", (c) => {
     const r = queries.role(db(), c.req.param("id"));

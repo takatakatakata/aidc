@@ -361,7 +361,7 @@ function OpView({ op }: { op: ProposalOp }) {
             <dd>{capabilitiesLabel(op.capabilities)}</dd>
             {op.profile && (
               <>
-                <dt>担当業務と人材像</dt>
+                <dt>担当業務</dt>
                 <dd>{op.profile}</dd>
               </>
             )}

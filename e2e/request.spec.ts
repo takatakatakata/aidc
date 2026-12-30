@@ -6,7 +6,7 @@ import { toolbar } from "./ui.ts";
 
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
 
-// 受入条件の点検で見つけた不足（M7⑧）：部署の管理・部屋の見出しからの依頼、一覧の絞り込みの名前、
+// 受入条件の点検で見つけた不足（M7⑧）：人事 › 部署・部屋の見出しからの依頼、一覧の絞り込みの名前、
 // 業務履歴の要約から詳細（全文と、実行の接続先・モデル・設定の版）を開く、配属中の社員を同じ設定で雇用する
 test("部署の側から未依頼のプロジェクトを依頼でき、業務履歴の要約から詳細を開ける", async () => {
   test.setTimeout(90_000);
@@ -50,13 +50,13 @@ test("部署の側から未依頼のプロジェクトを依頼でき、業務�
       .click();
     await expect(panel.getByRole("button", { name: "プロジェクトを依頼" })).toBeVisible();
 
-    // 部署の管理から依頼する
+    // 人事 › 部署から依頼する
     await toolbar(win).getByRole("button", { name: "部署", exact: true }).click();
     await win
       .getByRole("navigation", { name: "部署" })
       .getByRole("button", { name: /企画部/ })
       .click();
-    await win.getByRole("dialog", { name: "部署の管理" }).getByRole("button", { name: "プロジェクトを依頼" }).click();
+    await win.getByRole("dialog", { name: "人事" }).getByRole("button", { name: "プロジェクトを依頼" }).click();
     const sheet = win.getByRole("dialog", { name: "プロジェクトを依頼" });
     await sheet.getByRole("radio", { name: /議事録の手引き/ }).check();
     // 依頼したあとは変えられないため、成果物の置き場所を先に示す
@@ -103,7 +103,8 @@ test("部署の側から未依頼のプロジェクトを依頼でき、業務�
       .getByRole("region", { name: "中村 葵の様子" })
       .getByRole("button", { name: /中村 葵/ })
       .click();
-    await expect(win.getByRole("button", { name: "同じ設定で雇用" })).toBeVisible();
+    await win.getByRole("button", { name: "その他の操作" }).click();
+    await expect(win.getByRole("menuitem", { name: "同じ設定で雇用" })).toBeVisible();
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });

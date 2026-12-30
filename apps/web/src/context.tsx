@@ -1,5 +1,5 @@
 import type { CeoRequest, OpConfirm, Org } from "@aidc/shared";
-import { createContext, useContext, useEffect, useId } from "react";
+import { createContext, useContext, useEffect, useId, useRef } from "react";
 
 /** 重ねて開くシート */
 export type SheetState =
@@ -7,7 +7,7 @@ export type SheetState =
   | { kind: "project"; id: string }
   | { kind: "form"; id?: string }
   | { kind: "request"; id: string }
-  /** 部署の側から、未依頼のプロジェクトを選んで依頼する（部署の管理・部屋の見出し） */
+  /** 部署の側から、未依頼のプロジェクトを選んで依頼する（部署の詳細・部屋の見出し） */
   | { kind: "request-to"; departmentId: string }
   | { kind: "plan"; requestId: string }
   | { kind: "document"; id: string; version?: number }
@@ -119,4 +119,15 @@ export function useApp() {
   const v = useContext(AppContext);
   if (!v) throw new Error("AppContext がありません");
   return v;
+}
+
+/** 下書きに残せない変更（権限、部署の編集）を守る。保存していない変更があるまま離れようとしたら確かめる */
+export function usePlainGuard(on: boolean) {
+  const { setGuard } = useApp();
+  const dirty = useRef(on);
+  dirty.current = on;
+  useEffect(() => {
+    setGuard({ dirty: () => dirty.current, save: async () => false, plain: true });
+    return () => setGuard(null);
+  }, [setGuard]);
 }

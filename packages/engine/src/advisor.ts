@@ -52,7 +52,7 @@ import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./
 
 // 相談役の部屋（要件「相談役」「相談役が行える操作」「相談役のスレッドの削除」）。
 // CEOの相談はスレッドごとに続け、相談役の会話（セッション）もスレッドごとに再開する。
-// 相談役は組織・社員台帳・プロジェクト・資料室・業務履歴を読み取りで参照し、雇用・配置、部署の作成、
+// 相談役は組織・社員・プロジェクト・資料室・業務履歴を読み取りで参照し、雇用・配置、部署の作成、
 // プロジェクトの作成（未依頼）、役割の作成と、すでにある部署・役割・プロジェクト・社員の編集を
 // 「操作の案」として用意する。案はCEOが確認して実行する。
 
@@ -601,12 +601,12 @@ export const ADVISOR_TOOLS: ToolDef[] = [
   {
     name: "get_organization",
     description:
-      "会社の組織（部署ごとの担当領域・方針・部長・メンバーと権限・状態・進行中のプロジェクト、未配属の社員）と、役割管理の役割の一覧を読む。",
+      "会社の組織（部署ごとの担当領域・方針・部長・メンバーと権限・状態・進行中のプロジェクト、未配属の社員）と、「人事 › 役割」の役割の一覧を読む。",
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "get_employee",
-    description: "社員台帳の1人の詳細（役職・役割・所属・モデル・担当業務と人材像・個別スキル・配置履歴）を読む。",
+    description: "社員1人の詳細（役職・役割・所属・モデル・担当業務と人材像・個別スキル・配置履歴）を読む。",
     inputSchema: {
       type: "object",
       properties: { handle: { ...str, description: "社員の@ID" } },
@@ -615,7 +615,7 @@ export const ADVISOR_TOOLS: ToolDef[] = [
   },
   {
     name: "get_role",
-    description: "役割管理の役割の詳細（共通スキルの本文、推奨モデル、この役割の社員）を読む。",
+    description: "「人事 › 役割」の役割の詳細（共通スキルの本文、推奨モデル、この役割の社員）を読む。",
     inputSchema: {
       type: "object",
       properties: { name: { ...str, description: "役割の名前" } },
@@ -676,7 +676,7 @@ export const ADVISOR_TOOLS: ToolDef[] = [
 operations は上から順に実行する。使える kind：
 - create_department：部署の作成。name（部署名）、domain（担当領域）、policy（方針、省略可）。部署は権限を持たない（権限は社員が1人ずつ持つ）
 - create_role：メンバーの役割の作成。name、skill（共通スキルの Markdown。見出しは「できること」「仕事のしかた」「成果の確かめ方」。下の「共通スキルの書き方」に沿う）、model・effort（推奨値）
-- hire：新規雇用。name（日本人の氏名、姓と名の間に半角スペース）、kana（ひらがなの読み）、handle（英小文字・数字と「.」「-」）、position（member か manager）、role（メンバーの役割の名前。役割管理の一覧か、同じ案で作る役割）、department（所属部署の名前。同じ案で作る部署も指せる。未配属なら省略）、model（fable・opus・sonnet・haiku。省略すると役割の推奨値）、effort（low・medium・high・max）、profile（担当業務と人材像）、skill（個別スキル。共通スキルとの差分だけ）、look（見た目。gender は 女性 か 男性。ほかは省略可で、省略すると自動で決まる。style（髪型。${PARTS.style.join("・")}）、outfit（服。${PARTS.outfit.join("・")}）、glasses（${PARTS.glasses.join("・")}）、hair（髪の色）・skin（肌の色）・eyeColor（目の色）・outfitColor（服の色）。色は「黒」「茶」「紺」のような名前で書く）、capabilities（社員の権限。その社員が常に持つもの全部。部長もメンバーも同じ項目で、web・command・browser・ios・ultracode と、設定で使わせてよいとしたスキル・プラグイン・MCP（skill:<名前>・plugin:<名前>・mcp:<名前>）から。iOS での確認 ios には command も要る。ultracode（UltraCode。Workflow の道具でサブエージェントを並列に動かす。使用量が増えるため、網羅的な調査やレビューが要る人にだけ付け、CEOが設定 › Claude Code で使わせてよいとしたときだけ付けられる）。省略すると web・command・browser の3つ）
+- hire：新規雇用。name（日本人の氏名、姓と名の間に半角スペース）、kana（ひらがなの読み）、handle（英小文字・数字と「.」「-」）、position（member か manager）、role（メンバーの役割の名前。「人事 › 役割」の一覧か、同じ案で作る役割）、department（所属部署の名前。同じ案で作る部署も指せる。未配属なら省略）、model（fable・opus・sonnet・haiku。省略すると役割の推奨値）、effort（low・medium・high・max）、profile（担当業務と人材像）、skill（個別スキル。共通スキルとの差分だけ）、look（見た目。gender は 女性 か 男性。ほかは省略可で、省略すると自動で決まる。style（髪型。${PARTS.style.join("・")}）、outfit（服。${PARTS.outfit.join("・")}）、glasses（${PARTS.glasses.join("・")}）、hair（髪の色）・skin（肌の色）・eyeColor（目の色）・outfitColor（服の色）。色は「黒」「茶」「紺」のような名前で書く）、capabilities（社員の権限。その社員が常に持つもの全部。部長もメンバーも同じ項目で、web・command・browser・ios・ultracode と、設定で使わせてよいとしたスキル・プラグイン・MCP（skill:<名前>・plugin:<名前>・mcp:<名前>）から。iOS での確認 ios には command も要る。ultracode（UltraCode。Workflow の道具でサブエージェントを並列に動かす。使用量が増えるため、網羅的な調査やレビューが要る人にだけ付け、CEOが設定 › Claude Code で使わせてよいとしたときだけ付けられる）。省略すると web・command・browser の3つ）
 - assign：未配属の社員を部署に配属。handle、department
 - project_draft：プロジェクトの作成（未依頼のまま作る。部署への依頼はCEOが行う）。title、body（内容）、goal（目標・合格条件）、completion_approval（完了にCEOの承認が要るか。既定 true）、refs（参考資料）、notes（補足）。専用フォルダ（成果物を置く場所）は案に含められない。作ったあとに、CEOがPCでプロジェクトの編集から選ぶ。選ばなければ AIDC が用意する作業フォルダに置かれ、依頼したあとは変えられない
 - edit_department：すでにある部署の編集。department（いまの部署名）と、変える項目だけ：name（新しい部署名）、domain、policy
@@ -919,7 +919,7 @@ function organizationText(db: DatabaseSync): string {
   );
   lines.push(
     "",
-    "## 役割（役割管理）",
+    "## 役割（人事 › 役割）",
     ...roles(db).map(
       (r) => `- ${r.name}（${POSITION[r.position]}・推奨 ${modelText(r.model, r.effort)}・${r.employeeIds.length}名）`,
     ),
@@ -1097,7 +1097,7 @@ export function advisorSystem(db: DatabaseSync, advisorId: string) {
       "# あなたについて",
       `あなたは「${c.name}」の相談役、${me.name}（@${me.handle}）です。CEOは ${ceo?.name ?? ""}（@${ceo?.handle ?? ""}）。CEO直下にいて、指揮系統には入りません。`,
       "# AIDCでの動き方",
-      "- 組織・社員台帳・プロジェクト・資料室・業務履歴は、AIDCの道具（mcp__aidc__ で始まる道具）で読みます。読むだけで、変えることはできません。",
+      "- 組織・社員・プロジェクト・資料室・業務履歴は、AIDCの道具（mcp__aidc__ で始まる道具）で読みます。読むだけで、変えることはできません。",
       "- 雇用・配置、部署の作成、プロジェクトの作成（未依頼）、役割の作成と、すでにある部署・役割・プロジェクト（未依頼）・社員の編集を頼まれたら、propose_operations で操作の案にします。案はCEOが相談役の部屋で確認して実行します。",
       "- 編集の案は、いまの値を道具で確かめてから、変える項目だけを書きます。長い文章の一部を直すときは、全文ではなく <項目>_edits（find と replace）で書きます。権限は部長もメンバーも1人ずつ持ち、頼まれたら社員の権限の変更を案にできます。あなた自身と役割「CEO補佐」は編集できないため、頼まれたらCEOが人事から直すよう伝えます。",
       "- プロジェクトの作成の案を出すとき、成果物をPCの決まった場所に置きたいこと（場所の指定、既存のコードを使う、手元で動かすアプリなど）が分かるか考えられるなら、作成したあと部署に依頼する前に、PCでプロジェクトの編集から専用フォルダを選ぶよう、返答に書きます。",

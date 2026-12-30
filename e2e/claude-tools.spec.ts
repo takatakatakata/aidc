@@ -72,7 +72,7 @@ test("CEOのスキルを使わせてよいものに選び、役割に付け、�
     expect(view.allowed).toEqual(["skill:slides"]);
     await win.getByRole("button", { name: "閉じる" }).click();
 
-    // 人事 › 役割管理：メンバーの役割に、使わせてよいスキルを付ける
+    // 人事 › 役割：メンバーの役割に、使わせてよいスキルを付ける
     const org = await api<{ employees: { id: string; handle: string; roleId: string; roleName: string }[] }>(
       win,
       "GET",
@@ -81,7 +81,7 @@ test("CEOのスキルを使わせてよいものに選び、役割に付け、�
     const ren = org.employees.find((e) => e.handle === "ren");
     if (!ren) throw new Error("ren");
     await toolbar(win).getByRole("button", { name: "人事", exact: true }).click();
-    await win.getByRole("button", { name: "役割管理" }).click();
+    await win.getByRole("tab", { name: "役割", exact: true }).click();
     await win
       .getByRole("navigation", { name: "役割" })
       .getByRole("button", { name: new RegExp(`^${ren.roleName}`) })
@@ -93,7 +93,7 @@ test("CEOのスキルを使わせてよいものに選び、役割に付け、�
     await win.getByRole("button", { name: "保存", exact: true }).click();
     await expect(win.getByText("スキル「slides」")).toBeVisible();
 
-    // 社員の詳細：役割から付いた道具を、この社員だけ外す
+    // 社員の詳細：役割から付いたスキルを、この社員だけ外す
     const detail = async () =>
       api<{ toolsOff: string[]; effective: { capability: string; from: string[] }[] }>(
         win,
@@ -104,6 +104,7 @@ test("CEOのスキルを使わせてよいものに選び、役割に付け、�
     await win.getByRole("button", { name: "閉じる" }).click();
     await toolbar(win).getByRole("button", { name: "人事", exact: true }).click();
     await win.getByRole("row", { name: new RegExp(`@${ren.handle}`) }).click();
+    await win.getByRole("tab", { name: "権限", exact: true }).click();
     const box = win.getByRole("checkbox", { name: "スキル「slides」" });
     await expect(box).toBeChecked();
     await box.uncheck();

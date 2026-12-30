@@ -114,9 +114,12 @@ export function Sheet({
   onBack?: () => void;
   footer?: ReactNode;
   wide?: boolean;
-  /** 左に止める分類の一覧（SideNav）。右の内容は、選んだ分類の tabpanel になる。nav がなければ内容だけを同じ見た目で出す */
-  side?: { id: string; value: string; nav?: ReactNode };
-  /** 見出しの下に止めるタブ。内容は TabPanel で包む。side があるときは、右の内容の上に置く */
+  /**
+   * 左に止める分類の一覧（SideNav）。右の内容は、選んだ分類の tabpanel になる。nav がなければ内容だけを同じ見た目で出す。
+   * id を渡さなければ、左は目次ではなくデータの一覧（部署、役割）
+   */
+  side?: { id?: string; value?: string; nav?: ReactNode };
+  /** 見出しの下に止めるタブ。内容は TabPanel で包む。左の一覧があるときも、その上に置く */
   tabs?: ReactNode;
   /** 見出しの右（閉じるの左）に置く操作 */
   actions?: ReactNode;
@@ -181,16 +184,16 @@ export function Sheet({
           </button>
         </header>
         {banner && <div className="sheet-banner">{banner}</div>}
+        {side && tabs && <div className="sheet-tabs">{tabs}</div>}
         {side ? (
           <div className="sheet-body">
             {side.nav && <div className="sheet-side">{side.nav}</div>}
             <div
               className="sheet-main"
-              {...(side.nav
+              {...(side.nav && side.id
                 ? { role: "tabpanel", id: `${side.id}-panel`, "aria-labelledby": `${side.id}-${side.value}` }
                 : {})}
             >
-              {tabs && <div className="sheet-tabs">{tabs}</div>}
               <div className="content" ref={contentRef}>
                 {children}
               </div>
@@ -228,6 +231,8 @@ export function ActionButtons({ slot, children }: { slot?: HTMLElement | null; c
 export interface MenuItem {
   label: string;
   danger?: boolean;
+  /** 今は選べない理由。名前の下に示す */
+  block?: string;
   onSelect(): void;
 }
 
@@ -290,12 +295,15 @@ export function MoreMenu({ items, className }: { items: MenuItem[]; className?: 
               type="button"
               role="menuitem"
               className={m.danger ? "btn quiet danger" : "btn quiet"}
+              aria-disabled={m.block ? true : undefined}
               onClick={() => {
+                if (m.block) return;
                 close();
                 m.onSelect();
               }}
             >
               {m.label}
+              {m.block && <small>{m.block}</small>}
             </button>
           ))}
         </div>

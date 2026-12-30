@@ -101,10 +101,10 @@ test("部署の作成と新規雇用：下書きに保存して続きから作�
   test.setTimeout(90_000);
   const { win, done } = await launch("draft-dept");
   try {
-    // 部署の作成：部署の管理の中で別の項目を選ぶときにも尋ねる
+    // 部署の作成：人事 › 部署の中で別の項目を選ぶときにも尋ねる
     await toolbar(win).getByRole("button", { name: "人事", exact: true }).click();
-    await win.getByRole("button", { name: "部署の管理" }).click();
-    const sheet = win.getByRole("dialog", { name: "部署の管理" });
+    await win.getByRole("tab", { name: "部署", exact: true }).click();
+    const sheet = win.getByRole("dialog", { name: "人事" });
     await sheet.getByRole("button", { name: "部署を作成" }).click();
     await win.locator("#d-name").fill("海外SNS部");
     await sheet.getByRole("button", { name: "組織図" }).click();
@@ -145,9 +145,9 @@ test("部署の作成と新規雇用：下書きに保存して続きから作�
       .getByRole("button", { name: "北村 セナ", exact: true })
       .click();
     await expect(win.locator("#h-name")).toHaveValue("北村 セナ");
-    await expect(hire.getByRole("img", { name: "できあがりの見た目" })).toBeVisible();
+    await expect(hire.getByRole("img", { name: /^見た目：/ })).toBeVisible();
     await win.locator("#h-id").fill("sena");
-    await hire.getByRole("button", { name: "この内容で雇用" }).click();
+    await hire.getByRole("button", { name: "雇用", exact: true }).click();
     await expect(win.getByRole("dialog", { name: /北村 セナ/ })).toBeVisible();
     expect(await drafts(win, "hire")).toEqual([]);
   } finally {

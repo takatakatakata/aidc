@@ -1,17 +1,18 @@
 import type { Capability, Department, Employee, ProjectSummary } from "@aidc/shared";
-import { useEffect, useRef, useState } from "react";
-import { fenceText, permissionModeText } from "./AccessTab.tsx";
+import { useState } from "react";
+import { Avatar } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { AssignCapabilities, DeptCapabilities } from "./Capabilities.tsx";
-import { useApp } from "./context.tsx";
+import { useApp, usePlainGuard } from "./context.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
 import { POSITION, projectState } from "./labels.ts";
-import { AddMembers, NameWithAvatar } from "./Personnel.tsx";
+import { peopleHead, SideItem, SideList } from "./People.tsx";
+import { AddMembers, NameWithAvatar, StateText } from "./Personnel.tsx";
 import { Field } from "./Projects.tsx";
 import { isPhone } from "./phone.ts";
-import { Icon, Notice, SectionHead, Sheet, WithMore } from "./ui.tsx";
+import { ActionPlace, Icon, MoreMenu, Notice, PhoneRow, RadioList, SectionHead, Sheet } from "./ui.tsx";
 
-// 人事 › 部署の管理：作成・詳細・メンバーの追加と外す・部長とメンバーの権限・解体（要件「部署の作成」「部署の解体」、Q110・Q121）
+// 人事 › 部署：作成・詳細・メンバーの追加と外す・部長とメンバーの権限・解体（要件「部署の作成」「部署の解体」、Q110・Q121）
 
 export function DeptSheet({
   id,
@@ -29,58 +30,72 @@ export function DeptSheet({
   const depts = (org?.departments ?? []).filter((d) => !d.dissolved);
   // ツールバーの「部署」から開いたときは組織図から
   const [sel, setSelNow] = useState<string>(id ?? (chart ? "chart" : (depts[0]?.id ?? "new")));
-  // 部署の作成の入力が残っていたら、別の項目を開く前に下書きに保存するかを尋ねる
-  const setSel = (v: string) => leave(() => setSelNow(v));
   const current = depts.find((d) => d.id === sel);
   const showChart = sel === "chart";
   const showNew = !showChart && (sel === "new" || !current);
   const count = (d: Department) => org?.employees.filter((e) => e.departmentId === d.id && !e.dismissed).length ?? 0;
+  // 作成・編集・権限の変更のあいだだけ、下に操作の帯を出す
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const [mode, setMode] = useState<DeptMode>(caps ? "caps" : undefined);
+  const select = (v: string) =>
+    leave(() => {
+      setSelNow(v);
+      setMode(undefined);
+    });
   return (
-    <Sheet title="部署の管理" sub="部署の作成と管理を行います。" onClose={nav.close} onBack={onBack} wide>
-      <div className="split">
-        <nav className="list" aria-label="部署">
-          <button
-            type="button"
-            className={showChart ? "nav-item active" : "nav-item"}
-            aria-current={showChart}
-            onClick={() => setSel("chart")}
-          >
-            <span>組織図</span>
-          </button>
-          {depts.map((d) => (
-            <button
-              key={d.id}
-              type="button"
-              className={d.id === sel ? "nav-item active" : "nav-item"}
-              aria-current={d.id === sel}
-              onClick={() => setSel(d.id)}
-            >
-              <span>{d.name}</span>
-              <span className="nav-n">{count(d)}名</span>
-            </button>
-          ))}
-          <button
-            type="button"
-            className={showNew ? "nav-item active add" : "nav-item add"}
-            onClick={() => setSel("new")}
-          >
-            <Icon name="plus" />
-            <span>部署を作成</span>
-          </button>
-        </nav>
-        <div>
-          {showChart ? (
-            <OrgChart onDept={setSel} />
-          ) : current && !showNew ? (
-            <DeptDetail key={current.id} d={current} caps={caps} />
-          ) : (
-            <DeptCreate onCreated={setSelNow} />
-          )}
-        </div>
-      </div>
+    <Sheet
+      {...peopleHead("dept")}
+      onClose={nav.close}
+      onBack={onBack}
+      wide
+      side={
+        // 権限の一覧は列が多いので、幅を全部使う
+        mode === "caps"
+          ? undefined
+          : {
+              nav: (
+                <SideList label="部署">
+                  <div>
+                    <SideItem name="組織図" on={showChart} onClick={() => select("chart")} />
+                  </div>
+                  <div>
+                    {depts.map((d) => (
+                      <SideItem
+                        key={d.id}
+                        name={d.name}
+                        count={count(d)}
+                        on={!showChart && !showNew && d.id === sel}
+                        onClick={() => select(d.id)}
+                      />
+                    ))}
+                  </div>
+                  <div>
+                    <SideItem
+                      name="部署を作成"
+                      icon={<Icon name="plus" />}
+                      on={showNew}
+                      onClick={() => select("new")}
+                    />
+                  </div>
+                </SideList>
+              ),
+            }
+      }
+      footer={(showNew || mode) && <div className="foot-slot" ref={setSlot} />}
+    >
+      {showChart ? (
+        <OrgChart onDept={select} />
+      ) : current && !showNew ? (
+        <DeptDetail key={current.id} d={current} mode={mode} onMode={setMode} slot={slot} />
+      ) : (
+        <DeptCreate onCreated={setSelNow} slot={slot} />
+      )}
     </Sheet>
   );
 }
+
+/** 部署の詳細で開いているもの：編集、権限の一覧 */
+type DeptMode = "edit" | "caps" | undefined;
 
 /** 組織図：CEO（と相談役）→ 部署 → 部長・メンバー。部署を押すとその部署の詳細を開く */
 function OrgChart({ onDept }: { onDept(id: string): void }) {
@@ -95,11 +110,11 @@ function OrgChart({ onDept }: { onDept(id: string): void }) {
   const person = (e: Employee, sub?: string) => (
     <button key={e.id} type="button" className="oc-person" onClick={() => nav.open({ kind: "person", id: e.id })}>
       <NameWithAvatar e={e} />
-      {sub && <span className="oc-sub muted">{sub}</span>}
+      {sub && sub !== e.name && <span className="oc-sub muted">{sub}</span>}
     </button>
   );
   return (
-    <section className="section orgchart" aria-label="組織図">
+    <section className="orgchart" aria-label="組織図">
       <div className="oc-top">
         {ceo && person(ceo, "CEO")}
         {advisor && person(advisor, "相談役")}
@@ -125,7 +140,7 @@ function OrgChart({ onDept }: { onDept(id: string): void }) {
       </div>
       {unassigned.length > 0 && (
         <div className="oc-unassigned">
-          <h3>未配属（人事の窓口で待っている社員）</h3>
+          <h3>未配属</h3>
           <div className="oc-members">{unassigned.map((e) => person(e, POSITION[e.position]))}</div>
         </div>
       )}
@@ -143,7 +158,7 @@ interface DeptDraftData {
   bossCaps?: Capability[];
 }
 
-function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
+function DeptCreate({ onCreated, slot }: { onCreated(id: string): void; slot: HTMLElement | null }) {
   const { org, nav } = useApp();
   const [name, setName] = useState("");
   const [domain, setDomain] = useState("");
@@ -207,6 +222,17 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
       setBusy(false);
     }
   };
+  const [asked, setAsked] = useState<string>();
+  const press = () => {
+    const lack = !name.trim()
+      ? ["d-name", "部署名を入力してください"]
+      : !domain.trim()
+        ? ["d-domain", "担当領域を入力してください"]
+        : undefined;
+    setAsked(lack?.[1]);
+    if (!lack) return void create();
+    document.getElementById(lack[0] ?? "")?.focus();
+  };
   return (
     <section className="section" onChangeCapture={draft.touch}>
       <h3>部署を作成</h3>
@@ -235,12 +261,11 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
       <Field
         label="部長"
         id="d-boss"
-        help="役割「マネジメント」の共通スキルで動きます。"
-        more="部長ごとの違いは、個別スキルと社員の権限です。"
+        more="部長は役割「マネジメント」の共通スキルで動きます。部長ごとの違いは、個別スキルと権限です。"
       >
         <select id="d-boss" value={boss} onChange={(e) => setBoss(e.target.value)}>
           <option value="later">後で設定</option>
-          <option value="hire">新しく雇用する（作成後に雇用の画面を開きます）</option>
+          <option value="hire">新しく雇用（作成後に雇用の画面を開きます）</option>
           {freeManagers.map((e) => (
             <option key={e.id} value={`emp:${e.id}`}>
               未配属の部長を任命：{e.name}（@{e.handle}）
@@ -256,35 +281,34 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
           />
         )}
       </Field>
-      <p className="muted small">作成すると、Messageに部署の部屋ができます。</p>
-      <div className="row-end">
-        <span className="draft-saved" aria-live="polite">
-          {savedText(draft)}
+      <ActionPlace slot={slot}>
+        <span className={asked ? "note-left foot-error" : "note-left"} aria-live="polite">
+          {asked || savedText(draft) || "作成すると、Message に部署の部屋ができます"}
         </span>
         <DraftSaveButton draft={draft} />
-        <button
-          type="button"
-          className="btn primary"
-          disabled={!name.trim() || !domain.trim() || busy}
-          onClick={() => void create()}
-        >
+        <button type="button" className="btn primary" disabled={busy} onClick={press}>
           作成
         </button>
-      </div>
+      </ActionPlace>
     </section>
   );
 }
 
-function DeptDetail({ d, caps }: { d: Department; caps?: boolean }) {
-  const { org, nav } = useApp();
+function DeptDetail({
+  d,
+  mode,
+  onMode,
+  slot,
+}: {
+  d: Department;
+  mode: DeptMode;
+  onMode(m: DeptMode): void;
+  slot: HTMLElement | null;
+}) {
+  const { org, nav, leave } = useApp();
   const projects = useLive<ProjectSummary[]>("/api/projects", ["projects"]);
-  const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string>();
   const [stale, setStale] = useState(false);
-  const capsRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (caps) capsRef.current?.scrollIntoView({ block: "start" });
-  }, [caps]);
   const members = (org?.employees ?? []).filter((e) => e.departmentId === d.id && !e.dismissed);
   members.sort((a, b) => (a.position === "manager" ? -1 : b.position === "manager" ? 1 : 0));
   const boss = members.find((e) => e.id === d.managerId);
@@ -301,106 +325,126 @@ function DeptDetail({ d, caps }: { d: Department; caps?: boolean }) {
       fail(err);
     }
   };
+  const notice = (
+    <Notice
+      text={error}
+      onRetry={
+        stale
+          ? () => {
+              setError(undefined);
+              setStale(false);
+            }
+          : undefined
+      }
+    />
+  );
+  const openRoom = () => nav.message({ departmentId: d.id });
+  if (mode === "edit")
+    return (
+      <>
+        {notice}
+        <DeptEdit d={d} onDone={() => onMode(undefined)} onError={fail} slot={slot} />
+      </>
+    );
+  if (mode === "caps")
+    return (
+      <>
+        <button type="button" className="link tool-back" onClick={() => leave(() => onMode(undefined))}>
+          <Icon name="back" />
+          {d.name}に戻る
+        </button>
+        <section className="section grouped" aria-labelledby="dept-caps-h">
+          <SectionHead
+            id="dept-caps-h"
+            title={`${d.name}の権限`}
+            note="権限は社員ごとに付与します。異動しても変わりません。"
+            more="「全員」の行では、この部署にいる社員をまとめて変更します。プロジェクトの間だけの権限は、申請を承認したときに別に付与します。"
+          />
+          <DeptCapabilities d={d} members={members} slot={slot} />
+        </section>
+      </>
+    );
 
   return (
     <>
-      <Notice
-        text={error}
-        onRetry={
-          stale
-            ? () => {
-                setError(undefined);
-                setStale(false);
-              }
-            : undefined
-        }
-      />
+      {notice}
       <section className="section">
-        <div className="room-title">
+        <div className="sec-bar">
           <h3>{d.name}</h3>
-          <div className="room-actions">
-            <button type="button" className="btn sm" onClick={() => nav.message({ departmentId: d.id })}>
-              Messageの部屋を開く
+          {/* 進行中の部署に依頼できるのは定期プロジェクトだけで、それはプロジェクトの詳細から依頼する（要件 v0.128） */}
+          {d.managerId && !d.activeProjectId && (
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => nav.open({ kind: "request-to", departmentId: d.id })}
+            >
+              プロジェクトを依頼
             </button>
-            {/* 進行中の部署に依頼できるのは定期プロジェクトだけで、それはプロジェクトの詳細から依頼する（要件 v0.128） */}
-            {!editing && d.managerId && !d.activeProjectId && (
-              <button
-                type="button"
-                className="btn sm"
-                onClick={() => nav.open({ kind: "request-to", departmentId: d.id })}
-              >
-                プロジェクトを依頼
-              </button>
-            )}
-            {!editing && (
-              <button type="button" className="btn sm" onClick={() => setEditing(true)}>
-                編集
-              </button>
-            )}
-          </div>
+          )}
+          {!isPhone() && (
+            <button type="button" className="btn sm" onClick={openRoom}>
+              Message を開く
+            </button>
+          )}
+          <button type="button" className="btn sm" onClick={() => onMode("edit")}>
+            編集
+          </button>
+          <MoreMenu
+            items={[
+              // スマホは見出しの幅が足りないので、部屋を開く操作は「…」に入れる
+              ...(isPhone() ? [{ label: "Message を開く", onSelect: openRoom }] : []),
+              {
+                label: "部署を解体",
+                danger: true,
+                block: isPhone() ? "PCで行います" : d.dissolveBlock && "進行中・待機中のプロジェクトがあります",
+                onSelect: () => nav.open({ kind: "dissolve", id: d.id }),
+              },
+            ]}
+          />
         </div>
-        {editing ? (
-          <DeptEdit d={d} onDone={() => setEditing(false)} onError={fail} />
-        ) : (
-          <dl className="kv">
-            <dt>担当領域</dt>
-            <dd className="pre">{d.domain || "—"}</dd>
-            <dt>方針</dt>
-            <dd className="pre">{d.policy || <span className="muted">なし</span>}</dd>
-            <dt>部長</dt>
-            <dd>
-              {boss ? (
-                <>
-                  {boss.name} <span className="handle">@{boss.handle}</span>
-                </>
-              ) : (
-                <span className="muted">未設定</span>
-              )}
-            </dd>
-            <dt>進行中のプロジェクト</dt>
-            <dd>
-              {project ? (
-                <>
-                  <button type="button" className="link" onClick={() => nav.open({ kind: "project", id: project.id })}>
-                    {project.title}
-                  </button>
-                  <span className="muted">
-                    （{projectState(project)}・権限モード：{permissionModeText(project.permissionModeEffective)}
-                    ・サンドボックス：
-                    {fenceText(project.fenceEffective)}）
-                  </span>
-                </>
-              ) : (
-                <span className="muted">なし</span>
-              )}
-            </dd>
-            {d.waitingProjectIds.length > 0 && (
+        <dl className="kv stack">
+          <dt>進行中のプロジェクト</dt>
+          <dd>
+            {project ? (
               <>
-                <dt>待機中のプロジェクト</dt>
-                <dd>
-                  {d.waitingProjectIds.map((pid, i) => {
-                    const w = projects.data?.find((x) => x.id === pid);
-                    return (
-                      <span key={pid}>
-                        {i > 0 && "、"}
-                        <button type="button" className="link" onClick={() => nav.open({ kind: "project", id: pid })}>
-                          {w?.title ?? "プロジェクト"}
-                        </button>
-                      </span>
-                    );
-                  })}
-                  <span className="muted">（進行中のプロジェクトが終わると、依頼した順に始まります）</span>
-                </dd>
+                <button type="button" className="link" onClick={() => nav.open({ kind: "project", id: project.id })}>
+                  {project.title}
+                </button>
+                <div className="muted small">{projectState(project)}</div>
               </>
+            ) : (
+              <span className="muted">なし</span>
             )}
-          </dl>
-        )}
+          </dd>
+          {d.waitingProjectIds.length > 0 && (
+            <>
+              <dt>待機中のプロジェクト</dt>
+              <dd>
+                {d.waitingProjectIds.map((pid) => (
+                  <div key={pid}>
+                    <button type="button" className="link" onClick={() => nav.open({ kind: "project", id: pid })}>
+                      {projects.data?.find((x) => x.id === pid)?.title ?? "プロジェクト"}
+                    </button>
+                  </div>
+                ))}
+                <div className="muted small">進行中のプロジェクトが終わると、依頼した順に始まります。</div>
+              </dd>
+            </>
+          )}
+          <dt>担当領域</dt>
+          <dd className="pre">{d.domain || <span className="muted">なし</span>}</dd>
+          <dt>方針</dt>
+          <dd className="pre">{d.policy || <span className="muted">なし</span>}</dd>
+        </dl>
       </section>
 
       {!boss && (
         <section className="section">
-          <h3>部長</h3>
-          <p>部長がいません。次のどれかで用意します。</p>
+          <SectionHead
+            title="部長"
+            note="部長がいないため、プロジェクトを依頼できません。"
+            more="前の部長がいた部署では、新しい部長の権限を前の部長にそろえることもできます。"
+          />
           <div className="row-start">
             <button
               type="button"
@@ -412,116 +456,120 @@ function DeptDetail({ d, caps }: { d: Department; caps?: boolean }) {
             </button>
             <AddMembers dept={d} label="未配属の部長を任命" />
           </div>
-          <WithMore more="前の部長がいた部署では、新しい部長の権限を前の部長にそろえることもできます。">
-            <p className="muted small">権限は部長ごとに持ちます。</p>
-          </WithMore>
         </section>
       )}
 
       <section className="section">
         <div className="mhead">
-          <h3>メンバー（{members.length}名）</h3>
-          <AddMembers dept={d} />
-        </div>
-        <table className="t mid">
-          <thead>
-            <tr>
-              <th>名前</th>
-              <th>ID</th>
-              <th>役職</th>
-              <th>役割</th>
-              <th>状態</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {members.map((e) => (
-              <tr key={e.id}>
-                <td className="nowrap">
-                  <button type="button" className="link plain" onClick={() => nav.open({ kind: "person", id: e.id })}>
-                    <NameWithAvatar e={e} />
-                  </button>
-                </td>
-                <td className="handle">@{e.handle}</td>
-                <td className="nowrap">{POSITION[e.position]}</td>
-                <td className="nowrap">{e.roleName}</td>
-                <td className="nowrap">{e.state}</td>
-                <td className="end">
-                  <button
-                    type="button"
-                    className="btn sm danger"
-                    disabled={Boolean(d.removeBlock)}
-                    title={d.removeBlock}
-                    onClick={() => void remove(e)}
-                  >
-                    外す
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {members.length === 0 && (
-              <tr>
-                <td colSpan={6} className="muted">
-                  メンバーはいません。
-                </td>
-              </tr>
+          <SectionHead
+            title={
+              <>
+                メンバー<span className="sec-n">{members.length}名</span>
+              </>
+            }
+            note={
+              d.staffingOpen
+                ? "部長が人員の追加を求めています。受信箱の依頼からも雇用できます。"
+                : d.activeProjectId
+                  ? "プロジェクトの進行中は、追加も外すこともできません。"
+                  : undefined
+            }
+            more={
+              d.activeProjectId
+                ? "部長が人員の追加を求めているときは、追加できます。"
+                : "外した社員は未配属になります。解雇はしません。"
+            }
+          />
+          <div className="mhead-acts">
+            {members.length > 0 && (
+              <button type="button" className="btn sm" onClick={() => onMode("caps")}>
+                権限を変更
+              </button>
             )}
-          </tbody>
-        </table>
-        {d.staffingOpen && boss && (
-          <div className="ask open">
-            部長 {boss.name} @{boss.handle} から人員の追加を求められています。受信箱の依頼から雇用を始められます。
+            <AddMembers dept={d} />
           </div>
-        )}
-        <p className="muted small">
-          {d.activeProjectId
-            ? "プロジェクトの進行中は、メンバーを外せません。追加と新規雇用は、部長が人員の追加を求めているときだけできます。"
-            : "外した社員は未配属になり、人事の窓口で配属を待ちます。"}
-        </p>
-      </section>
-
-      <section className="section" ref={capsRef} aria-labelledby="dept-caps-h">
-        <SectionHead
-          id="dept-caps-h"
-          title="部長とメンバーの権限"
-          note="権限は社員が1人ずつ持ち、異動してもついていきます。"
-          more="「全員」の行では、現在この部署にいる社員をまとめて変更します。プロジェクトの間だけの権限は、申請を承認したときに別に足されます。"
-        />
-        <DeptCapabilities d={d} members={members} />
-      </section>
-
-      <section className="section dd-zone">
-        <div>
-          <b>部署を解体</b>
-          <p className="muted">
-            {d.dissolveBlock ??
-              "メンバーは全員未配属に戻ります。資料室の資料は会社の資料室に「旧" +
-                d.name +
-                "」としてまとめて移します。"}
-          </p>
         </div>
         {isPhone() ? (
-          <span className="muted">部署の解体はPCで行います</span>
+          <ul className="ph-rows">
+            {members.map((e) => (
+              <PhoneRow
+                key={e.id}
+                title={e.name}
+                sub={[...new Set([`@${e.handle}`, POSITION[e.position], e.roleName])].join("・")}
+                lead={<Avatar look={e.appearance} position={e.position} />}
+                end={<span className={/待ち/.test(e.state) ? "ph-st on" : "ph-st"}>{e.state}</span>}
+                onClick={() => nav.open({ kind: "person", id: e.id })}
+              />
+            ))}
+          </ul>
         ) : (
-          <button
-            type="button"
-            className="btn danger"
-            disabled={Boolean(d.dissolveBlock)}
-            onClick={() => nav.open({ kind: "dissolve", id: d.id })}
-          >
-            部署を解体
-          </button>
+          members.length > 0 && (
+            <table className="t mid">
+              <thead>
+                <tr>
+                  <th>名前</th>
+                  <th>役職</th>
+                  <th>役割</th>
+                  <th>状態</th>
+                  {!d.removeBlock && <th />}
+                </tr>
+              </thead>
+              <tbody>
+                {members.map((e) => (
+                  <tr key={e.id}>
+                    <td className="nowrap">
+                      <button
+                        type="button"
+                        className="link plain"
+                        onClick={() => nav.open({ kind: "person", id: e.id })}
+                      >
+                        <NameWithAvatar e={e} />
+                      </button>
+                    </td>
+                    <td className="nowrap">{POSITION[e.position]}</td>
+                    <td className="nowrap">{e.roleName}</td>
+                    <td className="nowrap">
+                      <StateText e={e} />
+                    </td>
+                    {!d.removeBlock && (
+                      <td className="end">
+                        <button
+                          type="button"
+                          className="btn sm"
+                          aria-label={`${e.name}を外す`}
+                          onClick={() => void remove(e)}
+                        >
+                          外す
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )
         )}
       </section>
     </>
   );
 }
 
-function DeptEdit({ d, onDone, onError }: { d: Department; onDone(): void; onError(e: unknown): void }) {
+function DeptEdit({
+  d,
+  onDone,
+  onError,
+  slot,
+}: {
+  d: Department;
+  onDone(): void;
+  onError(e: unknown): void;
+  slot: HTMLElement | null;
+}) {
   const [name, setName] = useState(d.name);
   const [domain, setDomain] = useState(d.domain);
   const [policy, setPolicy] = useState(d.policy);
   const [busy, setBusy] = useState(false);
+  usePlainGuard(name !== d.name || domain !== d.domain || policy !== d.policy);
   const save = async () => {
     setBusy(true);
     try {
@@ -534,7 +582,8 @@ function DeptEdit({ d, onDone, onError }: { d: Department; onDone(): void; onErr
     }
   };
   return (
-    <div className="edit-block">
+    <section className="section">
+      <h3>{d.name}を編集</h3>
       <Field label="部署名" id="de-name" required>
         <input id="de-name" type="text" value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
@@ -544,15 +593,16 @@ function DeptEdit({ d, onDone, onError }: { d: Department; onDone(): void; onErr
       <Field label="方針" id="de-policy" optional>
         <textarea id="de-policy" value={policy} onChange={(e) => setPolicy(e.target.value)} />
       </Field>
-      <div className="row-end">
+      <ActionPlace slot={slot}>
+        <span className="note-left" />
         <button type="button" className="btn" onClick={onDone}>
           キャンセル
         </button>
         <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
           保存
         </button>
-      </div>
-    </div>
+      </ActionPlace>
+    </section>
   );
 }
 
@@ -600,51 +650,58 @@ export function DissolveSheet({ id, onBack }: { id: string; onBack?: () => void 
       }
     >
       <Notice text={error ?? d.dissolveBlock} />
-      <section className="section">
-        <h3>解体すると</h3>
-        <ul className="del-list">
-          <li>
-            メンバー{members.length}名（部長を含む）が未配属に戻ります。解雇はしないので、別の部署に配置できます。
-          </li>
-          <li>
-            Messageの「{d.name}
-            」の部屋は「解体した部署」の区切りに移り、やり取りを読み取り専用で残します。未対応の依頼は失効します。
-          </li>
-          <li>過去のプロジェクトと業務履歴では「解体した{d.name}」と表示します。</li>
-        </ul>
-      </section>
-      <fieldset className="section choices">
-        <legend>資料室の資料の行き先</legend>
-        <label className="choice">
-          <input type="radio" name="dd-docs" checked={docs === "company"} onChange={() => setDocs("company")} />
-          <span>
-            <b className="strong">会社の資料室に「旧{d.name}」として移す（推奨）</b>
-            <span className="sub">すべての部署から参照できる会社の資料として残ります。</span>
-          </span>
-        </label>
-        <label className="choice">
-          <input type="radio" name="dd-docs" checked={docs === "trash"} onChange={() => setDocs("trash")} />
-          <span>
-            <b className="strong">ゴミ箱に移す</b>
-            <span className="sub">
-              30日間は元に戻せます（戻すと会社の資料室の「旧{d.name}」に入ります）。利用申請書はゴミ箱に移せないため「旧
-              {d.name}」に移します。
-            </span>
-          </span>
-        </label>
-      </fieldset>
-      <section className="section">
-        <Field label="確認のため部署名を入力" id="dd-confirm">
-          <input
-            id="dd-confirm"
-            type="text"
-            value={confirm}
-            placeholder={d.name}
-            autoComplete="off"
-            onChange={(e) => setConfirm(e.target.value)}
-          />
-        </Field>
-      </section>
+      <div className="grouped">
+        <section className="section">
+          <h3>解体すると</h3>
+          <ul className="del-list">
+            {members.length > 0 && (
+              <li>
+                メンバー{members.length}名（部長を含む）が未配属に戻ります。解雇はしないので、別の部署に配置できます。
+              </li>
+            )}
+            <li>
+              Messageの「{d.name}
+              」の部屋は「解体した部署」の区切りに移り、やり取りを読み取り専用で残します。未対応の依頼は失効します。
+            </li>
+            <li>過去のプロジェクトと業務履歴では「解体した{d.name}」と表示します。</li>
+          </ul>
+        </section>
+        <section className="section">
+          <h3>資料室の資料</h3>
+          <div className="set-edit">
+            <RadioList<"company" | "trash">
+              label="資料室の資料"
+              options={[
+                {
+                  value: "company",
+                  label: "会社の資料室に移す（推奨）",
+                  note: `「旧${d.name}」に入り、すべての部署から参照できます。`,
+                },
+                {
+                  value: "trash",
+                  label: "ゴミ箱に移す",
+                  note: `30日間は元に戻せます。利用申請書だけは、会社の資料室の「旧${d.name}」に移します。`,
+                },
+              ]}
+              value={docs}
+              onChange={setDocs}
+            />
+          </div>
+        </section>
+        <section className="section">
+          <h3>確認</h3>
+          <Field label="部署名を入力" id="dd-confirm">
+            <input
+              id="dd-confirm"
+              type="text"
+              value={confirm}
+              placeholder={d.name}
+              autoComplete="off"
+              onChange={(e) => setConfirm(e.target.value)}
+            />
+          </Field>
+        </section>
+      </div>
     </Sheet>
   );
 }

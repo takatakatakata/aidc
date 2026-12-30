@@ -461,7 +461,7 @@ export class OfficeEngine {
       el.type = "button";
       el.className = "of-hit of-area";
       el.style.clipPath = `polygon(${rel.map(([x, y]) => `${((x / r.w) * 100).toFixed(3)}% ${((y / r.h) * 100).toFixed(3)}%`).join(", ")})`;
-      const label = kind === "hr" ? "人事の窓口（社員台帳を開く）" : "資料室を開く";
+      const label = kind === "hr" ? "人事の窓口（人事を開く）" : "資料室を開く";
       el.setAttribute("aria-label", label);
       el.innerHTML =
         `<svg class="of-area-shape" viewBox="0 0 ${r.w} ${r.h}" preserveAspectRatio="none" aria-hidden="true">` +

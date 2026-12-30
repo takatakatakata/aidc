@@ -52,11 +52,11 @@ test("社員を選ぶと詳細を出し、全体に戻れる。CEOと部屋の�
     await expect(win.getByRole("dialog", { name: "全体進捗" })).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();
 
-    // 部屋の札：Message でその部署の部屋を開く。人事の窓口：社員台帳を開く
+    // 部屋の札：Message でその部署の部屋を開く。人事の窓口：人事を開く
     await win.locator(".of-plaque", { hasText: "企画部" }).click();
     const msg = win.getByRole("region", { name: "Message" });
     await expect(msg.getByRole("button", { name: "企画部", exact: true })).toHaveAttribute("aria-current", "page");
-    await win.getByRole("button", { name: "人事の窓口（社員台帳を開く）" }).click({ force: true });
+    await win.getByRole("button", { name: "人事の窓口（人事を開く）" }).click({ force: true });
     await expect(win.getByRole("dialog", { name: /人事/ })).toBeVisible();
   } finally {
     await done();

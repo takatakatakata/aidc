@@ -2114,9 +2114,6 @@ td.end {
   font-size: 12px;
   color: var(--text-3);
 }
-.edit-block {
-  padding-top: 4px;
-}
 .people-links {
   display: flex;
   flex-wrap: wrap;
@@ -2124,21 +2121,6 @@ td.end {
 }
 .link.plain {
   color: inherit;
-}
-.dd-zone {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
-}
-.dd-zone b {
-  font-weight: 600;
-}
-.sheet .dd-zone p {
-  margin: 4px 0 0;
-  font-size: 12px;
 }
 .del-list {
   margin: 8px 0 0;
@@ -2343,13 +2325,16 @@ html.phone .field > .more-text {
 .pf-main .field {
   grid-template-columns: 144px 1fr;
 }
-.pf-main select,
-.edit-block select {
+.pf-main select {
   width: 100%;
+}
+.pf-main .inline {
+  flex-wrap: wrap;
 }
 .pf-main .inline select {
   width: auto;
-  flex: 1;
+  min-width: 0;
+  flex: 1 1 140px;
 }
 .pf-h {
   margin: 0;
@@ -2361,11 +2346,6 @@ html.phone .field > .more-text {
   color: var(--text-3);
   font-size: 12px;
   margin-left: 4px;
-}
-.lksum {
-  margin: -4px 0 0;
-  font-size: 12px;
-  color: var(--text-2);
 }
 .sws {
   display: flex;
@@ -5364,7 +5344,6 @@ table.conn-repos td.act {
 .gh-cap .mono {
   min-width: 160px;
 }
-.edit-block .gh-cap select,
 .gh-cap select {
   width: auto;
   min-width: 200px;
@@ -7358,20 +7337,20 @@ html.phone .tool-desc {
 }
 
 /* 設定・使い方：見出しだけを左に出し、その中身を1段下げて、まとまりを形で示す */
-.sheet-main {
+:is(.sheet-main, .grouped) {
   --step: 24px;
 }
-html.phone .sheet-main {
+html.phone :is(.sheet-main, .grouped) {
   --step: 8px;
 }
-.sheet-main .section:has(> :is(h3, .sec-head, .section-head, .tool-head)) {
+:is(.sheet-main, .grouped) .section:has(> :is(h3, .sec-head, .section-head, .tool-head, .mhead, .sec-bar)) {
   padding-left: var(--step);
 }
-.sheet-main .section > :is(h3, .sec-head, .section-head, .tool-head) {
+:is(.sheet-main, .grouped) .section > :is(h3, .sec-head, .section-head, .tool-head, .mhead, .sec-bar) {
   margin-left: calc(-1 * var(--step));
 }
-.sheet-main .section > :is(h3, .sec-head, .section-head, .tool-head),
-.sheet-main .section > :is(.sec-head, .section-head, .tool-head) h3 {
+:is(.sheet-main, .grouped) .section > :is(h3, .sec-head, .section-head, .tool-head, .mhead, .sec-bar),
+:is(.sheet-main, .grouped) .section > :is(.sec-head, .section-head, .tool-head, .mhead, .sec-bar) h3 {
   font-size: 16px;
 }
 .sheet-main .section > .with-more:has(> .tool-purpose) {
@@ -7393,12 +7372,12 @@ html.phone .sheet-main {
  * 線は大きな見出しの境目にだけ引く。項目どうしは余白で分ける。
  * 列のある表（送信先・変更の記録など）だけは、行を追えるように細い線を残す
  */
-.sheet-main .section + .section {
+:is(.sheet-main, .grouped) .section + .section {
   margin-top: 24px;
   padding-top: 24px;
   border-top: 1px solid var(--line-strong);
 }
-.sheet-main
+:is(.sheet-main, .grouped)
   :is(
     .field,
     .row,
@@ -7418,7 +7397,7 @@ html.phone .sheet-main {
   border-top: 0;
   border-bottom: 0;
 }
-.sheet-main .section > :last-child:is(.field, .status, .line-list, .cap-list, .safety, .policy) {
+:is(.sheet-main, .grouped) .section > :last-child:is(.field, .status, .line-list, .cap-list, .safety, .policy) {
   padding-bottom: 0;
 }
 .sheet-main .row {
@@ -7429,33 +7408,33 @@ html.phone .sheet-main .seg button {
 }
 
 /* 1つを選ぶ設定（RadioList）。枠のない普通のラジオ。説明つきは縦に、短いものは横に並べる */
-:is(.sheet-main .field, .set-edit) .ask-options {
+:is(:is(.sheet-main, .grouped) .field, .set-edit) .ask-options {
   margin: 0;
   gap: 4px;
 }
-:is(.sheet-main .field, .set-edit) .opt,
-:is(.sheet-main .field, .set-edit) .opt.on {
+:is(:is(.sheet-main, .grouped) .field, .set-edit) .opt,
+:is(:is(.sheet-main, .grouped) .field, .set-edit) .opt.on {
   padding: 4px 0;
   border: 0;
 }
-:is(.sheet-main .field, .set-edit) .opt.off {
+:is(:is(.sheet-main, .grouped) .field, .set-edit) .opt.off {
   cursor: not-allowed;
   color: var(--text-3);
 }
-:is(.sheet-main .field, .set-edit) .opt.off .impact {
+:is(:is(.sheet-main, .grouped) .field, .set-edit) .opt.off .impact {
   color: inherit;
 }
-:is(.sheet-main .field, .set-edit) .ask-options.plain {
+:is(:is(.sheet-main, .grouped) .field, .set-edit) .ask-options.plain {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 24px;
 }
-html.phone :is(.sheet-main .field, .set-edit) .opt,
-html.tablet :is(.sheet-main .field, .set-edit) .opt {
+html.phone :is(:is(.sheet-main, .grouped) .field, .set-edit) .opt,
+html.tablet :is(:is(.sheet-main, .grouped) .field, .set-edit) .opt {
   min-height: 44px;
   align-content: center;
 }
-html.phone :is(.sheet-main .field, .set-edit) .opt {
+html.phone :is(:is(.sheet-main, .grouped) .field, .set-edit) .opt {
   font-size: 14px;
 }
 
@@ -7584,4 +7563,157 @@ html:not(.tablet, .phone) .side-nav button {
 html.phone .open-row .btn,
 html.tablet .open-row .btn {
   min-height: 44px;
+}
+
+/* ---------- 人事（社員・部署・役割。要件 Q132） ---------- */
+/* 左の一覧。目次（SideNav）と同じ幅と行の高さで、右に人数を添える */
+.side-list {
+  padding: 8px 0 16px;
+}
+.side-list > div {
+  display: grid;
+}
+.side-list > div + div {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.side-list .nav-item {
+  min-height: 36px;
+  padding: 4px 16px;
+  border-radius: 0;
+}
+html.tablet .side-list .nav-item {
+  min-height: 44px;
+}
+html.phone .side-list {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+html.phone .side-list > div {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+html.phone .side-list > div + div {
+  margin: 0;
+  padding: 0 0 0 8px;
+  border-top: 0;
+  border-left: 1px solid var(--line);
+}
+html.phone .side-list .nav-item {
+  min-height: 44px;
+  padding: 4px 12px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.sec-n {
+  margin-left: 8px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 400;
+}
+/* 見出しと、その右に置く操作 */
+.sec-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.sec-bar h3 {
+  margin: 0 auto 0 0;
+  font-size: 16px;
+}
+.mhead .sec-head {
+  margin: 0;
+}
+.mhead:has(.sec-head) {
+  align-items: flex-start;
+}
+.mhead-acts {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+.st-on {
+  color: var(--accent);
+  font-weight: 600;
+}
+table.hrt tr.grp td {
+  padding-top: 16px;
+}
+.kv.detail dd.now {
+  font-size: 14px;
+}
+.person-block {
+  margin-top: 16px;
+}
+table.caps-own {
+  max-width: 560px;
+}
+.value-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 36px;
+  font-size: 13px;
+}
+.value-row .btn {
+  margin-left: auto;
+}
+.field textarea.short {
+  min-height: 56px;
+}
+.pf-main .field {
+  padding: 8px 0;
+}
+.pf-main .field .draft-row {
+  margin-top: 4px;
+}
+.more-menu small {
+  display: block;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.more-menu [aria-disabled="true"] {
+  cursor: not-allowed;
+  color: var(--text-3);
+}
+/* 権限の列が多いときは、表だけを横に送る */
+.table-scroll {
+  overflow-x: auto;
+}
+.section.person {
+  margin: 0;
+}
+/* スマホは項目名を値の上に積む（値の列が細くなるため） */
+html.phone .kv.stack {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+html.phone .kv.stack dd {
+  margin-bottom: 12px;
+}
+html.phone .mhead:has(.mhead-acts) {
+  flex-wrap: wrap;
+}
+html.phone .mhead:has(.mhead-acts) .sec-head {
+  flex: 1 0 100%;
+}
+/* まだ見た目がないあいだは枠を低くし、入力欄を最初の画面に入れる */
+html.phone .look-panel .figure:has(> span) {
+  height: 64px;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+/* 選択肢の文が長くても、欄を画面の幅に収める */
+.pf-main .field select {
+  max-width: 100%;
+}
+html.phone .pf-main .field {
+  grid-template-columns: minmax(0, 1fr);
 }

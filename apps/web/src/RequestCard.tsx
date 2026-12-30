@@ -366,7 +366,7 @@ export function RequestCard({
                   className="btn quiet"
                   onClick={() => request.departmentId && nav.open({ kind: "dept", id: request.departmentId })}
                 >
-                  部署の管理
+                  部署を開く
                 </button>
               )}
             </ActionButtons>

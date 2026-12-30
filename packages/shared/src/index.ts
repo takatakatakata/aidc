@@ -240,7 +240,7 @@ export interface Assignment {
   reason: string;
 }
 
-/** 社員の詳細（社員台帳の行を開いたとき） */
+/** 社員の詳細（人事 › 社員の行を開いたとき） */
 export interface EmployeeDetail extends Employee {
   /** 個別スキル（共通スキルとの差分）と版 */
   skill: string;
@@ -336,7 +336,7 @@ export interface HandleCheck {
   reuse?: { employeeId: string; name: string; newHandle: string };
 }
 
-/** 役割（人事 › 役割管理） */
+/** 役割（人事 › 役割） */
 export interface Role {
   id: string;
   name: string;
@@ -1387,7 +1387,7 @@ export type CeoRequestStatus =
 
 /** 人員の追加依頼の内容（部長が計画作成時に出す） */
 export interface StaffingData {
-  /** 必要な役割（役割管理の役割の名前） */
+  /** 必要な役割（人事 › 役割の役割の名前） */
   role: string;
   roleId: string | null;
   /** 担当業務 */

@@ -91,10 +91,10 @@ test("パーツの絵と色を選んで見た目を作り、固定したとこ�
 
     // 選ぶ前に書いた名前は残っている
     await expect(win.locator("#h-name")).toHaveValue("北村 セナ");
-    await expect(win.getByRole("img", { name: "できあがりの見た目" })).toBeVisible();
+    await expect(win.getByRole("img", { name: /^見た目：/ })).toBeVisible();
     await shot(win, "pc-form");
     await win.locator("#h-id").fill("sena");
-    await win.getByRole("button", { name: "この内容で雇用" }).click();
+    await win.getByRole("dialog", { name: "新規雇用" }).getByRole("button", { name: "雇用", exact: true }).click();
     await expect(win.getByRole("dialog").getByText("@sena").first()).toBeVisible();
     const look = await lookOf(win, "sena");
     expect(look.parts).toMatchObject({ style: "三つ編み", hair: "#8f4a36", outfit: "和服", eyes: "たれ目" });
@@ -232,14 +232,19 @@ test("スマホでも見た目を選べる（横にはみ出さず、押せる�
     await pick.getByRole("button", { name: "うさ耳" }).click();
     await shot(phone, "phone-ears");
     await pick.getByRole("button", { name: "この見た目にする" }).click();
-    await expect(phone.getByRole("img", { name: "できあがりの見た目" })).toBeVisible();
+    await expect(phone.getByRole("img", { name: /^見た目：/ })).toBeVisible();
     await shot(phone, "phone-done");
     // 部署の権限の一覧は、社員ごとに権限を縦に並べる（Q121）。横にはみ出さず、押せる場所は44px以上
     await phone.reload();
     await phone.waitForLoadState();
     await tabs.getByRole("button", { name: "人事" }).click({ timeout: 30_000 });
-    await phone.getByRole("button", { name: "部署の管理" }).first().click();
-    const caps = phone.getByRole("region", { name: "部長とメンバーの権限" });
+    await phone.getByRole("tab", { name: "部署", exact: true }).click();
+    await phone
+      .getByRole("navigation", { name: "部署" })
+      .getByRole("button", { name: /企画部/ })
+      .click();
+    await phone.getByRole("button", { name: "権限を変更", exact: true }).click();
+    const caps = phone.getByRole("region", { name: "企画部の権限" });
     await caps.scrollIntoViewIfNeeded();
     await expect(caps.getByRole("checkbox", { name: "高橋 美咲：Bash" })).toBeChecked();
     expect(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
