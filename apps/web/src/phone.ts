@@ -16,12 +16,54 @@ let layout: Layout = "pc";
 export const layoutForWidth = (): Layout =>
   !isPhone() ? "pc" : window.innerWidth >= TABLET_MIN_WIDTH ? "tablet" : "phone";
 
+/** スマホの表示サイズ。端末ごとに見やすさが違うので、この端末にだけ残す */
+export type PhoneSize = "normal" | "large";
+const SIZE_KEY = "aidc.phone.size";
+let chosen: PhoneSize | undefined;
+export function phoneSize(): PhoneSize {
+  if (chosen) return chosen;
+  try {
+    return localStorage.getItem(SIZE_KEY) === "large" ? "large" : "normal";
+  } catch {
+    return "normal";
+  }
+}
+export function setPhoneSize(size: PhoneSize) {
+  chosen = size;
+  try {
+    localStorage.setItem(SIZE_KEY, size);
+  } catch {
+    // 残せない端末でも、開いている間は変える
+  }
+  applyPhoneSize();
+}
+
+/**
+ * 表示サイズを画面に反映する。
+ * iPhone の Safari は、文字が16px未満の入力欄に触れると画面全体を拡大するため、標準のときだけ自動の拡大を止める
+ * （指で広げる拡大は、この指定があっても iOS では使える）
+ */
+function applyPhoneSize() {
+  const large = layout === "phone" && phoneSize() === "large";
+  document.documentElement.classList.toggle("large", large);
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (meta && isIOS()) meta.content = viewportContent(meta.content, layout === "phone" && !large);
+}
+
+/** viewport の指定に、自動の拡大を止める指定を足す・外す */
+export function viewportContent(content: string, fixed: boolean): string {
+  const parts = content.split(",").map((x) => x.trim());
+  const rest = parts.filter((x) => x && !x.startsWith("maximum-scale"));
+  return [...rest, ...(fixed ? ["maximum-scale=1"] : [])].join(", ");
+}
+
 /** 画面の構成を変える（画面全体の印も付け替える） */
 export function applyLayout(next: Layout): Layout {
   layout = next;
   const root = document.documentElement.classList;
   root.toggle("tablet", layout === "tablet");
   root.toggle("phone", layout === "phone");
+  applyPhoneSize();
   return layout;
 }
 

@@ -77,7 +77,7 @@ export function UpdateSheet({ onBack }: { onBack?: () => void }) {
   return (
     <Sheet
       title="アップデート"
-      sub={s && `現在のバージョンは ${s.current} です`}
+      sub={s && `現在のバージョン ${s.current}`}
       onClose={nav.close}
       onBack={onBack}
       footer={action}
@@ -85,7 +85,7 @@ export function UpdateSheet({ onBack }: { onBack?: () => void }) {
       <section className="section" aria-live="polite">
         <Notice text={problem} />
         {checking && !busy && phase !== "ready" ? (
-          <p className="muted">最新の版を確認しています…</p>
+          <p className="muted">最新のバージョンを確認しています…</p>
         ) : latest ? (
           <>
             <h3>新しいバージョン {latest.version} があります</h3>
@@ -138,7 +138,7 @@ export function UpdateSheet({ onBack }: { onBack?: () => void }) {
             )}
           </>
         ) : (
-          s?.checkedAt && !problem && <p>お使いの AIDC は最新の版です。</p>
+          s?.checkedAt && !problem && <p>最新のバージョンです。</p>
         )}
       </section>
     </Sheet>

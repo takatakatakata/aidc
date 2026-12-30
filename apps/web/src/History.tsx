@@ -1,25 +1,27 @@
 import type { HistoryCategory, HistoryDetail, HistoryItem, HistoryResponse, ProjectSummary } from "@aidc/shared";
-import { useEffect, useId, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
-import { capabilityLabel, modelText, TASK, tokensText, when } from "./labels.ts";
-import { Notice, Sheet } from "./ui.tsx";
+import { capabilityLabel, modelText, tokensText, when } from "./labels.ts";
+import { currentLayout } from "./phone.ts";
+import { Icon, Notice, PhoneRow, Sheet } from "./ui.tsx";
 
 // 記録 › 業務履歴。会社全体の指示・報告・実行・承認・雇用を、部署・プロジェクト・種類・キーワードで絞り込む。
 
 export const HISTORY_CATEGORY: Record<HistoryCategory, string> = {
   instruction: "指示",
   report: "報告",
-  run: "実行",
-  approval: "承認・決裁",
+  approval: "承認",
+  document: "資料",
   project: "プロジェクト",
+  personnel: "人事",
   settings: "設定",
-  personnel: "雇用・配置",
   data: "データ",
-  operation: "操作の記録",
+  run: "AIの実行",
+  operation: "コマンド",
 };
 
-type Filter = { category: string; departmentId: string; projectId: string; q: string };
+type Filter = { category: string; departmentId: string; projectId: string; q: string; runs: string };
 
 const query = (f: Filter, before?: number) => {
   const p = new URLSearchParams();
@@ -35,139 +37,88 @@ const RUN_STATUS: Record<NonNullable<HistoryDetail["run"]>["status"], string> = 
   failed: "失敗",
   aborted: "中止",
 };
-const CONNECTOR: Record<string, string> = {
-  "claude-code": "インストール済みの Claude Code",
-  replay: "試験用の応答",
-};
+/** 日付の見出し：今日・昨日には言葉を添える */
+function dayText(iso: string) {
+  const d = new Date(iso);
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86_400_000);
+  const date = `${d.getMonth() + 1}月${d.getDate()}日`;
+  return days === 0 ? `今日 ${date}` : days === 1 ? `昨日 ${date}` : date;
+}
+const timeText = (iso: string) => new Date(iso).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
 
-/** 業務履歴の1行。要約を押すと、全文・実行の設定・関係する資料を下に開く */
-function HistoryRow({ h }: { h: HistoryItem }) {
+/** 1件の詳細。押した一覧の位置を動かさないよう、横に開く */
+function HistoryDetailSheet({ h, onClose }: { h: HistoryItem; onClose(): void }) {
   const { nav } = useApp();
-  const [open, setOpen] = useState(false);
-  const [detail, setDetail] = useState<HistoryDetail>();
-  const [error, setError] = useState<string>();
-  const toggle = async () => {
-    setOpen((o) => !o);
-    if (detail || open) return;
-    try {
-      setDetail(await call<HistoryDetail>("GET", `/api/history/${h.id}`));
-    } catch (e) {
-      setError(errorText(e));
-    }
-  };
+  const res = useLive<HistoryDetail>(`/api/history/${h.id}`, []);
+  const detail = res.data;
   const r = detail?.run;
+  const facts: [string, ReactNode][] = [];
+  if (h.projectId)
+    facts.push([
+      "プロジェクト",
+      <button
+        key="p"
+        type="button"
+        className="link"
+        onClick={() => nav.open({ kind: "project", id: h.projectId as string })}
+      >
+        {h.projectTitle}
+      </button>,
+    ]);
+  if (h.departmentName) facts.push(["部署", h.departmentName]);
+  if (detail?.task?.assignee) facts.push(["担当", detail.task.assignee]);
+  if (r) {
+    facts.push(["モデル", modelText(r)]);
+    facts.push(["権限", r.capabilities.length ? r.capabilities.map(capabilityLabel).join("、") : "ファイルの読み書き"]);
+    facts.push(["結果", RUN_STATUS[r.status]]);
+    if (r.subagentTokens) facts.push(["サブエージェント", tokensText(r.subagentTokens)]);
+  }
+  if (h.device) facts.push(["端末", h.device]);
   return (
-    <>
-      <tr>
-        <td className="nowrap num">{when(h.at)}</td>
-        <td className="nowrap">{HISTORY_CATEGORY[h.category]}</td>
-        <td className="pre">
-          <button type="button" className="link row-open" aria-expanded={open} onClick={() => void toggle()}>
-            {h.summary}
-          </button>
-        </td>
-        <td>{[h.departmentName, h.projectTitle].filter(Boolean).join("・")}</td>
-        <td className="nowrap">
-          {h.actorName}
-          {h.device && <span className="muted">（{h.device}）</span>}
-        </td>
-      </tr>
-      {open && (
-        <tr className="history-detail">
-          <td colSpan={5} className="history-detail-cell">
-            <Notice text={error} />
-            {!detail && !error && <p className="muted">読み込んでいます…</p>}
-            {detail && (
-              <>
-                {(r || detail.task) && (
-                  <dl className="kv">
-                    {detail.task && (
-                      <>
-                        <dt>ステップ</dt>
-                        <dd>{detail.task.step}</dd>
-                        <dt>担当</dt>
-                        <dd>
-                          {detail.task.assignee ?? "—"}
-                          <span className="muted">
-                            （{TASK[detail.task.status as keyof typeof TASK] ?? detail.task.status}）
-                          </span>
-                        </dd>
-                      </>
-                    )}
-                    {r && (
-                      <>
-                        <dt>接続先</dt>
-                        <dd>{CONNECTOR[r.connector] ?? (r.connector || "—")}</dd>
-                        <dt>モデル</dt>
-                        <dd>{modelText(r)}</dd>
-                        <dt>設定の版</dt>
-                        <dd className="num">{r.settingsVersion}</dd>
-                        <dt>スキルの版</dt>
-                        <dd>
-                          共通スキル {r.roleSkillVersion ?? "—"}・個別スキル {r.personalSkillVersion ?? "—"}
-                        </dd>
-                        <dt>使える機能</dt>
-                        <dd>
-                          {r.capabilities.length
-                            ? r.capabilities.map(capabilityLabel).join("、")
-                            : "ファイルの読み書きだけ"}
-                        </dd>
-                        <dt>結果</dt>
-                        <dd>
-                          {RUN_STATUS[r.status]}
-                          <span className="muted">
-                            （{when(r.startedAt)}
-                            {r.endedAt ? ` 〜 ${when(r.endedAt)}` : ""}）
-                          </span>
-                        </dd>
-                        {r.subagentTokens ? (
-                          <>
-                            <dt>サブエージェント</dt>
-                            <dd className="num">{tokensText(r.subagentTokens)}</dd>
-                          </>
-                        ) : null}
-                      </>
-                    )}
-                  </dl>
-                )}
-                {!r && !detail.task && detail.texts.length === 0 && (
-                  <p className="muted">この記録には、要約のほかに詳しい内容はありません。</p>
-                )}
-                {detail.texts.map((t) => (
-                  <div key={t.label} className="history-text">
-                    <h4 className="sub-h">{t.label}</h4>
-                    <p className="pre">{t.text}</p>
-                  </div>
-                ))}
-                {(detail.documents.length > 0 || h.projectId) && (
-                  <div className="btns">
-                    {detail.documents.map((d) => (
-                      <button
-                        key={d.id}
-                        type="button"
-                        className="btn sm"
-                        onClick={() => nav.open({ kind: "document", id: d.id, version: d.version })}
-                      >
-                        {d.title}（第{d.version}版）
-                      </button>
-                    ))}
-                    {h.projectId && (
-                      <button
-                        type="button"
-                        className="btn sm"
-                        onClick={() => nav.open({ kind: "project", id: h.projectId as string })}
-                      >
-                        プロジェクトを開く
-                      </button>
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-          </td>
-        </tr>
+    <Sheet
+      className="side"
+      title={h.summary}
+      sub={[HISTORY_CATEGORY[h.category], h.actorName, when(h.at)].filter(Boolean).join("・")}
+      onClose={onClose}
+      onBack={currentLayout() === "phone" ? onClose : undefined}
+    >
+      <Notice text={res.error} />
+      {facts.length > 0 && (
+        <dl className="kv stack">
+          {facts.map(([k, v]) => (
+            <Fragment key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </Fragment>
+          ))}
+        </dl>
       )}
-    </>
+      {detail && detail.documents.length > 0 && (
+        <section className="section">
+          <h3>資料</h3>
+          <ul className="plain">
+            {detail.documents.map((d) => (
+              <li key={d.id}>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => nav.open({ kind: "document", id: d.id, version: d.version })}
+                >
+                  {d.title}
+                </button>
+                <span className="muted small"> 第{d.version}版</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {detail?.texts.map((t) => (
+        <section key={t.label} className="section">
+          <h3>{t.label}</h3>
+          <p className="pre">{t.text}</p>
+        </section>
+      ))}
+    </Sheet>
   );
 }
 
@@ -175,8 +126,9 @@ export function HistorySheet({ onBack }: { onBack?: () => void }) {
   const { nav, org } = useApp();
   const id = useId();
   const projects = useLive<ProjectSummary[]>("/api/projects", ["projects"]);
-  const [filter, setFilter] = useState<Filter>({ category: "", departmentId: "", projectId: "", q: "" });
+  const [filter, setFilter] = useState<Filter>({ category: "", departmentId: "", projectId: "", q: "", runs: "0" });
   const [typed, setTyped] = useState("");
+  const [open, setOpen] = useState<HistoryItem>();
   const first = useLive<HistoryResponse>(query(filter), ["runs", "projects", "inbox", "settings"]);
   const [more, setMore] = useState<HistoryItem[]>([]);
   const [moreHas, setMoreHas] = useState<boolean>();
@@ -208,22 +160,32 @@ export function HistorySheet({ onBack }: { onBack?: () => void }) {
   const set = (k: keyof Filter) => (e: { target: { value: string } }) =>
     setFilter((f) => ({ ...f, [k]: e.target.value }));
 
+  const phone = currentLayout() === "phone";
+  // 日付ごとに分ける
+  const days: { day: string; items: HistoryItem[] }[] = [];
+  for (const h of items) {
+    const day = dayText(h.at);
+    const last = days.at(-1);
+    if (last?.day === day) last.items.push(h);
+    else days.push({ day, items: [h] });
+  }
+
   return (
-    <Sheet title="業務履歴" sub="指示・報告・実行・承認・設定の記録" onClose={nav.close} onBack={onBack} wide>
-      <div className="filters">
-        <label htmlFor={`${id}-q`} className="sr-only">
-          キーワード
+    <Sheet title="業務履歴" onClose={nav.close} onBack={onBack} wide>
+      <div className="hist-bar">
+        <label className="fb-search">
+          <Icon name="search" />
+          <input
+            id={`${id}-q`}
+            type="search"
+            aria-label="業務履歴を探す"
+            placeholder="内容・社員・プロジェクトで探す"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+          />
         </label>
-        <input
-          id={`${id}-q`}
-          type="search"
-          className="search-input"
-          placeholder="キーワード（本文・社員・部署・プロジェクト）"
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-        />
         <select aria-label="種類" value={filter.category} onChange={set("category")}>
-          <option value="">すべての種類</option>
+          <option value="">{phone ? "種類" : "すべての種類"}</option>
           {Object.entries(HISTORY_CATEGORY).map(([k, l]) => (
             <option key={k} value={k}>
               {l}
@@ -231,7 +193,7 @@ export function HistorySheet({ onBack }: { onBack?: () => void }) {
           ))}
         </select>
         <select aria-label="部署" value={filter.departmentId} onChange={set("departmentId")}>
-          <option value="">すべての部署</option>
+          <option value="">{phone ? "部署" : "すべての部署"}</option>
           {(org?.departments ?? []).map((d) => (
             <option key={d.id} value={d.id}>
               {d.dissolved ? `解体した${d.name}` : d.name}
@@ -239,38 +201,86 @@ export function HistorySheet({ onBack }: { onBack?: () => void }) {
           ))}
         </select>
         <select aria-label="プロジェクト" value={filter.projectId} onChange={set("projectId")}>
-          <option value="">すべてのプロジェクト</option>
+          <option value="">{phone ? "プロジェクト" : "すべてのプロジェクト"}</option>
           {(projects.data ?? []).map((p) => (
             <option key={p.id} value={p.id}>
               {p.title}
             </option>
           ))}
         </select>
+        {!filter.category && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={filter.runs !== "0"}
+              onChange={(e) => setFilter((f) => ({ ...f, runs: e.target.checked ? "" : "0" }))}
+            />
+            AIの実行とコマンドも表示
+          </label>
+        )}
       </div>
       <Notice text={error ?? first.error} />
       {first.data && items.length === 0 && <p className="empty">該当する記録はありません</p>}
-      {items.length > 0 && (
-        <table className="t history">
+      {phone &&
+        days.map((d) => (
+          <section key={d.day} className="hist-day">
+            <h3>{d.day}</h3>
+            <ul className="ph-rows">
+              {d.items.map((h) => (
+                <PhoneRow
+                  key={h.id}
+                  title={h.summary}
+                  sub={[timeText(h.at), h.actorName, h.projectTitle ?? h.departmentName].filter(Boolean).join("・")}
+                  onClick={() => setOpen(h)}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+      {!phone && days.length > 0 && (
+        <table className="t hist">
           <thead>
             <tr>
-              <th>日時</th>
-              <th>種類</th>
-              <th>内容</th>
-              <th>部署・プロジェクト</th>
-              <th>操作した人</th>
+              <th scope="col">時刻</th>
+              <th scope="col">種類</th>
+              <th scope="col">内容</th>
+              <th scope="col">社員</th>
+              <th scope="col">プロジェクト</th>
             </tr>
           </thead>
-          <tbody>
-            {items.map((h) => (
-              <HistoryRow key={h.id} h={h} />
-            ))}
-          </tbody>
+          {days.map((d) => (
+            <tbody key={d.day}>
+              <tr className="grp">
+                <th scope="colgroup" colSpan={5}>
+                  {d.day}
+                </th>
+              </tr>
+              {d.items.map((h) => (
+                <tr
+                  key={h.id}
+                  className="rowlink"
+                  tabIndex={0}
+                  onClick={() => setOpen(h)}
+                  onKeyDown={(e) => e.key === "Enter" && setOpen(h)}
+                >
+                  <td className="nowrap num muted">{timeText(h.at)}</td>
+                  <td className="nowrap muted">{HISTORY_CATEGORY[h.category]}</td>
+                  <td>{h.summary}</td>
+                  <td className="nowrap">{h.actorName}</td>
+                  <td className="hist-pj" title={h.projectTitle ?? undefined}>
+                    {h.projectTitle ?? h.departmentName}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          ))}
         </table>
       )}
+      {open && <HistoryDetailSheet key={open.id} h={open} onClose={() => setOpen(undefined)} />}
       {hasMore && (
         <div className="more">
           <button type="button" className="btn" onClick={() => void loadMore()}>
-            さらに古い記録を読む
+            さらに表示
           </button>
         </div>
       )}

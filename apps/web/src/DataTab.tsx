@@ -113,7 +113,7 @@ export function DataTab({
         />
         <div className="status">
           <div className="row">
-            <span className="label">AIDC のデータの場所</span>
+            <span className="label">AIDC のデータの保存先</span>
             <span className="value path">{d?.dataDir ?? "確認しています…"}</span>
           </div>
         </div>

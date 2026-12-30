@@ -3902,6 +3902,9 @@ table.history .history-detail-cell {
 .draft-when {
   margin-right: auto;
 }
+html.phone :is(.draft-item, .draft-open) {
+  min-height: 44px;
+}
 .draft-item-current .draft-open {
   font-weight: 600;
 }
@@ -4511,7 +4514,7 @@ html.phone .set-more {
 /* ---------- スマホ：PCと同じ画面（シート）を全画面で開く ---------- */
 html.phone .ph-sheet .scrim {
   position: fixed;
-  inset: 0 0 calc(57px + env(safe-area-inset-bottom));
+  inset: 0 0 calc(var(--ph-tabs) + env(safe-area-inset-bottom));
   z-index: 3;
   display: block;
   padding: 0;
@@ -4568,7 +4571,7 @@ html.phone .sheet > footer {
 }
 html.phone .ph-sheet-root .sheet > footer {
   position: sticky;
-  bottom: calc(57px + env(safe-area-inset-bottom));
+  bottom: calc(var(--ph-tabs) + env(safe-area-inset-bottom));
   margin: 16px -16px 0;
 }
 /* 枠はボタンに付け、上下の余白で押せる範囲を44pxに広げる */
@@ -4710,12 +4713,12 @@ html.phone .t {
 }
 /* 部屋：見出し・やり取り・下の入力欄 */
 .ph-main.ph-room-main {
-  padding: 0 0 calc(57px + env(safe-area-inset-bottom));
+  padding: 0 0 calc(var(--ph-tabs) + env(safe-area-inset-bottom));
 }
 .ph-room {
   display: flex;
   flex-direction: column;
-  min-height: calc(100dvh - 57px - env(safe-area-inset-bottom));
+  min-height: calc(100dvh - var(--ph-tabs) - env(safe-area-inset-bottom));
 }
 .ph-room-top {
   position: sticky;
@@ -4742,7 +4745,7 @@ html.phone .t {
 }
 .ph-room .composer {
   position: sticky;
-  bottom: calc(57px + env(safe-area-inset-bottom));
+  bottom: calc(var(--ph-tabs) + env(safe-area-inset-bottom));
   background: var(--surface);
 }
 /* 横に並べる作りは、スマホでは縦に積む */
@@ -5519,7 +5522,7 @@ table.conn-repos td.act {
   margin: 8px 0 0;
   font-size: 14px;
 }
-/* 書いてよい場所の外への書き込みを止めたファイル（ステップの詳細） */
+/* 書き込み先の外への書き込みを止めたファイル（ステップの詳細） */
 .pflow-denied {
   list-style: none;
   margin: 0;
@@ -6266,6 +6269,7 @@ ul.plain .tool-tag {
   color: var(--text-3);
 }
 .fb-search input {
+  height: 100%;
   border: 0;
   outline: 0;
   width: 184px;
@@ -6330,10 +6334,6 @@ ul.plain .tool-tag {
 .fb-thumb .i {
   width: 32px;
   height: 32px;
-}
-.fb-thumb.folder .i {
-  width: 48px;
-  height: 48px;
 }
 .fb-thumb img {
   width: 100%;
@@ -7716,4 +7716,349 @@ html.phone .look-panel .figure:has(> span) {
 }
 html.phone .pf-main .field {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---------- 作る・調べる（段階5） ---------- */
+.fb-top .crumbs {
+  font-size: 16px;
+}
+.in-tabs {
+  margin: -8px 0 16px;
+}
+.lib-title {
+  margin-right: auto;
+}
+.lib-title h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.lib-title p {
+  margin: 0;
+}
+.lib-more {
+  margin-top: 24px;
+}
+.ph-row-n {
+  color: var(--text-3);
+  font-size: 13px;
+}
+.asset-filters .push {
+  margin-left: auto;
+}
+.doc-ver {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.doc-ver-row {
+  margin-bottom: 12px;
+}
+html:is(.phone, .tablet) .doc-ver {
+  height: 44px;
+}
+.doc-log > li {
+  padding: 8px 0;
+}
+.doc-log > li > * + .muted {
+  margin-left: 8px;
+}
+.doc-log .kind {
+  margin-left: 8px;
+}
+.doc-log p {
+  margin: 4px 0 0;
+  color: var(--text-2);
+}
+.hist-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.hist-bar select {
+  width: 160px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.hist-bar .check {
+  margin: 0;
+}
+html:is(.phone, .tablet) .hist-bar select {
+  height: 44px;
+}
+html.phone .hist-bar select {
+  flex: 1 1 40%;
+  width: auto;
+  min-width: 0;
+}
+html.phone .hist-bar .fb-search {
+  flex: 1 1 100%;
+}
+html.phone .fb-search {
+  height: 36px;
+}
+table.hist tr.grp th {
+  padding-top: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: left;
+}
+table.hist tbody:first-of-type tr.grp th {
+  padding-top: 8px;
+}
+table.hist .hist-pj {
+  max-width: 240px;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hist-day h3 {
+  margin: 16px 0 0;
+  font-size: 13px;
+}
+.usage-foot {
+  margin: 8px 0 0;
+}
+.pick-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.ref-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ref-group legend {
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ref-group .check {
+  margin: 0;
+  padding: 4px 0 4px 16px;
+}
+.shut-list > li {
+  display: flex;
+  gap: 16px;
+  padding: 4px 0;
+  color: var(--text-3);
+}
+.shut-list > li > span:first-child {
+  flex: 0 0 144px;
+}
+
+.choice-list .ask-options {
+  margin: 0;
+  gap: 8px;
+}
+.choice-list .opt,
+.choice-list .opt.on {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+}
+.ref-group .check {
+  display: flex;
+  align-items: baseline;
+}
+.sheet.pick-sheet {
+  height: min(800px, 100vh - 64px);
+}
+html.phone .sheet.pick-sheet {
+  height: auto;
+}
+.pick-sheet .asset-pick .asset-grid {
+  max-height: none;
+}
+.setup-steps p {
+  margin: 0;
+}
+.asset-filters select {
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.hist-bar .fb-search {
+  flex: 1 1 200px;
+}
+.hist-bar .fb-search input {
+  width: 100%;
+}
+html:not(.phone) .hist-bar select {
+  width: 144px;
+}
+html.phone .hist-bar select {
+  flex: 1 1 0;
+}
+.hist-day .ph-row-sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet.side .kv + .section {
+  margin-top: 24px;
+}
+html.phone .hist-bar select {
+  flex: 1 1 28%;
+}
+html.phone .hist-bar .check {
+  flex: 1 1 100%;
+  min-height: 44px;
+}
+html:not(.phone) .hist-bar select {
+  width: auto;
+  max-width: 176px;
+}
+/* スマホは画面の見出しが場所の名前なので、フォルダの中にいるときだけ出す */
+html.phone .fb-top .crumbs:not(:has(button)) {
+  display: none;
+}
+
+/* 大きく出すアイコンも、線の太さは変えない（16pxで約1.2px、24px以上は1.5px） */
+.fb-thumb .i path,
+.ph-tab-svg path,
+.ph-row-go path {
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+/* フォルダと資料は同じ扱い。枠を付けるのは、中身の絵を見せる画像だけ */
+.fb-thumb {
+  height: 64px;
+}
+.fb-thumb:not(:has(img)) {
+  place-items: end start;
+  border-color: transparent;
+  background: none;
+}
+.fb-item.ceo .fb-thumb:not(:has(img)) {
+  border-color: transparent;
+  color: var(--accent);
+}
+
+/* ---------- スマホの表示サイズ：標準（大きめは、これまでの大きさ） ---------- */
+html {
+  --ph-tabs: 57px;
+}
+.ph-size {
+  margin-bottom: 16px;
+}
+.ph-size .ask-options {
+  margin: 0;
+}
+.ph-size .opt,
+.ph-size .opt.on {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+}
+html.phone .ph-size .opt {
+  min-height: 44px;
+  align-items: center;
+}
+.ph-size .opt input {
+  margin: 0;
+}
+html.phone:not(.large) {
+  --ph-tabs: 49px;
+}
+html.phone:not(.large) body {
+  font-size: 14px;
+}
+html.phone:not(.large) :is(.ph-title, .ph-h1) {
+  font-size: 16px;
+  line-height: 28px;
+}
+html.phone:not(.large) .ph-h2 {
+  font-size: 14px;
+}
+html.phone:not(.large) .ph-main:not(.ph-room-main) {
+  padding-top: 12px;
+}
+html.phone:not(.large) .ph-tab {
+  min-height: 48px;
+  padding: 4px 0 0;
+}
+html.phone:not(.large) :is(.ph-tab-icon, .ph-tab-svg) {
+  width: 20px;
+  height: 20px;
+}
+html.phone:not(.large) :is(.ph-row, .ph-item) {
+  min-height: 48px;
+  padding: 4px 0;
+}
+html.phone:not(.large) :is(.ph-row-sub, .ph-st, .ph-item-meta, .ph-item-when, .ph-row-n) {
+  font-size: 12px;
+}
+html.phone:not(.large) .ph-row-go {
+  width: 16px;
+  height: 16px;
+}
+html.phone:not(.large) .ph-row-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 20px;
+}
+html.phone:not(.large) :is(.ph-count-num, .ph-inbox-head .ph-count-num) {
+  font-size: 20px;
+  line-height: 32px;
+}
+html.phone:not(.large) .ph-section {
+  margin-bottom: 16px;
+}
+html.phone:not(.large) .sheet > header {
+  min-height: 44px;
+}
+html.phone:not(.large) .tabbar button {
+  font-size: 13px;
+}
+html.phone:not(.large)
+  :is(
+    .ph-input,
+    .field select,
+    .field input:not([type="checkbox"], [type="radio"]),
+    .field textarea,
+    .composer textarea,
+    .act-slot .ask-input,
+    .plan-act .ask-input,
+    .hist-bar select,
+    .doc-ver
+  ) {
+  min-height: 40px;
+  font-size: 14px;
+}
+html.phone:not(.large) :is(.hist-bar select, .doc-ver) {
+  height: 36px;
+  min-height: 36px;
+}
+html.phone:not(.large) .md {
+  font-size: 13px;
+}
+html.phone:not(.large) .md h1 {
+  font-size: 16px;
+}
+html.phone:not(.large) :is(.md h2, .sheet .section > h3, .sheet .section .sec-bar h3, .sheet .section .more-q h3) {
+  font-size: 14px;
+}
+html.phone .search-input {
+  flex: 1 1 100%;
+  max-width: none;
 }

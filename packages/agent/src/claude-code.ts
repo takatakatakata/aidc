@@ -82,7 +82,7 @@ export function buildArgs(request: AgentRunRequest): string[] {
   // UltraCode：Workflow は --tools に入れたときだけ使える（技術検証 UltraCode t1）。Agent は足さない（メンバーへの依頼は AIDC が起動する）
   const workflow = request.workflow && !tools.includes(WORKFLOW_TOOL) ? [WORKFLOW_TOOL] : [];
   args.push("--tools", [...tools, ...(cc?.skills && !tools.includes("Skill") ? ["Skill"] : []), ...workflow].join(","));
-  // 書いてよい場所（M13 段階C）：場所の中への書き込みだけを許可の決まりで許し、外は確認なしで断る（技術検証 c-area）。
+  // 書き込み先（M13 段階C）：場所の中への書き込みだけを許可の決まりで許し、外は確認なしで断る（技術検証 c-area）。
   // 決まりは絶対パス（// で始める）で書く。相対で書くと、どの階層の同じ名前にも当たるため
   const area = (request.writeArea ?? []).flatMap((p) => {
     const abs = `/${p.replace(/\/+$/, "")}`;
@@ -111,7 +111,7 @@ export function buildArgs(request: AgentRunRequest): string[] {
   else if (request.newSessionId) args.push("--session-id", request.newSessionId);
   if (request.appendSystemPrompt) args.push("--append-system-prompt", request.appendSystemPrompt);
   if (request.mcpConfig) args.push("--mcp-config", request.mcpConfig);
-  // 書いてよい場所があるときは、acceptEdits（作業フォルダの中をすべて許す）にしない。auto モードの分類器は、書いてよい場所の外を
+  // 書き込み先があるときは、acceptEdits（作業フォルダの中をすべて許す）にしない。auto モードの分類器は、書き込み先の外を
   // フックで断るので、そのまま使う（Q123）
   const mode =
     request.permissionMode === "auto" ? "auto" : request.writeArea?.length ? "default" : request.permissionMode;
@@ -164,7 +164,7 @@ export function buildArgs(request: AgentRunRequest): string[] {
     settings.autoMode = { hard_deny: ["$defaults", ...request.autoModeRules] };
   if (request.sandbox) {
     const filesystem = {
-      // 書いてよい場所の外を Bash に書かせない（列挙したものだけ。技術検証 c-area）
+      // 書き込み先の外を Bash に書かせない（列挙したものだけ。技術検証 c-area）
       // サンドボックス「標準」：ホームフォルダなどにも書ける。書けない場所（denyWrite）が優先する（技術検証 M18 t3 W2）
       ...(request.allowWrite?.length && { allowWrite: request.allowWrite }),
       ...(request.denyWrite?.length && { denyWrite: request.denyWrite }),

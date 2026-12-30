@@ -54,7 +54,7 @@ test("並列の計画書：計画書の確認とプロジェクトの詳細に�
     });
     await api(win, "POST", `/api/projects/${p.id}/request`, { departmentId: dept?.id, version: p.version });
 
-    // 計画書の確認：ステップの一覧の上にフロー図（状態なし）。「先に完了するステップ」と「書いてよい場所」は、行を開くと出る
+    // 計画書の確認：ステップの一覧の上にフロー図（状態なし）。「先に完了するステップ」と「書き込み先」は、行を開くと出る
     await expect
       .poll(async () =>
         (await api<{ kind: string; status: string }[]>(win, "GET", "/api/inbox")).some(
@@ -69,13 +69,13 @@ test("並列の計画書：計画書の確認とプロジェクトの詳細に�
     const planFlow = review.getByRole("group", { name: "計画書のワークフロー" });
     await expect(planFlow.getByRole("button")).toHaveCount(6);
     await expect(planFlow.getByRole("button", { name: /ステップ5「統合」.*ステップ2・3のあと/ })).toBeVisible();
-    await expect(review.getByText("書いてよい場所")).toHaveCount(0);
+    await expect(review.getByText("書き込み先")).toHaveCount(0);
     const store = review.getByRole("listitem").filter({ has: win.getByRole("button", { name: /^\d+\s*保存/ }) });
     await store.getByRole("button", { name: /保存/ }).click();
     await expect(store).toContainText("ステップ1のあと");
     await expect(store).toContainText("src/store/");
     await review.getByRole("button", { name: "詳細をすべて開く" }).click();
-    await expect(review.getByText("書いてよい場所", { exact: true })).toHaveCount(6);
+    await expect(review.getByText("書き込み先", { exact: true })).toHaveCount(6);
     await shot(win, "m13-plan-review.png");
     // 送らなくても承認が見える。コメントなしの差し戻しは、コメント欄へ移して理由を示す（要件 Q132 (1)(6)）
     await expect(review.getByRole("button", { name: "承認", exact: true })).toBeInViewport({ ratio: 1 });
@@ -139,7 +139,7 @@ test("並列の計画書：計画書の確認とプロジェクトの詳細に�
     await expect(detail.locator(".pflow-edge.done")).toHaveCount(3);
     await shot(win, "m13-detail-flow.png");
 
-    // キーボードで札を選ぶと、下に詳細（先に終えるステップ・書いてよい場所）が出る
+    // キーボードで札を選ぶと、下に詳細（先に終えるステップ・書き込み先）が出る
     await card(5).focus();
     await win.keyboard.press("Enter");
     await expect(detail.getByRole("region", { name: "ステップ5の詳細" })).toContainText("ステップ2・3のあと");

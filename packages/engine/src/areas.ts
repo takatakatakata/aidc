@@ -1,4 +1,4 @@
-// 書いてよい場所（要件 Q045・Q115、開発計画 M13 段階C）。メンバーの実行に渡す場所と、Bash に書かせない場所を決める。
+// 書き込み先（要件 Q045・Q115、開発計画 M13 段階C）。メンバーの実行に渡す場所と、Bash に書かせない場所を決める。
 // ファイルの道具は許可の決まり（場所ごとの Edit(…)）で止め、sandbox の中の Bash は場所の外にあるものを並べて止める
 // （「作業フォルダを禁止して場所だけ許す」は sandbox ではできないため。技術検証 c-area）。
 
@@ -10,7 +10,7 @@ import { CACHE_DIR } from "./devenv.ts";
 import { parseDeps } from "./queries.ts";
 import { all, one } from "./util.ts";
 
-/** ステップの書いてよい場所と、同時に進みうるまだ終わっていないほかのステップの場所（どちらも作業フォルダからの相対） */
+/** ステップの書き込み先と、同時に進みうるまだ終わっていないほかのステップの場所（どちらも作業フォルダからの相対） */
 export function stepArea(db: DatabaseSync, stepId: string): { paths: string[]; others: string[] } {
   const s = one<{ seq: number; plan_id: string; area: string }>(
     db,
@@ -38,7 +38,7 @@ export function stepArea(db: DatabaseSync, stepId: string): { paths: string[]; o
 }
 
 /**
- * 作業フォルダの中で、書いてよい場所の外にあるもの（いまあるもの）の相対パス。場所に向かう途中のフォルダは中を見る。
+ * 作業フォルダの中で、書き込み先の外にあるもの（いまあるもの）の相対パス。場所に向かう途中のフォルダは中を見る。
  * .git は commit のために除く（コードの仕事は作業場所を分けて守る）
  */
 export function outsideEntries(cwd: string, paths: string[], dir = ""): string[] {

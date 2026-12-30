@@ -47,9 +47,9 @@ export interface SealInput {
   kind: "editor" | "player";
   /** Unity に GPU を使わせるか（画面の部品に触れさせる。書き出した版ではいつも） */
   graphics?: boolean;
-  /** 書いてよい場所（実際の場所） */
+  /** 書き込み先（実際の場所） */
   write: string[];
-  /** その中で書かせない場所（書いてよい場所の外など） */
+  /** その中で書かせない場所（書き込み先の外など） */
   denyWrite?: string[];
   /** 読ませない場所（AIDC の保存データ・ほかのプロジェクト・ログイン情報の置き場） */
   denyRead: string[];
@@ -81,7 +81,7 @@ export function sealProfile(o: SealInput): string {
     `^${t}/dotnet-diagnostic-[0-9]+-[0-9]+-socket$`,
     `^${t}/CoreFxPipe_[^/]+$`,
   ];
-  // 書いてよい場所の中にある、読ませない場所（作業フォルダの中の、ほかのプロジェクトなど）
+  // 書き込み先の中にある、読ませない場所（作業フォルダの中の、ほかのプロジェクトなど）
   const inside = o.denyRead.filter((d) => o.write.some((w) => d.startsWith(`${w}/`)));
   const own = sockets.filter((r) => !r.includes("LicenseClient"));
   const sub = (list: string[]) => list.map((p) => `(subpath ${quote(p)})`).join(" ");

@@ -68,7 +68,7 @@ export interface UnityScope {
   root: string;
   /** 写しのもと（専用フォルダ）。取り込み済みの中間のファイル（Library）を写して、初めの取り込みを省く */
   main?: string;
-  /** 書いてよい場所の外（絶対パス） */
+  /** 書き込み先の外（絶対パス） */
   denyWrite: string[];
   denyRead: string[];
   allowRead: string[];
@@ -240,7 +240,7 @@ export class LicensingClient {
 
 // ── 動かす ─────────────────────────────
 
-/** Unity が作る中間のフォルダ。書いてよい場所の外でも書かせる（成果ではないため） */
+/** Unity が作る中間のフォルダ。書き込み先の外でも書かせる（成果ではないため） */
 const GENERATED = ["Library", "Temp", "Logs", "UserSettings", "obj", "Build"];
 
 /** 社員の環境に置く、AIDC の C#。社員が置いたリンクの先には書かない（shotFile が確かめる） */

@@ -84,9 +84,9 @@ test("設定の目次から実行・表示・ツール・権限・データを�
     await sheet.getByRole("button", { name: "アプリに戻る" }).click();
     await expect(sheet.getByRole("button", { name: "設定の変更履歴を開く" })).toBeFocused();
 
-    // データ：専用フォルダに選べる場所
+    // データ：専用フォルダの範囲
     await tab("データ").click();
-    await sheet.getByRole("button", { name: "場所を追加" }).click();
+    await sheet.getByRole("button", { name: "フォルダを追加" }).click();
     await expect(sheet.getByText(pickDir, { exact: true })).toBeVisible();
     // ツール：Bash を会社全体で外す
     await tab("ツール").click();

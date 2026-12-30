@@ -7,12 +7,12 @@ import { isOpen } from "./labels.ts";
 import { Room as MsgRoom } from "./MessagePanel.tsx";
 import { isOpenOp, OpConfirmCard } from "./OpConfirmCard.tsx";
 import { standalone } from "./Push.tsx";
-import { setSwitchGuard } from "./phone.ts";
+import { type PhoneSize, phoneSize, setPhoneSize, setSwitchGuard } from "./phone.ts";
 import { OfflineBar, type OpenLink, PC_ONLY_LIST, PC_ONLY_NOTE, ThisDevice, useOpenLinks } from "./RemoteParts.tsx";
 import { RequestCard } from "./RequestCard.tsx";
 import { phoneSettings } from "./Settings.tsx";
 import { TopSheet, useSheetStack } from "./Sheets.tsx";
-import { Icon, PhoneRow, TabBar, TabPanel, WithMore } from "./ui.tsx";
+import { Icon, PhoneRow, RadioList, TabBar, TabPanel, WithMore } from "./ui.tsx";
 import { useProjectTitles, useShownOpen } from "./useShown.ts";
 import { VerifyDialog } from "./Verify.tsx";
 
@@ -352,6 +352,28 @@ const SETTINGS_SUB: Partial<Record<SettingsTab, string>> = {
   app: "常駐、スリープ防止、バージョン、設定の変更履歴",
 };
 
+/** この端末の表示サイズ。選ぶとすぐ変わる */
+function DisplaySize() {
+  const [size, setSize] = useState(phoneSize);
+  return (
+    <div className="ph-size">
+      <span className="lab">表示サイズ</span>
+      <RadioList<PhoneSize>
+        label="表示サイズ"
+        options={[
+          { value: "normal", label: "標準" },
+          { value: "large", label: "大きめ" },
+        ]}
+        value={size}
+        onChange={(v) => {
+          setPhoneSize(v);
+          setSize(v);
+        }}
+      />
+    </div>
+  );
+}
+
 function PhoneSettings({ device }: { device: Device }) {
   const { nav } = useApp();
   return (
@@ -376,6 +398,7 @@ function PhoneSettings({ device }: { device: Device }) {
       </section>
       <section className="ph-section">
         <h2 className="ph-h2">この端末</h2>
+        <DisplaySize />
         <ThisDevice device={device} />
       </section>
       <section className="ph-section">

@@ -26,7 +26,7 @@ test("使い方の目次から、考え方・動作範囲・操作を開くと�
     // 初めに考え方：方針と、Claude Code に任せることと AIDC が行うことの分け方
     await expect(sheet.getByRole("heading", { name: "AIDC の考え方" })).toBeVisible();
     await expect(sheet).toContainText("Claude Code でできることは Claude Code に任せ、AIDC は組織の管理に集中する");
-    await expect(sheet.getByRole("definition").first()).toContainText("設定場所：設定 › 権限、設定 › ツール");
+    await expect(sheet.getByRole("definition").first()).toContainText("設定：設定 › 権限、設定 › ツール");
     await expect(sheet).toContainText("組織（部署・役割・社員）");
     // サンドボックスの既定は「標準」（Q124）。コマンドからどこへでも通信できることを図に示す
     await page("動作範囲");

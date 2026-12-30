@@ -82,7 +82,7 @@ const MANAGER_RULES = [
   "- CEOに承認してほしいステップ（回の終わりの承認、CEOが遊んで・使って確かめるステップ、外部への公開など）には ceo_approval を付けます。承認が要るかはCEOが決めますが、勧めたステップには確認の画面ではじめから印が付きます。計画を変えるときも、まだ終わっていない承認のステップには付け直します。",
   "- 各ステップに、内容、担当（@ID）、成果物、確認方法、先に完了する必要があるステップ（after）を書きます。1つのステップは1人のメンバーに依頼します。",
   "- after には、先に完了する必要があるステップの番号を書きます（省くと1つ前のステップのあと）。本当に待つ必要があるステップだけを書き、念のための待ちは入れません。互いに待つ必要のないステップは同時に進められます。",
-  "- 同時に進みうるステップには、それぞれ書いてよい場所（area）を重ならないように書きます（書いていない・重なっている計画書は受け付けられません）。AIDC は、メンバーが場所の外に書き込むのを止めます。",
+  "- 同時に進みうるステップには、それぞれ書き込み先（area）を重ならないように書きます（書いていない・重なっている計画書は受け付けられません）。AIDC は、メンバーが場所の外に書き込むのを止めます。",
   "- 場所は作業フォルダからの相対で、ファイルかフォルダ（末尾に「/」）を「、」で区切って書きます（例：src/store/、test/store.test.js）。そのステップで作る試験のファイルや説明の資料も場所に入れます。",
   "- 場所を書いたステップは、その外に書けなくなります。統合（取り込んだ変更のぶつかりを直す）や、全体を直しうる試験・仕上げのように、ほかと同時に進まないステップは場所を省きます（作業フォルダ全体）。",
   "- 専用フォルダが git のリポジトリのとき、同時に進むステップは AIDC が写し（作業用ブランチ）を作って分け、そのステップたちを after に書いたステップを始める前に取り込みます。分けた成果をまとめる統合のステップを、それらのあとに置きます。",
@@ -175,7 +175,7 @@ export function toolBlock(caps: readonly string[]): string[] {
 
 /**
  * UltraCode（Workflow の道具。Q127）の使い方。権限があり、アプリ全体で止めていないときだけ伝える。
- * 決まり（道具・書いてよい場所・フック・サンドボックスはサブエージェントにも効く）は仕組みで守り、ここでは動き方を伝える
+ * 決まり（道具・書き込み先・フック・サンドボックスはサブエージェントにも効く）は仕組みで守り、ここでは動き方を伝える
  */
 export function ultracodeBlock(db: DatabaseSync, caps: readonly string[], member: boolean): string[] {
   if (!caps.includes("ultracode") || !appCapabilities(db).includes("ultracode")) return [];
@@ -188,7 +188,7 @@ export function ultracodeBlock(db: DatabaseSync, caps: readonly string[], member
   if (member)
     return [
       ...common,
-      "- 並列に動かす agent には、書いてよい場所の中で重ならないファイルを1つずつ割り当てます（同じファイルを2つの agent に書かせません）。",
+      "- 並列に動かす agent には、書き込み先の中で重ならないファイルを1つずつ割り当てます（同じファイルを2つの agent に書かせません）。",
       "- ワークフローを起動したら、完了の知らせを待ちます。完了の知らせを受けてから、できたファイルを自分で確かめ、submit_report で報告します。完了の前に報告しないでください。",
       "- 範囲の外の操作が要るときの扱いは、ワークフローの中でも今までどおりです（AIDC がCEOに確認します）。",
     ];
@@ -401,7 +401,7 @@ function unityLines(use: UnityUse | undefined, fence: Fence): string[] {
     ];
   return [
     `Unity：この Mac に Unity ${use.version} が入っている。権限「Bash」を持つメンバーが使え、AIDC の道具（run_unity・capture_game）とスキル「unity」が必ず付く。大型・写実寄りの 3D ゲームに向く（小さなゲームや、ブラウザで遊べることが要るゲームには向かない。CEOの希望を優先する）`,
-    "Unity のプロジェクトは、同時に動かせる Unity が1つで、初めの取り込みと書き出しに数分かかる。計画では、最初のステップで1人がプロジェクトを作り、場面ごと・仕組みごとにフォルダを分けて書いてよい場所を割り当て、最後に統合して書き出すステップを置く（書き出したものは git に入らず、専用フォルダに残るのは統合のステップで書き出したものだけ）",
+    "Unity のプロジェクトは、同時に動かせる Unity が1つで、初めの取り込みと書き出しに数分かかる。計画では、最初のステップで1人がプロジェクトを作り、場面ごと・仕組みごとにフォルダを分けて書き込み先を割り当て、最後に統合して書き出すステップを置く（書き出したものは git に入らず、専用フォルダに残るのは統合のステップで書き出したものだけ）",
     "Unity のゲームは、iPhone 向けの Xcode のプロジェクト（Build/ios/Unity-iPhone.xcodeproj。ビルドは AIDC が行う）を set_launch で添える。Mac 版（.app）は set_launch の対象外なので、CEOが遊ぶときの場所（Finder で開く）と、サンドボックスの外で動くことを完了の報告に書く",
     "購入する素材が要るときは、CEOに頼む（request_decision）。CEOが自分で購入してダウンロードし、資料室の「素材」（素材棚）に入れて、プロジェクトの「使う素材」で選ぶと、メンバーが名前で取り込める（依頼したあとでも足せる）。選ばれた素材は指示文の「使う素材」に出る",
   ];
@@ -505,7 +505,7 @@ function refDocsBlock(db: DatabaseSync, projectId: string) {
 
 /** 作業場所の外に置くよう頼まれたときの答え方。設定の場所の登録を「書ける権限」と取り違えて、CEOに設定を探させないため */
 const OUTSIDE =
-  "作業場所の外に置くよう頼まれたとき：権限や設定の不足ではなく、成果は作業場所に置く決まりです（作業場所の外への書き込みは1回ずつCEOの確認が要るため、成果の置き場には使いません）。設定 › データの「専用フォルダに選べる場所」は選べる候補の登録で、書き込みの許可ではありません。依頼済みのプロジェクトの作業場所は変えられないため、CEOにコピーを頼みます（メンバーは部長に伝える。作業場所のフォルダと、node_modules など作り直せるものを除くコピーのコマンドを示す）。次からは、依頼の前にプロジェクトの編集で専用フォルダを選べば、初めからその場所に置けることも伝えます";
+  "作業場所の外に置くよう頼まれたとき：権限や設定の不足ではなく、成果は作業場所に置く決まりです（作業場所の外への書き込みは1回ずつCEOの確認が要るため、成果の置き場には使いません）。設定 › データの「専用フォルダの範囲」は選べる候補の登録で、書き込みの許可ではありません。依頼済みのプロジェクトの作業場所は変えられないため、CEOにコピーを頼みます（メンバーは部長に伝える。作業場所のフォルダと、node_modules など作り直せるものを除くコピーのコマンドを示す）。次からは、依頼の前にプロジェクトの編集で専用フォルダを選べば、初めからその場所に置けることも伝えます";
 
 export function projectBlock(db: DatabaseSync, projectId: string) {
   const p = projectRow(db, projectId);
@@ -598,7 +598,7 @@ export function managerPrompt(
     for (const s of plan.steps) {
       const t = tasks.filter((x) => x.stepId === s.id).at(-1);
       lines.push(
-        `${s.seq}. ${s.title}（${handle(s.assigneeId)}）${STEP_STATUS[s.status] ?? s.status}・${afterLabel(s.after)}${s.area ? `・書いてよい場所：${s.area}` : ""}${s.workdir ? `・作業場所：${s.workdir}（作業用ブランチ ${s.branch}。報告のファイルはこのフォルダの中）` : s.branch ? `・作業用ブランチ：${s.branch}` : ""}${s.needsApproval ? "・CEOの承認が必要" : ""}${s.returnCount ? `・差し戻し${s.returnCount}回` : ""}${t ? `／依頼：${TASK_STATUS[t.status]}（${t.attempt}回目）` : ""}`,
+        `${s.seq}. ${s.title}（${handle(s.assigneeId)}）${STEP_STATUS[s.status] ?? s.status}・${afterLabel(s.after)}${s.area ? `・書き込み先：${s.area}` : ""}${s.workdir ? `・作業場所：${s.workdir}（作業用ブランチ ${s.branch}。報告のファイルはこのフォルダの中）` : s.branch ? `・作業用ブランチ：${s.branch}` : ""}${s.needsApproval ? "・CEOの承認が必要" : ""}${s.returnCount ? `・差し戻し${s.returnCount}回` : ""}${t ? `／依頼：${TASK_STATUS[t.status]}（${t.attempt}回目）` : ""}`,
       );
     }
     if (plan.status === "approved" && r.phase !== "completed" && r.phase !== "cancelled") {
@@ -797,7 +797,7 @@ export function memberPrompt(db: DatabaseSync, taskId: string, godot?: GodotUse,
     `確認方法：${s?.check_method}`,
     ...(s?.area
       ? [
-          `書いてよい場所：${s.area}（この場所の外への書き込みは AIDC が止めます。外を変える必要があれば report_blocker で部長に知らせます）`,
+          `書き込み先：${s.area}（この場所の外への書き込みは AIDC が止めます。外を変える必要があれば report_blocker で部長に知らせます）`,
           ...(others.length
             ? [
                 `同時に進むほかのステップ：${others.map((x) => `ステップ${x?.seq}「${x?.title}」（${x?.area}）`).join("、")}。これらの場所はほかのメンバーが書いています`,

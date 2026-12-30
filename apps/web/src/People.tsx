@@ -57,12 +57,14 @@ export function SideList({ label, children }: { label: string; children: ReactNo
 export function SideItem({
   name,
   count,
+  unit = "名",
   on,
   icon,
   onClick,
 }: {
   name: string;
   count?: number;
+  unit?: string;
   on?: boolean;
   icon?: ReactNode;
   onClick(): void;
@@ -76,7 +78,12 @@ export function SideItem({
     >
       {icon}
       <span>{name}</span>
-      {count !== undefined && <span className="nav-n">{count}名</span>}
+      {count !== undefined && (
+        <span className="nav-n">
+          {count}
+          {unit}
+        </span>
+      )}
     </button>
   );
 }

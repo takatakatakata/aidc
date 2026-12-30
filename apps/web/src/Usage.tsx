@@ -115,7 +115,7 @@ export function UsageSheet({ onBack }: { onBack?: () => void }) {
   const cost = settings.data?.values["run.showCost"] !== "0";
   const u = usage.data;
   return (
-    <Sheet title="使用量" sub="Claude Code が実行ごとに出す使用制限の状態" onClose={nav.close} onBack={onBack}>
+    <Sheet title="使用量" onClose={nav.close} onBack={onBack}>
       {usage.error && (
         <Notice
           text={`使用量を更新できません（${usage.error}）。${u?.fetchedAt ? `表示は${when(u.fetchedAt)}に取得した値です。` : ""}`}
@@ -133,18 +133,13 @@ export function UsageSheet({ onBack }: { onBack?: () => void }) {
           <section className="section">
             <h3>使用率</h3>
             <UsageWindows usage={u} />
-            <dl className="kv usage-kv">
-              <dt>最終取得</dt>
-              <dd>{u.fetchedAt ? when(u.fetchedAt) : UNKNOWN}</dd>
-              <dt>認証の種類</dt>
-              <dd>{authText(u.auth)}</dd>
-            </dl>
+            <p className="muted small usage-foot">
+              最終取得 {u.fetchedAt ? when(u.fetchedAt) : UNKNOWN}・{authText(u.auth)}
+            </p>
           </section>
-          <section className="section">
-            <h3>使用制限の解除待ちの仕事</h3>
-            {u.waiting.length === 0 ? (
-              <p className="empty">ありません</p>
-            ) : (
+          {u.waiting.length > 0 && (
+            <section className="section">
+              <h3>使用制限の解除待ちの仕事</h3>
               <table className="t">
                 <thead>
                   <tr>
@@ -165,20 +160,20 @@ export function UsageSheet({ onBack }: { onBack?: () => void }) {
                   ))}
                 </tbody>
               </table>
-            )}
-          </section>
+            </section>
+          )}
           <section className="section">
             <h3>今日の使用量</h3>
-            {cost && <p>料金は仕事ごとの量を比べる目安で、サブスクリプションで請求される額ではありません。</p>}
+            {cost && <p className="muted">料金は比べるための目安で、請求される額ではありません。</p>}
             {u.today.length === 0 ? (
-              <p className="empty">今日はまだAIを動かしていません</p>
+              <p className="muted">今日はまだAIを実行していません。</p>
             ) : (
               <table className="t">
                 <thead>
                   <tr>
                     <th>部署・相談役</th>
-                    <th>実行の回数</th>
-                    {cost && <th>参考の料金</th>}
+                    <th className="num">実行回数</th>
+                    {cost && <th className="num">参考料金</th>}
                   </tr>
                 </thead>
                 <tbody>

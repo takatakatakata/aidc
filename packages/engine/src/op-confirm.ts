@@ -1,7 +1,7 @@
 // 権限プロンプトと権限モード（Q123）。
 // 社員（部長・メンバー）が範囲の外の操作をしようとすると、Claude Code が AIDC の確認の道具（--permission-prompt-tool）を呼ぶ。
 // AIDC は許可ルールの決まりに当たれば通し、当たらなければCEOに確認を出して返事を待つ（30分まで。過ぎたら作業を区切る）。
-// フック（PreToolUse）からも問い合わせを受け、決まりに当たる操作は分類器より先に通し、書いてよい場所の外への書き込みは断る。
+// フック（PreToolUse）からも問い合わせを受け、決まりに当たる操作は分類器より先に通し、書き込み先の外への書き込みは断る。
 
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
@@ -159,7 +159,7 @@ export function policyRules(db: Ctx["db"]): string[] {
     .map((l) => `CEO Policy (AIDC): ${l}`);
 }
 
-/** 作業フォルダの中で、書いてよい場所の外か（M13。ほかのステップの場所を守る） */
+/** 作業フォルダの中で、書き込み先の外か（M13。ほかのステップの場所を守る） */
 function outsideArea(caller: Caller, op: Op): boolean {
   if (!FILE_WRITE.has(op.tool) || !op.path || !caller.cwd || !caller.writeArea?.length) return false;
   const inside = (root: string, p: string) => {
@@ -178,7 +178,7 @@ const EXTERNAL_OFF =
   "CEOが外部への送信を止めているため、サンドボックスの外での実行と、許可するドメインの追加はできません。サンドボックスの中で進めるか、進められなければ報告してください。";
 
 const AREA_MESSAGE =
-  "書いてよい場所の外です（同時に進むほかのステップの場所を守るため、書き込めません）。書いてよい場所の中で作業し、ほかの場所の変更が要るなら報告してください。";
+  "書き込み先の外です（同時に進むほかのステップの場所を守るため、書き込めません）。書き込み先の中で作業し、ほかの場所の変更が要るなら報告してください。";
 
 interface RuleRow {
   id: string;
@@ -243,7 +243,7 @@ const allowRule = (ctx: Ctx, caller: Caller, op: Op): boolean => {
 
 /**
  * フック（PreToolUse）への答え。決まりに当たる操作は許し（auto モードの分類器でも分類器より先に効く）、
- * 書いてよい場所の外への書き込みは断る。ほかは何も返さず、Claude Code の決まりと分類器に任せる
+ * 書き込み先の外への書き込みは断る。ほかは何も返さず、Claude Code の決まりと分類器に任せる
  */
 export async function hookDecision(
   ctx: Ctx & { opWaitMs?: number },

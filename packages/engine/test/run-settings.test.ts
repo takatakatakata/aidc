@@ -213,7 +213,7 @@ describe("権限", () => {
     expect(own(t)).toEqual(["web", "command", "browser"]);
   });
 
-  it("専用フォルダに選べる場所を登録すると、その中のフォルダだけを選べ、外のものは実行の時点でも止める", () => {
+  it("専用フォルダの範囲を登録すると、その中のフォルダだけを選べ、外のものは実行の時点でも止める", () => {
     const t = setup({});
     const root = mkdtempSync(join(tmpdir(), "aidc-allowed-"));
     const inside = join(root, "案件A");
@@ -233,7 +233,7 @@ describe("権限", () => {
     expect(folderAllowed(t.db, outside)).toBe(false);
     expect(() =>
       createProject(t.ctx, { title: "外2", body: "b", goal: "g", completionApproval: false, folder: outside }),
-    ).toThrow(/登録した場所の外/);
+    ).toThrow(/専用フォルダの範囲」の外/);
     expect(
       createProject(t.ctx, { title: "中", body: "b", goal: "g", completionApproval: false, folder: inside }),
     ).toBeTruthy();

@@ -57,8 +57,11 @@ export function FileBrowser({
   rootLabel,
   label = "資料",
   onOpen,
+  tools,
 }: {
   docs: DocumentInfo[];
+  /** 探す欄の右に置く操作。渡すと、現在地を見出しの大きさで出す（資料室） */
+  tools?: React.ReactNode;
   /** 資料を置くフォルダ（置き場所の区切りと、作業フォルダの中の場所） */
   place: (d: DocumentInfo) => Placement;
   /** 現在地のいちばん上の名前 */
@@ -90,7 +93,7 @@ export function FileBrowser({
   }, [gone]);
 
   return (
-    <div className="fb">
+    <div className={tools ? "fb fb-top" : "fb"}>
       <div className="fb-bar">
         <nav className="crumbs" aria-label="現在地">
           {[rootLabel, ...at].map((name, i) => {
@@ -120,7 +123,7 @@ export function FileBrowser({
           <input
             type="search"
             value={query}
-            placeholder="名前や場所で探す"
+            placeholder="名前・フォルダで探す"
             aria-label={`${label}を探す（今のフォルダより下）`}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -147,6 +150,7 @@ export function FileBrowser({
             <Icon name="list" />
           </button>
         </div>
+        {tools}
       </div>
       {searching ? (
         found.length === 0 ? (
@@ -155,9 +159,7 @@ export function FileBrowser({
           </p>
         ) : (
           <>
-            <p className="muted small">
-              {found.length}件見つかりました（{[rootLabel, ...at].join(" › ")} より下）
-            </p>
+            <p className="muted small">{found.length}件</p>
             <Entries
               view={view}
               folders={[]}

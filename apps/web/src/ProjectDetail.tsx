@@ -413,7 +413,7 @@ function PlanTab({ project: p }: { project: ProjectDetail }) {
                       {s.title}
                       {s.needsApproval && <span className="mark">CEOの承認</span>}
                       <div className="sub">成果物：{s.deliverable}</div>
-                      {s.area && <div className="sub">書いてよい場所：{s.area}</div>}
+                      {s.area && <div className="sub">書き込み先：{s.area}</div>}
                     </td>
                     <td className="nowrap">{afterLabel(s.after)}</td>
                     <td className="nowrap">
@@ -540,8 +540,8 @@ function Body({ project: p }: { project: ProjectDetail }) {
       <dd className="pre">{p.goal}</dd>
       <dt>完了承認</dt>
       <dd>{p.completionApproval ? "必須" : "不要"}</dd>
-      <dt>作業場所</dt>
-      <dd>{p.folder ? <span className="path">{p.folder}</span> : "回ごとの作業フォルダ"}</dd>
+      <dt>作業フォルダ</dt>
+      <dd>{p.folder ? <span className="path">{p.folder}</span> : "AIDC が回ごとに作成"}</dd>
       <dt>定期実行</dt>
       <dd>
         {p.schedule ? (

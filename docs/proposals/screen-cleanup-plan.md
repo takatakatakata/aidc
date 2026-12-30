@@ -1,6 +1,6 @@
 # 全画面の整理の計画
 
-2026年12月30日。状態：段階1は 0.1.51 で公開済み。段階2は見本 [daily-screens-mock.html](daily-screens-mock.html) の形で直した。段階3は見本 [settings-guide-mock.html](settings-guide-mock.html) の形で直した。段階2と3は 0.1.53 でまとめて公開する（0.1.52 は GitHub のビルドが始まらず、公開していない）。段階4は見本 [personnel-mock.html](personnel-mock.html) の形で直した。段階5はまだ。
+2026年12月30日。状態：段階1は 0.1.51 で公開済み。段階2は見本 [daily-screens-mock.html](daily-screens-mock.html) の形で直した。段階3は見本 [settings-guide-mock.html](settings-guide-mock.html) の形で直した。段階2と3は 0.1.53 でまとめて公開する（0.1.52 は GitHub のビルドが始まらず、公開していない）。段階4は見本 [personnel-mock.html](personnel-mock.html) の形で直した。段階5は見本 [create-library-mock.html](create-library-mock.html) の形で直した。
 
 段階2では、CEOの確認で次を変えた。詳細の概要は折りたたまずタブで分ける。全体進捗は状態の列に札を並べるボードにする。一覧は「依頼中」から開く。補足の印は「i」にする。スマホのボタンは見た目だけを小さくする。決めた内容は要件定義書（v0.133）が正。
 

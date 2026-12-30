@@ -18,7 +18,7 @@ import { type PickedRef, RefPicker } from "./Library.tsx";
 import { ceoItems, deptName, personName, projectRank, projectState, waitsForCeo, when } from "./labels.ts";
 import { currentLayout } from "./phone.ts";
 import { ScheduleEditor } from "./Schedule.tsx";
-import { Icon, Notice, PhoneRow, Sheet, WithMore } from "./ui.tsx";
+import { Icon, Notice, PhoneRow, RadioList, Sheet, WithMore } from "./ui.tsx";
 
 type Back = { onBack?: () => void };
 
@@ -275,7 +275,27 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
 
   const set = (k: keyof ProjectInput) => (e: { target: { value: string } }) =>
     setForm({ ...form, [k]: e.target.value });
-  const ready = form.title.trim() && form.body.trim() && form.goal.trim() && !(recurring && checkSchedule(schedule));
+  // 書き足りないもの。押したときに、最初の1つの欄へ移して理由を示す（Q132 (6)）
+  const missing = (
+    [
+      [!form.title.trim(), "pf-title", "プロジェクト名を入力してください"],
+      [!form.body.trim(), "pf-body", "内容を入力してください"],
+      [!form.goal.trim(), "pf-goal", "目標・合格条件を入力してください"],
+      [recurring && Boolean(checkSchedule(schedule)), "pf-recurring", "定期実行の予定を確認してください"],
+    ] as const
+  ).filter(([no]) => no);
+  const [asked, setAsked] = useState(false);
+  const press = () => {
+    const first = missing[0];
+    setAsked(Boolean(first));
+    if (!first) return void save();
+    const at = document.getElementById(first[1]);
+    at?.focus();
+    at?.scrollIntoView({ block: "nearest" });
+  };
+  /** 参考資料と素材は、同じ場所に選ぶ画面を出す（入力した内容は残る） */
+  const [picking, setPicking] = useState<"refs" | "assets">();
+  const shelf = useLive<AssetShelf>("/api/assets", ["library"]);
 
   const save = async () => {
     setBusy(true);
@@ -301,99 +321,42 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
     }
   };
 
-  return (
-    <Sheet
-      title={id ? "プロジェクトを編集" : "プロジェクトを作成"}
-      sub="作成したあと、部署に依頼します"
-      onClose={nav.close}
-      onBack={onBack}
-      footer={
-        <>
-          <span className="note-left" aria-live="polite">
-            {savedText(draft)}
-          </span>
-          {!id && <DraftSaveButton draft={draft} />}
-          <button type="button" className="btn primary" disabled={!ready || busy} onClick={() => void save()}>
-            {id ? "保存" : "作成"}
-          </button>
-        </>
-      }
-    >
-      {!id && <DraftList draft={draft} />}
-      <form
-        onChangeCapture={draft.touch}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (ready) void save();
-        }}
+  const back = () => {
+    const k = picking;
+    setPicking(undefined);
+    setTimeout(() => document.getElementById(k === "refs" ? "pf-refs-open" : "pf-assets-open")?.focus());
+  };
+  if (picking)
+    return (
+      <Sheet
+        key="pick"
+        title={picking === "refs" ? "参考資料を選択" : "使う素材を選択"}
+        sub={
+          picking === "refs"
+            ? "選んだ時点の版を、依頼先の部署が読めるようになります。"
+            : "選んだ素材を、このプロジェクトの社員が使えるようになります。"
+        }
+        onClose={back}
+        onBack={back}
+        className="pick-sheet"
+        footer={
+          <>
+            {picking === "refs" && <span className="note-left">{refDocs.length}件を選択中</span>}
+            <button type="button" className="btn primary" onClick={back}>
+              完了
+            </button>
+          </>
+        }
       >
-        <Field label="プロジェクト名" required id="pf-title">
-          <input
-            id="pf-title"
-            type="text"
-            value={form.title}
-            onChange={set("title")}
-            placeholder="例：新人向けに「良い議事録の書き方」を1ページにまとめる"
+        {picking === "refs" ? (
+          <RefPicker
+            value={refDocs}
+            onChange={(r) => {
+              setRefDocs(r);
+              draft.touch();
+            }}
           />
-        </Field>
-        <Field label="内容" required id="pf-body" help="何をしてほしいか、背景や読み手を書きます">
-          <textarea
-            id="pf-body"
-            value={form.body}
-            onChange={set("body")}
-            placeholder="例：今年入った新人が、会議のあとすぐに議事録を書けるようにしたい。要点・決定事項・宿題の書き分けが分かる1ページの手引きにする。"
-          />
-        </Field>
-        <Field label="目標・合格条件" required id="pf-goal" help="部長は、これを満たしたかで完了を判断します">
-          <textarea
-            id="pf-goal"
-            value={form.goal}
-            onChange={set("goal")}
-            placeholder="例：A4で1ページに収まる。新人が読んで、見本と同じ形で議事録を書ける。"
-          />
-        </Field>
-        <Field label="完了承認" id="pf-approval" help="オフにすると、部長の報告で完了します">
-          <label className="switch">
-            <input
-              id="pf-approval"
-              type="checkbox"
-              checked={form.completionApproval}
-              onChange={(e) => setForm({ ...form, completionApproval: e.target.checked })}
-            />
-            完了前にCEO承認を必須にする
-          </label>
-        </Field>
-        <Field
-          label="参考資料"
-          id="pf-refs"
-          optional
-          help="選んだ資料を、部署が読めるようになります。"
-          more="他部署の資料は、選んだ時点の版を読み取りだけで参照します。会社の資料室の資料は、選ばなくても参照できます。"
-        >
-          <div className="stack">
-            <RefPicker
-              value={refDocs}
-              onChange={(r) => {
-                setRefDocs(r);
-                draft.touch();
-              }}
-            />
-            <textarea
-              id="pf-refs"
-              value={form.refs}
-              onChange={set("refs")}
-              aria-label="資料室にない参考資料"
-              placeholder="資料室にないもの（Webのページなど）と、参考にしてほしい点"
-            />
-          </div>
-        </Field>
-        <Field
-          label="使う素材"
-          id="pf-assets"
-          optional
-          help="このプロジェクトで社員に許可する素材を選びます。"
-          more="資料室の「素材」に入れたものから選びます。依頼したあとも、プロジェクトの詳細から変えられます。"
-        >
+        ) : (
           <AssetPicker
             id="pf-assets"
             value={assets}
@@ -402,86 +365,225 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
               draft.touch();
             }}
           />
-        </Field>
-        <Field
-          label="専用フォルダ"
-          id="pf-folder"
-          optional
-          help="部署に依頼したあとは変えられません。"
-          more="成果物を置く場所を決めたいときや、既存のコードなどを使うとき（コピーを入れておく）に選びます。各回はこのフォルダで作業し、AIDCによる書き込みはこのフォルダの中に限ります。選ばなければ、AIDC の回ごとの作業フォルダに置きます。"
-        >
-          <FolderPicker
-            value={folder}
-            onChange={(f) => {
-              setFolder(f);
+        )}
+      </Sheet>
+    );
+
+  return (
+    <Sheet
+      key="form"
+      title={id ? "プロジェクトを編集" : "プロジェクトを作成"}
+      sub={id ? undefined : "作成したあと、部署に依頼します。"}
+      onClose={nav.close}
+      onBack={onBack}
+      footer={
+        <>
+          <span className={asked && missing[0] ? "note-left foot-error" : "note-left"} aria-live="polite">
+            {(asked && missing[0]?.[2]) || savedText(draft)}
+          </span>
+          {!id && <DraftSaveButton draft={draft} />}
+          <button type="button" className="btn primary" disabled={busy} onClick={press}>
+            {id ? "保存" : "作成"}
+          </button>
+        </>
+      }
+    >
+      <Notice text={error} />
+      {!id && <DraftList draft={draft} />}
+      <form
+        className="grouped pf-form"
+        onChangeCapture={draft.touch}
+        onSubmit={(e) => {
+          e.preventDefault();
+          press();
+        }}
+      >
+        <section className="section">
+          <h3>依頼内容</h3>
+          <Field label="プロジェクト名" required id="pf-title">
+            <input
+              id="pf-title"
+              type="text"
+              value={form.title}
+              onChange={set("title")}
+              placeholder="例：新人向けに「良い議事録の書き方」を1ページにまとめる"
+            />
+          </Field>
+          <Field label="内容" required id="pf-body">
+            <textarea
+              id="pf-body"
+              value={form.body}
+              onChange={set("body")}
+              placeholder="例：今年入った新人が、会議のあとすぐに議事録を書けるようにしたい。要点・決定事項・宿題の書き分けが分かる1ページの手引きにする。"
+            />
+          </Field>
+          <Field label="目標・合格条件" required id="pf-goal" help="部長は、これを満たしたかで完了を判断します。">
+            <textarea
+              id="pf-goal"
+              value={form.goal}
+              onChange={set("goal")}
+              placeholder="例：A4で1ページに収まる。新人が読んで、見本と同じ形で議事録を書ける。"
+            />
+          </Field>
+          <Field label="完了承認" id="pf-approval" more="オフにすると、部長の報告で完了します。">
+            <label className="switch">
+              <input
+                id="pf-approval"
+                type="checkbox"
+                checked={form.completionApproval}
+                onChange={(e) => setForm({ ...form, completionApproval: e.target.checked })}
+              />
+              完了前にCEO承認を必須にする
+            </label>
+          </Field>
+        </section>
+        <section className="section">
+          <h3>詳細設定</h3>
+          <PickRow
+            label="参考資料"
+            id="pf-refs-open"
+            items={refDocs.map((r) => ({ id: r.id, name: r.title }))}
+            more="他部署の資料は、選んだ時点の版を読み取りだけで参照します。会社の資料は、選ばなくても参照できます。"
+            onOpen={() => setPicking("refs")}
+            onRemove={(x) => {
+              setRefDocs(refDocs.filter((r) => r.id !== x));
               draft.touch();
             }}
           />
-        </Field>
-        <Field
-          label="定期実行"
-          id="pf-recurring"
-          optional
-          help="2回目からは、計画書の確認を行わずに始まります。"
-          more="部署に依頼すると初回が始まり、2回目からは予定の時刻に始まります。2回目以降は、前回の計画書を流用します。"
-        >
-          <div>
-            <label className="switch">
-              <input
-                id="pf-recurring"
-                type="checkbox"
-                checked={recurring}
-                onChange={(e) => setRecurring(e.target.checked)}
-              />
-              同じ内容で定期的に実行する
-            </label>
-            {recurring && (
-              <ScheduleEditor
-                value={schedule}
-                onChange={(v) => {
-                  setSchedule(v);
-                  draft.touch();
-                }}
-              />
-            )}
-          </div>
-        </Field>
-        <Field label="補足" id="pf-notes" optional>
-          <textarea
-            id="pf-notes"
-            value={form.notes}
-            onChange={set("notes")}
-            placeholder="例：専門用語は使わず、入社1か月の人が読める言葉で書く"
+          <PickRow
+            label="使う素材"
+            id="pf-assets-open"
+            items={assets.map((a) => ({ id: a, name: shelf.data?.assets.find((x) => x.id === a)?.name ?? "素材" }))}
+            more="資料室の「素材」から選びます。依頼したあとも、プロジェクトの詳細から変えられます。"
+            onOpen={() => setPicking("assets")}
+            onRemove={(x) => {
+              setAssets(assets.filter((a) => a !== x));
+              draft.touch();
+            }}
           />
-        </Field>
+          <Field
+            label="専用フォルダ"
+            id="pf-folder"
+            help="部署に依頼したあとは変えられません。"
+            more="成果物の保存先を決めたいときや、既存のコードなどを使うとき（コピーを入れておく）に選びます。AIDCによる書き込みは、このフォルダの中に限ります。選ばなければ、AIDC の作業フォルダに保存します。"
+          >
+            <FolderPicker
+              value={folder}
+              onChange={(f) => {
+                setFolder(f);
+                draft.touch();
+              }}
+            />
+          </Field>
+          <Field
+            label="定期実行"
+            id="pf-recurring"
+            help={recurring ? "2回目からは、計画書の確認を行わずに始まります。" : undefined}
+            more="部署に依頼すると初回が始まり、2回目からは予定の時刻に始まります。2回目以降は、前回の計画書を流用します。"
+          >
+            <div>
+              <label className="switch">
+                <input
+                  id="pf-recurring"
+                  type="checkbox"
+                  checked={recurring}
+                  onChange={(e) => setRecurring(e.target.checked)}
+                />
+                同じ内容で定期的に実行する
+              </label>
+              {recurring && (
+                <ScheduleEditor
+                  value={schedule}
+                  onChange={(v) => {
+                    setSchedule(v);
+                    draft.touch();
+                  }}
+                />
+              )}
+            </div>
+          </Field>
+          <Field label="補足" id="pf-notes">
+            <textarea
+              id="pf-notes"
+              className="short"
+              value={form.notes}
+              onChange={set("notes")}
+              placeholder="例：専門用語は使わず、入社1か月の人が読める言葉で書く"
+            />
+          </Field>
+          <Field label="そのほかの参考" id="pf-refs">
+            <textarea
+              id="pf-refs"
+              className="short"
+              value={form.refs}
+              onChange={set("refs")}
+              placeholder="例：https://example.com/guide の構成を参考にする"
+            />
+          </Field>
+        </section>
       </form>
-      <Notice text={error} />
     </Sheet>
+  );
+}
+
+/** 一覧から選ぶ項目の1行。選んだものは札にして、ここからも外せる */
+function PickRow({
+  label,
+  id,
+  items,
+  more,
+  onOpen,
+  onRemove,
+}: {
+  label: string;
+  id: string;
+  items: { id: string; name: string }[];
+  more: React.ReactNode;
+  onOpen(): void;
+  onRemove(id: string): void;
+}) {
+  return (
+    <div className="field">
+      <WithMore more={more}>
+        <span className="lab">{label}</span>
+      </WithMore>
+      <div className="pick-row">
+        {items.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            className="chip"
+            aria-label={`「${x.name}」を外す`}
+            onClick={() => onRemove(x.id)}
+          >
+            {x.name}
+            <Icon name="close" />
+          </button>
+        ))}
+        <button type="button" id={id} className="btn sm" aria-label={`${label}を選ぶ`} onClick={onOpen}>
+          {items.length ? "変更" : "選ぶ"}
+        </button>
+      </div>
+    </div>
   );
 }
 
 /** 依頼の前に、成果物がどこに置かれるかを示す（依頼したあとは変えられないため） */
 function OutputPlace({ project }: { project: Pick<ProjectDetail, "id" | "folder"> }) {
   const { nav } = useApp();
+  const pick = window.aidc?.pickFolder;
   return (
-    <section className="out-place" aria-label="成果物の置き場所">
-      <h3>成果物の置き場所</h3>
-      <p>
-        {project.folder ? <span className="path">{project.folder}</span> : "AIDC の作業フォルダ（回ごとに用意します）"}
-      </p>
-      <p className="muted">
-        {project.folder
-          ? "社員が書き込めるのは、このフォルダの中だけです。"
-          : "決めた場所に置きたいときは、依頼する前に専用フォルダを選んでください。"}
-        依頼したあとは変えられません。
-        {!window.aidc?.pickFolder && "専用フォルダはPCで選びます。"}
-      </p>
-      {window.aidc?.pickFolder && (
-        <button type="button" className="btn" onClick={() => nav.open({ kind: "form", id: project.id })}>
-          <Icon name="folder" />
-          {project.folder ? "編集で変える" : "編集で専用フォルダを選ぶ"}
-        </button>
-      )}
+    <section className="section out-place">
+      <h3>成果物の保存先</h3>
+      <div className="value-row">
+        <span>{project.folder ? <span className="path">{project.folder}</span> : "AIDC の作業フォルダ"}</span>
+        {pick && (
+          <button type="button" className="btn sm" onClick={() => nav.open({ kind: "form", id: project.id })}>
+            変更
+          </button>
+        )}
+      </div>
+      <p className="muted">依頼したあとは変えられません。{!pick && "変更はPCで行います。"}</p>
     </section>
   );
 }
@@ -491,25 +593,20 @@ function FolderPicker({ value, onChange }: { value: string; onChange(v: string):
   const pick = window.aidc?.pickFolder;
   return (
     <div className="folder-pick" id="pf-folder">
-      {value ? (
-        <span className="path">{value}</span>
-      ) : (
-        <span className="muted">指定しない（回ごとの作業フォルダ）</span>
-      )}
+      {value ? <span className="path">{value}</span> : !pick && <span className="muted">指定なし</span>}
       {pick ? (
         <>
-          <button type="button" className="btn" onClick={() => void pick().then((f) => f && onChange(f))}>
-            <Icon name="folder" />
-            フォルダを選ぶ
+          <button type="button" className="btn sm" onClick={() => void pick().then((f) => f && onChange(f))}>
+            {value ? "変更" : "選ぶ"}
           </button>
           {value && (
-            <button type="button" className="btn quiet" onClick={() => onChange("")}>
-              指定を解除
+            <button type="button" className="btn sm quiet" onClick={() => onChange("")}>
+              外す
             </button>
           )}
         </>
       ) : (
-        <span className="muted small">専用フォルダはPCで選びます</span>
+        <span className="muted small">PCで選びます</span>
       )}
     </div>
   );
@@ -557,6 +654,7 @@ export function RequestProjectTo({ departmentId, onBack }: { departmentId: strin
   const list = useLive<ProjectSummary[]>("/api/projects", ["projects"]);
   const [pick, setPick] = useState("");
   const [busy, setBusy] = useState(false);
+  const [asked, setAsked] = useState(false);
   const [error, setError] = useState<string>();
   const d = org?.departments.find((x) => x.id === departmentId);
   const busyDept = Boolean(d?.activeProjectId) || (d?.waitingProjectIds.length ?? 0) > 0;
@@ -586,20 +684,30 @@ export function RequestProjectTo({ departmentId, onBack }: { departmentId: strin
       onClose={nav.close}
       onBack={onBack}
       footer={
-        <button type="button" className="btn primary" disabled={!chosen || busy} onClick={() => void submit()}>
-          依頼
-        </button>
+        <>
+          <span className="note-left foot-error" aria-live="polite">
+            {asked && !chosen && "依頼するプロジェクトを選んでください"}
+          </span>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy}
+            onClick={() => {
+              setAsked(true);
+              if (chosen) return void submit();
+              document.querySelector<HTMLElement>(".choice-list input")?.focus();
+            }}
+          >
+            依頼
+          </button>
+        </>
       }
     >
-      <p className="lead">
-        {d?.name ?? "部署"}の部長
-        {d?.managerId ? `（${personName(org, d.managerId)}）` : ""}
-        に、未依頼のプロジェクトを依頼します。部長が計画書を作り、CEOの確認を求めます。
-        {busyDept &&
-          "この部署には進行中のプロジェクトがあるため、依頼できるのは定期プロジェクトだけです（終わってから初回が始まります）。"}
+      <p className="muted">
+        部長{d?.managerId ? `の${personName(org, d.managerId)}` : ""}が計画書を作り、CEOの確認を求めます。
       </p>
       {!d?.managerId ? (
-        <p className="muted">この部署には部長がいません。部長を配属してから依頼してください。</p>
+        <p>この部署には部長がいません。部長を配属してから依頼してください。</p>
       ) : list.data && drafts.length === 0 ? (
         <div className="btns">
           <p className="muted">未依頼のプロジェクトはありません。</p>
@@ -608,31 +716,18 @@ export function RequestProjectTo({ departmentId, onBack }: { departmentId: strin
           </button>
         </div>
       ) : (
-        <fieldset className="choices">
-          <legend>依頼するプロジェクト</legend>
-          {drafts.map((p) => {
-            const blocked = busyDept && !p.recurring;
-            return (
-              <label key={p.id} className={blocked ? "choice off" : "choice"}>
-                <input
-                  type="radio"
-                  name="project"
-                  value={p.id}
-                  checked={pick === p.id}
-                  disabled={blocked}
-                  onChange={() => setPick(p.id)}
-                />
-                <span>
-                  <b className="strong">{p.title}</b>
-                  <span className="sub">
-                    {p.recurring ? `定期（${p.recurring}）` : "1回"}
-                    {blocked && "・進行中のプロジェクトが終わるまで依頼できません"}
-                  </span>
-                </span>
-              </label>
-            );
-          })}
-        </fieldset>
+        <Choices
+          label="依頼するプロジェクト"
+          blockedLabel="進行中のプロジェクトが終わるまで依頼できないもの"
+          value={pick}
+          onChange={setPick}
+          items={drafts.map((p) => ({
+            id: p.id,
+            name: p.title,
+            note: p.recurring ? `定期実行 ${p.recurring}` : "",
+            blocked: busyDept && !p.recurring,
+          }))}
+        />
       )}
       {chosen && detail.data?.id === chosen.id && <OutputPlace project={detail.data} />}
       <Notice text={list.error ?? error} />
@@ -645,6 +740,7 @@ export function RequestToDepartment({ id, onBack }: { id: string } & Back) {
   const res = useLive<ProjectDetail>(`/api/projects/${id}`, ["projects"]);
   const [dept, setDept] = useState("");
   const [busy, setBusy] = useState(false);
+  const [asked, setAsked] = useState(false);
   const [error, setError] = useState<string>();
   const departments = (org?.departments ?? []).filter((d) => !d.dissolved);
   const recurring = Boolean(res.data?.recurring);
@@ -671,48 +767,114 @@ export function RequestToDepartment({ id, onBack }: { id: string } & Back) {
       onClose={nav.close}
       onBack={onBack}
       footer={
-        <button type="button" className="btn primary" disabled={!dept || busy} onClick={() => void submit()}>
-          依頼
-        </button>
+        <>
+          <span className="note-left foot-error" aria-live="polite">
+            {asked && !dept && "依頼先の部署を選んでください"}
+          </span>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy}
+            onClick={() => {
+              setAsked(true);
+              if (dept) return void submit();
+              document.querySelector<HTMLElement>(".choice-list input")?.focus();
+            }}
+          >
+            依頼
+          </button>
+        </>
       }
     >
-      <p className="lead">
-        部長が計画書を作り、CEOの確認を求めます。1つの部署が一度に進めるのは1つです。
-        {recurring && `定期プロジェクト（${res.data?.recurring}）は、2回目から予定の時刻に始まります。`}
+      <p className="muted">
+        部長が計画書を作り、CEOの確認を求めます。
+        {recurring && `2回目からは予定の時刻（${res.data?.recurring}）に始まります。`}
       </p>
-      <fieldset className="choices">
-        <legend>依頼先の部署</legend>
-        {departments.map((d) => {
+      <Choices
+        label="依頼先の部署"
+        blockedLabel="今は依頼できない部署"
+        value={dept}
+        onChange={setDept}
+        empty="今、依頼できる部署はありません。進行中のプロジェクトが終わるか、部署を増やすと依頼できます。"
+        items={departments.map((d) => {
           const busyDept = Boolean(d.activeProjectId) || d.waitingProjectIds.length > 0;
-          const blocked = (busyDept && !recurring) || !d.managerId;
-          return (
-            <label key={d.id} className={blocked ? "choice off" : "choice"}>
-              <input
-                type="radio"
-                name="dept"
-                value={d.id}
-                checked={dept === d.id}
-                disabled={blocked}
-                onChange={() => setDept(d.id)}
-              />
-              <span>
-                <b className="strong">{d.name}</b>
-                <span className="sub">
-                  部長：{personName(org, d.managerId)}・メンバー{d.memberIds.length}人
-                  {busyDept &&
-                    (recurring
-                      ? "・進行中のプロジェクトがあるため、終わってから初回が始まります"
-                      : "・進行中のプロジェクトがあります（定期プロジェクトだけ依頼できます）")}
-                  {!d.managerId && "・部長がいません"}
-                </span>
-                <span className="sub">{d.domain}</span>
-              </span>
-            </label>
-          );
+          return {
+            id: d.id,
+            name: d.name,
+            note: !d.managerId
+              ? "部長がいません"
+              : busyDept
+                ? recurring
+                  ? "進行中のプロジェクトが終わってから始まります"
+                  : "プロジェクトが進行中です"
+                : [d.domain, `部長 ${personName(org, d.managerId)}`, `メンバー ${d.memberIds.length}名`]
+                    .filter(Boolean)
+                    .join("・"),
+            blocked: (busyDept && !recurring) || !d.managerId,
+          };
         })}
-      </fieldset>
+      />
       {res.data && <OutputPlace project={res.data} />}
       <Notice text={error} />
     </Sheet>
+  );
+}
+
+interface Choice {
+  id: string;
+  name: string;
+  note: string;
+  blocked: boolean;
+}
+
+/** 1つを選ぶ一覧。選べるものを先に並べ、選べないものは理由を添えて下に分ける */
+function Choices({
+  label,
+  blockedLabel,
+  items,
+  value,
+  empty,
+  onChange,
+}: {
+  label: string;
+  blockedLabel: string;
+  items: Choice[];
+  value: string;
+  empty?: string;
+  onChange(id: string): void;
+}) {
+  const open = items.filter((x) => !x.blocked);
+  const shut = items.filter((x) => x.blocked);
+  return (
+    <>
+      <section className="section">
+        <h3>{label}</h3>
+        {open.length ? (
+          <div className="choice-list">
+            <RadioList
+              label={label}
+              options={open.map((x) => ({ value: x.id, label: x.name, note: x.note || undefined }))}
+              value={value}
+              onChange={onChange}
+            />
+          </div>
+        ) : (
+          <p className="muted">{empty ?? "選べるものはありません。"}</p>
+        )}
+      </section>
+      {shut.length > 0 && (
+        <section className="section">
+          <h3>{blockedLabel}</h3>
+          <ul className="plain shut-list">
+            {shut.map((x) => (
+              <li key={x.id}>
+                <span>{x.name}</span>
+                {x.note && <span className="muted small">{x.note}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   );
 }

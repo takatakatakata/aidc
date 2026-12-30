@@ -130,7 +130,7 @@ function Policy() {
                   <li key={t}>{t}</li>
                 ))}
               </ul>
-              <p className="muted small">設定場所：{where}</p>
+              <p className="muted small">設定：{where}</p>
             </dd>
           </div>
         ))}

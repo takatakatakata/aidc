@@ -236,7 +236,7 @@ describe("素材を使う道具", () => {
     expect(history).toHaveLength(2);
   });
 
-  it("選ばれていない素材・外への書き込み・書いてよい場所の外・パッケージは断る", async () => {
+  it("選ばれていない素材・外への書き込み・書き込み先の外・パッケージは断る", async () => {
     const s = started();
     const err = async (i: Record<string, unknown>, re: RegExp, c: Partial<Caller> = {}) =>
       expect(await s.use(i, c)).toMatchObject({ isError: true, text: expect.stringMatching(re) });
@@ -246,7 +246,7 @@ describe("素材を使う道具", () => {
     await err({ asset: "足音", action: "list", part: "../.." }, /素材の中の場所/);
     await err({ asset: "足音", action: "list", part: "link.txt" }, /リンク/);
     await err({ asset: "Stylized Ruins", action: "list" }, /run_unity の import/);
-    await err({ asset: "足音", action: "copy", to: "Assets/x" }, /書いてよい場所の外/, {
+    await err({ asset: "足音", action: "copy", to: "Assets/x" }, /書き込み先の外/, {
       writeArea: [join(s.root, "Scenes")],
     });
     await err({ asset: "足音", action: "list" }, /選ばれていません/, { assets: false });

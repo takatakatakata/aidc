@@ -24,7 +24,7 @@ import { all, one } from "./util.ts";
 // 外部への送信のスイッチを越えない。部長は権限を渡さず、足りないときはCEOに依頼する。
 // 実行に渡す Claude Code のツールは、ここで決めた権限からだけ組み立てる（渡していない道具は使えない）。
 
-/** 専用フォルダに選べる場所（設定 › データ）。登録がなければ空 */
+/** 専用フォルダの範囲（設定 › データ）。登録がなければ空 */
 export function allowedFolders(db: DatabaseSync): string[] {
   try {
     const v = JSON.parse(settingValue(db, "access.folders")) as unknown;

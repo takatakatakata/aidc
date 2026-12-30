@@ -92,7 +92,7 @@ function readFolder(ctx: Ctx, v: unknown, current = "") {
     throw new OperationError("AIDCのデータ領域は専用フォルダに指定できません");
   if (!folderAllowed(ctx.db, real))
     throw new OperationError(
-      "設定 › データで登録した場所の外のフォルダです。登録した場所の中から選ぶか、設定で場所を追加してください",
+      "設定 › データの「専用フォルダの範囲」の外のフォルダです。範囲の中から選ぶか、設定でフォルダを追加してください",
     );
   return real;
 }

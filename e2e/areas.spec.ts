@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { _electron as electron, expect, type Page, test } from "@playwright/test";
 import { openInbox } from "./ui.ts";
 
-// 書いてよい場所と作業場所（M13 段階C）：専用フォルダが git のリポジトリのプロジェクトで、同時に進む2人が
+// 書き込み先と作業場所（M13 段階C）：専用フォルダが git のリポジトリのプロジェクトで、同時に進む2人が
 // それぞれ写しの作業用ブランチで作業し、場所の外への書き込みは止められる。ステップの詳細にブランチと止めた記録が出る。
 // 手で並べた試験用の応答（packages/agent/fixtures/m13-area、spikes/m13/area-fixture.mjs）を再生し、
 // AIDC_REPLAY_HOLD_DIR の印で保存の担当を待たせて、作業中の写しを画面に出す。
@@ -69,7 +69,7 @@ test("作業場所を分ける：同時に進む2人は作業用ブランチで�
     });
     await api(win, "POST", `/api/projects/${p.id}/request`, { departmentId: dept?.id, version: p.version });
 
-    // 計画書の確認：同時に進む画面と保存に、重ならない書いてよい場所
+    // 計画書の確認：同時に進む画面と保存に、重ならない書き込み先
     await expect
       .poll(async () =>
         (await api<{ kind: string; status: string }[]>(win, "GET", "/api/inbox")).some(
@@ -110,9 +110,7 @@ test("作業場所を分ける：同時に進む2人は作業用ブランチで�
     const d1 = detail.getByRole("region", { name: "ステップ1の詳細" });
     await expect(d1).toContainText("aidc/1-step1");
     await expect(d1).toContainText("変更は専用フォルダのこのブランチに残っています");
-    await expect(d1.getByRole("list", { name: "書いてよい場所の外への書き込みを止めたファイル" })).toHaveText(
-      "README.md",
-    );
+    await expect(d1.getByRole("list", { name: "書き込み先の外への書き込みを止めたファイル" })).toHaveText("README.md");
     await d1.scrollIntoViewIfNeeded();
     await shot(win, "m13c-denied.png");
     // 保存（作業中）：写しの作業用ブランチで作業している

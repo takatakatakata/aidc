@@ -79,7 +79,7 @@ test("メニューの「アップデートを確認…」から、ダウンロ�
       });
     await choose();
     const sheet = win.getByRole("dialog", { name: "アップデート" });
-    await expect(sheet.getByText(`現在のバージョンは ${version} です`)).toBeVisible();
+    await expect(sheet.getByText(`現在のバージョン ${version}`)).toBeVisible();
     await expect(sheet.getByRole("heading", { name: "新しいバージョン 9.9.9 があります" })).toBeVisible();
     await expect(sheet.getByText("試験用の変更点")).toBeVisible();
     // もう一度選んでも重ねて開かない

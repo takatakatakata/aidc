@@ -182,7 +182,9 @@ export function DraftList({ draft }: { draft: Draft }) {
       )}
       {others.length > 0 && (
         <section className="draft-list" aria-labelledby={head}>
-          <h3 id={head}>下書き（{others.length}件）</h3>
+          <h3 id={head}>
+            下書き<span className="sec-n">{others.length}件</span>
+          </h3>
           <ul>
             {others.map((d) => (
               <li key={d.id} className={d.id === draft.id ? "draft-item draft-item-current" : "draft-item"}>

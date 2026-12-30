@@ -39,26 +39,32 @@ test("会社の資料室に資料を追加して読み、ゴミ箱に移して�
   const { win, close } = await launch("library");
   try {
     await win.getByRole("navigation", { name: "ツールバー" }).getByRole("button", { name: "資料室" }).click();
-    await win.getByRole("tab", { name: /会社の資料室/ }).click();
+    const places = win.getByRole("navigation", { name: "保存先" });
+    await places.getByRole("button", { name: /^会社/ }).click();
     await win.getByRole("button", { name: "資料を追加" }).click();
-    await win.getByLabel("資料の名前").fill("表現ルール");
-    await win.getByLabel("本文（Markdown）").fill("# 表現ルール\n\n- 敬体で書く\n- 数字は半角");
-    await win.getByRole("button", { name: "追加", exact: true }).click();
+    const add = win.getByRole("form", { name: "会社の資料室に資料を追加" });
+    await add.getByRole("radio", { name: "本文を書く" }).check();
+    await add.getByLabel("名前").fill("表現ルール");
+    await add.getByLabel("本文", { exact: true }).fill("# 表現ルール\n\n- 敬体で書く\n- 数字は半角");
+    await add.getByRole("button", { name: "追加", exact: true }).click();
+    await expect(add).toBeHidden();
 
     // 資料はアイコンで並ぶ（要件 Q129）。Markdown を整形して表示する
     await win.getByRole("button", { name: /表現ルール/ }).click();
     await expect(win.getByRole("heading", { name: "表現ルール", level: 1 })).toBeVisible();
     await expect(win.getByRole("listitem").filter({ hasText: "敬体で書く" })).toBeVisible();
-    // CEO向けの印を付ける（要件 Q129 (3)）
-    await win.getByRole("checkbox", { name: /CEO向け/ }).check();
-    await expect(win.getByRole("checkbox", { name: /CEO向け/ })).toBeChecked();
+    // CEO向けの印を「情報」のタブで付ける（要件 Q129 (3)）
+    await win.getByRole("tab", { name: "情報" }).click();
+    await win.getByRole("checkbox", { name: "Message でほかの資料より先に出す" }).check();
+    await expect(win.getByRole("checkbox", { name: "Message でほかの資料より先に出す" })).toBeChecked();
 
     // ゴミ箱に移す（確認してから）
-    await win.getByRole("button", { name: "ゴミ箱に移す" }).click();
+    await win.getByRole("button", { name: "その他の操作" }).click();
+    await win.getByRole("menuitem", { name: "ゴミ箱に移す" }).click();
     await expect(win.getByText("ゴミ箱に移します。30日間は元に戻せます。")).toBeVisible();
     await win.getByRole("button", { name: "ゴミ箱に移す" }).click();
-    await expect(win.getByRole("tab", { name: /ゴミ箱（1）/ })).toBeVisible();
-    await win.getByRole("tab", { name: /ゴミ箱/ }).click();
+    await expect(places.getByRole("button", { name: /^ゴミ箱\s*1/ })).toBeVisible();
+    await places.getByRole("button", { name: /^ゴミ箱/ }).click();
     const row = win.getByRole("row", { name: /表現ルール/ });
     await expect(row).toContainText("会社の資料室");
     await expect(row).toContainText("30日");
@@ -69,7 +75,9 @@ test("会社の資料室に資料を追加して読み、ゴミ箱に移して�
     await win.getByRole("button", { name: "キャンセル", exact: true }).click();
     await row.getByRole("button", { name: "元に戻す" }).click();
     await expect(win.getByText("ゴミ箱は空です。")).toBeVisible();
-    await win.getByRole("tab", { name: /会社の資料室（1）/ }).click();
+    // 0件になったら件数を添えない
+    await expect(places.getByRole("button", { name: "ゴミ箱", exact: true })).toBeVisible();
+    await places.getByRole("button", { name: /^会社\s*1/ }).click();
     await expect(win.getByRole("button", { name: /表現ルール/ })).toBeVisible();
     // CEO向けの資料は「CEO向け」のフォルダにも集まる
     await expect(win.getByRole("button", { name: /CEO向け.*1件/ })).toBeVisible();
@@ -77,6 +85,10 @@ test("会社の資料室に資料を追加して読み、ゴミ箱に移して�
     await win.getByRole("button", { name: "表で表示" }).click();
     await expect(win.getByRole("row", { name: /表現ルール/ })).toBeVisible();
     await win.getByRole("button", { name: "アイコンで表示" }).click();
+    // 閉じて開き直しても、前に見ていた所から始まる
+    await win.getByRole("button", { name: "閉じる", exact: true }).click();
+    await win.getByRole("navigation", { name: "ツールバー" }).getByRole("button", { name: "資料室" }).click();
+    await expect(places.getByRole("button", { name: /^会社/ })).toHaveAttribute("aria-current", "true");
   } finally {
     await close();
   }
@@ -99,7 +111,8 @@ test("見た目の資料：Markdownの色の番号に色見本が付き、図（
     await api(win, "POST", "/api/documents", { place: "company", title: "配色見本", path: svg });
 
     await win.getByRole("navigation", { name: "ツールバー" }).getByRole("button", { name: "資料室" }).click();
-    await win.getByRole("tab", { name: /会社の資料室/ }).click();
+    const places = win.getByRole("navigation", { name: "保存先" });
+    await places.getByRole("button", { name: /^会社/ }).click();
     await win.getByRole("button", { name: /アート方針/ }).click();
     const md = win.locator(".doc-body.md");
     await expect(md.getByRole("table")).toBeVisible();
@@ -108,7 +121,7 @@ test("見た目の資料：Markdownの色の番号に色見本が付き、図（
     await expect(md.getByRole("cell", { name: "#FFEEF5" })).toBeVisible();
     if (process.env.AIDC_SHOTS) await win.screenshot({ path: join(process.env.AIDC_SHOTS, "swatch.png") });
     await win.getByRole("button", { name: "戻る" }).click();
-    await win.getByRole("tab", { name: /会社の資料室/ }).click();
+    await places.getByRole("button", { name: /^会社/ }).click();
 
     await win.getByRole("button", { name: /配色見本/ }).click();
     const img = win.getByRole("img", { name: "配色見本" });
@@ -143,7 +156,9 @@ test("定期実行をフォームとCron式で設定し、説明・Cron式・次
     await expect(win.getByLabel("Cron式")).toHaveValue("0 9 * * 1,3,5");
     await win.getByLabel("Cron式").fill("*/30 * * * *");
     await expect(win.getByText("1時間より短い間隔では実行できません")).toBeVisible();
-    await expect(win.getByRole("button", { name: "作成", exact: true })).toBeDisabled();
+    // 作成は押せるままにし、押すと直す所を示す（要件 Q132 (6)）
+    await win.getByRole("button", { name: "作成", exact: true }).click();
+    await expect(win.getByText("定期実行の予定を確認してください")).toBeVisible();
     // フォームで表せない式は、確かめてから切り替える
     await win.getByLabel("Cron式").fill("0 9,17 * * *");
     await expect(win.getByText("フォームでは表せない式です")).toBeVisible();

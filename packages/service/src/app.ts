@@ -1008,6 +1008,7 @@ export function createApp(deps: AppDeps) {
         projectId: q.projectId || undefined,
         employeeId: q.employeeId || undefined,
         category: q.category || undefined,
+        hideRuns: q.runs === "0",
         q: q.q || undefined,
         before: num(q.before),
         limit: num(q.limit),

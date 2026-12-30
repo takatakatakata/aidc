@@ -100,7 +100,7 @@ const TAIL = 8_000;
 
 /** サンドボックスの中でコマンドを動かす。環境の値は引き継がない。終わったら、残ったプロセスも止める */
 export async function runFenced(o: {
-  /** 書いてよい場所（実際の場所）。中に home と tmp を作る */
+  /** 書き込み先（実際の場所）。中に home と tmp を作る */
   work: string;
   cwd: string;
   command: string;

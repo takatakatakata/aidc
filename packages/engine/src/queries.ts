@@ -561,7 +561,7 @@ function withSteps(db: DatabaseSync, p: PlanRow): Plan {
     branch: string;
     workdir: string;
   }>(db, "SELECT * FROM plan_steps WHERE plan_id = ? ORDER BY seq", p.id);
-  // 書いてよい場所の外への書き込みを止めた記録（業務履歴。M13 段階C）
+  // 書き込み先の外への書き込みを止めた記録（業務履歴。M13 段階C）
   const denied = new Map<string, string[]>();
   for (const h of all<{ step_id: string; paths: string }>(
     db,

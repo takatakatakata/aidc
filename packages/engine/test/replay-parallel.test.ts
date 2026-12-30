@@ -146,7 +146,7 @@ describe.runIf(existsSync(scenario))("記録した応答での並列の流れ（
 
     const p = queries.project(db, id);
     expect(p?.status).toBe("completed");
-    // 計画書は2版（設計のあとに統合の書いてよい場所を足した）。どちらもCEOが承認した
+    // 計画書は2版（設計のあとに統合の書き込み先を足した）。どちらもCEOが承認した
     expect(decisions.filter((d) => d === "plan_review:approve")).toHaveLength(2);
     const steps = p?.run?.plan?.steps ?? [];
     expect(steps.map((s) => s.title)).toEqual([

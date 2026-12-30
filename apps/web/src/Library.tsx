@@ -14,8 +14,9 @@ import { useApp } from "./context.tsx";
 import { FileBrowser, restOf } from "./FileBrowser.tsx";
 import { DOCUMENT_KIND, personName, when } from "./labels.ts";
 import { MarkdownView } from "./Markdown.tsx";
-import { isPhone } from "./phone.ts";
-import { Icon, Notice, Sheet, TabBar, TabPanel } from "./ui.tsx";
+import { SideItem, SideList } from "./People.tsx";
+import { currentLayout, isPhone } from "./phone.ts";
+import { Icon, MoreMenu, Notice, PhoneRow, RadioList, Sheet, TabBar, TabPanel, WithMore } from "./ui.tsx";
 
 // 資料室（要件「資料室」「資料の閲覧」）。部署ごと・会社の資料室を、プロジェクトと回ごとに分けて並べる。
 // 資料は開いて読める：Markdown は整形、PDF はページごと、動画はプレビュー・字幕・情報、画像はそのまま
@@ -65,82 +66,162 @@ function groupOf(d: DocumentInfo) {
   if (d.kind === "application") return "利用申請書";
   if (d.folder) return d.folder;
   if (d.projectId)
-    return `プロジェクト「${d.projectTitle ?? "削除したプロジェクト"}」${d.runSeq ? `第${d.runSeq}回` : ""}`;
+    return `${d.projectTitle ?? "削除したプロジェクト"}${d.runSeq && d.runSeq > 1 ? ` 第${d.runSeq}回` : ""}`;
   return d.departmentId ? "部署の資料" : "会社の資料";
 }
 
+/** 前に見ていた置き場所。次に開いたときも同じ場所から見せる */
+const PLACE_KEY = "aidc.library.place";
+
 export function LibrarySheet({ place: initial, onBack }: { place?: string } & Back) {
   const { nav } = useApp();
+  const phone = currentLayout() === "phone";
   const places = useLive<DocumentPlace[]>("/api/library", ["library", "org"]);
-  const [place, setPlace] = useState(initial);
   const trash = useLive<TrashItem[]>("/api/trash", ["library"]);
-  const inTrash = place === "trash";
-  const inAssets = place === "assets";
-  const current = inTrash || inAssets ? undefined : (places.data?.find((p) => p.id === place) ?? places.data?.[0]);
-  const tabsId = useId();
-  const shown = inTrash ? "trash" : inAssets ? "assets" : (current?.id ?? "");
-  const docs = useLive<DocumentInfo[]>(current ? `/api/library/${current.id}` : null, ["library", "projects"]);
-  const [adding, setAdding] = useState(false);
-  const apps = useLive<ApplicationSummary[]>(
-    current && current.id !== "company" ? `/api/library/${current.id}/applications` : null,
-    ["library", "inbox", "projects"],
+  const [place, setPlace] = useState(initial ?? (phone ? undefined : (localStorage.getItem(PLACE_KEY) ?? undefined)));
+  const list = places.data ?? [];
+  const special = place === "trash" || place === "assets";
+  // 前に見ていた場所がなくなったときと、はじめて開いたときは、資料のある場所から見せる
+  const current = special
+    ? undefined
+    : (list.find((p) => p.id === place) ?? (phone ? undefined : (list.find((p) => p.count > 0) ?? list[0])));
+  const go = (k: string) => {
+    if (phone) return nav.open({ kind: "library", place: k });
+    setPlace(k);
+    localStorage.setItem(PLACE_KEY, k);
+  };
+  const company = list.filter((p) => p.id === "company");
+  const departments = list.filter((p) => p.id !== "company");
+  const name = (p: DocumentPlace) => (p.id === "company" ? "会社" : p.name);
+  const body = (
+    <>
+      <Notice text={places.error} />
+      {place === "trash" && <TrashView items={trash.data} error={trash.error} />}
+      {place === "assets" && <AssetShelfView />}
+      {current && <PlaceView key={current.id} place={current} name={name(current)} />}
+    </>
   );
-  // 利用申請書は専用の置き場に出す
-  const rows = useMemo(() => (docs.data ?? []).filter((d) => d.kind !== "application"), [docs.data]);
-  const placeOf = useMemo(() => libraryPlace(rows), [rows]);
+  if (phone && !place) {
+    const row = (k: string, label: string, n?: number) => (
+      <PhoneRow
+        key={k}
+        title={label}
+        end={n ? <span className="ph-row-n">{n}</span> : undefined}
+        onClick={() => go(k)}
+      />
+    );
+    return (
+      <Sheet title="資料室" onClose={nav.close} onBack={onBack}>
+        <Notice text={places.error} />
+        <ul className="ph-rows">{[...company, ...departments].map((p) => row(p.id, name(p), p.count))}</ul>
+        <ul className="ph-rows lib-more">
+          {row("assets", "素材")}
+          {row("trash", "ゴミ箱", trash.data?.length)}
+        </ul>
+      </Sheet>
+    );
+  }
+  if (phone)
+    return (
+      <Sheet
+        title={place === "trash" ? "ゴミ箱" : place === "assets" ? "素材" : current ? name(current) : "資料室"}
+        onClose={nav.close}
+        onBack={onBack}
+      >
+        {body}
+      </Sheet>
+    );
+  const item = (k: string, label: string, n: number | undefined, on: boolean) => (
+    <SideItem key={k} name={label} count={n || undefined} unit="" on={on} onClick={() => go(k)} />
+  );
   return (
     <Sheet
       title="資料室"
-      sub="他部署の資料は、プロジェクトの参考資料に指定したときだけ参照されます。"
+      sub="他部署の資料は、プロジェクトの参考資料に選んだときだけ社員が読めます。"
       onClose={nav.close}
       onBack={onBack}
       wide
-      tabs={
-        <TabBar
-          id={tabsId}
-          label="資料室"
-          tabs={[
-            ...(places.data ?? []).map((p) => [p.id, `${p.name}（${p.count}）`] as const),
-            ["assets", "素材"],
-            ["trash", `ゴミ箱（${trash.data?.length ?? 0}）`],
-          ]}
-          value={shown}
-          onChange={(k) => {
-            setPlace(k);
-            setAdding(false);
-          }}
-        />
-      }
+      side={{
+        nav: (
+          <SideList label="保存先">
+            <div>{company.map((p) => item(p.id, name(p), p.count, p === current))}</div>
+            <div>{departments.map((p) => item(p.id, name(p), p.count, p === current))}</div>
+            <div>
+              {item("assets", "素材", undefined, place === "assets")}
+              {item("trash", "ゴミ箱", trash.data?.length, place === "trash")}
+            </div>
+          </SideList>
+        ),
+      }}
     >
-      <TabPanel id={tabsId} value={shown}>
-        {inTrash && <TrashView items={trash.data} error={trash.error} />}
-        {inAssets && <AssetShelfView />}
-        <Notice text={places.error ?? docs.error} />
-        {current && (
-          <div className="lib-head">
-            <p className="muted lib-note">
-              {current.id === "company"
-                ? "すべての部署から参照できます。解体した部署の資料は「旧〇〇部」にあります。"
-                : "この部署の部長とメンバーが、担当の作業に必要な範囲で参照します。"}
-            </p>
-            {!adding && (
-              <button type="button" className="btn" onClick={() => setAdding(true)}>
-                <Icon name="plus" />
-                資料を追加
-              </button>
-            )}
-          </div>
-        )}
-        {current && adding && <AddDocument place={current} onDone={() => setAdding(false)} />}
-        {current && docs.data && <FileBrowser key={current.id} docs={rows} place={placeOf} rootLabel={current.name} />}
-        {current && (apps.data?.length ?? 0) > 0 && (
-          <section className="section">
-            <h3>利用申請書</h3>
-            <ApplicationTable rows={apps.data ?? []} />
-          </section>
-        )}
-      </TabPanel>
+      {body}
     </Sheet>
+  );
+}
+
+/** 1つの置き場所：資料のフォルダと、部署なら利用申請書 */
+function PlaceView({ place, name }: { place: DocumentPlace; name: string }) {
+  const docs = useLive<DocumentInfo[]>(`/api/library/${place.id}`, ["library", "projects"]);
+  const apps = useLive<ApplicationSummary[]>(place.id !== "company" ? `/api/library/${place.id}/applications` : null, [
+    "library",
+    "inbox",
+    "projects",
+  ]);
+  const [adding, setAdding] = useState(false);
+  const [tab, setTab] = useState<"docs" | "apps">("docs");
+  const tabsId = useId();
+  // 利用申請書は専用のタブに出す
+  const rows = useMemo(() => (docs.data ?? []).filter((d) => d.kind !== "application"), [docs.data]);
+  const placeOf = useMemo(() => libraryPlace(rows), [rows]);
+  const files = docs.data && (
+    <FileBrowser
+      docs={rows}
+      place={placeOf}
+      rootLabel={name}
+      tools={
+        <button type="button" className="btn" onClick={() => setAdding(true)}>
+          <Icon name="plus" />
+          資料を追加
+        </button>
+      }
+    />
+  );
+  return (
+    <>
+      <Notice text={docs.error} />
+      {apps.data?.length ? (
+        <>
+          <div className="in-tabs">
+            <TabBar<"docs" | "apps">
+              id={tabsId}
+              label={name}
+              tabs={[
+                ["docs", "資料"],
+                ["apps", `利用申請書 ${apps.data.length}`],
+              ]}
+              value={tab}
+              onChange={setTab}
+            />
+          </div>
+          <TabPanel id={tabsId} value={tab}>
+            {tab === "docs" ? files : <ApplicationTable rows={apps.data} />}
+          </TabPanel>
+        </>
+      ) : (
+        files
+      )}
+      {adding && (
+        <Sheet
+          className="side"
+          title="資料を追加"
+          sub={name}
+          onClose={() => setAdding(false)}
+          onBack={currentLayout() === "phone" ? () => setAdding(false) : undefined}
+        >
+          <AddDocument place={place} onDone={() => setAdding(false)} />
+        </Sheet>
+      )}
+    </>
   );
 }
 
@@ -164,10 +245,11 @@ function TrashView({ items, error }: { items?: TrashItem[]; error?: string }) {
     act(() => (c.kind === "all" ? call("DELETE", "/api/trash") : call("DELETE", `/api/trash/${c.item.id}`)));
   return (
     <>
-      <div className="lib-head">
-        <p className="muted lib-note">
-          移してから30日たつと自動で削除します。{isPhone() && "元に戻す操作はPCで行います。"}
-        </p>
+      <div className="sec-bar">
+        <div className="lib-title">
+          {!isPhone() && <h3>ゴミ箱</h3>}
+          <p className="muted">移してから30日たつと自動で削除します。{isPhone() && "元に戻す操作はPCで行います。"}</p>
+        </div>
         {(items?.length ?? 0) > 0 && !confirm && !isPhone() && (
           <button type="button" className="btn danger" onClick={() => setConfirm({ kind: "all" })}>
             ゴミ箱を空にする
@@ -191,12 +273,26 @@ function TrashView({ items, error }: { items?: TrashItem[]; error?: string }) {
         </div>
       )}
       {items?.length === 0 && <p className="empty">ゴミ箱は空です。</p>}
-      {(items?.length ?? 0) > 0 && (
+      {(items?.length ?? 0) > 0 && currentLayout() === "phone" && (
+        <ul className="ph-rows still">
+          {items?.map((t) => (
+            <li key={t.id} className="ph-row">
+              <span className="ph-row-text">
+                <span className="ph-row-title">{t.title}</span>
+                <span className="ph-row-sub">
+                  {t.from}・あと{t.daysLeft}日
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(items?.length ?? 0) > 0 && currentLayout() !== "phone" && (
         <table className="t">
           <thead>
             <tr>
               <th scope="col">名前</th>
-              <th scope="col">元の場所</th>
+              <th scope="col">元の保存先</th>
               <th scope="col">移した日時</th>
               <th scope="col" className="num">
                 自動削除まで
@@ -247,6 +343,20 @@ function TrashView({ items, error }: { items?: TrashItem[]; error?: string }) {
 function ApplicationTable({ rows }: { rows: ApplicationSummary[] }) {
   const { nav } = useApp();
   const open = (a: ApplicationSummary) => a.documentId && nav.open({ kind: "document", id: a.documentId });
+  if (currentLayout() === "phone")
+    return (
+      <ul className="ph-rows">
+        {rows.map((a) => (
+          <PhoneRow
+            key={a.requestId}
+            title={a.service}
+            sub={[a.expired ? "期限切れ" : "有効", a.scope, a.period].filter(Boolean).join("・")}
+            gone={a.expired}
+            onClick={() => open(a)}
+          />
+        ))}
+      </ul>
+    );
   return (
     <table className="t">
       <thead>
@@ -301,11 +411,18 @@ function AddDocument({ place, onDone }: { place: DocumentPlace; onDone(): void }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const pick = window.aidc?.pickFile;
+  const [mode, setMode] = useState<"file" | "text">(pick ? "file" : "text");
+  const first = useRef<HTMLButtonElement>(null);
   const save = async () => {
+    if (mode === "file" && !path) {
+      setError("ファイルを選んでください。");
+      first.current?.focus();
+      return;
+    }
     setBusy(true);
     setError(undefined);
     try {
-      await call("POST", "/api/documents", { place: place.id, title, ...(path ? { path } : { body }) });
+      await call("POST", "/api/documents", { place: place.id, title, ...(mode === "file" ? { path } : { body }) });
       onDone();
     } catch (e) {
       setError(errorText(e));
@@ -315,58 +432,74 @@ function AddDocument({ place, onDone }: { place: DocumentPlace; onDone(): void }
   };
   return (
     <form
-      className="addbox"
+      className="asset-form"
       aria-label={`${place.name}に資料を追加`}
       onSubmit={(e) => {
         e.preventDefault();
         void save();
       }}
     >
-      <div className="field">
-        <label htmlFor="ad-title">資料の名前</label>
-        <input
-          id="ad-title"
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder={path ? "省くとファイル名" : "例：表現ルール"}
-        />
-      </div>
-      {path ? (
+      <p className="muted">
+        {place.id === "company"
+          ? "すべての部署の社員が読めるようになります。"
+          : `${place.name}の社員が読めるようになります。`}
+      </p>
+      {pick && (
+        <div className="field">
+          <span className="lab">追加する方法</span>
+          <RadioList<"file" | "text">
+            label="追加する方法"
+            options={[
+              { value: "file", label: "ファイルを選ぶ" },
+              { value: "text", label: "本文を書く" },
+            ]}
+            value={mode}
+            onChange={setMode}
+          />
+        </div>
+      )}
+      {mode === "file" ? (
         <div className="field">
           <span className="lab">ファイル</span>
           <div className="picked">
-            <span>{path.split(/[\\/]/).pop()}</span>
-            <button type="button" className="btn sm" onClick={() => setPath(undefined)}>
-              選び直す
+            {path && <span>{path.split(/[\\/]/).pop()}</span>}
+            <button
+              type="button"
+              className="btn sm"
+              ref={first}
+              onClick={async () => {
+                const p = await pick?.();
+                if (p) setPath(p);
+              }}
+            >
+              {path ? "選び直す" : "選ぶ"}
             </button>
           </div>
         </div>
       ) : (
         <div className="field">
-          <label htmlFor="ad-body">本文（Markdown）</label>
+          <label htmlFor="ad-body">本文</label>
           <textarea
             id="ad-body"
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            placeholder={"# 表現ルール\n- 敬体で書く"}
+            placeholder={"例：\n# 表現ルール\n- 敬体で書く"}
           />
+          <span className="help">Markdown で書けます。</span>
         </div>
       )}
+      <div className="field">
+        <label htmlFor="ad-title">名前</label>
+        <input
+          id="ad-title"
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder={mode === "file" ? "空欄ならファイル名" : "例：表現ルール"}
+        />
+      </div>
       <Notice text={error} />
       <div className="btns">
-        {pick && !path && (
-          <button
-            type="button"
-            className="btn"
-            onClick={async () => {
-              const p = await pick();
-              if (p) setPath(p);
-            }}
-          >
-            ファイルを選ぶ
-          </button>
-        )}
         <span className="grow" />
         <button type="button" className="btn" onClick={onDone}>
           キャンセル
@@ -393,10 +526,10 @@ export function DocumentSheet({ id, version: initial, onBack }: { id: string; ve
   const d = res.data;
   const place = d
     ? d.departmentId
-      ? `${org?.departments.find((x) => x.id === d.departmentId)?.name ?? ""}の資料室`
+      ? (org?.departments.find((x) => x.id === d.departmentId)?.name ?? "")
       : d.folder
-        ? `会社の資料室・${d.folder}`
-        : "会社の資料室"
+        ? `会社・${d.folder}`
+        : "会社"
     : "";
   const shown = d?.versions.find((v) => v.version === d.shownVersion);
   const [check, setCheck] = useState<TrashCheck>();
@@ -421,50 +554,89 @@ export function DocumentSheet({ id, version: initial, onBack }: { id: string; ve
     }
   };
   const blocked = check?.blocked[0];
-  const footer =
-    !d || d.trashedAt ? undefined : check ? (
-      <>
-        <span className="note-left">
-          {blocked
-            ? `ゴミ箱に移せません。${blocked.reason}。`
-            : (check.records[0]?.note ?? "ゴミ箱に移します。30日間は元に戻せます。")}
-        </span>
-        <button type="button" className="btn" onClick={() => setCheck(undefined)}>
-          {blocked ? "閉じる" : "キャンセル"}
-        </button>
-        {!blocked && (
-          <button type="button" className="btn danger-fill" onClick={() => void doTrash()}>
-            ゴミ箱に移す
-          </button>
-        )}
-      </>
-    ) : (
-      <button type="button" className="btn danger quiet" onClick={() => void startTrash()}>
-        ゴミ箱に移す
-      </button>
-    );
+  const phone = currentLayout() === "phone";
+  const [tab, setTab] = useState<"body" | "info">("body");
+  const tabsId = useId();
+  const versions = d && d.versions.length > 1 && (
+    <select
+      className="doc-ver"
+      aria-label="版"
+      value={d.shownVersion}
+      onChange={(e) => setVersion(Number(e.target.value))}
+    >
+      {d.versions.map((v) => (
+        <option key={v.version} value={v.version}>
+          第{v.version}版{v.version === d.version ? "（最新）" : ""}
+        </option>
+      ))}
+    </select>
+  );
   return (
     <Sheet
-      footer={footer}
       title={d?.title ?? "資料"}
       sub={
         d
-          ? `${place}・${DOCUMENT_KIND[d.kind]}・第${d.shownVersion}版${d.shownVersion < d.version ? `（最新は第${d.version}版）` : ""}・${personName(org, shown?.authorId ?? d.authorId)}・${when(shown?.createdAt ?? d.updatedAt)}`
+          ? [place, personName(org, shown?.authorId ?? d.authorId), when(shown?.createdAt ?? d.updatedAt)].join("・")
           : undefined
       }
       onClose={nav.close}
       onBack={onBack}
       wide
+      actions={
+        <>
+          {!phone && versions}
+          {d && !d.trashedAt && (
+            <MoreMenu items={[{ label: "ゴミ箱に移す", danger: true, onSelect: () => void startTrash() }]} />
+          )}
+        </>
+      }
+      banner={
+        check && (
+          <div className="confirm-bar" role="alert">
+            <span className="confirm-text">
+              {blocked
+                ? `ゴミ箱に移せません。${blocked.reason}。`
+                : (check.records[0]?.note ?? "ゴミ箱に移します。30日間は元に戻せます。")}
+            </span>
+            <button type="button" className="btn sm" onClick={() => setCheck(undefined)}>
+              {blocked ? "閉じる" : "キャンセル"}
+            </button>
+            {!blocked && (
+              <button type="button" className="btn sm danger-fill" onClick={() => void doTrash()}>
+                ゴミ箱に移す
+              </button>
+            )}
+          </div>
+        )
+      }
+      tabs={
+        <TabBar<"body" | "info">
+          id={tabsId}
+          label="資料"
+          tabs={[
+            ["body", "内容"],
+            ["info", "情報"],
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+      }
     >
-      <Notice text={res.error ?? err} />
-      {d?.trashedAt && <p className="muted">この資料はゴミ箱にあります。</p>}
-      {d && !d.trashedAt && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={forCeo ?? d.forCeo}
-            onChange={(e) => {
-              const on = e.target.checked;
+      <TabPanel id={tabsId} value={tab}>
+        <Notice text={res.error ?? err} />
+        {d?.trashedAt && <p className="muted">この資料はゴミ箱にあります。</p>}
+        {d && shown && tab === "body" && (
+          <>
+            {phone && versions && <div className="doc-ver-row">{versions}</div>}
+            <Viewer doc={d} fileType={shown.fileType} />
+          </>
+        )}
+        {d && tab === "info" && (
+          <DocumentFacts
+            doc={d}
+            place={place}
+            forCeo={forCeo ?? d.forCeo}
+            onForCeo={(on) => {
               setErr(undefined);
               setForCeo(on);
               call("PUT", `/api/documents/${id}/for-ceo`, { forCeo: on }).catch((x) => {
@@ -472,90 +644,125 @@ export function DocumentSheet({ id, version: initial, onBack }: { id: string; ve
                 setErr(errorText(x));
               });
             }}
+            onVersion={(v) => {
+              setVersion(v);
+              setTab("body");
+            }}
           />
-          CEO向け（メッセージで畳まずに出す）
-        </label>
-      )}
-      {d && d.versions.length > 1 && (
-        <div className="field inline">
-          <label htmlFor="doc-ver">版</label>
-          <select id="doc-ver" value={d.shownVersion} onChange={(e) => setVersion(Number(e.target.value))}>
-            {d.versions.map((v) => (
-              <option key={v.version} value={v.version}>
-                第{v.version}版{v.version === d.version ? "（最新）" : ""}・{when(v.createdAt)}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-      {d && shown && <Viewer doc={d} fileType={shown.fileType} />}
-      {d && d.submissions.length > 0 && (
+        )}
+      </TabPanel>
+    </Sheet>
+  );
+}
+
+/** 資料の「情報」：基本、提出履歴、利用状況 */
+function DocumentFacts({
+  doc: d,
+  place,
+  forCeo,
+  onForCeo,
+  onVersion,
+}: {
+  doc: DocumentDetail;
+  place: string;
+  forCeo: boolean;
+  onForCeo(on: boolean): void;
+  onVersion(v: number): void;
+}) {
+  const { org, nav } = useApp();
+  return (
+    <div className="grouped">
+      <section className="section">
+        <h3>基本</h3>
+        <dl className="kv">
+          <dt>保存先</dt>
+          <dd>{place}</dd>
+          <dt>種類</dt>
+          <dd>
+            {DOCUMENT_KIND[d.kind]}・{FILE_TYPE[d.fileType]}・{sizeText(d.size)}
+          </dd>
+          {d.projectId && (
+            <>
+              <dt>プロジェクト</dt>
+              <dd>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => nav.open({ kind: "project", id: d.projectId as string })}
+                >
+                  {d.projectTitle}
+                </button>
+              </dd>
+            </>
+          )}
+          {!d.trashedAt && (
+            <>
+              <dt>CEO向け</dt>
+              <dd>
+                <label className="check">
+                  <input type="checkbox" checked={forCeo} onChange={(e) => onForCeo(e.target.checked)} />
+                  Message でほかの資料より先に出す
+                </label>
+              </dd>
+            </>
+          )}
+        </dl>
+      </section>
+      {d.submissions.length > 0 && (
         <section className="section">
           <h3>提出履歴</h3>
-          <table className="t">
-            <thead>
-              <tr>
-                <th scope="col">版</th>
-                <th scope="col">提出</th>
-                <th scope="col">確認</th>
-                <th scope="col">結果</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.submissions.map((s) => (
-                <tr
-                  key={`${s.version}-${s.attempt}-${s.submittedAt}`}
-                  className={s.version === d.shownVersion ? "rowlink on" : "rowlink"}
-                  tabIndex={0}
-                  onClick={() => setVersion(s.version)}
-                  onKeyDown={(e) => e.key === "Enter" && setVersion(s.version)}
-                >
-                  <td className="nowrap">第{s.version}版</td>
-                  <td className="nowrap">
-                    {personName(org, s.submitterId)}・{when(s.submittedAt)}
-                  </td>
-                  <td className="nowrap">{personName(org, s.reviewerId)}</td>
-                  <td>
-                    <span className={s.result === "returned" ? "kind warn" : "kind"}>{RESULT[s.result]}</span>
-                    {s.comment && <span className="muted"> {s.comment}</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ul className="plain doc-log">
+            {d.submissions.map((s) => (
+              <li key={`${s.version}-${s.attempt}-${s.submittedAt}`}>
+                <button type="button" className="link" onClick={() => onVersion(s.version)}>
+                  第{s.version}版
+                </button>
+                <span className={s.result === "returned" ? "kind warn" : "kind"}>{RESULT[s.result]}</span>
+                <span className="muted small">
+                  提出 {personName(org, s.submitterId)}・確認 {personName(org, s.reviewerId)}・{when(s.submittedAt)}
+                </span>
+                {s.comment && <p>{s.comment}</p>}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
-      {d && (
-        <section className="section">
-          <h3>利用状況</h3>
-          {d.referencedBy.length === 0 && d.uses.length === 0 && <p className="muted">まだ使われていません。</p>}
-          {d.referencedBy.length > 0 && (
-            <p>
-              参考資料に指定しているプロジェクト：
-              {d.referencedBy.map((r, i) => (
-                <span key={r.projectId}>
-                  {i > 0 && "、"}
+      <section className="section">
+        <h3>利用状況</h3>
+        {d.referencedBy.length === 0 && d.uses.length === 0 && <p className="muted">まだ使われていません。</p>}
+        {d.referencedBy.length > 0 && (
+          <dl className="kv">
+            <dt>参考資料</dt>
+            <dd>
+              {d.referencedBy.map((r) => (
+                <div key={r.projectId}>
                   <button type="button" className="link" onClick={() => nav.open({ kind: "project", id: r.projectId })}>
                     {r.title}
                   </button>
-                  （第{r.version}版）
-                </span>
+                  <span className="muted small"> 第{r.version}版</span>
+                </div>
               ))}
-            </p>
-          )}
-          {d.uses.length > 0 && (
-            <ul className="plain">
+            </dd>
+          </dl>
+        )}
+        {d.uses.length > 0 && (
+          <dl className="kv">
+            <dt>読んだ社員</dt>
+            <dd>
               {d.uses.map((u) => (
-                <li key={`${u.at}-${u.employeeId}`}>
-                  {when(u.at)} {personName(org, u.employeeId)}が第{u.version}版を読みました
-                  {u.projectTitle && `（${u.projectTitle}${u.runSeq && u.runSeq > 1 ? `第${u.runSeq}回` : ""}）`}
-                </li>
+                <div key={`${u.at}-${u.employeeId}`}>
+                  {personName(org, u.employeeId)}
+                  <span className="muted small">
+                    {" "}
+                    第{u.version}版・{when(u.at)}
+                  </span>
+                </div>
               ))}
-            </ul>
-          )}
-        </section>
-      )}
-    </Sheet>
+            </dd>
+          </dl>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -761,90 +968,62 @@ function VideoView({ doc, url }: { doc: DocumentDetail; url: string }) {
 export type PickedRef = { id: string; title: string; place: string; version?: number };
 
 export function RefPicker({ value, onChange }: { value: PickedRef[]; onChange(refs: PickedRef[]): void }) {
-  const { nav } = useApp();
   const places = useLive<DocumentPlace[]>("/api/library", ["library", "org"]);
-  const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<string>();
-  const tabsId = useId();
-  const current = places.data?.find((p) => p.id === place) ?? places.data?.[0];
-  const docs = useLive<DocumentInfo[]>(open && current ? `/api/library/${current.id}` : null, ["library"]);
+  const [query, setQuery] = useState("");
+  const list = (places.data ?? []).filter((p) => p.count > 0);
+  const current = list.find((p) => p.id === place) ?? list[0];
+  const docs = useLive<DocumentInfo[]>(current ? `/api/library/${current.id}` : null, ["library"]);
+  const words = query.trim().toLowerCase();
+  const shown = (docs.data ?? []).filter(
+    (d) => !words || [d.title, d.fileName, d.projectTitle ?? ""].join(" ").toLowerCase().includes(words),
+  );
+  // プロジェクトごとに分けて並べる
+  const groups = [...new Set(shown.map(groupOf))].map((g) => ({ g, items: shown.filter((d) => groupOf(d) === g) }));
+  if (places.data && list.length === 0) return <p className="muted">資料室に資料がありません。</p>;
   return (
     <div className="refpick">
-      {value.length > 0 && (
-        <ul className="plain refs">
-          {value.map((r) => (
-            <li key={r.id}>
-              <button type="button" className="link" onClick={() => nav.open({ kind: "document", id: r.id })}>
-                {r.title}
-              </button>
-              <span className="muted small">
-                {" "}
-                {r.place}
-                {r.version ? `・第${r.version}版` : "・選んだ時点の版"}
-              </span>
-              <button
-                type="button"
-                className="btn sm"
-                aria-label={`「${r.title}」を外す`}
-                onClick={() => onChange(value.filter((x) => x.id !== r.id))}
-              >
-                外す
-              </button>
-            </li>
+      <div className="hist-bar">
+        <select aria-label="保存先" value={current?.id ?? ""} onChange={(e) => setPlace(e.target.value)}>
+          {list.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.id === "company" ? "会社" : p.name}
+            </option>
           ))}
-        </ul>
-      )}
-      {!open && (
-        <button type="button" className="btn refpick-open" onClick={() => setOpen(true)}>
-          資料室から選ぶ
-        </button>
-      )}
-      {open && (
-        <fieldset className="pickbox">
-          <legend>参考資料にする資料</legend>
-          <TabBar
-            id={tabsId}
-            label="資料室"
-            tabs={(places.data ?? []).map((p) => [p.id, p.name] as const)}
-            value={current?.id ?? ""}
-            onChange={setPlace}
+        </select>
+        <label className="fb-search">
+          <Icon name="search" />
+          <input
+            type="search"
+            aria-label="資料を探す"
+            placeholder="名前・プロジェクトで探す"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
           />
-          <TabPanel id={tabsId} value={current?.id ?? ""}>
-            {docs.data?.length === 0 && <p className="muted">資料はありません。</p>}
-            <ul className="plain checks">
-              {(docs.data ?? []).map((d) => (
-                <li key={d.id}>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={value.some((x) => x.id === d.id)}
-                      onChange={(e) =>
-                        onChange(
-                          e.target.checked
-                            ? [...value, { id: d.id, title: d.title, place: current?.name ?? "" }]
-                            : value.filter((x) => x.id !== d.id),
-                        )
-                      }
-                    />
-                    <span>
-                      {d.title}
-                      <span className="muted small">
-                        {" "}
-                        {groupOf(d)}・第{d.version}版
-                      </span>
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          </TabPanel>
-          <div className="btns">
-            <button type="button" className="btn sm" onClick={() => setOpen(false)}>
-              完了
-            </button>
-          </div>
+        </label>
+      </div>
+      {docs.data && shown.length === 0 && <p className="muted">条件に合う資料はありません。</p>}
+      {groups.map(({ g, items }) => (
+        <fieldset key={g} className="ref-group">
+          <legend>{g}</legend>
+          {items.map((d) => (
+            <label key={d.id} className="check">
+              <input
+                type="checkbox"
+                checked={value.some((x) => x.id === d.id)}
+                onChange={(e) =>
+                  onChange(
+                    e.target.checked
+                      ? [...value, { id: d.id, title: d.title, place: current?.name ?? "" }]
+                      : value.filter((x) => x.id !== d.id),
+                  )
+                }
+              />
+              <span>{d.title}</span>
+            </label>
+          ))}
         </fieldset>
-      )}
+      ))}
     </div>
   );
 }

@@ -3,14 +3,15 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { sizeText } from "./Library.tsx";
+import { isPhone } from "./phone.ts";
 import { EditButtons, SettingRow } from "./SettingRow.tsx";
-import { Icon, Notice, Sheet, WithMore } from "./ui.tsx";
+import { Icon, Notice, Sheet, TabBar, TabPanel, WithMore } from "./ui.tsx";
 
 // 素材棚（要件 Q126）。資料室の「素材」に置く。登録・編集・棚から外すのはPCだけで、スマホとタブレットでは見るだけ。
 // プロジェクトでは「使う素材」で選ぶ（依頼したあとも、詳細から変えられる）
 
-const KIND: Record<AssetInfo["kind"], string> = { unitypackage: "Unity のパッケージ", folder: "フォルダ" };
-const STATE: Record<Exclude<AssetState, "ok">, string> = { missing: "見つからない", changed: "更新あり" };
+const KIND: Record<AssetInfo["kind"], string> = { unitypackage: "Unity パッケージ", folder: "フォルダ" };
+const STATE: Record<Exclude<AssetState, "ok">, string> = { missing: "元ファイルなし", changed: "更新あり" };
 
 /** 素材を登録・編集できる画面か（PCだけ。ファイルとフォルダを選べる） */
 const canEdit = () => Boolean(window.aidc?.pickFolder);
@@ -137,11 +138,8 @@ function AssetCard({
           <StateTag state={a.state} />
         </span>
         {a.memo && <span className="asset-memo">{a.memo}</span>}
-        {pressed === undefined && (
-          <span className="asset-memo muted">
-            {a.source || "入手先なし"}
-            {a.projects.length > 0 && `・使用中 ${a.projects.length}件`}
-          </span>
+        {pressed === undefined && a.projects.length > 0 && (
+          <span className="asset-memo muted">使用中 {a.projects.length}件</span>
         )}
       </span>
     </>
@@ -183,6 +181,8 @@ export function AssetShelfView() {
   const [fresh, setFresh] = useState<string[]>([]);
   const back = useRef<HTMLElement | null>(null);
   const edit = canEdit();
+  const tabsId = useId();
+  const [tab, setTab] = useState<"shelf" | "unity">("shelf");
   const open = (f: NonNullable<typeof form>) => {
     back.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setForm(f);
@@ -194,6 +194,7 @@ export function AssetShelfView() {
     if (added.length) {
       setFresh(added);
       setPicked([]);
+      setTab("shelf");
     } else back.current?.focus({ preventScroll: true });
   };
   useEffect(() => {
@@ -227,39 +228,121 @@ export function AssetShelfView() {
     dlWords.every((w) => [d.name, d.publisher, d.category].join("\n").toLowerCase().includes(w)),
   );
   const pickedDownloads = downloads.filter((d) => picked.includes(d.path));
+  const add = edit && (
+    <>
+      <button type="button" className="btn" onClick={() => void pick("folder")}>
+        <Icon name="folder" />
+        フォルダを追加
+      </button>
+      <button type="button" className="btn" onClick={() => void pick("file")}>
+        <Icon name="plus" />
+        .unitypackage を追加
+      </button>
+    </>
+  );
+  const shelfView = (
+    <>
+      {assets.length > 0 && (
+        <AssetFilters
+          assets={assets}
+          filter={filter}
+          onChange={setFilter}
+          extra={
+            projects.length > 0 && (
+              <select
+                aria-label="使っているプロジェクト"
+                value={filter.extra}
+                onChange={(e) => setFilter({ ...filter, extra: e.target.value })}
+              >
+                <option value="">すべてのプロジェクト</option>
+                {projects.map(([id, title]) => (
+                  <option key={id} value={id}>
+                    {title}
+                  </option>
+                ))}
+              </select>
+            )
+          }
+        />
+      )}
+      {shelf.data && assets.length === 0 && <p className="empty">素材はまだありません。</p>}
+      {assets.length > 0 && shown.length === 0 && <p className="muted">条件に合う素材はありません。</p>}
+      {shown.length > 0 && (
+        <ul className="asset-grid">
+          {shown.map((a) => (
+            <li key={a.id}>
+              <AssetCard
+                a={a}
+                fresh={fresh.includes(a.id)}
+                label={edit ? `「${a.name}」を編集` : undefined}
+                onClick={edit ? () => open({ asset: a }) : undefined}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+  const unityView = (
+    <>
+      <div className="asset-filters">
+        <div className="fb-search">
+          <Icon name="search" />
+          <input
+            type="search"
+            aria-label="ダウンロード済みの素材を探す"
+            placeholder="名前・発行元で探す"
+            value={dlQuery}
+            onChange={(e) => setDlQuery(e.target.value)}
+          />
+        </div>
+        {edit && (
+          <button
+            type="button"
+            className="btn primary push"
+            disabled={!pickedDownloads.length}
+            onClick={() => open({ bulk: pickedDownloads })}
+          >
+            {pickedDownloads.length ? `${pickedDownloads.length}件を追加` : "追加"}
+          </button>
+        )}
+      </div>
+      <ul className="plain asset-downloads">
+        {dlShown.map((d) => (
+          <DownloadRow
+            key={d.path}
+            d={d}
+            edit={edit}
+            picked={picked.includes(d.path)}
+            onPick={(on) => setPicked(on ? [...picked, d.path] : picked.filter((x) => x !== d.path))}
+          />
+        ))}
+      </ul>
+      {dlShown.length === 0 && <p className="muted">条件に合う素材はありません。</p>}
+    </>
+  );
   return (
     <>
-      <div className="lib-head">
-        <div className="lib-note">
+      <div className="sec-bar">
+        <div className="lib-title">
           <WithMore
             more={
               <>
-                ゲームなどに使う素材を会社に一度登録し、プロジェクトの「使う素材」で選びます。元のファイルは読み取るだけで、書き換えません。
-                {!edit && "登録と編集はPCで行います。"}
+                プロジェクトの「使う素材」で選んだものだけを、社員が使えます。元のファイルは読み取るだけで、書き換えません。
+                {!edit && "追加と編集はPCで行います。"}
               </>
             }
           >
-            <p className="muted">社員が使えるのは、プロジェクトで選んだ素材だけです。</p>
+            {isPhone() ? <p className="muted">社員が使えるのは、プロジェクトで選んだ素材だけです。</p> : <h3>素材</h3>}
           </WithMore>
         </div>
-        {edit && (
-          <div className="btns">
-            <button type="button" className="btn" onClick={() => void pick("folder")}>
-              <Icon name="folder" />
-              フォルダを登録
-            </button>
-            <button type="button" className="btn" onClick={() => void pick("file")}>
-              <Icon name="plus" />
-              .unitypackage を登録
-            </button>
-          </div>
-        )}
+        {add}
       </div>
       <Notice text={shelf.error ?? error} />
       {form && (
         <Sheet
           className="side"
-          title={"bulk" in form ? "まとめて追加" : "asset" in form ? `素材「${form.asset.name}」` : "素材を追加"}
+          title={"bulk" in form ? "まとめて追加" : "asset" in form ? form.asset.name : "素材を追加"}
           onClose={() => close()}
         >
           {"bulk" in form ? (
@@ -274,95 +357,26 @@ export function AssetShelfView() {
           )}
         </Sheet>
       )}
-      {shelf.data && assets.length === 0 && <p className="empty">素材はまだありません。</p>}
-      {assets.length > 0 && (
-        <section className="section" aria-label="素材棚">
-          <h3>
-            素材棚<span className="muted small"> {assets.length}件</span>
-          </h3>
-          <AssetFilters
-            assets={assets}
-            filter={filter}
-            onChange={setFilter}
-            extra={
-              projects.length > 0 && (
-                <select
-                  aria-label="使っているプロジェクト"
-                  value={filter.extra}
-                  onChange={(e) => setFilter({ ...filter, extra: e.target.value })}
-                >
-                  <option value="">すべてのプロジェクト</option>
-                  {projects.map(([id, title]) => (
-                    <option key={id} value={id}>
-                      {title}が使う素材
-                    </option>
-                  ))}
-                </select>
-              )
-            }
-          />
-          {shown.length === 0 ? (
-            <p className="muted">条件に合う素材はありません。</p>
-          ) : (
-            <ul className="asset-grid">
-              {shown.map((a) => (
-                <li key={a.id}>
-                  <AssetCard
-                    a={a}
-                    fresh={fresh.includes(a.id)}
-                    label={edit ? `「${a.name}」を編集` : undefined}
-                    onClick={edit ? () => open({ asset: a }) : undefined}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-      {downloads.length > 0 && (
-        <section className="section" aria-label="Unity でダウンロード済み">
-          <h3>
-            Unity でダウンロード済み（素材棚に未追加）<span className="muted small"> {downloads.length}件</span>
-          </h3>
-          <p className="muted small">
-            Unity の「My Assets」でダウンロードした素材です。AIDC が見るのは名前と大きさだけです。
-          </p>
-          <div className="asset-filters">
-            <div className="fb-search">
-              <Icon name="search" />
-              <input
-                type="search"
-                aria-label="ダウンロード済みの素材を探す"
-                placeholder="名前・発行元で探す"
-                value={dlQuery}
-                onChange={(e) => setDlQuery(e.target.value)}
-              />
-            </div>
-            {edit && (
-              <button
-                type="button"
-                className="btn primary"
-                disabled={!pickedDownloads.length}
-                onClick={() => open({ bulk: pickedDownloads })}
-              >
-                選んだ{pickedDownloads.length}件をまとめて追加
-              </button>
-            )}
+      {downloads.length > 0 ? (
+        <>
+          <div className="in-tabs">
+            <TabBar<"shelf" | "unity">
+              id={tabsId}
+              label="素材"
+              tabs={[
+                ["shelf", `素材棚 ${assets.length}`],
+                ["unity", `Unity でダウンロード済み ${downloads.length}`],
+              ]}
+              value={tab}
+              onChange={setTab}
+            />
           </div>
-          <ul className="plain asset-downloads">
-            {dlShown.map((d) => (
-              <DownloadRow
-                key={d.path}
-                d={d}
-                edit={edit}
-                picked={picked.includes(d.path)}
-                onPick={(on) => setPicked(on ? [...picked, d.path] : picked.filter((x) => x !== d.path))}
-                onAdd={() => open({ path: d.path, name: d.name, source: storeSource(d), license: STORE_LICENSE })}
-              />
-            ))}
-          </ul>
-          {dlShown.length === 0 && <p className="muted">条件に合う素材はありません。</p>}
-        </section>
+          <TabPanel id={tabsId} value={tab}>
+            {tab === "shelf" ? shelfView : unityView}
+          </TabPanel>
+        </>
+      ) : (
+        shelfView
       )}
     </>
   );
@@ -373,13 +387,11 @@ function DownloadRow({
   edit,
   picked,
   onPick,
-  onAdd,
 }: {
   d: AssetDownload;
   edit: boolean;
   picked: boolean;
   onPick(on: boolean): void;
-  onAdd(): void;
 }) {
   const label = (
     <span>
@@ -404,11 +416,6 @@ function DownloadRow({
         </label>
       ) : (
         label
-      )}
-      {edit && (
-        <button type="button" className="btn sm" aria-label={`「${d.name}」を素材棚に追加`} onClick={onAdd}>
-          素材棚に追加
-        </button>
       )}
     </li>
   );
@@ -475,13 +482,13 @@ function BulkForm({
           </li>
         ))}
       </ul>
-      <p className="muted small">名前はファイルの名前、入手先は発行元から入れます。あとで1件ずつ直せます。</p>
+      <p className="muted small">下の内容を全部に入れます。名前と入手先は自動で入ります。</p>
       <div className="field">
-        <label htmlFor={`${id}-license`}>ライセンス（全部に入れる）</label>
+        <label htmlFor={`${id}-license`}>ライセンス</label>
         <textarea id={`${id}-license`} value={license} onChange={(e) => setLicense(e.target.value)} />
       </div>
       <div className="field">
-        <label htmlFor={`${id}-cat`}>分類（全部に入れる。任意）</label>
+        <label htmlFor={`${id}-cat`}>分類</label>
         <input
           id={`${id}-cat`}
           type="text"
@@ -547,7 +554,7 @@ function AssetForm(props: FormOf & { onCancel(): void; onDone(added?: string[]):
       }}
     >
       <div className="field">
-        <span className="lab">元の場所</span>
+        <span className="lab">元ファイル</span>
         <span className="path">{place}</span>
         {a && a.state !== "ok" && (
           <span className="muted small">
@@ -558,7 +565,7 @@ function AssetForm(props: FormOf & { onCancel(): void; onDone(added?: string[]):
         )}
       </div>
       <div className="field">
-        <label htmlFor={`${id}-name`}>名前（社員が指定に使う）</label>
+        <label htmlFor={`${id}-name`}>名前</label>
         <input id={`${id}-name`} type="text" value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       <div className="field">
@@ -655,7 +662,7 @@ export function AssetPicker({ value, onChange, id }: { value: string[]; onChange
   return (
     <div className="asset-pick">
       <div className="asset-picked" aria-live="polite">
-        <span className="small">選んだ素材 {chosen.length}件</span>
+        {chosen.length === 0 && <span className="muted small">まだ選んでいません</span>}
         {chosen.map((a) => (
           <button
             key={a.id}

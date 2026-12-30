@@ -167,9 +167,9 @@ describe("部署の中での並列作業（段階A 依存のある計画書）",
         .filter((s) => s.status === "in_progress")
         .map((s) => s.seq),
     ).toEqual([2, 3, 4]);
-    // メンバーには書いてよい場所が伝わる
+    // メンバーには書き込み先が伝わる
     await engine.step(); // @ren：画面
-    expect(t.promptOf("ren-02")).toMatch(/書いてよい場所：src\/ui\//);
+    expect(t.promptOf("ren-02")).toMatch(/書き込み先：src\/ui\//);
     // 同時に進むほかのステップの場所も示す
     expect(t.promptOf("ren-02")).toMatch(
       /同時に進むほかのステップ：ステップ3「保存」（src\/store\/）、ステップ4「試験の手順」（tests\/）/,

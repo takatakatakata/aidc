@@ -169,7 +169,7 @@ export const SETTING_LABELS: Record<Key, string> = {
   "office.plate": "部署の表示内容",
   "office.start": "起動時の表示エリア",
   "office.listFilter": "プロジェクト一覧の初期表示",
-  "access.folders": "専用フォルダに選べる場所",
+  "access.folders": "専用フォルダの範囲",
   "access.capabilities": "社員に許可するツール",
   "access.external": "外部送信の制限",
   "access.permissionMode": "権限モード",
@@ -941,8 +941,7 @@ function LookTab({ value, set }: TabProps) {
         <Field
           label={SETTING_LABELS["office.start"]}
           id={startId}
-          help="アプリの起動時に表示する場所です。"
-          more="部署の部屋を選ぶと、その部屋を拡大して表示します。"
+          help="部署の部屋を選ぶと、その部屋を拡大して表示します。"
         >
           <select id={startId} value={start} onChange={(e) => set("office.start", e.target.value)}>
             <option value="all">オフィス全体</option>

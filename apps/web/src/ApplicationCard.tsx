@@ -27,9 +27,9 @@ export function ToolApplicationFields({ a }: { a: ApplicationData }) {
     );
   return (
     <dl className="ask-fields">
-      <dt>足す置き場</dt>
-      <dd>{a.language ? a.service : "ライブラリが部品を取りにいく場所"}</dd>
-      <dt>場所</dt>
+      <dt>追加する入手先</dt>
+      <dd>{a.language ? a.service : "ライブラリの入手先"}</dd>
+      <dt>ドメイン</dt>
       <dd className="mono">{a.domains.join("、")}</dd>
       <dt>理由</dt>
       <dd>{a.purpose}</dd>

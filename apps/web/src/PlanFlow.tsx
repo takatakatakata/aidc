@@ -277,7 +277,7 @@ export function PlanFlow({
   );
 }
 
-/** 選んだステップの内容・成果物・確認方法・書いてよい場所・作業用ブランチ・止めた書き込み・依頼の履歴 */
+/** 選んだステップの内容・成果物・確認方法・書き込み先・作業用ブランチ・止めた書き込み・依頼の履歴 */
 function StepDetail({ view, tasks, onRoom }: { view: StepView; tasks: Task[]; onRoom?: () => void }) {
   const { org } = useApp();
   const s = view.step;
@@ -299,7 +299,7 @@ function StepDetail({ view, tasks, onRoom }: { view: StepView; tasks: Task[]; on
         <dd className="pre">{s.deliverable}</dd>
         <dt>確認方法</dt>
         <dd className="pre">{s.checkMethod}</dd>
-        <dt>書いてよい場所</dt>
+        <dt>書き込み先</dt>
         <dd>{s.area ? <span className="path">{s.area}</span> : <span className="muted">指定なし</span>}</dd>
         {s.branch && (
           <>
@@ -318,14 +318,14 @@ function StepDetail({ view, tasks, onRoom }: { view: StepView; tasks: Task[]; on
           <>
             <dt>止めた書き込み</dt>
             <dd>
-              <ul className="pflow-denied" aria-label="書いてよい場所の外への書き込みを止めたファイル">
+              <ul className="pflow-denied" aria-label="書き込み先の外への書き込みを止めたファイル">
                 {s.deniedWrites.map((f) => (
                   <li key={f}>
                     <span className="path">{f}</span>
                   </li>
                 ))}
               </ul>
-              <div className="sub muted">書いてよい場所の外のため、AIDC が止めました</div>
+              <div className="sub muted">書き込み先の外のため、AIDC が止めました</div>
             </dd>
           </>
         )}

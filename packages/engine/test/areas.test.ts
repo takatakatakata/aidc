@@ -6,7 +6,7 @@ import { outsideEntries, resultEntries } from "../src/areas.ts";
 
 // sandbox の中の Bash に書かせない場所（M13 段階C）。場所に向かう途中のフォルダは中を見て、場所の外にあるものを並べる。
 
-describe("書いてよい場所の外にあるもの", () => {
+describe("書き込み先の外にあるもの", () => {
   it("場所の外のファイル・フォルダを並べ、場所と .git は除く", () => {
     const cwd = mkdtempSync(join(tmpdir(), "aidc-areas-"));
     for (const d of ["src/ui/parts", "src/store", "docs", ".git"]) mkdirSync(join(cwd, d), { recursive: true });

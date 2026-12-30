@@ -74,12 +74,12 @@ export function stepList(seqs: number[]): string {
   return `ステップ${seqs.join("・")}`;
 }
 
-// 書いてよい場所（要件 Q045・Q115、開発計画 M13 段階C）。
+// 書き込み先（要件 Q045・Q115、開発計画 M13 段階C）。
 // - area は作業フォルダの中のファイルかフォルダを「、」「,」か改行で区切って並べたもの（例：「src/ui/、index.html」）。
 //   フォルダもファイルも、その場所とその下を指す。空なら作業フォルダ全体。
 // - 同時に進みうるステップ（どちらも他方を先に終えるステップとしてたどれない）どうしは、場所を書き、重ならないようにする。
 
-/** 書いてよい場所を読み、作業フォルダからの相対の一覧にする（フォルダは末尾に / を付けたまま）。外を指すものは誤り */
+/** 書き込み先を読み、作業フォルダからの相対の一覧にする（フォルダは末尾に / を付けたまま）。外を指すものは誤り */
 export function parseArea(value: string, seq: number): { paths: string[] } | { error: string } {
   const paths: string[] = [];
   for (const raw of value.split(/[、,，\n]/)) {
@@ -145,7 +145,7 @@ export function concurrentPairs(steps: FlowStep[]): [number, number][] {
 }
 
 /**
- * 計画書の書いてよい場所を確かめる。同時に進みうるステップに場所がない、または重なっていれば、部長に返す文。
+ * 計画書の書き込み先を確かめる。同時に進みうるステップに場所がない、または重なっていれば、部長に返す文。
  * 終わっている（引き継いだ）ステップは、もう書かないため確かめない
  */
 export function areaProblem(steps: (FlowStep & { area: string[]; done?: boolean })[]): string | undefined {
@@ -157,11 +157,11 @@ export function areaProblem(steps: (FlowStep & { area: string[]; done?: boolean 
     if (!x || !y) continue;
     const missing = [x, y].filter((s) => s.area.length === 0).map((s) => s.seq);
     if (missing.length) {
-      return `ステップ${a}とステップ${b}は同時に進みうるため、${stepList(missing)}にも書いてよい場所（area）を書き、互いに重ならないようにしてください（同時に進めないなら、after で順を決めてください）`;
+      return `ステップ${a}とステップ${b}は同時に進みうるため、${stepList(missing)}にも書き込み先（area）を書き、互いに重ならないようにしてください（同時に進めないなら、after で順を決めてください）`;
     }
     const o = areaOverlap(x.area, y.area);
     if (o) {
-      return `ステップ${a}とステップ${b}は同時に進みうるのに、書いてよい場所が重なっています（${o[0]} と ${o[1]}）。場所を分けるか、after で一方を他方のあとにしてください`;
+      return `ステップ${a}とステップ${b}は同時に進みうるのに、書き込み先が重なっています（${o[0]} と ${o[1]}）。場所を分けるか、after で一方を他方のあとにしてください`;
     }
   }
   return undefined;

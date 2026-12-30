@@ -25,7 +25,7 @@ const oneOf = (list: string[]) => (v: string) =>
 
 const flag = oneOf(["0", "1"]);
 
-/** 専用フォルダに選べる場所：PCの既存のフォルダの絶対パスの JSON 配列 */
+/** 専用フォルダの範囲：PCの既存のフォルダの絶対パスの JSON 配列 */
 function folderList(v: string) {
   let list: unknown;
   try {
@@ -120,7 +120,7 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
     check: oneOf(["active", "draft", "completed", "cancelled", "all"]),
     label: "プロジェクト一覧の初期表示",
   },
-  "access.folders": { default: "[]", check: folderList, label: "専用フォルダに選べる場所" },
+  "access.folders": { default: "[]", check: folderList, label: "専用フォルダの範囲" },
   "access.capabilities": { default: "web,command,browser", check: capabilitySet, label: "社員に許可するツール" },
   "access.external": { default: "all", check: oneOf(["all", "read", "none"]), label: "外部送信の制限" },
   "access.permissionMode": { default: "auto", check: oneOf(["ask", "auto"]), label: "権限モード" },

@@ -517,7 +517,7 @@ describe("同じプロジェクトで同時に動かす（段階B）", () => {
   });
 });
 
-describe("書いてよい場所（段階C）", () => {
+describe("書き込み先（段階C）", () => {
   it("メンバーの実行に場所を渡し、外への書き込みを止めて部屋と業務履歴に残す。依頼文に同時に進むほかのステップの場所を示す", async () => {
     const t = setup({
       "misaki-01": {
@@ -561,17 +561,17 @@ describe("書いてよい場所（段階C）", () => {
     expect(ren?.sandbox).toBe(true);
     expect(ren?.denyWrite).toEqual(expect.arrayContaining([join(ws, "src/store"), join(ws, "data.json")]));
     expect(ren?.denyWrite?.some((p) => p.startsWith(join(ws, "src/ui")))).toBe(false);
-    expect(ren?.prompt).toMatch(/書いてよい場所：src\/ui\/（この場所の外への書き込みは AIDC が止めます/);
+    expect(ren?.prompt).toMatch(/書き込み先：src\/ui\/（この場所の外への書き込みは AIDC が止めます/);
     expect(ren?.prompt).toMatch(/同時に進むほかのステップ：ステップ2「保存」（src\/store\/、data.json）/);
     expect(existsSync(join(ws, "src/ui/a.js"))).toBe(true);
     expect(existsSync(join(ws, "src/store/x.js"))).toBe(false);
     expect(existsSync(join(ws, "README.md"))).toBe(false);
     expect(existsSync(join(ws, "src/store/b.js"))).toBe(true);
     const sys = t.db
-      .prepare("SELECT body, task_id FROM messages WHERE kind = 'system' AND body LIKE '%書いてよい場所%'")
+      .prepare("SELECT body, task_id FROM messages WHERE kind = 'system' AND body LIKE '%書き込み先%'")
       .all() as { body: string; task_id: string }[];
     expect(sys.map((m) => m.body)).toEqual([
-      "ステップ1の書いてよい場所（src/ui/）の外への書き込みを止めました：src/store/x.js、README.md",
+      "ステップ1の書き込み先（src/ui/）の外への書き込みを止めました：src/store/x.js、README.md",
     ]);
     const hist = t.db.prepare("SELECT data FROM history WHERE kind = 'area_denied'").all() as { data: string }[];
     expect(hist.map((h) => JSON.parse(h.data).paths)).toEqual([["src/store/x.js", "README.md"]]);
@@ -744,7 +744,7 @@ describe("コードの作業場所（段階C）", () => {
       .prepare("SELECT body FROM messages WHERE kind = 'system' AND body LIKE '%片付けました%'")
       .all() as { body: string }[];
     expect(notes.map((n) => n.body)).toEqual([
-      "専用フォルダに取り込み終えたステップの作業場所（写し）を片付けました：ステップ1、ステップ2",
+      "専用フォルダに取り込み終えたステップの作業フォルダ（コピー）を片付けました：ステップ1、ステップ2",
     ]);
     g3.open();
     await t.until("完了", () => t.project(pid)?.status === "completed");

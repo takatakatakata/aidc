@@ -250,7 +250,7 @@ export function workspaceDir(ctx: Ctx, runId: string) {
   if (folder) {
     if (!existsSync(folder)) throw new Error(`専用フォルダが見つかりません：${folder}`);
     if (!folderAllowed(ctx.db, folder))
-      throw new Error(`専用フォルダが設定 › データで登録した場所の外にあります：${folder}`);
+      throw new Error(`専用フォルダが設定 › データの「専用フォルダの範囲」の外にあります：${folder}`);
     return folder;
   }
   const dir = join(ctx.dataDir, "workspaces", runId);
@@ -405,7 +405,11 @@ export function finishRun(ctx: Ctx, runId: string, status: "completed" | "cancel
   // コードの仕事の作業場所（写し）を片付ける。変更は作業用ブランチとして専用フォルダに残す（M13 段階C）
   try {
     for (const p of cleanupWorkspaces(ctx.db, workspaceDir(ctx, runId), runId)) {
-      addHistory(ctx, { kind: "workspace_problem", summary: `作業場所の片付けで取り込めなかった変更：${p}`, runId });
+      addHistory(ctx, {
+        kind: "workspace_problem",
+        summary: `作業フォルダの片付けで取り込めなかった変更：${p}`,
+        runId,
+      });
     }
   } catch {
     // 専用フォルダが見つからないときは片付けるものがない

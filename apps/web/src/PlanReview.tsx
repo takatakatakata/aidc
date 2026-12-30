@@ -204,7 +204,7 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
                       <dd className="pre">{s.checkMethod}</dd>
                       <dt>先に完了するステップ</dt>
                       <dd>{afterLabel(s.after)}</dd>
-                      <dt>書いてよい場所</dt>
+                      <dt>書き込み先</dt>
                       <dd>{s.area ? <span className="path">{s.area}</span> : "指定なし"}</dd>
                     </dl>
                   )}

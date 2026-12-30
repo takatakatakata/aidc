@@ -99,6 +99,38 @@ test("スマホ幅：登録して受信箱から始まり、影響の大きい�
     expect(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     await tabs.getByRole("button", { name: "設定" }).click();
     await expect(phone.getByRole("heading", { name: "この端末" })).toBeVisible();
+    // 表示サイズ：標準で始まり、大きめにするとこの端末だけが大きくなって、開き直しても残る（要件 Q132 (5)）
+    const tabHeight = async () => (await tabs.getByRole("button", { name: "設定" }).boundingBox())?.height ?? 0;
+    const normal = await tabHeight();
+    await expect(phone.getByRole("radio", { name: "標準" })).toBeChecked();
+    await phone.getByRole("radio", { name: "大きめ" }).check();
+    expect(await tabHeight()).toBeGreaterThan(normal);
+    await phone.reload();
+    await tabs.getByRole("button", { name: "設定" }).click();
+    await expect(phone.getByRole("radio", { name: "大きめ" })).toBeChecked();
+    expect(await win.evaluate(() => document.documentElement.classList.contains("large"))).toBe(false);
+    await phone.getByRole("radio", { name: "標準" }).check();
+    expect(await tabHeight()).toBe(normal);
+    // 資料室は、一覧から1つずつ開く。業務履歴は、表にせず行にする
+    await phone.getByRole("button", { name: /^資料室/ }).click();
+    const lib = phone.getByRole("dialog", { name: "資料室" });
+    await lib.getByRole("button", { name: /^会社/ }).click();
+    await expect(phone.getByRole("dialog", { name: "会社" })).toBeVisible();
+    await phone.getByRole("button", { name: "戻る", exact: true }).click();
+    await lib.getByRole("button", { name: "戻る", exact: true }).click();
+    await phone.getByRole("button", { name: /^業務履歴/ }).click();
+    const hist = phone.getByRole("dialog", { name: "業務履歴", exact: true });
+    await expect(hist.getByRole("table")).toHaveCount(0);
+    await hist
+      .getByRole("button", { name: /に依頼/ })
+      .first()
+      .click();
+    const one = phone.getByRole("dialog", { name: /に依頼$/ });
+    await expect(one).toBeVisible();
+    await one.getByRole("button", { name: "戻る", exact: true }).click();
+    await expect(one).toHaveCount(0);
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await hist.getByRole("button", { name: "戻る", exact: true }).click();
     // PCでだけ行う設定は出さない
     const list = phone.locator(".ph-section", { has: phone.getByRole("heading", { name: "AIDC の設定" }) });
     await expect(list.getByRole("button")).toHaveText([/^緊急時の制限/, /^実行/, /^会社/, /^表示/, /^通知/, /^アプリ/]);

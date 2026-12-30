@@ -7,8 +7,8 @@ import { toolbar } from "./ui.ts";
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
 
 // 受入条件の点検で見つけた不足（M7⑧）：人事 › 部署・部屋の見出しからの依頼、一覧の絞り込みの名前、
-// 業務履歴の要約から詳細（全文と、実行の接続先・モデル・設定の版）を開く、配属中の社員を同じ設定で雇用する
-test("部署の側から未依頼のプロジェクトを依頼でき、業務履歴の要約から詳細を開ける", async () => {
+// 業務履歴の内容から詳細（全文と、実行のモデル・権限）を開く、配属中の社員を同じ設定で雇用する
+test("部署の側から未依頼のプロジェクトを依頼でき、業務履歴の内容から詳細を開ける", async () => {
   test.setTimeout(90_000);
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-request-"));
   const app = await electron.launch({
@@ -59,10 +59,10 @@ test("部署の側から未依頼のプロジェクトを依頼でき、業務�
     await win.getByRole("dialog", { name: "人事" }).getByRole("button", { name: "プロジェクトを依頼" }).click();
     const sheet = win.getByRole("dialog", { name: "プロジェクトを依頼" });
     await sheet.getByRole("radio", { name: /議事録の手引き/ }).check();
-    // 依頼したあとは変えられないため、成果物の置き場所を先に示す
-    const place = sheet.getByRole("region", { name: "成果物の置き場所" });
+    // 依頼したあとは変えられないため、成果物の保存先を先に示す
+    const place = sheet.locator(".out-place");
     await expect(place).toContainText("AIDC の作業フォルダ");
-    await expect(place.getByRole("button", { name: "編集で専用フォルダを選ぶ" })).toBeVisible();
+    await expect(place.getByRole("button", { name: "変更" })).toBeVisible();
     if (process.env.AIDC_SHOTS) await win.screenshot({ path: join(process.env.AIDC_SHOTS, "request-place.png") });
     await sheet.getByRole("button", { name: "依頼", exact: true }).click();
     await expect(win.getByRole("dialog", { name: "議事録の手引き" })).toBeVisible();
@@ -75,26 +75,39 @@ test("部署の側から未依頼のプロジェクトを依頼でき、業務�
     await expect(panel.getByRole("button", { name: "中断", exact: true })).toHaveCount(0);
     await expect(panel.getByRole("button", { name: "中止", exact: true })).toHaveCount(0);
 
-    // 業務履歴：要約を押すと詳細が開く。部長の実行には接続先・モデル・設定の版が出る
+    // 業務履歴：行を押すと、詳細が横に開く。AIの実行とコマンドは、選んだときだけ出す（要件 Q019、v0.136）
     await toolbar(win).getByRole("button", { name: "全体進捗" }).click();
     await win.getByRole("button", { name: "業務履歴を見る" }).click();
-    const history = win.getByRole("dialog", { name: "業務履歴" });
-    await history.getByRole("button", { name: "プロジェクト「議事録の手引き」を企画部に依頼" }).click();
-    await expect(history.getByText("この記録には、要約のほかに詳しい内容はありません。")).toBeVisible();
-    await expect(history.getByRole("button", { name: "プロジェクトを開く" })).toBeVisible();
-    await history.getByLabel("種類").selectOption({ label: "実行" });
-    await expect
-      .poll(async () => history.getByRole("button", { name: /高橋 美咲（@misaki）の実行/ }).count(), {
-        timeout: 30_000,
-      })
-      .toBeGreaterThan(0);
-    await history
-      .getByRole("button", { name: /高橋 美咲（@misaki）の実行/ })
-      .last()
-      .click();
-    await expect(history.getByText("接続先")).toBeVisible();
-    await expect(history.getByText("試験用の応答")).toBeVisible();
-    await expect(history.getByText("設定の版")).toBeVisible();
+    const history = win.getByRole("dialog", { name: "業務履歴", exact: true });
+    const asked = "プロジェクト「議事録の手引き」を企画部に依頼";
+    await expect(
+      history
+        .getByRole("rowheader")
+        .or(history.getByRole("columnheader", { name: /^今日 / }))
+        .first(),
+    ).toBeVisible();
+    await history.getByRole("row", { name: asked }).click();
+    const detail = win.getByRole("dialog", { name: asked });
+    await expect(detail.getByRole("button", { name: "議事録の手引き" })).toBeVisible();
+    await expect(detail.getByText("PC", { exact: true })).toBeVisible();
+    await detail.getByRole("button", { name: "閉じる" }).click();
+    await expect(detail).toBeHidden();
+    const runs = history.getByRole("row", { name: /AIの実行が完了/ });
+    const all = history.getByRole("checkbox", { name: "AIの実行とコマンドも表示" });
+    await expect(all).not.toBeChecked();
+    await expect(history.getByRole("row", { name: "計画書（第1版）をCEOに提出" })).toBeVisible({ timeout: 30_000 });
+    await expect(runs).toHaveCount(0);
+    await all.check();
+    await expect(runs.first()).toBeVisible({ timeout: 30_000 });
+    await history.getByLabel("種類").selectOption({ label: "AIの実行" });
+    await expect(all).toHaveCount(0);
+    await runs.last().click();
+    const ran = win.getByRole("dialog", { name: "AIの実行が完了" });
+    await expect(ran.getByText("モデル")).toBeVisible();
+    // 接続先と設定の版は、記録に残すが画面には出さない
+    await expect(ran.getByText("接続先")).toHaveCount(0);
+    await expect(ran.getByText("設定の版")).toHaveCount(0);
+    await ran.getByRole("button", { name: "閉じる" }).click();
     await win.getByRole("button", { name: "閉じる" }).click();
 
     // 配属中の社員も、同じ設定で別の社員として雇用できる

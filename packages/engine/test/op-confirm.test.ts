@@ -195,11 +195,11 @@ describe("確認の道具", () => {
     expect(kinds).toEqual(["op:asked", "op:paused", "op:allowed", "op:rule"]);
   });
 
-  it("書いてよい場所の外は確認に回さずに断る。実行が終わると待っていた確認を取り下げる", async () => {
+  it("書き込み先の外は確認に回さずに断る。実行が終わると待っていた確認を取り下げる", async () => {
     const { db, ctx, cwd, caller } = await setup();
     const c = caller({ writeArea: [join(cwd, "src/ui")] });
     const r = parse(await permissionPrompt(ctx, c, { tool_name: "Write", input: { file_path: "src/store/a.ts" } }));
-    expect(r.message).toMatch(/書いてよい場所の外/);
+    expect(r.message).toMatch(/書き込み先の外/);
     expect(
       await hookDecision(ctx, c, { tool_name: "Edit", tool_input: { file_path: join(cwd, "README.md") } }),
     ).toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });

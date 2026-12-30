@@ -49,13 +49,13 @@ export interface AgentRunRequest {
   /** 道具を使う前に呼ぶフックのコマンド（AIDC に問い合わせ、許可・拒否を返す。Q123） */
   hookCommand?: string;
   /**
-   * 書いてよい場所（絶対パスのファイルかフォルダ。M13 段階C）。渡すと、ファイルの道具（Write・Edit など）は
+   * 書き込み先（絶対パスのファイルかフォルダ。M13 段階C）。渡すと、ファイルの道具（Write・Edit など）は
    * この場所の中だけを確認なしで書け、外は自動で断られる（permissionMode は default にする）
    */
   writeArea?: string[];
   /** sandbox の中の Bash に、作業フォルダのほかに書かせる場所（絶対パス。サンドボックス「標準」。Q124）。denyWrite が優先する */
   allowWrite?: string[];
-  /** sandbox の中の Bash に書かせない場所（絶対パス）。書いてよい場所の外にあるものを並べる */
+  /** sandbox の中の Bash に書かせない場所（絶対パス）。書き込み先の外にあるものを並べる */
   denyWrite?: string[];
   /**
    * 読ませない場所（絶対パス）。sandbox の中の Bash には読ませず、allowRead に挙げた場所だけ読み直せる。

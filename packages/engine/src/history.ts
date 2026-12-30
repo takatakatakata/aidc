@@ -1,6 +1,7 @@
-// 記録 › 業務履歴。会社全体の指示・報告・実行・承認・雇用を、部署・プロジェクト・種類・キーワードで絞り込む。
+// 記録 › 業務履歴。会社全体の記録を、部署・プロジェクト・種類・キーワードで絞り込む。内容の1文は history-text.ts で作る。
 import type { DatabaseSync } from "node:sqlite";
 import type { HistoryCategory, HistoryDetail, HistoryItem, HistoryResponse } from "@aidc/shared";
+import { historyTexts, REWRITTEN_KINDS } from "./history-text.ts";
 import { renderer } from "./names.ts";
 import { all, one } from "./util.ts";
 
@@ -18,7 +19,6 @@ const RULES: [HistoryCategory, (k: string) => boolean][] = [
       k.startsWith("permission_") ||
       [
         "tool:review_work",
-        "tool:complete_step",
         "tool:decide_permission",
         "tool:request_decision",
         "tool:submit_application",
@@ -28,18 +28,36 @@ const RULES: [HistoryCategory, (k: string) => boolean][] = [
   [
     "run",
     (k) =>
-      k === "agent_run" ||
-      k === "recovered" ||
-      k === "correction_escalated" ||
-      k === "server_stopped" ||
-      k === "tool:count_text",
+      // AIの実行と、その間の細かな動き（資料を読む、数える、書き込みを止める、会話を引き継ぐなど）
+      [
+        "agent_run",
+        "recovered",
+        "correction_escalated",
+        "server_stopped",
+        "manager_handover",
+        "area_denied",
+        "workspace_problem",
+        "tool:count_text",
+        "tool:stop_server",
+        "tool:list_documents",
+        "tool:read_document",
+      ].includes(k),
+  ],
+  [
+    "document",
+    (k) =>
+      k.startsWith("document_") ||
+      k.startsWith("trash_") ||
+      k.startsWith("asset_") ||
+      k === "tool:save_document" ||
+      k === "tool:mark_for_ceo",
   ],
   [
     "project",
     (k) =>
+      k === "tool:complete_step" ||
+      k === "tool:report_cancellation" ||
       k.startsWith("project_") ||
-      k.startsWith("document_") ||
-      k.startsWith("trash_") ||
       k.startsWith("round_") ||
       k.startsWith("schedule_"),
   ],
@@ -57,14 +75,18 @@ export function historyCategory(kind: string): HistoryCategory {
 export const HISTORY_CATEGORY_LABELS: Record<HistoryCategory, string> = {
   instruction: "指示",
   report: "報告",
-  run: "実行",
-  approval: "承認・決裁",
+  approval: "承認",
+  document: "資料",
   project: "プロジェクト",
+  personnel: "人事",
   settings: "設定",
-  personnel: "雇用・配置",
   data: "データ",
-  operation: "操作の記録",
+  run: "AIの実行",
+  operation: "コマンド",
 };
+
+/** 件数が多く、ふだんは見ない分類。画面は選んだときだけ出す（Q132） */
+const BUSY: HistoryCategory[] = ["run", "operation"];
 
 export interface HistoryFilter {
   departmentId?: string;
@@ -72,6 +94,8 @@ export interface HistoryFilter {
   /** その社員の記録（操作した社員） */
   employeeId?: string;
   category?: string;
+  /** AIの実行とコマンドを除く（種類を選んだときは、選んだ種類をそのまま返す） */
+  hideRuns?: boolean;
   q?: string;
   /** この id より古いものを読む（続きを読むとき） */
   before?: number;
@@ -86,6 +110,8 @@ export function searchHistory(db: DatabaseSync, f: HistoryFilter): HistoryRespon
   const limit = Math.min(Math.max(f.limit ?? 50, 1), 200);
   const where: string[] = [];
   const args: (string | number)[] = [];
+  const word = f.q?.trim() ?? "";
+  let matched: { sql: string; args: string[] } = { sql: "1", args: [] };
   if (f.departmentId) {
     where.push("h.department_id = ?");
     args.push(f.departmentId);
@@ -102,11 +128,11 @@ export function searchHistory(db: DatabaseSync, f: HistoryFilter): HistoryRespon
     where.push("h.id < ?");
     args.push(f.before);
   }
-  if (f.q?.trim()) {
+  if (word) {
     // 本文・社員名・部署名・プロジェクト名のどれかに含むもの（% と _ は文字として探す）
-    const like = `%${f.q.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const like = `%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     // 本文の社員は内部の識別子で持っているため、名前・IDが合う社員の識別子でも探す
-    const q = f.q.trim().replace(/^@/, "");
+    const q = word.replace(/^@/, "");
     const ids = all<{ id: string }>(
       db,
       "SELECT id FROM employees WHERE instr(name, ?) > 0 OR instr(handle, ?) > 0 OR instr(coalesce(original_handle, ''), ?) > 0",
@@ -115,10 +141,16 @@ export function searchHistory(db: DatabaseSync, f: HistoryFilter): HistoryRespon
       q,
     ).map((e) => e.id);
     const byPerson = ids.flatMap((id) => [`%<@${id}>%`, `%<who:${id}>%`]);
-    where.push(
-      `(h.summary LIKE ? ESCAPE '\\' OR e.name LIKE ? ESCAPE '\\' OR d.name LIKE ? ESCAPE '\\' OR p.title LIKE ? ESCAPE '\\'${byPerson.map(() => " OR h.summary LIKE ?").join("")})`,
-    );
-    args.push(like, like, like, like, ...byPerson);
+    // 内容を作り直す種類（history-text.ts）は、記録の文でなく、画面に出す文に当てはまるかを読んだあとに確かめる
+    const names = `(e.name LIKE ? ESCAPE '\\' OR d.name LIKE ? ESCAPE '\\' OR p.title LIKE ? ESCAPE '\\'${byPerson.map(() => " OR h.summary LIKE ?").join("")})`;
+    const nameArgs = [like, like, like, ...byPerson];
+    const rewritten = `h.kind IN (${REWRITTEN_KINDS.map(() => "?").join(", ")})`;
+    where.push(`(${names} OR h.summary LIKE ? ESCAPE '\\' OR ${rewritten})`);
+    args.push(...nameArgs, like, ...REWRITTEN_KINDS);
+    matched = {
+      sql: `(${names} OR (h.summary LIKE ? ESCAPE '\\' AND NOT ${rewritten}))`,
+      args: [...nameArgs, like, ...REWRITTEN_KINDS],
+    };
   }
   if (f.category && f.category in HISTORY_CATEGORY_LABELS) {
     const kinds = all<{ kind: string }>(db, "SELECT DISTINCT kind FROM history")
@@ -127,8 +159,16 @@ export function searchHistory(db: DatabaseSync, f: HistoryFilter): HistoryRespon
     if (kinds.length === 0) return { items: [], hasMore: false };
     where.push(`h.kind IN (${kinds.map(() => "?").join(", ")})`);
     args.push(...kinds);
+  } else if (f.hideRuns) {
+    const kinds = all<{ kind: string }>(db, "SELECT DISTINCT kind FROM history")
+      .map((r) => r.kind)
+      .filter((k) => BUSY.includes(historyCategory(k)));
+    if (kinds.length) {
+      where.push(`h.kind NOT IN (${kinds.map(() => "?").join(", ")})`);
+      args.push(...kinds);
+    }
   }
-  const rows = all<{
+  type Row = {
     id: number;
     at: string;
     kind: string;
@@ -141,27 +181,46 @@ export function searchHistory(db: DatabaseSync, f: HistoryFilter): HistoryRespon
     project_id: string | null;
     title: string | null;
     device: string | null;
-  }>(
-    db,
-    `SELECT h.id, h.at, h.kind, h.summary, h.actor_id, e.name AS actor, h.department_id, d.name AS dept,
-            d.status AS dissolved, h.project_id, p.title, h.device
-       FROM history h
-       LEFT JOIN employees e ON e.id = h.actor_id
-       LEFT JOIN departments d ON d.id = h.department_id
-       LEFT JOIN projects p ON p.id = h.project_id
-      ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-      ORDER BY h.id DESC LIMIT ?`,
-    ...args,
-    limit + 1,
-  );
-  const show = renderer(db);
-  const items = rows.slice(0, limit).map(
-    (r): HistoryItem => ({
+    data: string;
+    run_id: string | null;
+    task_id: string | null;
+    hit: number;
+  };
+  const text = historyTexts(db);
+  const found: { r: Row; summary: string }[] = [];
+  // 探す言葉があるときは、内容を作り直してから当てはまるかを見るため、足りるまで続きを読む
+  const size = word ? Math.max(limit + 1, 300) : limit + 1;
+  for (let last: number | undefined; found.length <= limit; ) {
+    const rows = all<Row>(
+      db,
+      `SELECT h.id, h.at, h.kind, h.summary, h.actor_id, e.name AS actor, h.department_id, d.name AS dept,
+              d.status AS dissolved, h.project_id, p.title, h.device, h.data, h.run_id, h.task_id, ${matched.sql} AS hit
+         FROM history h
+         LEFT JOIN employees e ON e.id = h.actor_id
+         LEFT JOIN departments d ON d.id = h.department_id
+         LEFT JOIN projects p ON p.id = h.project_id
+        ${[...where, ...(last ? ["h.id < ?"] : [])].map((w, i) => `${i ? "AND" : "WHERE"} ${w}`).join(" ")}
+        ORDER BY h.id DESC LIMIT ?`,
+      ...matched.args,
+      ...args,
+      ...(last ? [last] : []),
+      size,
+    );
+    for (const r of rows) {
+      const summary = text(r);
+      if (r.hit || summary.toLowerCase().includes(word.toLowerCase())) found.push({ r, summary });
+      if (found.length > limit) break;
+    }
+    if (rows.length < size) break;
+    last = rows.at(-1)?.id;
+  }
+  const items = found.slice(0, limit).map(
+    ({ r, summary }): HistoryItem => ({
       id: r.id,
       at: r.at,
       kind: r.kind,
       category: historyCategory(r.kind),
-      summary: show(r.summary),
+      summary,
       actorId: r.actor_id,
       actorName: r.actor,
       departmentId: r.department_id,
@@ -171,7 +230,7 @@ export function searchHistory(db: DatabaseSync, f: HistoryFilter): HistoryRespon
       device: r.device,
     }),
   );
-  return { items, hasMore: rows.length > limit };
+  return { items, hasMore: found.length > limit };
 }
 
 /** 道具に渡した内容の項目名（画面に出す名前） */
@@ -195,6 +254,9 @@ const INPUT_LABELS: Record<string, string> = {
   impact: "影響",
   blocker: "手詰まりの理由",
 };
+
+/** 詳細に出さない項目。ステップの番号と判断は、内容の1文に入っている */
+const HIDDEN_INPUT = new Set(["step", "decision"]);
 
 /** 道具に渡した内容を読める文章にする（配列は1行ずつ、ステップは番号と担当つき） */
 function inputText(v: unknown): string {
@@ -240,7 +302,8 @@ export function historyDetail(db: DatabaseSync, id: number): HistoryDetail | und
 
   // 道具の呼び出し：渡した内容
   if (h.kind.startsWith("tool:") && data.input && typeof data.input === "object")
-    for (const [k, v] of Object.entries(data.input as Record<string, unknown>)) add(INPUT_LABELS[k] ?? k, inputText(v));
+    for (const [k, v] of Object.entries(data.input as Record<string, unknown>))
+      if (!HIDDEN_INPUT.has(k)) add(INPUT_LABELS[k] ?? k, inputText(v));
 
   // AIの実行：接続先・モデル・設定の版と、出力・失敗の理由
   const agentRunId = typeof data.agentRunId === "string" ? data.agentRunId : undefined;

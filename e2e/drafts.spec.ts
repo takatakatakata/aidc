@@ -72,7 +72,7 @@ test("プロジェクトの作成：閉じるときに尋ね、下書きから�
 
     // 一覧から開いて続きを書き、作成すると下書きは消える
     await openForm();
-    const list = win.getByRole("region", { name: "下書き（1件）" });
+    const list = win.getByRole("region", { name: /^下書き\s*1件$/ });
     await list.getByRole("button", { name: "議事録の手引き", exact: true }).click();
     await expect(win.getByLabel("プロジェクト名")).toHaveValue("議事録の手引き");
     await win.getByRole("textbox", { name: "内容" }).fill("新人向けに議事録の書き方を1ページにまとめる。");
@@ -90,7 +90,7 @@ test("プロジェクトの作成：閉じるときに尋ね、下書きから�
     await expect(form.getByText(/下書きに保存しました/)).toBeVisible();
     await form.getByRole("button", { name: "下書き「あとで考える」を削除" }).click();
     await form.getByRole("button", { name: "削除する" }).click();
-    await expect(win.getByRole("region", { name: /下書き（/ })).toHaveCount(0);
+    await expect(win.getByRole("region", { name: /^下書き/ })).toHaveCount(0);
     expect(await drafts(win, "project")).toEqual([]);
   } finally {
     await done();
@@ -113,7 +113,7 @@ test("部署の作成と新規雇用：下書きに保存して続きから作�
     expect(await drafts(win, "department")).toEqual(["海外SNS部"]);
     await sheet.getByRole("button", { name: "部署を作成" }).click();
     await sheet
-      .getByRole("region", { name: "下書き（1件）" })
+      .getByRole("region", { name: /^下書き\s*1件$/ })
       .getByRole("button", { name: "海外SNS部", exact: true })
       .click();
     await expect(win.locator("#d-name")).toHaveValue("海外SNS部");
@@ -141,7 +141,7 @@ test("部署の作成と新規雇用：下書きに保存して続きから作�
     await toolbar(win).getByRole("button", { name: "人事", exact: true }).click();
     await win.getByRole("button", { name: "新規雇用" }).click();
     await hire
-      .getByRole("region", { name: "下書き（1件）" })
+      .getByRole("region", { name: /^下書き\s*1件$/ })
       .getByRole("button", { name: "北村 セナ", exact: true })
       .click();
     await expect(win.locator("#h-name")).toHaveValue("北村 セナ");

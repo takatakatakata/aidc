@@ -44,7 +44,7 @@ test("起動すると、設定のアプリで接続先とバージョンを確�
     await win.getByRole("button", { name: "業務履歴を見る" }).click();
     await win.getByLabel("種類").selectOption("settings");
     await expect(win.getByText("設定を変更（版1）：AIDC全体の同時実行数 1 → 2")).toBeVisible();
-    await expect(win.getByRole("cell", { name: "CEO（PC）" })).toBeVisible();
+    await expect(win.getByRole("row", { name: /設定を変更（版1）.*CEO/ })).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();
     expect(existsSync(join(dataDir, "aidc.sqlite"))).toBe(true);
 
@@ -109,7 +109,11 @@ test("ウィンドウを閉じても実行サービスが作業を続け、メ�
     await dock.getByRole("button", { name: "全体進捗" }).click();
     await win2.getByRole("button", { name: "業務履歴を見る" }).click();
     await win2.getByLabel("種類").selectOption("project");
-    await expect(win2.getByRole("cell", { name: "CEO（PC）" }).first()).toBeVisible();
+    await win2
+      .getByRole("row", { name: /プロジェクト「.*」を作成.*CEO/ })
+      .first()
+      .click();
+    await expect(win2.getByRole("dialog", { name: /を作成$/ }).getByText("PC", { exact: true })).toBeVisible();
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });

@@ -2,7 +2,7 @@ import type { Launch, LaunchDevice, TryInfo } from "@aidc/shared";
 import { useEffect, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
 import { sendNote, TryRemote } from "./TryRemote.tsx";
-import { Icon, Notice, useNeedText } from "./ui.tsx";
+import { Icon, Notice, RadioList, useNeedText } from "./ui.tsx";
 
 // プレビュー（Q122）。プロジェクトの詳細の項目と、別の窓（アプリを重ねて示す窓）の操作の帯
 
@@ -10,11 +10,9 @@ const DEVICE: Record<LaunchDevice, string> = { iphone: "iPhone", ipad: "iPad", p
 const DEVICES: LaunchDevice[] = ["iphone", "ipad", "pc"];
 
 const how = (l: Launch) =>
-  [
-    `${DEVICE[l.device]}の大きさ`,
-    l.command ? `ビルドのコマンド：${l.command}` : "そのまま開く",
-    l.folder === "." ? "作業場所の一番上" : l.folder,
-  ].join("・");
+  [`${DEVICE[l.device]}向け`, l.command && `ビルド ${l.command}`, l.folder === "." ? "" : l.folder]
+    .filter(Boolean)
+    .join("・");
 
 /** プロジェクトの詳細の「プレビュー」。動かせるものがなければ出さない */
 export function TrySection({ projectId }: { projectId: string }) {
@@ -67,18 +65,14 @@ export function TrySection({ projectId }: { projectId: string }) {
       {launch && !live && (
         <>
           {launches.length > 1 ? (
-            <fieldset className="try-list">
-              <legend className="muted small">動かすものを選んでください</legend>
-              {launches.map((l, i) => (
-                <label key={`${l.folder}/${l.output}/${l.title}`} className="try-item">
-                  <input type="radio" name={`try-${projectId}`} checked={i === index} onChange={() => setChosen(i)} />
-                  <span>
-                    {l.title}
-                    <span className="sub">{how(l)}</span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
+            <div className="choice-list">
+              <RadioList
+                label="プレビューするアプリ"
+                options={launches.map((l, i) => ({ value: String(i), label: l.title, note: how(l) }))}
+                value={String(index)}
+                onChange={(v) => setChosen(Number(v))}
+              />
+            </div>
           ) : (
             <p className="try-one">
               {launch.title}

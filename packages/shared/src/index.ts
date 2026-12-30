@@ -730,13 +730,13 @@ export interface PlanStep {
   returnCount: number;
   /** 先に終える必要があるステップの番号（自分より小さい番号だけ。空は最初から始められる。Q045） */
   after: number[];
-  /** 書いてよい場所（作業フォルダの中の場所。空は指定なし） */
+  /** 書き込み先（作業フォルダの中の場所。空は指定なし） */
   area: string;
   /** コードの仕事で作業場所を分けたステップの作業用ブランチ（専用フォルダに残る。空は分けていない。M13 段階C） */
   branch: string;
   /** 作業場所（専用フォルダからの相対。片付けたあとは空） */
   workdir: string;
-  /** 書いてよい場所の外への書き込みを止めたファイル（作業フォルダからの相対。古い順） */
+  /** 書き込み先の外への書き込みを止めたファイル（作業フォルダからの相対。古い順） */
   deniedWrites: string[];
 }
 
@@ -1738,7 +1738,7 @@ export interface SettingsValues {
   "office.start": string;
   /** プロジェクト一覧の既定の絞り込み：all／draft／active／done */
   "office.listFilter": string;
-  /** 専用フォルダに選べる場所（JSON の配列。空なら制限しない） */
+  /** 専用フォルダの範囲（JSON の配列。空なら制限しない） */
   "access.folders": string;
   /** アプリ全体で実行できる操作（web・command・browser・ios・ultracode・github をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
   "access.capabilities": string;
@@ -1803,6 +1803,7 @@ export type HistoryCategory =
   | "report"
   | "run"
   | "approval"
+  | "document"
   | "project"
   | "settings"
   | "personnel"

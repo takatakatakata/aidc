@@ -47,7 +47,7 @@ export class ReplayConnector implements AgentConnector {
     const parser = createLineParser();
     const messages = [...parser.push(readFileSync(file, "utf8")), ...parser.end()];
     const handled = new Set<string>();
-    // 書いてよい場所の外への書き込みは、実際の Claude Code と同じく断り、終わりの知らせに残す（M13 段階C）
+    // 書き込み先の外への書き込みは、実際の Claude Code と同じく断り、終わりの知らせに残す（M13 段階C）
     const denied: { tool: string; target: string }[] = [];
     // 記録したときの作業フォルダ（始まりの知らせの cwd）。記録の絶対パスをいまの作業フォルダに置き直すのに使う
     let recordedCwd: string | undefined;
@@ -125,7 +125,7 @@ function writeInside(
       ok: false,
       denied: true,
       target,
-      text: "Permission for this tool use was denied（書いてよい場所の外）",
+      text: "Permission for this tool use was denied（書き込み先の外）",
     };
   }
   mkdirSync(dirname(target), { recursive: true });

@@ -144,7 +144,7 @@ describe("Unity を囲うサンドボックス", () => {
   });
 
   it.skipIf(process.platform !== "darwin")(
-    "実際に：書いてよい場所の外・git の設定・止めた場所に書けず、読ませない場所を読めず、ほかの道具を動かせず、残ったプロセスも止める",
+    "実際に：書き込み先の外・git の設定・止めた場所に書けず、読ませない場所を読めず、ほかの道具を動かせず、残ったプロセスも止める",
     async () => {
       const root = temp("seal");
       const work = join(root, "作業 @1");

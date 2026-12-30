@@ -28,14 +28,16 @@ test("新しい会社で起動すると初回の案内が開き、Claude Code・
     await guide.getByRole("button", { name: "次へ" }).click();
     await expect(guide.getByText("手順 2 / 3：作業フォルダ")).toBeVisible();
     await expect(guide.getByText("まだ選んでいません。")).toBeVisible();
+    // 選ばないときの作業フォルダは、補足で示す
+    await guide.getByRole("button", { name: "補足" }).click();
     await expect(guide.getByText(dataDir)).toBeVisible();
-    await expect(guide.getByRole("button", { name: "場所を選ぶ" })).toBeEnabled();
+    await expect(guide.getByRole("button", { name: "フォルダを選ぶ" })).toBeEnabled();
 
     // 手順3：使い始め方。閉じたら案内を終える
     await guide.getByRole("button", { name: "次へ" }).click();
     await expect(guide.getByText("手順 3 / 3：使い始める")).toBeVisible();
     await expect(guide.getByRole("button", { name: "部署を開く" })).toBeVisible();
-    await guide.getByRole("button", { name: "閉じて始める" }).click();
+    await guide.getByRole("button", { name: "閉じる", exact: true }).last().click();
     await expect(guide).toBeHidden();
 
     // 使い方 › 初回設定から開き直せる

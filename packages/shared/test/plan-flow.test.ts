@@ -83,7 +83,7 @@ describe("計画書のステップの依存関係（Q045・Q115）", () => {
   });
 });
 
-describe("書いてよい場所（M13 段階C）", () => {
+describe("書き込み先（M13 段階C）", () => {
   it("「、」「,」改行で区切った場所を読み、外を指すものと作業フォルダ全体を断る", () => {
     expect(parseArea("src/ui/、 index.html, ./style.css\nsrc/ui/", 2)).toEqual({
       paths: ["src/ui/", "index.html", "style.css"],
@@ -129,7 +129,7 @@ describe("書いてよい場所（M13 段階C）", () => {
     ];
     expect(areaProblem(base)).toBeUndefined();
     expect(areaProblem(base.map((s) => (s.seq === 3 ? { ...s, area: [] } : s)))).toMatch(
-      /ステップ2とステップ3は同時に進みうるため、ステップ3にも書いてよい場所/,
+      /ステップ2とステップ3は同時に進みうるため、ステップ3にも書き込み先/,
     );
     expect(areaProblem(base.map((s) => (s.seq === 3 ? { ...s, area: ["src/"] } : s)))).toMatch(
       /重なっています（src\/ui\/ と src\/）/,

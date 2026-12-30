@@ -178,7 +178,7 @@ AIDCが止まったため、この依頼への前回の作業が途中で止ま�
 const activeIn = `(${ACTIVE_PHASES.map((p) => `'${p}'`).join(", ")})`;
 const MANAGER_BUILTIN_TOOLS = ["Read", "Glob", "Grep"];
 const MEMBER_BUILTIN_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep"];
-/** 書いてよい場所で止めるファイルの道具（M13 段階C） */
+/** 書き込み先で止めるファイルの道具（M13 段階C） */
 const FILE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
 const INTERRUPTED_ADVISOR = `【前回の回答が途中で止まりました】
@@ -861,7 +861,9 @@ export class Engine {
       if (p.cwd !== main) this.bus.emit({ topic: "projects" });
       return p;
     } catch (e) {
-      say(`作業場所を分けられませんでした：${e instanceof Error ? e.message : String(e)}。専用フォルダで作業します`);
+      say(
+        `作業フォルダを分けられませんでした：${e instanceof Error ? e.message : String(e)}。専用フォルダで作業します`,
+      );
       return { cwd: main, note: "", notices: [] };
     }
   }
@@ -920,7 +922,7 @@ export class Engine {
   }
 
   /**
-   * 書いてよい場所の外への書き込みを止めたことを、部屋と業務履歴に残す（M13 段階C）。
+   * 書き込み先の外への書き込みを止めたことを、部屋と業務履歴に残す（M13 段階C）。
    * メンバーには依頼文で、場所の外を変える必要があれば report_blocker で部長に知らせるよう伝えている
    */
   private recordDenied(
@@ -940,11 +942,11 @@ export class Engine {
       senderId: employeeId,
       kind: "system",
       taskId: job.taskId,
-      body: `ステップ${step?.seq}の書いてよい場所（${step?.area}）の外への書き込みを止めました：${list}`,
+      body: `ステップ${step?.seq}の書き込み先（${step?.area}）の外への書き込みを止めました：${list}`,
     });
     addHistory(this.ctx, {
       kind: "area_denied",
-      summary: `${me?.name ?? ""}（@${me?.handle ?? ""}）の、ステップ${step?.seq}の書いてよい場所の外への書き込みを止めた：${list}`,
+      summary: `${me?.name ?? ""}（@${me?.handle ?? ""}）の、ステップ${step?.seq}の書き込み先の外への書き込みを止めた：${list}`,
       actorId: employeeId,
       runId: job.runId,
       taskId: job.taskId,
@@ -1443,7 +1445,7 @@ export class Engine {
     capabilities: Capability[];
     session: { sessionId?: string; newSessionId?: string };
     permissionMode?: AgentRunRequest["permissionMode"];
-    /** 書いてよい場所と、同時に進むほかのステップの場所（作業フォルダからの相対。M13 段階C） */
+    /** 書き込み先と、同時に進むほかのステップの場所（作業フォルダからの相対。M13 段階C） */
     area?: { paths: string[]; others: string[] };
     /** 止めるための合図（中止・AIDCの終了） */
     ac: AbortController;
@@ -1453,7 +1455,7 @@ export class Engine {
     text: string;
     error: string;
     agentRunId: string;
-    /** 書いてよい場所の外への書き込みで断られたファイル（作業フォルダからの相対） */
+    /** 書き込み先の外への書き込みで断られたファイル（作業フォルダからの相対） */
     denied: string[];
   }> {
     const db = this.opts.store.db;
@@ -1583,7 +1585,7 @@ export class Engine {
       else mkdirSync(cwd, { recursive: true, mode: 0o700 });
       workdir = cwd;
       caller.cwd = cwd;
-      // 書いてよい場所：ファイルの道具は許可の決まりで、sandbox の中の Bash は場所の外にあるものを並べて止める
+      // 書き込み先：ファイルの道具は許可の決まりで、sandbox の中の Bash は場所の外にあるものを並べて止める
       const area = a.area?.paths.length ? a.area : undefined;
       const abs = (p: string) => join(cwd, p).replace(/\/+$/, "");
       const writeArea = area?.paths.map(abs);

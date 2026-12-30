@@ -110,7 +110,7 @@ export class TurnConnector implements AgentConnector {
     if (turn.hold) await turn.hold;
     const out: string[] = [];
     this.results[key] = out;
-    // 書いてよい場所の外への書き込みは、実際の Claude Code と同じく断り、終わりの知らせに残す（M13 段階C）
+    // 書き込み先の外への書き込みは、実際の Claude Code と同じく断り、終わりの知らせに残す（M13 段階C）
     const denied: { tool: string; target: string }[] = [];
     for (const a of turn.actions ?? []) {
       if ("write" in a) {

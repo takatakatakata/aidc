@@ -289,7 +289,7 @@ export function RequestCard({
           <dd>{request.application.period}</dd>
           {request.application.domains.length > 0 && (
             <>
-              <dt>使う場所</dt>
+              <dt>使うドメイン</dt>
               <dd>{request.application.domains.join("、")}</dd>
             </>
           )}

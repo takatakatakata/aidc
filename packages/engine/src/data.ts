@@ -5,6 +5,7 @@ import { arch, platform, release } from "node:os";
 import type { DatabaseSync } from "node:sqlite";
 import type { HistoryCategory } from "@aidc/shared";
 import { HISTORY_CATEGORY_LABELS, historyCategory } from "./history.ts";
+import { historyTexts } from "./history-text.ts";
 import { renderer } from "./names.ts";
 import { addHistory, type Ctx, ceoId } from "./ops.ts";
 import { SETTINGS, settingsVersion, settingValue } from "./settings.ts";
@@ -68,9 +69,12 @@ export function exportHistory(db: DatabaseSync, r: ExportRange): ExportFile {
     dept: string | null;
     title: string | null;
     device: string | null;
+    data: string;
+    run_id: string | null;
+    task_id: string | null;
   }>(
     db,
-    `SELECT h.at, h.kind, h.summary, e.name AS actor, d.name AS dept, p.title, h.device
+    `SELECT h.at, h.kind, h.summary, e.name AS actor, d.name AS dept, p.title, h.device, h.data, h.run_id, h.task_id
        FROM history h
        LEFT JOIN employees e ON e.id = h.actor_id
        LEFT JOIN departments d ON d.id = h.department_id
@@ -79,7 +83,7 @@ export function exportHistory(db: DatabaseSync, r: ExportRange): ExportFile {
       ORDER BY h.id`,
     ...args,
   ).filter((x) => !category || historyCategory(x.kind) === category);
-  const show = renderer(db);
+  const text = historyTexts(db);
   const items = rows.map((x) => ({
     at: x.at,
     category: HISTORY_CATEGORY_LABELS[historyCategory(x.kind)],
@@ -87,7 +91,7 @@ export function exportHistory(db: DatabaseSync, r: ExportRange): ExportFile {
     project: x.title ?? "",
     actor: x.actor ?? "",
     device: x.device ?? "",
-    summary: show(x.summary),
+    summary: text(x),
   }));
   const range = `${r.from ?? "最初"}_${r.to ?? "今日"}`.replaceAll("-", "");
   if (format === "json") {

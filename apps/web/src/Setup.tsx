@@ -20,7 +20,7 @@ const RELEASES = "https://github.com/takatakatakata/aidc/releases/latest";
 
 /** Claude Code の状態の見出し */
 export const AGENT_STATE_TEXT: Record<AgentSetupState, { text: string; ok: boolean }> = {
-  ready: { text: "使えます", ok: true },
+  ready: { text: "準備完了", ok: true },
   missing: { text: "Claude Code が見つかりません", ok: false },
   notLoggedIn: { text: "Claude Code にログインしていません", ok: false },
   apiKey: { text: "APIキーで動きます（従量課金）", ok: false },
@@ -56,9 +56,21 @@ export function SetupSheet() {
               次へ
             </button>
           ) : (
-            <button type="button" className="btn primary" onClick={close}>
-              閉じて始める
-            </button>
+            <>
+              <button type="button" className="btn" onClick={close}>
+                閉じる
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => {
+                  void markDone();
+                  nav.replace({ kind: "dept", chart: true });
+                }}
+              >
+                部署を開く
+              </button>
+            </>
           )}
         </>
       }
@@ -66,14 +78,7 @@ export function SetupSheet() {
       <Notice text={setup.error} />
       {step === 0 && <AgentStep initial={setup.data?.agent} />}
       {step === 1 && <FolderStep dataDir={setup.data?.dataDir} />}
-      {step === 2 && (
-        <StartStep
-          go={(s) => {
-            void markDone();
-            nav.replace(s);
-          }}
-        />
-      )}
+      {step === 2 && <StartStep />}
     </Sheet>
   );
 }
@@ -99,9 +104,7 @@ function AgentStep({ initial }: { initial?: AgentStatus }) {
   return (
     <section className="section">
       <WithMore more="Claude Code は同梱していないので、ご自身で入れてください。AIDC はログイン情報を読まず、保存もしません。">
-        <p>
-          AI の社員は、この Mac の Claude Code で動きます。Claude の有料プラン（Pro・Max など）でのログインが要ります。
-        </p>
+        <p>社員は、この Mac の Claude Code で動きます。Claude の有料プラン（Pro・Max など）が必要です。</p>
       </WithMore>
       <div className="setup-state" aria-live="polite">
         {state ? (
@@ -187,7 +190,7 @@ function Command({ text }: { text: string }) {
   );
 }
 
-/** 手順2：AIが成果物を書き込むフォルダを置く場所（設定 › データの「専用フォルダに選べる場所」）を選ぶ */
+/** 手順2：AIが成果物を書き込むフォルダを置く場所（設定 › データの「専用フォルダの範囲」）を選ぶ */
 function FolderStep({ dataDir }: { dataDir?: string }) {
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
   const [error, setError] = useState<string>();
@@ -214,8 +217,16 @@ function FolderStep({ dataDir }: { dataDir?: string }) {
   };
   return (
     <section className="section">
-      <WithMore more="既存のコードや資料を使うプロジェクトでは、AI が作業するフォルダ（専用フォルダ）を Mac の中から選べます。">
-        <p>専用フォルダを置く場所を選んでおくと、AI が書き込めるのはその中だけになります。</p>
+      <WithMore
+        more={
+          <>
+            既存のコードや資料を使うプロジェクトでは、社員が作業するフォルダを Mac
+            の中から選べます。選ばないプロジェクトは、AIDC のデータの中で作業します。
+            {dataDir && <span className="path"> {dataDir}</span>}
+          </>
+        }
+      >
+        <p>選んでおくと、社員が書き込めるのはその中だけになります。選ばなくても使えます。</p>
       </WithMore>
       {list.length > 0 ? (
         <ul className="plain-list">
@@ -231,47 +242,35 @@ function FolderStep({ dataDir }: { dataDir?: string }) {
       <div className="test-row">
         <button type="button" className="btn" disabled={!pick || busy || !settings.data} onClick={() => void add()}>
           <Icon name="folder" />
-          {list.length ? "場所を追加" : "場所を選ぶ"}
+          {list.length ? "フォルダを追加" : "フォルダを選ぶ"}
         </button>
-        {!pick && <span className="muted">場所は PC のアプリで選べます</span>}
+        {!pick && <span className="muted">PCで選びます</span>}
       </div>
       <Notice text={error} />
-      <p className="muted small gap-top">
-        選ばなくても使えます。専用フォルダを決めないプロジェクトは、AIDC のデータ領域
-        {dataDir && (
-          <>
-            （<span className="path">{dataDir}</span>）
-          </>
-        )}
-        の中に、回ごとの作業フォルダを作って作業します。場所はあとから、設定 › データで変えられます。
-      </p>
+      <p className="muted small gap-top">あとから、設定 › データで変えられます。</p>
     </section>
   );
 }
 
 /** 手順3：使い始め方 */
-function StartStep({ go }: { go(s: { kind: "dept"; chart: true } | { kind: "hr" }): void }) {
+function StartStep() {
   return (
     <section className="section">
-      <p>新しい会社には、CEO（あなた）と相談役だけがいます。次の順で始めます。</p>
       <ol className="setup-steps">
-        <li>部署を作り、部長とメンバーを雇います（名前や見た目の案は AI が作ります）。</li>
-        <li>「プロジェクトを作成」で仕事を書き、部署に依頼します。</li>
-        <li>部長が出す計画書を承認すると、AI が仕事を進めます。承認や確認は Message の受信箱に届きます。</li>
+        <li>
+          <b>部署を作成</b>
+          <p className="muted">部長とメンバーを雇います。名前や見た目の案は AI が作ります。</p>
+        </li>
+        <li>
+          <b>プロジェクトを依頼</b>
+          <p className="muted">仕事の内容を書いて、部署に依頼します。</p>
+        </li>
+        <li>
+          <b>計画書を承認</b>
+          <p className="muted">承認すると社員が仕事を始めます。確認や承認の依頼は、受信箱に届きます。</p>
+        </li>
       </ol>
-      <p className="muted">
-        何から始めればよいか迷ったら、オフィスの相談役に話しかけてください。部署の作成や雇用の案を出します。
-      </p>
-      <div className="test-row">
-        <button type="button" className="btn" onClick={() => go({ kind: "dept", chart: true })}>
-          <Icon name="building" />
-          部署を開く
-        </button>
-        <button type="button" className="btn" onClick={() => go({ kind: "hr" })}>
-          <Icon name="people" />
-          人事を開く
-        </button>
-      </div>
+      <p className="muted">迷ったら、オフィスの相談役に話しかけてください。</p>
     </section>
   );
 }
@@ -306,9 +305,9 @@ export function SetupTab() {
           </span>
         </li>
         <li>
-          <b className="setup-overview-title">作業場所</b>
+          <b className="setup-overview-title">作業フォルダ</b>
           <span className="setup-overview-text">
-            専用フォルダを置く場所：
+            専用フォルダの範囲：
             {folders.length ? folders.join("、") : "登録していません（AIDC のデータ領域を使います）"}
           </span>
         </li>

@@ -97,7 +97,7 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
         const docName = (await doc.getAttribute("title")) ?? "";
         await doc.click();
         const sheet = win.getByRole("dialog", { name: docName });
-        await expect(sheet.getByText(/の資料室・.*・第\d+版/)).toBeVisible();
+        await expect(sheet.getByText(/^企画部・.+・\d+:\d+$/)).toBeVisible();
         await sheet.getByRole("button", { name: "閉じる" }).click();
         await expect(sheet).toBeHidden();
         await card
@@ -140,7 +140,13 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
       await win.screenshot({ path: join(process.env.AIDC_SHOTS, "project-docs.png") });
     }
     await detail.getByRole("listitem").filter({ hasText: "実績書" }).getByRole("button").first().click();
-    await expect(win.getByRole("dialog").getByText(/の資料室・実績書・第1版/)).toBeVisible();
+    await win.getByRole("dialog").getByRole("tab", { name: "情報" }).click();
+    await expect(
+      win
+        .getByRole("dialog")
+        .getByRole("definition")
+        .filter({ hasText: /^実績書・/ }),
+    ).toBeVisible();
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });

@@ -466,7 +466,7 @@ function insideWorkspace(root: string, given: string, writeArea?: string[]) {
   }
   const target = join(real, ...parts);
   if (writeArea?.length && !writeArea.some((a) => target === a || target.startsWith(a + sep)))
-    throw new AssetError("to が、このステップで書いてよい場所の外です");
+    throw new AssetError("to が、このステップの書き込み先の外です");
   return target;
 }
 

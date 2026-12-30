@@ -76,7 +76,7 @@ describe("buildArgs", () => {
     expect(args[args.indexOf("--effort") + 1]).toBe("low");
   });
 
-  it("書いてよい場所を渡すと、acceptEdits をやめて場所の中だけを許し、Bash には場所の外を書かせない（M13 段階C）", () => {
+  it("書き込み先を渡すと、acceptEdits をやめて場所の中だけを許し、Bash には場所の外を書かせない（M13 段階C）", () => {
     const args = buildArgs({
       prompt: "x",
       cwd: "/w",
