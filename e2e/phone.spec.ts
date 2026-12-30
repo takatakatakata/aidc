@@ -145,7 +145,21 @@ test("スマホ幅：登録して受信箱から始まり、影響の大きい�
     await tabs.getByRole("button", { name: "受信箱" }).click();
 
     // 計画書の確認が届いたら、スマホで承認しようとすると本人確認を求める。やめると操作は行わない
-    await expect(phone.getByRole("article", { name: /^計画書の確認/ })).toBeVisible({ timeout: 60_000 });
+    const ask = phone.getByRole("article", { name: /^計画書の確認/ });
+    await expect(ask).toBeVisible({ timeout: 60_000 });
+    // 本文に広い表や長いパスがあっても、カードは画面からはみ出さない（隠れている続きの中身でも広がらない）
+    const wide =
+      "\n\n| 場面 | ファイル | 確認した内容 | 結果 |\n|---|---|---|---|\n| 平原 | `Assets/Resources/Characters/Hero/HeroSwordAttack.controller` | 戦いと買い物 | 問題なし |\n\n```\nxcodebuild -project Build/ios/Unity-iPhone.xcodeproj -scheme Unity-iPhone build\n```\n";
+    const got = await api<{ body: string }[]>(win, "GET", "/api/inbox");
+    await phone.route("**/api/inbox", (route) =>
+      route.fulfill({ json: got.map((r) => ({ ...r, body: r.body + wide })) }),
+    );
+    await phone.reload();
+    await expect(ask.locator(".ask-body table")).toHaveCount(1);
+    const right = await ask.evaluate((el) => el.getBoundingClientRect().right - innerWidth);
+    expect(right).toBeLessThanOrEqual(0);
+    await phone.unroute("**/api/inbox");
+    await phone.reload();
     await phone.getByRole("button", { name: "計画書を確認" }).click();
     await phone.getByRole("button", { name: /^承認/ }).click();
     const dialog = phone.getByRole("dialog", { name: "本人確認" });
