@@ -62,7 +62,7 @@ export const HISTORY_CATEGORY_LABELS: Record<HistoryCategory, string> = {
   project: "プロジェクト",
   settings: "設定",
   personnel: "雇用・配置",
-  data: "データ管理",
+  data: "データ",
   operation: "操作の記録",
 };
 
@@ -336,7 +336,7 @@ export function historyDetail(db: DatabaseSync, id: number): HistoryDetail | und
 }
 
 /**
- * 保存期間（設定 › データ管理）を過ぎた業務履歴を消す。消した件数を返す。
+ * 保存期間（設定 › データ）を過ぎた業務履歴を消す。消した件数を返す。
  * 保存期間を変えた・消したという記録は、消したあとに残す
  */
 export function purgeHistory(db: DatabaseSync, days: number, at = Date.now()): number {

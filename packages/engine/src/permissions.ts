@@ -20,11 +20,11 @@ import { all, one } from "./util.ts";
 
 // 権限（要件 Q110「権限の持ち方」・Q111「権限が足りないとき」・Q114「外部への送信」、T2）。
 // 権限は部長もメンバーも1人ずつ持ち、部署には持たせない（v0.98）。役職による例外もない。社員が使える権限は、社員の権限と
-// プロジェクトの権限（申請で足した、その回の間だけ）を合わせたもので、アプリ全体の上限（設定 › Claude Code・アクセス権限）と
+// プロジェクトの権限（申請で足した、その回の間だけ）を合わせたもので、アプリ全体の上限（設定 › 権限・ツール）と
 // 外部への送信のスイッチを越えない。部長は権限を渡さず、足りないときはCEOに依頼する。
 // 実行に渡す Claude Code のツールは、ここで決めた権限からだけ組み立てる（渡していない道具は使えない）。
 
-/** 専用フォルダに選べる場所（設定 › アクセス権限）。登録がなければ空 */
+/** 専用フォルダに選べる場所（設定 › データ）。登録がなければ空 */
 export function allowedFolders(db: DatabaseSync): string[] {
   try {
     const v = JSON.parse(settingValue(db, "access.folders")) as unknown;
@@ -82,14 +82,14 @@ export function capabilityList(json: string | null | undefined): Capability[] {
   }
 }
 
-/** アプリ全体で実行できる操作（設定 › アクセス権限）。社員・プロジェクトの権限の上限 */
+/** アプリ全体で実行できる操作（設定 › ツール）。社員・プロジェクトの権限の上限 */
 export function appCapabilities(db: DatabaseSync): Capability[] {
   return settingValue(db, "access.capabilities")
     .split(",")
     .flatMap((c) => parseCapability(c) ?? []);
 }
 
-/** 外部への送信（設定 › アクセス権限）：all 権限のとおり／read 読むだけにする／none すべて止める */
+/** 外部送信の制限（設定 › 権限）：all 権限に従う／read 読み取りのみ／none すべて禁止 */
 export type ExternalMode = "all" | "read" | "none";
 export function externalMode(db: DatabaseSync): ExternalMode {
   const v = settingValue(db, "access.external");
@@ -174,13 +174,13 @@ export function effectiveCapabilities(
   const mode = externalMode(db);
   const company = companyTools(db);
   const order: CapabilitySource[] = ["role", "employee", "project"];
-  // 接続の権限は、設定 › アクセス権限の GitHub の設定と外部への送信のスイッチで抑える（読むだけにするなら「読む」に下げる）
+  // 接続の権限は、設定 › ツールの GitHub の設定と外部への送信のスイッチで抑える（読み取りのみなら「読む」に下げる）
   const capped = new Map<Capability, Set<CapabilitySource>>();
   for (const [c, from] of found) {
     let use: Capability | undefined = c;
     if (splitGithubCapability(c)) use = capGithub(db, c, mode);
     // スキル・プラグイン・MCP は、会社全体で使わせてよいものだけ。MCP とプラグインは外へ送りうるため、外部への送信を
-    // 「権限のとおり」にしているときだけ使える（Q125）
+    // 「権限に従う」にしているときだけ使える（Q125）
     else if (isToolCapability(c))
       use = toolAllowed(company, c) && (c.startsWith("skill:") || mode === "all") ? c : undefined;
     else if (!app.includes(c) || (stopsWithExternal(c) && mode === "none")) use = undefined;
@@ -214,7 +214,7 @@ export function judge(
       return { ok: false, reason: "connection" };
     return { ok: true };
   }
-  // スキル・プラグイン・MCP：会社全体で使わせてよいものだけ。MCP とプラグインは外部への送信が「権限のとおり」のときだけ（Q125）
+  // スキル・プラグイン・MCP：会社全体で使わせてよいものだけ。MCP とプラグインは外部送信の制限が「権限に従う」のときだけ（Q125）
   if (isToolCapability(c)) {
     if (!toolAllowed(companyTools(db), c)) return { ok: false, reason: "tools" };
     if (!c.startsWith("skill:") && externalMode(db) !== "all") return { ok: false, reason: "external" };
@@ -231,17 +231,18 @@ const GITHUB_LEVELS_ORDER = ["read", "branch", "main", "release"];
 export function judgeText(r: JudgeReason) {
   return {
     connection:
-      "設定 › アクセス権限の GitHub で、このリポジトリを登録していないか、段階の上限を超えています（CEOが設定を変えない限り使えません）",
-    app: "設定（Claude Code かアクセス権限）で、アプリ全体で止めている操作です（CEOが設定を変えない限り使えません）",
-    tools: "設定 › スキル・プラグイン・MCP で、社員に許可するものに入っていません（CEOが設定を変えない限り使えません）",
-    external: "設定 › アクセス権限で、外部への送信を止めています（CEOが設定を変えない限り使えません）",
+      "設定 › ツールの GitHub で、このリポジトリを登録していないか、段階の上限を超えています（CEOが設定を変えない限り使えません）",
+    app: "設定 › ツールで、アプリ全体で止めている操作です（CEOが設定を変えない限り使えません）",
+    tools:
+      "設定 › ツールの「スキル・プラグイン・MCP」で、許可するものに入っていません（CEOが設定を変えない限り使えません）",
+    external: "設定 › 権限で、外部への送信を止めています（CEOが設定を変えない限り使えません）",
   }[r];
 }
 
 /**
  * 権限から、Claude Code に渡す道具・許可する道具・sandbox の要否・ブラウザでの確認と iOS での確認の可否を組み立てる。
- * コマンドの通信と待ち受け（手元のサーバー）は、権限ではなくサンドボックスの選択で決める（Q117・Q124。v0.108）。
- * iOS での確認（Q119）は、その社員の手元のサーバーを開くため、起動のときに待ち受けを許すサンドボックスかどうかで絞る。
+ * コマンドの通信と待ち受け（ローカルサーバー）は、権限ではなくサンドボックスの選択で決める（Q117・Q124。v0.108）。
+ * iOS での確認（Q119）は、その社員のローカルサーバーを開くため、起動のときに待ち受けを許すサンドボックスかどうかで絞る。
  * UltraCode（Q127）は workflow で返し、起動のときに Workflow の道具と --settings の項目を足す（Workflow は確認なしで許す）
  */
 export function toolsFor(db: DatabaseSync, caps: Capability[]) {
@@ -251,7 +252,7 @@ export function toolsFor(db: DatabaseSync, caps: Capability[]) {
   let browser = false;
   let ios = false;
   let workflow = false;
-  // どこから持たせた権限でも、アプリ全体で止めているものは渡さない（設定 › Claude Code・アクセス権限）
+  // どこから持たせた権限でも、アプリ全体で止めているものは渡さない（設定 › 権限・ツール）
   const app = appCapabilities(db);
   const external = externalAllowed(db);
   for (const c of caps) {

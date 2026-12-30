@@ -25,7 +25,7 @@ import {
 import { settingValue, workflowSize } from "../src/setting-values.ts";
 import { type Turn, TurnConnector } from "./turns.ts";
 
-// 設定 › 実行管理の残りの項目とアクセス権限（M7⑥）
+// 設定 › 実行の残りの項目と権限（M7⑥）
 
 const PLAN = {
   tool: "submit_plan",
@@ -178,7 +178,7 @@ describe("実行管理：中断と起動", () => {
   });
 });
 
-describe("アクセス権限", () => {
+describe("権限", () => {
   const own = (t: ReturnType<typeof setup>) =>
     queries.org(t.db).employees.find((e) => e.handle === "ren")?.capabilities;
 
@@ -240,7 +240,7 @@ describe("アクセス権限", () => {
     expect(queries.project(t.db, before)?.folder).toBe(outside.replace(/^\/var\//, "/private/var/"));
   });
 
-  it("設定の値を確認し、AI接続とアクセス権限はPCでだけ変えられる", () => {
+  it("設定の値を確認し、モデルと権限はPCでだけ変えられる", () => {
     const t = setup({});
     expect(() => t.set({ "access.folders": "[" })).toThrow(/読めません/);
     expect(() => t.set({ "access.folders": JSON.stringify(["/no/such/folder"]) })).toThrow(/見つかりません/);
@@ -249,10 +249,10 @@ describe("アクセス権限", () => {
     // 外部への送信を止める・下げるのはスマホからもできる。広げるのはPCだけ（Q114）
     expect(t.set({ "access.external": "read" }, "スマホ").values["access.external"]).toBe("read");
     expect(t.set({ "access.external": "none" }, "スマホ").values["access.external"]).toBe("none");
-    expect(() => t.set({ "access.external": "read" }, "スマホ")).toThrow(/アクセス権限の変更はPCで行います/);
+    expect(() => t.set({ "access.external": "read" }, "スマホ")).toThrow(/「外部送信の制限」の変更はPCで行います/);
     expect(() => t.set({ "access.external": "approved" })).toThrow(/選んでください/);
     expect(() => t.set({ "access.capabilities": "web" }, "スマホ")).toThrow(/PCで行います/);
-    expect(() => t.set({ "ai.manager.model": "opus" }, "スマホ")).toThrow(/AI接続.*PCで行います/);
+    expect(() => t.set({ "ai.manager.model": "opus" }, "スマホ")).toThrow(/「部長の既定モデル」の変更はPCで行います/);
     expect(t.set({ "office.motion": "0" }, "スマホ").values["office.motion"]).toBe("0");
   });
 
@@ -270,7 +270,7 @@ describe("アクセス権限", () => {
     expect(workflowSize(t.db)).toBe("large");
     expect(WORKFLOW_MAX_CONCURRENT[workflowSize(t.db)]).toBe(16);
     expect(() => t.set({ "run.workflowSize": "huge" })).toThrow(/small・medium・large/);
-    // スマホからも変えられる（実行管理の項目）
+    // スマホからも変えられる（設定 › 実行の項目）
     expect(t.set({ "run.workflowSize": "medium" }, "スマホ").values["run.workflowSize"]).toBe("medium");
     // 保存した値が壊れていても既定の小で動かす
     t.db.prepare("UPDATE settings SET value = 'huge' WHERE key = 'run.workflowSize'").run();
@@ -278,24 +278,24 @@ describe("アクセス権限", () => {
   });
 });
 
-describe("安全装置", () => {
-  it("5つの安全装置を内容といまの状態とともに返し、接続を登録すると接続ごとの状態を示す", () => {
+describe("安全対策", () => {
+  it("5つの安全対策を内容といまの状態とともに返し、接続を登録すると接続ごとの状態を示す", () => {
     const t = setup({});
     const list = safetyDevices(t.db);
     expect(list.map((d) => d.name)).toEqual([
-      "取り返しのつかない操作は断る",
-      "送る前に機密の値を調べる",
-      "既定のブランチへは試験が通ってから",
-      "あとから知らせる",
-      "回数に上限を設ける",
+      "取り消せない操作の拒否",
+      "送信前の機密情報チェック",
+      "テスト合格後のみマージ",
+      "事後の通知",
+      "操作回数の制限",
     ]);
-    expect(list[1]?.state).toMatch(/登録した機密値 0 件と、決まった形の値 \d+ 種類を調べます/);
-    expect(list[4]?.state).toMatch(/版の印 1日3回まで、書き込み 1時間に30件まで/);
+    expect(list[1]?.state).toMatch(/登録した機密値 0 件と、APIキーなどの形式 \d+ 種類を検査します/);
+    expect(list[4]?.state).toMatch(/バージョンタグ 1日3回まで、書き込み 1時間に30件まで/);
     const withConn = safetyDevices(t.db, [
       { name: "GitHub「a/b」", limits: { tagsPerDay: 1, writesPerHour: 10 }, protectedBranch: false },
     ]);
-    expect(withConn[2]?.state).toBe("GitHub「a/b」：ブランチの保護なし（AIDC の側で試験の結果を確認します）");
-    expect(withConn[4]?.state).toBe("GitHub「a/b」：版の印 1日1回まで、書き込み 1時間に10件まで");
+    expect(withConn[2]?.state).toBe("GitHub「a/b」：ブランチの保護なし（AIDC がテスト結果を確認）");
+    expect(withConn[4]?.state).toBe("GitHub「a/b」：バージョンタグ 1日1回まで、書き込み 1時間に10件まで");
   });
 });
 

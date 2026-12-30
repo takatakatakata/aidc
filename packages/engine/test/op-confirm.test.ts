@@ -232,7 +232,7 @@ describe("確認の道具", () => {
       hookSpecificOutput: { permissionDecision: "allow" },
     });
     expect(parse(await permissionPrompt(ctx, caller(), { tool_name: "Bash", input })).behavior).toBe("allow");
-    // サンドボックス「広い」（すべての通信先に通信できる）では、許可するドメインの追加をフックで確認しない
+    // サンドボックス「標準」（すべての通信先に通信できる）では、許可するドメインの追加をフックで確認しない
     expect(
       await hookDecision(ctx, caller({ askDomains: false }), {
         tool_name: "Bash",

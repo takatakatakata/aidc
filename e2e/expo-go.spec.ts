@@ -85,23 +85,25 @@ fs.writeFileSync(out + "/metadata.json", "{}");
       return win.getByRole("region", { name: "Expo に公開" });
     };
     let sec = await open();
-    await expect(sec).toContainText("設定 › 外部ツールで Expo を登録すると");
+    await expect(sec).toContainText("設定 › ツールで Expo を登録すると");
     await expect(sec.getByRole("button", { name: "Expo に公開" })).toBeDisabled();
     await win.keyboard.press("Escape");
 
-    // 設定 › 外部ツールで登録する。トークンは前後の数文字だけを示す
+    // 設定 › ツールで登録する。トークンは前後の数文字だけを示す
     await win.getByRole("button", { name: "設定", exact: true }).click();
-    await win.getByRole("tab", { name: "外部ツール" }).click();
+    await win.getByRole("tab", { name: "ツール", exact: true }).click();
+    await win.getByRole("button", { name: "Expoを開く" }).click();
     const expo = win.getByRole("region", { name: "Expo", exact: true });
-    await expect(expo).toContainText("準備が要ります");
+    await expect(expo).toContainText("準備が必要");
     await expo.getByLabel("トークン").fill("expo_0123456789abcdefghijklmnop");
     await expo.getByRole("button", { name: "登録", exact: true }).click();
     await expect(expo).toContainText("ceo-account");
     await expect(expo).toContainText("expo…mnop");
     await expect(expo).not.toContainText("expo_0123456789");
-    await expect(expo).toContainText("使えます");
-    // 送信先の一覧（設定 › アクセス権限の外部への送信）にも出る
-    await win.getByRole("tab", { name: "アクセス権限" }).click();
+    await expect(expo).toContainText("準備完了");
+    // 送信先の一覧（設定 › 権限）にも出る
+    await win.getByRole("tab", { name: "権限", exact: true }).click();
+    await win.getByRole("button", { name: "送信先の一覧を開く" }).click();
     await expect(win.getByRole("cell", { name: /Expo（アカウント：ceo-account）/ })).toBeVisible();
     await shot(win, "expo-1-settings.png");
     await win.getByRole("button", { name: "閉じる" }).click();

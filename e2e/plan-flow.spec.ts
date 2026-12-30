@@ -161,7 +161,7 @@ test("並列の計画書：計画書の確認とプロジェクトの詳細に�
     // スマホ：上から下に流し、同時に進むステップをまとめる
     await win.getByRole("button", { name: "閉じる", exact: true }).click();
     await win.getByRole("navigation", { name: "ツールバー" }).getByRole("button", { name: "設定" }).click();
-    await win.getByRole("tab", { name: "スマホ・タブレットからの操作" }).click();
+    await win.getByRole("tab", { name: "モバイル" }).click();
     await win.getByRole("button", { name: "端末を追加" }).click();
     const pairing = await api<{ url: string }>(win, "POST", "/api/devices/pairings");
     const opened = app.waitForEvent("window");

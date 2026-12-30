@@ -143,7 +143,7 @@ export function buildArgs(request: AgentRunRequest): string[] {
   const hooks: { matcher: string; hooks: { type: "command"; command: string; timeout?: number }[] }[] = [];
   // サンドボックスの外で実行する指定は必ず確認に回す。AIDC に問い合わせるフックが失敗しても効くよう、node を使わずに見分ける（技術検証 M18 t2 H3）
   const unsandboxed = request.sandbox && request.askUnsandboxed && request.permissionPromptTool;
-  // すべての通信先に通信できるサンドボックス（「広い」）では、許可するドメインの追加は確認に回さない（Q124）
+  // すべての通信先に通信できるサンドボックス（「標準」）では、許可するドメインの追加は確認に回さない（Q124）
   const domains = request.askDomains !== false;
   // AIDC に問い合わせるフックがあれば、サンドボックスの外の実行はそこでCEOに確認する（分類器より先に答える。M18 段階Bの終わりの確認）。
   // ないときは grep のフックで確認に回す
@@ -165,7 +165,7 @@ export function buildArgs(request: AgentRunRequest): string[] {
   if (request.sandbox) {
     const filesystem = {
       // 書いてよい場所の外を Bash に書かせない（列挙したものだけ。技術検証 c-area）
-      // サンドボックス「広い」：ホームフォルダなどにも書ける。書けない場所（denyWrite）が優先する（技術検証 M18 t3 W2）
+      // サンドボックス「標準」：ホームフォルダなどにも書ける。書けない場所（denyWrite）が優先する（技術検証 M18 t3 W2）
       ...(request.allowWrite?.length && { allowWrite: request.allowWrite }),
       ...(request.denyWrite?.length && { denyWrite: request.denyWrite }),
       ...(request.denyRead?.length && { denyRead: request.denyRead }),

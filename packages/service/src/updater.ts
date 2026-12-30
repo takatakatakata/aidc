@@ -54,7 +54,7 @@ export function createUpdater(opts: {
   const releaseFor = (version: string): Release => {
     const r = check.release();
     if (!r || r.version !== version)
-      throw new OperationError("新しい版が変わっています。再確認してください", 409, true);
+      throw new OperationError("新しいバージョンが変わっています。再確認してください", 409, true);
     return r;
   };
   const blockedOf = (r: Release | null) =>
@@ -62,7 +62,7 @@ export function createUpdater(opts: {
 
   const status = (): UpdateStatus => {
     const r = check.release();
-    // 取り込んだあとにもっと新しい版が出たら、取り込み直してもらう
+    // 取り込んだあとにもっと新しいバージョンが出たら、取り込み直してもらう
     if (phase === "ready" && r && r.version !== target) {
       phase = "idle";
       target = undefined;
@@ -122,7 +122,7 @@ export function createUpdater(opts: {
     install: (version) => {
       if (phase === "installing") return status();
       if (phase !== "ready" || target !== version)
-        throw new OperationError("先に新しい版をダウンロードしてください", 409, true);
+        throw new OperationError("先に新しいバージョンをダウンロードしてください", 409, true);
       phase = "installing";
       onChange();
       setTimeout(() => {

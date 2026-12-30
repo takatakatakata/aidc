@@ -489,7 +489,7 @@ export function PersonSheet({ id, onBack }: { id: string; onBack?: () => void })
       {copy}
       {e.position === "ceo" && (
         <button type="button" className="btn" onClick={() => nav.open({ kind: "settings", tab: "company" })}>
-          会社情報を開く
+          会社の設定を開く
         </button>
       )}
       <button type="button" className="btn primary" onClick={() => nav.open({ kind: "person-edit", id: e.id })}>
@@ -1191,7 +1191,7 @@ export function PersonForm({
                 <div className="field-text">
                   CEO・経営
                   <div className="help-in">
-                    CEOは人が担うため、モデルやスキルは設定しません。会社名は設定の会社情報で変更します。
+                    CEOは人が担うため、モデルやスキルは設定しません。会社名は「設定 › 会社」で変更します。
                   </div>
                 </div>
               </div>

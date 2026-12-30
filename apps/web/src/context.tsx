@@ -1,5 +1,5 @@
 import type { CeoRequest, OpConfirm, Org } from "@aidc/shared";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect, useId } from "react";
 
 /** 重ねて開くシート */
 export type SheetState =
@@ -13,8 +13,13 @@ export type SheetState =
   | { kind: "document"; id: string; version?: number }
   | { kind: "library"; place?: string }
   | { kind: "usage" }
-  | { kind: "settings"; tab?: "ai" | "run" | "notify" | "office" | "access" | "tools" | "data" | "company" | "setup" }
-  | { kind: "guide" }
+  | {
+      kind: "settings";
+      /** 開く分類。なければ最初の分類 */
+      tab?: SettingsTab;
+    }
+  /** page は目次の項目（設定から戻ったときに同じ項目を開く） */
+  | { kind: "guide"; page?: string }
   /** 初回の案内（PCでだけ） */
   | { kind: "setup" }
   /** アップデート（PCでだけ） */
@@ -63,6 +68,35 @@ export interface LeaveGuard {
   dirty(): boolean;
   /** 下書きに保存する。保存できたら true */
   save(): Promise<boolean>;
+  /** 下書きに残せない画面（設定）。離れる前に、失われることだけを確かめる */
+  plain?: boolean;
+}
+
+/** 設定の分類（左の一覧の項目） */
+export type SettingsTab =
+  | "device"
+  | "stop"
+  | "perm"
+  | "tools"
+  | "model"
+  | "run"
+  | "company"
+  | "look"
+  | "notify"
+  | "mobile"
+  | "data"
+  | "app";
+
+/** 自分の保存を持つ欄（トークンや機密値の入力など）が、書きかけであることを設定の画面に知らせる */
+export const UnsavedContext = createContext<((id: string, on: boolean) => void) | null>(null);
+
+export function useUnsaved(on: boolean) {
+  const id = useId();
+  const tell = useContext(UnsavedContext);
+  useEffect(() => {
+    tell?.(id, on);
+    return () => tell?.(id, false);
+  }, [tell, id, on]);
 }
 
 export interface AppData {
@@ -76,7 +110,7 @@ export interface AppData {
   /** いま開いている作成画面の守り。画面を閉じるときに外す */
   setGuard(g: LeaveGuard | null): void;
   /** 画面の中で入力を捨てる操作（ほかの下書きを開く・部署の一覧で別の項目を選ぶ）の前に、守りを通す */
-  leave(go: () => void): void;
+  leave(go: () => void, dirty?: boolean): void;
 }
 
 export const AppContext = createContext<AppData | null>(null);

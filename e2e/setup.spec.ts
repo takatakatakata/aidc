@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { _electron as electron, expect, test } from "@playwright/test";
 import { toolbar } from "./ui.ts";
 
-// 初回の案内（M10⑤・要件定義書 Q011）：新しい会社で起動すると開き、閉じたら次からは開かない。設定 › 初回設定手順から開き直せる
+// 初回の案内（M10⑤・要件定義書 Q011）：新しい会社で起動すると開き、閉じたら次からは開かない。使い方 › 初回設定から開き直せる
 
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
 
@@ -38,9 +38,9 @@ test("新しい会社で起動すると初回の案内が開き、Claude Code・
     await guide.getByRole("button", { name: "閉じて始める" }).click();
     await expect(guide).toBeHidden();
 
-    // 設定 › 初回設定手順から開き直せる
-    await toolbar(win).getByRole("button", { name: "設定" }).click();
-    await win.getByRole("tab", { name: "初回設定手順", exact: true }).click();
+    // 使い方 › 初回設定から開き直せる
+    await toolbar(win).getByRole("button", { name: "使い方" }).click();
+    await win.getByRole("tab", { name: "初回設定", exact: true }).click();
     await expect(win.getByText("ダウンロードとインストール")).toBeVisible();
     await expect(win.getByText(/現在の状態：試験用の応答で動いています/)).toBeVisible();
     await win.getByRole("button", { name: "初回の案内を開く" }).click();

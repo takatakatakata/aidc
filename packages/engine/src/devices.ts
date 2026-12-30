@@ -17,7 +17,7 @@ const TOUCH_MS = 60_000;
 const MAX_FAILURES = 20;
 const FAILURE_WINDOW_MS = 10 * 60_000;
 const STALE = "端末の状態がほかの画面で変わっています。最新の状態に更新してください";
-const BAD_CODE = "このQRコードは使えません。PCの「設定 › スマホ・タブレットからの操作」で表示し直してください";
+const BAD_CODE = "このQRコードは使えません。PCの「設定 › モバイル」で表示し直してください";
 
 interface Row {
   id: string;
@@ -64,7 +64,7 @@ function sweep(db: DatabaseSync) {
   );
 }
 
-/** 設定 › スマホからの操作 の端末の一覧（許可待ち・登録済み・解除したもの。QRコードを表示中のものは出さない） */
+/** 設定 › モバイル の端末の一覧（許可待ち・登録済み・解除したもの。QRコードを表示中のものは出さない） */
 export function listDevices(db: DatabaseSync): Device[] {
   return all<Row>(
     db,

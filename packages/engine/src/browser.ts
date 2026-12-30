@@ -23,7 +23,7 @@ import { ownTmp } from "./temp.ts";
 // AIDC が sandbox の外で Chrome を起動し、作業フォルダの HTML を開いて操作し、結果と画面の写しを返す。
 // 作業フォルダのファイルは、AIDC がこの Mac の中だけの住所（http://127.0.0.1:ポート）で配って開く
 // （file:// では Chrome が <script type="module"> の読み込みを止めるため。配る仕組みはファイルを返すだけで、コードは動かさない）。
-// 社員が手元のサーバー（Q117）を立てていれば、その住所（127.0.0.1・localhost のそのポート）も開ける。
+// 社員がローカルサーバー（Q117）を立てていれば、その住所（127.0.0.1・localhost のそのポート）も開ける。
 // 守ること：開けるのは作業フォルダの中のファイルと社員のサーバーだけ。ほかの通信はすべて止める。毎回使い捨てのプロフィールで開き、
 // 利用者の Chrome の履歴・ログインには触れない。画面を出さず（headless）、音を消し、時間の上限で必ず閉じる。
 // Chrome とは DevTools の仕組み（--remote-debugging-pipe）で直接やり取りし、ほかのライブラリを使わない。
@@ -59,7 +59,7 @@ export type BrowserStep =
 export interface BrowserCheckInput {
   /** 作業フォルダの中の HTML（作業フォルダからの相対の場所）。url を開くときは空 */
   file: string;
-  /** 社員の手元のサーバーの住所（http://127.0.0.1:ポート/…）。file の代わりに開く */
+  /** 社員のローカルサーバーの住所（http://127.0.0.1:ポート/…）。file の代わりに開く */
   url?: string;
   /** 場所に続ける ?… や #…（確認用のモードなど） */
   suffix?: string;
@@ -89,7 +89,7 @@ export function chromePath(): string | undefined {
   return [join("/Applications", app), join(homedir(), "Applications", app)].find((p) => existsSync(p));
 }
 
-/** 設定 › 外部ツールの「Chrome」：Chrome があるかと版（Info.plist から読む。起動はしない） */
+/** 設定 › ツールの「Chrome」：Chrome があるかと版（Info.plist から読む。起動はしない） */
 export function chromeSetupView(chrome = chromePath()): ChromeSetupView {
   if (!chrome) return { found: false, app: null, version: null };
   const app = chrome.includes(".app/") ? chrome.slice(0, chrome.indexOf(".app/") + 4) : chrome;

@@ -2,7 +2,7 @@ import type { AdvisorThread, CeoRequest, Device, OpConfirm, Org } from "@aidc/sh
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { AdvisorRoom } from "./Advisor.tsx";
 import { useLive } from "./api.ts";
-import { AppContext, type AppData, type MessageTarget, type SheetState, useApp } from "./context.tsx";
+import { AppContext, type AppData, type MessageTarget, type SettingsTab, type SheetState, useApp } from "./context.tsx";
 import { isOpen } from "./labels.ts";
 import { Room as MsgRoom } from "./MessagePanel.tsx";
 import { isOpenOp, OpConfirmCard } from "./OpConfirmCard.tsx";
@@ -10,6 +10,7 @@ import { standalone } from "./Push.tsx";
 import { setSwitchGuard } from "./phone.ts";
 import { OfflineBar, type OpenLink, PC_ONLY_LIST, PC_ONLY_NOTE, ThisDevice, useOpenLinks } from "./RemoteParts.tsx";
 import { RequestCard } from "./RequestCard.tsx";
+import { phoneSettings } from "./Settings.tsx";
 import { TopSheet, useSheetStack } from "./Sheets.tsx";
 import { Icon, PhoneRow, TabBar, TabPanel, WithMore } from "./ui.tsx";
 import { useProjectTitles, useShownOpen } from "./useShown.ts";
@@ -338,9 +339,18 @@ const SETTINGS_LINKS: [string, string, SheetState][] = [
   ["全体進捗", "今動いているプロジェクトの状態", { kind: "overview" }],
   ["資料室", "成果物と参考資料", { kind: "library" }],
   ["業務履歴", "組織と設定の変更の記録", { kind: "history" }],
-  ["設定", "実行管理・通知設定・会社情報", { kind: "settings", tab: "run" }],
-  ["使い方", "AIDC が動ける範囲（社員にできること）", { kind: "guide" }],
+  ["使い方", "AIDC の動作範囲と、社員にできること", { kind: "guide" }],
 ];
+
+/** 分類の名前は短い1語なので、中身を添える */
+const SETTINGS_SUB: Partial<Record<SettingsTab, string>> = {
+  stop: "外部送信、権限モード、サンドボックスの制限を強める",
+  run: "同時実行数、制限時間、失敗・中断時の動作",
+  company: "会社名、CEOの名前とID",
+  look: "計画書の確認、参考料金",
+  notify: "通知方法、通知を停止する時間帯",
+  app: "常駐、スリープ防止、バージョン、設定の変更履歴",
+};
 
 function PhoneSettings({ device }: { device: Device }) {
   const { nav } = useApp();
@@ -351,6 +361,19 @@ function PhoneSettings({ device }: { device: Device }) {
           <PhoneRow key={name} title={name} sub={sub} onClick={() => nav.open(st)} />
         ))}
       </ul>
+      <section className="ph-section">
+        <h2 className="ph-h2">AIDC の設定</h2>
+        <ul className="ph-rows">
+          {phoneSettings().map(([tab, name]) => (
+            <PhoneRow
+              key={tab}
+              title={name}
+              sub={SETTINGS_SUB[tab]}
+              onClick={() => nav.open({ kind: "settings", tab })}
+            />
+          ))}
+        </ul>
+      </section>
       <section className="ph-section">
         <h2 className="ph-h2">この端末</h2>
         <ThisDevice device={device} />

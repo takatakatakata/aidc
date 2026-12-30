@@ -30,7 +30,7 @@ describe("計画書の確認で、はじめから付ける承認の印（要件 
       step("n4", "第5回 CEO 承認（最後の版）", { hint: true }),
       step("n5", "第5回 試験"),
     ];
-    // 設定によらず、前の版の印は引き継ぐ。前の版と部長の推奨が重なれば「前の版から」とする
+    // 設定によらず、前のバージョンタグは引き継ぐ。前の版と部長の推奨が重なれば「前の版から」とする
     expect([...initialApprovals(after, before, false)]).toEqual([
       ["n3", "previous"],
       ["n4", "previous"],

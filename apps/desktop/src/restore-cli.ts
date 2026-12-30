@@ -176,7 +176,7 @@ export async function restoreCli(args: string[], io: CliIo, env: CliEnv): Promis
       pruneBackups(dataDir);
       io.print("");
       io.print(restoreMessage(report).replace(/^- 復元の直前の状態は.*\n?/m, before ? "$&" : ""));
-      io.print("Claude Code のログインは、アプリを開いて 設定 › Claude Code の「接続テスト」で確認してください。");
+      io.print("Claude Code のログインは、アプリを開いて 設定 › アプリ の「接続テスト」で確認してください。");
     } finally {
       store.close();
     }

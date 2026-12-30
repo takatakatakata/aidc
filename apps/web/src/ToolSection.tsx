@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { WithMore } from "./ui.tsx";
 
-// 設定 › 外部ツールの1つの欄の形（要件「設定 › 外部ツール」、v0.117）：
+// 設定 › ツールで1つを開いたときの形：
 // 準備の状態、何に使うか、接続の手順（CEO が行うこと）、そのあとに確かめ直すボタンと接続の設定を置く
 
-/** 外部ツールの1つの欄。ready が undefined のあいだは確かめている途中 */
+/** 1つのツールの画面。ready が undefined のあいだは確かめている途中 */
 export function ToolSection({
   id,
   title,
@@ -30,7 +30,7 @@ export function ToolSection({
       <div className="tool-head">
         <h3 id={`tool-${id}-h`}>{title}</h3>
         <span className={ready === undefined ? "tool-state muted" : ready ? "tool-state ok" : "tool-state need"}>
-          {ready === undefined ? "確認中…" : ready ? "使えます" : "準備が要ります"}
+          {ready === undefined ? "確認中…" : ready ? "準備完了" : "準備が必要"}
         </span>
       </div>
       <WithMore more={more}>

@@ -7,7 +7,7 @@ import { EditButtons, SettingRow } from "./SettingRow.tsx";
 import { ToolSection } from "./ToolSection.tsx";
 import { Icon, Notice, SectionHead, WithMore } from "./ui.tsx";
 
-// iPhone に入れる（要件 Q122 (9)）。プロジェクトの詳細の項目と、設定 › 外部ツールの署名と iPhone の準備の様子。
+// iPhone に入れる（要件 Q122 (9)）。プロジェクトの詳細の項目と、設定 › ツールの署名と iPhone の準備の様子。
 // チームの ID・証明書の名前・端末の名前は、API が返さないため画面にも出ない
 
 const day = (iso: string) =>
@@ -34,8 +34,8 @@ const deviceState = (d: IphoneDeviceView) =>
       : !d.developerMode
         ? "デベロッパモードがオフです"
         : d.connected
-          ? "つながっています"
-          : "つながっていません";
+          ? "接続中"
+          : "未接続";
 
 /** 確かめの間に端末を止めないための案内（Q128 (5)） */
 export const LOCK_NOTE =
@@ -142,7 +142,7 @@ export function IphoneSection({ projectId }: { projectId: string }) {
               <pre>{job.log}</pre>
             </details>
           )}
-          <p className="muted small">署名と iPhone の準備の様子は、設定 › 外部ツールで確認できます。</p>
+          <p className="muted small">署名と iPhone の準備の様子は、設定 › ツールで確認できます。</p>
         </div>
       )}
       {!working && apps.length > 0 && (
@@ -172,10 +172,10 @@ const IPHONE_STEPS = [
   "同じ画面でチームを選び、「Manage Certificates…」で「Apple Development」の証明書を作ります。",
   "iPhone をケーブルでこの Mac につなぎ、iPhone に出る「このコンピュータを信頼しますか？」で「信頼」を選びます。",
   "iPhone の「設定」の「プライバシーとセキュリティ」で「デベロッパモード」をオンにし、再起動します（この項目は、Mac とつないだあとに出ます）。",
-  "「再確認」を押します。初めて入れるときは、キーチェーンが署名の鍵を使ってよいかを聞くので、許可します。",
+  "「再確認」を押します。初回のインストール時に、署名用の鍵の使用についてキーチェーンの確認が出たら、許可します。",
 ];
 
-/** 設定 › 外部ツールの「Xcode と iPhone」（Q122 (9)、v0.117 でアクセス権限から移した） */
+/** 設定 › ツールの「iPhone・iPad の実機」（Q122 (9)、v0.117 でアクセス権限から移した） */
 export function IphoneSettings() {
   const res = useLive<IphoneSetupView>("/api/connections/iphone", ["settings"]);
   const [fresh, setFresh] = useState<IphoneSetupView>();
@@ -196,9 +196,9 @@ export function IphoneSettings() {
   return (
     <ToolSection
       id="iphone"
-      title="Xcode と iPhone"
+      title="iPhone・iPad の実機"
       ready={s ? s.missing.length === 0 : undefined}
-      purpose="作ったアプリを、つないだ iPhone・iPad に入れるために使います。"
+      purpose="作成したアプリを、接続した iPhone・iPad にインストールするために使います。"
       more="Xcode のプロジェクト（Godot の書き出しなど）を、プロジェクトの詳細の「iPhone にインストール」で、AIDC がビルドして署名します。プロジェクトの「実機での確認」で端末を選ぶと、部署が自分でインストールして起動し、記録を持ち帰れます。署名の鍵はこの Mac のキーチェーンにあり、社員は使えません。チームの ID・証明書の名前・端末の名前は、画面・記録に出さず、保存しません。"
       steps={IPHONE_STEPS}
     >
@@ -208,43 +208,43 @@ export function IphoneSettings() {
         <>
           <p>
             {s.missing.length
-              ? "足りないものがあります。そろうと入れられます。"
+              ? "不足しているものがあります。すべてそろうと、インストールできます。"
               : s.willPrepare
-                ? "入れられます。初めて入れるときに、AIDC が Xcode で開発用のプロファイルを用意します。"
+                ? "インストールできます。開発用のプロファイルは、初回に AIDC が用意します。"
                 : "必要なものはすべてそろっています。"}
           </p>
           <ul className="ios-parts">
-            <Row name="Xcode" ok={s.xcode} text={s.xcode ? "あります" : "ありません"} />
+            <Row name="Xcode" ok={s.xcode} text={s.xcode ? "インストール済み" : "未インストール"} />
             <Row
-              name="開発者登録のチーム"
+              name="開発チーム"
               ok={s.team === "paid"}
               text={
                 s.team === "paid"
                   ? "有料のチーム（Apple Developer Program）"
                   : s.team === "free"
-                    ? "無料のアカウント（使えません）"
+                    ? "無料のアカウント（利用不可）"
                     : "Xcode にログインしていません"
               }
             />
             <Row
               name="開発用の証明書"
               ok={Boolean(s.certificate)}
-              text={s.certificate ? `${day(s.certificate.expires)}まで` : "ありません"}
+              text={s.certificate ? `${day(s.certificate.expires)}まで` : "未作成"}
             />
             <Row
               name="開発用のプロファイル"
               ok
               text={
                 s.profile
-                  ? `${day(s.profile.expires)}まで${s.profile.device ? "（つないだ iPhone を含みます）" : "（つないだ iPhone を含みません。入れるときに用意します）"}`
-                  : "ありません（入れるときに用意します）"
+                  ? `${day(s.profile.expires)}まで${s.profile.device ? "（接続中の iPhone に対応）" : "（接続中の iPhone は未登録。インストール時に登録します）"}`
+                  : "未作成（インストール時に作成します）"
               }
             />
             {(s.devices ?? []).length === 0 ? (
               <Row
                 name="iPhone・iPad"
                 ok={Boolean(d?.connected && d.paired && d.developerMode)}
-                text={d ? `${d.model}・iOS ${d.os}` : "つながっていません"}
+                text={d ? `${d.model}・iOS ${d.os}` : "未接続"}
               />
             ) : (
               s.devices.map((x) => (
@@ -252,7 +252,7 @@ export function IphoneSettings() {
                   key={x.key}
                   name="iPhone・iPad"
                   ok={x.ready}
-                  text={`${x.model}・${deviceText(x)}${x.inProfile ? "" : "（プロファイルに入っていません。入れるときに用意します）"}`}
+                  text={`${x.model}・${deviceText(x)}${x.inProfile ? "" : "（プロファイルに未登録。インストール時に登録します）"}`}
                 />
               ))
             )}
@@ -360,14 +360,14 @@ function DevicesEdit({
         }
       >
         <p className="muted small">
-          選んだ端末で、部署がアプリを確かめられます。アプリの通信は止められないため、外部への送信が「権限のとおり」のときだけ使えます。
+          選んだ端末で、部署がアプリを確かめられます。アプリの通信は止められないため、外部送信の制限が「権限に従う」のときだけ使えます。
         </p>
       </WithMore>
       <Notice text={res.error} />
       {!res.data && !res.error && <p className="muted small">つないだ端末を確認しています…</p>}
       {res.data && known.length === 0 && (
         <p className="muted small">
-          つないだことのある端末がありません。設定 › 外部ツールの「Xcode と iPhone」で確認してください。
+          つないだことのある端末がありません。設定 › ツールの「iPhone・iPad の実機」で確認してください。
         </p>
       )}
       {known.length > 0 && (

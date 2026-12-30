@@ -64,7 +64,7 @@ export function PushControl({ device, method, onChange }: { device: Device; meth
       )}
       {support === "unsupported" && <p className="ph-note">このブラウザは通知に対応していません。</p>}
       {method === "app" && (
-        <p className="ph-note">「設定 › 通知設定」で「アプリ内だけ」にしているため、この端末には通知を送りません。</p>
+        <p className="ph-note">「設定 › 通知」で「アプリ内通知のみ」にしているため、この端末には通知を送りません。</p>
       )}
       {error && (
         <p className="ph-error" role="alert">

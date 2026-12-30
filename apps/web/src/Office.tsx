@@ -95,7 +95,7 @@ export function Office({ visible }: { visible: () => { w: number; h: number } })
     engineRef.current?.setData(depts, people);
   }, [depts, people]);
 
-  // 設定 › オフィス表示（名前の札、状態の吹き出し、動き、部署の札、最初に開くエリア）
+  // 設定 › 表示（名前の札、状態の吹き出し、動き、部署の札、最初に開くエリア）
   const v = settings.data?.values;
   const names = v?.["office.names"] === "hover" ? "hover" : "always";
   const bubbles = v?.["office.bubbles"] !== "0";

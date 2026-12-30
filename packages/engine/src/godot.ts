@@ -9,7 +9,7 @@ import { OperationError } from "./util.ts";
 
 // Godot（要件 Q122 (10)、技術検証 M19 t7）。CEO が「アプリケーション」フォルダに入れた Godot 4 と、Godot の
 // 「書き出しのひな形の管理」で入れたひな形を AIDC が確かめる。AIDC は Godot を入れたり更新したりしない。
-// 使える状態のとき、権限「Bash」を持ち、サンドボックスが「広い」かサンドボックスなしの社員に、場所と版を伝え、
+// 使える状態のとき、権限「Bash」を持ち、サンドボックスが「標準」かサンドボックスなしの社員に、場所と版を伝え、
 // AIDC のスキル「godot」を必ず付ける
 
 /** 確かめを使い回す時間 */
@@ -33,7 +33,7 @@ export interface GodotUse {
   version: string;
 }
 
-/** 社員が Godot を使えるか：権限「Bash」を持ち、サンドボックスが「広い」かサンドボックスなし（Godot はホームフォルダに書くため） */
+/** 社員が Godot を使えるか：権限「Bash」を持ち、サンドボックスが「標準」かサンドボックスなし（Godot はホームフォルダに書くため） */
 export const godotFor = (use: GodotUse | undefined, caps: readonly string[], fence: Fence): GodotUse | undefined =>
   use && caps.includes("command") && fence !== "standard" ? use : undefined;
 
@@ -132,7 +132,7 @@ export function fakeGodot(o: { usable?: boolean } = {}) {
   );
 }
 
-/** 設定 › 外部ツールの「Godot」 */
+/** 設定 › ツールの「Godot」 */
 export async function godotSetupView(ctx: Ctx, fresh = false): Promise<GodotSetupView> {
   if (!ctx.godot) throw new OperationError("この AIDC では Godot を確認できません", 404);
   return (await ctx.godot.check(fresh)).view;

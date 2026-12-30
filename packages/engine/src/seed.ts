@@ -106,7 +106,7 @@ export function backfillAppearance(db: DatabaseSync) {
 /**
  * 初めて起動したときの初期データ。CEOと相談役、役割の一覧を用意する（部署と社員はCEOが人事で作る）。
  * sample を選ぶと、試験と開発用に部署1つ・部長1人・メンバー3人も用意する（M2〜M3の初期データ）。
- * 会社名とCEOの名前・IDは仮のもので、設定の会社情報で変更できる。
+ * 会社名とCEOの名前・IDは仮のもので、設定 › 会社 で変更できる。
  */
 export function seedIfEmpty(db: DatabaseSync, kind: "empty" | "sample" = "empty"): boolean {
   if (one(db, "SELECT id FROM company")) return false;

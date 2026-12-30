@@ -12,7 +12,7 @@ import { when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import { Notice, SectionHead } from "./ui.tsx";
 
-// 設定 › スマホ・タブレットからの操作（要件「スマホ・タブレットからの操作」。PCでだけ開く）：Tailscale での接続の準備、
+// 設定 › スマホ・タブレット（要件「スマホ・タブレットからの操作」。PCでだけ開く）：Tailscale での接続の準備、
 // 登録用のQRコードと許可、登録した端末の一覧と解除、スマホ・タブレットからの操作全体の有効・無効
 
 type Key = keyof SettingsValues;
@@ -22,14 +22,13 @@ export function MobileTab({ value, set }: TabProps) {
   const enabledId = useId();
   return (
     <>
-      <Connection />
       <section className="section">
         <h3>スマホ・タブレットからの操作</h3>
         <Field
-          label="スマホ・タブレットからの操作"
+          label="操作の許可"
           id={enabledId}
-          help="無効にすると、登録した端末からも操作できなくなります。"
-          more="端末を失くしたときは、下の一覧で、その端末の登録を解除してください。"
+          help="オフにすると、登録済みの端末からも操作できなくなります。"
+          more="端末を紛失した場合は、下の一覧で、その端末の登録を解除してください。"
         >
           <label className="switch">
             <input
@@ -38,36 +37,37 @@ export function MobileTab({ value, set }: TabProps) {
               checked={value("mobile.enabled") === "1"}
               onChange={(e) => set("mobile.enabled", e.target.checked ? "1" : "0")}
             />
-            有効にする
+            許可する
           </label>
         </Field>
       </section>
+      <Connection />
       <Devices />
     </>
   );
 }
 
 const TAILSCALE: Record<MobileStatus["tailscale"], string> = {
-  missing: "入っていません",
-  stopped: "動いていません（起動してログインしてください）",
-  running: "動いています",
+  missing: "未インストール",
+  stopped: "停止中（起動してログインしてください）",
+  running: "動作中",
 };
 
 /** いまの状態から、次にやること */
 function nextSteps(s: MobileStatus): { title: string; steps: React.ReactNode[] } | null {
   if (s.tailscale === "missing")
     return {
-      title: "Tailscale を入れる",
+      title: "Tailscale をインストール",
       steps: [
         <>
-          このPCに Tailscale を入れます（
+          このPCに Tailscale をインストールします（
           <a className="mobile-next-link" href="https://tailscale.com/download/mac" target="_blank" rel="noreferrer">
             Mac 版のダウンロード
           </a>
-          ）。入れたら起動して、自分のアカウントでログインします。
+          ）。インストール後に起動し、自分のアカウントでログインします。
         </>,
-        "iPhone に App Store から Tailscale を入れ、PCと同じアカウントでログインします。",
-        "入れ終わったら、右上の「再確認」を押してください。",
+        "iPhone に App Store から Tailscale をインストールし、PCと同じアカウントでログインします。",
+        "終わったら、右上の「再確認」を押してください。",
       ],
     };
   if (s.tailscale === "stopped")
@@ -108,8 +108,8 @@ function nextSteps(s: MobileStatus): { title: string; steps: React.ReactNode[] }
     };
   if (!s.served)
     return {
-      title: "スマホ・タブレットからの受け付けを始める",
-      steps: ["下の「端末を追加」を押すと、スマホ・タブレットからの受け付けを始めて、登録用のQRコードを出します。"],
+      title: "スマホ・タブレットからの接続を開始",
+      steps: ["下の「端末を追加」を押すと、スマホ・タブレットからの接続を開始して、登録用のQRコードを出します。"],
     };
   return null;
 }
@@ -139,8 +139,8 @@ function Connection() {
       <div className="section-head">
         <SectionHead
           title="接続の準備"
-          note="PCが起動していて、Tailscale につながっている間だけ使えます。"
-          more="スマホ・タブレットからは、自分の端末だけをつなぐ非公開のネットワーク（Tailscale）を通してこのPCにつなぎます。インターネットには公開しません。"
+          note="PCが起動し、Tailscale に接続している間だけ使えます。"
+          more="スマホ・タブレットからは、自分の端末だけの非公開ネットワーク（Tailscale）を通して、このPCに接続します。インターネットには公開しません。"
         />
         <button type="button" className="btn sm" onClick={() => void status.reload()}>
           再確認
@@ -163,7 +163,7 @@ function Connection() {
           {s.tailscale === "running" && (
             <div className="row">
               <span className="label">HTTPS 証明書</span>
-              <span className="value">{s.https ? "使えます" : "有効になっていません"}</span>
+              <span className="value">{s.https ? "有効" : "無効"}</span>
             </div>
           )}
           {s.tailscale === "running" && (
@@ -171,10 +171,10 @@ function Connection() {
               <span className="label">スマホ・タブレットからの接続</span>
               <span className="value">
                 {s.served
-                  ? `${s.url} で受け付けています`
+                  ? `${s.url} で接続できます`
                   : s.otherProxy
-                    ? `中継がほかの用途で使われています（${s.otherProxy}）`
-                    : "受け付けていません"}
+                    ? `中継がほかの用途で使用中です（${s.otherProxy}）`
+                    : "停止中"}
               </span>
             </div>
           )}
@@ -182,7 +182,7 @@ function Connection() {
       )}
       {next && (
         <div className="mobile-next">
-          <h4 className="mobile-next-title">次にやること：{next.title}</h4>
+          <h4 className="mobile-next-title">次の手順：{next.title}</h4>
           <ol className="mobile-next-steps">
             {next.steps.map((st, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: 手順の順番は変わらない
@@ -193,24 +193,24 @@ function Connection() {
       )}
       {s?.served && (
         <>
-          <p className="muted small">PCや Tailscale のネットワークの名前を変えたら、端末を登録し直してください。</p>
+          <p className="muted small">PCや Tailscale の名前を変えたら、端末の再登録が必要です。</p>
           {asking ? (
             <div className="confirm-bar" role="alert">
               <span className="confirm-text">
-                スマホ・タブレットからの受け付けをやめます（Tailscale
+                スマホ・タブレットからの接続を停止します（Tailscale
                 の中継を外します）。登録した端末は残り、「端末を追加」で再開できます。
               </span>
               <button type="button" className="btn sm" onClick={() => setAsking(false)}>
-                やめない
+                キャンセル
               </button>
               <button type="button" className="btn sm primary" disabled={busy} onClick={() => void stop()}>
-                受け付けをやめる
+                接続を停止
               </button>
             </div>
           ) : (
             <div className="btns">
               <button type="button" className="btn sm" onClick={() => setAsking(true)}>
-                受け付けをやめる
+                接続を停止
               </button>
             </div>
           )}
@@ -328,7 +328,7 @@ function Devices() {
               <th>端末名</th>
               <th>種類</th>
               <th>登録日</th>
-              <th>最後の接続</th>
+              <th>最終接続</th>
               <th>本人確認</th>
               <th>通知</th>
               <th>
@@ -342,9 +342,9 @@ function Devices() {
                 <td>{d.name}</td>
                 <td className="nowrap">{DEVICE_KIND_LABEL[d.kind]}</td>
                 <td className="nowrap">{when(d.approvedAt)}</td>
-                <td className="nowrap">{d.lastSeenAt ? when(d.lastSeenAt) : "まだありません"}</td>
+                <td className="nowrap">{d.lastSeenAt ? when(d.lastSeenAt) : "なし"}</td>
                 <td className="nowrap">{d.hasPasskey ? "パスキー" : "未登録"}</td>
-                <td className="nowrap">{d.hasPush ? "受け取る" : "受け取らない"}</td>
+                <td className="nowrap">{d.hasPush ? "オン" : "オフ"}</td>
                 <td>
                   <button
                     type="button"

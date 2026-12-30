@@ -98,22 +98,22 @@ test("権限プロンプトに受信箱から答え、今後も許可した操�
         .permission_mode;
     await row("権限モード").getByRole("button", { name: "権限モードを変更" }).click();
     await row("権限モード")
-      .getByRole("radio", { name: /Manual（毎回CEOに聞く）/ })
+      .getByRole("radio", { name: /^Manual/ })
       .check();
     expect(mode()).toBe("");
     await row("権限モード").getByRole("button", { name: "保存", exact: true }).click();
     await expect(row("権限モード").getByRole("radio")).toHaveCount(0);
-    await expect(row("権限モード")).toContainText("Manual（毎回CEOに聞く）");
+    await expect(row("権限モード")).toContainText("Manual");
     expect(mode()).toBe("ask");
 
-    // サンドボックス（Q124）：既定は「広い」。サンドボックスなしは守られなくなるものを確かめてから選ぶ
+    // サンドボックス（Q124）：既定は「標準」。サンドボックスなしは守られなくなるものを確かめてから選ぶ
     const fenceOf = () => (db.prepare("SELECT fence FROM projects WHERE id = ?").get(p.id) as { fence: string }).fence;
     const fence = row("サンドボックス");
-    await expect(fence).toContainText("会社全体の既定（広い）");
+    await expect(fence).toContainText("会社全体の既定（標準）");
     await fence.getByRole("button", { name: "サンドボックスを変更" }).click();
     await fence.getByRole("radio", { name: /^サンドボックスなし/ }).check();
     const risk = fence.getByRole("region", { name: "このプロジェクトをサンドボックスなしにします" });
-    await expect(risk).toContainText("AIDC の合言葉と保存データ");
+    await expect(risk).toContainText("AIDC の認証情報と保存データ");
     const go = fence.getByRole("button", { name: "サンドボックスなしにする" });
     await expect(go).toBeDisabled();
     await risk.scrollIntoViewIfNeeded();
@@ -124,9 +124,9 @@ test("権限プロンプトに受信箱から答え、今後も許可した操�
     await expect(fence).toContainText("サンドボックスなし");
     expect(fenceOf()).toBe("none");
     await fence.getByRole("button", { name: "サンドボックスを変更" }).click();
-    await fence.getByRole("radio", { name: /^作業フォルダだけ/ }).check();
+    await fence.getByRole("radio", { name: /^強化/ }).check();
     await fence.getByRole("button", { name: "保存", exact: true }).click();
-    await expect(fence).toContainText("作業フォルダだけ");
+    await expect(fence).toContainText("強化");
     await expect(fence.getByRole("radio")).toHaveCount(0);
     expect(fenceOf()).toBe("standard");
     db.close();

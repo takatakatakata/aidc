@@ -49,20 +49,25 @@ test("CEOのスキルを使わせてよいものに選び、役割に付け、�
     const win = await app.firstWindow();
     await expect(win.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
 
-    // 設定 › Claude Code：見つけたスキルが「新しく見つかった」と出て、選ぶまで誰にも使わせない
+    // 設定 › ツール：見つけたスキルが「新規」と出て、選ぶまで誰にも使わせない
     await win.getByRole("button", { name: "設定", exact: true }).click();
-    await win.getByRole("tab", { name: "Claude Code", exact: true }).click();
+    await win.getByRole("tab", { name: "ツール", exact: true }).click();
+    await expect(win.getByText("2件中0件を許可")).toBeVisible();
+    await expect(win.getByText("新規2件")).toBeVisible();
+    await win.getByRole("button", { name: "スキルを開く" }).click();
     const sec = win.getByRole("region", { name: "スキル・プラグイン・MCP" });
-    await expect(sec.getByText("新しく見つかった道具が2つあります")).toBeVisible();
+    await expect(sec.getByText("新規が2件あります")).toBeVisible();
     await expect(sec.getByText("資料の作り方")).toBeVisible();
     await sec.getByRole("checkbox", { name: /^slides/ }).check();
     await shot(win, "tools-1-company.png");
-    await sec.getByRole("button", { name: "道具の選択を保存" }).click();
-    await expect(sec.getByText(/新しく見つかった道具が/)).toBeHidden();
-    // 「すべて」は、危なさを示してから選ぶ
-    await sec.getByRole("checkbox", { name: "すべて（あなたが後から入れたものも）" }).first().click();
-    await expect(sec.getByText(/後から入れたスキルも、そのまま社員に許可します/)).toBeVisible();
+    await win.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(sec.getByText(/^新規が/)).toBeHidden();
+    // 「すべて許可」は、リスクを示してから選ぶ
+    await sec.getByRole("checkbox", { name: /^すべて許可/ }).click();
+    await expect(sec.getByRole("region", { name: "スキルをすべて許可する前の確認" })).toBeVisible();
     await sec.getByRole("button", { name: "キャンセル", exact: true }).click();
+    await win.getByRole("button", { name: "ツールに戻る" }).click();
+    await expect(win.getByText("2件中1件を許可")).toBeVisible();
     const view = await api<{ allowed: string[] }>(win, "GET", "/api/claude-tools");
     expect(view.allowed).toEqual(["skill:slides"]);
     await win.getByRole("button", { name: "閉じる" }).click();

@@ -374,7 +374,7 @@ export interface RoleInput {
  * 権限の単位。部署・社員・プロジェクトの権限をこの単位で扱う（Q110）。
  * web = WebSearch・WebFetch、command = Bash、browser = ブラウザでの確認（作業フォルダの HTML を Chrome で開く）、
  * ios = iOS での確認（その社員が立てた Expo のサーバーを、サンドボックスをかけたシミュレーターの Expo Go で開く。command と合わせ、
- * 待ち受けを許すサンドボックス（「広い」・サンドボックスなし）で使う。Q119）、github:<owner/repo>:<段階> = GitHub の接続の権限（Q112）、
+ * 待ち受けを許すサンドボックス（「標準」・サンドボックスなし）で使う。Q119）、github:<owner/repo>:<段階> = GitHub の接続の権限（Q112）、
  * ultracode = UltraCode（Workflow の道具でサブエージェントを並列・段階的に動かす。Q127）。
  * ライブラリの取得（packages）と外部サービスの閲覧（service:）は v0.108 で除いた（サンドボックスと WebSearch・WebFetch で足りるため。保存データの版34で外した）
  */
@@ -398,7 +398,7 @@ export function splitToolCapability(c: string): { kind: ToolKind; name: string }
 export const toolCapability = (kind: ToolKind, name: string) => `${kind}:${name}` as ToolCapability;
 export const isToolCapability = (c: string): c is ToolCapability => splitToolCapability(c) !== undefined;
 
-/** 見つけたスキル・プラグイン・MCP1つ（設定 › アクセス権限。Q125） */
+/** 見つけたスキル・プラグイン・MCP1つ（設定 › ツール。Q125） */
 export interface ClaudeTool {
   kind: ToolKind;
   name: string;
@@ -425,10 +425,10 @@ export interface ClaudeToolsView {
 export const GITHUB_LEVELS = ["read", "branch", "main", "release"] as const;
 export type GithubLevel = (typeof GITHUB_LEVELS)[number];
 export const GITHUB_LEVEL_LABEL: Record<GithubLevel, string> = {
-  read: "読む",
-  branch: "作業用ブランチ",
-  main: "main まで",
-  release: "リリースまで",
+  read: "読み取り",
+  branch: "書き込み",
+  main: "マージ",
+  release: "リリース",
 };
 export const isGithubLevel = (v: unknown): v is GithubLevel =>
   typeof v === "string" && (GITHUB_LEVELS as readonly string[]).includes(v);
@@ -444,7 +444,7 @@ export function splitGithubCapability(c: string): { repo: string; level: GithubL
   return { repo: m[1].toLowerCase(), level: m[2] };
 }
 
-/** GitHub の接続のリポジトリごとの設定（設定 › アクセス権限の GitHub） */
+/** GitHub の接続のリポジトリごとの設定（設定 › ツールの GitHub） */
 export interface GithubRepoSetting {
   /** owner/repo（小文字） */
   repo: string;
@@ -454,7 +454,7 @@ export interface GithubRepoSetting {
   release: "approve" | "auto";
 }
 export interface ConnectionLimits {
-  /** 版の印の回数（1日） */
+  /** バージョンタグの回数（1日） */
   tagsPerDay: number;
   /** 書き込みの件数（1時間） */
   writesPerHour: number;
@@ -472,10 +472,10 @@ export interface GithubStatus {
     { ok: boolean; error?: string; defaultBranch?: string; private?: boolean; protectedBranch?: boolean }
   >;
 }
-/** 設定 › アクセス権限の GitHub（認証情報そのものは返さない） */
+/** 設定 › ツールの GitHub（認証情報そのものは返さない） */
 export interface GithubConnectionView {
   registered: boolean;
-  /** アプリ全体で使わせるか（アクセス権限の「アプリ全体で使える操作」で GitHub を選んでいるか） */
+  /** アプリ全体で使わせるか（「社員に許可するツール」で GitHub を選んでいるか） */
   enabled: boolean;
   /** 保存庫（キーチェーン）が使えるか。使えなければ登録できない */
   vaultAvailable: boolean;
@@ -488,7 +488,7 @@ export interface GithubConnectionView {
   /** 社員・部署が持っている GitHub の権限（接続を消す前の確認に使う） */
   holders: { name: string; capability: Capability }[];
 }
-/** 設定 › アクセス権限の GitHub の保存（POST /api/connections/github）。token は登録・差し替えのときだけ */
+/** 設定 › ツールの GitHub の保存（POST /api/connections/github）。token は登録・差し替えのときだけ */
 export interface GithubConnectionInput {
   token?: string;
   repos: GithubRepoSetting[];
@@ -517,7 +517,7 @@ export interface EffectiveCapability {
 
 /** 社員の権限で選べる基本の権限（部長もメンバーも同じ） */
 export const BASIC_CAPABILITIES = ["web", "command", "browser", "ios", "ultracode"] as const;
-/** Claude Code のツールを渡す基本の権限（設定 › Claude Code）。ほかの基本の権限は AIDC の道具を渡す（設定 › アクセス権限） */
+/** Claude Code のツールを渡す基本の権限（設定 › ツール）。ほかの基本の権限は AIDC の道具を渡す（設定 › ツール） */
 export type BasicCapability = (typeof BASIC_CAPABILITIES)[number];
 export const CLAUDE_CODE_CAPABILITIES: readonly BasicCapability[] = ["web", "command", "ultracode"];
 export const isBasicCapability = (c: unknown): c is BasicCapability =>
@@ -550,7 +550,7 @@ export function addCapability(list: readonly Capability[], c: Capability): Capab
   return [...list.filter((x) => x !== same), c];
 }
 
-/** 外部への送信を「すべて止める」にすると使えない基本の権限（Q114。iOS での確認は外へ送れないため止めない） */
+/** 外部送信の制限を「すべて禁止」にすると使えない基本の権限（Q114。iOS での確認は外へ送れないため止めない） */
 export const stopsWithExternal = (c: string) => c === "web";
 
 /** iOS での確認に要るもの1つの状態（Q119） */
@@ -561,7 +561,7 @@ export interface IosPart {
   problem?: string;
 }
 
-/** iOS での確認に要るものの状態（設定 › アクセス権限。Q119） */
+/** iOS での確認に要るものの状態（設定 › ツール。Q119） */
 export interface IosStatus {
   xcode: IosPart;
   simulator: IosPart;
@@ -623,7 +623,7 @@ export interface DepartmentInput {
   managerCapabilities?: Capability[];
 }
 
-/** 会社情報（設定 › 会社情報） */
+/** 会社情報（設定 › 会社） */
 export interface CompanyInput {
   name: string;
   ceoName: string;
@@ -1033,7 +1033,7 @@ export interface ProjectAsset {
 
 /** ask は Manual（毎回CEOに聞く）／auto は auto モードの分類器（Claude Code の分類器） */
 export type PermissionMode = "ask" | "auto";
-/** 社員のサンドボックス：standard 「作業フォルダだけ」／wide サンドボックス「広い」／none サンドボックスなし（Q124） */
+/** 社員のサンドボックス：standard 「強化」／wide サンドボックス「標準」／none サンドボックスなし（Q124） */
 export type Fence = "standard" | "wide" | "none";
 /** 許可の範囲：この1回／この作業の間（部長はこの回の間）／このプロジェクトでは今後も */
 export type OpScope = "once" | "task" | "project";
@@ -1122,7 +1122,7 @@ export interface TrySession {
   by: string | null;
 }
 
-/** 設定 › アクセス権限の Expo（Q112）。トークンは返さない */
+/** 設定 › ツールの Expo（Q112）。トークンは返さない */
 export interface ExpoAccountView {
   registered: boolean;
   /** このPCで認証情報を安全に保存できるか */
@@ -1184,7 +1184,7 @@ export interface ExpoInfo {
   sdk: number;
 }
 
-/** 設定 › アクセス権限の「iPhone にインストール」（Q122 (9)）。チームの ID・証明書の名前・端末の名前は返さない */
+/** 設定 › ツールの「iPhone・iPad の実機」（Q122 (9)）。チームの ID・証明書の名前・端末の名前は返さない */
 export interface IphoneSetupView {
   /** Xcode が入っているか */
   xcode: boolean;
@@ -1233,7 +1233,7 @@ export type IphoneJobState =
   | "done"
   | "failed";
 
-/** 設定 › 外部ツールの「Chrome」（Q109）。ブラウザでの確認に使う Google Chrome があるか */
+/** 設定 › ツールの「Chrome」（Q109）。ブラウザでの確認に使う Google Chrome があるか */
 export interface ChromeSetupView {
   found: boolean;
   /** Google Chrome.app の場所 */
@@ -1242,7 +1242,7 @@ export interface ChromeSetupView {
   version: string | null;
 }
 
-/** 設定 › 外部ツールの「Godot」（Q122 (10)）。CEO が入れた Godot を AIDC が確かめたもの */
+/** 設定 › ツールの「Godot」（Q122 (10)）。CEO が入れた Godot を AIDC が確かめたもの */
 export interface GodotSetupView {
   /** 社員に使わせられるか（本体が Godot 4 で、Web 用と iOS 用のひな形がある） */
   usable: boolean;
@@ -1259,7 +1259,7 @@ export interface GodotSetupView {
   checkedAt: string;
 }
 
-/** 設定 › 外部ツールの「Unity」（Q122 (11)）。CEO が Unity Hub で入れた Unity を AIDC が確かめたもの */
+/** 設定 › ツールの「Unity」（Q122 (11)）。CEO が Unity Hub で入れた Unity を AIDC が確かめたもの */
 export interface UnitySetupView {
   /** 社員に使わせられるか（Unity 6 の正式版・iOS と Mac の部品・ライセンスがある） */
   usable: boolean;
@@ -1406,7 +1406,7 @@ export interface DecisionOption {
   impact: string;
 }
 
-/** 安全装置（設定 › アクセス権限。Q113）。内容といまの状態 */
+/** 安全対策（使い方 › 安全対策。Q113）。内容といまの状態 */
 export interface SafetyDevice {
   key: "irreversible" | "secret-scan" | "tested-merge" | "notice" | "rate-limit";
   name: string;
@@ -1742,13 +1742,13 @@ export interface SettingsValues {
   "access.folders": string;
   /** アプリ全体で実行できる操作（web・command・browser・ios・ultracode・github をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
   "access.capabilities": string;
-  /** 外部への送信：all 権限のとおり／read 読むだけにする（書く・送る操作を止める）／none すべて止める */
+  /** 外部への送信：all 権限に従う／read 読み取りのみ（書く・送る操作を止める）／none すべて止める */
   "access.external": string;
   /** 権限モードの会社全体の既定：ask は Manual（毎回CEOに聞く）／auto は auto モードの分類器（Q123） */
   "access.permissionMode": string;
   /** auto モードの拒否ルール：auto モードの分類器で分類器に必ず止めさせること（1行に1つ。Q123） */
   "access.policy": string;
-  /** サンドボックスの会社全体の既定：standard サンドボックス「作業フォルダだけ」／wide サンドボックス「広い」（サンドボックスなしはプロジェクトごとにだけ選ぶ。Q124） */
+  /** サンドボックスの会社全体の既定：standard サンドボックス「強化」／wide サンドボックス「標準」（サンドボックスなしはプロジェクトごとにだけ選ぶ。Q124） */
   "access.fence": string;
   /** 社員に使わせてよいスキル・プラグイン・MCP（JSON の配列。Q125） */
   "access.claudeTools": string;
@@ -1767,7 +1767,7 @@ export interface SettingsValues {
   "notify.timeZone": string;
 }
 
-/** UltraCode の規模（設定 › 実行管理。Claude Code の workflowSizeGuideline に渡す。Q127） */
+/** UltraCode の規模（設定 › 実行。Claude Code の workflowSizeGuideline に渡す。Q127） */
 export type WorkflowSize = "small" | "medium" | "large";
 export const WORKFLOW_SIZES: readonly WorkflowSize[] = ["small", "medium", "large"];
 /** UltraCode の規模ごとの、1つのワークフローで同時に動くサブエージェントの数（CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS） */
@@ -1969,7 +1969,7 @@ export type DeviceKind = "phone" | "tablet";
 /** 端末の種類の表記（業務履歴の「タブレット（iPad）」など） */
 export const DEVICE_KIND_LABEL: Record<DeviceKind, string> = { phone: "スマホ", tablet: "タブレット" };
 
-/** 設定 › スマホからの操作 の端末 */
+/** 設定 › モバイル の端末 */
 export interface Device {
   id: string;
   name: string;

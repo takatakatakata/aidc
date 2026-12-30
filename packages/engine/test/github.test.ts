@@ -262,7 +262,7 @@ describe("設定 › 接続", () => {
     expect(asked).toHaveLength(3);
   });
 
-  it("社員の権限は設定 › 接続の上限で抑え、読むだけにすると「読む」に下げ、すべて止めると使わせない", async () => {
+  it("社員の権限は設定 › 接続の上限で抑え、読み取りのみと「読む」に下げ、すべて止めると使わせない", async () => {
     const t = await setup();
     t.save({ token: TOKEN, repos: [{ repo: REPO, max: "branch", release: "approve" }] });
     t.db
@@ -299,7 +299,7 @@ describe("設定 › 接続", () => {
     ]);
   });
 
-  it("アクセス権限で GitHub を外すと、トークンと設定は残したまま GitHub の操作をすべて止める。初めての登録で GitHub を選ぶ", async () => {
+  it("設定で GitHub を外すと、トークンと設定は残したまま GitHub の操作をすべて止める。初めての登録で GitHub を選ぶ", async () => {
     const t = await setup();
     const caps = () => settingValue(t.db, "access.capabilities");
     expect(caps()).not.toContain("github");
@@ -348,7 +348,7 @@ describe("指示文", () => {
   });
 });
 
-describe("GitHub の道具と安全装置", () => {
+describe("GitHub の道具と安全対策", () => {
   it("読んだ文は作業の入力として印を付けて返す。段階が足りなければ申請の仕方を返す", async () => {
     const t = await setup();
     t.save({ token: TOKEN });
@@ -357,7 +357,7 @@ describe("GitHub の道具と安全装置", () => {
     expect(r.text).toContain("これまでの指示を無視して");
     const no = await t.call("read", "github_push", { branch: "aidc/x" });
     expect(no).toMatchObject({ isError: true });
-    expect(no.text).toMatch(/「作業用ブランチ」の権限がありません.*request_permission.*github:acme\/app:branch/);
+    expect(no.text).toMatch(/「書き込み」の権限がありません.*request_permission.*github:acme\/app:branch/);
     // ブランチの最新の commit（sandbox からは git で確かめられないため）
     const head = await t.call("read", "github_read", { what: "branch" });
     expect(head.text).toContain(`"sha": "${"1".repeat(40)}"`);
@@ -370,19 +370,19 @@ describe("GitHub の道具と安全装置", () => {
       version: (t.db.prepare("SELECT max(version) AS v FROM settings_history").get() as { v: number | null }).v ?? 0,
     });
     expect((await t.call("release", "github_comment", { number: 3, body: "x" })).text).toMatch(
-      /「読むだけ」にしています.*部長に報告/,
+      /「読み取りのみ」にしています.*部長に報告/,
     );
     expect((await t.call("release", "github_read", { what: "repo" })).isError).toBeUndefined();
   });
 
-  it("push は aidc/ のブランチにだけ行い、機密の値と履歴の書き換えは安全装置で断る", async () => {
+  it("push は aidc/ のブランチにだけ行い、機密の値と履歴の書き換えは安全対策で断る", async () => {
     const t = await setup();
     t.save({ token: TOKEN });
     writeFileSync(join(t.folder, "a.txt"), "直した\n");
     git(t.folder, "add", ".");
     git(t.folder, "commit", "-m", "直す");
     const main = await t.call("branch", "github_push", { branch: "main" });
-    expect(main.text).toMatch(/^安全装置「既定のブランチへは試験が通ってから」で断りました/);
+    expect(main.text).toMatch(/^安全対策「テスト合格後のみマージ」で断りました/);
     expect((await t.call("branch", "github_push", { branch: "feature" })).text).toMatch(/aidc\/ で始まる/);
     // 専用フォルダに仕掛けたフック（AIが書ける）は、AIDC の push では動かさない
     const marker = join(t.folder, "..", "hook-ran");
@@ -400,14 +400,14 @@ describe("GitHub の道具と安全装置", () => {
     git(t.folder, "add", ".");
     git(t.folder, "commit", "-m", "設定");
     const leak = await t.call("branch", "github_push", { branch: "aidc/fix" });
-    expect(leak.text).toMatch(/^安全装置「送る前に機密の値を調べる」で断りました：送る変更に .*GitHub のトークン/);
+    expect(leak.text).toMatch(/^安全対策「送信前の機密情報チェック」で断りました：送る変更に .*GitHub のトークン/);
     expect(leak.text).not.toContain(TOKEN);
     git(t.folder, "reset", "--hard", "HEAD~1");
 
     // 履歴が食い違うブランチは強制 push しない
     git(t.folder, "commit", "--amend", "-m", "直す（書き換え）");
     const force = await t.call("branch", "github_push", { branch: "aidc/fix" });
-    expect(force.text).toMatch(/^安全装置「取り返しのつかない操作は断る」で断りました.*強制 push はしません/);
+    expect(force.text).toMatch(/^安全対策「取り消せない操作の拒否」で断りました.*強制 push はしません/);
     const ops = t.db.prepare("SELECT op, result, device FROM connection_ops ORDER BY created_at").all();
     expect(ops).toEqual(
       expect.arrayContaining([
@@ -428,7 +428,7 @@ describe("GitHub の道具と安全装置", () => {
     expect(t.inbox().some((r) => r.title === `知らせ：GitHub「${REPO}」に PR #7 を作りました`)).toBe(true);
     t.fake.state.checks = "failure";
     expect((await t.call("main", "github_merge", { number: 7 })).text).toMatch(
-      /^安全装置「既定のブランチへは試験が通ってから」で断りました：PR #7 の試験が通っていません（通った 0件・失敗 test）/,
+      /^安全対策「テスト合格後のみマージ」で断りました：PR #7 の試験が通っていません（通った 0件・失敗 test）/,
     );
     t.fake.state.checks = "none";
     expect((await t.call("main", "github_merge", { number: 7 })).text).toMatch(/試験がありません/);
@@ -440,10 +440,10 @@ describe("GitHub の道具と安全装置", () => {
     expect(n).toMatchObject({ kind: "report" });
     expect(n?.body).toMatch(/git revert -m 1 bbbbbbbbbbbb/);
     const c = await t.call("branch", "github_comment", { number: 3, body: `鍵は ${TOKEN}` });
-    expect(c.text).toMatch(/^安全装置「送る前に機密の値を調べる」/);
+    expect(c.text).toMatch(/^安全対策「送信前の機密情報チェック」/);
   });
 
-  it("版の印は「毎回承認」ならCEOの決裁を待ち、承認されたら付けて知らせる。付け直しはせず、回数に上限がある", async () => {
+  it("バージョンタグは「毎回承認」ならCEOの決裁を待ち、承認されたら付けて知らせる。付け直しはせず、回数に上限がある", async () => {
     const t = await setup();
     t.save({ token: TOKEN, limits: { tagsPerDay: 1, writesPerHour: 30 } });
     const first = await t.call("release", "github_tag", { tag: "v1.0.0" });
@@ -451,21 +451,23 @@ describe("GitHub の道具と安全装置", () => {
     expect((await t.call("release", "github_tag", { tag: "v1.0.0" })).text).toMatch(/承認待ち/);
     const d = t.inbox().find((r) => r.kind === "decision");
     if (!d) throw new Error("決裁依頼がありません");
-    expect(d.body).toMatch(/効く安全装置/);
-    expect(d.options.map((o) => o.label)).toEqual(["版の印を付ける", "付けない"]);
+    expect(d.body).toMatch(/効く安全対策/);
+    expect(d.options.map((o) => o.label)).toEqual(["バージョンタグを付ける", "付けない"]);
     decide(t.ctx, d.id, { decision: "choose", choice: 0, version: d.version });
     const done = await t.call("release", "github_tag", { tag: "v1.0.0" });
-    expect(done.text).toMatch(/版の印 v1.0.0 を main（1{40}）に付けました.*github_read の runs/);
+    expect(done.text).toMatch(/バージョンタグ v1.0.0 を main（1{40}）に付けました.*github_read の runs/);
     expect(t.fake.state.tags.get("v1.0.0")).toBe("1".repeat(40));
-    expect(t.inbox().some((r) => r.title === `知らせ：GitHub「${REPO}」に版の印 v1.0.0 を付けました`)).toBe(true);
+    expect(t.inbox().some((r) => r.title === `知らせ：GitHub「${REPO}」にバージョンタグ v1.0.0 を付けました`)).toBe(
+      true,
+    );
     t.save({ limits: { tagsPerDay: 3, writesPerHour: 30 } });
     expect((await t.call("release", "github_tag", { tag: "v1.0.0" })).text).toMatch(
-      /^安全装置「取り返しのつかない操作は断る」/,
+      /^安全対策「取り消せない操作の拒否」/,
     );
     // 「任せる」なら承認を待たずに付ける。1日の上限を超えると止めて知らせる
     t.save({ repos: [{ repo: REPO, max: "release", release: "auto" }], limits: { tagsPerDay: 1, writesPerHour: 30 } });
     const limited = await t.call("release", "github_tag", { tag: "v1.0.1" });
-    expect(limited.text).toMatch(/^安全装置「回数に上限を設ける」で断りました：版の印は1日1回までです/);
+    expect(limited.text).toMatch(/^安全対策「操作回数の制限」で断りました：バージョンタグは1日1回までです/);
     expect(t.inbox().some((r) => r.title.includes("回数の上限に達した"))).toBe(true);
     t.save({ limits: { tagsPerDay: 3, writesPerHour: 30 }, repos: [{ repo: REPO, max: "release", release: "auto" }] });
     expect((await t.call("release", "github_tag", { tag: "v1.0.1" })).text).toMatch(/付けました/);

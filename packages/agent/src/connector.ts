@@ -53,7 +53,7 @@ export interface AgentRunRequest {
    * この場所の中だけを確認なしで書け、外は自動で断られる（permissionMode は default にする）
    */
   writeArea?: string[];
-  /** sandbox の中の Bash に、作業フォルダのほかに書かせる場所（絶対パス。サンドボックス「広い」。Q124）。denyWrite が優先する */
+  /** sandbox の中の Bash に、作業フォルダのほかに書かせる場所（絶対パス。サンドボックス「標準」。Q124）。denyWrite が優先する */
   allowWrite?: string[];
   /** sandbox の中の Bash に書かせない場所（絶対パス）。書いてよい場所の外にあるものを並べる */
   denyWrite?: string[];

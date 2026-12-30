@@ -15,7 +15,7 @@ export const HISTORY_CATEGORY: Record<HistoryCategory, string> = {
   project: "プロジェクト",
   settings: "設定",
   personnel: "雇用・配置",
-  data: "データ管理",
+  data: "データ",
   operation: "操作の記録",
 };
 

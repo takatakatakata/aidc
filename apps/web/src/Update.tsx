@@ -77,7 +77,7 @@ export function UpdateSheet({ onBack }: { onBack?: () => void }) {
   return (
     <Sheet
       title="アップデート"
-      sub={s && `現在の版は ${s.current} です`}
+      sub={s && `現在のバージョンは ${s.current} です`}
       onClose={nav.close}
       onBack={onBack}
       footer={action}
@@ -88,7 +88,7 @@ export function UpdateSheet({ onBack }: { onBack?: () => void }) {
           <p className="muted">最新の版を確認しています…</p>
         ) : latest ? (
           <>
-            <h3>新しい版 {latest.version} があります</h3>
+            <h3>新しいバージョン {latest.version} があります</h3>
             {latest.changes.length > 0 && (
               <ul className="update-changes">
                 {latest.changes.map((c) => (
@@ -124,7 +124,7 @@ export function UpdateSheet({ onBack }: { onBack?: () => void }) {
               <>
                 <p>
                   ダウンロードできました。「再起動して更新」を押すと、AIDC
-                  を終了し、新しい版に入れ替えて開き直します。仕事の記録や設定は残ります。
+                  を終了し、新しいバージョンに入れ替えて開き直します。仕事の記録や設定は残ります。
                 </p>
                 {(s?.running ?? 0) > 0 && (
                   <p>
@@ -187,7 +187,7 @@ export function UpdateNotice() {
   return (
     <div className="update-chip" role="status">
       <span>
-        新しい版 {update.latest} があります（現在は {update.current}）
+        新しいバージョン {update.latest} があります（現在は {update.current}）
       </span>
       <button type="button" className="btn sm" onClick={() => nav.open({ kind: "update" })}>
         アップデートを開く

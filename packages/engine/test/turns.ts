@@ -22,7 +22,7 @@ export type Turn = {
   limit?: Extract<AgentEvent, { kind: "limit" }>;
   /** 最後の返答のあとも、裏で動かしたコマンドを待って終わらない（実際の Claude Code と同じ）。読むのをやめると終わる */
   linger?: boolean;
-  /** 作業フォルダで、手元のサーバー（本物の node）を裏で立てたままにする */
+  /** 作業フォルダで、ローカルサーバー（本物の node）を裏で立てたままにする */
   server?: boolean;
   /** 実行のプロセス自身が、作業フォルダで待ち受ける（Claude Code が sandbox の通信の中継を立てるのと同じ。本物の node） */
   proxy?: boolean;

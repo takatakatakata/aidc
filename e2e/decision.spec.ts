@@ -125,13 +125,12 @@ test("この Mac への導入は「入れた」で確認する。置き場の追
       .click();
     await expect.poll(() => status("新しい版の sh"), { timeout: 15_000 }).toBe("approved");
 
-    // 使い方：道具が足りないときの流れを示す
+    // 使い方：ツールが足りないときの流れを示す
     await win.getByRole("button", { name: "使い方", exact: true }).click();
     const sheet = win.getByRole("dialog", { name: "使い方" });
-    const row = sheet
-      .getByRole("row")
-      .filter({ has: win.getByRole("cell", { name: "道具が足りないとき", exact: true }) });
-    await expect(row).toContainText("この Mac への導入");
+    await sheet.getByRole("tab", { name: "操作", exact: true }).click();
+    await sheet.getByRole("button", { name: /^不足しているツールの追加/ }).click();
+    await expect(sheet.getByText(/この Mac への導入/)).toBeVisible();
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });

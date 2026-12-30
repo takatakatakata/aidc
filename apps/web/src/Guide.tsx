@@ -1,22 +1,69 @@
 import { GITHUB_LEVEL_LABEL, type GithubConnectionView, type IosStatus, type SettingsResponse } from "@aidc/shared";
-import { fenceText } from "./AccessTab.tsx";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { fenceText, Safety } from "./AccessTab.tsx";
 import { useLive } from "./api.ts";
-import { useApp } from "./context.tsx";
+import { type SettingsTab, type SheetState, useApp } from "./context.tsx";
 import { currentLayout } from "./phone.ts";
+import { SetupTab } from "./Setup.tsx";
 import { type ScopeState, scopeState } from "./scope.ts";
-import { Notice, Sheet, WithMore } from "./ui.tsx";
+import { Icon, Notice, SectionHead, Sheet, type SideGroup, SideNav, WithMore } from "./ui.tsx";
 
-// 使い方（要件 Q116）。初めの項目「AIDC の考え方」に、方針と Claude Code・AIDC の分け方を示す。
-// 次の項目「AIDC が動ける範囲」に、社員がどこで何をできるかの図と、操作ごとのいまの状態
-// （設定 › Claude Code と設定 › アクセス権限と同じ値）を、Claude Code・AIDC・あなたの行うことに分けて示す。
-// 仕組みを広げたときは、考え方の表・図・範囲の表を合わせて直す。
+// 使い方（要件 Q116）。左の目次で項目を選び、右に1つずつ示す。
+// 「AIDC の考え方」に、方針と Claude Code・AIDC の分け方を示す。「動作範囲の図」に、社員がどこで何をできるかを示す。
+// 「操作」に、操作ごとの範囲といまの状態（設定 › 権限と設定 › ツールと同じ値）を、
+// Claude Code・AIDC・あなたの行うことに分けて示す。行を押すと、範囲と制限の説明が開く。
+// 仕組みを広げたときは、考え方の表・図・範囲の一覧を合わせて直す。
 
-export function GuideSheet({ onBack }: { onBack?: () => void }) {
+type Page = "setup" | "policy" | "map" | "ops" | "safety";
+const PAGES: SideGroup<Page>[] = [
+  [["setup", "初回設定", "check"]],
+  [
+    ["policy", "考え方", "doc"],
+    ["map", "動作範囲", "fit"],
+    ["ops", "操作", "list"],
+    ["safety", "安全対策", "lock"],
+  ],
+];
+
+export function GuideSheet({ onBack, page: initial = "policy" }: { onBack?: () => void; page?: string }) {
   const { nav } = useApp();
+  const id = useId();
+  const [page, setPage] = useState(initial as Page);
+  const content = useRef<HTMLDivElement>(null);
+  // 初回設定手順は、PCでだけ使う
+  const pages = PAGES.filter((g) => currentLayout() === "pc" || g[0]?.[0] !== "setup");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 項目を替えるたびに、上から見せる
+  useEffect(() => {
+    content.current?.scrollTo(0, 0);
+  }, [page]);
+  // 設定から戻ったときに、同じ項目を開く
+  const open = (s: SheetState) => {
+    nav.replace({ kind: "guide", page });
+    nav.open(s);
+  };
   return (
-    <Sheet title="使い方" sub="AIDC の仕組みと、社員（AI）にできること" onClose={nav.close} onBack={onBack} wide>
-      <Policy />
-      <Scope />
+    <Sheet
+      title="使い方"
+      sub="AIDC の仕組みと、社員（AI）にできること"
+      onClose={nav.close}
+      onBack={onBack}
+      wide
+      contentRef={content}
+      side={{
+        id,
+        value: page,
+        nav: <SideNav<Page> id={id} label="使い方の目次" groups={pages} value={page} onChange={setPage} />,
+      }}
+    >
+      {page === "setup" ? (
+        <SetupTab />
+      ) : page === "policy" ? (
+        <Policy />
+      ) : page === "safety" ? (
+        <Safety />
+      ) : (
+        <Scope page={page} open={open} />
+      )}
     </Sheet>
   );
 }
@@ -26,14 +73,13 @@ const POLICY: [string, string[], string][] = [
   [
     "Claude Code に任せること",
     [
-      "考えること",
-      "ファイルの読み書き",
-      "コマンドの実行とそれを閉じ込めるサンドボックス",
+      "考えること、ファイルの読み書き",
+      "コマンドの実行と、その範囲を制限するサンドボックス",
       "WebSearch・WebFetch",
-      "操作を許すかの判断（権限モード）",
-      "スキル・プラグイン・MCP などの道具",
+      "操作を許可するかの判断（権限モード）",
+      "スキル・プラグイン・MCP などのツール",
     ],
-    "設定 › Claude Code。AIDC は、どの設定で社員に渡すかだけを決めます",
+    "設定 › 権限、設定 › ツール",
   ],
   [
     "AIDC が行うこと",
@@ -41,28 +87,28 @@ const POLICY: [string, string[], string][] = [
       "組織（部署・役割・社員）",
       "仕事の進め方（計画書・依頼・確認・承認）",
       "あなたの窓口（受信箱・スマホ）",
-      "だれに何を持たせるか",
+      "だれにどの権限を付与するか",
     ],
     "部署の管理、プロジェクト、受信箱",
   ],
   [
     "AIDC が Claude Code を補うこと",
     [
-      "範囲の外の操作の権限プロンプトをあなたの受信箱に届ける（「このプロジェクトでは今後も」で許すと許可ルールになる）",
-      "サンドボックスの外で動かすコマンドは必ずあなたに聞く",
-      "AIDC の保存データや合言葉を社員に読ませない",
-      "社員が立てたサーバーを見張る",
+      "許可されていない操作の権限プロンプトを、あなたの受信箱に届ける（「このプロジェクトでは今後も」で許可すると、許可ルールになる）",
+      "サンドボックスの外で実行するコマンドは、必ずあなたに確認する",
+      "AIDC の保存データや認証情報を、社員に読み取らせない",
+      "社員が起動したサーバーを監視する",
     ],
-    "設定 › Claude Code（権限モード・サンドボックス）、受信箱",
+    "設定 › 権限、受信箱",
   ],
   [
     "AIDC が代わりに行うこと",
     [
-      "合言葉を AI に見せない接続（GitHub・Expo）",
+      "認証情報を AI に見せない接続（GitHub・Expo）",
       "サンドボックスの中ではできない確認（ブラウザ・iOS のシミュレーター）",
-      "あなたが成果を触る「プレビュー」",
+      "あなたが成果物を試す「プレビュー」",
     ],
-    "設定 › アクセス権限・外部ツール、プロジェクトの詳細",
+    "設定 › ツール、プロジェクトの詳細",
   ],
 ];
 
@@ -71,252 +117,307 @@ function Policy() {
     <section className="section" aria-labelledby="guide-policy">
       <h3 id="guide-policy">AIDC の考え方</h3>
       <p className="guide-policy">Claude Code でできることは Claude Code に任せ、AIDC は組織の管理に集中する</p>
-      <WithMore more="考えること、ファイルの読み書き、コマンド、Web での調べものは Claude Code が行います。AIDC は、それを会社として動かすための仕組みだけを足します。Claude Code の設定で同じことができるものは、足しません。たとえば、ライブラリを入れるための権限は、Claude Code のサンドボックスと許可するドメインの追加で足りるため除きました。">
+      <WithMore more="考えること、ファイルの読み書き、コマンド、Web での調べものは Claude Code が行います。AIDC は、それを会社として動かすための仕組みだけを加えます。Claude Code の設定で同じことができるものは、加えません。たとえば、ライブラリを入れるための権限は、Claude Code のサンドボックスと許可するドメインの追加で足りるため除きました。">
         <p>部長とメンバーは、この Mac に入っている Claude Code そのものです。</p>
       </WithMore>
-      <div className="table-scroll">
-        <table className="t policy-table">
-          <thead>
-            <tr>
-              <th>分け方</th>
-              <th>行うこと</th>
-              <th>決める場所</th>
-            </tr>
-          </thead>
-          <tbody>
-            {POLICY.map(([who, items, where]) => (
-              <tr key={who}>
-                <td>{who}</td>
-                <td>
-                  <ul className="policy-list">
-                    {items.map((t) => (
-                      <li key={t}>{t}</li>
-                    ))}
-                  </ul>
-                </td>
-                <td>{where}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <dl className="policy">
+        {POLICY.map(([who, items, where]) => (
+          <div key={who}>
+            <dt>{who}</dt>
+            <dd>
+              <ul className="policy-list">
+                {items.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+              <p className="muted small">設定場所：{where}</p>
+            </dd>
+          </div>
+        ))}
+      </dl>
     </section>
   );
 }
 
-function Scope() {
-  const { nav } = useApp();
+/** 1つの操作：名前、ひとことの説明、いまの状態、押すと開く説明（範囲・制限・注意） */
+interface Op {
+  name: string;
+  sub: string;
+  state: ReactNode;
+  /** いま使えるか。使えるものだけを緑で示す */
+  on?: boolean;
+  points: string[];
+}
+
+function OpList({ ops }: { ops: Op[] }) {
+  const id = useId();
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (n: string) =>
+    setOpen((s) => {
+      const next = new Set(s);
+      if (!next.delete(n)) next.add(n);
+      return next;
+    });
+  return (
+    <ul className="line-list ops">
+      {ops.map((o, i) => (
+        <li key={o.name}>
+          <button
+            type="button"
+            className="line"
+            aria-expanded={open.has(o.name)}
+            aria-controls={`${id}-${i}`}
+            onClick={() => toggle(o.name)}
+          >
+            <span className="line-name">{o.name}</span>
+            <span className="line-sub">{o.sub}</span>
+            <span className={o.on ? "line-end ok" : "line-end"}>{o.state}</span>
+            <Icon name="next" />
+          </button>
+          <ul className="line-body" id={`${id}-${i}`} hidden={!open.has(o.name)}>
+            {o.points.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Scope({ page, open }: { page: Exclude<Page, "setup" | "policy" | "safety">; open(s: SheetState): void }) {
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
   const gh = useLive<GithubConnectionView>("/api/connections/github", ["settings", "org"]);
   const values = settings.data?.values;
   const st = values ? scopeState(values, gh.data) : undefined;
   const ios = useLive<IosStatus>(st?.ios ? "/api/ios" : null, ["settings"]);
+  const error = <Notice text={settings.error ?? gh.error} />;
+  const go = (tab: SettingsTab, label: string) =>
+    currentLayout() === "pc" && (
+      <button type="button" className="btn" onClick={() => open({ kind: "settings", tab })}>
+        設定 › {label}を開く
+      </button>
+    );
+  if (page === "map")
+    return (
+      <section className="section" aria-labelledby="guide-scope">
+        <SectionHead
+          id="guide-scope"
+          title="動作範囲"
+          note="社員（AI）は、すべてこの Mac の中で、制限された範囲で動きます。"
+          more="仮想マシンではなく、Mac に入っている Node.js や Python をそのまま使います。社員が Claude Code として自分で行うことと、Claude Code のサンドボックスの中ではできないため AIDC が代わりに行うことを分け、どちらにも制限を付けています。"
+        />
+        {error}
+        <ScopeDiagram state={st} githubRegistered={gh.data?.registered} />
+      </section>
+    );
   return (
-    <section className="section" aria-labelledby="guide-scope">
-      <h3 id="guide-scope">AIDC が動ける範囲</h3>
-      <WithMore more="仮想の機械ではなく、Mac に入っている Node.js や Python をそのまま使います。社員が Claude Code として自分で行うことと、Claude Code のサンドボックスの中ではできないため AIDC が代わりに行うことを分け、どちらにも制限を付けています。">
-        <p>社員（AI）は、すべてこの Mac の上で、制限の中で動きます。</p>
-      </WithMore>
-      <ScopeDiagram state={st} githubRegistered={gh.data?.registered} />
-      <h4 className="sub-h">操作ごとの範囲と現在の状態</h4>
-      <div className="table-scroll">
-        <table className="t scope-table">
-          <thead>
-            <tr>
-              <th>操作</th>
-              <th>どこで、どう動くか</th>
-              <th>現在の状態</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr className="scope-group">
-              <th colSpan={3} scope="colgroup">
-                Claude Code が行うこと（設定 › Claude Code で決める）
-              </th>
-            </tr>
-            <tr>
-              <td>ファイルの読み書き</td>
-              <td>
-                社員が自分で行います。書けるのは作業フォルダ（プロジェクトで専用フォルダを選んだときは、その中）だけです。外のファイルは読めますが、書き換えられません。
-              </td>
-              <td>常に使えます</td>
-            </tr>
-            <tr>
-              <td>Bash</td>
-              <td>
-                サンドボックス（macOS の機能で付ける Claude Code の
-                sandbox）の中で動きます。サンドボックスの広さは、会社全体の既定（設定 › Claude
-                Code）とプロジェクトごとに選べます。サンドボックス「作業フォルダだけ」：書けるのは作業フォルダだけで、通信とサーバーの待ち受けはできません。通信が要るときは、社員が許可するドメインの追加をし、あなたに確認が届きます。サンドボックス「広い」：ホームフォルダ・Homebrew・アプリケーションのフォルダ・Mac
-                の一時フォルダにも書け、どこへでも通信でき、サーバーを立てられます。サンドボックスなし：サンドボックスの外で動き、コマンドのたびにCEOの確認か
-                auto モードの分類器を通ります（プロジェクトごとにだけ選べます）。どのサンドボックスでも、AIDC
-                の合言葉と保存データ、ほかのプロジェクト、ログイン情報の置き場（~/.ssh など）は読ませません。
-              </td>
-              <td>
-                {st &&
-                  (st.command
-                    ? `使えます（権限を持つ社員。既定のサンドボックス：${fenceText(st.fence)}）`
-                    : "止めています")}
-              </td>
-            </tr>
-            <tr>
-              <td>手元のサーバー</td>
-              <td>
-                サンドボックス「広い」とサンドボックスなしのプロジェクトで、Bash
-                と合わせて使えます（サンドボックス「作業フォルダだけ」では立てられません）。サーバーはこの Mac
-                の中だけの住所（127.0.0.1）で立てられ、外からつながる住所で立てたものは AIDC
-                が止めます。サーバーからは、この Mac の中のほかのサーバーにもつながるため、AIDC
-                の合言葉や保存データは読ませません。
-              </td>
-              <td>{st && serversText(st)}</td>
-            </tr>
-            <tr>
-              <td>WebSearch・WebFetch</td>
-              <td>社員が Claude Code のツールで、検索サービスと Web のページにつなぎます。</td>
-              <td>{st && (st.web ? "使えます（権限を持つ社員）" : "止めています")}</td>
-            </tr>
-            <tr>
-              <td>スキル・プラグイン・MCP</td>
-              <td>
-                あなたが Claude Code に入れたスキル・プラグイン・MCP のうち、設定 › Claude Code
-                で許可したものを、役割と社員ごとに付けます。種類ごとの「すべて」を選ぶと、あとから入れたものもそのまま許可します。AIDC
-                は名前だけを読み、あなたのフック・許可の決まり・CLAUDE.md は社員に混ぜません。MCP
-                とプラグインは、外部への送信を「権限のとおり」にしているときだけ使えます。
-              </td>
-              <td>{st && (st.claudeTools ? `許可したもの ${st.claudeTools}つ` : "選んでいません")}</td>
-            </tr>
-            <tr>
-              <td>AIへの送信</td>
-              <td>AIへの指示、作業に使う資料、作業フォルダの内容、コマンドの結果を Anthropic に送り、AIが考えます。</td>
-              <td>常に（AIを動かすとき）</td>
-            </tr>
-          </tbody>
-          <tbody>
-            <tr className="scope-group">
-              <th colSpan={3} scope="colgroup">
-                AIDC が行うこと（設定 › アクセス権限で決める）
-              </th>
-            </tr>
-            <tr>
-              <td>道具が足りないとき</td>
-              <td>
-                言語や道具がこの Mac に無いときは、社員が Homebrew
-                などで入れることを、サンドボックスの外での実行としてあなたに確認してきます。社員に入れられないもの（パスワードの要るもの、Xcode、ログインやライセンスの要るもの、画面で進めるインストーラ）は、部長が「この
-                Mac への導入」を依頼します。あなたが入れて「入れた」を押すと、AIDC が確認して作業が続きから進みます。
-              </td>
-              <td>確認や依頼が届いたときだけ</td>
-            </tr>
-            <tr>
-              <td>ブラウザでの確認</td>
-              <td>
-                AIDC が sandbox の外で Chrome を開きます。開けるのは、作業フォルダのファイル（AIDC がこの Mac
-                の中だけの住所で配る）と、社員が立てたサーバーだけです。ほかの通信はすべて止めます。
-              </td>
-              <td>{st && (st.browser ? "使えます（権限を持つ社員）" : "止めています")}</td>
-            </tr>
-            <tr>
-              <td>iOS での確認</td>
-              <td>
-                AIDC が sandbox の外で、この Mac の iOS シミュレーターを動かし、社員が Expo
-                で作ったアプリを開きます。Bash
-                と合わせて使い、サンドボックス「広い」かサンドボックスなしのプロジェクトで使えます。端末は毎回作って削除し、起動のときから別のサンドボックスで閉じ込めます。端末からは、あなたのファイルと
-                AIDC のデータを読めず、つながるのはその社員のサーバーだけです。ストアへの提出は扱いません。
-              </td>
-              <td>
-                {st &&
-                  (!st.ios
-                    ? "止めています"
-                    : ios.data && !ios.data.ready
-                      ? "準備が足りません（設定 › 外部ツールで確認できます）"
-                      : "使えます（権限を持つ社員）")}
-              </td>
-            </tr>
-            <tr>
-              <td>GitHub</td>
-              <td>
-                AIDC が sandbox
-                の外で、キーチェーンに保存したトークンを使って操作します。AIにはトークンを見せません。リポジトリごとの段階の上限までです。
-              </td>
-              <td>{st && githubText(st, gh.data)}</td>
-            </tr>
-          </tbody>
-          <tbody>
-            <tr className="scope-group">
-              <th colSpan={3} scope="colgroup">
-                あなたが行うこと
-              </th>
-            </tr>
-            <tr>
-              <td>プレビュー</td>
-              <td>
-                あなたが、プロジェクトの詳細から社員の作ったアプリを動かして触ります。AIDC
-                が成果のコピーを作り、外への通信もあなたのファイルの読み取りもできないサンドボックスの中でビルドして、AIDC
-                とは別のウィンドウで開きます。登録したスマホ・タブレットからも、PCが起きていて AIDC
-                が動いていれば、外出先で開けます。その端末では、短い文字が外へ出る道を完全には止められないため、アプリに個人情報やパスワードを入力しないでください。成果のファイルは変わりません。終了するとコピーは消えます。サーバーが要るアプリは動かせません。
-              </td>
-              <td>あなたが押したときだけ</td>
-            </tr>
-            <tr>
-              <td>Expo に公開</td>
-              <td>
-                あなたが、Expo のアプリをプロジェクトの詳細から Expo に公開し、iPhone の Expo Go
-                で開きます。PCが止まっていても開け、Web 版ではなく iPhone 用のアプリとして動きます。初めに、設定 ›
-                外部ツールで Expo
-                のトークンを登録します（PCで）。押すとサンドボックスの中でビルドし、送るもの・送り先・だれが取れるかを示すので、確認して承認します。Expo
-                Go で開けるのはあなたのアカウントだけですが、リンクやQRコードを知っている人は中身を取れます。アプリの
-                Expo SDK の版が、App Store の Expo Go
-                と同じである必要があります。「公開をやめる」と新しく開けなくなりますが、一度開いた端末に残るコピーは削除できません。
-              </td>
-              <td>あなたが承認したときだけ。社員は使えない</td>
-            </tr>
-            <tr>
-              <td>自分の iPhone で開く</td>
-              <td>
-                あなたが行います。Expo のアカウント（無料）で、Mac のターミナル（npx expo login）と iPhone の Expo Go
-                の両方にログインし、同じ Wi-Fi でアプリのフォルダから npx expo start を動かして、QR
-                コードを読みます。ログインが要るのは実機だけなので、社員の確認では分かりません。
-              </td>
-              <td>AIDC は行いません</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      {st?.external === "read" && (
-        <p className="muted">外部への送信を「読むだけにする」にしているため、GitHub は読む操作だけ使えます。</p>
-      )}
-      <Notice text={settings.error ?? gh.error} />
-      {currentLayout() === "pc" && (
+    <>
+      <section className="section" aria-labelledby="guide-cc">
+        <SectionHead
+          id="guide-cc"
+          title="Claude Code が行うこと"
+          note="社員が、Claude Code のツールで自分で行います。"
+        />
+        {error}
+        <OpList ops={claudeCodeOps(st)} />
         <div className="btns">
-          <button type="button" className="btn" onClick={() => nav.open({ kind: "settings", tab: "ai" })}>
-            設定 › Claude Code を開く
-          </button>
-          <button type="button" className="btn" onClick={() => nav.open({ kind: "settings", tab: "access" })}>
-            設定 › アクセス権限を開く
-          </button>
-          <button type="button" className="btn" onClick={() => nav.open({ kind: "settings", tab: "tools" })}>
-            設定 › 外部ツールを開く
-          </button>
+          {go("perm", "権限")}
+          {go("tools", "ツール")}
         </div>
-      )}
-    </section>
+      </section>
+      <section className="section" aria-labelledby="guide-aidc">
+        <SectionHead
+          id="guide-aidc"
+          title="AIDC が行うこと"
+          note="Claude Code ではできないことを、AIDC が代わりに行います。"
+        />
+        {error}
+        <OpList ops={aidcOps(st, gh.data, ios.data)} />
+        {st?.external === "read" && (
+          <p className="muted">外部送信の制限を「読み取りのみ」にしているため、GitHub は読み取りだけ使えます。</p>
+        )}
+        <div className="btns">{go("tools", "ツール")}</div>
+      </section>
+      <section className="section" aria-labelledby="guide-you">
+        <SectionHead id="guide-you" title="あなたが行うこと" note="社員にはできない操作です。" />
+        <OpList ops={YOUR_OPS} />
+      </section>
+    </>
   );
 }
 
+function claudeCodeOps(st?: ScopeState): Op[] {
+  return [
+    {
+      name: "ファイルの読み書き",
+      sub: "書き込みは作業フォルダに限ります",
+      state: "常に利用可能",
+      on: true,
+      points: [
+        "社員が自分で行います。",
+        "プロジェクトで専用フォルダを選んだときは、その中だけに書き込めます。",
+        "外のファイルは読み取れますが、書き換えられません。",
+      ],
+    },
+    {
+      name: "Bash",
+      sub: st ? `既定のサンドボックス：${fenceText(st.fence)}` : "サンドボックスの中で動きます",
+      state: st && (st.command ? "利用可能" : "オフ"),
+      on: st?.command,
+      points: [
+        "サンドボックス（macOS の機能で付ける Claude Code の sandbox）の中で動きます。広さは、会社全体の既定とプロジェクトごとに選べます。使えるのは、権限を持つ社員だけです。",
+        "「強化」：書き込みは作業フォルダに限り、通信とサーバーの起動はできません。通信が必要なときは、社員が「許可するドメインの追加」を申請し、あなたに確認が届きます。",
+        "「標準」：ホームフォルダ・Homebrew・アプリケーションのフォルダ・Mac の一時フォルダにも書き込めます。通信先に制限がなく、サーバーも起動できます。",
+        "「サンドボックスなし」：サンドボックスの外で実行し、コマンドのたびにあなたか Claude Code（Auto）が判断します。プロジェクトごとにだけ選べます。",
+        "どれを選んでも、AIDC の認証情報と保存データ、ほかのプロジェクト、ログイン情報の保存場所（~/.ssh など）は読み取れません。",
+      ],
+    },
+    {
+      name: "ローカルサーバー",
+      sub: "Bash と合わせて使います",
+      state: st && serversText(st),
+      on: st?.servers && st.command,
+      points: [
+        "サンドボックス「標準」と「サンドボックスなし」のプロジェクトで使えます。「強化」では起動できません。",
+        "サーバーはこの Mac 専用のアドレス（127.0.0.1）で起動します。外部から接続できるアドレスで起動したものは、AIDC が停止します。",
+        "サーバーからは、この Mac のほかのサーバーにも接続できます。そのため、AIDC の認証情報や保存データは読み取れないようにしています。",
+      ],
+    },
+    {
+      name: "WebSearch・WebFetch",
+      sub: "検索サービスと Web ページに接続します",
+      state: st && (st.web ? "利用可能" : "オフ"),
+      on: st?.web,
+      points: ["社員が Claude Code のツールで行います。使えるのは、権限を持つ社員だけです。"],
+    },
+    {
+      name: "スキル・プラグイン・MCP",
+      sub: "許可したものを、役割か社員に付与します",
+      state: st && (st.claudeTools ? `${st.claudeTools}件を許可` : "未許可"),
+      on: Boolean(st?.claudeTools),
+      points: [
+        "あなたの Claude Code にあるもののうち、設定 › ツールで許可したものだけを使えます。",
+        "種類ごとの「すべて許可」を選ぶと、今後追加するものも自動で許可します。",
+        "AIDC が読み取るのは名前だけです。あなたのフック・許可ルール・CLAUDE.md は、社員には適用しません。",
+        "MCP とプラグインは、外部送信の制限を「権限に従う」にしているときだけ使えます。",
+      ],
+    },
+    {
+      name: "AIへの送信",
+      sub: "AIの処理のため、内容を Anthropic に送信します",
+      state: "常に送信",
+      points: [
+        "送信内容：AIへの指示、作業に使う資料、作業フォルダの内容、コマンドの結果。",
+        "AIの実行時だけ送信します。",
+      ],
+    },
+  ];
+}
+
+function aidcOps(st?: ScopeState, gh?: GithubConnectionView, ios?: IosStatus): Op[] {
+  const iosShort = st?.ios && ios && !ios.ready;
+  return [
+    {
+      name: "ブラウザでの確認",
+      sub: "作成したページの動作を Chrome で確認します",
+      state: st && (st.browser ? "利用可能" : "オフ"),
+      on: st?.browser,
+      points: [
+        "AIDC がサンドボックスの外で Chrome を開きます。使えるのは、権限を持つ社員だけです。",
+        "開けるのは、作業フォルダのファイル（AIDC がこの Mac 専用のアドレスで表示）と、社員が起動したサーバーだけです。ほかの通信はすべて止めます。",
+      ],
+    },
+    {
+      name: "iOS での確認",
+      sub: "Expo のアプリの動作を iOS シミュレーターで確認します",
+      state: st && (!st.ios ? "オフ" : iosShort ? "準備が必要" : "利用可能"),
+      on: st?.ios && !iosShort,
+      points: [
+        ...(iosShort ? ["不足しているものは、設定 › ツールで確認できます。"] : []),
+        "AIDC がサンドボックスの外で動かします。使えるのは、権限を持つ社員だけです。",
+        "Bash と合わせて使い、サンドボックス「標準」か「サンドボックスなし」のプロジェクトで使えます。",
+        "シミュレーターは毎回新しく作成し、使用後に削除します。専用のサンドボックスで動き、あなたのファイルと AIDC のデータは読み取れません。接続できるのは、その社員のサーバーだけです。",
+        "App Store への提出はできません。",
+      ],
+    },
+    {
+      name: "GitHub",
+      sub: "リポジトリごとに決めた上限まで操作します",
+      state: st && githubText(st, gh),
+      on: gh?.registered && st?.github && gh.repos.length > 0,
+      points: [
+        ...(gh?.registered && st?.github && gh.repos.length ? [`登録したリポジトリ：${githubRepos(st, gh)}。`] : []),
+        "AIDC がサンドボックスの外で、キーチェーンに保存したトークンを使って操作します。",
+        "AIにはトークンを見せません。",
+      ],
+    },
+    {
+      name: "不足しているツールの追加",
+      sub: "必要になると、あなたに確認か依頼が届きます",
+      state: "確認が必要",
+      points: [
+        "必要な言語やツールがこの Mac にない場合、社員が Homebrew などで追加します。サンドボックスの外での実行になるため、事前にあなたに確認が届きます。",
+        "社員が追加できないもの（パスワード・ログイン・ライセンスが必要なもの、Xcode、画面操作が必要なインストーラ）は、部長が「この Mac への導入」を依頼します。",
+        "インストール後に「入れた」を押すと、AIDC が確認し、作業を続きから再開します。",
+      ],
+    },
+  ];
+}
+
+const YOUR_OPS: Op[] = [
+  {
+    name: "プレビュー",
+    sub: "アプリを試せます。個人情報やパスワードは入力しないでください",
+    state: "手動",
+    points: [
+      "プロジェクトの詳細から開きます。登録したスマホ・タブレットからも、PCと AIDC が起動していれば、外出先でも開けます。",
+      "スマホ・タブレットでは、短い文字列の外部への送信を完全には防げません。アプリに個人情報やパスワードを入力しないでください。",
+      "AIDC が成果物をコピーし、外部との通信とあなたのファイルの読み取りができないサンドボックスでビルドして、別のウィンドウで開きます。",
+      "成果物のファイルは変更しません。コピーは終了時に削除します。",
+      "サーバーが必要なアプリは動かせません。",
+    ],
+  },
+  {
+    name: "Expo に公開",
+    sub: "リンクを知る人は中身を取得できます。端末に残るコピーは削除できません",
+    state: "承認が必要",
+    points: [
+      "リンクやQRコードを知っている人は、アプリの中身を取得できます。Expo Go で開けるのはあなたのアカウントだけです。",
+      "「公開をやめる」と新しく開けなくなりますが、一度開いた端末に残るコピーは削除できません。",
+      "社員は使えません。あなたが、Expo のアプリをプロジェクトの詳細から公開します。PCが止まっていても開け、Web 版ではなく iPhone 用のアプリとして動きます。",
+      "初めに、設定 › ツールで Expo のトークンを登録します（PCで）。",
+      "「Expo に公開」を押すとサンドボックスの中でビルドし、送信内容・送信先・取得できる人を表示します。確認して承認します。",
+      "アプリの Expo SDK のバージョンが、App Store の Expo Go と同じである必要があります。",
+    ],
+  },
+  {
+    name: "自分の iPhone で開く",
+    sub: "Expo Go で、開発中のアプリを直接開きます",
+    state: "AIDC の対象外",
+    points: [
+      "Expo のアカウント（無料）で、Mac のターミナル（npx expo login）と iPhone の Expo Go の両方にログインします。",
+      "同じ Wi-Fi で、アプリのフォルダから npx expo start を動かし、QRコードを読みます。",
+      "実機だけで必要なログインのため、社員は事前に確認できません。",
+    ],
+  },
+];
+
 function serversText(st: ScopeState) {
-  if (!st.command) return "止めています";
-  return st.servers
-    ? "使えます（Bash を持つ社員）"
-    : "既定のサンドボックス（「作業フォルダだけ」）では使えません。プロジェクトでサンドボックス「広い」を選ぶと使えます";
+  if (!st.command) return "オフ";
+  return st.servers ? "利用可能" : "既定では利用不可";
 }
 
 function githubText(st: ScopeState, gh?: GithubConnectionView) {
-  if (!gh?.registered) return "登録していません";
-  if (!st.github) return "止めています";
-  if (!gh.repos.length) return "リポジトリを登録していません";
-  const read = st.external === "read";
-  return gh.repos
-    .map((r) => `${r.repo}（上限：${read ? GITHUB_LEVEL_LABEL.read : GITHUB_LEVEL_LABEL[r.max]}）`)
-    .join("、");
+  if (!gh?.registered) return "未登録";
+  if (!st.github) return "オフ";
+  if (!gh.repos.length) return "リポジトリ未登録";
+  return `利用可能（${gh.repos.length}件）`;
 }
+
+/** 登録したリポジトリと、いまの段階の上限 */
+const githubRepos = (st: ScopeState, gh: GithubConnectionView) =>
+  gh.repos.map((r) => `${r.repo}（上限：${GITHUB_LEVEL_LABEL[st.external === "read" ? "read" : r.max]}）`).join("、");
 
 type Box = { x: number; y: number; w?: number; h?: number; title: string; sub: string; off?: boolean | string };
 
@@ -328,24 +429,71 @@ function Node({ x, y, w = 160, h = 56, title, sub, off }: Box) {
         {title}
       </text>
       <text x={x + w / 2} y={y + h / 2 + 11} className="sd-sub">
-        {typeof off === "string" ? off : off ? "現在は止めている" : sub}
+        {typeof off === "string" ? off : off ? "オフ" : sub}
       </text>
     </g>
   );
 }
 
-/** 社員が動ける範囲の図。止めている操作は点線で示す */
+type OffKey = "command" | "web" | "browser" | "github" | "net" | "servers" | "ios";
+
+/** スマホの動作範囲：図では横に送らないと読めないため、同じ内容を上から並べる */
+function ScopeList({ off, ghOff, open }: { off(k: OffKey): boolean; ghOff: boolean | string; open?: boolean }) {
+  const rows: { head: string; items: [string, string, boolean | string][] }[] = [
+    {
+      head: "社員が自分で行うこと",
+      items: [
+        ["Anthropic", "AIの推論のため、内容を常に送信", false],
+        ["作業フォルダ", open ? "ホームフォルダも書き込み可" : "書き込みはこの中だけ", false],
+        ["Web", "検索・閲覧", off("web")],
+        ["コマンド", "サンドボックスの中で実行", off("command")],
+        ["コマンドの通信", open ? "制限なし" : "CEOが許可した通信先だけ", off("command") || off("net")],
+      ],
+    },
+    {
+      head: "AIDC が代わりに行うこと",
+      items: [
+        ["Chrome", "この Mac の中だけに接続", off("browser")],
+        ["iOS シミュレーター", "社員のサーバーだけに接続", off("ios")],
+        ["GitHub", "許可したリポジトリだけ。トークンは非公開", ghOff],
+      ],
+    },
+  ];
+  return (
+    <>
+      {rows.map((g) => (
+        <div key={g.head}>
+          <h4 className="sub-h">{g.head}</h4>
+          <ul className="line-list">
+            {g.items.map(([name, sub, o]) => (
+              <li key={name} className="line still">
+                <span className="line-name">{name}</span>
+                <span className="line-sub">{sub}</span>
+                <span className={o ? "line-end" : "line-end ok"}>
+                  {typeof o === "string" ? o : o ? "オフ" : "利用可能"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** 社員が動作範囲の図。止めている操作は点線で示す */
 export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; githubRegistered?: boolean }) {
   const off = (k: "command" | "web" | "browser" | "github" | "net" | "servers" | "ios") => (state ? !state[k] : false);
   // GitHub は、登録していないときと止めているときで書き分ける
-  const ghOff = off("github") && (githubRegistered === false ? "登録していない" : true);
+  const ghOff = off("github") && (githubRegistered === false ? "未登録" : true);
+  if (currentLayout() === "phone") return <ScopeList off={off} ghOff={ghOff} open={state?.open} />;
   return (
     <figure className="scope-figure">
       <svg viewBox="0 0 820 520" role="img" aria-labelledby="scope-title scope-desc" className="scope-diagram">
-        <title id="scope-title">AIDC が動ける範囲の図</title>
+        <title id="scope-title">AIDC の動作範囲の図</title>
         <desc id="scope-desc">
           この Mac の上で、社員（Claude Code）がファイルを読み書きし、sandbox
-          のサンドボックスの中でコマンドを動かす。コマンドから外へは、サンドボックス「作業フォルダだけ」ではCEOが確認で許した通信先にだけ、「広い」ではどこへでもつながる。ブラウザでの確認、iOS
+          のサンドボックスの中でコマンドを動かす。コマンドから外へは、サンドボックス「強化」ではCEOが許可した通信先にだけ、「標準」では制限なくつながる。ブラウザでの確認、iOS
           での確認、GitHub の操作は AIDC がサンドボックスの外で代わりに行い、Chrome
           は作業フォルダと社員のサーバーだけを、別のサンドボックスで閉じ込めた iOS
           シミュレーターは社員のサーバーだけを開く。外へは、Anthropic、Web、コマンドの通信先、GitHub にだけつながる。
@@ -373,7 +521,7 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
             Claude Code
           </text>
           <text x={116} y={140} className="sd-sub">
-            AIが考えて道具を使う
+            判断してツールを使う
           </text>
         </g>
         <Node x={644} y={48} title="Anthropic" sub="AIの推論（常に）" />
@@ -382,27 +530,22 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
           x={236}
           y={240}
           title="コマンド"
-          sub={state?.open ? "どこへでも通信" : off("net") ? "外へは通信しない" : "通信は確認で許す"}
+          sub={state?.open ? "通信先の制限なし" : off("net") ? "外へは通信しない" : "通信は確認して許可"}
           off={off("command")}
         />
-        <Node
-          x={426}
-          y={240}
-          title="作業フォルダ"
-          sub={state?.open ? "ホームフォルダにも書ける" : "書けるのはここだけ"}
-        />
-        <Node x={36} y={344} title="AIDC" sub="道具を代わりに行う" />
+        <Node x={426} y={240} title="作業フォルダ" sub={state?.open ? "ホームも書き込み可" : "書き込みはここだけ"} />
+        <Node x={36} y={344} title="AIDC" sub="操作を代行" />
         <Node
           x={644}
           y={240}
-          title={state?.open ? "インターネット" : "許した通信先"}
-          sub={state?.open ? "「広い」ではどこへでも" : "CEOが確認で許したもの"}
+          title={state?.open ? "インターネット" : "許可した通信先"}
+          sub={state?.open ? "「標準」では制限なし" : "CEOが許可したもの"}
           off={off("net")}
         />
-        <Node x={236} y={344} title="Chrome" sub="この Mac の中だけ開く" off={off("browser")} />
-        <Node x={426} y={344} title="iOS シミュレーター" sub="別のサンドボックスで閉じ込める" off={off("ios")} />
-        <Node x={426} y={432} title="GitHub の道具" sub="トークンはAIに見せない" off={ghOff} />
-        <Node x={644} y={432} title="GitHub" sub="許したリポジトリだけ" off={ghOff} />
+        <Node x={236} y={344} title="Chrome" sub="この Mac の中だけ" off={off("browser")} />
+        <Node x={426} y={344} title="iOS シミュレーター" sub="専用のサンドボックス" off={off("ios")} />
+        <Node x={426} y={432} title="GitHub の操作" sub="トークンは非公開" off={ghOff} />
+        <Node x={644} y={432} title="GitHub" sub="許可したものだけ" off={ghOff} />
 
         <g className="sd-arrows">
           <line x1={196} y1={76} x2={641} y2={76} />
@@ -429,7 +572,7 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
           ファイルの読み書き
         </text>
         <text x={84} y={300} className="sd-edge start">
-          AIDC の道具
+          AIDC の機能
         </text>
         <text x={614} y={333} className="sd-edge end">
           コマンドの通信
@@ -439,9 +582,7 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
         </text>
       </svg>
       <figcaption className="muted">
-        上の段（社員からサンドボックスとその先）は Claude Code が行うこと、下の段（AIDC から先）は AIDC
-        が代わりに行うことです。点線は、現在の設定（設定 › Claude Code と設定 ›
-        アクセス権限）で止めている操作です。社員ごとに使えるのは、その社員の権限か、承認したプロジェクトの権限で持たせたものだけです。
+        上の段は社員が自分で行うこと、下の段は AIDC が代わりに行うことです。点線は、現在の設定でオフの操作です。
       </figcaption>
     </figure>
   );

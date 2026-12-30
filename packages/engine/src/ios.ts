@@ -38,7 +38,7 @@ export { IosInputError } from "./ios-metro.ts";
 
 // iOS での確認（要件 Q119）。社員が作った Expo のアプリを、iOS シミュレーターの Expo Go で開いて確かめる。
 // 社員のコマンドは sandbox の中で動きシミュレーターを動かせないため、AIDC が代わりに行う。
-// - 開くのは、その社員が手元のサーバーとして立てた Metro（127.0.0.1 のポート）だけ
+// - 開くのは、その社員がローカルサーバーとして立てた Metro（127.0.0.1 のポート）だけ
 // - 端末は専用の置き場（simctl --set）に毎回作り、終わったら消す。CEO 自身のシミュレーターには触れない
 // - 端末の中のすべてのプロセスにサンドボックスをかけ（ios-guard.ts）、Mac の側から確かめられなければアプリを開かない
 // - 同時に動かすのは1台。ほかの社員は順番を待つ
@@ -769,7 +769,7 @@ export function missingText(s: IosStatus): string | undefined {
     !s.xcode.ok && `Xcode（${s.xcode.problem}）`,
     s.xcode.ok && !s.simulator.ok && `iOS のシミュレーター（${s.simulator.problem}）`,
     !s.axe.ok && `操作の道具 AXe（${s.axe.problem}）`,
-    !s.expoGo.ok && "Expo Go（CEOが PC の 設定 › 外部ツール の「iOS シミュレーター」で取ります）",
+    !s.expoGo.ok && "Expo Go（CEOが PC の 設定 › ツール の「iOS シミュレーター」で取ります）",
   ].filter(Boolean);
   return `iOS での確認に要るものが足りません：${list.join("、")}。report_blocker で部長に知らせてください`;
 }

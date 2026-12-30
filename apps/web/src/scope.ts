@@ -1,6 +1,6 @@
 import type { GithubConnectionView, SettingsValues } from "@aidc/shared";
 
-// 使い方 › AIDC が動ける範囲（Q116）の、操作ごとのいまの状態。設定 › Claude Code と設定 › アクセス権限と同じ値から決める
+// 使い方 › 操作（Q116）の、操作ごとのいまの状態。設定 › 権限と設定 › ツールと同じ値から決める
 
 /** いまの設定から、操作ごとに使えるかを決める */
 export function scopeState(values: SettingsValues, gh?: GithubConnectionView) {
@@ -8,20 +8,20 @@ export function scopeState(values: SettingsValues, gh?: GithubConnectionView) {
   const external = values["access.external"];
   const sendOff = external === "none";
   const command = caps.includes("command");
-  // サンドボックスの会社全体の既定（Q124）。サンドボックス「広い」は外部への送信が「権限のとおり」のときだけ、どこへでも通信できる
+  // サンドボックスの会社全体の既定（Q124）。サンドボックス「標準」は外部送信の制限が「権限に従う」のときだけ、どこへでも通信できる
   const fence = values["access.fence"] === "standard" ? "standard" : "wide";
   return {
     external,
     fence,
     open: fence === "wide" && external === "all",
     command,
-    /** コマンドから外へ通信できるか（サンドボックス「作業フォルダだけ」ではCEOが確認で許した通信先だけ。v0.108） */
+    /** コマンドから外へ通信できるか（サンドボックス「強化」ではCEOが確認で許した通信先だけ。v0.108） */
     net: command && !sendOff,
-    /** 手元のサーバー（Q117）。サンドボックス「広い」とサンドボックスなしで、Bash と合わせて使える */
+    /** ローカルサーバー（Q117）。サンドボックス「標準」とサンドボックスなしで、Bash と合わせて使える */
     servers: command && fence === "wide",
     web: caps.includes("web") && !sendOff,
     browser: caps.includes("browser"),
-    // iOS での確認（Q119）は、Bash と合わせて使う（サンドボックス「広い」かサンドボックスなしのプロジェクトで）
+    // iOS での確認（Q119）は、Bash と合わせて使う（サンドボックス「標準」かサンドボックスなしのプロジェクトで）
     ios: caps.includes("ios") && command,
     github: !!gh?.registered && caps.includes("github") && !sendOff,
     /** 社員に使わせてよいスキル・プラグイン・MCP の数（Q125。種類ごとの「すべて」も1つと数える） */

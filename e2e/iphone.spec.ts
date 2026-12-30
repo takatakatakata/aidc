@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { _electron as electron, expect, type Page, test } from "@playwright/test";
 import { toolbar } from "./ui.ts";
 
-// iPhone に入れる（Q122 (9)）と Godot（Q122 (10)）：設定 › 外部ツールで準備の様子と Godot の状態を見て、
+// iPhone に入れる（Q122 (9)）と Godot（Q122 (10)）：設定 › ツールで準備の様子と Godot の状態を見て、
 // プロジェクトの詳細から、部長が添えた Xcode のプロジェクトを組み立てて入れる。
 // 組み立て・署名・取り付けの道具と Godot は偽物（AIDC_IPHONE=fake・AIDC_GODOT=fake）で、何も動かさない
 
@@ -50,50 +50,59 @@ test("iPhone に入れる：準備の様子と Godot を見て、プロジェク
     const win = await app.firstWindow();
     await expect(win.getByRole("heading", { name: "AIDC" })).toBeVisible();
 
-    // 設定 › 外部ツール：準備の様子。チームの ID や端末の識別子は出さない
+    // 設定 › ツール：準備の様子。チームの ID や端末の識別子は出さない
     await win.getByRole("button", { name: "設定", exact: true }).click();
-    await win.getByRole("tab", { name: "外部ツール" }).click();
-    const setup = win.getByRole("region", { name: "Xcode と iPhone" });
-    await expect(setup).toContainText("使えます");
+    await win.getByRole("tab", { name: "ツール", exact: true }).click();
+    const openTool = (name: string) => win.getByRole("button", { name: `${name}を開く` }).click();
+    const back = () => win.getByRole("button", { name: "ツールに戻る" }).click();
+    await openTool("iPhone・iPad の実機");
+    const setup = win.getByRole("region", { name: "iPhone・iPad の実機" });
+    await expect(setup).toContainText("準備完了");
     // 準備ができているときは、接続の手順をたたんでおき、開くと CEO が行うことを番号つきで示す
     const steps = setup.getByText("Xcode の「設定」（Settings）の「Accounts」");
     await expect(steps).toBeHidden();
     await setup.getByText("接続の手順").click();
     await expect(steps).toBeVisible();
-    await expect(setup).toContainText("初めて入れるときに、AIDC が Xcode で開発用のプロファイルを用意します");
+    await expect(setup).toContainText("開発用のプロファイルは、初回に AIDC が用意します");
     await expect(setup).toContainText("有料のチーム（Apple Developer Program）");
-    await expect(setup).toContainText("iPhone 17・iOS 26.3.1・つながっています");
-    await expect(setup).toContainText("つないだ iPhone を含みません。入れるときに用意します");
+    await expect(setup).toContainText(/iPhone 17・iOS 26\.3\.1/);
+    await expect(setup).toContainText("プロファイルに未登録。インストール時に登録します");
     await expect(setup).not.toContainText("FAKE");
     await setup.scrollIntoViewIfNeeded();
     await shot(win, "iphone-1-settings.png");
-    // Godot：使える状態と、社員に付けるスキル（読むだけ。書き換える欄はない）
+    // Godot：準備の状態と、社員に付与するスキル（読み取りのみ。書き換える欄はない）
+    await back();
+    await openTool("Godot");
     const godot = win.getByRole("region", { name: "Godot" });
-    await expect(godot).toContainText("使えます");
-    await expect(godot).toContainText("条件に合う社員に、Godot の場所と版を伝え、下のスキルを必ず付けます。");
+    await expect(godot).toContainText("準備完了");
+    await expect(godot).toContainText(
+      "条件に合う社員に、Godot の場所とバージョンを伝え、下のスキルを自動で付与します。",
+    );
     await expect(godot).toContainText("/Applications/Godot.app（4.8.stable.official.fake）");
-    await godot.getByText("社員に付けるスキル「godot」").click();
+    await godot.getByText("社員に付与するスキル「godot」").click();
     await expect(godot.locator("pre")).toContainText("name: godot");
     await expect(godot.locator("pre")).toContainText("Xcode のビルド（`xcodebuild`）をしない");
     await expect(godot.getByRole("textbox")).toHaveCount(0);
     await godot.scrollIntoViewIfNeeded();
     await shot(win, "iphone-1b-godot.png");
     await godot.getByRole("button", { name: "再確認" }).click();
-    await expect(godot).toContainText("使えます");
+    await expect(godot).toContainText("準備完了");
 
-    // Unity：使える状態と、スキル、CEO への注意
+    // Unity：準備の状態と、スキル、CEO への注意
+    await back();
+    await openTool("Unity");
     const unity = win.getByRole("region", { name: "Unity" });
-    await expect(unity).toContainText("使えます");
+    await expect(unity).toContainText("準備完了");
     await expect(unity).toContainText("6000.7.1f1");
     await expect(unity).toContainText("サンドボックスの外で動きます");
-    await unity.getByText("社員に付けるスキル「unity」").click();
+    await unity.getByText("社員に付与するスキル「unity」").click();
     await expect(unity.locator("pre")).toContainText("name: unity");
     await expect(unity.getByRole("textbox")).toHaveCount(0);
-    await unity.getByText("社員に付けるスキル「unity」").click();
+    await unity.getByText("社員に付与するスキル「unity」").click();
     await unity.scrollIntoViewIfNeeded();
     await shot(win, "iphone-1c-unity.png");
     await unity.getByRole("button", { name: "再確認" }).click();
-    await expect(unity).toContainText("使えます");
+    await expect(unity).toContainText("準備完了");
     await win.keyboard.press("Escape");
 
     const org = await api<{ departments: { id: string; name: string }[] }>(win, "GET", "/api/org");

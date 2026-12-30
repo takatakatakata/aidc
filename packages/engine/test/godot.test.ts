@@ -103,7 +103,7 @@ describe("Godot の確かめ", () => {
 });
 
 describe("Godot を社員に使わせる", () => {
-  it("使えるのは、Godot が使える状態で、Bash を持ち、サンドボックスが「広い」かサンドボックスなしの社員", () => {
+  it("使えるのは、Godot が使える状態で、Bash を持ち、サンドボックスが「標準」かサンドボックスなしの社員", () => {
     expect(godotFor(USE, ["command"], "wide")).toEqual(USE);
     expect(godotFor(USE, ["command"], "none")).toEqual(USE);
     expect(godotFor(USE, ["command"], "standard")).toBeUndefined();
@@ -214,7 +214,7 @@ describe("Godot を社員に使わせる", () => {
     const standard = await run({ fence: "standard", caps: ["command"] });
     expect(standard.ren.claudeTools).toBeUndefined();
     expect(standard.ren.prompt).not.toContain("【Godot】");
-    expect(standard.boss.prompt).toContain("「作業フォルダだけ」）では使えない");
+    expect(standard.boss.prompt).toContain("「強化」）では使えない");
 
     const noBash = await run({ fence: "wide", caps: ["web"] });
     expect(noBash.ren.claudeTools).toBeUndefined();

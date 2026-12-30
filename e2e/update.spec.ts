@@ -24,21 +24,22 @@ test("新しい版があれば左上に示し、閉じられる。設定で確�
   });
   try {
     const win = await app.firstWindow();
-    const notice = win.getByRole("status").filter({ hasText: `新しい版 9.9.9 があります（現在は ${version}）` });
+    const notice = win
+      .getByRole("status")
+      .filter({ hasText: `新しいバージョン 9.9.9 があります（現在は ${version}）` });
     await expect(notice).toBeVisible();
     await expect(notice.getByRole("button", { name: "アップデートを開く" })).toBeVisible();
 
-    // 設定 › 初回設定手順にも示す
+    // 設定 › アプリにも示す
     await toolbar(win).getByRole("button", { name: "設定" }).click();
-    await win.getByRole("tab", { name: "初回設定手順", exact: true }).click();
-    await expect(win.getByText(`現在の版は ${version} です。新しい版 9.9.9 があります。`)).toBeVisible();
+    await win.getByRole("tab", { name: "アプリ" }).click();
+    await expect(win.getByRole("dialog").getByText("新しいバージョン 9.9.9 があります")).toBeVisible();
 
-    // 設定 › 実行管理で止めると示さない
-    await win.getByRole("tab", { name: "実行管理", exact: true }).click();
-    await win.getByLabel("新しい版の確認").uncheck();
+    // 確認を止めると示さない
+    await win.getByLabel("アップデートの自動確認").uncheck();
     await win.getByRole("button", { name: "保存", exact: true }).click();
     await expect(notice).toBeHidden();
-    await win.getByLabel("新しい版の確認").check();
+    await win.getByLabel("アップデートの自動確認").check();
     await win.getByRole("button", { name: "保存", exact: true }).click();
     await expect(notice).toBeVisible();
     await win.getByRole("button", { name: "閉じる", exact: true }).click();
@@ -78,8 +79,8 @@ test("メニューの「アップデートを確認…」から、ダウンロ�
       });
     await choose();
     const sheet = win.getByRole("dialog", { name: "アップデート" });
-    await expect(sheet.getByText(`現在の版は ${version} です`)).toBeVisible();
-    await expect(sheet.getByRole("heading", { name: "新しい版 9.9.9 があります" })).toBeVisible();
+    await expect(sheet.getByText(`現在のバージョンは ${version} です`)).toBeVisible();
+    await expect(sheet.getByRole("heading", { name: "新しいバージョン 9.9.9 があります" })).toBeVisible();
     await expect(sheet.getByText("試験用の変更点")).toBeVisible();
     // もう一度選んでも重ねて開かない
     await choose();
@@ -103,7 +104,7 @@ test("メニューの「アップデートを確認…」から、ダウンロ�
     const result = win.getByRole("status").filter({ hasText: "9.9.9 に更新できませんでした" });
     await result.getByRole("button", { name: "お知らせを閉じる" }).click();
     await expect(result).toBeHidden();
-    await expect(win.getByRole("status").filter({ hasText: "新しい版 9.9.9 があります" })).toBeVisible();
+    await expect(win.getByRole("status").filter({ hasText: "新しいバージョン 9.9.9 があります" })).toBeVisible();
 
     // ウィンドウを閉じていても、メニューから開ける
     await win.close();

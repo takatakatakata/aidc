@@ -4,17 +4,17 @@ import { call, errorText, useLive } from "./api.ts";
 import { ToolSection } from "./ToolSection.tsx";
 import { Notice } from "./ui.tsx";
 
-// 設定 › 外部ツールの「iOS シミュレーター」（Q119、v0.117 でアクセス権限から移した）：要るものがこの Mac にあるかと版、
+// 設定 › ツールの「iOS シミュレーター」（Q119、v0.117 でアクセス権限から移した）：要るものがこの Mac にあるかと版、
 // 足りないものの入れ方。Xcode・シミュレーター・操作の道具は CEO が入れる。Expo Go だけは、ボタンを押したときに AIDC が取る
 
 const megabytes = (n: number) => Math.round(n / 1_000_000);
 
 const IOS_STEPS = [
-  "App Store から Xcode を入れ、一度開いて、求められた追加の部品を入れます。",
-  "Xcode の「設定」（Settings）の「Components」で、iOS のシミュレーター（iOS … Simulator）を入れます。",
-  "ターミナルで「brew install cameroncooke/axe/axe」を実行して、操作の道具（AXe）を入れます（Homebrew が要ります）。",
-  "下の「Expo Go を取る」を押します。AIDC が取って、照合値を確認して置きます。",
-  "「再確認」を押し、すべて「あります」になれば使えます。",
+  "App Store から Xcode をインストールし、一度開いて、案内に沿って追加のコンポーネントをインストールします。",
+  "Xcode の「設定」（Settings）の「Components」で、iOS のシミュレーター（iOS … Simulator）をインストールします。",
+  "ターミナルで「brew install cameroncooke/axe/axe」を実行し、操作用のツール（AXe）をインストールします（Homebrew が必要です）。",
+  "下の「Expo Go をダウンロード」を押します。AIDC が、改ざんがないことを確認して保存します。",
+  "「再確認」を押し、すべて「インストール済み」になれば使えます。",
 ];
 
 export function IosSetup() {
@@ -41,31 +41,31 @@ export function IosSetup() {
   return (
     <ToolSection
       id="ios"
-      title="iOS シミュレーター"
+      title="iOS での確認"
       ready={s?.ready}
-      purpose="社員が Expo で作ったアプリを、この Mac で開いて確かめるために使います。"
-      more="権限「iOS での確認」で、iOS シミュレーターの Expo Go を使います。端末は毎回使い捨てで、別のサンドボックスで閉じ込めます。"
+      purpose="社員が Expo で作成したアプリの動作確認に使います。"
+      more="権限「iOS での確認」で、iOS シミュレーターの Expo Go を使います。シミュレーターは毎回新しく作成し、専用のサンドボックスで動かします。"
       steps={IOS_STEPS}
     >
       <Notice text={error ?? ios.error} />
       {!s && !ios.error && <p className="muted">この Mac を確認しています…</p>}
       {s && (
         <>
-          <p>{s.ready ? "必要なものはすべてそろっています。" : "足りないものがあります。そろうと使えます。"}</p>
+          <p>
+            {s.ready ? "必要なものはすべてそろっています。" : "不足しているものがあります。すべてそろうと使えます。"}
+          </p>
           <ul className="ios-parts">
             <Part name="Xcode" part={s.xcode} />
             <Part name="iOS のシミュレーター" part={s.simulator} prefix="iOS " />
-            <Part name="操作の道具（AXe）" part={s.axe} />
+            <Part name="AXe" part={s.axe} />
             <Part name="Expo Go" part={s.expoGo}>
               {!s.expoGo.ok && (
                 <>
                   <div className="cap-what">
-                    作ったアプリを開くためのアプリです。{s.expoGoSource} から {s.expoGoVersion}（
-                    {megabytes(s.expoGoBytes)}
-                    MB）を取り、照合値を確認して AIDC のデータ領域に置きます。
+                    作成したアプリを表示するアプリです（{s.expoGoVersion}・{megabytes(s.expoGoBytes)}MB）。
                   </div>
                   {loading ? (
-                    <output className="cap-what">取っています… {Math.round((s.downloading ?? 0) * 100)}%</output>
+                    <output className="cap-what">ダウンロード中… {Math.round((s.downloading ?? 0) * 100)}%</output>
                   ) : (
                     <button
                       type="button"
@@ -73,7 +73,7 @@ export function IosSetup() {
                       disabled={busy}
                       onClick={() => void act(() => call<IosStatus>("POST", "/api/ios/expo-go"))}
                     >
-                      Expo Go を取る
+                      Expo Go をダウンロード
                     </button>
                   )}
                   <Notice text={s.downloadError} />
@@ -91,9 +91,7 @@ export function IosSetup() {
               再確認
             </button>
           )}
-          <p className="muted">
-            Expo の SDK は {s.sdk} です。確認中は、約1.6GBの空き容量とメモリを使います（同時に1台まで）。
-          </p>
+          <p className="muted">Expo の SDK は {s.sdk} です。確認中は、空き容量とメモリを約1.6GB使います。</p>
         </>
       )}
     </ToolSection>
@@ -116,7 +114,7 @@ function Part({
       <div className="ios-part">
         <span className="cap-name">{name}</span>
         <span className={part.ok ? "muted" : "ios-missing"}>
-          {part.ok ? `あります（${prefix}${part.version ?? ""}）` : "ありません"}
+          {part.ok ? `インストール済み（${prefix}${part.version ?? ""}）` : "未インストール"}
         </span>
       </div>
       {!part.ok && part.problem && !children && <div className="cap-what">{part.problem}</div>}

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { isAbsolute, join, relative } from "node:path";
 
-// 開発の環境（M15 段階A、要件 Q117）：社員のコマンドに渡す環境の値と、手元のサーバーの見張り。
+// 開発の環境（M15 段階A、要件 Q117）：社員のコマンドに渡す環境の値と、ローカルサーバーの見張り。
 // コマンドは sandbox の中で動き、作業フォルダの外へは書けない。ライブラリの道具の一時ファイル（キャッシュ）は
 // 既定ではホームフォルダに置かれ書けずに失敗するため、作業フォルダの .aidc-cache に向ける（技術検証 spikes/m15）
 

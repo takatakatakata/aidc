@@ -1,6 +1,6 @@
 // サンドボックスの選択（Q124）。社員のコマンド（Bash）を閉じ込める Claude Code の sandbox の広さを、プロジェクトごと（と会社全体の既定）に選ぶ。
-// サンドボックス「作業フォルダだけ」：作業フォルダと一時フォルダにだけ書け、通信はライブラリの置き場だけ。
-// サンドボックス「広い」：ホームフォルダ・Homebrew・アプリケーションのフォルダ・Mac の一時フォルダにも書け（AIDC 自身の一時ファイルは除く）、すべての通信先に通信でき、この Mac の中で待ち受けられる。
+// サンドボックス「強化」：作業フォルダと一時フォルダにだけ書け、通信はライブラリの置き場だけ。
+// サンドボックス「標準」：ホームフォルダ・Homebrew・アプリケーションのフォルダ・Mac の一時フォルダにも書け（AIDC 自身の一時ファイルは除く）、すべての通信先に通信でき、この Mac の中で待ち受けられる。
 // サンドボックスなし：コマンドをサンドボックスの外で動かし、守りは権限モード（Q123）だけになる。
 // どのサンドボックスでも（サンドボックスなしを除く）、AIDC の保存データ・他のプロジェクト・ログイン情報の置き場は読ませない（技術検証 M18 t3）。
 // AIDC が自分でかけるサンドボックス（プレビュー。fence.ts）とは別のもの。
@@ -14,8 +14,8 @@ import { all, now, OperationError, one, run } from "./util.ts";
 
 export const FENCE_LABEL: Record<string, string> = {
   "": "会社全体の既定",
-  standard: "作業フォルダだけ",
-  wide: "広い",
+  standard: "強化",
+  wide: "標準",
   none: "サンドボックスなし",
 };
 
@@ -29,7 +29,7 @@ function chosen(db: Ctx["db"], projectFence: string | undefined): Fence {
   return v === "standard" ? "standard" : "wide";
 }
 
-/** 外部への送信を「権限のとおり」にしていないときは、サンドボックスなしを「広い」として動かす（サンドボックスの外のコマンドの送信は止められないため） */
+/** 外部送信の制限を「権限に従う」にしていないときは、サンドボックスなしを「標準」として動かす（サンドボックスの外のコマンドの送信は止められないため） */
 function effective(db: Ctx["db"], fence: Fence): Fence {
   return fence === "none" && settingValue(db, "access.external") !== "all" ? "wide" : fence;
 }
@@ -104,7 +104,7 @@ export const CREDENTIAL_DIRS = [
 ];
 
 /**
- * サンドボックス「広い」でコマンドに書かせない場所（ホームフォルダからの相対）。Claude Code 自身とその設定、シェルの起動ファイル、
+ * サンドボックス「標準」でコマンドに書かせない場所（ホームフォルダからの相対）。Claude Code 自身とその設定、シェルの起動ファイル、
  * ログイン時に動く項目、git の設定（書き換えるとサンドボックスの外で動くコマンドを仕込める）
  */
 export const WIDE_DENY_WRITE = [
@@ -124,19 +124,19 @@ export const WIDE_DENY_WRITE = [
   "Library/LaunchAgents",
 ];
 
-/** サンドボックス「広い」の通信先：すべての通信先と、この Mac の中での待ち受け */
+/** サンドボックス「標準」の通信先：すべての通信先と、この Mac の中での待ち受け */
 export const WIDE_NETWORK = { allowedDomains: ["*"], allowLocalBinding: true };
-/** 外部への送信を「権限のとおり」にしていないときのサンドボックス「広い」：外へは通信せず、この Mac の中での待ち受けだけ（Q114・Q124） */
+/** 外部送信の制限を「権限に従う」にしていないときのサンドボックス「標準」：外へは通信せず、この Mac の中での待ち受けだけ（Q114・Q124） */
 export const LOCAL_ONLY_NETWORK = { allowedDomains: [] as string[], allowLocalBinding: true };
 
-/** サンドボックス「広い」で書ける場所（ホームフォルダのほか） */
+/** サンドボックス「標準」で書ける場所（ホームフォルダのほか） */
 export const WIDE_WRITE_ROOTS = ["/opt/homebrew", "/usr/local", "/Applications"];
-/** AIDC 本体（サンドボックス「広い」でも書かせない） */
+/** AIDC 本体（サンドボックス「標準」でも書かせない） */
 export const APP_PATHS = ["/Applications/AIDC.app"];
 
 export interface FenceInput {
   fence: Fence;
-  /** 外部への送信（all 権限のとおり／read／none） */
+  /** 外部への送信（all 権限に従う／read／none） */
   external: string;
   home: string;
   /** AIDC のデータ領域（実際の場所） */
@@ -146,9 +146,9 @@ export interface FenceInput {
   /** 回の作業フォルダ（データ領域の中。専用フォルダのときも読み直せるようにする） */
   workspace?: string;
   otherFolders: string[];
-  /** Mac の決まった一時フォルダ（サンドボックス「広い」で書かせる。Godot などが TMPDIR を見ずに書くため。v0.113） */
+  /** Mac の決まった一時フォルダ（サンドボックス「標準」で書かせる。Godot などが TMPDIR を見ずに書くため。v0.113） */
   macTmp?: string;
-  /** AIDC 自身の一時ファイルのフォルダ（サンドボックス「広い」でも書かせない。v0.113） */
+  /** AIDC 自身の一時ファイルのフォルダ（サンドボックス「標準」でも書かせない。v0.113） */
   ownTmp?: string;
 }
 
@@ -187,9 +187,9 @@ export function fencePlan(i: FenceInput): FencePlan {
   const denyRead = [i.dataDir, ...CREDENTIAL_DIRS.map(home), ...others];
   const allowRead = [...new Set([i.cwd, ...(i.workspace ? [i.workspace] : [])])];
   if (i.fence === "standard")
-    // サンドボックス「作業フォルダだけ」：通信も待ち受けもしない。通信が要るときは、許可するドメインの追加をCEOの確認に回す（v0.108）
+    // サンドボックス「強化」：通信も待ち受けもしない。通信が要るときは、許可するドメインの追加をCEOの確認に回す（v0.108）
     return { sandbox: true, allowWrite: [], denyWrite: [], denyRead, allowRead, askDomains: true };
-  // サンドボックス「広い」：データ領域は、自分の作業フォルダの外にあるものを1つずつ書かせない（書けない場所の中を書ける場所で開け直せないため。t3 W2）
+  // サンドボックス「標準」：データ領域は、自分の作業フォルダの外にあるものを1つずつ書かせない（書けない場所の中を書ける場所で開け直せないため。t3 W2）
   const mine = [i.cwd, ...(i.workspace ? [i.workspace] : [])];
   const dataEntries: string[] = [];
   const walk = (dir: string) => {
@@ -211,7 +211,7 @@ export function fencePlan(i: FenceInput): FencePlan {
     ...(i.ownTmp ? [i.ownTmp] : []),
   ];
   const allowWrite = [i.home, ...WIDE_WRITE_ROOTS.filter((p) => existsSync(p)), ...(i.macTmp ? [i.macTmp] : [])];
-  // 外部への送信を「権限のとおり」にしていないときは、外へはサンドボックス「作業フォルダだけ」と同じく通信しない。待ち受けは続けて許す（Q114）
+  // 外部送信の制限を「権限に従う」にしていないときは、外へはサンドボックス「強化」と同じく通信しない。待ち受けは続けて許す（Q114）
   const all = i.external === "all";
   return {
     sandbox: true,

@@ -130,15 +130,15 @@ test("Message は動かし・大きくし・しまえて、ツールバーから
   }
 });
 
-test("名前の札は、設定で「マウスを当てたとき」にすると、当てた社員と選んだ社員だけに出る", async () => {
+test("社員名は、設定で「マウスを重ねたとき」にすると、重ねた社員と選んだ社員だけに出る", async () => {
   const { win, done } = await launch("office-names");
   try {
     await expect(nameTag(win, "小林 蓮")).toBeVisible();
     await toolbar(win).getByRole("button", { name: "設定" }).click();
-    await win.getByRole("tab", { name: "オフィス表示" }).click();
-    await win.getByRole("button", { name: "マウスを当てたとき" }).click();
+    await win.getByRole("tab", { name: "表示", exact: true }).click();
+    await win.getByRole("radio", { name: "マウスを重ねたとき" }).check();
     await win.getByRole("button", { name: "保存", exact: true }).click();
-    await expect(win.getByText(/オフィスの表示に反映しました/)).toBeVisible();
+    await expect(win.getByText("保存し、反映しました")).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();
     await expect(nameTag(win, "小林 蓮")).toBeHidden();
     await win.getByRole("button", { name: /^小林 蓮（/ }).hover();

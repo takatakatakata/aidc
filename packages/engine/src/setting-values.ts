@@ -1,4 +1,4 @@
-// 設定の項目と値の読み出し（設定 › Claude Code・実行管理・オフィス表示・アクセス権限・データ管理）。
+// 設定の項目と値の読み出し（設定の画面）。
 // 権限や作業フォルダの確認からも読むため、ほかのモジュールに頼らない
 
 import { existsSync, statSync } from "node:fs";
@@ -54,19 +54,19 @@ function toolList(v: string) {
   try {
     list = JSON.parse(v);
   } catch {
-    return "道具の一覧を読めません";
+    return "ツールの一覧を読めません";
   }
   if (!Array.isArray(list) || list.some((x) => typeof x !== "string" || !isToolCapability(x)))
-    return "道具の一覧を読めません";
-  return list.length > 300 ? "選べる道具は300個までです" : undefined;
+    return "ツールの一覧を読めません";
+  return list.length > 300 ? "選べるのは300個までです" : undefined;
 }
 
 /** auto モードの拒否ルール（Q123）：1行に1つ、50行・4000文字まで */
 const policyText = (v: string) =>
   v.length > 4000
-    ? "auto モードの拒否ルールは4000文字までにしてください"
+    ? "Auto の拒否ルールは4000文字までにしてください"
     : v.split("\n").filter((l) => l.trim()).length > 50
-      ? "auto モードの拒否ルールは50行までにしてください"
+      ? "Auto の拒否ルールは50行までにしてください"
       : undefined;
 
 /** 最初に開くエリア：オフィス全体か部署の id */
@@ -90,54 +90,54 @@ function timeZone(v: string) {
 /** 項目ごとの既定値・確かめ方・画面と履歴に出す名前 */
 export const SETTINGS: Record<Key, { default: string; check(v: string): string | undefined; label: string }> = {
   // 全体の上限8は M13 段階Bの利用枠の減り方を見てCEOが決めた（要件定義書 v0.89、開発計画の判断記録「同時に動かす数」）
-  "run.concurrency": { default: "1", check: int(1, 8), label: "同時に動かす作業の数" },
-  "run.perProject": { default: "3", check: int(1, 8), label: "1つのプロジェクトで同時に動かす作業の数" },
-  "run.retries": { default: "2", check: int(0, 5), label: "一時的な失敗をやり直す回数" },
-  "run.corrections": { default: "2", check: int(0, 5), label: "必須項目の不足を差し戻す回数" },
-  "ai.manager.model": { default: "", check: oneOf(MODELS), label: "管理役の初期モデル" },
-  "ai.manager.effort": { default: "", check: oneOf(EFFORTS), label: "管理役の初期の effort レベル" },
-  "ai.member.model": { default: "", check: oneOf(MODELS), label: "実務役の初期モデル" },
-  "ai.member.effort": { default: "", check: oneOf(EFFORTS), label: "実務役の初期の effort レベル" },
-  "power.preventSleep": { default: "1", check: flag, label: "作業中はスリープを防ぐ" },
-  "app.resident": { default: "1", check: flag, label: "メニューバーに常駐する" },
-  "app.updateCheck": { default: "1", check: flag, label: "新しい版の確認" },
-  "run.taskMinutes": { default: "30", check: int(5, 240), label: "1回の作業の時間の上限（分）" },
+  "run.concurrency": { default: "1", check: int(1, 8), label: "AIDC全体の同時実行数" },
+  "run.perProject": { default: "3", check: int(1, 8), label: "プロジェクトごとの同時実行数" },
+  "run.retries": { default: "2", check: int(0, 5), label: "失敗時の再試行回数" },
+  "run.corrections": { default: "2", check: int(0, 5), label: "記入漏れの差し戻し回数" },
+  "ai.manager.model": { default: "", check: oneOf(MODELS), label: "部長の既定モデル" },
+  "ai.manager.effort": { default: "", check: oneOf(EFFORTS), label: "部長の既定の effort レベル" },
+  "ai.member.model": { default: "", check: oneOf(MODELS), label: "メンバーの既定モデル" },
+  "ai.member.effort": { default: "", check: oneOf(EFFORTS), label: "メンバーの既定の effort レベル" },
+  "power.preventSleep": { default: "1", check: flag, label: "作業中のスリープ防止" },
+  "app.resident": { default: "1", check: flag, label: "メニューバーに常駐" },
+  "app.updateCheck": { default: "1", check: flag, label: "アップデートの自動確認" },
+  "run.taskMinutes": { default: "30", check: int(5, 240), label: "作業1回の制限時間" },
   // 既定の「小」は CEO の決定（docs/proposals/ultracode.md 6-4）
   "run.workflowSize": { default: "small", check: oneOf([...WORKFLOW_SIZES]), label: "UltraCode の規模" },
-  "run.totalMinutes": { default: "180", check: int(30, 1440), label: "1回のプロジェクトの総実行時間の上限（分）" },
+  "run.totalMinutes": { default: "180", check: int(30, 1440), label: "プロジェクト1回の制限時間" },
   // 既定のオンは CEO の決定（docs/proposals/large-project-ui.md 3）
-  "run.approvalHint": { default: "1", check: flag, label: "部長が勧めるステップにはじめから承認の印を付ける" },
-  "run.onPause": { default: "finish", check: oneOf(["finish", "now"]), label: "中断したときの実行中の作業" },
-  "run.resumeOnStart": { default: "auto", check: oneOf(["auto", "hold"]), label: "起動したときの再開" },
-  "run.showCost": { default: "0", check: flag, label: "参考の料金を表示する" },
-  "office.names": { default: "always", check: oneOf(["always", "hover"]), label: "オフィスの名前の札" },
-  "office.bubbles": { default: "1", check: flag, label: "社員の状態の吹き出し" },
-  "office.motion": { default: "1", check: flag, label: "社員を動かす" },
-  "office.plate": { default: "status", check: oneOf(["status", "name"]), label: "部署の札" },
-  "office.start": { default: "all", check: area, label: "最初に開くエリア" },
+  "run.approvalHint": { default: "1", check: flag, label: "部長が推奨する承認ステップ" },
+  "run.onPause": { default: "finish", check: oneOf(["finish", "now"]), label: "中断時の実行中の作業" },
+  "run.resumeOnStart": { default: "auto", check: oneOf(["auto", "hold"]), label: "起動時の再開" },
+  "run.showCost": { default: "0", check: flag, label: "参考料金の表示" },
+  "office.names": { default: "always", check: oneOf(["always", "hover"]), label: "社員名の表示" },
+  "office.bubbles": { default: "1", check: flag, label: "状態の吹き出し" },
+  "office.motion": { default: "1", check: flag, label: "社員のアニメーション" },
+  "office.plate": { default: "status", check: oneOf(["status", "name"]), label: "部署の表示内容" },
+  "office.start": { default: "all", check: area, label: "起動時の表示エリア" },
   "office.listFilter": {
     default: "active",
     check: oneOf(["active", "draft", "completed", "cancelled", "all"]),
-    label: "プロジェクト一覧の既定の絞り込み",
+    label: "プロジェクト一覧の初期表示",
   },
   "access.folders": { default: "[]", check: folderList, label: "専用フォルダに選べる場所" },
-  "access.capabilities": { default: "web,command,browser", check: capabilitySet, label: "実行できる操作" },
-  "access.external": { default: "all", check: oneOf(["all", "read", "none"]), label: "外部への送信" },
+  "access.capabilities": { default: "web,command,browser", check: capabilitySet, label: "社員に許可するツール" },
+  "access.external": { default: "all", check: oneOf(["all", "read", "none"]), label: "外部送信の制限" },
   "access.permissionMode": { default: "auto", check: oneOf(["ask", "auto"]), label: "権限モード" },
-  "access.policy": { default: "", check: policyText, label: "auto モードの拒否ルール" },
+  "access.policy": { default: "", check: policyText, label: "Auto の拒否ルール" },
   "access.fence": { default: "wide", check: oneOf(["standard", "wide"]), label: "サンドボックス" },
   "access.claudeTools": { default: "[]", check: toolList, label: "社員に許可するスキル・プラグイン・MCP" },
   "data.historyDays": {
     default: "0",
     check: oneOf(["0", "30", "90", "180", "365"]),
-    label: "業務履歴の保存期間（日。0は無期限）",
+    label: "業務履歴の保存期間",
   },
   "mobile.enabled": { default: "1", check: flag, label: "スマホ・タブレットからの操作" },
-  "data.maskPatterns": { default: "1", check: flag, label: "APIキーなどの決まった形も伏せる" },
+  "data.maskPatterns": { default: "1", check: flag, label: "APIキーなどの自動検出" },
   "notify.method": { default: "push", check: oneOf(["push", "app"]), label: "承認・決裁の通知方法" },
-  "notify.quietStart": { default: "", check: clock, label: "通知を控える時間帯（開始）" },
-  "notify.quietEnd": { default: "", check: clock, label: "通知を控える時間帯（終了）" },
-  "notify.timeZone": { default: "", check: timeZone, label: "通知を控える時間帯のタイムゾーン" },
+  "notify.quietStart": { default: "", check: clock, label: "通知停止の開始時刻" },
+  "notify.quietEnd": { default: "", check: clock, label: "通知停止の終了時刻" },
+  "notify.timeZone": { default: "", check: timeZone, label: "通知停止のタイムゾーン" },
 };
 
 export const KEYS = Object.keys(SETTINGS) as Key[];

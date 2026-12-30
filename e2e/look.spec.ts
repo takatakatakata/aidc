@@ -170,7 +170,7 @@ test("スマホでも見た目を選べる（横にはみ出さず、押せる�
   const { app, win, done } = await launch();
   try {
     await dock(win).getByRole("button", { name: "設定" }).click();
-    await win.getByRole("tab", { name: "スマホ・タブレットからの操作" }).click();
+    await win.getByRole("tab", { name: "モバイル" }).click();
     await win.getByRole("button", { name: "端末を追加" }).click();
     await expect(win.locator(".pair-qr")).toBeVisible();
     const pairing = await api<{ url: string }>(win, "POST", "/api/devices/pairings");

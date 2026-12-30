@@ -515,7 +515,7 @@ table.people td:nth-child(3) {
   white-space: nowrap;
 }
 .nav-item:hover {
-  background: #efede8;
+  background: var(--hover);
 }
 .nav-item.active {
   background: var(--accent-weak);
@@ -967,7 +967,8 @@ html:is(.phone, .tablet) .ask-docs .file {
   overscroll-behavior: contain;
   padding: 16px 24px 24px;
 }
-.sheet > footer {
+.sheet > footer,
+.sheet-main > footer {
   display: flex;
   justify-content: flex-end;
   align-items: center;
@@ -975,15 +976,18 @@ html:is(.phone, .tablet) .ask-docs .file {
   padding: 12px 24px;
   border-top: 1px solid var(--line);
 }
-.sheet > footer .note-left {
+.sheet > footer .note-left,
+.sheet-main > footer .note-left {
   margin-right: auto;
   font-size: 12px;
   color: var(--text-3);
 }
-.sheet > footer > .notice {
+.sheet > footer > .notice,
+.sheet-main > footer > .notice {
   margin: 0 auto 0 0;
 }
-.sheet > footer .note-left-btn {
+.sheet > footer .note-left-btn,
+.sheet-main > footer .note-left-btn {
   margin-right: auto;
 }
 .lead {
@@ -5545,7 +5549,7 @@ table.conn-repos td.act {
   gap: 4px;
 }
 
-/* 使い方 › AIDC が動ける範囲（Q116）。止めている操作は点線と薄い文字で示す */
+/* 使い方 › 動作範囲（Q116）。止めている操作は点線と薄い文字で示す */
 .scope-figure {
   margin: 16px 0;
   /* スマホなど狭い幅では、文字が小さくなりすぎないよう横に送って見る */
@@ -7021,4 +7025,563 @@ html.phone .ov-idle .link {
 /* 16pxより小さいと、iPhone が入力のときに画面を拡大する */
 html.phone .composer textarea {
   font-size: 16px;
+}
+
+/* ---------- 左に止める分類の一覧（設定・使い方。要件 Q132） ---------- */
+.sheet-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.sheet-side {
+  flex: none;
+  width: 240px;
+  border-right: 1px solid var(--line);
+  background: var(--surface-2);
+  overflow: auto;
+}
+.sheet-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.sheet-main > .sheet-tabs {
+  flex: none;
+}
+.sheet-main > .sheet-tabs > .tabbar {
+  margin: 0;
+  padding: 0 12px;
+}
+.sheet-main > .content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px 24px 24px;
+}
+.side-nav {
+  padding: 8px 0 16px;
+}
+.side-group {
+  display: grid;
+}
+.side-group + .side-group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.side-nav svg.i {
+  color: var(--text-3);
+}
+.side-nav button[aria-selected="true"] svg.i {
+  color: var(--accent);
+}
+.side-nav button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 12px 4px 16px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.side-nav button:hover {
+  background: var(--hover);
+}
+.side-nav button[aria-selected="true"] {
+  background: var(--accent-weak);
+  color: var(--text);
+  font-weight: 600;
+}
+.side-nav button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.side-mark {
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.foot-slot {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+}
+.settings .sub-h {
+  margin-top: 24px;
+}
+html.tablet .side-nav button {
+  min-height: 44px;
+}
+html.phone .sheet-body {
+  display: block;
+  flex: 1 1 auto;
+  overflow: auto;
+}
+html.phone .sheet-side {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  width: auto;
+  border: 0;
+  background: var(--surface);
+  overflow: visible;
+}
+html.phone .sheet-side > .tabbar {
+  gap: 0;
+  margin: 0;
+  padding: 0 8px;
+}
+html.phone .sheet-main {
+  display: block;
+}
+html.phone .sheet-main > .sheet-tabs > .tabbar {
+  padding: 0 8px;
+}
+html.phone .sheet-main > .content {
+  padding: 12px 16px 24px;
+  overflow: visible;
+}
+
+/* 押すと開く1行（外部ツールの一覧、使い方の操作の一覧） */
+.line-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.line-list > li {
+  border-bottom: 1px solid var(--line);
+}
+.line {
+  display: grid;
+  grid-template-columns: 192px minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 4px 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.line:hover {
+  background: var(--surface-2);
+  /* 文字の左端は見出しとそろえ、色だけを左右に広げる */
+  box-shadow:
+    -8px 0 0 var(--surface-2),
+    8px 0 0 var(--surface-2);
+}
+.line:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.line-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+.line-sub {
+  color: var(--text-3);
+}
+.line-end {
+  max-width: 240px;
+  color: var(--text-2);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.line-end.ok {
+  color: var(--accent);
+  font-weight: 600;
+}
+.line > svg.i {
+  width: 16px;
+  height: 16px;
+  color: var(--text-3);
+}
+.line[aria-expanded="true"] > svg.i {
+  transform: rotate(90deg);
+}
+.line-body {
+  list-style: disc;
+  margin: 0;
+  padding: 0 0 16px 16px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.line-body > li + li {
+  margin-top: 4px;
+}
+.log-row {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
+  font-size: 13px;
+}
+html.phone .line {
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  min-height: 56px;
+  padding: 8px 0;
+}
+html.phone .line-name {
+  grid-area: 1 / 1;
+}
+html.phone .line-sub {
+  grid-area: 2 / 1;
+}
+html.phone .line-end {
+  grid-area: 1 / 2 / 3 / 3;
+  max-width: 128px;
+}
+html.phone .line > svg.i {
+  grid-area: 1 / 3 / 3 / 4;
+}
+.tools-intro + .tool-group-sec {
+  margin-top: 16px;
+}
+.sheet-main .field select {
+  max-width: 100%;
+}
+.sheet-main > .content > .section > .btns {
+  margin-top: 16px;
+}
+html.tablet .tabbar button {
+  min-height: 44px;
+}
+html.phone .settings > footer {
+  flex-wrap: nowrap;
+}
+html.phone .settings > footer .note-left {
+  flex: 1;
+  min-width: 0;
+}
+html.phone .settings > footer .btn {
+  flex: none;
+}
+.tool-group-sec + .tool-group-sec {
+  margin-top: 24px;
+}
+.tool-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  margin: -4px 0 8px;
+}
+.tool-back svg.i {
+  width: 16px;
+  height: 16px;
+}
+
+/* 使い方 › AIDC の考え方 */
+.policy {
+  margin: 16px 0 0;
+  border-top: 1px solid var(--line);
+}
+.policy > div {
+  display: grid;
+  font-size: 14px;
+  grid-template-columns: 192px minmax(0, 1fr);
+  gap: 4px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.policy dt {
+  font-weight: 600;
+}
+.policy dd {
+  margin: 0;
+}
+.policy dd > p {
+  margin: 8px 0 0;
+}
+html.phone .policy > div {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 設定 › Claude Code の「スキル・プラグイン・MCP」：1件を1行にする */
+.tool-kind-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 32px;
+}
+.tool-kind-head > p {
+  margin: 0;
+}
+.tool-kind-head .tool-scan {
+  margin: 0;
+}
+.tool-list > li > .tool-line {
+  display: flex;
+}
+.tool-list > li > .with-more > .tool-line {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font-weight: 400;
+}
+.tool-line > :is(.chk, .tool-tag) {
+  flex: none;
+}
+/* 説明の左端をそろえる。長い名前は折り返さず、そのまま伸ばす */
+.tool-line .mono {
+  flex: none;
+  min-width: 144px;
+}
+.tool-desc {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.phone .tool-desc {
+  display: none;
+}
+
+/* 設定・使い方：見出しだけを左に出し、その中身を1段下げて、まとまりを形で示す */
+.sheet-main {
+  --step: 24px;
+}
+html.phone .sheet-main {
+  --step: 8px;
+}
+.sheet-main .section:has(> :is(h3, .sec-head, .section-head, .tool-head)) {
+  padding-left: var(--step);
+}
+.sheet-main .section > :is(h3, .sec-head, .section-head, .tool-head) {
+  margin-left: calc(-1 * var(--step));
+}
+.sheet-main .section > :is(h3, .sec-head, .section-head, .tool-head),
+.sheet-main .section > :is(.sec-head, .section-head, .tool-head) h3 {
+  font-size: 16px;
+}
+.sheet-main .section > .with-more:has(> .tool-purpose) {
+  margin-left: calc(-1 * var(--step));
+}
+/* 縦のタブレットは右の幅が足りないため、項目名の下に入力欄を積む */
+@media (max-width: 900px) {
+  html.tablet .sheet-side {
+    width: 200px;
+  }
+  html.tablet .sheet-main :is(.field, .policy > div) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html.tablet .sheet-main .field > :is(.help, .more-text) {
+    grid-column: 1;
+  }
+}
+/*
+ * 線は大きな見出しの境目にだけ引く。項目どうしは余白で分ける。
+ * 列のある表（送信先・変更の記録など）だけは、行を追えるように細い線を残す
+ */
+.sheet-main .section + .section {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line-strong);
+}
+.sheet-main
+  :is(
+    .field,
+    .row,
+    .status,
+    .safety,
+    .safety-item,
+    .cap-list,
+    .cap-list > li,
+    .tool-list > li,
+    .line-list,
+    .line-list > li,
+    .policy,
+    .policy > div,
+    .plain-list,
+    .plain-list li
+  ) {
+  border-top: 0;
+  border-bottom: 0;
+}
+.sheet-main .section > :last-child:is(.field, .status, .line-list, .cap-list, .safety, .policy) {
+  padding-bottom: 0;
+}
+.sheet-main .row {
+  padding: 8px 0;
+}
+html.phone .sheet-main .seg button {
+  padding-inline: 8px;
+}
+
+/* 1つを選ぶ設定（RadioList）。枠のない普通のラジオ。説明つきは縦に、短いものは横に並べる */
+:is(.sheet-main .field, .set-edit) .ask-options {
+  margin: 0;
+  gap: 4px;
+}
+:is(.sheet-main .field, .set-edit) .opt,
+:is(.sheet-main .field, .set-edit) .opt.on {
+  padding: 4px 0;
+  border: 0;
+}
+:is(.sheet-main .field, .set-edit) .opt.off {
+  cursor: not-allowed;
+  color: var(--text-3);
+}
+:is(.sheet-main .field, .set-edit) .opt.off .impact {
+  color: inherit;
+}
+:is(.sheet-main .field, .set-edit) .ask-options.plain {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+html.phone :is(.sheet-main .field, .set-edit) .opt,
+html.tablet :is(.sheet-main .field, .set-edit) .opt {
+  min-height: 44px;
+  align-content: center;
+}
+html.phone :is(.sheet-main .field, .set-edit) .opt {
+  font-size: 14px;
+}
+
+/* ---------- 設定の点検で直したところ（2026-12-30） ---------- */
+.sheet footer .note-left.foot-error,
+.sheet footer .note-left.foot-risk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--danger);
+}
+.need-text {
+  margin: 4px 0 0;
+}
+.tabbar .side-mark {
+  display: inline-block;
+  margin-left: 4px;
+}
+.line.still {
+  cursor: default;
+}
+.line.still:hover {
+  background: none;
+  box-shadow: none;
+}
+.log-row b,
+.setup-overview b {
+  font-weight: 600;
+}
+/* 開閉の見出しも、押せる範囲とフォーカスの形をほかのボタンとそろえる */
+.settings summary {
+  display: list-item;
+  min-height: 24px;
+}
+.settings summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.settings .cap-row {
+  min-height: 24px;
+}
+html.phone .switch,
+html.tablet .switch {
+  min-height: 44px;
+  padding-top: 0;
+}
+html.phone .field input:not([type="checkbox"], [type="radio"]),
+html.phone .field select {
+  min-height: 44px;
+}
+/* 16pxより小さいと、iPhone が入力のときに画面を拡大する */
+html.phone .field input:not([type="checkbox"], [type="radio"]),
+html.phone .field select,
+html.phone .field textarea {
+  font-size: 16px;
+}
+/* 図は幅に合わせて縮むため、縮んだあとに12pxになる大きさで書く */
+.scope-diagram .sd-sub,
+.scope-diagram .sd-edge,
+.scope-diagram .sd-label {
+  font-size: 14.5px;
+}
+.scope-diagram .sd-title {
+  font-size: 16px;
+}
+.cap-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+html:not(.tablet, .phone) .side-nav button {
+  min-height: 36px;
+}
+/* 設定 › ツール：許可、説明、準備の状態、設定を1行に置く。状態とボタンの縦の位置は、許可の有無で変えない */
+.tool-set {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tool-set > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 0;
+}
+.tool-set .tool-main > .cap-name {
+  font-size: 14px;
+}
+.tool-set .tool-main > .cap-name + .cap-what {
+  margin-left: 0;
+}
+.tool-ready {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.tool-ready.ok {
+  color: var(--accent);
+}
+.tool-staff {
+  margin-left: 12px;
+  color: var(--text-2);
+}
+.tool-staff.none {
+  color: var(--danger);
+}
+/* 分類の中から別の画面を開く1行。上の項目の名前と左端をそろえる */
+.open-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 0;
+}
+.open-row .btn {
+  grid-column: 3;
+}
+.open-row .cap-name {
+  font-size: 13px;
+}
+.open-row .cap-what {
+  margin-left: 0;
+}
+html.phone .open-row .btn,
+html.tablet .open-row .btn {
+  min-height: 44px;
 }

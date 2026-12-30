@@ -2,7 +2,6 @@ import {
   BASIC_CAPABILITIES,
   type BasicCapability,
   type Capability,
-  CLAUDE_CODE_CAPABILITIES,
   type Department,
   type Employee,
   GITHUB_LEVEL_LABEL,
@@ -141,7 +140,7 @@ export function DeptCapabilities({ d, members }: { d: Department; members: Emplo
     const max = gh.data?.enabled ? gh.data.repos.find((r) => r.repo === repo)?.max : undefined;
     return GITHUB_LEVELS.filter((l, i) => l === cur || (max !== undefined && i <= GITHUB_LEVELS.indexOf(max)));
   };
-  // 危なさのある段階を新しく選んだときは、危なさと効く安全装置を示す
+  // リスクのある段階を新しく選んだときは、リスクと安全対策を示す
   const risky = [
     ...new Set(
       changed.flatMap((e) =>
@@ -283,13 +282,7 @@ export function DeptCapabilities({ d, members }: { d: Department; members: Emplo
       </table>
       {(BASIC_CAPABILITIES.some(off) || (repos.length > 0 && gh.data && !gh.data.enabled)) && (
         <p className="muted small">
-          停止中の権限は、
-          {BASIC_CAPABILITIES.some((c) => off(c) && CLAUDE_CODE_CAPABILITIES.includes(c))
-            ? BASIC_CAPABILITIES.some((c) => off(c) && !CLAUDE_CODE_CAPABILITIES.includes(c))
-              ? "設定 › Claude Code と設定 › アクセス権限"
-              : "設定 › Claude Code"
-            : "設定 › アクセス権限"}
-          で、アプリ全体で止めています。選べるようにするには、先にそちらで選びます。
+          選べない権限は、設定 › ツールで、会社全体でオフにしています。使うには、先にそちらでオンにします。
         </p>
       )}
       {lacking.length > 0 && (

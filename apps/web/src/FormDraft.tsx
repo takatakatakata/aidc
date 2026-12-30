@@ -265,10 +265,13 @@ export function DraftSaveButton({ draft }: { draft: Draft }) {
 
 /** 入力を変えたまま閉じようとしたときの確認 */
 export function LeaveDialog({
+  plain,
   onSave,
   onDiscard,
   onCancel,
 }: {
+  /** 下書きに残せない画面。失われることだけを確かめる */
+  plain?: boolean;
   onSave(): Promise<boolean>;
   onDiscard(): void;
   onCancel(): void;
@@ -303,35 +306,45 @@ export function LeaveDialog({
       >
         <div className="content">
           <h2 id={head} className="leave-title">
-            入力した内容を下書きに保存しますか？
+            {plain ? "保存していない変更があります" : "入力した内容を下書きに保存しますか？"}
           </h2>
           <p id={desc} className="leave-text">
-            {failed
-              ? "下書きに保存できませんでした。画面に戻って理由を確認してください。"
-              : "保存しないで閉じると、保存していない入力は消えます。下書きは作成画面の上部から開けます。"}
+            {plain
+              ? "このまま移ると、変更した内容は失われます。"
+              : failed
+                ? "下書きに保存できませんでした。画面に戻って理由を確認してください。"
+                : "保存しないで閉じると、保存していない入力は消えます。下書きは作成画面の上部から開けます。"}
           </p>
         </div>
         <footer>
-          <button type="button" className="btn" onClick={onCancel}>
+          <button type="button" className="btn" ref={plain ? primary : undefined} onClick={onCancel}>
             入力に戻る
           </button>
-          <button type="button" className="btn" onClick={onDiscard}>
-            保存せずに閉じる
-          </button>
-          <button
-            type="button"
-            className="btn primary"
-            ref={primary}
-            disabled={busy || failed}
-            onClick={async () => {
-              setBusy(true);
-              const ok = await onSave();
-              setBusy(false);
-              if (!ok) setFailed(true);
-            }}
-          >
-            下書きに保存して閉じる
-          </button>
+          {plain ? (
+            <button type="button" className="btn danger-fill" onClick={onDiscard}>
+              保存せずに移る
+            </button>
+          ) : (
+            <>
+              <button type="button" className="btn" onClick={onDiscard}>
+                保存せずに閉じる
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                ref={primary}
+                disabled={busy || failed}
+                onClick={async () => {
+                  setBusy(true);
+                  const ok = await onSave();
+                  setBusy(false);
+                  if (!ok) setFailed(true);
+                }}
+              >
+                下書きに保存して閉じる
+              </button>
+            </>
+          )}
         </footer>
       </section>
     </div>

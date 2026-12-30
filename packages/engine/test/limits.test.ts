@@ -208,7 +208,7 @@ describe("設定と実行の記録", () => {
     );
     expect(() => updateSettings(engine.ctx, { values: { "run.retries": "3" }, version: 5 })).toThrow(/ほかの画面/);
 
-    // 部長のモデルを社員に決めていなければ、設定の管理役の初期値を使う
+    // 部長のモデルを社員に決めていなければ、設定の部長の既定を使う
     db.prepare("UPDATE employees SET model = NULL, effort = NULL WHERE handle = 'misaki'").run();
     const s = updateSettings(
       engine.ctx,
@@ -265,7 +265,7 @@ describe("業務履歴", () => {
     expect(searchHistory(db, { category: "report" }).items.map((h) => h.kind)).toEqual(["tool:submit_plan"]);
     expect(searchHistory(db, { projectId: pid }).items).toHaveLength(4);
     expect(searchHistory(db, { departmentId: dept.id, category: "run" }).items).toHaveLength(1);
-    expect(searchHistory(db, { q: "やり直す回数" }).items.map((h) => h.kind)).toEqual(["settings_changed"]);
+    expect(searchHistory(db, { q: "再試行回数" }).items.map((h) => h.kind)).toEqual(["settings_changed"]);
     expect(searchHistory(db, { q: "100%_" }).items).toEqual([]);
 
     const page = searchHistory(db, { limit: 2 });

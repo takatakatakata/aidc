@@ -20,7 +20,7 @@ import {
 import { addHistory, postMessage, saveDocument } from "../src/ops.ts";
 import { TurnConnector } from "./turns.ts";
 
-// 設定 › データ管理（M7⑤）：機密値の伏せ字、業務履歴の保存期間・出力・削除、診断ログ
+// 設定 › データ（M7⑤）：機密値の伏せ字、業務履歴の保存期間・出力・削除、診断ログ
 
 const SECRET = "corp-9f8e7d6c5b4a3210";
 const ANTHROPIC = `sk-ant-api03-${"x".repeat(40)}`;

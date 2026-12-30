@@ -5,7 +5,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
 
-test("起動すると、設定の Claude Code で接続先と保存を確認し、実行管理を変えると版と業務履歴に残る", async () => {
+test("起動すると、設定のアプリで接続先とバージョンを確認し、実行を変えると変更履歴と業務履歴に残る", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-"));
   const app = await electron.launch({
     args: [appDir],
@@ -21,18 +21,21 @@ test("起動すると、設定の Claude Code で接続先と保存を確認し�
     await expect(win.getByText(/^取得不可（AIが一度動くと/)).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();
 
-    // 設定 › Claude Code
+    // 設定 › アプリ
     await win.getByRole("button", { name: "設定", exact: true }).click();
+    await win.getByRole("tab", { name: "アプリ" }).click();
     await expect(win.getByText("試験用の応答", { exact: true })).toBeVisible();
-    await expect(win.getByText(/保存データの版 \d+/)).toBeVisible();
+    await expect(win.getByRole("heading", { name: "バージョン情報" })).toBeVisible();
     await win.getByRole("button", { name: "接続テスト" }).click();
-    await expect(win.getByText(/に確認しました：使えます/)).toBeVisible();
+    await expect(win.getByText(/に確認しました：利用可能/)).toBeVisible();
 
-    // 設定 › 実行管理：変更は版を上げて記録する
-    await win.getByRole("tab", { name: "実行管理" }).click();
-    await win.getByLabel("同時に動かす作業の数", { exact: true }).fill("2");
+    // 設定 › 実行：変更は次の実行から反映し、記録する
+    await win.getByRole("tab", { name: "実行", exact: true }).click();
+    await win.getByLabel("AIDC全体の同時実行数").fill("2");
     await win.getByRole("button", { name: "保存", exact: true }).click();
-    await expect(win.getByText("保存しました（設定の版 1）。次の実行から使います")).toBeVisible();
+    await expect(win.getByText("保存しました。次の実行から反映します")).toBeVisible();
+    await win.getByRole("tab", { name: "アプリ" }).click();
+    await win.getByRole("button", { name: "設定の変更履歴を開く" }).click();
     await expect(win.getByRole("cell", { name: "1 → 2" })).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();
 
@@ -40,7 +43,7 @@ test("起動すると、設定の Claude Code で接続先と保存を確認し�
     await win.getByRole("button", { name: "全体進捗" }).click();
     await win.getByRole("button", { name: "業務履歴を見る" }).click();
     await win.getByLabel("種類").selectOption("settings");
-    await expect(win.getByText("設定を変更（版1）：同時に動かす作業の数 1 → 2")).toBeVisible();
+    await expect(win.getByText("設定を変更（版1）：AIDC全体の同時実行数 1 → 2")).toBeVisible();
     await expect(win.getByRole("cell", { name: "CEO（PC）" })).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();
     expect(existsSync(join(dataDir, "aidc.sqlite"))).toBe(true);

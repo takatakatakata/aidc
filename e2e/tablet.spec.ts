@@ -85,7 +85,7 @@ test("タブレット：登録するとPCと同じ構成で開き、影響の大
 
     // PCで登録用のQRコードを出す
     await win.getByRole("navigation", { name: "ツールバー" }).getByRole("button", { name: "設定" }).click();
-    await win.getByRole("tab", { name: "スマホ・タブレットからの操作" }).click();
+    await win.getByRole("tab", { name: "モバイル" }).click();
     await win.getByRole("button", { name: "端末を追加" }).click();
     await expect(win.locator(".pair-qr")).toBeVisible();
     const pairing = await api<{ url: string }>(win, "POST", "/api/devices/pairings");
@@ -107,21 +107,24 @@ test("タブレット：登録するとPCと同じ構成で開き、影響の大
     await expect(tablet.getByRole("dialog")).toHaveCount(0);
     expect(await tablet.evaluate(() => document.documentElement.className)).toContain("tablet");
 
-    // 設定：この端末とオフィス表示は出し、PCでだけ変更する項目は出さない
+    // 設定：この端末と表示は出し、PCでだけ変更する項目は出さない
     await dock.getByRole("button", { name: "設定" }).click();
     await expect(tablet.getByRole("heading", { name: "この端末" })).toBeVisible();
     await expect(tablet.getByText("iPad", { exact: true })).toBeVisible();
     await expect(tablet.getByRole("button", { name: "パスキーを登録" })).toBeVisible();
-    await expect(tablet.getByRole("tab", { name: "オフィス表示" })).toBeVisible();
-    for (const name of [
-      "Claude Code",
-      "アクセス権限",
-      "外部ツール",
-      "スマホ・タブレットからの操作",
-      "データ管理",
-      "初回設定手順",
-    ])
-      await expect(tablet.getByRole("button", { name, exact: true })).toHaveCount(0);
+    await expect(tablet.getByRole("tab")).toHaveText([
+      "緊急時の制限",
+      "実行",
+      "この端末",
+      "会社",
+      "表示",
+      "通知",
+      "アプリ",
+    ]);
+    // 緊急時の制限では、強める変更だけができる
+    await tablet.getByRole("tab", { name: "緊急時の制限" }).click();
+    await expect(tablet.getByRole("radio", { name: /^強化/ })).toBeEnabled();
+    await expect(tablet.getByRole("radio", { name: /^すべて禁止/ })).toBeEnabled();
     await tablet.getByRole("button", { name: "閉じる", exact: true }).click();
 
     // PCでだけ行う操作は、実行サービスでも断られる

@@ -617,7 +617,7 @@ export class ExpoDeliveries {
   }
 }
 
-// ---------- 接続（設定 › 外部ツール。PCでだけ） ----------
+// ---------- 接続（設定 › ツール。PCでだけ） ----------
 
 interface AccountRow {
   account: string;
@@ -853,11 +853,11 @@ function expoApp(ctx: Ctx, projectId: string) {
 
 function blockedReason(ctx: Ctx, app: NonNullable<ReturnType<typeof expoApp>>, projectId: string): string | null {
   if (!ctx.expo) return "この AIDC では公開できません";
-  if (!accountRow(ctx)) return "設定 › 外部ツールで Expo を登録すると、公開できます（PCで行います）";
+  if (!accountRow(ctx)) return "設定 › ツールで Expo を登録すると、公開できます（PCで行います）";
   if (!ctx.vault?.get(EXPO_TOKEN_KEY))
-    return "保存庫に Expo のトークンがありません。設定 › 外部ツールで登録し直してください";
+    return "保存庫に Expo のトークンがありません。設定 › ツールで登録し直してください";
   if (externalMode(ctx.db) !== "all")
-    return "設定 › アクセス権限で外部への送信を止めているため、公開できません（「権限のとおり」のときだけ使えます）";
+    return "設定 › 権限で外部への送信を止めているため、公開できません（「権限に従う」のときだけ使えます）";
   if (!app.modules) return "ライブラリ（node_modules）が入っていないため、ビルドできません";
   if (app.sdk !== EXPO_GO_SDK)
     return `このアプリは Expo SDK ${app.sdk ?? "（不明）"} で作られています。iPhone の Expo Go が対応するのは SDK ${EXPO_GO_SDK} です。部署に「Expo SDK ${EXPO_GO_SDK} に合わせてほしい」と依頼してください`;

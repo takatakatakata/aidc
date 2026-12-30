@@ -126,7 +126,7 @@ export interface EngineOptions {
   seed?: "empty" | "sample";
   /** 画面への知らせの通り道。復元で実行管理を作り直しても、画面とのつながりを保つために引き継ぐ */
   bus?: ChangeBus;
-  /** 1回の作業の時間の上限（試験用。指定がなければ設定 › 実行管理の分数） */
+  /** 1回の作業の時間の上限（試験用。指定がなければ設定 › 実行の分数） */
   taskLimitMs?: number;
 }
 
@@ -320,7 +320,7 @@ export class Engine {
       if (at - this.lastPurge >= 60 * 60_000) {
         this.lastPurge = at;
         purgeExpiredTrash(this.ctx, at);
-        // 保存期間を過ぎた業務履歴（設定 › データ管理）
+        // 保存期間を過ぎた業務履歴（設定 › データ）
         const days = Number(settingValue(this.opts.store.db, "data.historyDays"));
         const n = purgeHistory(this.opts.store.db, days, at);
         if (n > 0)
@@ -444,7 +444,7 @@ export class Engine {
     }
     // 実行の記録がないまま作業中になっているもの（記録の前に止まった場合）
     run(db, "UPDATE tasks SET status = 'queued', interrupted = 1, updated_at = ? WHERE status = 'running'", now());
-    // 設定 › 実行管理の「起動したときの再開」が「中断して待つ」なら、進めていたプロジェクトを中断する
+    // 設定 › 実行の「起動したときの再開」が「中断して待つ」なら、進めていたプロジェクトを中断する
     if (settingValue(db, "run.resumeOnStart") === "hold") this.holdOnStart(left.map((a) => a.run_id));
   }
 
@@ -582,7 +582,7 @@ export class Engine {
     const ac = new AbortController();
     const key = jobKey(job);
     this.running.set(key, { ac, job });
-    // 1回の作業の時間の上限（設定 › 実行管理）。超えたら止めて失敗として扱う
+    // 1回の作業の時間の上限（設定 › 実行）。超えたら止めて失敗として扱う
     const limit = this.taskLimitMs();
     const timer = setTimeout(() => ac.abort(TIMEOUT), limit);
     timer.unref?.();
@@ -601,7 +601,7 @@ export class Engine {
     return this.opts.taskLimitMs ?? Number(settingValue(this.opts.store.db, "run.taskMinutes")) * 60_000;
   }
 
-  /** 1回のプロジェクトの総実行時間の上限（設定 › 実行管理）に達したら、中断してCEOに知らせる */
+  /** 1回のプロジェクトの総実行時間の上限（設定 › 実行）に達したら、中断してCEOに知らせる */
   private checkBudget(runId: string) {
     const db = this.opts.store.db;
     const limit = Number(settingValue(db, "run.totalMinutes"));
@@ -1481,11 +1481,11 @@ export class Engine {
     // サンドボックスの選択（Q124）。相談役はコマンドを持たない
     const fence: Fence = a.runId && a.role !== "advisor" ? fenceOf(db, a.runId) : "standard";
     const external = settingValue(db, "access.external");
-    // 手元のサーバー：サンドボックス「広い」とサンドボックスなしのコマンド（「作業フォルダだけ」は待ち受けない。Q117・Q124。見張りはどのサンドボックスでも続ける）
+    // ローカルサーバー：サンドボックス「標準」とサンドボックスなしのコマンド（「強化」は待ち受けない。Q117・Q124。見張りはどのサンドボックスでも続ける）
     const servers = perm.sandbox && fence !== "standard";
     const github = a.runId && a.role !== "advisor" ? githubLevels(a.capabilities) : {};
     const githubTools = githubToolDefs(github).map((t) => `mcp__aidc__${t.name}`);
-    // UltraCode（Q127）：権限のある部長・メンバーの起動だけで渡す（相談役と案づくりには渡さない）。規模は設定 › 実行管理
+    // UltraCode（Q127）：権限のある部長・メンバーの起動だけで渡す（相談役と案づくりには渡さない）。規模は設定 › 実行
     const size = workflowSize(db);
     const workflow: AgentRunRequest["workflow"] =
       perm.workflow && a.runId && a.role !== "advisor"
@@ -1526,7 +1526,7 @@ export class Engine {
       taskId: a.taskId,
       threadId: a.threadId,
       browser: perm.browser && a.role !== "advisor",
-      // 手元のサーバーを許した社員（部長もメンバーも）が使う道具（サーバーを止める、iOS での確認。Q117・Q119）
+      // ローカルサーバーを許した社員（部長もメンバーも）が使う道具（サーバーを止める、iOS での確認。Q117・Q119）
       servers: servers && a.role !== "advisor",
       ios: perm.ios && servers && a.role !== "advisor",
       signal: a.ac.signal,
@@ -1596,7 +1596,7 @@ export class Engine {
           : area
             ? [...new Set([...area.others, ...outsideEntries(cwd, area.paths)])].map(abs)
             : [];
-      // AIDC の合言葉（MCP）・保存データ・保存庫を、ファイルの道具にもコマンドにも読ませない（M15。手元のサーバーを許すと、
+      // AIDC の合言葉（MCP）・保存データ・保存庫を、ファイルの道具にもコマンドにも読ませない（M15。ローカルサーバーを許すと、
       // sandbox の中から 127.0.0.1 の AIDC にもつながるため）。コマンドにはデータ領域ごと読ませず、作業フォルダだけ読み直せる
       const dataDir = realOf(this.opts.dataDir);
       const secret = ["run", "vault", "backups", "aidc.sqlite", "aidc.sqlite-wal", "aidc.sqlite-shm"].map((x) =>
@@ -1619,7 +1619,7 @@ export class Engine {
       const denyWrite = [...areaDeny, ...plan.denyWrite];
       caller.askDomains = plan.askDomains;
       // Unity を動かす道具と、ゲームの画面を写す道具（Q122 (11)・(12)）。AIDC が自分のサンドボックスで囲むので、
-      // 読ませない場所は、プロジェクトがサンドボックスなしでも「広い」と同じにする
+      // 読ませない場所は、プロジェクトがサンドボックスなしでも「標準」と同じにする
       const on = perm.sandbox && a.role !== "advisor";
       const godot = on ? godotFor(a.godot, a.capabilities, fence) : undefined;
       const unity = on ? unityFor(a.unity, a.capabilities, fence) : undefined;
@@ -1635,9 +1635,9 @@ export class Engine {
       }
       // 素材を使う道具（Q126）：プロジェクトで使う素材が選ばれているメンバーに渡す
       if (a.role === "member" && a.runId && runHasAssets(db, a.runId)) caller.assets = true;
-      // 実機で確かめる道具（Q128）：CEO がプロジェクトで端末を許し、外部への送信が「権限のとおり」のとき、部長とメンバーに渡す
+      // 実機で確かめる道具（Q128）：CEO がプロジェクトで端末を許し、外部送信の制限が「権限に従う」のとき、部長とメンバーに渡す
       if (a.role !== "advisor" && a.runId && deviceCheckAllowed(this.ctx, a.runId)) caller.device = true;
-      // コマンドの環境：道具の一時ファイルを作業フォルダに置かせる。手元のサーバーを許すときは、社員ごとのポートを渡す
+      // コマンドの環境：道具の一時ファイルを作業フォルダに置かせる。ローカルサーバーを許すときは、社員ごとのポートを渡す
       const port = servers ? await freePort().catch(() => undefined) : undefined;
       const env = {
         // Finder から開いたアプリは PATH が短いため、利用者のシェルと同じ場所から道具を探せるようにする
@@ -1700,7 +1700,7 @@ export class Engine {
           // 同じフォルダで動くほかの社員の見張りに、この実行を止めさせない（見張りの付かない実行も知らせる）
           runEnded?.();
           runEnded = ServerWatch.running(e.pid);
-          // 手元のサーバーの見張り：外からつながる住所で待ち受けたものは止め、終わったら残りを止める（Q117）
+          // ローカルサーバーの見張り：外からつながる住所で待ち受けたものは止め、終わったら残りを止める（Q117）
           if (servers) {
             watch?.stop();
             watch = new ServerWatch({
@@ -1744,7 +1744,7 @@ export class Engine {
           if (e.result) text = e.result;
           for (const d of e.denied ?? []) if (FILE_TOOLS.has(d.tool) && d.target) deniedPaths.push(d.target);
           if (caller.confirm) recordDenied(this.ctx, caller, e.denied ?? []);
-          // Claude Code は、裏で動かしたコマンド（手元のサーバーなど）が残っていると、最後の返答のあとも終わるのを
+          // Claude Code は、裏で動かしたコマンド（ローカルサーバーなど）が残っていると、最後の返答のあとも終わるのを
           // 10分ほど待つ。報告を出し終えた作業では待たずに切り上げる（読むのをやめると接続がグループごと止め、
           // 残ったサーバーは下の見張りが止める）。まだ報告していないときは、裏の試験などの続きがありうるので待つ
           // ワークフローが裏で動いている間と、完了の知らせを受けた回の result がまだ来ていない間は切り上げない（Q127）

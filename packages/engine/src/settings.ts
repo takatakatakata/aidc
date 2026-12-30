@@ -1,4 +1,4 @@
-// 設定（設定 › AI接続・実行管理ほか）。値は settings 表に文字列で保存し、保存のたびに版を1つ上げて変更を記録する。
+// 設定。値は settings 表に文字列で保存し、保存のたびに版を1つ上げて変更を記録する。
 // 実行記録には、その実行に使った設定の版を残す（要件「接続先・モデルの変更と記録」）。
 
 import type { DatabaseSync } from "node:sqlite";
@@ -9,18 +9,13 @@ import { all, now, OperationError, run } from "./util.ts";
 
 export { SETTINGS, settingsVersion, settingValue } from "./setting-values.ts";
 
-/** 外部への送信の広さ（すべて止める < 読むだけにする < 権限のとおり） */
+/** 外部への送信の広さ（すべて禁止 < 読み取りのみ < 権限に従う） */
 const externalLevel = (v: string) => (v === "none" ? 0 : v === "read" ? 1 : 2);
 
 type Key = keyof SettingsValues;
 
-/** PCでだけ変える設定（項目の名前の始まりと、断るときの呼び名） */
-const PC_ONLY: [string, string][] = [
-  ["ai.", "AI接続"],
-  ["access.", "アクセス権限"],
-  ["data.", "データ管理"],
-  ["mobile.", "スマホ・タブレットからの操作"],
-];
+/** PCでだけ変える設定（項目の名前の始まり） */
+const PC_ONLY = ["ai.", "access.", "data.", "mobile."];
 
 export function settingsOf(db: DatabaseSync): SettingsResponse {
   const values = Object.fromEntries(KEYS.map((k) => [k, settingValue(db, k)])) as unknown as SettingsValues;
@@ -123,19 +118,18 @@ export function updateSettings(
     const previous = settingValue(db, key);
     if (previous !== value) changes.push({ key, value, previous });
   }
-  // AI接続・アクセス権限・データ管理・スマホからの操作は、乗っ取られたときの被害が大きいためPCでだけ変える（要件「スマホからの操作」）
+  // 権限・ツール・モデル・データ・モバイルは、乗っ取られたときの被害が大きいためPCでだけ変える（要件「スマホからの操作」）
   // ただし外部への送信を止める・下げる操作は、外出先で異変に気づいたときにすぐ止められるよう、スマホからも行える（Q114）
   const device = who.device ?? ctx.device;
   if (device && device !== "PC") {
     const what = changes
       .filter((c) => !(c.key === "access.external" && externalLevel(c.value) < externalLevel(c.previous)))
-      // 権限モードを「Manual（毎回CEOに聞く）」に狭めるのもスマホから行える（Q123）
+      // 権限モードを「Manual」に狭めるのもスマホから行える（Q123）
       .filter((c) => !(c.key === "access.permissionMode" && c.value === "ask"))
-      // サンドボックスを「サンドボックス「作業フォルダだけ」」に狭めるのもスマホから行える（Q124）
+      // サンドボックスを「強化」に狭めるのもスマホから行える（Q124）
       .filter((c) => !(c.key === "access.fence" && c.value === "standard"))
-      .map((c) => PC_ONLY.find(([p]) => c.key.startsWith(p))?.[1])
-      .find(Boolean);
-    if (what) throw new OperationError(`${what}の変更はPCで行います`, 403);
+      .find((c) => PC_ONLY.some((p) => c.key.startsWith(p)));
+    if (what) throw new OperationError(`「${SETTINGS[what.key].label}」の変更はPCで行います`, 403);
   }
   db.exec("BEGIN IMMEDIATE");
   try {

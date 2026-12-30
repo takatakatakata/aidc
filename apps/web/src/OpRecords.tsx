@@ -101,10 +101,10 @@ function PermissionMode({ project: p, busy, act, notice }: Part) {
 
 /** サンドボックスなしで守られなくなるもの（選ぶ前に示す。Q124） */
 const NONE_RISKS = [
-  "AIDC の合言葉と保存データ（社員のコマンドから読める）",
+  "AIDC の認証情報と保存データ（社員のコマンドから読める）",
   "あなたのファイル（書類・写真・ほかのアプリのデータを読み書きできる）",
   "ほかのプロジェクトのフォルダ",
-  "外への送信（コマンドからどこへでも送れる）",
+  "外部への送信（コマンドからどこへでも送れる）",
 ];
 
 /** サンドボックス（会社全体の既定を上書きする。サンドボックスなしは守られなくなるものを確かめてから選ぶ。Q124） */
@@ -113,7 +113,7 @@ function ProjectFence({ project: p, busy, act, notice }: Part) {
   const phone = isPhone();
   const [checked, setChecked] = useState(false);
   const name = (k: string) => FENCES.find(([v]) => v === k)?.[1] ?? k;
-  // 外部への送信を止めているときは、サンドボックスなしを「広い」として動かす
+  // 外部への送信を止めているときは、サンドボックスなしを「標準」として動かす
   const narrowed = p.fence === "none" && p.fenceEffective !== "none";
   const risk = (
     <section className="risk-confirm" aria-labelledby={`${id}-risk`}>
@@ -127,8 +127,8 @@ function ProjectFence({ project: p, busy, act, notice }: Part) {
         ))}
       </ul>
       <p className="muted">
-        残る守りは権限モードだけです（Manual では、コマンドのたびに確認が届きます。auto
-        では分類器が判断します）。ファイルの道具の範囲は変わりません。
+        残る守りは権限モードだけです（Manual では、コマンドのたびに確認が届きます。Auto では Claude Code
+        が判断します）。ファイルを読み書きするツールの範囲は変わりません。
       </p>
       <label className="inline-check">
         <input type="checkbox" className="chk" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
@@ -144,7 +144,7 @@ function ProjectFence({ project: p, busy, act, notice }: Part) {
           {p.fence ? name(p.fence) : `会社全体の既定（${name(p.fenceEffective)}）`}
           {narrowed && (
             <span className="sub">
-              外部への送信を「権限のとおり」にしていないため、サンドボックス「広い」として動いています。
+              外部送信の制限が「権限に従う」ではないため、サンドボックス「標準」として動いています。
             </span>
           )}
         </>

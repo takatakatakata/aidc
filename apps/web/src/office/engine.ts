@@ -212,7 +212,7 @@ export class OfficeEngine {
   private motion = true;
   /** OSで動きを減らす設定をしているか（していれば、設定によらず止める） */
   private readonly reduced: boolean;
-  /** 対応待ち・停止中を吹き出しで示すか（設定 › オフィス表示） */
+  /** 対応待ち・停止中を吹き出しで示すか（設定 › 表示） */
   private bubbles = true;
   /** 部署の札に進み具合を添えるか */
   private plate: "status" | "name" = "status";

@@ -89,11 +89,11 @@ export type Caller = {
   github?: Record<string, GithubLevel>;
   /** その作業で動いている社員のサーバーが待ち受けているポート（この Mac の中だけ。Q117）。ブラウザでの確認で開ける */
   serverPorts?: () => number[];
-  /** 手元のサーバーを許しているか（サーバーを止める道具を渡す。Q117） */
+  /** ローカルサーバーを許しているか（サーバーを止める道具を渡す。Q117） */
   servers?: boolean;
   /** その作業で動いている社員のサーバーを止める（止めたら true） */
   stopServer?: (port: number) => boolean;
-  /** iOS での確認（check_on_ios）を渡しているか。権限「iOS での確認」があり、手元のサーバーを許すときだけ（Q119） */
+  /** iOS での確認（check_on_ios）を渡しているか。権限「iOS での確認」があり、ローカルサーバーを許すときだけ（Q119） */
   ios?: boolean;
   /** Unity を動かす（run_unity）を渡しているか。使う Unity と、囲いの範囲（Q122 (11)。メンバーだけ） */
   unity?: { use: UnityUse; scope: Omit<UnityScope, "root"> };
@@ -111,7 +111,7 @@ export type Caller = {
   writeArea?: string[];
   /** 範囲外の操作をCEOに確認できる（部長・メンバーの実行。Q123） */
   confirm?: boolean;
-  /** そのコマンドだけ許可するドメインの追加も確認に回す（すべての通信先に通信できるサンドボックス「広い」では false。Q124） */
+  /** そのコマンドだけ許可するドメインの追加も確認に回す（すべての通信先に通信できるサンドボックス「標準」では false。Q124） */
   askDomains?: boolean;
 };
 
@@ -193,7 +193,7 @@ export const BROWSER_TOOL: ToolDef = {
   },
 };
 
-/** 手元のサーバーを止める（手元のサーバーを許した社員だけ。sandbox の中からは、前に動かしたサーバーを止められない） */
+/** ローカルサーバーを止める（ローカルサーバーを許した社員だけ。sandbox の中からは、前に動かしたサーバーを止められない） */
 export const STOP_SERVER_TOOL: ToolDef = {
   name: "stop_server",
   description:
@@ -728,7 +728,7 @@ export const MEMBER_TOOLS: ToolDef[] = [
         capability: {
           ...str,
           description:
-            "申請する権限（web=WebSearch・WebFetch、command=Bash、browser=ブラウザでの確認（作業フォルダの HTML や自分のサーバーを Chrome で開いて確かめる）、ios=iOS での確認（Expo で作ったアプリを、自分の Metro から iOS シミュレーターで開いて確かめる。command と合わせて使い、サンドボックスが「広い」かサンドボックスなしのときだけ使える）、ultracode=UltraCode（Workflow の道具でサブエージェントを並列に動かし、網羅的な調査や確かめ合いをする）、skill:<名前>・plugin:<名前>・mcp:<名前>=CEOのスキル・プラグイン・MCP。通信先が足りないだけなら申請せず、Bash の allowed_domains でCEOの確認を受ける）",
+            "申請する権限（web=WebSearch・WebFetch、command=Bash、browser=ブラウザでの確認（作業フォルダの HTML や自分のサーバーを Chrome で開いて確かめる）、ios=iOS での確認（Expo で作ったアプリを、自分の Metro から iOS シミュレーターで開いて確かめる。command と合わせて使い、サンドボックスが「標準」かサンドボックスなしのときだけ使える）、ultracode=UltraCode（Workflow の道具でサブエージェントを並列に動かし、網羅的な調査や確かめ合いをする）、skill:<名前>・plugin:<名前>・mcp:<名前>=CEOのスキル・プラグイン・MCP。通信先が足りないだけなら申請せず、Bash の allowed_domains でCEOの確認を受ける）",
         },
         reason: { ...str, description: "何のために要るか、使わないとどうなるか" },
       },
@@ -907,7 +907,7 @@ async function attachLaunch(ctx: Ctx, caller: Caller, input: Record<string, unkn
 async function checkOnIos(ctx: Ctx, caller: Caller, input: Record<string, unknown>): Promise<ToolResult> {
   if (!caller.ios)
     return {
-      text: `この作業では「iOS での確認」が使えません。権限が無いか、このプロジェクトのサンドボックス（「作業フォルダだけ」）ではサーバーを立てられないためです。${askFor(caller, "ios")}（command も要り、サンドボックスが「広い」かサンドボックスなしのときだけ使えます）`,
+      text: `この作業では「iOS での確認」が使えません。権限が無いか、このプロジェクトのサンドボックス（「強化」）ではサーバーを立てられないためです。${askFor(caller, "ios")}（command も要り、サンドボックスが「標準」かサンドボックスなしのときだけ使えます）`,
       isError: true,
     };
   try {
@@ -2081,7 +2081,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       if (type !== "install")
         throw new ToolError(
           type === "registry"
-            ? "置き場の追加の申請は無くなりました。サンドボックス「作業フォルダだけ」で通信が要るときは、メンバーが Bash の allowed_domains を付けてCEOの確認を受けます"
+            ? "置き場の追加の申請は無くなりました。サンドボックス「強化」で通信が要るときは、メンバーが Bash の allowed_domains を付けてCEOの確認を受けます"
             : "外部サービスの閲覧の申請は無くなりました。Web で読むものは権限「WebSearch・WebFetch」で読みます（無ければ権限の依頼で足します）",
         );
       const data = installApplication(input);

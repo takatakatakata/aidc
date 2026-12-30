@@ -38,8 +38,8 @@ export function useSheetStack({
   const setGuard = useCallback((g: LeaveGuard | null) => {
     guard.current = g;
   }, []);
-  const leave = useCallback((go: () => void) => {
-    if (guard.current?.dirty()) setLeaving({ go });
+  const leave = useCallback((go: () => void, dirty = Boolean(guard.current?.dirty())) => {
+    if (dirty) setLeaving({ go });
     else go();
   }, []);
   const nav = useMemo<Nav>(
@@ -63,10 +63,12 @@ export function useSheetStack({
   );
   const dialog = leaving && (
     <LeaveDialog
+      plain={guard.current?.plain}
       onCancel={() => setLeaving(null)}
       onDiscard={() => {
         setLeaving(null);
-        guard.current = null;
+        // 設定は、分類を移るだけのときも尋ねる。画面は開いたままなので、守りを残す
+        if (!guard.current?.plain) guard.current = null;
         leaving.go();
       }}
       onSave={async () => {
@@ -112,7 +114,7 @@ export function TopSheet({ stack, onBack }: { stack: SheetState[]; onBack?: () =
     case "update":
       return <UpdateSheet onBack={onBack} />;
     case "guide":
-      return <GuideSheet onBack={onBack} />;
+      return <GuideSheet key="guide" page={top.page} onBack={onBack} />;
     case "history":
       return <HistorySheet onBack={onBack} />;
     case "hr":

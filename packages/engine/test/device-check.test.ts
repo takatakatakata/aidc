@@ -208,7 +208,7 @@ describe("実機で確認する：プロジェクトから", () => {
   const PAD = deviceKey("FAKE-UDID-2");
   const PHONE = deviceKey("FAKE-UDID");
 
-  it("CEO が端末を選んだプロジェクトで、外部への送信が「権限のとおり」のときだけ渡す", () => {
+  it("CEO が端末を選んだプロジェクトで、外部送信の制限が「権限に従う」のときだけ渡す", () => {
     const s = setup();
     expect(deviceCheckAllowed(s.engine.ctx, s.runId)).toBe(false);
     expect(setProjectDevices(s.engine.ctx, s.id, [PAD])).toEqual({ added: true });
@@ -312,7 +312,7 @@ describe("実機で確認する：プロジェクトから", () => {
     expect(r).toMatchObject({ isError: true });
     expect(r.text).toMatch(/device「iPad」に合う端末がありません。使える端末：iPhone 17/);
     s.external("none");
-    expect((await call({})).text).toMatch(/外部への送信/);
+    expect((await call({})).text).toMatch(/外部送信の制限/);
     expect(s.tool.calls).toEqual([]);
   });
 

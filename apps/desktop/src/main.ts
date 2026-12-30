@@ -198,7 +198,7 @@ async function boot() {
     return r.canceled ? undefined : r.filePaths[0];
   });
 
-  // 専用フォルダ・アクセス権限の場所を選ぶ。試験では AIDC_PICK_DIR を、選ばずに返す
+  // 専用フォルダと、選べる場所を選ぶ。試験では AIDC_PICK_DIR を、選ばずに返す
   ipcMain.handle("aidc:pickFolder", async (event) => {
     if (!isTrustedSender(event.senderFrame?.url)) return undefined;
     if (process.env.AIDC_PICK_DIR) return process.env.AIDC_PICK_DIR;

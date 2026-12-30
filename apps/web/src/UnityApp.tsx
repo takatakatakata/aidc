@@ -5,15 +5,15 @@ import { Row } from "./IphoneApp.tsx";
 import { ToolSection } from "./ToolSection.tsx";
 import { Notice, WithMore } from "./ui.tsx";
 
-// 設定 › 外部ツールの「Unity」（要件 Q122 (11)）。CEO が Unity Hub で入れた Unity を AIDC が確かめた結果と、
+// 設定 › ツールの「Unity」（要件 Q122 (11)）。CEO が Unity Hub で入れた Unity を AIDC が確かめた結果と、
 // 社員に必ず付ける AIDC のスキル「unity」の中身（編集できない）を示す
 
 const UNITY_STEPS = [
-  "Mac の空きを50GB ほど作ります（本体と部品で約23GB。ゲームの中間のファイルも大きくなります）。",
+  "Mac の空き容量を50GB ほど用意します（本体とモジュールで約23GB。制作中の一時ファイルにも容量が必要です）。",
   "Unity の公式サイト（unity.com）から、Mac 用の Unity Hub をダウンロードし、「アプリケーション」フォルダへ移します。",
-  "Unity Hub を開いてログインし、設定の「Licenses」で、使うライセンス（個人なら Unity Personal）を有効にします。使える条件は Unity の規約で確認してください。",
-  "「Installs」の「Install Editor」で、Unity 6 の正式版を入れます。部品は「iOS Build Support」と「Mac Build Support (IL2CPP)」を選びます。",
-  "「再確認」を押します。部品を後から足すときは、「Installs」のその版の歯車から「Add modules」を開きます。",
+  "Unity Hub を開いてログインし、設定の「Licenses」で、使うライセンス（個人なら Unity Personal）を有効にします。利用条件は Unity の規約で確認してください。",
+  "「Installs」の「Install Editor」で、Unity 6 の正式版をインストールします。モジュールは「iOS Build Support」と「Mac Build Support (IL2CPP)」を選びます。",
+  "「再確認」を押します。モジュールを後から追加するときは、「Installs」の該当バージョンの歯車から「Add modules」を開きます。",
 ];
 
 export function UnitySettings() {
@@ -32,14 +32,15 @@ export function UnitySettings() {
     }
     setBusy(false);
   };
-  const part = (ok: boolean) => (ok ? "あります" : s?.version ? "ありません" : "本体が見つかると確認します");
+  const part = (ok: boolean) =>
+    ok ? "インストール済み" : s?.version ? "未インストール" : "本体のインストール後に確認";
   return (
     <ToolSection
       id="unity"
       title="Unity"
       ready={s?.usable}
-      purpose="3D ゲームを作り、Mac 版と iPhone のアプリに書き出すために使います。"
-      more="使えるのは、権限「Bash」を持ち、プロジェクトのサンドボックスが「広い」かサンドボックスなしの社員です。AIDC が自分のサンドボックスの中で、画面を出さずに Unity 6 を動かします。"
+      purpose="3D ゲームを制作し、書き出します。使えるのは、Bash の権限を持つ社員です。"
+      more="Mac 版と iPhone アプリに書き出せます。プロジェクトのサンドボックスが「標準」かサンドボックスなしのときに使えます。AIDC が、専用のサンドボックスの中で Unity 6 をバックグラウンドで動かします。"
       steps={UNITY_STEPS}
     >
       <Notice text={error ?? res.error} />
@@ -48,11 +49,11 @@ export function UnitySettings() {
         <>
           <p>
             {s.usable
-              ? "条件に合う社員に、Unity を動かす道具と、下のスキルを必ず付けます。"
-              : "足りないものがあります。そろうと社員が使えます。"}
+              ? "条件に合う社員に、Unity を操作するツールと、下のスキルを自動で付与します。"
+              : "不足しているものがあります。すべてそろうと、社員が使えます。"}
           </p>
           <ul className="ios-parts">
-            <Row name="Unity Hub" ok={s.hub} text={s.hub ? "あります" : "見つかりません"} />
+            <Row name="Unity Hub" ok={s.hub} text={s.hub ? "インストール済み" : "見つかりません"} />
             <Row
               name="Unity の本体"
               ok={Boolean(s.version)}
@@ -62,12 +63,12 @@ export function UnitySettings() {
                   : "Unity 6 の正式版が見つかりません"
               }
             />
-            <Row name="iOS 用の部品" ok={s.ios} text={part(s.ios)} />
-            <Row name="Mac 用の部品" ok={s.mac} text={part(s.mac)} />
+            <Row name="iOS 用のモジュール" ok={s.ios} text={part(s.ios)} />
+            <Row name="Mac 用のモジュール" ok={s.mac} text={part(s.mac)} />
             <Row
               name="ライセンス"
               ok={s.license}
-              text={s.license ? "あります（中身は読みません）" : "見つかりません"}
+              text={s.license ? "有効（内容は読み取りません）" : "見つかりません"}
             />
           </ul>
           {s.missing.length > 0 && (
@@ -92,12 +93,10 @@ export function UnitySettings() {
               </>
             }
           >
-            <p className="muted">
-              社員が作ったプロジェクトをあなたが Unity で開くと、社員の書いた C# がサンドボックスの外で動きます。
-            </p>
+            <p className="muted">あなたが Unity で開くと、社員の書いた C# がサンドボックスの外で動きます。</p>
           </WithMore>
           <details className="godot-skill">
-            <summary>社員に付けるスキル「unity」（AIDC が用意したもの。編集できません）</summary>
+            <summary>社員に付与するスキル「unity」（AIDC が用意したもの。編集できません）</summary>
             <pre>{s.skill}</pre>
           </details>
           <button type="button" className="btn sm" disabled={busy} onClick={() => void recheck()}>

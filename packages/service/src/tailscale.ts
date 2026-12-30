@@ -45,7 +45,7 @@ export function proxyOf(serveJson: unknown, host: string): string | undefined {
 }
 
 export interface Tailscale {
-  /** いまの状態（PCの設定 › スマホからの操作に出す）。served は中継先がこの実行サービスか */
+  /** いまの状態（PCの設定 › モバイルに出す）。served は中継先がこの実行サービスか */
   status(port: number): Promise<MobileStatus>;
   /** この実行サービスへの中継を設定する（ほかの用途で 443 を使っていれば断る） */
   serve(port: number, ownedBefore: boolean): Promise<MobileStatus>;

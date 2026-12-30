@@ -1,5 +1,16 @@
-import { Children, type ReactNode, type Ref, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  Children,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
+import { currentLayout } from "./phone.ts";
 
 // 線のアイコン（絵文字は使わない）
 const PATHS = {
@@ -8,6 +19,7 @@ const PATHS = {
   inbox: "M3 13h5l1 3h6l1-3h5M5 5h14l2 8v6H3v-6z",
   close: "M6 6l12 12M18 6L6 18",
   back: "M15 5l-7 7 7 7",
+  next: "M9 5l7 7-7 7",
   check: "M5 12l5 5 9-10",
   pulse: "M3 12h4l3-7 4 14 3-7h4",
   file: "M6 3h8l4 4v14H6zM14 3v4h4",
@@ -42,7 +54,16 @@ const PATHS = {
   sortUp: "M6 15l6-6 6 6",
   sortDown: "M6 9l6 6 6-6",
   sortBoth: "M8 9l4-4 4 4M8 15l4 4 4-4",
+  wrench: "M14.5 6.5a4 4 0 0 0-5.3 5L4 16.7V20h3.3l5.2-5.2a4 4 0 0 0 5-5.3L15 12l-3-3z",
+  chip: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
+  screen: "M3 5h18v12H3zM9 21h6M12 17v4",
+  bell: "M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4",
+  phone: "M7 3h10v18H7zM11 18h2",
+  data: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
+  window: "M3 5h18v14H3zM3 9h18M6 7h.01",
+  alert: "M12 4l9 16H3zM12 10v4M12 17h.01",
 } as const;
+export type IconName = keyof typeof PATHS;
 
 export function Icon({ name }: { name: keyof typeof PATHS }) {
   return (
@@ -50,6 +71,22 @@ export function Icon({ name }: { name: keyof typeof PATHS }) {
       <path d={PATHS[name]} />
     </svg>
   );
+}
+
+/** 開いている画面の中で Tab を回す。後ろのオフィスへ出さない */
+function keepInside(e: ReactKeyboardEvent, box: HTMLElement | null) {
+  const all = [
+    ...(box?.querySelectorAll<HTMLElement>(
+      'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]',
+    ) ?? []),
+  ].filter((x) => x.tabIndex >= 0 && x.getClientRects().length > 0);
+  const first = all[0];
+  const last = all.at(-1);
+  const at = document.activeElement;
+  if (e.shiftKey ? at === first || at === box : at === last) {
+    e.preventDefault();
+    (e.shiftKey ? last : first)?.focus();
+  }
 }
 
 /**
@@ -63,6 +100,7 @@ export function Sheet({
   onBack,
   footer,
   wide,
+  side,
   tabs,
   actions,
   banner,
@@ -76,7 +114,9 @@ export function Sheet({
   onBack?: () => void;
   footer?: ReactNode;
   wide?: boolean;
-  /** 見出しの下に止めるタブ。内容は TabPanel で包む */
+  /** 左に止める分類の一覧（SideNav）。右の内容は、選んだ分類の tabpanel になる。nav がなければ内容だけを同じ見た目で出す */
+  side?: { id: string; value: string; nav?: ReactNode };
+  /** 見出しの下に止めるタブ。内容は TabPanel で包む。side があるときは、右の内容の上に置く */
   tabs?: ReactNode;
   /** 見出しの右（閉じるの左）に置く操作 */
   actions?: ReactNode;
@@ -90,7 +130,12 @@ export function Sheet({
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     // スマホではページ全体を送るため、フォーカスで送る位置を動かさない（上の操作から見せる）
+    // 閉じたら、開いたボタンに戻す
+    const from = document.activeElement;
     ref.current?.focus({ preventScroll: true });
+    return () => {
+      if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true });
+    };
   }, []);
   // 押したボタンが送っている間だけ無効になると、キーボードの位置がシートの外（body）に外れる。そのときも Esc で閉じる
   const latest = useRef(onClose);
@@ -107,7 +152,7 @@ export function Sheet({
     // biome-ignore lint/a11y/noStaticElementInteractions: 背景を押したら閉じる。キーボードでは Esc と「閉じる」で閉じられる
     <div className="scrim" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section
-        className={["sheet", wide && "wide", tabs && "tabbed", className].filter(Boolean).join(" ")}
+        className={["sheet", wide && "wide", (tabs || side) && "tabbed", className].filter(Boolean).join(" ")}
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}
@@ -117,7 +162,7 @@ export function Sheet({
           if (e.key === "Escape") {
             e.stopPropagation();
             onClose();
-          }
+          } else if (e.key === "Tab" && currentLayout() !== "phone") keepInside(e, ref.current);
         }}
       >
         <header>
@@ -136,11 +181,32 @@ export function Sheet({
           </button>
         </header>
         {banner && <div className="sheet-banner">{banner}</div>}
-        {tabs && <div className="sheet-tabs">{tabs}</div>}
-        <div className="content" ref={contentRef}>
-          {children}
-        </div>
-        {footer && <footer>{footer}</footer>}
+        {side ? (
+          <div className="sheet-body">
+            {side.nav && <div className="sheet-side">{side.nav}</div>}
+            <div
+              className="sheet-main"
+              {...(side.nav
+                ? { role: "tabpanel", id: `${side.id}-panel`, "aria-labelledby": `${side.id}-${side.value}` }
+                : {})}
+            >
+              {tabs && <div className="sheet-tabs">{tabs}</div>}
+              <div className="content" ref={contentRef}>
+                {children}
+              </div>
+              {/* 左の一覧を下まで見せるため、操作の帯は右の内容の下に置く */}
+              {footer && currentLayout() !== "phone" && <footer>{footer}</footer>}
+            </div>
+          </div>
+        ) : (
+          <>
+            {tabs && <div className="sheet-tabs">{tabs}</div>}
+            <div className="content" ref={contentRef}>
+              {children}
+            </div>
+          </>
+        )}
+        {footer && (!side || currentLayout() === "phone") && <footer>{footer}</footer>}
       </section>
     </div>
   );
@@ -244,12 +310,15 @@ export function TabBar<T extends string>({
   label,
   tabs,
   value,
+  marked,
   onChange,
 }: {
   id: string;
   label: string;
   tabs: readonly (readonly [T, string])[];
   value: T;
+  /** 保存していない変更があるタブ */
+  marked?: ReadonlySet<T>;
   onChange(v: T): void;
 }) {
   const row = useRef<HTMLDivElement>(null);
@@ -295,7 +364,90 @@ export function TabBar<T extends string>({
           }}
         >
           {name}
+          {marked?.has(k) && <UnsavedMark />}
         </button>
+      ))}
+    </div>
+  );
+}
+
+/** 保存していない変更がある分類の印 */
+const UnsavedMark = () => (
+  <span className="side-mark" title="保存していない変更があります">
+    <span className="sr-only">（未保存）</span>
+  </span>
+);
+
+/** 目次のひとまとまり。まとまりの間には線だけを引き、見出しは付けない */
+export type SideGroup<T extends string> = readonly (readonly [T, string, IconName])[];
+
+/**
+ * 左に止める目次（設定、使い方）。項目名は短い1語にし、内容の説明は右の見出しに任せる。分類が多く、横のタブでは折れるときに使う。上下の矢印で移る。
+ * スマホでは幅が足りないため、横に送るタブにする。marked の分類には、保存していない変更の印を付ける
+ */
+export function SideNav<T extends string>({
+  id,
+  label,
+  groups,
+  value,
+  marked,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  groups: readonly SideGroup<T>[];
+  value: T;
+  marked?: ReadonlySet<T>;
+  onChange(v: T): void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const all = groups.flat();
+  if (currentLayout() === "phone")
+    return (
+      <TabBar
+        id={id}
+        label={label}
+        tabs={all.map(([k, name]) => [k, name] as const)}
+        value={value}
+        marked={marked}
+        onChange={onChange}
+      />
+    );
+  const move = (to: number) => {
+    const next = all[(to + all.length) % all.length];
+    if (!next) return;
+    onChange(next[0]);
+    box.current?.querySelector<HTMLElement>(`[data-k="${next[0]}"]`)?.focus();
+  };
+  return (
+    <div className="side-nav" role="tablist" aria-orientation="vertical" aria-label={label} ref={box}>
+      {groups.map((g) => (
+        <div key={g[0]?.[0]} role="presentation" className="side-group">
+          {g.map(([k, name, icon]) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              id={`${id}-${k}`}
+              data-k={k}
+              aria-selected={k === value}
+              aria-controls={`${id}-panel`}
+              tabIndex={k === value ? 0 : -1}
+              onClick={() => onChange(k)}
+              onKeyDown={(e) => {
+                const i = all.findIndex(([x]) => x === k);
+                const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[e.key];
+                if (to === undefined) return;
+                e.preventDefault();
+                move(to);
+              }}
+            >
+              <Icon name={icon} />
+              {name}
+              {marked?.has(k) && <UnsavedMark />}
+            </button>
+          ))}
+        </div>
       ))}
     </div>
   );
@@ -496,5 +648,86 @@ export function PhoneRow({
         </svg>
       </button>
     </li>
+  );
+}
+
+export type RadioOption<T extends string = string> = {
+  value: T;
+  label: string;
+  /** 選ぶ前に見比べるための説明（1文） */
+  note?: string;
+  disabled?: boolean;
+  /** 選べない理由 */
+  title?: string;
+};
+
+/**
+ * いくつかから1つを選ぶ。保存で反映する設定に使う（同じ内容の見せ方の切り替えは、つながったボタンの .seg）。
+ * 説明があれば縦に並べ、なければ横に並べる
+ */
+export function RadioList<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly RadioOption<T>[];
+  value: string;
+  onChange(v: T): void;
+}) {
+  const name = useId();
+  return (
+    <fieldset className={options.some((o) => o.note) ? "ask-options" : "ask-options plain"} aria-label={label}>
+      {options.map((o) => (
+        <label
+          key={o.value}
+          className={["opt", value === o.value && "on", o.disabled && "off"].filter(Boolean).join(" ")}
+          title={o.title}
+        >
+          <input
+            type="radio"
+            name={name}
+            checked={value === o.value}
+            disabled={o.disabled}
+            onChange={() => onChange(o.value)}
+          />
+          <span>{o.label}</span>
+          {o.note && <span className="impact">{o.note}</span>}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** 分類の中から、長い一覧やときどき使う操作の画面を開く1行。k は戻ったときにキーボードの位置を戻す印 */
+export function OpenRow({
+  name,
+  note,
+  label,
+  k,
+  children,
+  onOpen,
+}: {
+  name: string;
+  note?: ReactNode;
+  /** ボタンの読み上げの名前 */
+  label: string;
+  k: string;
+  /** ボタンの左に出す状態 */
+  children?: ReactNode;
+  onOpen(): void;
+}) {
+  return (
+    <div className="open-row">
+      <div className="tool-main">
+        <span className="cap-name">{name}</span>
+        {note && <div className="cap-what">{note}</div>}
+      </div>
+      {children}
+      <button type="button" className="btn sm" data-open={k} aria-label={label} onClick={onOpen}>
+        開く
+      </button>
+    </div>
   );
 }

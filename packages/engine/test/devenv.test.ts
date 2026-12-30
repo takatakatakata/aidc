@@ -14,7 +14,7 @@ import {
   splitAddress,
 } from "../src/devenv.ts";
 
-// 開発の環境（M15 段階A、Q117）：コマンドに渡す環境の値と、手元のサーバーの見張り
+// 開発の環境（M15 段階A、Q117）：コマンドに渡す環境の値と、ローカルサーバーの見張り
 
 describe("コマンドに渡す環境の値", () => {
   it("道具の一時ファイルを作業フォルダの .aidc-cache に置かせ、git には commit させない", async () => {
@@ -72,7 +72,7 @@ function fakeOs(cwds: Record<number, string> = {}) {
   return { os, source };
 }
 
-describe("手元のサーバーの見張り", () => {
+describe("ローカルサーバーの見張り", () => {
   const T = 1_000_000;
   it("社員のプロセスのサーバーは 127.0.0.1 なら開けるポートにし、外からつながる住所なら止めて知らせる", () => {
     const { os, source } = fakeOs();

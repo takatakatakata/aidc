@@ -40,7 +40,7 @@ export function ProjectList({ filter: asked, onBack }: Back & { filter?: string 
   const list = useLive<ProjectSummary[]>("/api/projects", ["projects"]);
   const settings = useLive<SettingsResponse>("/api/settings", []);
   const [chosen, setFilter] = useState<Filter | undefined>(FILTERS.find((f) => f.key === asked)?.key);
-  // 選ぶまでは、設定 › オフィス表示の既定の絞り込み
+  // 選ぶまでは、設定 › 表示の既定の絞り込み
   const initial = FILTERS.find((f) => f.key === settings.data?.values["office.listFilter"])?.key ?? "active";
   const filter = chosen ?? initial;
   const [query, setQuery] = useState("");

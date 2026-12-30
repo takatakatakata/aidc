@@ -1,14 +1,15 @@
 import type { ExpoAccountView, ExpoInfo, ExpoPreview } from "@aidc/shared";
 import qrcode from "qrcode-generator";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
+import { useUnsaved } from "./context.tsx";
 import { when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import { isPhone } from "./phone.ts";
 import { ToolSection } from "./ToolSection.tsx";
 import { Notice, SectionHead } from "./ui.tsx";
 
-// Expo Go に届ける（要件 Q122 (8)・Q112）。プロジェクトの詳細の項目と、設定 › 外部ツールの Expo の接続
+// Expo Go に届ける（要件 Q122 (8)・Q112）。プロジェクトの詳細の項目と、設定 › ツールの Expo の接続
 
 const mb = (bytes: number) =>
   bytes < 100_000 ? `${Math.max(1, Math.round(bytes / 1000))}KB` : `${(bytes / 1e6).toFixed(1)}MB`;
@@ -59,7 +60,7 @@ function PreviewCard({ p, phone }: { p: ExpoPreview; phone: boolean }) {
       </dd>
       {p.install && (
         <>
-          <dt>公開の道具</dt>
+          <dt>公開用のツール</dt>
           <dd>
             Expo の公式の道具（eas-cli {p.install.version}、約{p.install.mb}MB）を、初めにこの Mac に入れます（npm
             の公式の置き場から）。
@@ -273,11 +274,11 @@ const TOKEN_STEPS = [
 const EXPO_STEPS = [
   "Expo のサイト（expo.dev）でアカウントを作ります。",
   "iPhone に App Store の Expo Go を入れ、同じアカウントでログインします。",
-  "下の「トークンの作り方」のとおりにトークンを作って貼り、登録します。",
+  "下の「トークンの作り方」に沿ってトークンを作成して貼り付け、登録します。",
   "プロジェクトの詳細の「Expo に公開」で使います（社員は使えません）。",
 ];
 
-/** 設定 › 外部ツールの「Expo」（Q112・Q122 (8)、v0.117 でアクセス権限から移した。PCでだけ変えられる） */
+/** 設定 › ツールの「Expo」（Q112・Q122 (8)、v0.117 でアクセス権限から移した。PCでだけ変えられる） */
 export function ExpoSettings() {
   const view = useLive<ExpoAccountView>("/api/connections/expo", ["settings"]);
   const v = view.data;
@@ -286,7 +287,7 @@ export function ExpoSettings() {
       id="expo"
       title="Expo"
       ready={v ? v.registered && v.status.ok !== false : undefined}
-      purpose="Expo のアプリを公開し、iPhone の Expo Go で開くために使います。"
+      purpose="Expo のアプリの公開と、iPhone の Expo Go での表示に使います。"
       more="プロジェクトの詳細の「Expo に公開」で使います。使うのは CEO の操作だけで、社員は使えません。トークンはこの Mac のキーチェーンに暗号化して保存し、AI・保存データ・記録・画面には出しません。"
       steps={EXPO_STEPS}
     >
@@ -303,6 +304,9 @@ function ExpoForm({ v, onSaved }: { v: ExpoAccountView; onSaved(): void }) {
   const [error, setError] = useState<string>();
   const [done, setDone] = useState<string>();
   const [removing, setRemoving] = useState(false);
+  const [need, setNeed] = useState(false);
+  const tokenRef = useRef<HTMLInputElement>(null);
+  useUnsaved(Boolean(token));
   const pc = !isPhone();
   const run = async (fn: () => Promise<unknown>, ok?: string) => {
     setBusy(true);
@@ -334,15 +338,15 @@ function ExpoForm({ v, onSaved }: { v: ExpoAccountView; onSaved(): void }) {
           <dd>
             {s.checkedAt ? (
               <>
-                {s.ok ? "つながります" : <span className="conn-bad">{s.error ?? "つながりません"}</span>}
+                {s.ok ? "接続済み" : <span className="conn-bad">{s.error ?? "接続できません"}</span>}
                 <span className="muted small">（{when(s.checkedAt)}に確認）</span>
               </>
             ) : (
               <span className="muted">未確認</span>
             )}
           </dd>
-          <dt>公開の道具</dt>
-          <dd>{v.toolInstalled ? "入っています" : "初めて公開するときに入れます（約160MB）"}</dd>
+          <dt>公開用のツール</dt>
+          <dd>{v.toolInstalled ? "インストール済み" : "初めて公開するときにインストールします（約160MB）"}</dd>
         </dl>
       )}
       <Notice text={error} />
@@ -356,11 +360,12 @@ function ExpoForm({ v, onSaved }: { v: ExpoAccountView; onSaved(): void }) {
           <Field
             label={v.registered ? "トークンの差し替え" : "トークン"}
             id={tokenId}
-            help="登録するときに、Expo につながるかと、どのアカウントかを確認します。"
+            help="登録時に、Expo への接続とアカウントを確認します。"
           >
             <div>
               <input
                 id={tokenId}
+                ref={tokenRef}
                 type="password"
                 autoComplete="off"
                 spellCheck={false}
@@ -381,13 +386,15 @@ function ExpoForm({ v, onSaved }: { v: ExpoAccountView; onSaved(): void }) {
             <button
               type="button"
               className="btn primary"
-              disabled={busy || !token.trim() || !v.vaultAvailable}
-              onClick={() =>
+              disabled={busy || !v.vaultAvailable}
+              onClick={() => {
+                setNeed(!token.trim());
+                if (!token.trim()) return tokenRef.current?.focus();
                 void run(async () => {
                   await call("POST", "/api/connections/expo", { token: token.trim(), version: v.version });
                   setToken("");
-                }, "登録しました")
-              }
+                }, "登録しました");
+              }}
             >
               {v.registered ? "差し替え" : "登録"}
             </button>
@@ -402,11 +409,16 @@ function ExpoForm({ v, onSaved }: { v: ExpoAccountView; onSaved(): void }) {
                   接続を確認
                 </button>
                 <button type="button" className="btn" disabled={busy} onClick={() => setRemoving(true)}>
-                  削除…
+                  接続を削除
                 </button>
               </>
             )}
           </div>
+          {need && !token.trim() && (
+            <p className="need-text" role="alert">
+              トークンを入力してください
+            </p>
+          )}
           {removing && (
             <section className="expo-stop" aria-label="Expo の接続を削除">
               <p>
@@ -414,9 +426,12 @@ function ExpoForm({ v, onSaved }: { v: ExpoAccountView; onSaved(): void }) {
                 から「公開をやめる」ことができなくなります。先に、プロジェクトごとに公開をやめてください。
               </p>
               <div className="try-acts">
+                <button type="button" className="btn" onClick={() => setRemoving(false)}>
+                  キャンセル
+                </button>
                 <button
                   type="button"
-                  className="btn danger"
+                  className="btn danger-fill"
                   disabled={busy}
                   onClick={() =>
                     void run(async () => {
@@ -426,9 +441,6 @@ function ExpoForm({ v, onSaved }: { v: ExpoAccountView; onSaved(): void }) {
                   }
                 >
                   削除する
-                </button>
-                <button type="button" className="btn" onClick={() => setRemoving(false)}>
-                  キャンセル
                 </button>
               </div>
             </section>

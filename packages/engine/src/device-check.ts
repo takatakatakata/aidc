@@ -24,7 +24,7 @@ import { now, OperationError, one, run } from "./util.ts";
 // 部署が実機で確かめる（要件 Q128、開発計画 M23、docs/proposals/device-check.md）。
 // この Mac につないだ（ケーブルか同じ Wi-Fi）CEO の iPhone・iPad で、プロジェクトのアプリ（AIDC がプロジェクトごとに決めた ID のもの）
 // だけを引数付きで起動し、終わるのを待って、アプリの保存領域から記録と写しを持ち帰る。Mac 版の capture_game の実機版。
-// - 使ってよい端末は、CEO がプロジェクトごとに選ぶ（UDID から作った印で覚える）。外部への送信が「権限のとおり」のときだけ
+// - 使ってよい端末は、CEO がプロジェクトごとに選ぶ（UDID から作った印で覚える）。外部送信の制限が「権限に従う」のときだけ
 // - 実機を使う作業は、CEO の「iPhone にインストール」と合わせて AIDC 全体で同時に1つ
 // - 端末の名前・識別子は、返事・記録・持ち帰った文字のファイルから伏せる
 
@@ -279,7 +279,7 @@ export async function checkOnDevice(
   if (!iphone) return { text: "この AIDC では実機を使えません", isError: true };
   if (externalMode(ctx.db) !== "all")
     return {
-      text: "外部への送信が「権限のとおり」でないため、実機を使えません（実機のアプリは通信を止められないため）。部長に伝えてください",
+      text: "外部送信の制限が「権限に従う」でないため、実機を使えません（実機のアプリは通信を止められないため）。部長に伝えてください",
       isError: true,
     };
   const pr = one<{ project_id: string; title: string }>(

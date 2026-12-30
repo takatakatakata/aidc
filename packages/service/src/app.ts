@@ -333,8 +333,7 @@ export function createApp(deps: AppDeps) {
 
   const phoneHost = (c: Context) => (deps.phoneHosts?.() ?? []).includes(c.req.header("host") ?? "");
   const mobileEnabled = () => !deps.engine || settingValue(deps.engine.ctx.db, "mobile.enabled") === "1";
-  const MOBILE_OFF =
-    "スマホ・タブレットからの操作は止めています。PCの「設定 › スマホ・タブレットからの操作」で有効にしてください";
+  const MOBILE_OFF = "スマホ・タブレットからの操作は止めています。PCの「設定 › モバイル」で有効にしてください";
   /** 端末の登録の途中（QRコードの読み取りと、PCの許可待ち）だけは、登録済みの合言葉なしで受け付ける */
   const PAIRING_PATHS = new Set(["/api/pair", "/api/pair/status"]);
 
@@ -430,7 +429,7 @@ export function createApp(deps: AppDeps) {
     return c.json(body);
   });
 
-  // 設定 › Claude Code の接続テスト。Claude Code の導入とログインを確かめ直す（AIへの依頼はしないので利用枠を使わない）
+  // 設定 › アプリの接続テスト。Claude Code の導入とログインを確かめ直す（AIへの依頼はしないので利用枠を使わない）
   app.post("/api/agent/test", async (c) =>
     c.json({ ...(await agentStatusOf(true)), checkedAt: new Date().toISOString() }),
   );
@@ -537,7 +536,7 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
-  // 設定 › 会社情報
+  // 設定 › 会社
   app.post("/api/company", async (c) => {
     updateCompany(ctx(c), (await json(c)) as never);
     return c.json(queries.org(db()).company);
@@ -668,7 +667,7 @@ export function createApp(deps: AppDeps) {
 
   // 設定（Claude Code・実行管理など）。版が古い保存は断る
   app.get("/api/settings", (c) => c.json(settingsOf(db())));
-  // 設定 › アクセス権限の送信先（承認済みの外部サービス）
+  // 設定 › 権限の送信先の一覧（承認済みの外部サービス）
   app.get("/api/access/safety", (c) => c.json(safetyDevices(db())));
   app.post("/api/settings", async (c) => {
     const b = await json(c);
@@ -744,7 +743,7 @@ export function createApp(deps: AppDeps) {
     return c.json({ done: true });
   });
 
-  // 設定 › スマホからの操作（PCでだけ）：端末の一覧、登録用のQRコード、登録の許可・取りやめ、解除
+  // 設定 › モバイル（PCでだけ）：端末の一覧、登録用のQRコード、登録の許可・取りやめ、解除
   app.get("/api/devices", (c) => {
     pcOnlyRoute(c, "スマホ・タブレットからの操作の設定");
     return c.json(listDevices(db()));
@@ -863,9 +862,9 @@ export function createApp(deps: AppDeps) {
     return c.json(setPasskey(ctx(c), cl.deviceId, key), 201);
   });
 
-  // 設定 › データ管理：バックアップの一覧と手動のバックアップ（PCでだけ行う）
+  // 設定 › データ：バックアップの一覧と手動のバックアップ（PCでだけ行う）
   const data = () => {
-    if (!deps.data) throw new OperationError("データ管理が使えません", 409);
+    if (!deps.data) throw new OperationError("データの操作が使えません", 409);
     return deps.data;
   };
   app.get("/api/data/backups", (c) => c.json(data().list()));
@@ -880,7 +879,7 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
-  // 設定 › 外部ツールの GitHub（PCでだけ。要件 Q112）。トークンは保存庫（キーチェーン）に置き、画面には前後の数文字だけを返す
+  // 設定 › ツールの GitHub（PCでだけ。要件 Q112）。トークンは保存庫（キーチェーン）に置き、画面には前後の数文字だけを返す
   // 見るだけならスマホからも（社員・部署の権限の表示に使う）。トークンは返さない
   app.get("/api/connections/github", (c) => c.json(githubView(ctx(c))));
   app.post("/api/connections/github", async (c) => {
@@ -898,7 +897,7 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
-  // 設定 › 外部ツールの Expo（PCでだけ。Q112）。社員には使わせない。トークンは保存庫に置き、前後の数文字だけを返す
+  // 設定 › ツールの Expo（PCでだけ。Q112）。社員には使わせない。トークンは保存庫に置き、前後の数文字だけを返す
   app.get("/api/connections/expo", (c) => c.json(expoAccountView(ctx(c))));
   app.post("/api/connections/expo", async (c) => {
     pcOnlyRoute(c, "接続の設定");
@@ -917,12 +916,12 @@ export function createApp(deps: AppDeps) {
     pcOnlyRoute(c, "接続の設定");
     return c.json(await checkExpoAccount(ctx(c)));
   });
-  // 設定 › 外部ツールの「Xcode と iPhone」の状態（Q122 (9)）。名前・ID は返さない
+  // 設定 › ツールの「iPhone・iPad の実機」の状態（Q122 (9)）。名前・ID は返さない
   app.get("/api/connections/iphone", async (c) => c.json(await iphoneSetupView(ctx(c), c.req.query("fresh") === "1")));
-  // 設定 › 外部ツールの「Godot」（Q122 (10)）：CEO が入れた Godot の状態と、AIDC のスキル「godot」の中身
+  // 設定 › ツールの「Godot」（Q122 (10)）：CEO が入れた Godot の状態と、AIDC のスキル「godot」の中身
   app.get("/api/connections/chrome", (c) => c.json(chromeSetupView()));
   app.get("/api/connections/godot", async (c) => c.json(await godotSetupView(ctx(c), c.req.query("fresh") === "1")));
-  // 設定 › 外部ツールの「Unity」（Q122 (11)）
+  // 設定 › ツールの「Unity」（Q122 (11)）
   app.get("/api/connections/unity", (c) => c.json(unitySetupView(ctx(c), c.req.query("fresh") === "1")));
   app.delete("/api/connections/expo", (c) => {
     pcOnlyRoute(c, "接続の設定");
@@ -930,7 +929,7 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
-  // 設定 › 外部ツールの「iOS シミュレーター」（Q119）：要るものの状態。Expo Go は、CEOがPCでボタンを押したときだけ取る
+  // 設定 › ツールの「iOS シミュレーター」（Q119）：要るものの状態。Expo Go は、CEOがPCでボタンを押したときだけ取る
   const ios = (c: Context<Env>) => {
     const host = ctx(c).ios;
     if (!host) throw new OperationError("iOS での確認を使えません", 404);
@@ -949,7 +948,7 @@ export function createApp(deps: AppDeps) {
     return c.json(s);
   });
 
-  // 設定 › データ管理：機密値の登録（値そのものは保存しない）、業務履歴の出力と削除、診断ログ
+  // 設定 › データ：機密値の登録（値そのものは保存しない）、業務履歴の出力と削除、診断ログ
   app.get("/api/data/secrets", (c) => c.json(secretsOf(db())));
   app.post("/api/data/secrets", async (c) => {
     pcOnlyRoute(c, "機密値の登録");
@@ -1057,7 +1056,7 @@ export function createApp(deps: AppDeps) {
     setProjectPermissionMode(ctx(c), c.req.param("id"), mode);
     return c.json(queries.project(db(), c.req.param("id")));
   });
-  // 設定 › アクセス権限 › スキル・プラグイン・MCP（Q125）。スキルとプラグインは開くたびに探し直す。MCP は CEO が探すときだけ
+  // 設定 › ツール › スキル・プラグイン・MCP（Q125）。スキルとプラグインは開くたびに探し直す。MCP は CEO が探すときだけ
   app.get("/api/claude-tools", (c) => {
     scanLocalTools(ctx(c));
     return c.json(claudeToolsView(db()));
@@ -1077,7 +1076,7 @@ export function createApp(deps: AppDeps) {
   app.put("/api/projects/:id/fence", async (c) => {
     const b = await json(c);
     const fence = typeof b.fence === "string" ? b.fence : "";
-    // サンドボックス「作業フォルダだけ」へ狭めるのはスマホからも行える。広げる・既定に戻すのはPCで行う（Q124）
+    // サンドボックス「強化」へ狭めるのはスマホからも行える。広げる・既定に戻すのはPCで行う（Q124）
     if (fence !== "standard") pcOnlyRoute(c, "サンドボックスを広げる操作");
     const before = fenceOfProject(db(), c.req.param("id"));
     // サンドボックスなしは、守られなくなるものを示してCEOが確かめてから選ぶ（画面で確かめたことを送る）

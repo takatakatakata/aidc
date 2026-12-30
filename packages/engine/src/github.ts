@@ -1,9 +1,9 @@
-// GitHub の接続の道具（要件定義書 Q112「接続」・Q113「安全装置」・Q114「外部への送信」）。
+// GitHub の接続の道具（要件定義書 Q112「接続」・Q113「安全対策」・Q114「外部への送信」）。
 // 操作は AIDC がAIの sandbox の外で行い、AIにはトークンを見せず、渡さない。
 // トークンは保存庫から取り出して GitHub の API と git にだけ渡す。git には環境変数やコマンドの引数ではなく、
 // 引き継いだパイプ（fd 3）から資格情報の補助（credential helper）に読ませる（ほかのプロセスから見えないように）。
-// どの段階でも外せない安全装置：取り返しのつかない操作は断る・送る前に機密の値を調べる・既定のブランチへは試験が通ってから・
-// あとから知らせる・回数に上限を設ける。
+// どの段階でも外せない安全対策：取り消せない操作の拒否・送信前の機密情報チェック・テスト合格後のみマージ・
+// あとから知らせる・操作回数の制限。
 
 import { spawn } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
@@ -191,7 +191,7 @@ export function defaultGithubDeps(): GithubDeps {
 
 const depsOf = (ctx: Ctx) => ctx.github ?? defaultGithubDeps();
 
-// ── 設定 › 外部ツールの GitHub（PCでだけ。オン・オフは設定 › アクセス権限） ──
+// ── 設定 › ツールの GitHub（PCでだけ。オン・オフは「社員に許可するツール」） ──
 
 function holders(ctx: Ctx): GithubConnectionView["holders"] {
   const out: GithubConnectionView["holders"] = [];
@@ -400,7 +400,7 @@ export const GITHUB_TOOLS = {
     def: {
       name: "github_push",
       description:
-        "専用フォルダ（そのリポジトリを clone したもの）で git commit した変更を、作業用ブランチに push する。branch は aidc/ で始める名前にする（例：aidc/fix-login）。既定のブランチへの push、強制 push はできません（安全装置）。送る変更に機密の値があれば止めます",
+        "専用フォルダ（そのリポジトリを clone したもの）で git commit した変更を、作業用ブランチに push する。branch は aidc/ で始める名前にする（例：aidc/fix-login）。既定のブランチへの push、強制 push はできません（安全対策）。送る変更に機密の値があれば止めます",
       inputSchema: {
         type: "object",
         properties: { repo: repoProp, branch: { type: "string", description: "aidc/ で始まるブランチ名" } },
@@ -438,7 +438,7 @@ export const GITHUB_TOOLS = {
     def: {
       name: "github_merge",
       description:
-        "既定のブランチへの PR をマージする。試験（GitHub Actions）がすべて通った PR だけをマージできます（安全装置）。マージするとCEOの受信箱に知らせが届きます",
+        "既定のブランチへの PR をマージする。テスト（GitHub Actions）がすべて合格した PR だけをマージできます（安全対策）。マージするとCEOの受信箱に知らせが届きます",
       inputSchema: {
         type: "object",
         properties: { repo: repoProp, number: { type: "integer", minimum: 1 } },
@@ -451,7 +451,7 @@ export const GITHUB_TOOLS = {
     def: {
       name: "github_tag",
       description:
-        "既定のブランチのいまの版（最新の commit）に版の印（タグ。例：v1.2.0）を付ける。リリース・デプロイは、印をきっかけにそのリポジトリの GitHub Actions が行います（リリースを作る道具は別にありません。付けたあと github_read の runs で実行の結果を確認します）。設定が「毎回承認」なら、AIDC がCEOに承認を依頼して止まります。CEOに別に聞く必要はありません。承認されたら同じ repo・tag で呼び直します",
+        "既定のブランチのいまの版（最新の commit）にバージョンタグ（例：v1.2.0）を付ける。リリース・デプロイは、タグをきっかけにそのリポジトリの GitHub Actions が行います（リリースを作る道具は別にありません。付けたあと github_read の runs で実行の結果を確認します）。設定が「毎回承認」なら、AIDC がCEOに承認を依頼して止まります。CEOに別に聞く必要はありません。承認されたら同じ repo・tag で呼び直します",
       inputSchema: {
         type: "object",
         properties: { repo: repoProp, tag: { type: "string" } },
@@ -472,10 +472,10 @@ export function githubToolDefs(levels: Record<string, GithubLevel>) {
 }
 
 const SAFETY_NAMES = {
-  irreversible: "取り返しのつかない操作は断る",
-  "secret-scan": "送る前に機密の値を調べる",
-  "tested-merge": "既定のブランチへは試験が通ってから",
-  "rate-limit": "回数に上限を設ける",
+  irreversible: "取り消せない操作の拒否",
+  "secret-scan": "送信前の機密情報チェック",
+  "tested-merge": "テスト合格後のみマージ",
+  "rate-limit": "操作回数の制限",
 } as const;
 
 class Refused extends Error {
@@ -537,17 +537,17 @@ export async function callGithubTool(
       );
     const setting = repoSetting(ctx.db, repo);
     const g = githubConnection(ctx.db);
-    if (!setting || !g) throw new Error(`GitHub「${repo}」は設定 › 外部ツールで登録されていません`);
+    if (!setting || !g) throw new Error(`GitHub「${repo}」は設定 › ツールで登録されていません`);
     if (!githubEnabled(ctx.db))
-      throw new Error("CEOが設定 › アクセス権限で GitHub を止めています。この操作はせず、部長に報告してください");
+      throw new Error("CEOが設定 › ツールで GitHub を止めています。この操作はせず、部長に報告してください");
     // 実行の途中で設定が変わっても、呼んだ時点の設定で確かめる（外部への送信を止めた・下げた、上限を下げた。Q114）
     const mode = externalMode(ctx.db);
     if (mode === "none" || (mode === "read" && tool.need !== "read"))
       throw new Error(
-        `CEOが設定 › アクセス権限で外部への送信を${mode === "none" ? "止めています" : "「読むだけ」にしています"}。この操作はせず、部長に報告してください`,
+        `CEOが設定 › 権限で外部への送信を${mode === "none" ? "止めています" : "「読み取りのみ」にしています"}。この操作はせず、部長に報告してください`,
       );
     if (!atLeast(setting.max, tool.need))
-      throw new Error(`GitHub「${repo}」は設定 › 外部ツールで「${GITHUB_LEVEL_LABEL[setting.max]}」までにしています`);
+      throw new Error(`GitHub「${repo}」は設定 › ツールで「${GITHUB_LEVEL_LABEL[setting.max]}」までにしています`);
     const token = ctx.vault?.get(GITHUB_TOKEN_KEY);
     if (!token) throw new Error("GitHub のトークンが保存庫にありません。CEOに知らせてください");
     // 回数の上限（Q113 (5)）
@@ -555,7 +555,7 @@ export async function callGithubTool(
       if (opCount(ctx.db, WRITES, ago(3600_000)) >= g.limits.writesPerHour)
         throw new Refused("rate-limit", `書き込みは1時間に${g.limits.writesPerHour}件までです。時間をおいてください`);
       if (op === "tag" && opCount(ctx.db, ["tag"], ago(86400_000)) >= g.limits.tagsPerDay)
-        throw new Refused("rate-limit", `版の印は1日${g.limits.tagsPerDay}回までです`);
+        throw new Refused("rate-limit", `バージョンタグは1日${g.limits.tagsPerDay}回までです`);
     }
     const out = await perform(ctx, caller, name, repo, input, token, setting.release, g.status);
     record(ctx, caller, out.op ?? op, out.target ?? repo, "ok");
@@ -568,7 +568,7 @@ export async function callGithubTool(
         notice(ctx, caller, `回数の上限に達したため GitHub「${repo}」の操作を止めました`, e.message);
       }
       return {
-        text: deviceName ? `安全装置「${deviceName}」で断りました：${e.message}` : e.message,
+        text: deviceName ? `安全対策「${deviceName}」で断りました：${e.message}` : e.message,
         isError: true,
       };
     }
@@ -873,17 +873,17 @@ async function perform(
       if (exists.status === 200)
         throw new Refused(
           "irreversible",
-          `版の印 ${tag} はすでにあります。付け直し（印の書き換え）はしません。新しい版の名前にしてください`,
+          `バージョンタグ ${tag} はすでにあります。付け直し（タグの書き換え）はしません。新しい版の名前にしてください`,
         );
       if (releaseMode === "approve") {
         const asked = approvalOf(ctx, caller.runId, repo, tag, sha);
         if (asked === "open")
           return {
-            text: `版の印 ${tag} はCEOの承認待ちです。承認されたら同じ repo・tag で呼び直してください`,
+            text: `バージョンタグ ${tag} はCEOの承認待ちです。承認されたら同じ repo・tag で呼び直してください`,
             target: `${repo}@${tag}`,
             op: "tag_request",
           };
-        if (asked === "denied") throw new Error(`CEOは版の印 ${tag} を付けないと決めました`);
+        if (asked === "denied") throw new Error(`CEOはバージョンタグ ${tag} を付けないと決めました`);
         if (asked === "none") {
           const r = one<{ department_id: string }>(
             ctx.db,
@@ -895,16 +895,16 @@ async function perform(
             departmentId: r?.department_id ?? "",
             fromId: caller.employeeId,
             kind: "decision",
-            title: `版の印：GitHub「${repo}」に ${tag}`,
-            body: `既定のブランチ（${base}）の現在の版（${sha.slice(0, 12)}）に版の印 ${tag} を付けます。版の印をきっかけに、そのリポジトリの GitHub Actions がリリース・デプロイを行います。\n効く安全装置：取り返しのつかない操作は断る（印の付け直しはしない）、回数に上限を設ける（1日${githubConnection(ctx.db)?.limits.tagsPerDay ?? SAFETY_LIMITS.tagsPerDay}回まで）、あとから知らせる。\nリリースした版は、取り下げても手元に残る人がいます。`,
+            title: `バージョンタグ：GitHub「${repo}」に ${tag}`,
+            body: `既定のブランチ（${base}）の現在の版（${sha.slice(0, 12)}）にバージョンタグ ${tag} を付けます。バージョンタグをきっかけに、そのリポジトリの GitHub Actions がリリース・デプロイを行います。\n効く安全対策：取り消せない操作の拒否（タグの付け直しはしない）、操作回数の制限（1日${githubConnection(ctx.db)?.limits.tagsPerDay ?? SAFETY_LIMITS.tagsPerDay}回まで）、事後の通知。\nリリースした版は、取り下げても手元に残る人がいます。`,
             options: [
-              { label: "版の印を付ける", impact: "GitHub Actions がリリース・デプロイを行う" },
+              { label: "バージョンタグを付ける", impact: "GitHub Actions がリリース・デプロイを行う" },
               { label: "付けない", impact: "リリースしない。部長に理由を伝える" },
             ],
             data: { operation: { kind: "github_tag", repo, tag, sha } },
           });
           return {
-            text: `版の印 ${tag} をCEOに承認を依頼しました。承認されたら同じ repo・tag で呼び直してください`,
+            text: `バージョンタグ ${tag} をCEOに承認を依頼しました。承認されたら同じ repo・tag で呼び直してください`,
             target: `${repo}@${tag}`,
             op: "tag_request",
           };
@@ -914,11 +914,11 @@ async function perform(
       notice(
         ctx,
         caller,
-        `GitHub「${repo}」に版の印 ${tag} を付けました`,
-        `${base} の ${sha.slice(0, 12)} に版の印 ${tag} を付けました。そのリポジトリの GitHub Actions がリリース・デプロイを始めます（GitHub の Actions の画面で確認できます）。\n元に戻すには、GitHub のリリースを取り下げ、前の版を出し直してください（すでに受け取った人の手元には残ります）。`,
+        `GitHub「${repo}」にバージョンタグ ${tag} を付けました`,
+        `${base} の ${sha.slice(0, 12)} にバージョンタグ ${tag} を付けました。そのリポジトリの GitHub Actions がリリース・デプロイを始めます（GitHub の Actions の画面で確認できます）。\n元に戻すには、GitHub のリリースを取り下げ、前の版を出し直してください（すでに受け取った人の手元には残ります）。`,
       );
       return {
-        text: `版の印 ${tag} を ${base}（${sha}）に付けました。CEOに知らせました。リリース・デプロイは GitHub Actions が行います。github_read の runs で、${tag} の実行の結果を確認してください`,
+        text: `バージョンタグ ${tag} を ${base}（${sha}）に付けました。CEOに知らせました。リリース・デプロイは GitHub Actions が行います。github_read の runs で、${tag} の実行の結果を確認してください`,
         target: `${repo}@${tag}`,
       };
     }
@@ -951,7 +951,7 @@ async function checksOf(
   return { passed, summary: parts.join("・") };
 }
 
-/** 版の印の承認の状態（同じ回・リポジトリ・印・commit） */
+/** バージョンタグの承認の状態（同じ回・リポジトリ・印・commit） */
 function approvalOf(
   ctx: Ctx,
   runId: string,
@@ -978,8 +978,8 @@ export function operationDecisionText(data: unknown, choice: number): string | u
   const o = asObj(asObj(data).operation);
   if (o.kind !== "github_tag") return undefined;
   return choice === 0
-    ? `版の印 ${String(o.tag)} が承認されました。github_tag を repo「${String(o.repo)}」・tag「${String(o.tag)}」で呼び直すと付けます（あなたが権限を持たなければ、依頼した社員に伝えてください）。`
-    : `版の印 ${String(o.tag)} は付けないことになりました。リリースせずに進めてください。`;
+    ? `バージョンタグ ${String(o.tag)} が承認されました。github_tag を repo「${String(o.repo)}」・tag「${String(o.tag)}」で呼び直すと付けます（あなたが権限を持たなければ、依頼した社員に伝えてください）。`
+    : `バージョンタグ ${String(o.tag)} は付けないことになりました。リリースせずに進めてください。`;
 }
 
 /** トークンを機密値に登録する（すでにあれば何もしない） */

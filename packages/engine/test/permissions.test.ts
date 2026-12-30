@@ -45,7 +45,7 @@ async function setup(turns: Record<string, Turn>, o: { caps?: string[] } = {}) {
   });
   const db = store.db;
   const ctx = engine.ctx;
-  // ここではサンドボックス「作業フォルダだけ」の渡し方を確かめる（サンドボックス「広い」・サンドボックスなしは command-fence.test.ts。Q124）
+  // ここではサンドボックス「強化」の渡し方を確かめる（サンドボックス「標準」・サンドボックスなしは command-fence.test.ts。Q124）
   db.prepare("INSERT INTO settings (key, value) VALUES ('access.fence', 'standard')").run();
   const first = queries.org(db).departments[0];
   if (!first) throw new Error("部署がありません");
@@ -92,7 +92,7 @@ describe("権限の持ち方と、実行に渡す道具", () => {
     expect(run?.tools).toEqual(expect.arrayContaining(["Write", "WebSearch", "WebFetch", "Bash"]));
     expect(run?.sandbox).toBe(true);
     expect(run?.network).toBeUndefined();
-    expect(run?.prompt).not.toContain("【ライブラリの取得と手元のサーバー】");
+    expect(run?.prompt).not.toContain("【ライブラリの取得とローカルサーバー】");
     expect(run?.prompt).toMatch(
       /【使える権限】\n作業フォルダのファイルの読み書き、WebSearch・WebFetch、Bash、ブラウザでの確認/,
     );
@@ -143,13 +143,13 @@ describe("権限の持ち方と、実行に渡す道具", () => {
   });
 });
 
-describe("サンドボックスと手元のサーバー（Q117・Q124）", () => {
+describe("サンドボックスとローカルサーバー（Q117・Q124）", () => {
   const setCaps = (db: DatabaseSync, caps: string, extra: Record<string, string> = {}) => {
     for (const [k, v] of Object.entries({ "access.capabilities": caps, ...extra }))
       db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, v);
   };
 
-  it("iOS での確認（Q119）は、作り方と確認方法を、手元のサーバーを立てられる社員（サンドボックス「広い」かサンドボックスなし）にだけ伝える", async () => {
+  it("iOS での確認（Q119）は、作り方と確認方法を、ローカルサーバーを立てられる社員（サンドボックス「標準」かサンドボックスなし）にだけ伝える", async () => {
     const turns = () => ({
       "misaki-01": { actions: [PLAN] },
       "misaki-02": { actions: [req()] },
@@ -183,20 +183,18 @@ describe("サンドボックスと手元のサーバー（Q117・Q124）", () =>
     expect(manager?.prompt).not.toContain("create-expo-app");
     expect(manager?.network?.allowLocalBinding).toBe(true);
     expect(Number(manager?.env?.PORT)).toBeGreaterThan(0);
-    // Bash が無いとき、サンドボックス「作業フォルダだけ」のときは使えない
+    // Bash が無いとき、サンドボックス「強化」のときは使えない
     const alone = (await prompt(["ios"]))?.prompt ?? "";
     expect(alone).toContain("Bash と合わせて持つときだけ使えます");
     expect(alone).not.toContain("create-expo-app");
     const standard = await prompt(["command", "ios"], "standard");
-    expect(standard?.prompt).toContain(
-      "サンドボックス（「作業フォルダだけ」）ではサーバーを立てられないため、使えません",
-    );
+    expect(standard?.prompt).toContain("サンドボックス（「強化」）ではサーバーを立てられないため、使えません");
     expect(standard?.prompt).not.toContain("create-expo-app");
-    expect(manager?.prompt).toContain("プロジェクトのサンドボックスを「広い」にするよう");
+    expect(manager?.prompt).toContain("プロジェクトのサンドボックスを「標準」にするよう");
     expect((await prompt(["command"]))?.prompt).not.toContain("create-expo-app");
   });
 
-  it("サンドボックス「作業フォルダだけ」では、コマンドに通信も待ち受けもさせず、通信先はCEOの確認で足す。道具の一時ファイルの置き場は渡す", async () => {
+  it("サンドボックス「強化」では、コマンドに通信も待ち受けもさせず、通信先はCEOの確認で足す。道具の一時ファイルの置き場は渡す", async () => {
     const t = await setup(
       { "misaki-01": { actions: [PLAN] }, "misaki-02": { actions: [req()] }, "ren-01": { actions: REPORT } },
       { caps: ["web", "command"] },
@@ -209,7 +207,7 @@ describe("サンドボックスと手元のサーバー（Q117・Q124）", () =>
     expect(run?.env?.PORT).toBeUndefined();
     const cache = join(run?.cwd ?? "", ".aidc-cache");
     expect(run?.env).toMatchObject({ npm_config_cache: join(cache, "npm"), PIP_USE_DEPRECATED: "legacy-certs" });
-    expect(run?.prompt).toContain("【サンドボックス：「作業フォルダだけ」】");
+    expect(run?.prompt).toContain("【サンドボックス：「強化」】");
     expect(run?.prompt).toContain("allowed_domains");
     expect(run?.prompt).not.toContain("ライブラリの取得");
     expect(readFileSync(join(cache, ".gitignore"), "utf8")).toBe("*\n");
@@ -227,7 +225,7 @@ describe("サンドボックスと手元のサーバー（Q117・Q124）", () =>
     );
     expect(run?.allowRead).toEqual(expect.arrayContaining([realpathSync(run?.cwd ?? "")]));
     // 部長への状況にもサンドボックスが出る
-    expect(t.last("misaki-02")?.prompt).toContain("サンドボックス：「作業フォルダだけ」");
+    expect(t.last("misaki-02")?.prompt).toContain("サンドボックス：「強化」");
     // 外部への送信を止めると、通信を頼まないよう伝える
     setCaps(t.db, "web,command,browser", { "access.external": "none" });
     expect(judge(t.db, "", "command")).toEqual({ ok: true });
@@ -551,7 +549,7 @@ describe("分量を数える道具", () => {
 });
 
 describe("保存データの移行（版20）", () => {
-  it("外部への送信の「利用申請で承認したものだけ」は「権限のとおり」になり、社員の権限とプロジェクトの権限の置き場ができる", () => {
+  it("外部への送信の「利用申請で承認したものだけ」は「権限に従う」になり、社員の権限とプロジェクトの権限の置き場ができる", () => {
     const store = openStore(
       ":memory:",
       migrations.filter((m) => m.version <= 19),

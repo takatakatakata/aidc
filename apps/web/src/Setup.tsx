@@ -9,12 +9,10 @@ import { useState } from "react";
 import { foldersOf } from "./AccessTab.tsx";
 import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
-import { useHealth } from "./Status.tsx";
-import { useUpdate } from "./Update.tsx";
 import { Icon, Notice, Sheet, WithMore } from "./ui.tsx";
 
 // 初回の案内（要件定義書 Q011・開発計画 M10）：Claude Code の導入とログイン、作業フォルダの選択、使い始め方。
-// 初めて起動したときに開き、閉じたら終えたことにする。設定 › 初回設定手順から開き直せる（PCでだけ）
+// 初めて起動したときに開き、閉じたら終えたことにする。使い方 › 初回設定手順から開き直せる（PCでだけ）
 
 const SETUP_DOC = "https://code.claude.com/docs/en/setup";
 const INSTALL = "curl -fsSL https://claude.ai/install.sh | bash";
@@ -114,7 +112,7 @@ function AgentStep({ initial }: { initial?: AgentStatus }) {
             <div className="setup-state-body">
               <b>{AGENT_STATE_TEXT[state].text}</b>
               <span className="muted">
-                {[agent?.version && `版 ${agent.version.replace(/ \(Claude Code\)$/, "")}`, agent?.plan]
+                {[agent?.version && `バージョン ${agent.version.replace(/ \(Claude Code\)$/, "")}`, agent?.plan]
                   .filter(Boolean)
                   .join("・") || (state === "missing" ? "" : agent?.detail)}
               </span>
@@ -189,7 +187,7 @@ function Command({ text }: { text: string }) {
   );
 }
 
-/** 手順2：AIが成果物を書き込むフォルダを置く場所（設定 › アクセス権限の「専用フォルダに選べる場所」）を選ぶ */
+/** 手順2：AIが成果物を書き込むフォルダを置く場所（設定 › データの「専用フォルダに選べる場所」）を選ぶ */
 function FolderStep({ dataDir }: { dataDir?: string }) {
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
   const [error, setError] = useState<string>();
@@ -245,7 +243,7 @@ function FolderStep({ dataDir }: { dataDir?: string }) {
             （<span className="path">{dataDir}</span>）
           </>
         )}
-        の中に、回ごとの作業フォルダを作って作業します。場所はあとから設定 › アクセス権限で変えられます。
+        の中に、回ごとの作業フォルダを作って作業します。場所はあとから、設定 › データで変えられます。
       </p>
     </section>
   );
@@ -278,44 +276,40 @@ function StartStep({ go }: { go(s: { kind: "dept"; chart: true } | { kind: "hr" 
   );
 }
 
-/** 設定 › 初回設定手順：ダウンロード・インストール、AI接続、作業場所の手順と、いまの状態 */
+/** 使い方 › 初回設定手順：ダウンロード・インストール、AI接続、作業場所の手順と、いまの状態 */
 export function SetupTab() {
   const { nav } = useApp();
-  const health = useHealth();
   const setup = useLive<SetupResponse>("/api/setup", ["settings"]);
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
   const agent = setup.data?.agent;
   const state = agent ? agentSetupState(agent) : undefined;
   const folders = foldersOf(settings.data?.values["access.folders"] ?? "[]");
-  const version = health.state.kind === "ok" ? health.state.health.appVersion : undefined;
-  const update = useUpdate();
   return (
     <section className="section">
+      <h3>初回設定手順</h3>
       <ol className="setup-overview">
         <li>
           <b className="setup-overview-title">ダウンロードとインストール</b>
           <span className="setup-overview-text">
-            README の「Mac版をダウンロード（.dmg）」から入れ、初回だけシステム設定 ›
-            プライバシーとセキュリティの「このまま開く」で許可します。新しい版には、「アップデートを確認」から更新できます（データは残ります）。
-            {version && `現在の版は ${version} です。`}
-            {update && `新しい版 ${update.latest} があります。`}
+            README の「Mac版をダウンロード（.dmg）」からインストールします。初回だけ、システム設定 ›
+            プライバシーとセキュリティの「このまま開く」で許可します。
           </span>
           <a className="setup-link" href={RELEASES} target="_blank" rel="noreferrer">
-            リリースページ（版ごとの変更点）
+            リリースページ（バージョンごとの変更点）
           </a>
         </li>
         <li>
           <b className="setup-overview-title">AI接続</b>
           <span className="setup-overview-text">
-            Claude Code を入れて、ご自身のサブスクリプションでログインします。現在の状態：
+            Claude Code をインストールし、ご自身のサブスクリプションでログインします。現在の状態：
             {state ? AGENT_STATE_TEXT[state].text : "確認中…"}
           </span>
         </li>
         <li>
           <b className="setup-overview-title">作業場所</b>
           <span className="setup-overview-text">
-            専用フォルダを置く場所：{folders.length ? folders.join("、") : "選んでいません"}。選ばないプロジェクトは
-            AIDC のデータ領域{setup.data && `（${setup.data.dataDir}）`}の中で作業します。
+            専用フォルダを置く場所：
+            {folders.length ? folders.join("、") : "登録していません（AIDC のデータ領域を使います）"}
           </span>
         </li>
       </ol>
@@ -323,9 +317,6 @@ export function SetupTab() {
       <div className="test-row">
         <button type="button" className="btn primary" onClick={() => nav.open({ kind: "setup" })}>
           初回の案内を開く
-        </button>
-        <button type="button" className="btn" onClick={() => nav.open({ kind: "update" })}>
-          アップデートを確認
         </button>
       </div>
     </section>

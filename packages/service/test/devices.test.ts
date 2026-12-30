@@ -253,12 +253,12 @@ describe("スマホからの操作の入口", () => {
     );
     const s = (await (await t.phone("GET", "/api/settings")).json()) as SettingsResponse;
     for (const [key, value, what] of [
-      ["access.capabilities", "web", "アクセス権限"],
-      ["data.historyDays", "30", "データ管理"],
+      ["access.capabilities", "web", "社員に許可するツール"],
+      ["data.historyDays", "30", "業務履歴の保存期間"],
       ["mobile.enabled", "0", "スマホ・タブレットからの操作"],
     ])
       expect(await refused("POST", "/api/settings", { values: { [key as string]: value }, version: s.version })).toBe(
-        `${what}の変更はPCで行います`,
+        `「${what}」の変更はPCで行います`,
       );
     // 外部への送信を止めるのはスマホからもできる（Q114）
     expect(

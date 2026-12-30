@@ -1,15 +1,16 @@
 import type { BackupInfo, BackupsResponse, SecretItem, SettingsValues } from "@aidc/shared";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { Folders } from "./AccessTab.tsx";
 import { backupReason, backupSize } from "./Advisor.tsx";
 import { call, errorText, useLive } from "./api.ts";
-import { useApp } from "./context.tsx";
+import { useApp, useUnsaved } from "./context.tsx";
 import { HISTORY_CATEGORY } from "./History.tsx";
 import { when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
-import { Notice, SectionHead } from "./ui.tsx";
+import { Notice, OpenRow, SectionHead } from "./ui.tsx";
 
-// 設定 › データ管理（要件「設定 › データ管理」Q018・Q019・Q021）：データの保存場所、バックアップの一覧と
-// 「今すぐバックアップ」、業務履歴の保存期間、機密値の登録と伏せ字、業務履歴の出力と削除、診断ログ
+// 設定の「データ」のまとまり（要件「設定 › データ」Q018・Q019・Q021）：業務履歴の保存期間・出力・削除、
+// 機密値の登録と伏せ字、バックアップの一覧と保存場所。保存場所、診断ログの出力
 
 type Key = keyof SettingsValues;
 type TabProps = { value(k: Key): string; set(k: Key, v: string): void };
@@ -35,18 +36,88 @@ async function saveText(fileName: string, text: string): Promise<string | undefi
   return fileName;
 }
 
-export function DataTab({ value, set }: TabProps) {
+/** 設定 › データ：保存場所、業務履歴、機密情報の伏せ字、バックアップ */
+export function DataTab({
+  value,
+  set,
+  onOpen,
+}: TabProps & { onOpen(v: "export" | "delete" | "secrets" | "backup"): void }) {
+  const patternsId = useId();
+  const backups = useLive<BackupsResponse>("/api/data/backups", ["data"]);
+  const secrets = useLive<SecretItem[]>("/api/data/secrets", ["data"]);
+  const d = backups.data;
+  const last = d?.backups[0];
   return (
     <>
-      <Backups />
+      <Folders value={value} set={set} />
       <section className="section">
-        <h3>業務履歴の保存期間</h3>
+        <h3>業務履歴</h3>
         <KeepField value={value} set={set} />
+        <OpenRow
+          name="出力"
+          note="期間や部署を選び、CSV か JSON で保存します。"
+          label="業務履歴の出力を開く"
+          k="export"
+          onOpen={() => onOpen("export")}
+        />
+        <OpenRow
+          name="削除"
+          note="指定した日より前の履歴を削除します。"
+          label="業務履歴の削除を開く"
+          k="delete"
+          onOpen={() => onOpen("delete")}
+        />
       </section>
-      <Secrets value={value} set={set} />
-      <HistoryExport />
-      <HistoryDelete />
-      <Diagnostics />
+      <section className="section">
+        <h3>機密情報の伏せ字</h3>
+        <Field
+          label="APIキーなどの自動検出"
+          id={patternsId}
+          help="オンにして保存すると、保存済みのデータも伏せ字にします。元に戻せません。"
+          more="Anthropic・OpenAI・GitHub・AWS・Google・Slack・Stripe のキーやトークン、秘密鍵、JWT を「［機密］」に置き換えます。"
+        >
+          <label className="switch">
+            <input
+              id={patternsId}
+              type="checkbox"
+              checked={value("data.maskPatterns") === "1"}
+              onChange={(e) => set("data.maskPatterns", e.target.checked ? "1" : "0")}
+            />
+            伏せ字にする
+          </label>
+        </Field>
+        <OpenRow
+          name="機密値の登録"
+          note={
+            secrets.data ? `${secrets.data.length}件を登録済み` : secrets.error ? "確認できません" : "確認しています…"
+          }
+          label="機密値の登録を開く"
+          k="secrets"
+          onOpen={() => onOpen("secrets")}
+        />
+      </section>
+      <section className="section">
+        <h3>バックアップ</h3>
+        <OpenRow
+          name="バックアップの一覧"
+          note={
+            d
+              ? last
+                ? `${d.backups.length}件。最新：${when(last.createdAt)}`
+                : "まだありません"
+              : (backups.error ?? "確認しています…")
+          }
+          label="バックアップの一覧を開く"
+          k="backup"
+          onOpen={() => onOpen("backup")}
+        />
+        <div className="status">
+          <div className="row">
+            <span className="label">AIDC のデータの場所</span>
+            <span className="value path">{d?.dataDir ?? "確認しています…"}</span>
+          </div>
+        </div>
+      </section>
     </>
   );
 }
@@ -55,9 +126,9 @@ function KeepField({ value, set }: TabProps) {
   const id = useId();
   return (
     <Field
-      label="保存期間"
+      label="業務履歴を残す期間"
       id={id}
-      help="過ぎた業務履歴は、自動で削除します。"
+      help="過ぎたものは自動で削除します。元に戻せません。"
       more="1時間ごとに確認します。仕事の記録（プロジェクト・計画書・資料・Message）は削除しません。"
     >
       <select id={id} value={value("data.historyDays")} onChange={(e) => set("data.historyDays", e.target.value)}>
@@ -71,7 +142,7 @@ function KeepField({ value, set }: TabProps) {
   );
 }
 
-function Backups() {
+export function Backups() {
   const list = useLive<BackupsResponse>("/api/data/backups", ["data"]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -102,36 +173,21 @@ function Backups() {
   return (
     <>
       <section className="section">
-        <h3>データの保存場所</h3>
-        <div className="status">
-          <div className="row">
-            <span className="label">保存場所</span>
-            <span className="value path">{d?.dataDir ?? "確認しています…"}</span>
-          </div>
-          {d && (
-            <div className="row">
-              <span className="label">保存データの版</span>
-              <span className="value">{d.schemaVersion}</span>
-            </div>
-          )}
-        </div>
-      </section>
-      <section className="section">
         <div className="section-head">
           <SectionHead
             title={`バックアップ${d ? `（${d.backups.length}件）` : ""}`}
-            note={`自動の分は直近${d?.keepAutomatic ?? 7}回まで残し、手動の分は削除するまで残します。`}
+            note={`自動バックアップは直近${d?.keepAutomatic ?? 7}回分、手動バックアップは削除するまで保存します。`}
             more={
               <ul>
-                <li>1日1回、更新で保存データを移行する前、復元の直前に、自動で作ります。</li>
-                <li>専用フォルダと Claude Code のログインは含みません。</li>
-                <li>復元は、Message の相談役に「更新前のバックアップから復元して」のように頼みます。</li>
+                <li>自動バックアップは、1日1回のほか、更新で保存データを移行する前と、復元の直前に作成します。</li>
+                <li>専用フォルダと Claude Code のログイン情報は含みません。</li>
+                <li>復元は、Message の相談役に「更新前のバックアップから復元して」のように依頼します。</li>
                 <li>アプリが起動しないときの手順は、README の「バックアップからの復元」にあります。</li>
               </ul>
             }
           />
           <button type="button" className="btn" disabled={busy} onClick={() => void now()}>
-            {busy ? "作っています…" : "今すぐバックアップ"}
+            {busy ? "作成中…" : "今すぐバックアップ"}
           </button>
         </div>
         <Notice text={error ?? list.error} />
@@ -151,10 +207,10 @@ function Backups() {
             <thead>
               <tr>
                 <th>日時</th>
-                <th>理由</th>
-                <th>版</th>
-                <th>中身</th>
-                <th>大きさ</th>
+                <th>種類</th>
+                <th>バージョン</th>
+                <th>内容</th>
+                <th>サイズ</th>
                 <th>
                   <span className="sr-only">操作</span>
                 </th>
@@ -195,14 +251,20 @@ function Backups() {
   );
 }
 
-function Secrets({ value, set }: TabProps) {
+export function Secrets() {
   const list = useLive<SecretItem[]>("/api/data/secrets", ["data"]);
   const nameId = useId();
   const valueId = useId();
-  const patternsId = useId();
   const [name, setName] = useState("");
   const [secret, setSecret] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [ask, setAsk] = useState<SecretItem>();
+  const [need, setNeed] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const valueRef = useRef<HTMLInputElement>(null);
+  useUnsaved(Boolean(name || secret));
+  const noName = !name.trim();
+  const noValue = secret.trim().length < 8;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [done, setDone] = useState<string>();
@@ -232,128 +294,143 @@ function Secrets({ value, set }: TabProps) {
     setError(undefined);
     try {
       await call("DELETE", `/api/data/secrets/${s.id}`);
+      setAsk(undefined);
       await list.reload();
     } catch (e) {
       setError(errorText(e));
     }
   };
   return (
-    <section className="section">
-      <SectionHead
-        title="機密情報"
-        note="登録した値を伏せて保存します。伏せた値は元に戻せません。"
-        more="仕事の記録・資料室の資料・バックアップに保存する時点で「［機密：登録名］」に置き換え、元の値を残しません。登録すると、すでに保存したものからも伏せます。登録した値そのものも保存しません（照合に使う要約値と前後2文字だけを残します）。"
-      />
-      <Field
-        label="APIキーなどの決まった形も伏せる"
-        id={patternsId}
-        help="保存すると、すでに保存したものからも伏せます。元に戻せません。"
-        more="Anthropic・OpenAI・GitHub・AWS・Google・Slack・Stripe のキーやトークン、秘密鍵、JWT を「［機密］」に置き換えます。"
-      >
-        <label className="switch">
-          <input
-            id={patternsId}
-            type="checkbox"
-            checked={value("data.maskPatterns") === "1"}
-            onChange={(e) => set("data.maskPatterns", e.target.checked ? "1" : "0")}
-          />
-          伏せる
-        </label>
-      </Field>
-      <Notice text={error ?? list.error} />
-      {list.data && list.data.length > 0 && (
-        <table className="t">
-          <thead>
-            <tr>
-              <th>登録名</th>
-              <th>照合の手がかり</th>
-              <th>登録した日時</th>
-              <th>
-                <span className="sr-only">操作</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.data.map((s) => (
-              <tr key={s.id}>
-                <td>{s.name}</td>
-                <td className="nowrap">{s.hint}</td>
-                <td className="nowrap">{when(s.createdAt)}</td>
-                <td>
-                  <button
-                    type="button"
-                    className="btn sm"
-                    aria-label={`機密値「${s.name}」の登録を削除`}
-                    title="これから保存するものは伏せなくなります。伏せたものは戻りません"
-                    onClick={() => void remove(s)}
-                  >
-                    登録を削除
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <Field label="登録名" id={nameId} help="30文字まで。伏せた場所に「［機密：登録名］」と出ます">
-        <input
-          id={nameId}
-          type="text"
-          value={name}
-          maxLength={30}
-          placeholder="例：社内システムのAPIキー"
-          onChange={(e) => {
-            setDone(undefined);
-            setName(e.target.value);
-          }}
+    <>
+      <section className="section">
+        <SectionHead
+          title="機密値の登録"
+          note="登録した値を、保存するときに伏せ字にします。登録と削除は、すぐに反映します。"
+          more="仕事の記録・資料室の資料・バックアップに保存する時点で「［機密：登録名］」に置き換え、元の値を残しません。登録した値そのものも保存しません（照合に使う要約値と前後2文字だけを残します）。"
         />
-      </Field>
-      <Field label="機密値" id={valueId} help="8文字以上。空白は含められません">
-        <input
-          id={valueId}
-          type="password"
-          autoComplete="off"
-          value={secret}
-          onChange={(e) => {
-            setDone(undefined);
-            setSecret(e.target.value);
-          }}
-        />
-      </Field>
-      {confirm ? (
-        <div className="confirm-bar" role="alert">
-          <span className="confirm-text">
-            すでに保存した記録・資料・バックアップからも「［機密：{name.trim()}］」に置き換えます。元に戻せません。
-          </span>
-          <button type="button" className="btn sm" disabled={busy} onClick={() => setConfirm(false)}>
-            キャンセル
-          </button>
-          <button type="button" className="btn sm danger-fill" disabled={busy} onClick={() => void register()}>
-            登録
-          </button>
-        </div>
-      ) : (
-        <div className="btns">
-          <button
-            type="button"
-            className="btn"
-            disabled={!name.trim() || secret.trim().length < 8}
-            onClick={() => setConfirm(true)}
-          >
-            機密値を登録
-          </button>
-          {done && (
-            <span className="muted" aria-live="polite">
-              {done}
+        <Notice text={error ?? list.error} />
+        {ask && (
+          <div className="confirm-bar" role="alert">
+            <span className="confirm-text">
+              「{ask.name}」の登録を削除します。今後は伏せ字にしません。伏せ字にしたものは元に戻りません。
             </span>
-          )}
-        </div>
-      )}
-    </section>
+            <button type="button" className="btn sm" onClick={() => setAsk(undefined)}>
+              キャンセル
+            </button>
+            <button type="button" className="btn sm danger-fill" onClick={() => void remove(ask)}>
+              削除する
+            </button>
+          </div>
+        )}
+        {list.data?.length === 0 && <p className="empty">まだ登録はありません。</p>}
+        {list.data && list.data.length > 0 && (
+          <table className="t">
+            <thead>
+              <tr>
+                <th>登録名</th>
+                <th>値の一部</th>
+                <th>登録した日時</th>
+                <th>
+                  <span className="sr-only">操作</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.data.map((s) => (
+                <tr key={s.id}>
+                  <td>{s.name}</td>
+                  <td className="nowrap">{s.hint}</td>
+                  <td className="nowrap">{when(s.createdAt)}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn sm"
+                      aria-label={`機密値「${s.name}」の登録を削除`}
+                      onClick={() => setAsk(s)}
+                    >
+                      登録を削除
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <Field label="登録名" id={nameId} help="30文字まで。値の代わりに「［機密：登録名］」と表示します。">
+          <input
+            id={nameId}
+            ref={nameRef}
+            type="text"
+            value={name}
+            maxLength={30}
+            placeholder="例：社内システムのAPIキー"
+            onChange={(e) => {
+              setDone(undefined);
+              setName(e.target.value);
+            }}
+          />
+        </Field>
+        <Field
+          label="機密値"
+          id={valueId}
+          help="8文字以上。空白は使えません。登録すると、保存済みのものも伏せ字にします。"
+        >
+          <input
+            id={valueId}
+            ref={valueRef}
+            type="password"
+            autoComplete="off"
+            value={secret}
+            onChange={(e) => {
+              setDone(undefined);
+              setSecret(e.target.value);
+            }}
+          />
+        </Field>
+        {confirm ? (
+          <div className="confirm-bar" role="alert">
+            <span className="confirm-text">
+              すでに保存した記録・資料・バックアップからも「［機密：{name.trim()}］」に置き換えます。元に戻せません。
+            </span>
+            <button type="button" className="btn sm" disabled={busy} onClick={() => setConfirm(false)}>
+              キャンセル
+            </button>
+            <button type="button" className="btn sm danger-fill" disabled={busy} onClick={() => void register()}>
+              登録する
+            </button>
+          </div>
+        ) : (
+          <div className="btns">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setNeed(noName || noValue);
+                if (noName) nameRef.current?.focus();
+                else if (noValue) valueRef.current?.focus();
+                else setConfirm(true);
+              }}
+            >
+              機密値を登録
+            </button>
+            {need && (noName || noValue) && (
+              <span className="need-text" role="alert">
+                {noName ? "登録名を入力してください" : "機密値を8文字以上で入力してください"}
+              </span>
+            )}
+            {done && (
+              <span className="muted" aria-live="polite">
+                {done}
+              </span>
+            )}
+          </div>
+        )}
+      </section>
+    </>
   );
 }
 
-function HistoryExport() {
+export function HistoryExport() {
   const { org } = useApp();
   const id = useId();
   const [f, setF] = useState({ from: "", to: "", category: "", departmentId: "", format: "csv" });
@@ -383,10 +460,10 @@ function HistoryExport() {
     <section className="section">
       <SectionHead
         title="業務履歴の出力"
-        note="範囲を選んで保存します。機密値は伏せたままです。"
+        note="範囲を選んで保存します。機密値は伏せ字のままです。"
         more="CSV（表計算ソフト向け）か JSON で保存します。"
       />
-      <Field label="期間" id={`${id}-from`} help="空にすると、最初から、または今日までを出力します">
+      <Field label="期間" id={`${id}-from`} help="空欄の場合は、最初から今日までを出力します">
         <span className="with-unit">
           <input
             id={`${id}-from`}
@@ -440,7 +517,7 @@ function HistoryExport() {
   );
 }
 
-function HistoryDelete() {
+export function HistoryDelete() {
   const id = useId();
   const [before, setBefore] = useState("");
   const [count, setCount] = useState<number>();
@@ -476,10 +553,10 @@ function HistoryDelete() {
     <section className="section">
       <h3>業務履歴の削除</h3>
       <Field
-        label="この日より前の業務履歴を削除"
+        label="この日より前"
         id={id}
         help="バックアップの中の履歴は削除されません。"
-        more="削除したという記録は、業務履歴に残ります。"
+        more="削除したこと自体は、業務履歴に記録します。"
       >
         <input id={id} type="date" value={before} onChange={(e) => void check(e.target.value)} />
       </Field>
@@ -489,6 +566,9 @@ function HistoryDelete() {
           <span className="confirm-text">
             {count > 0 ? `${count}件の業務履歴を削除します。元に戻せません。` : "この日より前の業務履歴はありません。"}
           </span>
+          <button type="button" className="btn sm" onClick={() => void check("")}>
+            {count > 0 ? "キャンセル" : "閉じる"}
+          </button>
           {count > 0 && (
             <button type="button" className="btn sm danger-fill" disabled={busy} onClick={() => void remove()}>
               削除する
@@ -505,7 +585,7 @@ function HistoryDelete() {
   );
 }
 
-function Diagnostics() {
+export function Diagnostics() {
   const [error, setError] = useState<string>();
   const [done, setDone] = useState<string>();
   const run = async () => {
@@ -524,7 +604,7 @@ function Diagnostics() {
       <SectionHead
         title="診断ログ"
         note="不具合を調べるための情報を JSON で保存します。"
-        more="アプリと保存データの版、設定、件数、失敗した実行の理由、バックアップの一覧を含みます。仕事の本文や、機密値の照合に使う値は含めません。"
+        more="アプリと保存データのバージョン、設定、件数、失敗した実行の理由、バックアップの一覧を含みます。仕事の本文や、機密値の照合に使う値は含めません。"
       />
       <Notice text={error} />
       <div className="btns">

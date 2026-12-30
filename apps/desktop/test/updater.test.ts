@@ -142,11 +142,11 @@ describe("入れ替え", () => {
     expect(r.left).not.toContain("old.app");
   });
 
-  it("新しい版が動き出さずに終わったら、元の版に戻して開く", async () => {
+  it("新しいバージョンが動き出さずに終わったら、元のバージョンに戻して開く", async () => {
     const r = await swap("sleep 0.3; exit 1");
     expect(r.status).toBe(1);
     expect(r.version).toBe("1");
-    expect(r.failed).toContain("元の版に戻しました");
+    expect(r.failed).toContain("元のバージョンに戻しました");
     expect(r.opened.map((l) => l[0])).toEqual(["2", "1"]);
     expect(r.left).not.toContain("failed.app");
   });
@@ -198,10 +198,10 @@ describe("更新の結果", () => {
   });
 
   it("元の版で開き直したら、失敗した理由を残す", () => {
-    const d = pending("元の版に戻しました");
+    const d = pending("元のバージョンに戻しました");
     const i = installer(d, "0.1.0");
     i.started();
-    expect(i.result()).toEqual({ ok: false, from: "0.1.0", to: "0.2.0", reason: "元の版に戻しました" });
+    expect(i.result()).toEqual({ ok: false, from: "0.1.0", to: "0.2.0", reason: "元のバージョンに戻しました" });
     expect(existsSync(join(d, "update", "started"))).toBe(false);
   });
 

@@ -15,8 +15,8 @@ const APP_ID = "io.github.takatakatakata.aidc";
 const run = promisify(execFile);
 
 /**
- * 入れ替えの補助の処理。引数：終了を待つ pid、入れ替えるアプリ、新しいアプリ、作業場所、新しい版、（開くときの引数…）。
- * 新しい版が「動き出した」の印（started）を付けずに終わったら、元の版に戻して開く。理由は failed に残す。
+ * 入れ替えの補助の処理。引数：終了を待つ pid、入れ替えるアプリ、新しいアプリ、作業場所、新しいバージョン、（開くときの引数…）。
+ * 新しいバージョンが「動き出した」の印（started）を付けずに終わったら、元のバージョンに戻して開く。理由は failed に残す。
  * 印がなくても動き続けている間（保存データの移行に時間がかかるなど）は戻さない
  */
 export const SWAP_SCRIPT = `#!/bin/sh
@@ -40,7 +40,7 @@ if ! mv "$target" "$old" 2>/dev/null; then
   launch "$@"; exit 1
 fi
 if ! mv "$staged" "$target" 2>/dev/null; then
-  fail "新しい版を置けませんでした"
+  fail "新しいバージョンを置けませんでした"
   mv "$old" "$target"; launch "$@"; exit 1
 fi
 launch "$@"
@@ -50,7 +50,7 @@ while ! started; do
   if ! kill -0 "$opener" 2>/dev/null; then
     sleep 1
     started && break
-    fail "新しい版が起動しなかったため、元の版に戻しました"
+    fail "新しいバージョンが起動しなかったため、元のバージョンに戻しました"
     mv "$target" "$dir/failed.app" && mv "$old" "$target"
     rm -rf "$dir/failed.app"
     launch "$@"; exit 1
@@ -146,7 +146,7 @@ async function verifyApp(appPath: string, version: string, osVersion: string) {
     throw new Error("ダウンロードしたアプリが、更新する版と一致しません。更新を中止しました");
   const min = await info("LSMinimumSystemVersion").catch(() => "0");
   if (compareVersions(osVersion, min) < 0)
-    throw new Error(`新しい版には macOS ${min} 以降が必要です（この Mac は ${osVersion}）`);
+    throw new Error(`新しいバージョンには macOS ${min} 以降が必要です（この Mac は ${osVersion}）`);
 }
 
 /** 更新の結果の覚え書き（データ領域の update/） */
@@ -174,7 +174,7 @@ class Ledger {
   cancel() {
     rmSync(this.path("pending.json"), { force: true });
   }
-  /** 使える状態になった。更新の直後なら結果を残し、新しい版なら「動き出した」の印を付ける */
+  /** 使える状態になった。更新の直後なら結果を残し、新しいバージョンなら「動き出した」の印を付ける */
   settle() {
     const p = this.read<Pending>("pending.json");
     if (!p) {
@@ -234,7 +234,8 @@ export function macInstaller(o: MacInstallerOptions): AppInstaller {
     restart(version) {
       const blocked = blockedReason(bundle, o.dataDir);
       if (blocked || !bundle) throw new Error(blocked);
-      if (!existsSync(staged)) throw new Error("取り込んだ新しい版が見つかりません。もう一度ダウンロードしてください");
+      if (!existsSync(staged))
+        throw new Error("取り込んだ新しいバージョンが見つかりません。もう一度ダウンロードしてください");
       const script = join(dir, "swap.sh");
       writeFileSync(script, SWAP_SCRIPT);
       rmSync(join(dir, "old.app"), { recursive: true, force: true });

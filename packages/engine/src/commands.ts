@@ -92,7 +92,7 @@ function readFolder(ctx: Ctx, v: unknown, current = "") {
     throw new OperationError("AIDCのデータ領域は専用フォルダに指定できません");
   if (!folderAllowed(ctx.db, real))
     throw new OperationError(
-      "設定 › アクセス権限で登録した場所の外のフォルダです。登録した場所の中から選ぶか、設定で場所を追加してください",
+      "設定 › データで登録した場所の外のフォルダです。登録した場所の中から選ぶか、設定で場所を追加してください",
     );
   return real;
 }
@@ -590,7 +590,7 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput, checke
             data: { capability: ask.capability, employeeId: ask.employeeId, scope, requestId },
           });
         }
-        // 接続の操作の承認（版の印。Q112）
+        // 接続の操作の承認（バージョンタグ。Q112）
         const operation = operationDecisionText(
           JSON.parse(
             one<{ data: string }>(ctx.db, "SELECT data FROM ceo_requests WHERE id = ?", requestId)?.data ?? "{}",
@@ -827,7 +827,7 @@ export function pauseProject(ctx: Ctx, projectId: string, version: unknown) {
     if (r.paused_at) throw new OperationError("すでに中断しています", 409, true);
     run(ctx.db, "UPDATE project_runs SET paused_at = ? WHERE id = ?", now(), r.id);
     bumpProject(ctx, projectId, r.id);
-    // 設定 › 実行管理の「中断したときの実行中の作業」
+    // 設定 › 実行の「中断したときの実行中の作業」
     abortNow = settingValue(ctx.db, "run.onPause") === "now" ? r.id : undefined;
     postMessage(ctx, {
       departmentId: r.department_id,
@@ -856,7 +856,7 @@ export function pauseProject(ctx: Ctx, projectId: string, version: unknown) {
   if (abortNow) ctx.abortRun?.(abortNow);
 }
 
-/** 回でAIを動かした時間の合計（分）。最後に再開してからの分だけを数える（設定 › 実行管理の総実行時間） */
+/** 回でAIを動かした時間の合計（分）。最後に再開してからの分だけを数える（設定 › 実行の総実行時間） */
 export function usedMinutes(db: Ctx["db"], runId: string): number {
   const since =
     one<{ at: string | null }>(
@@ -950,7 +950,7 @@ export function pauseForBudget(ctx: Ctx, runId: string, limit: number, used: num
     summary: `プロジェクト「${title}」を中断（総実行時間の上限 ${limit}分に達しました）`,
     report: {
       title: `総実行時間の上限で中断しました：${title}`,
-      body: `この回でAIを動かした時間が約${minutes}分になり、設定 › 実行管理の総実行時間の上限（${limit}分）に達したため中断しました。\n続けるときは部署の部屋かプロジェクトの詳細で「再開」を押してください。上限は設定 › 実行管理で変えられます。`,
+      body: `この回でAIを動かした時間が約${minutes}分になり、設定 › 実行の「プロジェクト1回の制限時間」（${limit}分）に達したため中断しました。\n続けるときは部署の部屋かプロジェクトの詳細で「再開」を押してください。上限は設定 › 実行で変えられます。`,
     },
   });
 }

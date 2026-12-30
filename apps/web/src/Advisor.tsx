@@ -520,10 +520,10 @@ function Diff({ lines }: { lines: DiffLine[] }) {
 }
 
 const REASON: Record<BackupInfo["reason"], string> = {
-  update: "更新の前",
-  daily: "毎日の自動",
+  update: "自動（更新前）",
+  daily: "自動（毎日）",
   manual: "手動",
-  restore: "復元の直前",
+  restore: "自動（復元前）",
 };
 
 export const backupSize = (n: number) =>

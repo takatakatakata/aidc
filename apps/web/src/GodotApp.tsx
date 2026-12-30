@@ -5,7 +5,7 @@ import { Row } from "./IphoneApp.tsx";
 import { ToolSection } from "./ToolSection.tsx";
 import { Notice } from "./ui.tsx";
 
-// 設定 › 外部ツールの「Godot」（要件 Q122 (10)、v0.117 でアクセス権限から移した）。CEO が入れた Godot を AIDC が
+// 設定 › ツールの「Godot」（要件 Q122 (10)、v0.117 でアクセス権限から移した）。CEO が入れた Godot を AIDC が
 // 確かめた結果と、社員に必ず付ける AIDC のスキル「godot」の中身（編集できない）を示す
 
 const GODOT_STEPS = [
@@ -13,7 +13,7 @@ const GODOT_STEPS = [
   "Godot.app を「アプリケーション」フォルダへ移します。",
   "Godot を開き、最初の画面（プロジェクトマネージャー）で新しいプロジェクトを作って開きます。場所はどこでもよく、あとで削除してかまいません（最初の画面には、次のメニューがありません）。",
   "画面の上のメニューバーの「エディター」から「エクスポートテンプレートの管理…」を開き、「ダウンロードしてインストール」を押します（約1GB）。",
-  "「再確認」を押します。Godot の版を上げたときは、新しい版のエクスポートテンプレートも同じように入れます。",
+  "「再確認」を押します。Godot を更新したときは、新しいバージョンのエクスポートテンプレートも同じ手順でインストールします。",
 ];
 
 export function GodotSettings() {
@@ -38,8 +38,8 @@ export function GodotSettings() {
       id="godot"
       title="Godot"
       ready={s?.usable}
-      purpose="ゲームを作り、Web 版と iPhone のアプリに書き出すために使います。"
-      more="使えるのは、権限「Bash」を持ち、プロジェクトのサンドボックスが「広い」かサンドボックスなしの社員です。使える状態のときは、その社員に下のスキルを必ず付けます。対応する版は Godot 4 です。"
+      purpose="ゲームを制作し、書き出します。使えるのは、Bash の権限を持つ社員です。"
+      more="Web 版と iPhone アプリに書き出せます。プロジェクトのサンドボックスが「標準」かサンドボックスなしのときに使えます。利用可能なときは、その社員に下のスキルを自動で付与します。対応するバージョンは Godot 4 です。"
       steps={GODOT_STEPS}
     >
       <Notice text={error ?? res.error} />
@@ -48,8 +48,8 @@ export function GodotSettings() {
         <>
           <p>
             {s.usable
-              ? "条件に合う社員に、Godot の場所と版を伝え、下のスキルを必ず付けます。"
-              : "足りないものがあります。そろうと社員が使えます。"}
+              ? "条件に合う社員に、Godot の場所とバージョンを伝え、下のスキルを自動で付与します。"
+              : "不足しているものがあります。すべてそろうと、社員が使えます。"}
           </p>
           <ul className="ios-parts">
             <Row
@@ -58,14 +58,18 @@ export function GodotSettings() {
               text={s.app ? `${s.app}${s.version ? `（${s.version}）` : ""}` : "見つかりません"}
             />
             <Row
-              name="Web 用のひな形"
+              name="Web 用のテンプレート"
               ok={s.templates.web}
-              text={s.templates.web ? "あります" : s.templates.dir ? "ありません" : "本体の版が分かると確認します"}
+              text={
+                s.templates.web ? "インストール済み" : s.templates.dir ? "未インストール" : "本体のインストール後に確認"
+              }
             />
             <Row
-              name="iOS 用のひな形"
+              name="iOS 用のテンプレート"
               ok={s.templates.ios}
-              text={s.templates.ios ? "あります" : s.templates.dir ? "ありません" : "本体の版が分かると確認します"}
+              text={
+                s.templates.ios ? "インストール済み" : s.templates.dir ? "未インストール" : "本体のインストール後に確認"
+              }
             />
           </ul>
           {s.missing.length > 0 && (
@@ -76,7 +80,7 @@ export function GodotSettings() {
             </ul>
           )}
           <details className="godot-skill">
-            <summary>社員に付けるスキル「godot」（AIDC が用意したもの。編集できません）</summary>
+            <summary>社員に付与するスキル「godot」（AIDC が用意したもの。編集できません）</summary>
             <pre>{s.skill}</pre>
           </details>
           <button type="button" className="btn sm" disabled={busy} onClick={() => void recheck()}>

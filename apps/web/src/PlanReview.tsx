@@ -18,7 +18,7 @@ import { Icon, Notice, Sheet, useNeedText } from "./ui.tsx";
 
 /**
  * 計画書の確認。ステップごとに「CEOの承認が必要か」を選んで承認するか、指摘を付けて差し戻す。
- * 初期値は、前に承認した版でCEOが選んだステップ（計画の変更）と、部長が勧めたステップ（設定 › 実行管理。要件 Q060）
+ * 初期値は、前に承認した版でCEOが選んだステップ（計画の変更）と、部長が勧めたステップ（設定 › 実行。要件 Q060）
  */
 export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: () => void }) {
   const { org, inbox, nav } = useApp();

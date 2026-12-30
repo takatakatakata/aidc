@@ -8,7 +8,7 @@ import { OperationError } from "./util.ts";
 
 // Unity（要件 Q122 (11)、技術検証 M20）。CEO が Unity Hub で入れた Unity 6 と部品、ライセンスの有無を AIDC が確かめる。
 // AIDC は Unity を入れたり更新したりせず、ログインもしない。ライセンスのファイルは有無だけを見て、中身は読まない。
-// 使える状態のとき、権限「Bash」を持ち、サンドボックスが「広い」かサンドボックスなしの社員に、Unity を動かす道具と
+// 使える状態のとき、権限「Bash」を持ち、サンドボックスが「標準」かサンドボックスなしの社員に、Unity を動かす道具と
 // AIDC のスキル「unity」を必ず渡す
 
 /** 確かめを使い回す時間 */
@@ -33,7 +33,7 @@ export interface UnityUse {
   licensing: string;
 }
 
-/** 社員が Unity を使えるか：権限「Bash」を持ち、サンドボックスが「広い」かサンドボックスなし（Godot と同じ条件） */
+/** 社員が Unity を使えるか：権限「Bash」を持ち、サンドボックスが「標準」かサンドボックスなし（Godot と同じ条件） */
 export const unityFor = (use: UnityUse | undefined, caps: readonly string[], fence: Fence): UnityUse | undefined =>
   use && caps.includes("command") && fence !== "standard" ? use : undefined;
 
@@ -154,7 +154,7 @@ export const fakeUnity = (o: { usable?: boolean } = {}) =>
         },
   );
 
-/** 設定 › 外部ツールの「Unity」 */
+/** 設定 › ツールの「Unity」 */
 export function unitySetupView(ctx: Ctx, fresh = false): UnitySetupView {
   if (!ctx.unity) throw new OperationError("この AIDC では Unity を確かめられません", 404);
   return ctx.unity.check(fresh).view;

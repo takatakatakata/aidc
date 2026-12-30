@@ -17,7 +17,7 @@ import { macTempDir, ownTmp, ownTmpDir } from "../src/temp.ts";
 import { all, one } from "../src/util.ts";
 import { TurnConnector } from "./turns.ts";
 
-// サンドボックスの選択（Q124）：「作業フォルダだけ」・サンドボックス「広い」・サンドボックスなしで、コマンドに渡す書ける場所・書けない場所・読めない場所・通信先が変わる。
+// サンドボックスの選択（Q124）：「強化」・サンドボックス「標準」・サンドボックスなしで、コマンドに渡す書ける場所・書けない場所・読めない場所・通信先が変わる。
 
 const home = homedir();
 
@@ -31,7 +31,7 @@ function dataArea() {
 }
 
 describe("サンドボックスごとの渡し方", () => {
-  it("サンドボックス「作業フォルダだけ」：書ける場所も通信先も足さない（通信先は確認で足す）。保存データ・ログイン情報・他のプロジェクトは読ませない", () => {
+  it("サンドボックス「強化」：書ける場所も通信先も足さない（通信先は確認で足す）。保存データ・ログイン情報・他のプロジェクトは読ませない", () => {
     const { dataDir, cwd } = dataArea();
     const other = realpathSync(mkdtempSync(join(tmpdir(), "aidc-fence-other-")));
     const p = fencePlan({
@@ -49,7 +49,7 @@ describe("サンドボックスごとの渡し方", () => {
     expect(p.allowRead).toEqual([cwd]);
   });
 
-  it("サンドボックス「広い」：ホームフォルダなどに書け、すべての通信先に通信できる。保存データは自分の作業フォルダの外を1つずつ止める", () => {
+  it("サンドボックス「標準」：ホームフォルダなどに書け、すべての通信先に通信できる。保存データは自分の作業フォルダの外を1つずつ止める", () => {
     const { dataDir, cwd } = dataArea();
     const other = realpathSync(mkdtempSync(join(tmpdir(), "aidc-fence-other-")));
     const p = fencePlan({ fence: "wide", external: "all", home, dataDir, cwd, workspace: cwd, otherFolders: [other] });
@@ -76,7 +76,7 @@ describe("サンドボックスごとの渡し方", () => {
     expect(p.denyRead).toEqual(expect.arrayContaining([dataDir, other, join(home, ".ssh")]));
   });
 
-  it("サンドボックス「広い」だけ、Mac の一時フォルダに書け、AIDC 自身の一時ファイルのフォルダには書けない（v0.113）", () => {
+  it("サンドボックス「標準」だけ、Mac の一時フォルダに書け、AIDC 自身の一時ファイルのフォルダには書けない（v0.113）", () => {
     const { dataDir, cwd } = dataArea();
     const macTmp = "/private/var/folders/xx/T";
     const ownTmp = "/private/var/folders/xx/T/aidc-own";
@@ -105,7 +105,7 @@ describe("サンドボックスごとの渡し方", () => {
     expect(macTempDir()).not.toMatch(/\/$/);
   });
 
-  it("サンドボックス「広い」：専用フォルダで動くときはデータ領域ごと止め、作業フォルダを含む他のプロジェクトのフォルダは止めない", () => {
+  it("サンドボックス「標準」：専用フォルダで動くときはデータ領域ごと止め、作業フォルダを含む他のプロジェクトのフォルダは止めない", () => {
     const { dataDir } = dataArea();
     const parent = realpathSync(mkdtempSync(join(tmpdir(), "aidc-fence-place-")));
     const cwd = join(parent, "app");
@@ -125,7 +125,7 @@ describe("サンドボックスごとの渡し方", () => {
     expect(p.denyWrite).toContain(join(dataDir, "run"));
   });
 
-  it("外部への送信を「権限のとおり」にしていないとき、サンドボックス「広い」は外へ通信させず、この Mac の中の待ち受けだけ許す", () => {
+  it("外部送信の制限を「権限に従う」にしていないとき、サンドボックス「標準」は外へ通信させず、この Mac の中の待ち受けだけ許す", () => {
     const { dataDir, cwd } = dataArea();
     for (const external of ["read", "none"]) {
       const p = fencePlan({ fence: "wide", external, home, dataDir, cwd, otherFolders: [] });
@@ -144,7 +144,7 @@ describe("サンドボックスごとの渡し方", () => {
     });
   });
 
-  it("起動の引数：書ける場所を足し、サンドボックス「広い」では許可するドメインの追加を確認に回さない", () => {
+  it("起動の引数：書ける場所を足し、サンドボックス「標準」では許可するドメインの追加を確認に回さない", () => {
     const base = { prompt: "", cwd: "/w", tools: ["Bash"], sandbox: true, permissionPromptTool: "mcp__aidc__p" };
     const wide = buildArgs({ ...base, askUnsandboxed: true, askDomains: false, allowWrite: [home] });
     const settings = JSON.parse(wide[wide.indexOf("--settings") + 1] ?? "{}");
@@ -209,7 +209,7 @@ async function setup() {
 }
 
 describe("サンドボックスの選択（会社全体の既定とプロジェクトの上書き）", () => {
-  it("既定はサンドボックス「広い」。会社全体でサンドボックス「作業フォルダだけ」にでき、プロジェクトで上書きでき、変更は業務履歴に残る", async () => {
+  it("既定はサンドボックス「標準」。会社全体でサンドボックス「強化」にでき、プロジェクトで上書きでき、変更は業務履歴に残る", async () => {
     const t = await setup();
     expect(fenceOfProject(t.db, t.pid)).toBe("wide");
     expect(queries.projects(t.db).find((p) => p.id === t.pid)?.fenceEffective).toBe("wide");
@@ -223,7 +223,7 @@ describe("サンドボックスの選択（会社全体の既定とプロジェ�
         "SELECT kind, summary FROM history WHERE kind = 'project_fence'",
       ),
     ).toEqual([{ kind: "project_fence", summary: "「道具」のサンドボックスをサンドボックスなしにした" }]);
-    // 外部への送信を「権限のとおり」にしていないときは、サンドボックスなしを「広い」として動かす
+    // 外部送信の制限を「権限に従う」にしていないときは、サンドボックスなしを「標準」として動かす
     updateSettings(t.ctx, { values: { "access.external": "read" }, version: 2 });
     expect(fenceOfProject(t.db, t.pid)).toBe("wide");
     setProjectFence(t.ctx, t.pid, "");
@@ -231,14 +231,14 @@ describe("サンドボックスの選択（会社全体の既定とプロジェ�
     expect(() => setProjectFence(t.ctx, t.pid, "open")).toThrow("サンドボックスを選んでください");
   });
 
-  it("スマホからは会社全体のサンドボックスを「作業フォルダだけ」に狭められるが、広げられない", async () => {
+  it("スマホからは会社全体のサンドボックスを「強化」に狭められるが、広げられない", async () => {
     const t = await setup();
     const phone = { ...t.ctx, device: "スマホ" };
     updateSettings(phone, { values: { "access.fence": "standard" }, version: 1 });
     expect(() => updateSettings(phone, { values: { "access.fence": "wide" }, version: 2 })).toThrow("PCで行います");
   });
 
-  it("サンドボックス「広い」の社員には、ホームフォルダへの書き込みとすべての通信先、手元のサーバーを渡し、指示文で伝える", async () => {
+  it("サンドボックス「標準」の社員には、ホームフォルダへの書き込みとすべての通信先、ローカルサーバーを渡し、指示文で伝える", async () => {
     const t = await setup();
     const run = await t.start();
     expect(fenceOf(t.db, t.runId())).toBe("wide");
@@ -248,7 +248,7 @@ describe("サンドボックスの選択（会社全体の既定とプロジェ�
     expect(run?.askDomains).toBe(false);
     expect(Number(run?.env?.PORT)).toBeGreaterThan(0);
     expect(run?.denyRead).toEqual(expect.arrayContaining([join(home, ".ssh")]));
-    expect(run?.prompt).toContain("【サンドボックス：「広い」】");
+    expect(run?.prompt).toContain("【サンドボックス：「標準」】");
     expect(run?.prompt).not.toContain("ライブラリの置き場だけです");
   });
 
@@ -264,7 +264,7 @@ describe("サンドボックスの選択（会社全体の既定とプロジェ�
     expect(run?.prompt).toContain("【サンドボックス：サンドボックスなし】");
   });
 
-  it("サンドボックス「作業フォルダだけ」の社員は、これまでどおり作業フォルダにだけ書け、許可するドメインの追加を確認に回す", async () => {
+  it("サンドボックス「強化」の社員は、これまでどおり作業フォルダにだけ書け、許可するドメインの追加を確認に回す", async () => {
     const t = await setup();
     setProjectFence(t.ctx, t.pid, "standard");
     const run = await t.start();

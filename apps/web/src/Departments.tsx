@@ -21,7 +21,7 @@ export function DeptSheet({
 }: {
   id?: string;
   chart?: boolean;
-  /** 権限の一覧を見せて開く（設定 › アクセス権限から） */
+  /** 権限の一覧を見せて開く（設定 › ツールから） */
   caps?: boolean;
   onBack?: () => void;
 }) {

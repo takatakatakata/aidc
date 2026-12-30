@@ -111,7 +111,7 @@ export function UsageSheet({ onBack }: { onBack?: () => void }) {
   const { nav } = useApp();
   const usage = useUsage();
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
-  // 参考の料金を出すか（設定 › 実行管理）
+  // 参考の料金を出すか（設定 › 実行）
   const cost = settings.data?.values["run.showCost"] !== "0";
   const u = usage.data;
   return (

@@ -127,7 +127,7 @@ function Unpaired() {
     <Center title="この端末を登録">
       <p>AIDCにつなぐには、この端末を登録します。</p>
       <ol className="ph-steps">
-        <li>PCのAIDCで「設定 › スマホ・タブレットからの操作 › 端末を追加」を開きます。</li>
+        <li>PCのAIDCで「設定 › モバイル › 端末を追加」を開きます。</li>
         <li>PCに表示されたQRコードを、この端末のカメラで読み取ります。</li>
         <li>開いた画面で端末名を確認して申し込み、PCで許可します。</li>
       </ol>

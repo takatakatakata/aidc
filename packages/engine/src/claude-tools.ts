@@ -41,7 +41,7 @@ export function toolList(json: string | null | undefined): ToolCapability[] {
   }
 }
 
-/** 会社全体で社員に使わせてよい道具（設定 › アクセス権限） */
+/** 会社全体で社員に使わせてよい道具（設定 › ツール） */
 export const companyTools = (db: DatabaseSync) => toolList(settingValue(db, "access.claudeTools"));
 
 /** 道具を会社全体で使わせてよいか。<種類>:* は、その種類で1つでも使わせてよいものがあれば使える */
@@ -199,7 +199,7 @@ export function pickTools(
 
 /**
  * 起動のたびに、社員に渡す道具を決める（Q125）。スキルは選んだものへのリンクを入れたプラグインのフォルダを dir に作って
- * 渡し、MCP とコネクタは許すものの一覧で絞る（t4）。外部への送信を「権限のとおり」以外にしているときは、
+ * 渡し、MCP とコネクタは許すものの一覧で絞る（t4）。外部送信の制限を「権限に従う」以外にしているときは、
  * 外へ送りうる MCP とプラグインを渡さない。渡すものがなければ undefined
  */
 export function claudeToolsFor(

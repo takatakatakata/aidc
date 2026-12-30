@@ -47,7 +47,7 @@ test("スマホ幅：登録して受信箱から始まり、影響の大きい�
 
     // PCで登録用のQRコードを出す（画面のQRコードは読めないので、同じ使い捨てのURLをAPIで作る）
     await win.getByRole("navigation", { name: "ツールバー" }).getByRole("button", { name: "設定" }).click();
-    await win.getByRole("tab", { name: "スマホ・タブレットからの操作" }).click();
+    await win.getByRole("tab", { name: "モバイル" }).click();
     await win.getByRole("button", { name: "端末を追加" }).click();
     await expect(win.locator(".pair-qr")).toBeVisible();
     const pairing = await api<{ url: string }>(win, "POST", "/api/devices/pairings");
@@ -100,9 +100,16 @@ test("スマホ幅：登録して受信箱から始まり、影響の大きい�
     await tabs.getByRole("button", { name: "設定" }).click();
     await expect(phone.getByRole("heading", { name: "この端末" })).toBeVisible();
     // PCでだけ行う設定は出さない
-    await phone.getByRole("button", { name: /^設定/ }).first().click();
-    await expect(phone.getByRole("tab", { name: "通知設定" })).toBeVisible();
-    await expect(phone.getByRole("tab", { name: "スマホ・タブレットからの操作" })).toHaveCount(0);
+    const list = phone.locator(".ph-section", { has: phone.getByRole("heading", { name: "AIDC の設定" }) });
+    await expect(list.getByRole("button")).toHaveText([/^緊急時の制限/, /^実行/, /^会社/, /^表示/, /^通知/, /^アプリ/]);
+    // 1つずつ1画面で開く。左の目次は出さず、戻ると一覧に戻る
+    await list.getByRole("button", { name: /^通知/ }).click();
+    const notify = phone.getByRole("dialog", { name: "通知" });
+    await expect(notify.getByRole("heading", { name: "通知方法" })).toBeVisible();
+    await expect(notify.getByRole("tab")).toHaveCount(0);
+    await expect(notify.getByRole("button", { name: "保存", exact: true })).toBeInViewport({ ratio: 1 });
+    await phone.getByRole("button", { name: "戻る", exact: true }).click();
+    await expect(list).toBeVisible();
     await tabs.getByRole("button", { name: "受信箱" }).click();
 
     // 計画書の確認が届いたら、スマホで承認しようとすると本人確認を求める。やめると操作は行わない

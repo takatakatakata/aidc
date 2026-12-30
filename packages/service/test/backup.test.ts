@@ -220,7 +220,7 @@ describe("バックアップと復元（実行サービス）", () => {
 });
 
 describe("Claude Code の版の変化", () => {
-  it("起動時に版が変わっていたら接続を確認し、設定 › AI接続と業務履歴に残す", async () => {
+  it("起動時に版が変わっていたら接続を確認し、設定 › アプリと業務履歴に残す", async () => {
     const dir = dataDir();
     let version = "2.1.0";
     const fake = {

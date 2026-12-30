@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// 一時フォルダ（Q124、v0.113）。サンドボックス「広い」では社員のコマンドが Mac の一時フォルダに書けるため、
+// 一時フォルダ（Q124、v0.113）。サンドボックス「標準」では社員のコマンドが Mac の一時フォルダに書けるため、
 // AIDC 自身の一時ファイル（GitHub への送信の準備、ブラウザでの確認の Chrome、プレビュー、iOS での確認、アップデートの展開）は
 // その中の AIDC 専用のフォルダにまとめ、そこは社員に書かせない
 

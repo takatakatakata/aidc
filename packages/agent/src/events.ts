@@ -114,7 +114,7 @@ export function toEvents(m: StreamMessage): AgentEvent[] {
   // task_notification と同じ内容なので読まない（技術検証 UltraCode t1）
   const state = m.type === "system" ? BACKGROUND_STATE[m.subtype ?? ""] : undefined;
   const taskId = str(m.task_id);
-  // 始まりの知らせは task_type でワークフロー（local_workflow）だけにする。裏で動かしたコマンド（手元のサーバーなど）の
+  // 始まりの知らせは task_type でワークフロー（local_workflow）だけにする。裏で動かしたコマンド（ローカルサーバーなど）の
   // タスクまで数えると、終わらないサーバーが残った作業を「ワークフローが動いている」とみなして切り上げられなくなる
   const taskType = str(m.task_type);
   if (state && taskId && !(state === "started" && taskType !== undefined && taskType !== "local_workflow")) {

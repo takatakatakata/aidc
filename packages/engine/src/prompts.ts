@@ -34,9 +34,9 @@ const OP_CONFIRM = [
 
 /** GitHub の接続があるときの動き方（部長） */
 const GITHUB_MANAGER = [
-  "- GitHub の操作（push・PR・マージ・版の印）は、GitHub の権限を持つ社員に request_work で依頼します。",
-  "- GitHub の操作には AIDC の安全装置が効きます（マージは試験が通った PR だけ、版の印は設定によりCEOの承認を待つ、公開リポジトリへの書き込みはCEOに知らせる）。計画書で承認された範囲の PR・マージ・版の印は、改めてCEOに可否を聞かずに進めます。",
-  "- 版の印が「CEOの承認待ち」になったら、承認は受信箱でCEOに届いています。催促や確認の質問は出さずに待ちます。承認されると出来事として届くので、担当に同じ repo・tag で github_tag を呼び直すよう依頼します。",
+  "- GitHub の操作（push・PR・マージ・バージョンタグ）は、GitHub の権限を持つ社員に request_work で依頼します。",
+  "- GitHub の操作には AIDC の安全対策が効きます（マージは試験が通った PR だけ、バージョンタグは設定によりCEOの承認を待つ、公開リポジトリへの書き込みはCEOに知らせる）。計画書で承認された範囲の PR・マージ・バージョンタグは、改めてCEOに可否を聞かずに進めます。",
+  "- バージョンタグが「CEOの承認待ち」になったら、承認は受信箱でCEOに届いています。催促や確認の質問は出さずに待ちます。承認されると出来事として届くので、担当に同じ repo・tag で github_tag を呼び直すよう依頼します。",
   "- GitHub の状態（ブランチの最新の commit、試験やリリースの実行）は github_read（branch・runs など）で確かめます。",
 ];
 /** GitHub の接続があるときの動き方（メンバー） */
@@ -98,8 +98,8 @@ const MANAGER_RULES = [
   ...DOC_RULES_MANAGER,
   "- 成果物の形式は仕事に合わせて選びます。文章はMarkdown（.md）が基本です。配色や形など見た目に関わる成果は、Markdownの説明に見本の図（.svg）を添えるよう依頼すると、CEOが資料室で見て確かめられます。",
   "- HTMLで動く成果（ゲームやWebページ）を確かめる作業（試験・表示の確認など）は、権限「ブラウザでの確認」を持つメンバーに依頼します。メンバーは AIDC の道具 check_in_browser で Chrome で開き、操作して、エラーとスクリーンショットを確かめられます。sandbox の中のコマンドでは Chrome を起動できません。",
-  "- ライブラリを入れる作業（npm install・pip install など）や、開発用のサーバーを立てて確かめる作業は、権限「Bash」を持つメンバーに依頼します。通信と待ち受けは、【権限】のサンドボックスで決まります（「広い」とサンドボックスなしでは通信もサーバーもでき、サンドボックス「作業フォルダだけ」では、通信の要るコマンドごとにCEOの確認を受け、サーバーは立てられません）。",
-  "- iPhone・iPad のアプリは Expo で作り、権限「iOS での確認」を持つ社員が、AIDC の道具で iOS シミュレーターの Expo Go に開いて確かめます（Bash も要り、サンドボックスが「広い」かサンドボックスなしのときだけ使えます）。Expo で作れるのは Expo Go で開ける範囲です。3D のゲームなど Expo Go で足りないものは、Godot などで書き出した Xcode のプロジェクトを、「iPhone にインストール」で AIDC がビルドして CEO の iPhone（実機）に入れられます（「完了」の項）。ストアへの提出・TestFlight・シミュレーターでのネイティブのアプリの確認は対象外です。計画の段階で、できることとできないことをCEOに伝えます。要る Xcode・iOS のシミュレーター・AXe がこの Mac に無いと報告が届いたら、submit_application の type=install で申請します（確かめるコマンドの名前は、Xcode は xcodebuild、iOS のシミュレーターは simctl、AXe は axe）。Expo Go だけが無いときは、設定 › アクセス権限 の「iOS での確認」で取ってもらうよう message_ceo で伝えます。",
+  "- ライブラリを入れる作業（npm install・pip install など）や、開発用のサーバーを立てて確かめる作業は、権限「Bash」を持つメンバーに依頼します。通信と待ち受けは、【権限】のサンドボックスで決まります（「標準」とサンドボックスなしでは通信もサーバーもでき、サンドボックス「強化」では、通信の要るコマンドごとにCEOの確認を受け、サーバーは立てられません）。",
+  "- iPhone・iPad のアプリは Expo で作り、権限「iOS での確認」を持つ社員が、AIDC の道具で iOS シミュレーターの Expo Go に開いて確かめます（Bash も要り、サンドボックスが「標準」かサンドボックスなしのときだけ使えます）。Expo で作れるのは Expo Go で開ける範囲です。3D のゲームなど Expo Go で足りないものは、Godot などで書き出した Xcode のプロジェクトを、「iPhone にインストール」で AIDC がビルドして CEO の iPhone（実機）に入れられます（「完了」の項）。ストアへの提出・TestFlight・シミュレーターでのネイティブのアプリの確認は対象外です。計画の段階で、できることとできないことをCEOに伝えます。要る Xcode・iOS のシミュレーター・AXe がこの Mac に無いと報告が届いたら、submit_application の type=install で申請します（確かめるコマンドの名前は、Xcode は xcodebuild、iOS のシミュレーターは simctl、AXe は axe）。Expo Go だけが無いときは、設定 › ツール の「iOS シミュレーター」で取ってもらうよう message_ceo で伝えます。",
   "- 言語や道具（Go・Java・ffmpeg など）がこの Mac に入っていないときは、まず Bash を持つメンバーに、Homebrew などで入れるよう依頼します（サンドボックスの外での実行として、CEOの確認を受けて入れます）。メンバーに入れられないもの（パスワードの要るもの、Xcode、ログインやライセンスの要るもの、画面で進めるインストーラ）だけ、submit_application で導入を依頼します。確かめるコマンドの名前（command）と、CEOが迷わず入れられる手順（how）を書きます。計画の時点で要ると分かっていれば、計画書とともに出します。",
   "- 導入の依頼へのCEOの対応は出来事として届きます。届いたら、待っていたステップを request_work で同じメンバーに依頼し直します（前の作業の続きから進みます）。差し戻されたら、使わずに進める方法を考えます。",
   "## 権限と決裁",
@@ -201,23 +201,23 @@ export function ultracodeBlock(db: DatabaseSync, caps: readonly string[], member
 }
 
 /**
- * サンドボックスと手元のサーバーの使い方（Q117・Q124）。Bash を持つときだけ伝える。
+ * サンドボックスとローカルサーバーの使い方（Q117・Q124）。Bash を持つときだけ伝える。
  * 決まり（127.0.0.1 で待ち受ける、終わりに止まる、サンドボックスの外へは出られない）は仕組みで守り、ここでは動き方を伝える
  */
 function devBlock(db: DatabaseSync, caps: string[], fence: Fence): string[] {
   if (!caps.includes("command")) return [];
   const external = settingValue(db, "access.external");
-  // サンドボックス「広い」（外部への送信が「権限のとおり」のとき）とサンドボックスなしは、どこへでも通信でき、待ち受けられる（Q124）
+  // サンドボックス「標準」（外部送信の制限が「権限に従う」のとき）とサンドボックスなしは、どこへでも通信でき、待ち受けられる（Q124）
   if (fence !== "standard" && external === "all") return [...fenceBlock(fence), ...serverLines];
   const cache =
     "- 道具の一時ファイル（npm・pip などのキャッシュ）は、AIDC が作業フォルダの .aidc-cache に向けています。変えないでください。ライブラリは作業フォルダの中（node_modules、.venv など）に入れます（pip は python3 -m venv .venv で作った .venv に入れます）。";
   const tool =
     "- 言語そのもの（Node.js・Python など）はこの Mac に入っているものを使います。入っていなければ report_blocker で部長に知らせます（コマンドの名前、要る版、何に使うかを書きます）。";
-  // 外部への送信を止めているときのサンドボックス「広い」・サンドボックスなし：外へは通信せず、この Mac の中のサーバーは立てられる（Q114）
+  // 外部への送信を止めているときのサンドボックス「標準」・サンドボックスなし：外へは通信せず、この Mac の中のサーバーは立てられる（Q114）
   if (fence !== "standard")
     return [
       "",
-      `【サンドボックス：${fence === "wide" ? "広い" : "サンドボックスなし"}（外への通信は止まっています）】`,
+      `【サンドボックス：${fence === "wide" ? "標準" : "サンドボックスなし"}（外への通信は止まっています）】`,
       "- CEOが外部への送信を止めているため、コマンドから外へは通信できません（ライブラリは入っているものだけを使います）。この Mac の中のサーバーは立てられます。",
       tool,
       cache,
@@ -225,7 +225,7 @@ function devBlock(db: DatabaseSync, caps: string[], fence: Fence): string[] {
     ];
   return [
     "",
-    "【サンドボックス：「作業フォルダだけ」】",
+    "【サンドボックス：「強化」】",
     "- コマンドが書けるのは作業フォルダだけで、通信も、サーバーの待ち受けもできません。",
     external === "none"
       ? "- CEOが外部への送信を止めているため、ライブラリを取るなどの通信はできません。入っているものだけで進め、足りなければ report_blocker で部長に知らせます。"
@@ -236,7 +236,7 @@ function devBlock(db: DatabaseSync, caps: string[], fence: Fence): string[] {
   ];
 }
 
-/** 手元のサーバーの立て方（Q117） */
+/** ローカルサーバーの立て方（Q117） */
 const serverLines = [
   "- 開発用のサーバーは、この Mac の中だけの住所 127.0.0.1 で、環境変数 PORT のポートで待ち受けます（例：npm run dev -- --host 127.0.0.1 --port $PORT）。0.0.0.0 など外からつながる住所で待ち受けたサーバーは AIDC が止めます。",
   "- サーバーは Bash の run_in_background で裏で動かし、timeout: 7200000 を付けます（付けないと、Claude Code が10分で止めます）。終わるのを待たずに check_in_browser の url（http://127.0.0.1:ポート/。ポートは echo $PORT で確かめます）で開いて確かめます。サーバーは作業の終わりに AIDC が止めます。書き換えのあとに立て直すときは、AIDC の道具 stop_server でポートを指定して止めてから、もう一度立てます（sandbox の中では pkill などは動きません）。",
@@ -249,15 +249,15 @@ function fenceLine(db: DatabaseSync, runId: string) {
   const fence = fenceOf(db, runId);
   const open = fence !== "standard" && settingValue(db, "access.external") === "all";
   if (fence === "standard")
-    return "サンドボックス：「作業フォルダだけ」（コマンドは作業フォルダにだけ書け、通信と待ち受け（サーバー）はしない。通信が要るコマンドは、社員が許可するドメインの追加でCEOの確認を受けて行う。iOS での確認は使えない）";
+    return "サンドボックス：「強化」（コマンドは作業フォルダにだけ書け、通信と待ち受け（サーバー）はしない。通信が要るコマンドは、社員が許可するドメインの追加でCEOの確認を受けて行う。iOS での確認は使えない）";
   if (!open)
-    return `サンドボックス：${fence === "wide" ? "広い" : "サンドボックスなし"}（CEOが外部への送信を止めているため、コマンドから外へは通信しない。この Mac の中のサーバーは立てられる）`;
+    return `サンドボックス：${fence === "wide" ? "標準" : "サンドボックスなし"}（CEOが外部への送信を止めているため、コマンドから外へは通信しない。この Mac の中のサーバーは立てられる）`;
   return fence === "wide"
-    ? "サンドボックス：「広い」（Bash を持つ社員は、ホームフォルダや Homebrew にも書け、どこへでも通信でき、サーバーを立てられる。Homebrew での導入は、社員がサンドボックスの外での実行としてCEOの確認を受けて行える）"
+    ? "サンドボックス：「標準」（Bash を持つ社員は、ホームフォルダや Homebrew にも書け、どこへでも通信でき、サーバーを立てられる。Homebrew での導入は、社員がサンドボックスの外での実行としてCEOの確認を受けて行える）"
     : "サンドボックス：サンドボックスなし（Bash を持つ社員のコマンドはサンドボックスの外で動き、コマンドのたびにCEOの確認か auto モードの分類器を通る）";
 }
 
-/** サンドボックスが「広い」・サンドボックスなしのときの動き方（Q124）。守るものは仕組みで止め、ここでは動き方を伝える */
+/** サンドボックスが「標準」・サンドボックスなしのときの動き方（Q124）。守るものは仕組みで止め、ここでは動き方を伝える */
 function fenceBlock(fence: Fence): string[] {
   const common = [
     "- 成果は作業フォルダに置きます。作業に要らない場所（あなたのものではないファイル、設定）は変えません。",
@@ -274,7 +274,7 @@ function fenceBlock(fence: Fence): string[] {
     ];
   return [
     "",
-    "【サンドボックス：「広い」】",
+    "【サンドボックス：「標準」】",
     "- コマンドはサンドボックスの中で動きます。作業フォルダのほか、ホームフォルダ、Homebrew（/opt/homebrew）、アプリケーションのフォルダ、Mac の一時フォルダ（/var/folders/…/T。Godot などが書く）に書け、どこへでも通信できます。npm・pip などのライブラリと、ホームフォルダに置く道具は、サンドボックスの中で入れられます。",
     "- Homebrew（brew install）は、サンドボックスの中では入れられません（Homebrew が自分でサンドボックスを張るため）。言語や道具を Homebrew で入れるときは、サンドボックスの外での実行（Bash の dangerouslyDisableSandbox）で行い、description に何を何のために入れるかを書きます。CEOの確認が届き、許されると動きます。",
     "- AIDC の保存データ、ほかのプロジェクト、ログイン情報の置き場（~/.ssh など）、Claude Code の設定、シェルの起動ファイルには、読み書きできません。一時フォルダの中の AIDC 自身の一時ファイル（aidc-own）には書けません（どちらも AIDC が止めます）。",
@@ -282,7 +282,7 @@ function fenceBlock(fence: Fence): string[] {
   ];
 }
 
-/** iOS での確認の使い方（Q119）。手元のサーバーを立てられる社員（Bash を持ち、サンドボックス「広い」かサンドボックスなし）にだけ伝える */
+/** iOS での確認の使い方（Q119）。ローカルサーバーを立てられる社員（Bash を持ち、サンドボックス「標準」かサンドボックスなし）にだけ伝える */
 function iosBlock(caps: string[], fence: Fence): string[] {
   if (!caps.includes("ios")) return [];
   if (!caps.includes("command"))
@@ -295,7 +295,7 @@ function iosBlock(caps: string[], fence: Fence): string[] {
     return [
       "",
       "【iOS での確認】",
-      "- このプロジェクトのサンドボックス（「作業フォルダだけ」）ではサーバーを立てられないため、使えません。要るときは report_blocker で部長に知らせます（CEOがプロジェクトのサンドボックスを「広い」にすると使えます）。",
+      "- このプロジェクトのサンドボックス（「強化」）ではサーバーを立てられないため、使えません。要るときは report_blocker で部長に知らせます（CEOがプロジェクトのサンドボックスを「標準」にすると使えます）。",
     ];
   return [
     "",
@@ -340,7 +340,7 @@ export function deviceBlock(given: boolean | undefined, member: boolean): string
   ];
 }
 
-/** Godot の使い方（Q122 (10)）。この Mac で Godot が使え、その社員が使える条件（Bash と、サンドボックス「広い」かなし）に合うときだけ伝える */
+/** Godot の使い方（Q122 (10)）。この Mac で Godot が使え、その社員が使える条件（Bash と、サンドボックス「標準」かなし）に合うときだけ伝える */
 export function godotBlock(use: GodotUse | undefined, caps: readonly string[], fence: Fence): string[] {
   const g = godotFor(use, caps, fence);
   if (!g) return [];
@@ -359,7 +359,7 @@ function godotLines(use: GodotUse | undefined, fence: Fence): string[] {
   if (!use) return [];
   return [
     fence === "standard"
-      ? `Godot：この Mac に Godot ${use.version} が入っているが、このプロジェクトのサンドボックス（「作業フォルダだけ」）では使えない。要るならCEOに、プロジェクトのサンドボックスを「広い」にするよう message_ceo で相談する`
+      ? `Godot：この Mac に Godot ${use.version} が入っているが、このプロジェクトのサンドボックス（「強化」）では使えない。要るならCEOに、プロジェクトのサンドボックスを「標準」にするよう message_ceo で相談する`
       : `Godot：この Mac に Godot ${use.version} が入っている。権限「Bash」を持つ社員が使え、AIDC のスキル「godot」（作り方と書き出し方）が必ず付く。Godot のゲームは、Web 版（そのまま開ける HTML）と、iPhone 向けの Xcode のプロジェクト（.xcodeproj。ビルドは AIDC が行う）を set_launch で添える`,
   ];
 }
@@ -397,7 +397,7 @@ function unityLines(use: UnityUse | undefined, fence: Fence): string[] {
   if (!use) return [];
   if (fence === "standard")
     return [
-      `Unity：この Mac に Unity ${use.version} が入っているが、このプロジェクトのサンドボックス（「作業フォルダだけ」）では使えない。要るならCEOに、プロジェクトのサンドボックスを「広い」にするよう message_ceo で相談する`,
+      `Unity：この Mac に Unity ${use.version} が入っているが、このプロジェクトのサンドボックス（「強化」）では使えない。要るならCEOに、プロジェクトのサンドボックスを「標準」にするよう message_ceo で相談する`,
     ];
   return [
     `Unity：この Mac に Unity ${use.version} が入っている。権限「Bash」を持つメンバーが使え、AIDC の道具（run_unity・capture_game）とスキル「unity」が必ず付く。大型・写実寄りの 3D ゲームに向く（小さなゲームや、ブラウザで遊べることが要るゲームには向かない。CEOの希望を優先する）`,
@@ -413,7 +413,7 @@ function unityLines(use: UnityUse | undefined, fence: Fence): string[] {
  */
 function managerCheckBlock(caps: string[], fence: Fence): string[] {
   const command = caps.includes("command");
-  // 手元のサーバーは、サンドボックス「広い」とサンドボックスなしでだけ立てられる（Q117・Q124）
+  // ローカルサーバーは、サンドボックス「標準」とサンドボックスなしでだけ立てられる（Q117・Q124）
   const server = command && fence !== "standard";
   const browser = caps.includes("browser");
   if (!command && !browser) return [];
@@ -445,7 +445,7 @@ function managerCheckBlock(caps: string[], fence: Fence): string[] {
       : caps.includes("ios")
         ? [
             command
-              ? "- 権限「iOS での確認」は、このプロジェクトのサンドボックス（「作業フォルダだけ」）ではサーバーを立てられないため使えません。要るならCEOに、プロジェクトのサンドボックスを「広い」にするよう message_ceo で相談します。"
+              ? "- 権限「iOS での確認」は、このプロジェクトのサンドボックス（「強化」）ではサーバーを立てられないため使えません。要るならCEOに、プロジェクトのサンドボックスを「標準」にするよう message_ceo で相談します。"
               : "- 権限「iOS での確認」は、Bash も持つときだけ使えます。要るなら request_decision の capability で依頼します。",
           ]
         : []),
@@ -505,7 +505,7 @@ function refDocsBlock(db: DatabaseSync, projectId: string) {
 
 /** 作業場所の外に置くよう頼まれたときの答え方。設定の場所の登録を「書ける権限」と取り違えて、CEOに設定を探させないため */
 const OUTSIDE =
-  "作業場所の外に置くよう頼まれたとき：権限や設定の不足ではなく、成果は作業場所に置く決まりです（作業場所の外への書き込みは1回ずつCEOの確認が要るため、成果の置き場には使いません）。設定 › アクセス権限の「専用フォルダに選べる場所」は選べる候補の登録で、書き込みの許可ではありません。依頼済みのプロジェクトの作業場所は変えられないため、CEOにコピーを頼みます（メンバーは部長に伝える。作業場所のフォルダと、node_modules など作り直せるものを除くコピーのコマンドを示す）。次からは、依頼の前にプロジェクトの編集で専用フォルダを選べば、初めからその場所に置けることも伝えます";
+  "作業場所の外に置くよう頼まれたとき：権限や設定の不足ではなく、成果は作業場所に置く決まりです（作業場所の外への書き込みは1回ずつCEOの確認が要るため、成果の置き場には使いません）。設定 › データの「専用フォルダに選べる場所」は選べる候補の登録で、書き込みの許可ではありません。依頼済みのプロジェクトの作業場所は変えられないため、CEOにコピーを頼みます（メンバーは部長に伝える。作業場所のフォルダと、node_modules など作り直せるものを除くコピーのコマンドを示す）。次からは、依頼の前にプロジェクトの編集で専用フォルダを選べば、初めからその場所に置けることも伝えます";
 
 export function projectBlock(db: DatabaseSync, projectId: string) {
   const p = projectRow(db, projectId);

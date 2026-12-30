@@ -3,7 +3,7 @@ import { dropPush, type PushTarget, pushTargets, settingValue } from "@aidc/engi
 import { type CeoRequestKind, type ChangeEvent, REQUEST_KIND_LABEL } from "@aidc/shared";
 import { type PushKeys, type PushMessage, type PushResult, sendPush } from "./push.ts";
 
-// CEOへのメンションをスマホに知らせる（要件「スマホからの操作」の通知、「設定 › 通知設定」）。
+// CEOへのメンションをスマホに知らせる（要件「スマホからの操作」の通知、「設定 › 通知」）。
 // 部長・相談役からのCEOへの依頼と、部署の部屋でCEOにメンションしたメッセージを、登録した端末に送る。
 // 通知の文面は部署名と依頼の種類までとし、業務の内容（題名や本文）は載せない。
 // 通知を控える時間帯の間は送らずに数え、時間帯が明けたら件数だけをまとめて1回知らせる。

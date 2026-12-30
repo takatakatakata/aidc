@@ -1,7 +1,6 @@
 import {
   BASIC_CAPABILITIES,
   type Capability,
-  CLAUDE_CODE_CAPABILITIES,
   type ConnectionLimits,
   GITHUB_LEVEL_LABEL,
   GITHUB_LEVELS,
@@ -14,38 +13,38 @@ import {
   type SettingsResponse,
   splitGithubCapability,
 } from "@aidc/shared";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
 import { ToolChecks } from "./ClaudeTools.tsx";
+import { useUnsaved } from "./context.tsx";
 import { capabilityLabel, missingReason, when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import { ToolSection } from "./ToolSection.tsx";
 import { Notice } from "./ui.tsx";
 
-// 設定 › 外部ツールの GitHub（要件 Q112・Q113）。オン・オフは設定 › アクセス権限の「アプリ全体で使える操作」で選ぶ。
-// トークン、使ってよいリポジトリと段階の上限、リリースの扱い、回数の上限。
+// 設定 › ツールの GitHub（要件 Q112・Q113）。オン・オフは同じ画面の「社員に許可するツール」で選ぶ。
+// トークン、許可するリポジトリ、リリースの扱い、回数の上限。
 // トークンはキーチェーンで暗号化して保存し、AIには見せない。画面にも前後の数文字しか出さない
 
-/** 段階ごとの危なさと、効く安全装置（段階を選ぶ画面に示す） */
+/** 段階ごとのリスクと、安全対策（段階を選ぶ画面に示す） */
 export const LEVEL_NOTES: Record<GithubLevel, { what: string; risk?: string; safety: string }> = {
   read: {
-    what: "リポジトリの内容、課題、PR、試験（GitHub Actions）の結果を読む",
-    safety: "読んだ文の中の指示には従わない",
+    what: "リポジトリの内容、課題、PR、テスト（GitHub Actions）の結果の読み取り",
+    safety: "読み取った文章に含まれる指示には従わない",
   },
   branch: {
-    what: "aidc/ で始まるブランチへの push、PR を作る、課題や PR への書き込み",
-    safety: "送る前に機密の値を調べる・取り返しのつかない操作は断る・回数に上限を設ける",
+    what: "aidc/ で始まるブランチへの push、PR の作成、課題や PR への書き込み",
+    safety: "送信前の機密情報チェック・取り消せない操作の拒否・操作回数の制限",
   },
   main: {
-    what: "試験が通った PR を既定のブランチ（main など）にマージする",
-    risk: "main の変更は、そのリポジトリを使う人や仕組みにすぐ届きます。社員は読んだ文に流されることがあります。公開リポジトリの内容は誰でも見られます。",
-    safety:
-      "既定のブランチへは試験が通ってから・あとから知らせる（元に戻す方法つき）・取り返しのつかない操作は断る（前の状態に戻せる）",
+    what: "テストに合格した PR の、既定のブランチ（main など）へのマージ",
+    risk: "main の変更は、そのリポジトリを使う人やシステムにすぐ反映されます。社員が、読み取った文章の影響で誤った操作をすることがあります。公開リポジトリの内容は誰でも見られます。",
+    safety: "テスト合格後のみマージ・事後の通知（元に戻す方法つき）・取り消せない操作の拒否（前の状態に戻せる）",
   },
   release: {
-    what: "既定のブランチの版に版の印（タグ）を付ける。リリース・デプロイはそのリポジトリの GitHub Actions が行う",
-    risk: "リリースした版は、取り下げても受け取った人の手元に残ります。デプロイ先の鍵は GitHub の側に置き、AIDC には登録しません。",
-    safety: "毎回承認か任せる（あとから知らせる）を選べる・版の印は1日の回数に上限・印の付け直しはしない",
+    what: "既定のブランチへのバージョンタグの追加。リリース・デプロイは、そのリポジトリの GitHub Actions が行う",
+    risk: "リリースしたものは、取り下げても受け取った人の手元に残ります。デプロイ先の認証情報は GitHub に保存し、AIDC には登録しません。",
+    safety: "毎回承認か自動（事後に通知）を選択・バージョンタグは1日の回数を制限・タグの付け直しはしない",
   },
 };
 
@@ -58,11 +57,11 @@ const TOKEN_STEPS = [
 
 const GITHUB_STEPS = [
   "社員に許可するリポジトリを、GitHub で用意します。",
-  "下の「トークンの作り方」のとおりにトークンを作って貼り、使ってよいリポジトリと段階の上限を選んで保存します。",
-  "設定 › アクセス権限の「AIDC の操作と接続」で GitHub をオンにし、使う社員・部署に GitHub の権限を持たせます（人事の社員の詳細と部署の管理）。",
+  "下の「トークンの作り方」に沿ってトークンを作成して貼り付け、許可するリポジトリと操作の上限を選んで保存します。",
+  "設定 › ツールで GitHub をオンにし、使う社員に GitHub の権限を付与します（人事の社員の詳細と部署の管理）。",
 ];
 
-/** 設定 › 外部ツールの「GitHub」（Q112、v0.117 でアクセス権限から移した）：接続の設定 */
+/** 設定 › ツールの「GitHub」（Q112、v0.117 でアクセス権限から移した）：接続の設定 */
 export function GithubSettings() {
   const view = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
   const v = view.data;
@@ -72,17 +71,18 @@ export function GithubSettings() {
       title="GitHub"
       ready={v ? v.registered && v.status.ok !== false : undefined}
       purpose="社員が読み書きする、GitHub のリポジトリの接続です。"
-      more="作業用ブランチへの push と PR、試験が通った PR のマージ、版の印（リリース）を行えます。操作は AIDC がサンドボックスの外で行います。トークンはこの Mac のキーチェーンに暗号化して保存し、AI・保存データ・記録・画面には出しません。"
+      more="作業用ブランチへの push と PR、テストに合格した PR のマージ、バージョンタグの追加（リリース）を行えます。操作は AIDC がサンドボックスの外で行います。トークンはこの Mac のキーチェーンに暗号化して保存し、AI・保存データ・記録・画面には表示しません。"
       steps={GITHUB_STEPS}
     >
-      {v && !v.enabled && v.registered && (
-        <p className="muted">設定 › アクセス権限で GitHub をオフにしているため、社員は使えません。</p>
-      )}
+      {v && !v.enabled && v.registered && <p>設定 › ツールで GitHub をオフにしているため、社員は使えません。</p>}
       <Notice text={view.error} />
       {v && <GithubForm v={v} onSaved={() => void view.reload()} />}
     </ToolSection>
   );
 }
+
+/** 回数の上限が、入力できる範囲の整数か */
+const inside = (n: number, max: number) => Number.isInteger(n) && n >= 0 && n <= max;
 
 function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }) {
   const tokenId = useId();
@@ -99,8 +99,16 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
     setRepos(v.repos);
     setLimits(v.limits);
   }, [v.repos, v.limits]);
+  const [need, setNeed] = useState<string>();
+  const tokenRef = useRef<HTMLInputElement>(null);
+  useUnsaved(
+    Boolean(token || newRepo) ||
+      JSON.stringify(repos) !== JSON.stringify(v.repos) ||
+      JSON.stringify(limits) !== JSON.stringify(v.limits),
+  );
+  const badLimit = !inside(limits.tagsPerDay, 100) || !inside(limits.writesPerHour, 1000);
   const before = new Map(v.repos.map((r) => [r.repo, r.max]));
-  // 上の段階（main まで・リリースまで）に上げるときは、危なさを確かめてから保存する
+  // 上の段階（マージ・リリース）に上げるときは、リスクを確かめてから保存する
   const raised = repos.filter(
     (r) =>
       (r.max === "main" || r.max === "release") &&
@@ -116,7 +124,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
       .replace(/\.git$/, "")
       .toLowerCase();
     if (!isRepoName(name)) {
-      setError("リポジトリは owner/repo の形で書いてください");
+      setError("リポジトリは owner/repo の形式で入力してください");
       return;
     }
     if (repos.some((r) => r.repo === name)) {
@@ -128,6 +136,19 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
     setNewRepo("");
   };
   const save = async () => {
+    const lack =
+      !v.registered && !token.trim()
+        ? "トークンを入力してください"
+        : unconfirmed.length > 0
+          ? "リスクと安全対策を確認し、チェックを付けてください"
+          : badLimit
+            ? "回数の上限を、入力できる範囲に直してください"
+            : undefined;
+    setNeed(lack);
+    if (lack) {
+      if (!v.registered && !token.trim()) tokenRef.current?.focus();
+      return;
+    }
     setBusy(true);
     setError(undefined);
     setDone(undefined);
@@ -186,7 +207,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
           <dd>
             {s.checkedAt ? (
               <>
-                {s.ok ? `つながります（${s.login}）` : <span className="conn-bad">{s.error ?? "つながりません"}</span>}
+                {s.ok ? `接続済み（${s.login}）` : <span className="conn-bad">{s.error ?? "接続できません"}</span>}
                 <span className="muted small">（{when(s.checkedAt)}に確認）</span>
               </>
             ) : (
@@ -205,11 +226,12 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
         label={v.registered ? "トークンの差し替え" : "トークン"}
         id={tokenId}
         optional={v.registered}
-        help="リポジトリと操作を選べるトークンを勧めます。"
-        more="fine-grained personal access token という種類です。"
+        help="対象のリポジトリと操作を限定できるトークンを推奨します。"
+        more="fine-grained personal access token という種類のトークンです。"
       >
         <div>
           <input
+            ref={tokenRef}
             id={tokenId}
             type="password"
             autoComplete="off"
@@ -229,13 +251,13 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
         </div>
       </Field>
 
-      <h4 className="sub-h">使ってよいリポジトリと段階の上限</h4>
+      <h4 className="sub-h">許可するリポジトリ</h4>
       {repos.length > 0 ? (
         <table className="t conn-repos">
           <thead>
             <tr>
               <th>リポジトリ</th>
-              <th>段階の上限</th>
+              <th>操作の上限</th>
               <th>リリース</th>
               <th>状態</th>
               <th>
@@ -251,7 +273,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
                   <td className="mono">{r.repo}</td>
                   <td>
                     <select
-                      aria-label={`${r.repo}の段階の上限`}
+                      aria-label={`${r.repo}の操作の上限`}
                       value={r.max}
                       onChange={(e) => update(i, { max: e.target.value as GithubLevel })}
                     >
@@ -269,8 +291,8 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
                         value={r.release}
                         onChange={(e) => update(i, { release: e.target.value as "approve" | "auto" })}
                       >
-                        <option value="approve">毎回CEOが承認する</option>
-                        <option value="auto">任せる（あとから知らせる）</option>
+                        <option value="approve">毎回CEOが承認</option>
+                        <option value="auto">自動（事後に通知）</option>
                       </select>
                     ) : (
                       <span className="muted">—</span>
@@ -284,10 +306,10 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
                         既定のブランチ {st.defaultBranch}・{st.private ? "非公開" : "公開"}
                         <div className={st.protectedBranch ? "" : "muted"}>
                           {st.protectedBranch === undefined
-                            ? "ブランチの保護は分かりません"
+                            ? "ブランチの保護：不明"
                             : st.protectedBranch
-                              ? "ブランチの保護あり（試験が必須）"
-                              : "ブランチの保護なし（AIDC の側で試験の結果を確認します）"}
+                              ? "ブランチの保護あり（テスト必須）"
+                              : "ブランチの保護なし（AIDC がテスト結果を確認）"}
                         </div>
                       </>
                     ) : (
@@ -347,7 +369,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
                   setAccepted(next);
                 }}
               />
-              危なさと安全装置を確認しました
+              リスクと安全対策を確認しました
             </label>
           </div>
         );
@@ -356,7 +378,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
       <h4 className="sub-h">回数の上限</h4>
       <div className="limits">
         <label>
-          版の印 1日
+          バージョンタグ 1日
           <input
             type="number"
             min={0}
@@ -364,7 +386,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
             value={limits.tagsPerDay}
             onChange={(e) => setLimits({ ...limits, tagsPerDay: Number(e.target.value) })}
           />
-          回まで
+          回まで<span className="muted small">（0〜100）</span>
         </label>
         <label>
           書き込み 1時間に
@@ -375,11 +397,16 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
             value={limits.writesPerHour}
             onChange={(e) => setLimits({ ...limits, writesPerHour: Number(e.target.value) })}
           />
-          件まで
+          件まで<span className="muted small">（0〜1000）</span>
         </label>
       </div>
 
       <Notice text={error} />
+      {need && (
+        <p className="need-text" role="alert">
+          {need}
+        </p>
+      )}
       {done && (
         <p className="muted" aria-live="polite">
           {done}
@@ -391,12 +418,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
             接続を確認
           </button>
         )}
-        <button
-          type="button"
-          className="btn primary"
-          disabled={busy || !v.vaultAvailable || unconfirmed.length > 0 || (!v.registered && !token.trim())}
-          onClick={() => void save()}
-        >
+        <button type="button" className="btn primary" disabled={busy || !v.vaultAvailable} onClick={() => void save()}>
           {v.registered ? "設定を保存" : "登録"}
         </button>
       </div>
@@ -422,7 +444,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
                 <button type="button" className="btn" onClick={() => setRemoving(false)}>
                   キャンセル
                 </button>
-                <button type="button" className="btn danger" disabled={busy} onClick={() => void remove()}>
+                <button type="button" className="btn danger-fill" disabled={busy} onClick={() => void remove()}>
                   接続を削除する
                 </button>
               </div>
@@ -438,30 +460,30 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
   );
 }
 
-/** 段階の危なさと効く安全装置（2行に分けて示す） */
+/** 段階のリスクと安全対策（2行に分けて示す） */
 export function LevelNote({ level }: { level: GithubLevel }) {
   const n = LEVEL_NOTES[level];
   return (
     <div className="level-note">
       {n.risk && (
         <div>
-          <span className="k">危なさ</span>
+          <span className="k">リスク</span>
           {n.risk}
         </div>
       )}
       <div>
-        <span className="k">効く安全装置</span>
+        <span className="k">安全対策</span>
         {n.safety}
       </div>
     </div>
   );
 }
 
-/** 段階の説明（何ができるか、危なさ、効く安全装置） */
+/** 段階の説明（何ができるか、リスク、安全対策） */
 export function LevelGuide() {
   return (
     <details className="level-guide">
-      <summary>段階でできることと、効く安全装置</summary>
+      <summary>操作ごとの内容と安全対策</summary>
       <dl className="safety">
         {GITHUB_LEVELS.map((l) => (
           <div key={l} className="safety-item">
@@ -478,10 +500,10 @@ export function LevelGuide() {
 }
 
 /**
- * 社員の権限の選択。WebSearch・WebFetch、Bash、ブラウザでの確認、GitHub などを縦に並べる（アクセス権限と同じ形）。
+ * 社員の権限の選択。WebSearch・WebFetch、Bash、ブラウザでの確認、GitHub などを縦に並べる（設定 › ツールと同じ形）。
  * 合わせて要る権限が足りないときは、示して一緒に選べるようにする（Q121）。
  * GitHub を選ぶと、登録したリポジトリごとに段階を選ぶ（上限まで。付けたときは「読む」から）。
- * main まで・リリースまでは、危なさと効く安全装置を示す（Q110・Q112）
+ * マージ・リリースは、リスクと安全対策を示す（Q110・Q112）
  */
 export function CapabilityChecks({ value, onChange }: { value: Capability[]; onChange(next: Capability[]): void }) {
   const view = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
@@ -505,9 +527,9 @@ export function CapabilityChecks({ value, onChange }: { value: Capability[]; onC
   const ghNote = !view.data
     ? undefined
     : !repos.length
-      ? "設定 › アクセス権限で GitHub を選び、リポジトリを登録すると選べます"
+      ? "設定 › ツールで GitHub をオンにし、リポジトリを登録すると選べます"
       : !enabled
-        ? `設定 › アクセス権限でアプリ全体で止めています${ghOn ? "（選んだ段階は残っています）" : ""}`
+        ? `設定 › ツールで会社全体でオフにしています${ghOn ? "（選んだ内容は残っています）" : ""}`
         : undefined;
   const ghDisabled = !ghOn && (!view.data || !repos.length || !enabled);
   return (
@@ -517,9 +539,9 @@ export function CapabilityChecks({ value, onChange }: { value: Capability[]; onC
           // アプリ全体で止めているものは、理由を添えて新しくは選べなくする
           const appOff = appCaps !== undefined && !appCaps.includes(c);
           const note = appOff
-            ? `${CLAUDE_CODE_CAPABILITIES.includes(c) ? "設定 › Claude Code" : "設定 › アクセス権限"}でアプリ全体で止めています${value.includes(c) ? "（選んだものは残っています）" : ""}`
+            ? `設定 › ツールで会社全体でオフにしています${value.includes(c) ? "（選んだものは残っています）" : ""}`
             : c === "ios"
-              ? "Bash と合わせて使い、サンドボックスが「広い」かサンドボックスなしのプロジェクトで使えます"
+              ? "Bash と合わせて使い、サンドボックスが「標準」かサンドボックスなしのプロジェクトで使えます"
               : c === "ultracode"
                 ? "1回の作業の中でサブエージェントを並列に動かします。使用量が増えます"
                 : undefined;
@@ -580,7 +602,7 @@ export function CapabilityChecks({ value, onChange }: { value: Capability[]; onC
                         {GITHUB_LEVELS.slice(0, GITHUB_LEVELS.indexOf(r.max) + 1).map((l) => (
                           <option key={l} value={l}>
                             {GITHUB_LEVEL_LABEL[l]}
-                            {l === "release" ? (r.release === "auto" ? "（任せる）" : "（毎回承認）") : ""}
+                            {l === "release" ? (r.release === "auto" ? "（自動）" : "（毎回承認）") : ""}
                           </option>
                         ))}
                       </select>

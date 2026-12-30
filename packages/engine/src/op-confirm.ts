@@ -171,7 +171,7 @@ function outsideArea(caller: Caller, op: Op): boolean {
 
 /** サンドボックスを外す・通信先を足す（外へ届く範囲を広げる）操作か */
 const widens = (op: Op) => op.unsandboxed || op.domains.length > 0;
-/** その社員にとって、必ずCEOに確認する操作か（サンドボックス「広い」では許可するドメインの追加は要らない。Q124） */
+/** その社員にとって、必ずCEOに確認する操作か（サンドボックス「標準」では許可するドメインの追加は要らない。Q124） */
 const mustAsk = (caller: Caller, op: Op) => op.unsandboxed || (caller.askDomains !== false && op.domains.length > 0);
 
 const EXTERNAL_OFF =
@@ -314,7 +314,7 @@ export async function permissionPrompt(
   if (tool.endsWith(PROMPT_TOOL)) return deny("この操作はできません");
   const op = opOf(tool, input, caller.cwd);
   if (outsideArea(caller, op)) return deny(AREA_MESSAGE);
-  // 外部への送信を「すべて止める」にしているときは、外へ届きうる操作を確認に回さずに断る（Q114 が優先）
+  // 外部送信の制限を「すべて禁止」にしているときは、外へ届きうる操作を確認に回さずに断る（Q114 が優先）
   if (widens(op) && settingValue(ctx.db, "access.external") === "none") return deny(EXTERNAL_OFF);
   if (allowRule(ctx, caller, op)) return allow();
   const r = one<{ project_id: string; department_id: string }>(

@@ -250,7 +250,7 @@ export function workspaceDir(ctx: Ctx, runId: string) {
   if (folder) {
     if (!existsSync(folder)) throw new Error(`専用フォルダが見つかりません：${folder}`);
     if (!folderAllowed(ctx.db, folder))
-      throw new Error(`専用フォルダが設定 › アクセス権限で登録した場所の外にあります：${folder}`);
+      throw new Error(`専用フォルダが設定 › データで登録した場所の外にあります：${folder}`);
     return folder;
   }
   const dir = join(ctx.dataDir, "workspaces", runId);
