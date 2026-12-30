@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Avatar } from "./Avatar.tsx";
 import { useApp } from "./context.tsx";
 import { capabilityLabel, personHandle, personName, TASK, when } from "./labels.ts";
+import { MessageText } from "./Markdown.tsx";
 import { type FlowState, type StepView, stepView } from "./plan-flow-state.ts";
 import { Icon } from "./ui.tsx";
 
@@ -281,7 +282,9 @@ function StepDetail({ view, tasks, onRoom }: { view: StepView; tasks: Task[]; on
         <dt>先に終えるステップ</dt>
         <dd>{afterLabel(s.after)}</dd>
         <dt>やること</dt>
-        <dd className="pre">{s.detail}</dd>
+        <dd>
+          <MessageText text={s.detail} />
+        </dd>
         <dt>成果物</dt>
         <dd className="pre">{s.deliverable}</dd>
         <dt>確認方法</dt>

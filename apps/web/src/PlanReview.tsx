@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { personHandle, personName, REQUEST_STATUS } from "./labels.ts";
+import { MessageText } from "./Markdown.tsx";
 import { PlanFlow } from "./PlanFlow.tsx";
 import { useDecide } from "./RequestCard.tsx";
 import { Notice, Sheet } from "./ui.tsx";
@@ -93,7 +94,7 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
         <>
           <div className="section">
             <h3>{change ? "変更の理由と概要" : "計画の概要"}</h3>
-            <p className="pre">{plan.summary}</p>
+            <MessageText text={plan.summary} />
           </div>
           <div className="section">
             <h3>ステップ</h3>
@@ -126,7 +127,7 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
                     <td className="num">{s.seq}</td>
                     <td>
                       <b className="strong">{s.title}</b>
-                      {s.detail && <div className="sub pre">{s.detail}</div>}
+                      {s.detail && <MessageText className="sub" text={s.detail} />}
                     </td>
                     <td className="nowrap">{afterLabel(s.after)}</td>
                     <td className="nowrap">

@@ -8,15 +8,13 @@ import type {
 } from "@aidc/shared";
 import { APPLICATION_TYPE_LABEL, type Placement } from "@aidc/shared";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { AssetShelfView } from "./Assets.tsx";
 import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { FileBrowser, restOf } from "./FileBrowser.tsx";
 import { DOCUMENT_KIND, personName, when } from "./labels.ts";
+import { MarkdownView } from "./Markdown.tsx";
 import { isPhone } from "./phone.ts";
-import { remarkSwatch } from "./swatch.ts";
 import { Icon, Notice, Sheet } from "./ui.tsx";
 
 // 資料室（要件「資料室」「資料の閲覧」）。部署ごと・会社の資料室を、プロジェクトと回ごとに分けて並べる。
@@ -679,36 +677,6 @@ function LightView({
         元のファイルを開く（{sizeText(doc.size)}）
       </button>
     </section>
-  );
-}
-
-/** Markdown を整形して表示する。HTML は書かれていても表示しない。外の画像は読み込まない */
-export function MarkdownView({ text }: { text: string }) {
-  return (
-    <div className="doc-body md">
-      <Markdown
-        remarkPlugins={[remarkGfm, remarkSwatch]}
-        components={{
-          a: ({ href, children }) =>
-            href?.startsWith("https://") ? (
-              <a href={href} target="_blank" rel="noreferrer">
-                {children}
-              </a>
-            ) : (
-              <span>{children}</span>
-            ),
-          img: ({ alt }) => <span className="muted">［画像：{alt || "名前なし"}］</span>,
-          // 幅の広い表は本文からはみ出さないよう、表だけ横にスクロールさせる
-          table: ({ children }) => (
-            <div className="md-table">
-              <table>{children}</table>
-            </div>
-          ),
-        }}
-      >
-        {text}
-      </Markdown>
-    </div>
   );
 }
 

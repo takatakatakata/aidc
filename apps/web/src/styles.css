@@ -639,7 +639,7 @@ table.people td:nth-child(3) {
 }
 .m {
   display: grid;
-  grid-template-columns: 32px 1fr;
+  grid-template-columns: 32px minmax(0, 1fr);
   gap: 8px;
   padding: 8px 16px;
 }
@@ -2800,75 +2800,115 @@ ul.plain li {
   line-height: 1.7;
   margin-bottom: 24px;
 }
-.doc-body.md :is(h1, h2, h3, h4) {
+.md :is(h1, h2, h3, h4) {
   font-weight: 600;
   line-height: 1.4;
   margin: 24px 0 8px;
 }
-.doc-body.md h1 {
+.md h1 {
   font-size: 20px;
 }
-.doc-body.md h2 {
+.md h2 {
   font-size: 17px;
 }
-.doc-body.md :is(h3, h4) {
+.md :is(h3, h4) {
   font-size: 15px;
 }
-.doc-body.md > :first-child {
+.md > :first-child {
   margin-top: 0;
 }
 .doc-body.md {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.doc-body.md :is(p, ul, ol, .md-table, pre, blockquote) {
+.md :is(p, ul, ol, .md-table, pre, blockquote) {
   margin: 0 0 12px;
 }
-.doc-body.md .md-table {
+.md .md-table {
   max-width: 100%;
   overflow-x: auto;
 }
-.doc-body.md :is(ul, ol) {
+.md :is(ul, ol) {
   padding-left: 24px;
 }
-.doc-body.md table {
+.md table {
   border-collapse: collapse;
 }
-.doc-body.md :is(th, td) {
+.md :is(th, td) {
   border: 1px solid var(--line);
   padding: 4px 8px;
   text-align: left;
   vertical-align: top;
   min-width: 4em;
 }
-.doc-body.md th {
+.md th {
   font-weight: 600;
   background: var(--surface-2);
 }
-.doc-body.md code {
+.md code {
   font-family: ui-monospace, Menlo, monospace;
   font-size: 13px;
   background: var(--surface-2);
   padding: 0 4px;
   border-radius: 4px;
 }
-.doc-body.md pre {
+.md pre {
   background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 12px;
   overflow: auto;
 }
-.doc-body.md pre code {
+.md pre code {
   padding: 0;
 }
-.doc-body.md blockquote {
+.md blockquote {
   border-left: 3px solid var(--line-strong);
   padding-left: 12px;
   color: var(--text-2);
 }
-.doc-body.md a {
+.md a {
   color: var(--accent);
+}
+
+/* メッセージと依頼の文（要件 Q130）。文字の大きさは周りに合わせ、詰めて並べる */
+.md.compact {
+  white-space: normal;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.md.compact :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  margin: 16px 0 4px;
+}
+.md.compact :is(p, ul, ol, .md-table, pre, blockquote) {
+  margin: 0 0 8px;
+}
+.md.compact :is(li > ul, li > ol, li > p) {
+  margin: 0;
+}
+.md.compact > :first-child {
+  margin-top: 0;
+}
+.md.compact > :last-child {
+  margin-bottom: 0;
+}
+/* 短い列は中身の幅、長い文の列は16文字ほどで折り返す。入りきらない分は表だけを横に送る */
+.md.compact table {
+  width: max-content;
+}
+.md.compact :is(th, td) {
+  max-width: 16em;
+}
+.md.compact code {
+  font-size: 12px;
+}
+.md.compact hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 12px 0;
 }
 
 /* PDF・画像・動画 */

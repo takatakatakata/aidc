@@ -157,6 +157,14 @@ test("スマホ幅：登録して受信箱から始まり、影響の大きい�
       await expect(chips).toBeVisible({ timeout: 90_000 });
       await chips.scrollIntoViewIfNeeded();
       await phone.screenshot({ path: join(shots, "phone-message.png") });
+      // Markdown のメッセージ（要件 Q130）
+      await api(win, "POST", `/api/rooms/${dept?.id}/messages`, {
+        body: "@misaki 確認の結果です。\n## 結果\n- **最後の試験**：269件で不合格0\n- 実機の最低は `50.4fps`\n\n| 目標 | 判定 | 根拠と、確かめていない所 |\n|---|---|---|\n| 止まらず遊べる | **見込み** | 自動の操作で2回クリア。人の手では確かめていない |",
+      });
+      const md = phone.locator(".m-text.md", { hasText: "確認の結果です。" });
+      await expect(md.getByRole("table")).toBeVisible();
+      await md.getByRole("table").evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await phone.screenshot({ path: join(shots, "phone-message-md.png") });
       await tabs.getByRole("button", { name: "プロジェクト" }).click();
       await phone.getByText("新人向けに『良い議事録の書き方』を1ページにまとめる").first().click();
       const crumbs = phone.getByRole("navigation", { name: "現在地" });

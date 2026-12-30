@@ -128,7 +128,7 @@ export function Notice({ text, onRetry }: { text?: string; onRetry?: () => void 
 }
 
 /** 本文中の @ID を目立たせる */
-export function Mentions({ text, handles, me }: { text: string; handles: Set<string>; me?: string }) {
+export function Mentions({ text, handles, me }: { text: string; handles: ReadonlySet<string>; me?: string }) {
   const parts = text.split(/(@[a-z0-9][a-z0-9.-]*)/g);
   return (
     <>

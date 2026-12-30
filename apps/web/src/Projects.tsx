@@ -37,6 +37,7 @@ import {
   waitsForCeo,
   when,
 } from "./labels.ts";
+import { MessageText } from "./Markdown.tsx";
 import { ProjectPermission } from "./OpRecords.tsx";
 import { PlanFlow } from "./PlanFlow.tsx";
 import { controllable, ProjectControls } from "./ProjectControls.tsx";
@@ -742,7 +743,7 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
                   {run.phase === "plan_review" ? "確認待ち" : plan.status === "approved" ? "承認済み" : "作成中"}
                 </span>
               </h3>
-              {plan.summary && <p className="pre lead">{plan.summary}</p>}
+              {plan.summary && <MessageText className="lead" text={plan.summary} />}
               {/* biome-ignore lint/a11y/useSemanticElements: 切り替えボタンの並び（見た目は他の画面の切り替えと同じ） */}
               <div className="seg pflow-toggle" role="group" aria-label="ステップの表示">
                 <button

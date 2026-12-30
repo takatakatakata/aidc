@@ -6,10 +6,11 @@ import { Composer, Sender, SenderLabel } from "./Chat.tsx";
 import { type MessageTarget, useApp } from "./context.tsx";
 import { DocChips } from "./FileBrowser.tsx";
 import { isOpen, MESSAGE_KIND, personName, projectState, when } from "./labels.ts";
+import { MessageText } from "./Markdown.tsx";
 import { isOpenOp, OpConfirmCard } from "./OpConfirmCard.tsx";
 import { isPhone } from "./phone.ts";
 import { RequestCard } from "./RequestCard.tsx";
-import { Icon, Mentions, Notice } from "./ui.tsx";
+import { Icon, Notice } from "./ui.tsx";
 import { useShownOpen } from "./useShown.ts";
 
 export type { MessageTarget };
@@ -433,9 +434,7 @@ export function Room({ departmentId }: { departmentId: string }) {
                   )}
                   <span>{when(m.createdAt)}</span>
                 </div>
-                <div className="m-text">
-                  <Mentions text={m.body} handles={handles} me={ceoHandle} />
-                </div>
+                <MessageText className="m-text" text={m.body} handles={handles} me={ceoHandle} />
                 {m.kind === "ceo_request" &&
                   m.requestId &&
                   (() => {

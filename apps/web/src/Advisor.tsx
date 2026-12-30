@@ -15,7 +15,8 @@ import { ApiError, call, errorText, useLive } from "./api.ts";
 import { Composer, Sender, SenderLabel } from "./Chat.tsx";
 import { useApp } from "./context.tsx";
 import { capabilitiesLabel, modelText, personName, when } from "./labels.ts";
-import { Icon, Mentions, Notice } from "./ui.tsx";
+import { MessageText } from "./Markdown.tsx";
+import { Icon, Notice } from "./ui.tsx";
 
 // Message › 相談役の部屋（要件「相談役」「相談役が行える操作」「相談役のスレッドの削除」）。
 // 相談はスレッドごとに続ける。相談役が用意した操作の案は、CEOが内容を確認して実行する
@@ -146,9 +147,7 @@ export function AdvisorRoom({ threadId, onThread }: { threadId?: string; onThrea
                   {m.kind === "proposal" && <span className="kind ceo">操作の案</span>}
                   <span>{when(m.createdAt)}</span>
                 </div>
-                <div className="m-text">
-                  <Mentions text={m.body} handles={handles} me={ceoHandle} />
-                </div>
+                <MessageText className="m-text" text={m.body} handles={handles} me={ceoHandle} />
                 {m.proposalId &&
                   (() => {
                     const p = d.proposals.find((x) => x.id === m.proposalId);

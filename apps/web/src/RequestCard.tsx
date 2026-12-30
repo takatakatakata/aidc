@@ -5,6 +5,7 @@ import { ApiError, call, errorText } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { DocChips } from "./FileBrowser.tsx";
 import { personName, REQUEST_KIND, REQUEST_STATUS, when } from "./labels.ts";
+import { MessageText } from "./Markdown.tsx";
 import { Icon, Notice } from "./ui.tsx";
 
 /** CEOへの依頼を判断する。stale のときは最新の状態を読み直す */
@@ -51,7 +52,7 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
       </div>
       <DocChips docs={request.documents} label="確認する資料" />
 
-      {!compact && !toolApp && request.body && <p className="ask-body">{request.body}</p>}
+      {!compact && !toolApp && request.body && <MessageText className="ask-body" text={request.body} />}
       {open && request.kind === "plan_review" && (
         <div className="btns">
           <button
