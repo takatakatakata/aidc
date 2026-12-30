@@ -56,7 +56,7 @@ describe("新しい版のお知らせ", () => {
     }
   });
 
-  it("設定で止めていれば確かめず、示さない。入れ直したら確かめる", async () => {
+  it("設定で止めていれば確認ず、示さない。入れ直したら確認する", async () => {
     let on = false;
     const latest = vi.fn(latestOf("0.2.0"));
     const onChange = vi.fn();
@@ -119,7 +119,7 @@ describe("リリースの読み取り", () => {
     expect(changesOf(undefined)).toEqual([]);
   });
 
-  it("試験用の確かめ先は、このPCの中だけ", () => {
+  it("試験用の確認先は、このPCの中だけ", () => {
     expect(() => localLatest("https://evil.example/latest.json")).toThrow();
     expect(() => localLatest("http://127.0.0.1:1234/latest.json")).not.toThrow();
   });
@@ -180,7 +180,7 @@ describe("アプリの中からの更新", () => {
     };
   };
 
-  it("確かめる → 取り込む → 再起動。自動の確かめを止めていても、押せば確かめる", async () => {
+  it("確認する → 取り込む → 再起動。自動の確認を止めていても、押せば確認する", async () => {
     const t = setup();
     expect(t.u.status()).toMatchObject({ latest: null, phase: "idle" });
     expect(await t.u.check()).toMatchObject({ latest: { version: "0.2.0", changes: ["直した"] }, running: 2 });
@@ -213,7 +213,7 @@ describe("アプリの中からの更新", () => {
   it("見ていた版と違う版は取り込まない。取り込んだあとに新しい版が出たら取り込み直す", async () => {
     const t = setup();
     await t.u.check();
-    expect(() => t.u.download("0.3.0")).toThrow("確かめ直して");
+    expect(() => t.u.download("0.3.0")).toThrow("再確認して");
     t.u.download("0.2.0");
     await vi.waitFor(() => expect(t.u.status().phase).toBe("ready"));
     t.setLatest(release("0.3.0"));

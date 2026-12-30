@@ -37,7 +37,7 @@ export const PHASE: Record<RunPhase, string> = {
   plan_review: "計画書の確認待ち",
   running: "実行中",
   awaiting_approval: "承認待ち",
-  completion_review: "完了の承認待ち",
+  completion_review: "完了承認待ち",
   completed: "完了",
   cancelled: "中止",
 };

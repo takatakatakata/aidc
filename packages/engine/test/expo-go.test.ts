@@ -149,7 +149,7 @@ describe("Expo Go に届ける", () => {
     await expect(saveExpoAccount(t.engine.ctx, { token: TOKEN, version: 0 })).rejects.toThrow(/ほかの端末/);
   });
 
-  it("組み立てて送るものを示し、承認されるまで何も送らない。承認すると、組み立てたファイルと AIDC が書いた設定だけを送る", async () => {
+  it("ビルドして送るものを示し、承認されるまで何も送らない。承認すると、ビルドしたファイルと AIDC が書いた設定だけを送る", async () => {
     const t = setup();
     expoApp(t.root);
     await t.register();
@@ -227,12 +227,12 @@ describe("Expo Go に届ける", () => {
     await t.register();
     prepareExpo(t.engine.ctx, t.id);
     const f = await t.until((i) => i.job?.state === "failed");
-    expect(f.job?.error).toMatch(/GitHub のトークン.*届けません/);
+    expect(f.job?.error).toMatch(/GitHub のトークン.*公開しません/);
     expect(t.tool.calls).toEqual([]);
     expect(left()).toEqual([]);
   });
 
-  it("組み立てたファイルに、外を指すシンボリックリンクがあれば、リンクの先を読まずに届けない", async () => {
+  it("ビルドしたファイルに、外を指すシンボリックリンクがあれば、リンクの先を読まずに届けない", async () => {
     const t = setup();
     // サンドボックスの外の、秘密の値が入ったフォルダ。読めないようにしておき、たどれば調べの途中で落ちるようにする
     const outside = put(temp("expo-outside"), { id_rsa: `ghp_${"b".repeat(36)}` });
@@ -247,7 +247,7 @@ describe("Expo Go に届ける", () => {
         prepareExpo(t.engine.ctx, t.id);
         const f = await t.until((i) => i.job?.state === "failed");
         expect(f.job?.error).toBe(
-          `組み立てたファイルの中に、シンボリックリンク（${name}）があるため、届けません。部署に、組み立てたものにリンクを入れないよう依頼してください`,
+          `ビルドしたファイルの中に、シンボリックリンク（${name}）があるため、公開しません。部署に、ビルドしたものにリンクを入れないよう依頼してください`,
         );
         expect(t.tool.calls).toEqual([]);
         expect(left()).toEqual([]);
@@ -257,7 +257,7 @@ describe("Expo Go に届ける", () => {
     }
   });
 
-  it("metadata.json が組み立てたファイルの外を指していれば届けない（公開の道具は、書かれた道筋のファイルを送るため）", () => {
+  it("metadata.json がビルドしたファイルの外を指していれば届けない（公開の道具は、書かれた道筋のファイルを送るため）", () => {
     const dist = temp("expo-dist");
     const outside = put(temp("expo-outside"), { secret: "x" });
     const meta = (ios: unknown) =>
@@ -277,7 +277,7 @@ describe("Expo Go に届ける", () => {
       { bundle: "assets", assets: [] },
     ]) {
       meta(ios);
-      expect(() => distFiles(dist)).toThrow(/metadata\.json）が、組み立てたファイルにないもの.*届けません/);
+      expect(() => distFiles(dist)).toThrow(/metadata\.json）が、ビルドしたファイルにないもの.*公開しません/);
     }
     writeFileSync(join(dist, "metadata.json"), "{");
     expect(() => distFiles(dist)).toThrow(/metadata\.json）を読めない/);
@@ -303,10 +303,10 @@ describe("Expo Go に届ける", () => {
     expect(t.store.db.prepare("SELECT count(*) AS n FROM history WHERE kind = 'project_expo_stopped'").get()).toEqual({
       n: 1,
     });
-    await expect(stopExpo(t.engine.ctx, t.id)).rejects.toThrow(/届けていません/);
+    await expect(stopExpo(t.engine.ctx, t.id)).rejects.toThrow(/公開していません/);
   });
 
-  it("示した中身を送らずに捨てられる。捨てると組み立てたものも残さない", async () => {
+  it("示した中身を送らずに捨てられる。捨てるとビルドしたものも残さない", async () => {
     const t = setup();
     expoApp(t.root, { web: true });
     await t.register();

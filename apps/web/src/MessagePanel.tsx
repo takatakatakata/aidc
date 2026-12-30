@@ -413,7 +413,9 @@ export function Room({ departmentId }: { departmentId: string }) {
       <div className="timeline" aria-live="polite">
         <Notice text={messages.error} />
         {messages.data && messages.data.length === 0 && (
-          <p className="empty">メッセージはありません。プロジェクトが完了すると、部屋のメッセージは整理されます。</p>
+          <p className="empty">
+            メッセージはありません。プロジェクトが完了すると、部屋のメッセージは表示されなくなります。
+          </p>
         )}
         {messages.data?.map((m) =>
           m.kind === "system" ? (
@@ -468,7 +470,7 @@ export function Room({ departmentId }: { departmentId: string }) {
           people={roomPeople(org, departmentId, messages.data ?? [])}
           peopleLabel={`${dept?.name ?? ""}の部屋にいる人`}
           placeholder={
-            boss ? `@${boss.handle} へ送る（${dept?.name}の部長）` : "部長への指示や質問を書きます（@ID でメンション）"
+            boss ? `@${boss.handle} へ送信（${dept?.name}の部長）` : "部長への指示や質問を書きます（@ID でメンション）"
           }
           hint="メンバーへの指示は部長を経由します。「@」で部屋にいる人の候補が出ます"
           onSend={async (body) => {

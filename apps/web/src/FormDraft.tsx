@@ -213,7 +213,7 @@ export function DraftList({ draft }: { draft: Draft }) {
             <div className="confirm-bar" role="alert">
               <span className="confirm-text">下書き「{ask.title || "名前なし"}」を削除します。元に戻せません。</span>
               <button type="button" className="btn sm" onClick={() => setAsk(undefined)}>
-                やめる
+                キャンセル
               </button>
               <button
                 type="button"
@@ -307,7 +307,7 @@ export function LeaveDialog({
           </h2>
           <p id={desc} className="leave-text">
             {failed
-              ? "下書きに保存できませんでした。画面に戻って理由を確かめてください。"
+              ? "下書きに保存できませんでした。画面に戻って理由を確認してください。"
               : "保存しないで閉じると、保存していない入力は消えます。下書きは作成画面の上部から開けます。"}
           </p>
         </div>

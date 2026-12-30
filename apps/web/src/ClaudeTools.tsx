@@ -27,10 +27,10 @@ const KIND_NOTE: Record<ToolKind, string> = {
 
 /** 「すべて」を選ぶときに示すこと */
 const ALL_RISK: Record<ToolKind, string> = {
-  skill: "あなたが後から入れたスキルも、そのまま社員に使わせます。スキルの手順に沿って、社員がコマンドなどを使います。",
+  skill: "あなたが後から入れたスキルも、そのまま社員に許可します。スキルの手順に沿って、社員がコマンドなどを使います。",
   plugin:
-    "あなたが後から入れたプラグインも、そのまま社員に使わせます。プラグインには MCP やフックが入っていることがあり、社員の作業でも動きます。",
-  mcp: "あなたが後から足した MCP とコネクタも、そのまま社員に使わせます。社員が、つないだサービス（Slack・Google Drive など）を読み書きでき、確認なしで使います。",
+    "あなたが後から入れたプラグインも、そのまま社員に許可します。プラグインには MCP やフックが入っていることがあり、社員の作業でも動きます。",
+  mcp: "あなたが後から足した MCP とコネクタも、そのまま社員に許可します。社員が、つないだサービス（Slack・Google Drive など）を読み書きでき、確認なしで使います。",
 };
 
 export const useClaudeTools = () => useLive<ClaudeToolsView>("/api/claude-tools", ["settings"]);
@@ -98,7 +98,7 @@ export function ToolChecks({
       {!kinds.length && (
         <div className="cap-what">
           {view.data
-            ? "設定 › アクセス権限の「スキル・プラグイン・MCP」で、社員に使わせてよいものを選ぶと選べます"
+            ? "設定 › アクセス権限の「スキル・プラグイン・MCP」で、社員に許可するものを選ぶと選べます"
             : "読み込んでいます"}
         </div>
       )}
@@ -114,7 +114,7 @@ export function ToolChecks({
             <legend>{TOOL_KIND_LABEL[k.kind]}</legend>
             <label className="cap-row">
               <input type="checkbox" className="chk" checked={allOn} onChange={(e) => toggle(all, e.target.checked)} />
-              <span>すべて（使わせてよいもの{k.all ? "。あなたが後から入れたものも" : ""}）</span>
+              <span>すべて（許可したもの{k.all ? "。あなたが後から入れたものも" : ""}）</span>
             </label>
             {!allOn && (
               <div className="tool-names">
@@ -131,7 +131,7 @@ export function ToolChecks({
                         onChange={(e) => toggle(c, e.target.checked)}
                       />
                       <span className="mono">{n}</span>
-                      {gone && <span className="muted small">（使わせてよいものにないか、見つかりません）</span>}
+                      {gone && <span className="muted small">（許可したものにないか、見つかりません）</span>}
                     </label>
                   );
                 })}
@@ -190,7 +190,7 @@ export function CompanyTools() {
       <h3 id="cc-tools-h">スキル・プラグイン・MCP</h3>
       <p className="muted">
         あなたが Claude Code に入れたスキル・プラグイン・MCP
-        のうち、社員に使わせてよいものです。ここで選んだものを、役割と社員ごとに付けます（人事の役割管理と社員の詳細）。AIDC
+        のうち、社員に許可するものです。ここで選んだものを、役割と社員ごとに付けます（人事の役割管理と社員の詳細）。AIDC
         は名前だけを読み、MCP の設定やつなぐための合言葉は読みません。あなたの許可の決まり・フック・CLAUDE.md
         は社員に混ぜません。MCP とプラグインは、外部への送信を「権限のとおり」にしているときだけ使えます。
       </p>
@@ -209,7 +209,7 @@ export function CompanyTools() {
       />
       {newCount > 0 && (
         <p className="tool-new-note" role="status">
-          新しく見つかった道具が{newCount}つあります。選ぶまで、どの社員にも使わせません。
+          新しく見つかった道具が{newCount}つあります。選ぶまで、どの社員にも許可しません。
         </p>
       )}
       {data &&
@@ -235,11 +235,11 @@ export function CompanyTools() {
                 <span>すべて（あなたが後から入れたものも）</span>
               </label>
               {confirmAll === kind && (
-                <section className="risk-confirm" aria-label={`${TOOL_KIND_LABEL[kind]}をすべて使わせる前の確認`}>
+                <section className="risk-confirm" aria-label={`${TOOL_KIND_LABEL[kind]}をすべて許可する前の確認`}>
                   <p>{ALL_RISK[kind]}</p>
                   <div className="row-actions">
                     <button type="button" className="btn sm" onClick={() => setConfirmAll(undefined)}>
-                      やめる
+                      キャンセル
                     </button>
                     <button
                       type="button"
@@ -249,7 +249,7 @@ export function CompanyTools() {
                         setConfirmAll(undefined);
                       }}
                     >
-                      すべて使わせる
+                      すべて許可
                     </button>
                   </div>
                 </section>
@@ -385,10 +385,10 @@ export function RoleToolsOff({ e, roleTools }: { e: EmployeeDetail; roleTools: T
       {draft && (
         <div className="row-end">
           <button type="button" className="btn" onClick={() => setDraft(undefined)}>
-            やめる
+            キャンセル
           </button>
           <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
-            保存する
+            保存
           </button>
         </div>
       )}

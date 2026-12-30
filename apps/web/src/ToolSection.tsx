@@ -25,7 +25,7 @@ export function ToolSection({
       <div className="tool-head">
         <h3 id={`tool-${id}-h`}>{title}</h3>
         <span className={ready === undefined ? "tool-state muted" : ready ? "tool-state ok" : "tool-state need"}>
-          {ready === undefined ? "確かめています…" : ready ? "使えます" : "準備が要ります"}
+          {ready === undefined ? "確認中…" : ready ? "使えます" : "準備が要ります"}
         </span>
       </div>
       <p className="muted tool-purpose">{purpose}</p>

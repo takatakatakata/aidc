@@ -30,7 +30,7 @@ test("部署の側から未依頼のプロジェクトを依頼でき、業務�
     await win.getByLabel("プロジェクト名").fill("議事録の手引き");
     await win.getByRole("textbox", { name: "内容" }).fill("新人向けに議事録の書き方を1ページにまとめる。");
     await win.getByLabel("目標・合格条件").fill("A4で1ページに収まる。");
-    await win.getByRole("button", { name: "作成する" }).click();
+    await win.getByRole("button", { name: "作成", exact: true }).click();
     await expect(win.getByRole("button", { name: "部署に依頼" })).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();
     await toolbar(win).getByRole("button", { name: "プロジェクト一覧" }).click();
@@ -64,7 +64,7 @@ test("部署の側から未依頼のプロジェクトを依頼でき、業務�
     await expect(place).toContainText("AIDC の作業フォルダ");
     await expect(place.getByRole("button", { name: "編集で専用フォルダを選ぶ" })).toBeVisible();
     if (process.env.AIDC_SHOTS) await win.screenshot({ path: join(process.env.AIDC_SHOTS, "request-place.png") });
-    await sheet.getByRole("button", { name: "依頼する" }).click();
+    await sheet.getByRole("button", { name: "依頼", exact: true }).click();
     await expect(win.getByRole("dialog", { name: "議事録の手引き" })).toBeVisible();
     await expect(win.getByRole("button", { name: "部署に依頼" })).toHaveCount(0);
     await win.getByRole("button", { name: "閉じる" }).click();
@@ -72,8 +72,8 @@ test("部署の側から未依頼のプロジェクトを依頼でき、業務�
     // 進行中の部署の部屋には、依頼の入口も中断・中止も出さない（要件 Q079・Q080、v0.128）
     await expect(panel.getByRole("button", { name: "議事録の手引き" }).first()).toBeVisible();
     await expect(panel.getByRole("button", { name: "プロジェクトを依頼" })).toHaveCount(0);
-    await expect(panel.getByRole("button", { name: "中断する" })).toHaveCount(0);
-    await expect(panel.getByRole("button", { name: "中止する" })).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: "中断", exact: true })).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: "中止", exact: true })).toHaveCount(0);
 
     // 業務履歴：要約を押すと詳細が開く。部長の実行には接続先・モデル・設定の版が出る
     await toolbar(win).getByRole("button", { name: "全体進捗" }).click();

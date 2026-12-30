@@ -65,10 +65,10 @@ test("同時に動かす：3人が同時に作業中になり、報告で表示�
       .toBe(true);
     await openInbox(win);
     const panel = win.getByRole("region", { name: "Message" });
-    await panel.getByRole("button", { name: "計画書を確認する" }).first().click();
+    await panel.getByRole("button", { name: "計画書を確認" }).first().click();
     const review = win.getByRole("dialog", { name: "計画書の確認" });
     await review.getByRole("checkbox", { name: "ステップ1にCEOの承認を求める" }).check();
-    await review.getByRole("button", { name: "承認する" }).click();
+    await review.getByRole("button", { name: "承認", exact: true }).click();
     await expect(review).toBeHidden();
 
     // 3人が同時に作業中になる
@@ -93,10 +93,10 @@ test("同時に動かす：3人が同時に作業中になり、報告で表示�
       .click();
     await win.getByRole("dialog", { name: "プロジェクト" }).getByRole("button", { name: TITLE }).click();
     const detail = win.getByRole("dialog", { name: TITLE });
-    const sum = detail.getByRole("list", { name: "いま動いているステップ" });
+    const sum = detail.getByRole("list", { name: "実行中のステップ" });
     const flow = detail.getByRole("group", { name: "ステップの流れ" });
     const card = (n: number) => flow.locator(`[data-seq="${n}"]`);
-    await expect(sum).toContainText("いま作業中 3件");
+    await expect(sum).toContainText("作業中 3件");
     for (const n of [1, 2, 3]) await expect(card(n)).toHaveAttribute("data-state", "working");
     await expect(card(4)).toHaveAttribute("data-state", "waiting");
     await shot(win, "m13b-working.png");
@@ -104,7 +104,7 @@ test("同時に動かす：3人が同時に作業中になり、報告で表示�
     // @ren の報告が届くと、開いたままの画面がすぐ変わる。画面はCEOの承認待ち、保存と試験の手順は作業中のまま
     rmSync(hold("ren-01"));
     await expect(card(1)).toHaveAttribute("data-state", "approval", { timeout: 30_000 });
-    await expect(sum).toContainText("いま作業中 2件");
+    await expect(sum).toContainText("作業中 2件");
     await expect(sum).toContainText("CEOの承認待ち 1件");
     for (const n of [2, 3]) await expect(card(n)).toHaveAttribute("data-state", "working");
     expect((await detailOf()).run.phase).toBe("running");
@@ -116,7 +116,7 @@ test("同時に動かす：3人が同時に作業中になり、報告で表示�
     rmSync(hold("yamato-01"));
     await expect(card(3)).toHaveAttribute("data-state", "done", { timeout: 30_000 });
     await expect.poll(async () => (await detailOf()).run.phase, { timeout: 30_000 }).toBe("awaiting_approval");
-    await expect(sum).toContainText("いま作業中 0件");
+    await expect(sum).toContainText("作業中 0件");
     await expect(card(4)).toHaveAttribute("data-state", "waiting");
   } finally {
     await app.close();

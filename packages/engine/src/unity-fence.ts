@@ -90,7 +90,7 @@ export function sealProfile(o: SealInput): string {
 (deny appleevent-send)
 (deny lsopen)
 (deny process-exec ${[...NO_EXEC, ...(o.denyExec ?? [])].map((p) => `(literal ${quote(p)})`).join(" ")})
-; 常駐のコンパイラは、上のソケットを許さないので使えない。起動させると、C# の組み立てのたびに約20秒ずつ待つため、起動も断る
+; 常駐のコンパイラは、上のソケットを許さないので使えない。起動させると、C# のビルドのたびに約20秒ずつ待つため、起動も断る
 (deny process-exec (regex #"/Roslyn/bincore/VBCSCompiler$"))
 (deny mach-lookup)
 (allow mach-lookup ${[...MACH, ...(editor && !o.graphics ? [] : SCREEN_MACH)].map((m) => `(global-name "${m}")`).join(" ")})

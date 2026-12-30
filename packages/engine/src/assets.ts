@@ -242,7 +242,7 @@ export function addAsset(ctx: Ctx, input: AssetInput, home = homedir()) {
   );
   addHistory(ctx, {
     kind: "asset_added",
-    summary: `素材「${name}」を素材棚に入れた`,
+    summary: `素材「${name}」を素材棚に追加した`,
     actorId: ceoId(ctx),
     device: ctx.device ?? null,
   });
@@ -382,7 +382,7 @@ export function assetsBlock(db: DatabaseSync, projectId: string) {
     return [
       `- 「${r.name}」（${KIND_TEXT[r.kind]}・${sizeText(r.size)}${state === "missing" ? "・元のファイルが見つからない" : ""}）`,
       r.source && `入手先：${r.source}`,
-      `ライセンス：${r.license || "（CEO の記入なし。素材に同梱の規約を確かめる）"}`,
+      `ライセンス：${r.license || "（CEO の記入なし。素材に同梱の規約を確認する）"}`,
       r.memo && `用途：${r.memo}`,
     ]
       .filter(Boolean)
@@ -424,7 +424,7 @@ export function assetForRun(db: DatabaseSync, runId: string, name: unknown): Ass
     throw new AssetError(
       list.length
         ? `「${n}」は、このプロジェクトの使う素材にありません。使える素材：${list.map((a) => `「${a.name}」`).join("")}。ほかの素材が要るときは、部長からCEOに頼みます（CEO がプロジェクトの「使う素材」に足す）`
-        : "このプロジェクトには使う素材が選ばれていません。素材が要るときは、部長からCEOに頼みます（CEO が素材棚に入れ、プロジェクトの「使う素材」で選ぶ）",
+        : "このプロジェクトには使う素材が選ばれていません。素材が要るときは、部長からCEOに頼みます（CEO が素材棚に追加し、プロジェクトの「使う素材」で選ぶ）",
     );
   if (!measure(hit.path, hit.kind))
     throw new AssetError(`「${hit.name}」の元のファイルが見つかりません。部長からCEOに知らせてください`);

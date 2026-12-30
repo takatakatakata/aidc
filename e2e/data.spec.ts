@@ -39,7 +39,7 @@ test("データ管理で、今すぐバックアップし、機密値を登録�
     await win.getByLabel("機密値", { exact: true }).fill(SECRET);
     await win.getByRole("button", { name: "機密値を登録" }).click();
     await expect(win.getByText(/からも「［機密：社内の合言葉］」に置き換えます。元に戻せません/)).toBeVisible();
-    await win.getByRole("button", { name: "登録する" }).click();
+    await win.getByRole("button", { name: "登録", exact: true }).click();
     await expect(win.getByText(/「社内の合言葉」を登録し、保存済みの記録\d+件/)).toBeVisible();
     await expect(win.getByRole("cell", { name: "co…2a（21文字）" })).toBeVisible();
     // これから保存する記録は伏せる
@@ -49,7 +49,7 @@ test("データ管理で、今すぐバックアップし、機密値を登録�
       const r = await w.aidc.request("POST", "/api/projects", {
         title: "接続の確認",
         body: `合言葉は ${secret} です`,
-        goal: "つながることを確かめる",
+        goal: "つながることを確認する",
       });
       return JSON.stringify(r.body);
     }, SECRET);
@@ -71,9 +71,9 @@ test("データ管理で、今すぐバックアップし、機密値を登録�
 
     // 保存期間：設定として保存し、版に残る
     await win.getByLabel("保存期間").selectOption("90");
-    await win.getByRole("button", { name: "保存する" }).click();
+    await win.getByRole("button", { name: "保存", exact: true }).click();
     await expect(win.getByText(/保存期間と伏せ方に反映しました/)).toBeVisible();
-    await expect(win.getByRole("cell", { name: "無期限（消さない） → 90日" })).toBeVisible();
+    await expect(win.getByRole("cell", { name: "無期限（削除しない） → 90日" })).toBeVisible();
     expect(existsSync(join(dataDir, "aidc.sqlite"))).toBe(true);
   } finally {
     await app.close();

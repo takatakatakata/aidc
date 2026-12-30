@@ -5,7 +5,7 @@ import { call, errorText } from "./api.ts";
 import { keepStore, readStore } from "./try-store.ts";
 import { Icon, Notice } from "./ui.tsx";
 
-// 動かしてみるを、スマホ・タブレットの画面いっぱいに出す（Q122 の (7)）。
+// プレビューを、スマホ・タブレットの画面いっぱいに出す（Q122 の (7)）。
 // アプリは枠の中に「だれでもない接続元」として開く（sandbox に allow-same-origin を付けない。理由は engine の try-remote.ts）。
 // この形ではアプリが自分で保存できないため、保存したものはここで預かり、次に開くときに枠の名前で渡す
 
@@ -88,19 +88,13 @@ export function TryRemote({
   }, []);
 
   return createPortal(
-    <div
-      ref={root}
-      className="tryr"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`動かしてみる：${session.launch.title}`}
-    >
+    <div ref={root} className="tryr" role="dialog" aria-modal="true" aria-label={`プレビュー：${session.launch.title}`}>
       <header className="tryr-bar">
         <button type="button" className="btn quiet icon" aria-label="戻る（動かしたまま）" onClick={onBack}>
           <Icon name="back" />
         </button>
         <span className="tryr-title">{session.launch.title}</span>
-        <button type="button" className="btn quiet icon" aria-label="読み直す" onClick={() => void load()}>
+        <button type="button" className="btn quiet icon" aria-label="再読み込み" onClick={() => void load()}>
           <Icon name="refresh" />
         </button>
         <button
@@ -109,10 +103,10 @@ export function TryRemote({
           aria-expanded={panel}
           onClick={() => setPanel(!panel)}
         >
-          部長に送る
+          部長に送信
         </button>
         <button type="button" className="btn" onClick={onEnd}>
-          終える
+          終了
         </button>
       </header>
       <div className="tryr-main">
@@ -178,8 +172,8 @@ function NotePanel({ info, projectId, onClose }: { info: TryInfo; projectId: str
   };
 
   return (
-    <aside className="tryr-panel" aria-label="気づいたことを部長に送る">
-      <h2>気づいたことを部長に送る</h2>
+    <aside className="tryr-panel" aria-label="気づいたことを部長に送信">
+      <h2>気づいたことを部長に送信</h2>
       <Notice text={error} />
       {!info.canSend ? (
         <p>
@@ -187,9 +181,9 @@ function NotePanel({ info, projectId, onClose }: { info: TryInfo; projectId: str
         </p>
       ) : sent ? (
         <>
-          <p role="status">部長に送りました。読んで、直す担当と内容を決めます。</p>
+          <p role="status">部長に送信しました。直す担当と内容は部長が決めます。</p>
           <button type="button" className="btn" onClick={() => setSent(false)}>
-            続けて送る
+            続けて送信
           </button>
         </>
       ) : (
@@ -198,7 +192,7 @@ function NotePanel({ info, projectId, onClose }: { info: TryInfo; projectId: str
             <span>どこが、どうなっていてほしいか</span>
             <textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} />
           </label>
-          {shot && <img src={`data:image/png;base64,${shot}`} alt="添える画面の写し" />}
+          {shot && <img src={`data:image/png;base64,${shot}`} alt="添えるスクリーンショット" />}
           <div className="try-acts">
             <button type="button" className="btn" onClick={() => file.current?.click()}>
               {shot ? "選び直す" : "スクリーンショットを選ぶ"}
@@ -222,11 +216,11 @@ function NotePanel({ info, projectId, onClose }: { info: TryInfo; projectId: str
           />
           {info.approval && (
             <p className="muted small">
-              いまは完了の承認待ちです。送ると、完了の承認を差し戻し、部長が直しを始めます。送る前に本人確認をします。
+              完了承認待ちです。送信すると、完了承認を差し戻し、部長が直しを始めます。送信する前に本人確認をします。
             </p>
           )}
           <button type="button" className="btn primary" disabled={busy || !text.trim()} onClick={() => void send()}>
-            {info.approval ? "差し戻して送る" : "部長に送る"}
+            {info.approval ? "差し戻して送信" : "部長に送信"}
           </button>
         </>
       )}

@@ -18,7 +18,7 @@ export function ToolsTab() {
   return (
     <>
       <p className="muted tools-intro">
-        AIDC が使う外部のツールとサービスの、準備の状態と接続です。準備は CEO が行います。社員に使わせるかは、設定 ›
+        AIDC が使う外部のツールとサービスの、準備の状態と接続です。準備は CEO が行います。社員に許可するかは、設定 ›
         アクセス権限で選びます。パスワード・トークン・Apple ID などの値は、ここにも記録にも出しません。
       </p>
       <ChromeTool />
@@ -35,7 +35,7 @@ export function ToolsTab() {
 const CHROME_STEPS = [
   "Google のサイト（google.com/chrome）から、Mac 用の Google Chrome をダウンロードします。",
   "ダウンロードしたファイルを開き、Google Chrome を「アプリケーション」フォルダへドラッグします。",
-  "ここで「確かめ直す」を押します。AIDC は毎回使い捨てのプロフィールで開くため、Chrome へのログインや設定は要りません。",
+  "ここで「再確認」を押します。AIDC は毎回使い捨てのプロフィールで開くため、Chrome へのログインや設定は要りません。",
 ];
 
 /** Chrome（ブラウザでの確認。Q109） */
@@ -60,7 +60,7 @@ function ChromeTool() {
       id="chrome"
       title="Chrome"
       ready={s?.found}
-      purpose="ブラウザでの確認で、社員が作ったページやゲームを開いて確かめるために使います。AIDC が画面を出さずに開き、この Mac の中だけにつなぎます。CEO が使っている Chrome の履歴やログインには触れません。"
+      purpose="ブラウザでの確認で、社員が作ったページやゲームを開いて確認するために使います。AIDC が画面を出さずに開き、この Mac の中だけにつなぎます。CEO が使っている Chrome の履歴やログインには触れません。"
       steps={CHROME_STEPS}
     >
       <Notice text={error ?? res.error} />
@@ -74,7 +74,7 @@ function ChromeTool() {
             />
           </ul>
           <button type="button" className="btn sm" disabled={busy} onClick={() => void recheck()}>
-            確かめ直す
+            再確認
           </button>
         </>
       )}

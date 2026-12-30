@@ -176,7 +176,7 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
       if (b.startsWith("emp:") && !freeManagers.some((e) => `emp:${e.id}` === b)) {
         const e = org?.employees.find((x) => `emp:${x.id}` === b);
         notes.push(
-          `任命する予定だった部長${e ? `「${e.name}」` : ""}は、ほかの部署に配属されたか解雇されたため、部長を「後で設定する」に戻しました。`,
+          `任命する予定だった部長${e ? `「${e.name}」` : ""}は、ほかの部署に配属されたか解雇されたため、部長を「後で設定」に戻しました。`,
         );
         b = "later";
       }
@@ -213,13 +213,19 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
       <DraftList draft={draft} />
       <Notice text={error} />
       <Field label="部署名" id="d-name" required>
-        <input id="d-name" type="text" value={name} placeholder="海外SNS部" onChange={(e) => setName(e.target.value)} />
+        <input
+          id="d-name"
+          type="text"
+          value={name}
+          placeholder="例：海外SNS部"
+          onChange={(e) => setName(e.target.value)}
+        />
       </Field>
       <Field label="担当領域" id="d-domain" required>
         <textarea
           id="d-domain"
           value={domain}
-          placeholder="英語圏向けSNSの企画と運用"
+          placeholder="例：英語圏向けSNSの企画と運用"
           onChange={(e) => setDomain(e.target.value)}
         />
       </Field>
@@ -232,7 +238,7 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
         help="部長は役割「マネジメント」の共通スキルで動きます。部長ごとの違いは個別スキルと社員の権限です。"
       >
         <select id="d-boss" value={boss} onChange={(e) => setBoss(e.target.value)}>
-          <option value="later">後で設定する</option>
+          <option value="later">後で設定</option>
           <option value="hire">新しく雇用する（作成後に雇用の画面を開きます）</option>
           {freeManagers.map((e) => (
             <option key={e.id} value={`emp:${e.id}`}>
@@ -261,7 +267,7 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
           disabled={!name.trim() || !domain.trim() || busy}
           onClick={() => void create()}
         >
-          作成する
+          作成
         </button>
       </div>
     </section>
@@ -401,7 +407,7 @@ function DeptDetail({ d, caps }: { d: Department; caps?: boolean }) {
               disabled={Boolean(d.addBlock)}
               onClick={() => nav.open({ kind: "hire", departmentId: d.id, position: "manager" })}
             >
-              部長を雇用する
+              部長を雇用
             </button>
             <AddMembers dept={d} label="未配属の部長を任命" />
           </div>
@@ -476,7 +482,7 @@ function DeptDetail({ d, caps }: { d: Department; caps?: boolean }) {
       <section className="section" ref={capsRef} aria-labelledby="dept-caps-h">
         <h3 id="dept-caps-h">部長とメンバーの権限</h3>
         <p className="muted small">
-          権限は社員が1人ずつ持ち、別の部署に移ってもついていきます。「全員」の行では、いまこの部署にいる社員をまとめて変えます。プロジェクトの間だけの権限は、申請を承認したときに別に足されます。
+          権限は社員が1人ずつ持ち、別の部署に移ってもついていきます。「全員」の行では、現在この部署にいる社員をまとめて変更します。プロジェクトの間だけの権限は、申請を承認したときに別に足されます。
         </p>
         <DeptCapabilities d={d} members={members} />
       </section>
@@ -537,10 +543,10 @@ function DeptEdit({ d, onDone, onError }: { d: Department; onDone(): void; onErr
       </Field>
       <div className="row-end">
         <button type="button" className="btn" onClick={onDone}>
-          やめる
+          キャンセル
         </button>
         <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
-          保存する
+          保存
         </button>
       </div>
     </div>
@@ -577,7 +583,7 @@ export function DissolveSheet({ id, onBack }: { id: string; onBack?: () => void 
       footer={
         <>
           <button type="button" className="btn" onClick={onBack ?? nav.close}>
-            やめる
+            キャンセル
           </button>
           <button
             type="button"

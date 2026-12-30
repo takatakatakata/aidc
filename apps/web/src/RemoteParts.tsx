@@ -19,7 +19,7 @@ export function OfflineBar() {
       <span>
         {c.lastConnected ? `最後に接続：${when(c.lastConnected)}。` : ""}
         PCが起動していて、Tailscale
-        につながっているか確かめてください。つながるまで操作は受け付けません。つながると自動で戻ります。
+        につながっているか確認してください。つながるまで操作は受け付けません。つながると自動で戻ります。
       </span>
     </div>
   );
@@ -96,7 +96,7 @@ export function ThisDevice({ device: initial }: { device?: Device }) {
             </p>
           )}
           <button type="button" className="btn primary ph-btn" disabled={busy} onClick={() => void register()}>
-            {busy ? "登録しています…" : "パスキーを登録する"}
+            {busy ? "登録中…" : "パスキーを登録"}
           </button>
         </>
       )}

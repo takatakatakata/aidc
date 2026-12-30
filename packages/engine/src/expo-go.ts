@@ -25,7 +25,7 @@ import { TryError, type Tryouts, tryInfo } from "./tryout.ts";
 import { newId, now, OperationError, one, run, STALE_MESSAGE } from "./util.ts";
 
 // Expo Go に届ける（要件 Q122 (8)・Q112・Q114。開発計画 M17 段階C）。
-// Expo のアプリを、動かしてみると同じサンドボックスの中で iPhone 用に組み立て、CEO が承認すると Expo に公開する。
+// Expo のアプリを、プレビューと同じサンドボックスの中で iPhone 用に組み立て、CEO が承認すると Expo に公開する。
 // 公開はサンドボックスの外で行い、組み立てたファイルと AIDC が書いた設定だけを送る。トークンを使うところでは、
 // 社員の書いたコードを動かさない（公開の道具には、組み立て済みのファイルを渡すだけで、組み立てさせない）。
 // トークンは保存庫（キーチェーン）にだけ置き、公開の道具には環境変数で渡す。社員には渡さない
@@ -72,12 +72,12 @@ function ownFiles(root: string, other: (rel: string, e: Dirent) => void): string
  *   書かれた道筋が、ここで数えたファイルのどれかであることを確かめる
  */
 export function distFiles(dist: string): string[] {
-  if (!lstatSync(dist).isDirectory()) throw new TryError("組み立てたもの（dist）がフォルダではないため、届けません");
+  if (!lstatSync(dist).isDirectory()) throw new TryError("ビルドしたもの（dist）がフォルダではないため、公開しません");
   const files = ownFiles(dist, (rel, e) => {
     throw new TryError(
       e.isSymbolicLink()
-        ? `組み立てたファイルの中に、シンボリックリンク（${rel}）があるため、届けません。部署に、組み立てたものにリンクを入れないよう依頼してください`
-        : `組み立てたファイルの中に、ふつうのファイルでないもの（${rel}）があるため、届けません`,
+        ? `ビルドしたファイルの中に、シンボリックリンク（${rel}）があるため、公開しません。部署に、ビルドしたものにリンクを入れないよう依頼してください`
+        : `ビルドしたファイルの中に、ふつうのファイルでないもの（${rel}）があるため、公開しません`,
     );
   });
   const have = new Set(files);
@@ -85,7 +85,7 @@ export function distFiles(dist: string): string[] {
   try {
     meta = JSON.parse(readFileSync(join(dist, "metadata.json"), "utf8")) as typeof meta;
   } catch {
-    throw new TryError("組み立てたファイルの一覧（metadata.json）を読めないため、届けません");
+    throw new TryError("ビルドしたファイルの一覧（metadata.json）を読めないため、公開しません");
   }
   // 公開の道具と同じ求め方で道筋を出す（bundle は path.resolve、assets は path.join）。文字でないものは公開の道具が断る
   const named: string[] = [];
@@ -102,7 +102,7 @@ export function distFiles(dist: string): string[] {
   const stray = named.find((n) => !have.has(n));
   if (stray !== undefined)
     throw new TryError(
-      `組み立てたファイルの一覧（metadata.json）が、組み立てたファイルにないもの（${stray.slice(0, 200)}）を指しているため、届けません`,
+      `ビルドしたファイルの一覧（metadata.json）が、ビルドしたファイルにないもの（${stray.slice(0, 200)}）を指しているため、公開しません`,
     );
   return files;
 }
@@ -214,7 +214,7 @@ export function easTool(dataDir: string, o: { fetch?: typeof fetch } = {}): Expo
         j = (await r.json().catch(() => ({}))) as typeof j;
       } catch {
         throw new OperationError(
-          "Expo につながりませんでした。インターネットにつながっているかを確かめてください",
+          "Expo につながりませんでした。インターネットにつながっているかを確認してください",
           409,
         );
       }
@@ -222,7 +222,7 @@ export function easTool(dataDir: string, o: { fetch?: typeof fetch } = {}): Expo
       const name = a?.username ?? a?.accounts?.[0]?.name;
       if (status !== 200 || j.errors?.length || !name)
         throw new OperationError(
-          "Expo がトークンを受け付けませんでした。トークンが正しいか、期限が切れていないかを確かめてください",
+          "Expo がトークンを受け付けませんでした。トークンが正しいか、期限が切れていないかを確認してください",
           409,
         );
       return name;
@@ -413,8 +413,8 @@ export class ExpoDeliveries {
     scan: (text: string) => string[],
   ) {
     if (this.job && this.job.state !== "failed") {
-      if (this.job.projectId === p.projectId) throw new OperationError("届ける準備をしています", 409, true);
-      throw new OperationError("ほかのプロジェクトを届けています。終わってから、もう一度押してください", 409);
+      if (this.job.projectId === p.projectId) throw new OperationError("公開の準備をしています", 409, true);
+      throw new OperationError("ほかのプロジェクトを公開しています。終わってから、もう一度押してください", 409);
     }
     const old = this.job;
     const job: Job = {
@@ -449,14 +449,14 @@ export class ExpoDeliveries {
           const size = statSync(at).size;
           bytes += size;
           if (bytes > MAX_BYTES)
-            throw new TryError(`組み立てたファイルが大きすぎます（${Math.round(MAX_BYTES / 1e6)}MB まで）`);
+            throw new TryError(`ビルドしたファイルが大きすぎます（${Math.round(MAX_BYTES / 1e6)}MB まで）`);
           const buf = readFileSync(at);
           // 組み立てたファイルは文字の並べ方が決まっていないため、2通りに読んで調べる
           for (const t of [buf.toString("latin1"), buf.toString("utf16le")]) for (const x of scan(t)) found.add(x);
         }
         if (found.size)
           throw new TryError(
-            `組み立てたファイルに、${[...found].join("、")}が入っていたため、届けません。部署に、秘密の値をアプリに入れないよう依頼してください`,
+            `ビルドしたファイルに、${[...found].join("、")}が入っていたため、公開しません。部署に、秘密の値をアプリに入れないよう依頼してください`,
           );
         const preview: ExpoPreview = {
           id: newId("expo"),
@@ -479,7 +479,7 @@ export class ExpoDeliveries {
         if (!(e instanceof TryError)) console.error("[expo]", e);
         this.set(job, {
           state: "failed",
-          error: e instanceof TryError ? e.message : "iPhone 用に組み立てる途中で問題が起きました",
+          error: e instanceof TryError ? e.message : "iPhone 用にビルドする途中で問題が起きました",
           log: e instanceof TryError ? e.log : String(e).slice(0, 500),
         });
       }
@@ -560,7 +560,7 @@ export class ExpoDeliveries {
           ),
         );
         const prev = steps.previous();
-        const u = await tool.publish(pub, token, `AIDC から届けた（${now().slice(0, 16).replace("T", " ")}）`);
+        const u = await tool.publish(pub, token, `AIDC から公開した（${now().slice(0, 16).replace("T", " ")}）`);
         // 前に届けたものを消す（消せなくても、届けたことは記録する）
         let removed: "none" | "ok" | "failed" = "none";
         if (prev && prev.groupId !== u.groupId)
@@ -577,7 +577,7 @@ export class ExpoDeliveries {
         const log = e instanceof ToolError || e instanceof TryError ? mask(e.log) : String(e).slice(0, 500);
         this.set(job, {
           state: "failed",
-          error: e instanceof Error && !(e instanceof TypeError) ? e.message : "Expo に届ける途中で問題が起きました",
+          error: e instanceof Error && !(e instanceof TypeError) ? e.message : "Expo に公開する途中で問題が起きました",
           log,
         });
       } finally {
@@ -729,7 +729,7 @@ export function deleteExpoAccount(ctx: Ctx) {
   run(ctx.db, "DELETE FROM expo_account WHERE id = 1");
   addHistory(ctx, {
     kind: "connection_deleted",
-    summary: "Expo の接続を削除しました（トークンを保存庫から消しました）",
+    summary: "Expo の接続を削除しました（トークンを保存庫から削除しました）",
     actorId: ceoId(ctx),
     device: ctx.device ?? null,
     data: { service: "expo" },
@@ -787,7 +787,7 @@ const isExpo = (dir: string) => {
 /** 見分けるときに中を見ないフォルダ */
 const SKIP = new Set(["node_modules", "dist", "build", "out", "ios", "android", "Pods", "参考資料"]);
 
-/** 成果の中の Expo のアプリのフォルダ（作業場所からの相対。Web 版の部品がなく、動かしてみるに出ないものも含む） */
+/** 成果の中の Expo のアプリのフォルダ（作業場所からの相対。Web 版の部品がなく、プレビューに出ないものも含む） */
 function findExpoFolders(root: string): string[] {
   const out: string[] = [];
   const visit = (dir: string, depth: number) => {
@@ -852,18 +852,18 @@ function expoApp(ctx: Ctx, projectId: string) {
 }
 
 function blockedReason(ctx: Ctx, app: NonNullable<ReturnType<typeof expoApp>>, projectId: string): string | null {
-  if (!ctx.expo) return "この AIDC では届けられません";
-  if (!accountRow(ctx)) return "設定 › 外部ツールで Expo を登録すると、届けられます（PCで行います）";
+  if (!ctx.expo) return "この AIDC では公開できません";
+  if (!accountRow(ctx)) return "設定 › 外部ツールで Expo を登録すると、公開できます（PCで行います）";
   if (!ctx.vault?.get(EXPO_TOKEN_KEY))
     return "保存庫に Expo のトークンがありません。設定 › 外部ツールで登録し直してください";
   if (externalMode(ctx.db) !== "all")
-    return "設定 › アクセス権限で外部への送信を止めているため、届けられません（「権限のとおり」のときだけ使えます）";
-  if (!app.modules) return "ライブラリ（node_modules）が入っていないため、組み立てられません";
+    return "設定 › アクセス権限で外部への送信を止めているため、公開できません（「権限のとおり」のときだけ使えます）";
+  if (!app.modules) return "ライブラリ（node_modules）が入っていないため、ビルドできません";
   if (app.sdk !== EXPO_GO_SDK)
     return `このアプリは Expo SDK ${app.sdk ?? "（不明）"} で作られています。iPhone の Expo Go が対応するのは SDK ${EXPO_GO_SDK} です。部署に「Expo SDK ${EXPO_GO_SDK} に合わせてほしい」と依頼してください`;
   const job = ctx.expo.job;
   if (job && job.projectId !== projectId && job.state !== "failed")
-    return "ほかのプロジェクトを届けています。終わると使えます";
+    return "ほかのプロジェクトを公開しています。終わると使えます";
   return null;
 }
 
@@ -881,7 +881,7 @@ const shown = (s: Saved | undefined): ExpoPublished | null =>
       }
     : null;
 
-/** プロジェクトの「iPhone に届ける」の状態 */
+/** プロジェクトの「Expo に公開」の状態 */
 export function expoInfo(ctx: Ctx, projectId: string): ExpoInfo {
   const p = projectRow(ctx.db, projectId);
   if (!p || p.deleted_at) throw new OperationError("プロジェクトが見つかりません", 404);
@@ -903,7 +903,7 @@ const remoteDevice = (ctx: Ctx) => (ctx.device && ctx.device !== "PC" ? ctx.devi
 export function prepareExpo(ctx: Ctx, projectId: string): ExpoInfo {
   const host = toolOf(ctx);
   const app = expoApp(ctx, projectId);
-  if (!app) throw new OperationError("届けられる Expo のアプリが見つかりません", 409, true);
+  if (!app) throw new OperationError("公開できる Expo のアプリが見つかりません", 409, true);
   const blocked = blockedReason(ctx, app, projectId);
   if (blocked) throw new OperationError(blocked, 409);
   const account = accountRow(ctx)?.account ?? "";
@@ -932,7 +932,7 @@ export function prepareExpo(ctx: Ctx, projectId: string): ExpoInfo {
 export function publishExpo(ctx: Ctx, projectId: string, previewId: unknown): ExpoInfo {
   const host = toolOf(ctx);
   const app = expoApp(ctx, projectId);
-  if (!app) throw new OperationError("届けられる Expo のアプリが見つかりません", 409, true);
+  if (!app) throw new OperationError("公開できる Expo のアプリが見つかりません", 409, true);
   const blocked = blockedReason(ctx, app, projectId);
   if (blocked) throw new OperationError(blocked, 409);
   const token = ctx.vault?.get(EXPO_TOKEN_KEY) ?? "";
@@ -972,7 +972,7 @@ export function publishExpo(ctx: Ctx, projectId: string, previewId: unknown): Ex
       run(ctx.db, "UPDATE projects SET expo_published = ? WHERE id = ?", JSON.stringify(saved), projectId);
       addHistory(ctx, {
         kind: "project_expo_published",
-        summary: `「${preview.title}」を Expo Go に届けた（${preview.files}ファイル、${(preview.bytes / 1e6).toFixed(1)}MB、送り先：${preview.account} の ${preview.slug}）${removed === "failed" ? "。前に届けたものは消せなかった" : ""}`,
+        summary: `「${preview.title}」を Expo Go に公開した（${preview.files}ファイル、${(preview.bytes / 1e6).toFixed(1)}MB、送り先：${preview.account} の ${preview.slug}）${removed === "failed" ? "。前に公開したものは削除できなかった" : ""}`,
         actorId: ceoId(ctx),
         departmentId: app.departmentId,
         projectId,
@@ -995,11 +995,11 @@ export async function dropExpo(ctx: Ctx, projectId: string): Promise<ExpoInfo> {
 export async function stopExpo(ctx: Ctx, projectId: string): Promise<ExpoInfo> {
   const host = toolOf(ctx);
   const saved = publishedOf(ctx, projectId);
-  if (!saved) throw new OperationError("届けていません", 409, true);
+  if (!saved) throw new OperationError("公開していません", 409, true);
   const token = ctx.vault?.get(EXPO_TOKEN_KEY);
   if (!token || !accountRow(ctx))
     throw new OperationError(
-      "Expo の接続がないため、AIDC からはやめられません。Expo の接続を登録し直すか、Expo のサイトで消してください",
+      "Expo の接続がないため、AIDC からは公開をやめられません。Expo の接続を登録し直すか、Expo のサイトで削除してください",
       409,
     );
   await host.stop(projectId, token, saved.groupId);

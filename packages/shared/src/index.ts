@@ -169,7 +169,7 @@ export interface AidcBridge {
   pickFolder?(): Promise<string | undefined>;
   /** 文字のファイルを、保存先を選んで保存する（業務履歴の出力・診断ログ。PCだけ）。保存した場所を返す */
   saveText?(fileName: string, text: string): Promise<string | undefined>;
-  /** 動かしてみる窓への操作（PCだけ）。capture は画面の写し（PNG の base64）を返す */
+  /** プレビュー窓への操作（PCだけ）。capture は画面の写し（PNG の base64）を返す */
   tryWindow?(a: TryWindowAction): Promise<string | undefined>;
   /** メニューで選んだ操作を受け取る（PCだけ）。戻り値の関数で受け取りをやめる */
   onCommand?(listener: (command: AppCommand) => void): () => void;
@@ -959,7 +959,7 @@ export interface ProjectDetail extends ProjectSummary {
   permissionMode: PermissionMode | "";
   /** サンドボックスの上書き（空なら会社全体の既定。Q124） */
   fence: Fence | "";
-  /** 実機での確かめに使ってよい端末の印（空なら使わない。Q128） */
+  /** 実機での確認に使ってよい端末の印（空なら使わない。Q128） */
   devices: string[];
   /** 使う素材（Q126） */
   assets: ProjectAsset[];
@@ -1081,7 +1081,7 @@ export interface OpRule {
   createdAt: string;
 }
 
-// ── 動かしてみる（Q122） ─────────────────────────────
+// ── プレビュー（Q122） ─────────────────────────────
 
 /** 開く窓の大きさ */
 export type LaunchDevice = "iphone" | "ipad" | "pc";
@@ -1098,7 +1098,7 @@ export interface Launch {
   device: LaunchDevice;
   /** 部長が添えたものか、AIDC が成果から見分けたものか */
   from: "manager" | "found";
-  /** 種類。ios は iPhone のアプリ（folder が Xcode のプロジェクト .xcodeproj か、署名なしに組み立てた .app。「iPhone に入れる」で使う。Q122 (9)） */
+  /** 種類。ios は iPhone のアプリ（folder が Xcode のプロジェクト .xcodeproj か、署名なしに組み立てた .app。「iPhone にインストール」で使う。Q122 (9)） */
   kind?: "web" | "ios";
 }
 
@@ -1168,7 +1168,7 @@ export interface ExpoPublished {
 
 export type ExpoJobState = "building" | "ready" | "publishing" | "stopping" | "failed";
 
-/** プロジェクトの「iPhone に届ける」 */
+/** プロジェクトの「Expo に公開」 */
 export interface ExpoInfo {
   /** 届けられる Expo のアプリ（なければ null。このときは画面に出さない） */
   app: { title: string; folder: string } | null;
@@ -1182,7 +1182,7 @@ export interface ExpoInfo {
   sdk: number;
 }
 
-/** 設定 › アクセス権限の「iPhone に入れる」（Q122 (9)）。チームの ID・証明書の名前・端末の名前は返さない */
+/** 設定 › アクセス権限の「iPhone にインストール」（Q122 (9)）。チームの ID・証明書の名前・端末の名前は返さない */
 export interface IphoneSetupView {
   /** Xcode が入っているか */
   xcode: boolean;
@@ -1278,7 +1278,7 @@ export interface UnitySetupView {
   checkedAt: string;
 }
 
-/** プロジェクトの「iPhone に入れる」 */
+/** プロジェクトの「iPhone にインストール」 */
 export interface IphoneInfo {
   /** 入れられるアプリ（部長が添えた、種類 ios の動かし方） */
   apps: { title: string; folder: string }[];
@@ -1309,7 +1309,7 @@ export interface TryInfo {
   approval: { id: string; version: number } | null;
 }
 
-/** 動かしてみる窓への操作（PCだけ）。写しは PNG（base64） */
+/** プレビュー窓への操作（PCだけ）。写しは PNG（base64） */
 export type TryWindowAction =
   | { action: "open"; projectId: string }
   | { action: "device"; device: LaunchDevice }
@@ -1365,7 +1365,7 @@ export const REQUEST_STATUS_LABEL: Record<CeoRequestStatus, string> = {
 export const REQUEST_KIND_LABEL: Record<CeoRequestKind, string> = {
   plan_review: "計画書の確認",
   stage_approval: "承認段階",
-  completion_approval: "完了の承認",
+  completion_approval: "完了承認",
   question: "質問",
   report: "報告",
   decision: "決裁依頼",

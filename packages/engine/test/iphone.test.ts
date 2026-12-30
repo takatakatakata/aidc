@@ -264,7 +264,7 @@ describe("iPhone に入れる：準備の様子", () => {
     expect(deviceErrorText("Developer Mode is disabled")).toContain("デベロッパモード");
     expect(deviceErrorText("The device is unavailable")).toContain("つながりませんでした");
     expect(deviceErrorText("A valid provisioning profile for this executable was not found")).toContain("署名が");
-    expect(deviceErrorText("何か")).toBe("iPhone に入れられませんでした");
+    expect(deviceErrorText("何か")).toBe("iPhone にインストールできませんでした");
     const masked = maskSigning(
       'Signing Identity: "Apple Development: 山田 太郎 (ABCDE12345)"\nyamada@example.com TEAM000001 端末の名前',
       [TEAM, "端末の名前"],
@@ -274,7 +274,7 @@ describe("iPhone に入れる：準備の様子", () => {
   });
 });
 
-describe("iPhone に入れる：社員が組み立てた .app の確かめ", () => {
+describe("iPhone に入れる：社員がビルドした .app の確認", () => {
   it("実機向けの arm64 なら通し、シミュレーター向け・ほかの CPU・Mach-O でないものは断る", () => {
     expect(machOProblem(machO())).toBeNull();
     expect(machOProblem(machO({ platform: 7 }))).toContain("シミュレーター向け");
@@ -292,7 +292,7 @@ describe("iPhone に入れる：社員が組み立てた .app の確かめ", () 
     expect(machOProblem(Buffer.concat([fat, thin]))).toBeNull();
   });
 
-  it("中身を確かめて大きさを返す。拡張・外を指すリンク・シミュレーター向け・場所の誤りは断る", async () => {
+  it("中身を確認して大きさを返す。拡張・外を指すリンク・シミュレーター向け・場所の誤りは断る", async () => {
     const root = temp("iapp");
     const { folder } = fakeApp(root);
     const ok = await checkIosApp(root, folder);
@@ -317,7 +317,7 @@ describe("iPhone に入れる：社員が組み立てた .app の確かめ", () 
     await expect(checkIosApp(root, link.folder)).rejects.toThrow(/外を指すリンク/);
   });
 
-  it("部長は種類 ios で .app を添え、動かしてみるには出さない", () => {
+  it("部長は種類 ios で .app を添え、プレビューには出さない", () => {
     expect(normalizeLaunch({ title: "ゲーム", folder: "build/Game.app", kind: "ios" })).toEqual({
       title: "ゲーム",
       folder: "build/Game.app",
@@ -359,8 +359,8 @@ function fakeProject(root: string, name = "Game") {
   return { dir, folder: `ios/${name}.xcodeproj` };
 }
 
-describe("iPhone に入れる：Xcode のプロジェクトを AIDC が組み立てる", () => {
-  it("プロジェクトの場所と中身を確かめ、プロジェクトのフォルダごとの大きさを返す", () => {
+describe("iPhone に入れる：Xcode のプロジェクトを AIDC がビルドする", () => {
+  it("プロジェクトの場所と中身を確認し、プロジェクトのフォルダごとの大きさを返す", () => {
     const root = temp("iphone-proj");
     const { dir, folder } = fakeProject(root);
     expect(checkIosProject(root, folder)).toMatchObject({
@@ -391,7 +391,7 @@ describe("iPhone に入れる：Xcode のプロジェクトを AIDC が組み立
     expect(xcodeHelpersIn(ps, new Date("Sun Dec 20 17:50:00 2026").getTime())).toEqual([102]);
   });
 
-  it("組み立てのサンドボックスは、通信を断り、写しと一時フォルダ（AIDC 自身のものを除く）にだけ書かせる", () => {
+  it("ビルドのサンドボックスは、通信を断り、写しと一時フォルダ（AIDC 自身のものを除く）にだけ書かせる", () => {
     const p = xcodeBuildProfile({
       work: "/T/aidc-own/aidc-iphone-x",
       macTmp: "/T",
@@ -490,7 +490,7 @@ describe("iPhone に入れる：プロジェクトから", () => {
     await cleaned(before);
   });
 
-  it("添えた Xcode のプロジェクトを、写して組み立ててから署名して入れ、組み立てたアプリの大きさを残す", async () => {
+  it("添えた Xcode のプロジェクトを、写してビルドしてから署名して入れ、ビルドしたアプリの大きさを残す", async () => {
     const s = setup();
     const { folder } = fakeProject(s.root);
     const before = left();
@@ -515,7 +515,7 @@ describe("iPhone に入れる：プロジェクトから", () => {
     await cleaned(before);
   });
 
-  it("組み立てられなければ、理由を示して入れない", async () => {
+  it("ビルドできなければ、理由を示して入れない", async () => {
     const s = setup(fakeIphoneTool({ fail: "build" }));
     const { folder } = fakeProject(s.root);
     await callToolAsync(s.engine.ctx, s.manager, "set_launch", {
@@ -524,7 +524,7 @@ describe("iPhone に入れる：プロジェクトから", () => {
     await installIphone(s.engine.ctx, s.id, 0);
     expect(await s.until(["done", "failed"])).toMatchObject({
       state: "failed",
-      error: expect.stringContaining("Xcode で組み立てられませんでした"),
+      error: expect.stringContaining("Xcode でビルドできませんでした"),
     });
     expect(s.tool.calls).toEqual(["build Game.xcodeproj"]);
   });
@@ -536,7 +536,7 @@ describe("iPhone に入れる：プロジェクトから", () => {
       items: [{ title: "3D ゲーム", folder, device: "iphone", kind: "ios" }],
     });
     await installIphone(s.engine.ctx, s.id, 0);
-    await expect(installIphone(s.engine.ctx, s.id, 0)).rejects.toThrow(/入れています/);
+    await expect(installIphone(s.engine.ctx, s.id, 0)).rejects.toThrow(/インストールしています/);
     const j = await s.until(["done", "failed"]);
     expect(j).toMatchObject({ state: "failed", error: "iPhone のロックを外して、もう一度押してください" });
     expect(
@@ -560,7 +560,7 @@ describe("iPhone に入れる：プロジェクトから", () => {
     await expect(installIphone(s.engine.ctx, s.id, 0)).rejects.toThrow(/「3D ゲーム」：実行ファイル/);
   });
 
-  it("set_launch は .app を確かめ、入れられないものは理由を返して記録しない", async () => {
+  it("set_launch は .app を確認し、入れられないものは理由を返して記録しない", async () => {
     const s = setup();
     const sim = fakeApp(s.root, "Sim.app", { exe: machO({ platform: 7 }) });
     const r = await callToolAsync(s.engine.ctx, s.manager, "set_launch", {

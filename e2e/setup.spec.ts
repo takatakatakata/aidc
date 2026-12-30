@@ -21,8 +21,8 @@ test("新しい会社で起動すると初回の案内が開き、Claude Code・
     // 手順1：Claude Code の状態（試験では試験用の応答）と、確かめ直すボタン
     await expect(guide.getByText("手順 1 / 3：Claude Code")).toBeVisible();
     await expect(guide.getByText("試験用の応答で動いています（開発用）")).toBeVisible();
-    await guide.getByRole("button", { name: "もう一度確かめる" }).click();
-    await expect(guide.getByRole("button", { name: "もう一度確かめる" })).toBeEnabled();
+    await guide.getByRole("button", { name: "再確認" }).click();
+    await expect(guide.getByRole("button", { name: "再確認" })).toBeEnabled();
 
     // 手順2：作業フォルダ。選ばなければデータ領域の中で作業する
     await guide.getByRole("button", { name: "次へ" }).click();
@@ -42,7 +42,7 @@ test("新しい会社で起動すると初回の案内が開き、Claude Code・
     await toolbar(win).getByRole("button", { name: "設定" }).click();
     await win.getByRole("button", { name: "初回設定手順", exact: true }).click();
     await expect(win.getByText("ダウンロードとインストール")).toBeVisible();
-    await expect(win.getByText(/いまの状態：試験用の応答で動いています/)).toBeVisible();
+    await expect(win.getByText(/現在の状態：試験用の応答で動いています/)).toBeVisible();
     await win.getByRole("button", { name: "初回の案内を開く" }).click();
     await expect(guide).toBeVisible();
     await guide.getByRole("button", { name: "閉じる" }).click();

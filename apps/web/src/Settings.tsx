@@ -86,7 +86,7 @@ export const SETTING_LABELS: Record<Key, string> = {
   "ai.member.effort": "実務役の初期の effort レベル",
   "power.preventSleep": "作業中はスリープを防ぐ",
   "app.resident": "メニューバーに常駐する",
-  "app.updateCheck": "新しい版を確かめる",
+  "app.updateCheck": "新しい版の確認",
   "run.taskMinutes": "1回の作業の時間の上限",
   "run.workflowSize": "UltraCode の規模",
   "run.totalMinutes": "1回のプロジェクトの総実行時間の上限",
@@ -105,7 +105,7 @@ export const SETTING_LABELS: Record<Key, string> = {
   "access.external": "外部への送信",
   "access.permissionMode": "権限モード",
   "access.fence": "サンドボックス",
-  "access.claudeTools": "社員に使わせてよいスキル・プラグイン・MCP",
+  "access.claudeTools": "社員に許可するスキル・プラグイン・MCP",
   "access.policy": "auto モードの拒否ルール",
   "data.historyDays": "業務履歴の保存期間",
   "data.maskPatterns": "APIキーなどの決まった形も伏せる",
@@ -192,7 +192,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
               disabled={changed.length === 0 || saving}
               onClick={() => void save()}
             >
-              保存する
+              保存
             </button>
           </>
         )
@@ -287,7 +287,7 @@ function show(k: Key, v: string) {
   if (k.endsWith(".effort")) return EFFORTS.find(([m]) => m === v)?.[1] ?? v;
   if (k === "power.preventSleep") return v === "1" ? "防ぐ" : "防がない";
   if (k === "app.resident") return v === "1" ? "常駐する" : "常駐しない";
-  if (k === "app.updateCheck") return v === "1" ? "確かめる" : "確かめない";
+  if (k === "app.updateCheck") return v === "1" ? "確認する" : "確認しない";
   if (k === "data.maskPatterns") return v === "1" ? "伏せる" : "伏せない";
   if (k === "mobile.enabled") return v === "1" ? "有効" : "無効";
   if (k === "data.historyDays") return historyDaysText(v);
@@ -416,26 +416,26 @@ function AiTab({ value, set }: TabProps) {
             <Row
               label="Claude Code の更新"
               value={`${health.state.health.agentCheck.previous} → ${health.state.health.agentCheck.version}`}
-              note={`${when(health.state.health.agentCheck.checkedAt)}の起動で確かめました：${health.state.health.agentCheck.available ? "使えます" : health.state.health.agentCheck.detail}`}
+              note={`${when(health.state.health.agentCheck.checkedAt)}の起動で確認しました：${health.state.health.agentCheck.available ? "使えます" : health.state.health.agentCheck.detail}`}
               bad={!health.state.health.agentCheck.available}
             />
           )}
         </div>
         <div className="test-row">
           <button type="button" className="btn" disabled={test.busy} onClick={() => void runTest()}>
-            {test.busy ? "確かめています…" : "接続テスト"}
+            {test.busy ? "確認中…" : "接続テスト"}
           </button>
           <span className="muted" aria-live="polite">
             {test.status
-              ? `${when(test.status.checkedAt)}に確かめました：${test.status.available ? "使えます" : "使えません"}`
-              : "Claude Code の導入とログインを確かめます。AIには依頼しないので、利用枠は使いません"}
+              ? `${when(test.status.checkedAt)}に確認しました：${test.status.available ? "使えます" : "使えません"}`
+              : "Claude Code の導入とログインを確認します。AIには依頼しないので、使用量は増えません"}
           </span>
         </div>
         <Notice text={test.error} />
       </section>
 
       <section className="section">
-        <h3>利用枠</h3>
+        <h3>使用量</h3>
         {usage.data && <UsageWindows usage={usage.data} />}
       </section>
 
@@ -518,7 +518,8 @@ function NumberField({
   );
 }
 
-function Toggle({ k, on, off, help, value, set }: TabProps & { k: Key; on: string; off: string; help: string }) {
+/** スイッチ。オンにすると何が起きるかを on に書き、オンとオフで文を変えない（要件 Q131） */
+function Toggle({ k, on, help, value, set }: TabProps & { k: Key; on: string; help: string }) {
   const id = useId();
   return (
     <Field label={SETTING_LABELS[k]} id={id} help={help}>
@@ -529,7 +530,7 @@ function Toggle({ k, on, off, help, value, set }: TabProps & { k: Key; on: strin
           checked={value(k) === "1"}
           onChange={(e) => set(k, e.target.checked ? "1" : "0")}
         />
-        {value(k) === "1" ? on : off}
+        {on}
       </label>
     </Field>
   );
@@ -628,7 +629,6 @@ function OfficeTab({ value, set }: TabProps) {
         <Toggle
           k="office.bubbles"
           on="表示する"
-          off="表示しない"
           help="名前の札を出していないとき、対応待ち・停止中の社員の頭の上に状態を吹き出しで示します。Messageのやり取りの吹き出しは、これによらず出します"
           value={value}
           set={set}
@@ -636,7 +636,6 @@ function OfficeTab({ value, set }: TabProps) {
         <Toggle
           k="office.motion"
           on="動かす"
-          off="止める"
           help="止めると、社員は席や窓口にとどまります。OSで動きを減らす設定をしている場合は、これによらず止めた状態で開きます"
           value={value}
           set={set}
@@ -689,7 +688,7 @@ function RunTab({ value, set }: TabProps) {
           k="run.concurrency"
           min={1}
           max={8}
-          help="全体で同時に動かす作業（部長とメンバーの実行）の数。既定は1。増やすと、別のプロジェクトの作業や、同じプロジェクトの中で互いに待つ必要のないステップを同時に動かします。利用枠を早く使います"
+          help="全体で同時に動かす作業（部長とメンバーの実行）の数。既定は1。増やすと、別のプロジェクトの作業や、同じプロジェクトの中で互いに待つ必要のないステップを同時に動かしますが、使用制限に早く達します"
           value={value}
           set={set}
         />
@@ -697,7 +696,7 @@ function RunTab({ value, set }: TabProps) {
           k="run.perProject"
           min={1}
           max={8}
-          help="1つのプロジェクトで同時に動かすメンバーの作業の数。既定は3。部長が並列にする計画を立てたときに使います。同じ社員は1件ずつです。並列にすると早く終わりますが、作業の総量は減らず、利用枠を早く使います"
+          help="1つのプロジェクトで同時に動かすメンバーの作業の数。既定は3。部長が並列にする計画を立てたときに使います。同じ社員は1件ずつです。並列にすると早く終わりますが、作業の総量は減らず、使用制限に早く達します"
           value={value}
           set={set}
         />
@@ -744,7 +743,6 @@ function RunTab({ value, set }: TabProps) {
         <Toggle
           k="run.approvalHint"
           on="はじめから印を付ける"
-          off="印を付けない"
           help="部長が計画書で「CEOの承認を勧める」としたステップに、確認の画面を開いた時から承認の印を付けます。計画の変更では、これによらず、前の版で選んだステップ（まだ終わっていないもの）に印を付けます。印はいつでも外せます"
           value={value}
           set={set}
@@ -755,7 +753,7 @@ function RunTab({ value, set }: TabProps) {
         <Choice
           k="run.workflowSize"
           options={WORKFLOW_SIZE}
-          help={`UltraCode の権限を持つ社員が、1回の作業の中でサブエージェントを並列に動かすときの規模の目安。1つのワークフローで同時に動くのは、小は${WORKFLOW_MAX_CONCURRENT.small}件まで、中は${WORKFLOW_MAX_CONCURRENT.medium}件まで、大は${WORKFLOW_MAX_CONCURRENT.large}件まで。既定は小。大きくすると利用枠を早く使います`}
+          help={`UltraCode の権限を持つ社員が、1回の作業の中でサブエージェントを並列に動かすときの規模の目安。1つのワークフローで同時に動くのは、小は${WORKFLOW_MAX_CONCURRENT.small}件まで、中は${WORKFLOW_MAX_CONCURRENT.medium}件まで、大は${WORKFLOW_MAX_CONCURRENT.large}件まで。既定は小。大きくすると使用制限に早く達します`}
           value={value}
           set={set}
         />
@@ -765,7 +763,7 @@ function RunTab({ value, set }: TabProps) {
         <Choice
           k="run.onPause"
           options={ON_PAUSE}
-          help="「すぐに止める」では、AIの作業を途中で止めます。再開すると、止めたところから状況を確かめて続けます"
+          help="「すぐに止める」では、AIの作業を途中で止めます。再開すると、止めたところから状況を確認して続けます"
           value={value}
           set={set}
         />
@@ -779,7 +777,6 @@ function RunTab({ value, set }: TabProps) {
         <Toggle
           k="app.resident"
           on="常駐する"
-          off="常駐しない"
           help="ウィンドウを閉じても、メニューバーのアイコンから作業を続けます。常駐しない場合は、ウィンドウを閉じるとAIDCを終了し、作業は次の起動で続きから進めます"
           value={value}
           set={set}
@@ -787,16 +784,14 @@ function RunTab({ value, set }: TabProps) {
         <Toggle
           k="power.preventSleep"
           on="防ぐ"
-          off="防がない"
           help="AIが作業している間だけ、PCがスリープしないようにします。ノートPCを閉じたときや電源を切ったときは止まります"
           value={value}
           set={set}
         />
         <Toggle
           k="app.updateCheck"
-          on="確かめる"
-          off="確かめない"
-          help="起動したときと1日に1回、GitHub で公開している最新の版だけを確かめ、新しい版があれば画面の左上に示します。利用者の情報は送りません。押すまでは、ダウンロードも入れ替えもしません"
+          on="確認する"
+          help="起動したときと1日に1回、GitHub で公開している最新の版だけを確認し、新しい版があれば画面の左上に示します。利用者の情報は送りません。押すまでは、ダウンロードも入れ替えもしません"
           value={value}
           set={set}
         />
@@ -806,8 +801,7 @@ function RunTab({ value, set }: TabProps) {
         <Toggle
           k="run.showCost"
           on="表示する"
-          off="表示しない"
-          help="Claude Code が返す、APIで実行した場合の参考の料金を利用枠の画面に出します。サブスクリプションで請求される額ではありません"
+          help="Claude Code が返す、APIで実行した場合の参考の料金を使用量の画面に出します。サブスクリプションで請求される額ではありません"
           value={value}
           set={set}
         />
@@ -902,7 +896,7 @@ function CompanyTab() {
           元に戻す
         </button>
         <button type="button" className="btn primary" disabled={!changed || busy} onClick={() => void save()}>
-          保存する
+          保存
         </button>
       </div>
     </section>

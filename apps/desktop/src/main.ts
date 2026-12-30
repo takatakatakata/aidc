@@ -45,9 +45,9 @@ let service: RunningService | undefined;
 let quitting = false;
 let tray: Tray | undefined;
 let sleepBlocker: number | undefined;
-/** AIDC の画面のウィンドウ（動かしてみる窓と区別する） */
+/** AIDC の画面のウィンドウ（プレビューのウィンドウと区別する） */
 let mainWindow: BrowserWindow | undefined;
-/** 動かしてみる窓（Q122） */
+/** プレビューのウィンドウ（Q122） */
 const tryWindow = new TryWindow({
   preload: join(__dirname, "preload.cjs"),
   load: (win, projectId) => loadRenderer(win, { try: projectId }),
@@ -226,7 +226,7 @@ async function boot() {
     return path;
   });
 
-  // 動かしてみる窓（Q122）。開くのは実行サービスが準備したものだけで、住所は画面から受け取らない
+  // プレビューのウィンドウ（Q122）。開くのは実行サービスが準備したものだけで、住所は画面から受け取らない
   cleanPartitions(app.getPath("userData"), tryPartitions(service.store.db));
   ipcMain.handle("aidc:tryWindow", async (event, a: TryWindowAction) => {
     if (!isTrustedSender(event.senderFrame?.url) || !a || typeof a !== "object") return undefined;
@@ -429,7 +429,7 @@ function buildMenu() {
       {
         label: "表示",
         submenu: [
-          { role: "reload", label: "読み直す" },
+          { role: "reload", label: "再読み込み" },
           { role: "toggleDevTools", label: "開発者ツール" },
           { type: "separator" },
           { role: "resetZoom", label: "実際のサイズ" },
@@ -496,7 +496,7 @@ function showWindow(): BrowserWindow {
   return win;
 }
 
-/** AIDC の画面を読み込む。query で、動かしてみる窓の操作の帯などを選ぶ */
+/** AIDC の画面を読み込む。query で、プレビューのウィンドウの操作の帯などを選ぶ */
 function loadRenderer(win: BrowserWindow, query: Record<string, string> = {}): Promise<void> {
   const dev = process.env.VITE_DEV_URL;
   if (!dev) return win.loadFile(join(__dirname, "renderer", "index.html"), { query });

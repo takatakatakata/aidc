@@ -32,7 +32,7 @@ import {
 } from "../src/tryout.ts";
 import { TurnConnector } from "./turns.ts";
 
-// 動かしてみる（要件 Q122）：成果の写しをサンドボックスの中で組み立て、できたものだけをこの Mac の中だけで配る
+// プレビュー（要件 Q122）：成果の写しをサンドボックスの中で組み立て、できたものだけをこの Mac の中だけで配る
 
 const temp = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `aidc-${name}-`)));
 const put = (root: string, files: Record<string, string>) => {
@@ -44,7 +44,7 @@ const put = (root: string, files: Record<string, string>) => {
 };
 const node = async () => (await realNode()) ?? process.execPath;
 
-describe("動かしてみる：サンドボックス", () => {
+describe("プレビュー：サンドボックス", () => {
   it("すべてを断ったうえで、書ける場所を1つだけ許す。決まりの文に入れられない名前は断る", () => {
     const p = fenceProfile({ work: "/w", readable: ["/n"] });
     expect(p).toContain("(deny default)");
@@ -113,8 +113,8 @@ describe("動かしてみる：サンドボックス", () => {
   }, 20_000);
 });
 
-describe("動かしてみる：動かし方", () => {
-  it("組み立てるもの（Expo・Vite）を先に、そのまま開けるページをあとに並べる", () => {
+describe("プレビュー：動かし方", () => {
+  it("ビルドするもの（Expo・Vite）を先に、そのまま開けるページをあとに並べる", () => {
     const root = put(temp("find"), {
       "game/index.html": "<title>くらげ</title>",
       "app/package.json": JSON.stringify({
@@ -162,22 +162,22 @@ describe("動かしてみる：動かし方", () => {
   });
 });
 
-describe("動かしてみる：添えたときの返事", () => {
-  it("確かめた範囲だけを言い、iPhone のプロジェクトは組み立てていないことを伝える", () => {
+describe("プレビュー：添えたときの返事", () => {
+  it("確認した範囲だけを言い、iPhone のプロジェクトはビルドしていないことを伝える", () => {
     const base = { title: "ゲーム", output: ".", device: "iphone", from: "manager" } as const;
-    expect(launchCheckText({ ...base, folder: "app", command: "npm run build" })).toMatch(/組み立てられ/);
+    expect(launchCheckText({ ...base, folder: "app", command: "npm run build" })).toMatch(/ビルドでき/);
     const files = launchCheckText({ ...base, folder: "build/web", command: "" });
     expect(files).toMatch(/ファイルがそろっている/);
-    expect(files).toMatch(/組み立てはしていません/);
+    expect(files).toMatch(/ビルドはしていません/);
     const project = launchCheckText({ ...base, folder: "ios/Game.xcodeproj", command: "", kind: "ios" });
     expect(project).toMatch(/Xcode のプロジェクトの形/);
-    expect(project).toMatch(/まだ組み立てていません/);
-    expect(project).not.toMatch(/組み立てられることを確かめ/);
+    expect(project).toMatch(/まだビルドしていません/);
+    expect(project).not.toMatch(/ビルドられることを確認/);
     expect(launchCheckText({ ...base, folder: "Game.app", command: "", kind: "ios" })).toMatch(/アプリの中身/);
   });
 });
 
-describe("動かしてみる：プロジェクトで動かす", () => {
+describe("プレビュー：プロジェクトで動かす", () => {
   const engines: Engine[] = [];
   afterEach(async () => {
     for (const e of engines.splice(0)) await e.stop();
@@ -274,7 +274,7 @@ describe("動かしてみる：プロジェクトで動かす", () => {
     });
   const item = { title: "アプリ", folder: "app", command: "npm run build", output: "dist", device: "iphone" };
 
-  it("部長が添えた動かし方を、実際に組み立てて確かめてから記録する。完了の前でも動かせる", async () => {
+  it("部長が添えた動かし方を、実際にビルドして確認してから記録する。完了の前でも動かせる", async () => {
     const s = setup();
     built(
       s.root,
@@ -314,17 +314,17 @@ describe("動かしてみる：プロジェクトで動かす", () => {
     expect(readdirSync(join(ownTmpDir(), String(work)))).toEqual(["site"]);
   }, 30_000);
 
-  it("組み立てられない動かし方は、理由と出力を返し、記録しない", async () => {
+  it("ビルドできない動かし方は、理由と出力を返し、記録しない", async () => {
     const s = setup();
     const call = (i: object) => callToolAsync(s.engine.ctx, s.manager, "set_launch", { items: [i] });
     built(s.root, `console.error("部品がありません"); process.exit(2)`);
     const failed = await call(item);
     expect(failed.isError).toBe(true);
-    expect(failed.text).toContain("組み立てに失敗しました");
+    expect(failed.text).toContain("ビルドに失敗しました");
     expect(failed.text).toContain("部品がありません");
     // 前の組み立ての残りを、成功と取り違えない
     built(s.root, "");
-    expect((await call(item)).text).toContain("組み立てたもの（dist）が見つかりません");
+    expect((await call(item)).text).toContain("ビルドしたもの（dist）が見つかりません");
     // 外を指すリンクを配らない
     built(s.root, `require("node:fs").symlinkSync(${JSON.stringify(homedir())}, "dist")`);
     expect((await call(item)).text).toContain("見つかりません");
@@ -337,7 +337,7 @@ describe("動かしてみる：プロジェクトで動かす", () => {
     expect((await callToolAsync(s.engine.ctx, member, "set_launch", { items: [item] })).isError).toBe(true);
   }, 60_000);
 
-  it("気づいたことは、進行中のプロジェクトの部屋に、画面の写しを添えて送る", () => {
+  it("気づいたことは、進行中のプロジェクトの部屋に、スクリーンショットを添えて送る", () => {
     const s = setup();
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2]).toString("base64");
     sendTryNote(s.engine.ctx, s.id, { text: "得点が見えない", shot: png });
@@ -351,14 +351,14 @@ describe("動かしてみる：プロジェクトで動かす", () => {
     expect(() => sendTryNote(s.engine.ctx, s.id, { text: "a" })).toThrow(/新しいプロジェクト/);
   });
 
-  it("完了の承認を待っている間は、差し戻す指摘として送る。先に対応されていれば受け付けない", () => {
+  it("完了承認を待っている間は、差し戻す指摘として送る。先に対応されていれば受け付けない", () => {
     const s = setup();
     const id = createCeoRequest(s.engine.ctx, {
       runId: s.runId,
       departmentId: queries.org(s.store.db).departments[0]?.id ?? "",
       fromId: s.manager.employeeId,
       kind: "completion_approval",
-      title: "完了の承認",
+      title: "完了承認",
       body: "できました",
     });
     s.phase("completion_review");

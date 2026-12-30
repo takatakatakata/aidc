@@ -25,7 +25,7 @@ function fakeProject(folder: string) {
   writeFileSync(join(folder, "ios", "Game.pck"), "pck");
 }
 
-test("iPhone に入れる：準備の様子と Godot を見て、プロジェクトから組み立てて入れると業務履歴に残る", async () => {
+test("iPhone に入れる：準備の様子と Godot を見て、プロジェクトからビルドして入れると業務履歴に残る", async () => {
   test.setTimeout(120_000);
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-iphone-"));
   const folder = mkdtempSync(join(tmpdir(), "aidc-e2e-iphone-app-"));
@@ -74,11 +74,11 @@ test("iPhone に入れる：準備の様子と Godot を見て、プロジェク
     await expect(godot).toContainText("/Applications/Godot.app（4.8.stable.official.fake）");
     await godot.getByText("社員に付けるスキル「godot」").click();
     await expect(godot.locator("pre")).toContainText("name: godot");
-    await expect(godot.locator("pre")).toContainText("Xcode の組み立て（`xcodebuild`）をしない");
+    await expect(godot.locator("pre")).toContainText("Xcode のビルド（`xcodebuild`）をしない");
     await expect(godot.getByRole("textbox")).toHaveCount(0);
     await godot.scrollIntoViewIfNeeded();
     await shot(win, "iphone-1b-godot.png");
-    await godot.getByRole("button", { name: "確かめ直す" }).click();
+    await godot.getByRole("button", { name: "再確認" }).click();
     await expect(godot).toContainText("使えます");
 
     // Unity：使える状態と、スキル、CEO への注意
@@ -92,7 +92,7 @@ test("iPhone に入れる：準備の様子と Godot を見て、プロジェク
     await unity.getByText("社員に付けるスキル「unity」").click();
     await unity.scrollIntoViewIfNeeded();
     await shot(win, "iphone-1c-unity.png");
-    await unity.getByRole("button", { name: "確かめ直す" }).click();
+    await unity.getByRole("button", { name: "再確認" }).click();
     await expect(unity).toContainText("使えます");
     await win.keyboard.press("Escape");
 
@@ -125,16 +125,16 @@ test("iPhone に入れる：準備の様子と Godot を見て、プロジェク
 
     await toolbar(win).getByRole("button", { name: "プロジェクト一覧", exact: true }).click();
     await win.getByRole("dialog", { name: "プロジェクト" }).getByRole("button", { name: "3D ゲーム" }).click();
-    // 種類 ios のアプリは、動かしてみるには出さない
-    await expect(win.getByRole("region", { name: "動かしてみる" })).toHaveCount(0);
-    const sec = win.getByRole("region", { name: "iPhone に入れる", exact: true });
+    // 種類 ios のアプリは、プレビューには出さない
+    await expect(win.getByRole("region", { name: "プレビュー" })).toHaveCount(0);
+    const sec = win.getByRole("region", { name: "iPhone にインストール", exact: true });
     await expect(sec).toContainText("ios/Game.xcodeproj");
     await sec.scrollIntoViewIfNeeded();
     await shot(win, "iphone-2-detail.png");
-    const button = sec.getByRole("button", { name: "iPhone に入れる" });
+    const button = sec.getByRole("button", { name: "iPhone にインストール" });
     await button.click();
     await expect(sec).toContainText("「3D ゲーム」をiPhone 17に入れて起動しました", { timeout: 20_000 });
-    await expect(sec.getByRole("button", { name: "もう一度入れる" })).toBeEnabled();
+    await expect(sec.getByRole("button", { name: "再インストール" })).toBeEnabled();
     await shot(win, "iphone-3-done.png");
     const h = db.prepare("SELECT summary FROM history WHERE kind = 'project_iphone_installed'").all() as {
       summary: string;
@@ -143,9 +143,9 @@ test("iPhone に入れる：準備の様子と Godot を見て、プロジェク
       expect.stringContaining("「3D ゲーム」を iPhone（iPhone 17）に入れて起動した"),
     ]);
 
-    // 実機での確かめ（Q128）：CEO が端末を選ぶと、部署がその端末を使えるようになる。端末の識別子は出さない
+    // 実機での確認（Q128）：CEO が端末を選ぶと、部署がその端末を使えるようになる。端末の識別子は出さない
     const perm = win.getByRole("region", { name: "権限プロンプト" });
-    await expect(perm).toContainText("実機での確かめ");
+    await expect(perm).toContainText("実機での確認");
     await perm.getByRole("button", { name: "端末を選ぶ" }).click();
     const pick = perm.getByRole("checkbox", { name: /iPhone 17/ });
     // 保存してから印が付く（状態は実行サービスが持つ）
@@ -156,7 +156,7 @@ test("iPhone に入れる：準備の様子と Godot を見て、プロジェク
     await perm.scrollIntoViewIfNeeded();
     await shot(win, "iphone-4-devices.png");
     expect(db.prepare("SELECT summary FROM history WHERE kind = 'project_devices'").all()).toEqual([
-      { summary: "「3D ゲーム」で、部署が実機で確かめるときに使ってよい端末を1台にした" },
+      { summary: "「3D ゲーム」で、部署が実機で確認するときに使ってよい端末を1台にした" },
     ]);
     db.close();
   } finally {

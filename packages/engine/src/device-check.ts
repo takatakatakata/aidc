@@ -25,7 +25,7 @@ import { now, OperationError, one, run } from "./util.ts";
 // この Mac につないだ（ケーブルか同じ Wi-Fi）CEO の iPhone・iPad で、プロジェクトのアプリ（AIDC がプロジェクトごとに決めた ID のもの）
 // だけを引数付きで起動し、終わるのを待って、アプリの保存領域から記録と写しを持ち帰る。Mac 版の capture_game の実機版。
 // - 使ってよい端末は、CEO がプロジェクトごとに選ぶ（UDID から作った印で覚える）。外部への送信が「権限のとおり」のときだけ
-// - 実機を使う作業は、CEO の「iPhone に入れる」と合わせて AIDC 全体で同時に1つ
+// - 実機を使う作業は、CEO の「iPhone にインストール」と合わせて AIDC 全体で同時に1つ
 // - 端末の名前・識別子は、返事・記録・持ち帰った文字のファイルから伏せる
 
 export const DEVICE_DIR = `${CACHE_DIR}/device`;
@@ -254,7 +254,7 @@ export function setProjectDevices(ctx: Ctx, projectId: string, keys: unknown): {
   addHistory(ctx, {
     kind: "project_devices",
     summary: next.length
-      ? `「${p.title}」で、部署が実機で確かめるときに使ってよい端末を${next.length}台にした`
+      ? `「${p.title}」で、部署が実機で確認するときに使ってよい端末を${next.length}台にした`
       : `「${p.title}」で、部署が実機を使わないようにした`,
     projectId,
     device: ctx.device ?? null,
@@ -360,7 +360,7 @@ export async function checkOnDevice(
         isError: true,
       };
     }
-    lines.push(`実機（${device.model}・iOS ${device.os}）で確かめました。`);
+    lines.push(`実機（${device.model}・iOS ${device.os}）で確認しました。`);
     // 入れる（Q122 (9) と同じ方法）
     if (source) {
       const plan = await iphone.setup(false, deviceKey(device.udid));
@@ -463,7 +463,7 @@ export async function checkOnDevice(
     if (notable.length) lines.push("", "アプリの出力（AIDC の行と、例外・エラー）：", ...notable);
     addHistory(ctx, {
       kind: "tool:check_on_device",
-      summary: `実機（${device.model}）で確かめた：${done.join("・") || "何もできなかった"}`,
+      summary: `実機（${device.model}）で確認した：${done.join("・") || "何もできなかった"}`,
       actorId: who.employeeId,
       runId: who.runId,
       taskId: who.taskId,

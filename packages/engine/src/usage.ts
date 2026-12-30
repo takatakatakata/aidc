@@ -1,4 +1,4 @@
-// 利用枠（要件「利用枠の表示」）。Claude Code が実行ごとに出す利用上限の状態を記録し、
+// 利用枠（要件「使用量の表示」）。Claude Code が実行ごとに出す利用上限の状態を記録し、
 // 上限に達したら新しい作業を始めず、リセット予定を過ぎたら回復を確かめて再開する。
 import type { DatabaseSync } from "node:sqlite";
 import type { AgentStatus, UsageResponse, UsageWindow, WaitingJob } from "@aidc/shared";

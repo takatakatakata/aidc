@@ -51,13 +51,13 @@ export interface Tailscale {
   serve(port: number, ownedBefore: boolean): Promise<MobileStatus>;
   /** この実行サービスへの中継をやめる（ほかの用途の中継には触れない） */
   unserve(port: number): Promise<MobileStatus>;
-  /** 動かしてみる（Q122）のアプリを、開いている間だけ別のポートに中継する */
+  /** プレビュー（Q122）のアプリを、開いている間だけ別のポートに中継する */
   tryRelay: TryRelay;
   /** そのアプリを AIDC の画面の枠で開いてよい住所（画面の守りの指定に書く） */
   tryOrigins(host: string): string[];
 }
 
-/** 動かしてみるのアプリを中継するポートの候補。ほかの用途で使っていないものを使う */
+/** プレビューのアプリを中継するポートの候補。ほかの用途で使っていないものを使う */
 export const TRY_PORTS = [8443, 8444, 8445, 8446];
 
 /** tailscale serve の設定から、使っているポートを読む（前で動かしているものも含む） */

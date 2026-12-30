@@ -51,13 +51,13 @@ export const LEVEL_NOTES: Record<GithubLevel, { what: string; risk?: string; saf
 
 const TOKEN_STEPS = [
   "GitHub の Settings › Developer settings › Personal access tokens › Fine-grained tokens で「Generate new token」を押す",
-  "Repository access で「Only select repositories」を選び、AIDC に使わせるリポジトリだけを選ぶ",
+  "Repository access で「Only select repositories」を選び、AIDC に許可するリポジトリだけを選ぶ",
   "Permissions で次を選ぶ：Contents（Read and write）、Pull requests（Read and write）、Issues（Read and write）、Actions（Read-only）、Commit statuses（Read-only）。Administration・Secrets・Workflows は選ばない",
   "期限（Expiration）を決めて作り、表示されたトークンを下に貼る（このあと GitHub では二度と表示されません）",
 ];
 
 const GITHUB_STEPS = [
-  "社員に使わせたいリポジトリを、GitHub で用意します。",
+  "社員に許可するリポジトリを、GitHub で用意します。",
   "下の「トークンの作り方」のとおりにトークンを作って貼り、使ってよいリポジトリと段階の上限を選んで保存します。",
   "設定 › アクセス権限の「AIDC の操作と接続」で GitHub をオンにし、使う社員・部署に GitHub の権限を持たせます（人事の社員の詳細と部署の管理）。",
 ];
@@ -75,7 +75,7 @@ export function GithubSettings() {
       steps={GITHUB_STEPS}
     >
       {v && !v.enabled && v.registered && (
-        <p className="muted">いまは設定 › アクセス権限で GitHub をオフにしているため、社員は使えません。</p>
+        <p className="muted">設定 › アクセス権限で GitHub をオフにしているため、社員は使えません。</p>
       )}
       <Notice text={view.error} />
       {v && <GithubForm v={v} onSaved={() => void view.reload()} />}
@@ -139,7 +139,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
       });
       setToken("");
       setAccepted(new Set());
-      setDone("保存しました。「つながるか確かめる」で、トークンとリポジトリを確かめてください");
+      setDone("保存しました。「接続を確認」で、トークンとリポジトリを確認してください");
       onSaved();
     } catch (e) {
       setError(errorText(e));
@@ -181,15 +181,15 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
         <dl className="kv conn-status">
           <dt>トークン</dt>
           <dd className="mono">{v.tokenHint}</dd>
-          <dt>確かめた結果</dt>
+          <dt>確認結果</dt>
           <dd>
             {s.checkedAt ? (
               <>
                 {s.ok ? `つながります（${s.login}）` : <span className="conn-bad">{s.error ?? "つながりません"}</span>}
-                <span className="muted small">（{when(s.checkedAt)}に確かめた）</span>
+                <span className="muted small">（{when(s.checkedAt)}に確認）</span>
               </>
             ) : (
-              <span className="muted">まだ確かめていません</span>
+              <span className="muted">未確認</span>
             )}
           </dd>
           {s.expiresAt && (
@@ -201,7 +201,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
         </dl>
       )}
       <Field
-        label={v.registered ? "トークンを差し替える" : "トークン"}
+        label={v.registered ? "トークンの差し替え" : "トークン"}
         id={tokenId}
         optional={v.registered}
         help="リポジトリと操作を選べるトークン（fine-grained personal access token）を勧めます。"
@@ -276,7 +276,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
                   </td>
                   <td className="small">
                     {!st ? (
-                      <span className="muted">まだ確かめていません</span>
+                      <span className="muted">未確認</span>
                     ) : st.ok ? (
                       <>
                         既定のブランチ {st.defaultBranch}・{st.private ? "非公開" : "公開"}
@@ -285,7 +285,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
                             ? "ブランチの保護は分かりません"
                             : st.protectedBranch
                               ? "ブランチの保護あり（試験が必須）"
-                              : "ブランチの保護なし（AIDC の側で試験の結果を確かめます）"}
+                              : "ブランチの保護なし（AIDC の側で試験の結果を確認します）"}
                         </div>
                       </>
                     ) : (
@@ -312,7 +312,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
       )}
       <div className="repo-add">
         <input
-          aria-label="加えるリポジトリ（owner/repo）"
+          aria-label="追加するリポジトリ（owner/repo）"
           placeholder="owner/repo"
           value={newRepo}
           onChange={(e) => setNewRepo(e.target.value)}
@@ -321,7 +321,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
           }}
         />
         <button type="button" className="btn" onClick={add}>
-          リポジトリを加える
+          リポジトリを追加
         </button>
       </div>
       <LevelGuide />
@@ -345,7 +345,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
                   setAccepted(next);
                 }}
               />
-              危なさと安全装置を確かめました
+              危なさと安全装置を確認しました
             </label>
           </div>
         );
@@ -386,7 +386,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
       <div className="row-end">
         {v.registered && (
           <button type="button" className="btn" disabled={busy} onClick={() => void check()}>
-            つながるか確かめる
+            接続を確認
           </button>
         )}
         <button
@@ -395,7 +395,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
           disabled={busy || !v.vaultAvailable || unconfirmed.length > 0 || (!v.registered && !token.trim())}
           onClick={() => void save()}
         >
-          {v.registered ? "GitHub の設定を保存する" : "登録する"}
+          {v.registered ? "設定を保存" : "登録"}
         </button>
       </div>
 
@@ -404,7 +404,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
           {removing ? (
             <>
               <p>
-                接続を削除し、トークンをキーチェーンから消します。社員・部署の GitHub
+                接続を削除し、トークンをキーチェーンから削除します。社員・部署の GitHub
                 の権限の設定は残りますが、使えなくなります。
               </p>
               {v.holders.length > 0 && (
@@ -418,7 +418,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
               )}
               <div className="row-end">
                 <button type="button" className="btn" onClick={() => setRemoving(false)}>
-                  やめる
+                  キャンセル
                 </button>
                 <button type="button" className="btn danger" disabled={busy} onClick={() => void remove()}>
                   接続を削除する
@@ -427,7 +427,7 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
             </>
           ) : (
             <button type="button" className="btn danger" onClick={() => setRemoving(true)}>
-              接続を削除する
+              接続を削除
             </button>
           )}
         </div>
@@ -519,7 +519,7 @@ export function CapabilityChecks({ value, onChange }: { value: Capability[]; onC
             : c === "ios"
               ? "Bash と合わせて使い、サンドボックスが「広い」かサンドボックスなしのプロジェクトで使えます"
               : c === "ultracode"
-                ? "1回の作業の中でサブエージェントを並列に動かします。利用枠を多く使います"
+                ? "1回の作業の中でサブエージェントを並列に動かします。使用量が増えます"
                 : undefined;
           return (
             <li key={c}>

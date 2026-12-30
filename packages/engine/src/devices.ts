@@ -16,7 +16,7 @@ const TOUCH_MS = 60_000;
 /** QRコードの読み取りの失敗がこれを超えたら、表示中のQRコードをすべて使えなくする（総当たりの対策） */
 const MAX_FAILURES = 20;
 const FAILURE_WINDOW_MS = 10 * 60_000;
-const STALE = "端末の状態がほかの画面で変わっています。最新の状態を読み直してください";
+const STALE = "端末の状態がほかの画面で変わっています。最新の状態に更新してください";
 const BAD_CODE = "このQRコードは使えません。PCの「設定 › スマホ・タブレットからの操作」で表示し直してください";
 
 interface Row {

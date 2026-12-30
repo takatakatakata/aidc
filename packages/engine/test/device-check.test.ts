@@ -44,8 +44,8 @@ const dev = (o: Partial<IphoneDevice> = {}): IphoneDevice => ({
   ...o,
 });
 
-describe("実機で確かめる：入力と端末の選び方", () => {
-  it("入力を確かめ、既定を入れる", () => {
+describe("実機で確認する：入力と端末の選び方", () => {
+  it("入力を確認し、既定を入れる", () => {
     expect(normalizeDeviceInput({ args: ["-aidcBench", "All"], pull: ["./Documents/AidcLogs/"] })).toEqual({
       launch: true,
       args: ["-aidcBench", "All"],
@@ -168,7 +168,7 @@ describe("実機で確かめる：入力と端末の選び方", () => {
   });
 });
 
-describe("実機で確かめる：プロジェクトから", () => {
+describe("実機で確認する：プロジェクトから", () => {
   const engines: Engine[] = [];
   afterEach(async () => {
     for (const e of engines.splice(0)) await e.stop();
@@ -224,7 +224,7 @@ describe("実機で確かめる：プロジェクトから", () => {
     expect(toolsOf({ ...s.member, device: false }).some((t) => t.name === "check_on_device")).toBe(false);
     const h = s.store.db.prepare("SELECT summary FROM history WHERE kind = 'project_devices'").all();
     expect(h.map((x) => (x as { summary: string }).summary)).toEqual([
-      "「ゲーム」で、部署が実機で確かめるときに使ってよい端末を1台にした",
+      "「ゲーム」で、部署が実機で確認するときに使ってよい端末を1台にした",
       "「ゲーム」で、部署が実機を使わないようにした",
     ]);
   });
@@ -248,7 +248,7 @@ describe("実機で確かめる：プロジェクトから", () => {
     expect(r.isError).toBeFalsy();
     const bundle = iphoneBundleId(s.id);
     expect(tool.calls).toEqual([`run ${bundle} iPad mini (A17 Pro) -aidcBench All`, "pull Documents/AidcLogs"]);
-    expect(r.text).toContain("実機（iPad mini (A17 Pro)・iOS 26.2）で確かめました。");
+    expect(r.text).toContain("実機（iPad mini (A17 Pro)・iOS 26.2）で確認しました。");
     expect(r.text).toContain("アプリが自分で終わりました（3秒）");
     expect(r.text).toContain("AIDC BOOT ok");
     expect(r.text).toContain("NullReferenceException: x");
@@ -267,13 +267,13 @@ describe("実機で確かめる：プロジェクトから", () => {
       summary: string;
       data: string;
     };
-    expect(h.summary).toBe("実機（iPad mini (A17 Pro)）で確かめた：起動して3秒で終わった・2ファイルを持ち帰った");
+    expect(h.summary).toBe("実機（iPad mini (A17 Pro)）で確認した：起動して3秒で終わった・2ファイルを持ち帰った");
     expect(`${h.summary}${h.data}`).not.toMatch(/FAKE-UDID|FAKE-ID|FAKETEAM/);
-    // 使い終わったら、CEO の「iPhone に入れる」を止めない
+    // 使い終わったら、CEO の「iPhone にインストール」を止めない
     expect(s.engine.ctx.iphone?.check).toBeUndefined();
   });
 
-  it("install で入れられるのは、部長が set_launch で添えた iPhone アプリだけ。組み立てて署名し、選んだ端末に入れて起動する", async () => {
+  it("install で入れられるのは、部長が set_launch で添えた iPhone アプリだけ。ビルドして署名し、選んだ端末に入れて起動する", async () => {
     const s = setup();
     setProjectDevices(s.engine.ctx, s.id, [PAD]);
     for (const name of ["Game", "Other"]) {
@@ -332,13 +332,13 @@ describe("実機で確かめる：プロジェクトから", () => {
     expect(r.text).toContain("持ち帰れませんでした（ない場所か、端末とつながっていません）：Documents/none");
   });
 
-  it("実機は CEO の「iPhone に入れる」と同時に使わない。部署が使っている間は入れられない", async () => {
+  it("実機は CEO の「iPhone にインストール」と同時に使わない。部署が使っている間は入れられない", async () => {
     const s = setup();
     setProjectDevices(s.engine.ctx, s.id, [PHONE]);
     const iphone = s.engine.ctx.iphone;
     if (!iphone) throw new Error("iPhone の道具がありません");
     const release = await iphone.acquire({ projectId: s.id, title: "ゲーム" }, 1000);
-    expect(iphoneInfo(s.engine.ctx, s.id).blocked).toBe("部署が実機で確かめています（「ゲーム」）。終わると使えます");
+    expect(iphoneInfo(s.engine.ctx, s.id).blocked).toBe("部署が実機で確認しています（「ゲーム」）。終わると使えます");
     // 次の確かめは、前の作業が終わるのを待つ（上限を過ぎたら断る）
     await expect(iphone.acquire({ projectId: s.id, title: "ゲーム" }, 10)).rejects.toThrow(
       /待っても終わりませんでした/,
@@ -347,7 +347,7 @@ describe("実機で確かめる：プロジェクトから", () => {
     await expect(installIphone(s.engine.ctx, s.id, 0)).rejects.toThrow(/入れられるアプリが見つかりません/);
     expect(() =>
       iphone.start({ projectId: s.id, title: "x", source: { kind: "app", path: "/x.app" }, bundleId: "b" }, () => {}),
-    ).toThrow(/部署が実機で確かめています/);
+    ).toThrow(/部署が実機で確認しています/);
     release();
     expect(iphoneInfo(s.engine.ctx, s.id).blocked).toBeNull();
     const next = await iphone.acquire({ projectId: s.id, title: "ゲーム" }, 10);

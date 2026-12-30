@@ -54,7 +54,7 @@ export function createUpdater(opts: {
   const releaseFor = (version: string): Release => {
     const r = check.release();
     if (!r || r.version !== version)
-      throw new OperationError("新しい版が変わっています。確かめ直してください", 409, true);
+      throw new OperationError("新しい版が変わっています。再確認してください", 409, true);
     return r;
   };
   const blockedOf = (r: Release | null) =>

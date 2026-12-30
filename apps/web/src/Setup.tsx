@@ -26,7 +26,7 @@ export const AGENT_STATE_TEXT: Record<AgentSetupState, { text: string; ok: boole
   missing: { text: "Claude Code が見つかりません", ok: false },
   notLoggedIn: { text: "Claude Code にログインしていません", ok: false },
   apiKey: { text: "APIキーで動きます（従量課金）", ok: false },
-  unknown: { text: "ログインの状態を確かめられませんでした", ok: true },
+  unknown: { text: "ログインの状態を確認できませんでした", ok: true },
   replay: { text: "試験用の応答で動いています（開発用）", ok: true },
 };
 
@@ -121,7 +121,7 @@ function AgentStep({ initial }: { initial?: AgentStatus }) {
             </div>
           </>
         ) : (
-          <span className="muted">確かめています…</span>
+          <span className="muted">確認中…</span>
         )}
       </div>
       {state === "missing" && (
@@ -134,7 +134,7 @@ function AgentStep({ initial }: { initial?: AgentStatus }) {
             続けて <code>claude</code> を実行し、ブラウザの案内に沿ってログインします。終わったら <code>/exit</code>{" "}
             で閉じます。
           </li>
-          <li>下の「もう一度確かめる」を押します。</li>
+          <li>下の「再確認」を押します。</li>
         </ol>
       )}
       {state === "notLoggedIn" && (
@@ -144,7 +144,7 @@ function AgentStep({ initial }: { initial?: AgentStatus }) {
             のアカウントでログインします。
           </li>
           <li>
-            終わったら <code>/exit</code> で閉じ、下の「もう一度確かめる」を押します。
+            終わったら <code>/exit</code> で閉じ、下の「再確認」を押します。
           </li>
         </ol>
       )}
@@ -157,7 +157,7 @@ function AgentStep({ initial }: { initial?: AgentStatus }) {
       )}
       <div className="test-row">
         <button type="button" className="btn" disabled={busy} onClick={() => void recheck()}>
-          {busy ? "確かめています…" : "もう一度確かめる"}
+          {busy ? "確認中…" : "再確認"}
         </button>
         <a className="setup-link" href={SETUP_DOC} target="_blank" rel="noreferrer">
           Claude Code の公式の導入手順
@@ -234,7 +234,7 @@ function FolderStep({ dataDir }: { dataDir?: string }) {
       <div className="test-row">
         <button type="button" className="btn" disabled={!pick || busy || !settings.data} onClick={() => void add()}>
           <Icon name="folder" />
-          {list.length ? "場所を追加する" : "場所を選ぶ"}
+          {list.length ? "場所を追加" : "場所を選ぶ"}
         </button>
         {!pick && <span className="muted">場所は PC のアプリで選べます</span>}
       </div>
@@ -298,7 +298,7 @@ export function SetupTab() {
           <span className="setup-overview-text">
             README の「Mac版をダウンロード（.dmg）」から入れ、初回だけシステム設定 ›
             プライバシーとセキュリティの「このまま開く」で許可します。新しい版には、「アップデートを確認」から更新できます（データは残ります）。
-            {version && `いまの版は ${version} です。`}
+            {version && `現在の版は ${version} です。`}
             {update && `新しい版 ${update.latest} があります。`}
           </span>
           <a className="setup-link" href={RELEASES} target="_blank" rel="noreferrer">
@@ -308,8 +308,8 @@ export function SetupTab() {
         <li>
           <b className="setup-overview-title">AI接続</b>
           <span className="setup-overview-text">
-            Claude Code を入れて、ご自身のサブスクリプションでログインします。いまの状態：
-            {state ? AGENT_STATE_TEXT[state].text : "確かめています…"}
+            Claude Code を入れて、ご自身のサブスクリプションでログインします。現在の状態：
+            {state ? AGENT_STATE_TEXT[state].text : "確認中…"}
           </span>
         </li>
         <li>

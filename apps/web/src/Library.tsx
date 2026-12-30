@@ -203,10 +203,10 @@ function TrashView({ items, error }: { items?: TrashItem[]; error?: string }) {
           <span className="confirm-text">
             {confirm.kind === "all"
               ? `ゴミ箱の資料${items?.length ?? 0}件を完全に削除します。元に戻せません。`
-              : `「${confirm.item.title}」を完全に削除します。すべての版のファイルを消し、元に戻せません。`}
+              : `「${confirm.item.title}」を完全に削除します。すべての版のファイルを削除し、元に戻せません。`}
           </span>
           <button type="button" className="btn" onClick={() => setConfirm(undefined)}>
-            やめる
+            キャンセル
           </button>
           <button type="button" className="btn danger-fill" onClick={() => void remove(confirm)}>
             完全に削除する
@@ -352,7 +352,7 @@ function AddDocument({ place, onDone }: { place: DocumentPlace; onDone(): void }
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder={path ? "省くとファイル名" : "表現ルール"}
+          placeholder={path ? "省くとファイル名" : "例：表現ルール"}
         />
       </div>
       {path ? (
@@ -392,10 +392,10 @@ function AddDocument({ place, onDone }: { place: DocumentPlace; onDone(): void }
         )}
         <span className="grow" />
         <button type="button" className="btn" onClick={onDone}>
-          やめる
+          キャンセル
         </button>
         <button type="submit" className="btn primary" disabled={busy}>
-          追加する
+          追加
         </button>
       </div>
     </form>
@@ -453,7 +453,7 @@ export function DocumentSheet({ id, version: initial, onBack }: { id: string; ve
             : (check.records[0]?.note ?? "ゴミ箱に移します。30日間は元に戻せます。")}
         </span>
         <button type="button" className="btn" onClick={() => setCheck(undefined)}>
-          {blocked ? "閉じる" : "やめる"}
+          {blocked ? "閉じる" : "キャンセル"}
         </button>
         {!blocked && (
           <button type="button" className="btn danger-fill" onClick={() => void doTrash()}>
@@ -867,7 +867,7 @@ export function RefPicker({ value, onChange }: { value: PickedRef[]; onChange(re
           </ul>
           <div className="btns">
             <button type="button" className="btn sm" onClick={() => setOpen(false)}>
-              選び終える
+              完了
             </button>
           </div>
         </fieldset>

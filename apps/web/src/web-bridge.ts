@@ -26,7 +26,7 @@ const ALL: ChangeEvent[] = (
 /** PCに届かなかった（PCが止まっている・Tailscale が切れている） */
 export class OfflineError extends Error {
   constructor() {
-    super("PCに接続できません。PCが起動していて、Tailscale につながっているか確かめてください");
+    super("PCに接続できません。PCが起動していて、Tailscale につながっているか確認してください");
   }
 }
 
@@ -151,7 +151,7 @@ export function webBridge(): AidcBridge {
       const need = first.body as { verify?: "register" | "assert"; error?: string } | undefined;
       if (first.status !== 401 || !need?.verify || !verifier) return first;
       const verified = await verifier(need.verify, need.error ?? "");
-      if (!verified) return { status: 401, body: { error: "本人確認をやめました。操作は行っていません" } as T };
+      if (!verified) return { status: 401, body: { error: "本人確認をキャンセルしました。操作は行っていません" } as T };
       return send(verified);
     },
     onChange(listener) {

@@ -210,7 +210,7 @@ export function toEvents(m: StreamMessage): AgentEvent[] {
               : reason === "not-logged-in"
                 ? NOT_LOGGED_IN_MESSAGE
                 : reason === "limit"
-                  ? `利用枠の上限に達しました（${text}）`
+                  ? `使用制限に達しました（${text}）`
                   : (text ?? m.subtype),
         }),
       },

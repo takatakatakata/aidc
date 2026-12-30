@@ -200,12 +200,12 @@ function LockButton({ on, label, onClick }: { on: boolean; label: string; onClic
     <button
       type="button"
       className={on ? "lp-lock on" : "lp-lock"}
-      aria-label={`${label}を${on ? "固定中" : "固定する"}`}
+      aria-label={`${label}を${on ? "固定中" : "固定"}`}
       aria-pressed={on}
       onClick={onClick}
     >
       <Icon name={on ? "lock" : "unlock"} />
-      {on ? "固定中" : "固定する"}
+      {on ? "固定中" : "固定"}
     </button>
   );
 }

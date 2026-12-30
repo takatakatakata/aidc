@@ -138,7 +138,7 @@ describe("バックアップと復元（実行サービス）", () => {
     void MigrationError;
   });
 
-  it("相談役に頼むと、候補を確かめて復元の案を出し、CEOが確認して実行すると戻る", async () => {
+  it("相談役に頼むと、候補を確認して復元の案を出し、CEOが確認して実行すると戻る", async () => {
     const dir = dataDir();
     const turns: Record<string, Turn> = {};
     const svc = await startService({
@@ -220,7 +220,7 @@ describe("バックアップと復元（実行サービス）", () => {
 });
 
 describe("Claude Code の版の変化", () => {
-  it("起動時に版が変わっていたら接続を確かめ、設定 › AI接続と業務履歴に残す", async () => {
+  it("起動時に版が変わっていたら接続を確認し、設定 › AI接続と業務履歴に残す", async () => {
     const dir = dataDir();
     let version = "2.1.0";
     const fake = {
@@ -241,7 +241,7 @@ describe("Claude Code の版の変化", () => {
       const health = (await call("GET", "/api/health")).body as { agentCheck: unknown };
       expect(health.agentCheck).toMatchObject({ previous: "2.1.0", version: "2.2.0", available: true });
       const h = (await call("GET", "/api/history?category=settings")).body as { items: { summary: string }[] };
-      expect(h.items[0]?.summary).toMatch(/2\.1\.0 から 2\.2\.0 に変わりました。接続を確かめました：使えます/);
+      expect(h.items[0]?.summary).toMatch(/2\.1\.0 から 2\.2\.0 に変わりました。接続を確認しました：使えます/);
     } finally {
       await svc.close();
     }

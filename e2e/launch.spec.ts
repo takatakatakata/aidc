@@ -5,7 +5,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
 
-test("起動すると、設定の Claude Code で接続先と保存を確かめ、実行管理を変えると版と業務履歴に残る", async () => {
+test("起動すると、設定の Claude Code で接続先と保存を確認し、実行管理を変えると版と業務履歴に残る", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-"));
   const app = await electron.launch({
     args: [appDir],
@@ -16,8 +16,8 @@ test("起動すると、設定の Claude Code で接続先と保存を確かめ�
     await expect(win.getByRole("heading", { name: "AIDC" })).toBeVisible();
 
     // 利用枠：まだAIを動かしていないので取得不可
-    await win.getByRole("button", { name: /^利用枠 取得不可/ }).click();
-    await expect(win.getByRole("dialog", { name: "利用枠" })).toBeVisible();
+    await win.getByRole("button", { name: /^使用量 取得不可/ }).click();
+    await expect(win.getByRole("dialog", { name: "使用量" })).toBeVisible();
     await expect(win.getByText(/^取得不可（AIが一度動くと/)).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();
 
@@ -26,12 +26,12 @@ test("起動すると、設定の Claude Code で接続先と保存を確かめ�
     await expect(win.getByText("試験用の応答", { exact: true })).toBeVisible();
     await expect(win.getByText(/保存データの版 \d+/)).toBeVisible();
     await win.getByRole("button", { name: "接続テスト" }).click();
-    await expect(win.getByText(/に確かめました：使えます/)).toBeVisible();
+    await expect(win.getByText(/に確認しました：使えます/)).toBeVisible();
 
     // 設定 › 実行管理：変更は版を上げて記録する
     await win.getByRole("button", { name: "実行管理" }).click();
     await win.getByLabel("同時に動かす作業の数", { exact: true }).fill("2");
-    await win.getByRole("button", { name: "保存する" }).click();
+    await win.getByRole("button", { name: "保存", exact: true }).click();
     await expect(win.getByText("保存しました（設定の版 1）。次の実行から使います")).toBeVisible();
     await expect(win.getByRole("cell", { name: "1 → 2" })).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();

@@ -32,7 +32,7 @@ launch() {
 i=0
 while kill -0 "$pid" 2>/dev/null; do
   i=$((i+1))
-  if [ $i -gt 480 ]; then fail "AIDC の終了に時間がかかったため、更新をやめました"; exit 1; fi
+  if [ $i -gt 480 ]; then fail "AIDC の終了に時間がかかったため、更新を中止しました"; exit 1; fi
   sleep 0.25
 done
 if ! mv "$target" "$old" 2>/dev/null; then
@@ -109,7 +109,7 @@ export async function downloadAsset(asset: ReleaseAsset, to: string, onProgress:
     // 応答がないまま待ち続けないよう、全体で30分までにする
     res = await fetch(asset.url, { headers: { "user-agent": "AIDC" }, signal: AbortSignal.timeout(30 * 60_000) });
   } catch {
-    throw new Error("ダウンロードできませんでした。インターネットにつながっているか確かめてください");
+    throw new Error("ダウンロードできませんでした。インターネットにつながっているか確認してください");
   }
   if (!res.ok || !res.body) throw new Error(`ダウンロードできませんでした（${res.status}）`);
   const hash = createHash("sha256");
@@ -130,7 +130,7 @@ export async function downloadAsset(asset: ReleaseAsset, to: string, onProgress:
     await file.close();
   }
   if (size !== asset.size || hash.digest("hex") !== asset.sha256)
-    throw new Error("ダウンロードしたファイルが、公開されているものと一致しません。更新をやめました");
+    throw new Error("ダウンロードしたファイルが、公開されているものと一致しません。更新を中止しました");
 }
 
 /** 取り込んだアプリが、AIDC の指定の版で、壊れておらず、この Mac で動くことを確かめる */
@@ -138,12 +138,12 @@ async function verifyApp(appPath: string, version: string, osVersion: string) {
   try {
     await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", appPath]);
   } catch {
-    throw new Error("ダウンロードしたアプリの署名を確かめられませんでした。更新をやめました");
+    throw new Error("ダウンロードしたアプリの署名を確認できませんでした。更新を中止しました");
   }
   const info = async (key: string) =>
     (await run("/usr/bin/plutil", ["-extract", key, "raw", join(appPath, "Contents", "Info.plist")])).stdout.trim();
   if ((await info("CFBundleIdentifier")) !== APP_ID || (await info("CFBundleShortVersionString")) !== version)
-    throw new Error("ダウンロードしたアプリが、更新する版と一致しません。更新をやめました");
+    throw new Error("ダウンロードしたアプリが、更新する版と一致しません。更新を中止しました");
   const min = await info("LSMinimumSystemVersion").catch(() => "0");
   if (compareVersions(osVersion, min) < 0)
     throw new Error(`新しい版には macOS ${min} 以降が必要です（この Mac は ${osVersion}）`);

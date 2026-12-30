@@ -24,7 +24,7 @@ const put = (root: string, files: Record<string, string>) => {
   }
 };
 
-test("Expo Go に届ける：登録し、送るものを確かめて承認すると届き、公開をやめられる", async () => {
+test("Expo Go に届ける：登録し、送るものを確認して承認すると届き、公開をやめられる", async () => {
   test.setTimeout(120_000);
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-expo-"));
   const folder = mkdtempSync(join(tmpdir(), "aidc-e2e-expo-app-"));
@@ -80,11 +80,11 @@ fs.writeFileSync(out + "/metadata.json", "{}");
     const open = async () => {
       await toolbar(win).getByRole("button", { name: "プロジェクト一覧", exact: true }).click();
       await win.getByRole("dialog", { name: "プロジェクト" }).getByRole("button", { name: "くらげタップ" }).click();
-      return win.getByRole("region", { name: "iPhone に届ける" });
+      return win.getByRole("region", { name: "Expo に公開" });
     };
     let sec = await open();
     await expect(sec).toContainText("設定 › 外部ツールで Expo を登録すると");
-    await expect(sec.getByRole("button", { name: "iPhone に届ける" })).toBeDisabled();
+    await expect(sec.getByRole("button", { name: "Expo に公開" })).toBeDisabled();
     await win.keyboard.press("Escape");
 
     // 設定 › 外部ツールで登録する。トークンは前後の数文字だけを示す
@@ -93,7 +93,7 @@ fs.writeFileSync(out + "/metadata.json", "{}");
     const expo = win.getByRole("region", { name: "Expo", exact: true });
     await expect(expo).toContainText("準備が要ります");
     await expo.getByLabel("トークン").fill("expo_0123456789abcdefghijklmnop");
-    await expo.getByRole("button", { name: "登録する" }).click();
+    await expo.getByRole("button", { name: "登録", exact: true }).click();
     await expect(expo).toContainText("ceo-account");
     await expect(expo).toContainText("expo…mnop");
     await expect(expo).not.toContainText("expo_0123456789");
@@ -106,17 +106,17 @@ fs.writeFileSync(out + "/metadata.json", "{}");
 
     // 組み立てて、送るものを示す。承認するまで送らない
     sec = await open();
-    await sec.getByRole("button", { name: "iPhone に届ける" }).click();
-    const confirm = sec.getByRole("region", { name: "送る前に確かめる" });
-    await expect(confirm).toContainText("iPhone 用に組み立てたファイル 2個", { timeout: 30_000 });
+    await sec.getByRole("button", { name: "Expo に公開" }).click();
+    const confirm = sec.getByRole("region", { name: "送信前の確認" });
+    await expect(confirm).toContainText("iPhone 用にビルドしたファイル 2個", { timeout: 30_000 });
     await expect(confirm).toContainText("Expo のアカウント「ceo-account」");
     await expect(confirm).toContainText("ログインなしで中身を取れます");
     await expect(confirm).toContainText("eas-cli 28.5.0");
     await shot(win, "expo-2-confirm.png");
-    await confirm.getByRole("button", { name: "承認して届ける" }).click();
+    await confirm.getByRole("button", { name: "承認して公開" }).click();
 
     // 届けたら、開き方（QRコードと PROJECTS の名前）を示す
-    await expect(sec).toContainText("に届けました", { timeout: 30_000 });
+    await expect(sec).toContainText("に公開しました", { timeout: 30_000 });
     await expect(sec.getByRole("img", { name: /Expo Go で開くQRコード/ })).toBeVisible();
     await expect(sec).toContainText(/PROJECTS の「aidc-kurage-tap-[0-9a-f]{6}」/);
     await shot(win, "expo-3-published.png");
@@ -125,9 +125,9 @@ fs.writeFileSync(out + "/metadata.json", "{}");
     // 公開をやめる前に、消せないものを示す
     await sec.getByRole("button", { name: "公開をやめる…" }).click();
     const stop = sec.getByRole("region", { name: "公開をやめる" });
-    await expect(stop).toContainText("一度開いた端末に残っている写し");
+    await expect(stop).toContainText("一度開いた端末に残っているコピー");
     await stop.getByRole("button", { name: "公開をやめる" }).click();
-    await expect(sec.getByRole("button", { name: "iPhone に届ける" })).toBeEnabled();
+    await expect(sec.getByRole("button", { name: "Expo に公開" })).toBeEnabled();
     const kinds = db
       .prepare("SELECT kind FROM history WHERE kind LIKE 'project_expo_%' ORDER BY rowid")
       .all()

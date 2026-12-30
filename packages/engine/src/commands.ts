@@ -92,7 +92,7 @@ function readFolder(ctx: Ctx, v: unknown, current = "") {
     throw new OperationError("AIDCのデータ領域は専用フォルダに指定できません");
   if (!folderAllowed(ctx.db, real))
     throw new OperationError(
-      "設定 › アクセス権限で登録した場所の外のフォルダです。登録した場所の中から選ぶか、設定で場所を加えてください",
+      "設定 › アクセス権限で登録した場所の外のフォルダです。登録した場所の中から選ぶか、設定で場所を追加してください",
     );
   return real;
 }
@@ -298,7 +298,7 @@ export function setRecurringApprovals(
       id,
     );
     const parts = [
-      `完了の承認：${approval ? "CEOが承認して完了にする" : "部長の報告で完了にする"}`,
+      `完了承認：${approval ? "必須（CEOが承認して完了にする）" : "不要（部長の報告で完了にする）"}`,
       steps &&
         `次の回からCEOが承認するステップ：${steps.length ? steps.map((n) => `ステップ${n}`).join("、") : "なし"}`,
     ].filter(Boolean);
@@ -627,14 +627,14 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput, checke
         if (input.decision !== "approve") throw new OperationError("承認か差し戻しを選んでください");
         // 入ったかは AIDC が確かめる（decideRequest）。確かめずにここへ来たものは受け付けない
         if (!checked?.found || !app.install)
-          throw new OperationError(checked?.problem ?? "入ったことを確かめられませんでした", 409);
+          throw new OperationError(checked?.problem ?? "入ったことを確認できませんでした", 409);
         const where = [checked.version, checked.path].filter(Boolean).join("、");
         const approved: ApplicationData = {
           ...app,
           install: { ...app.install, path: checked.path, version: checked.version },
-          approvedScope: `この Mac に入っていることを確かめました（${where}）`,
+          approvedScope: `この Mac に入っていることを確認しました（${where}）`,
         };
-        const told = `「${app.service}」がこの Mac に入り、AIDC が確かめました（${where}）。メンバーのコマンドから「${app.install.command}」で使えます。`;
+        const told = `「${app.service}」がこの Mac に入り、AIDC が確認しました（${where}）。メンバーのコマンドから「${app.install.command}」で使えます。`;
         run(
           ctx.db,
           "UPDATE ceo_requests SET status = 'approved', decided_device = ?, comment = ?, data = ?, decided_at = ?, version = version + 1 WHERE id = ?",
@@ -687,7 +687,7 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput, checke
         if (input.decision === "approve") {
           if (added.length === 0)
             throw new OperationError(
-              "まだメンバーを追加していません。雇用・配置してから追加を終えるか、「雇用せずに進める」を選んでください",
+              "まだメンバーを追加していません。雇用・配属してから「追加を完了」を押すか、「雇用せずに進める」を選んでください",
               409,
             );
           run(
@@ -709,7 +709,7 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput, checke
           );
         } else if (input.decision === "proceed") {
           close("answered");
-          say(`${at} 人員は追加せず、いまのメンバーで進めてください。${comment}`.trim());
+          say(`${at} 人員は追加せず、現在のメンバーで進めてください。${comment}`.trim());
           addManagerEvent(
             ctx,
             r.id,
@@ -717,7 +717,7 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput, checke
             `CEOは人員の追加依頼「${data?.role ?? ""}」${steps}に対し、雇用せずに進めるよう指示しました。${comment ? `コメント：${comment}。` : ""}既存のメンバーに作業を割り当て直し、submit_plan で計画書を更新してください。`,
           );
         } else {
-          throw new OperationError("人員の追加依頼には「追加を終える」か「雇用せずに進める」で答えてください");
+          throw new OperationError("人員の追加依頼には「追加を完了」か「雇用せずに進める」で答えてください");
         }
         break;
       }
@@ -769,7 +769,7 @@ function applicationRecord(a: ApplicationData, managerName: string, at: string) 
           `- 費用：${a.paid ? "有料" : "無料"}`,
         ]
       : [`- 種類：${APPLICATION_TYPE_LABEL[applicationType(a)]}`, `- 対象：${a.service}`, `- 理由：${a.purpose}`]),
-    ...(a.install ? [`- 入れ方：${a.install.how}`, `- 確かめるコマンド：${a.install.command}`] : []),
+    ...(a.install ? [`- 入れ方：${a.install.how}`, `- 確認するコマンド：${a.install.command}`] : []),
     ...(a.domains.length ? [`- 使う場所：${a.domains.join("、")}`] : []),
     "",
     applicationType(a) === "service" ? "## 承認範囲（CEO）" : "## 結果",
@@ -835,7 +835,7 @@ export function pauseProject(ctx: Ctx, projectId: string, version: unknown) {
       senderId: ceoId(ctx),
       kind: "system",
       body: abortNow
-        ? "CEOがプロジェクトを中断しました。新しい作業は始めず、実行中の作業もすぐに止めます。再開すると、止めたところから状況を確かめて続けます。"
+        ? "CEOがプロジェクトを中断しました。新しい作業は始めず、実行中の作業もすぐに止めます。再開すると、止めたところから状況を確認して続けます。"
         : "CEOがプロジェクトを中断しました。新しい作業は始めません。実行中の作業は結果を受け取ってから止めます。",
       mentions: managerId ? [managerId] : [],
     });

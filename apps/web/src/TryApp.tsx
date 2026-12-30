@@ -4,7 +4,7 @@ import { call, errorText, useLive } from "./api.ts";
 import { sendNote, TryRemote } from "./TryRemote.tsx";
 import { Icon, Notice } from "./ui.tsx";
 
-// 動かしてみる（Q122）。プロジェクトの詳細の項目と、別の窓（アプリを重ねて示す窓）の操作の帯
+// プレビュー（Q122）。プロジェクトの詳細の項目と、別の窓（アプリを重ねて示す窓）の操作の帯
 
 const DEVICE: Record<LaunchDevice, string> = { iphone: "iPhone", ipad: "iPad", pc: "PC" };
 const DEVICES: LaunchDevice[] = ["iphone", "ipad", "pc"];
@@ -12,11 +12,11 @@ const DEVICES: LaunchDevice[] = ["iphone", "ipad", "pc"];
 const how = (l: Launch) =>
   [
     `${DEVICE[l.device]}の大きさ`,
-    l.command ? `組み立てのコマンド：${l.command}` : "そのまま開く",
+    l.command ? `ビルドのコマンド：${l.command}` : "そのまま開く",
     l.folder === "." ? "作業場所の一番上" : l.folder,
   ].join("・");
 
-/** プロジェクトの詳細の「動かしてみる」。動かせるものがなければ出さない */
+/** プロジェクトの詳細の「プレビュー」。動かせるものがなければ出さない */
 export function TrySection({ projectId }: { projectId: string }) {
   const res = useLive<TryInfo>(`/api/projects/${projectId}/try`, ["tryout", "projects"]);
   const [chosen, setChosen] = useState(0);
@@ -60,8 +60,8 @@ export function TrySection({ projectId }: { projectId: string }) {
   const live = session && session.state !== "failed" ? session : null;
 
   return (
-    <section className="pd-sec try" aria-label="動かしてみる">
-      <h3>動かしてみる</h3>
+    <section className="pd-sec try" aria-label="プレビュー">
+      <h3>プレビュー</h3>
       <Notice text={error} />
       {!launch && !session && <p className="muted">{note}</p>}
       {launch && !live && (
@@ -92,7 +92,7 @@ export function TrySection({ projectId }: { projectId: string }) {
               </p>
               {session.log && (
                 <details>
-                  <summary>組み立ての出力</summary>
+                  <summary>ビルドの出力</summary>
                   <pre>{session.log}</pre>
                 </details>
               )}
@@ -101,18 +101,18 @@ export function TrySection({ projectId }: { projectId: string }) {
           <div className="try-acts">
             <button type="button" className="btn" onClick={start} disabled={busy || Boolean(other)}>
               <Icon name="play" />
-              動かしてみる
+              プレビュー
             </button>
-            {other && <span className="muted small">「{other}」を動かしています。終えると使えます。</span>}
+            {other && <span className="muted small">「{other}」を動かしています。終了すると使えます。</span>}
           </div>
           {pc ? (
             <p className="muted small">
-              写しを作って別の窓で開きます。成果のファイルは変わりません。アプリから外への通信はできません。
+              コピーを作って別のウィンドウで開きます。成果のファイルは変わりません。アプリから外への通信はできません。
             </p>
           ) : (
             <p className="small">
               {launch.device === "pc" && "PC向けの大きさで作られたアプリです。指では操作できないことがあります。"}
-              PCで組み立てて、この画面で開きます。
+              PCでビルドして、この画面で開きます。
               <strong>アプリに、個人情報やパスワードを入力しないでください</strong>
               （短い文字が外へ出る道を、ブラウザの作りのため完全には止められません）。
             </p>
@@ -122,13 +122,13 @@ export function TrySection({ projectId }: { projectId: string }) {
       {live && (
         <>
           <p role="status">
-            {live.state === "copying" && `「${live.launch.title}」の写しを作っています`}
+            {live.state === "copying" && `「${live.launch.title}」のコピーを作っています`}
             {live.state === "building" &&
-              `「${live.launch.title}」を組み立てています（大きなアプリでは数分かかることがあります）`}
+              `「${live.launch.title}」をビルドしています（大きなアプリでは数分かかることがあります）`}
             {live.state === "ready" &&
               (live.by
                 ? `「${live.launch.title}」を${live.by}から動かしています`
-                : `「${live.launch.title}」を${pc ? "" : "PCの"}別の窓で動かしています`)}
+                : `「${live.launch.title}」を${pc ? "" : "PCの"}別のウィンドウで動かしています`)}
           </p>
           <div className="try-acts">
             {live.state === "ready" && (
@@ -137,11 +137,11 @@ export function TrySection({ projectId }: { projectId: string }) {
                 className="btn"
                 onClick={() => (pc ? void window.aidc?.tryWindow?.({ action: "open", projectId }) : setView("on"))}
               >
-                {!pc ? "この画面で開く" : live.by ? "別の窓で開く" : "窓を前に出す"}
+                {!pc ? "この画面で開く" : live.by ? "別のウィンドウで開く" : "ウィンドウを前面に表示"}
               </button>
             )}
             <button type="button" className="btn" onClick={end} disabled={busy}>
-              {live.state === "ready" ? "終える" : "やめる"}
+              {live.state === "ready" ? "終了" : "中止"}
             </button>
           </div>
           {!pc && <p className="small">アプリに、個人情報やパスワードを入力しないでください。</p>}
@@ -154,7 +154,7 @@ export function TrySection({ projectId }: { projectId: string }) {
   );
 }
 
-/** 動かしてみる窓の操作の帯と、気づいたことを送る欄。アプリは Electron のメインがこの上に重ねる */
+/** プレビューのウィンドウの操作の帯と、気づいたことを送る欄。アプリは Electron のメインがこの上に重ねる */
 export function TryWindow({ projectId }: { projectId: string }) {
   const res = useLive<TryInfo>(`/api/projects/${projectId}/try`, ["tryout", "projects", "inbox"]);
   const [device, setDevice] = useState<LaunchDevice>();
@@ -170,7 +170,7 @@ export function TryWindow({ projectId }: { projectId: string }) {
   const win = window.aidc?.tryWindow;
 
   useEffect(() => {
-    if (session) document.title = `動かしてみる：${session.launch.title}`;
+    if (session) document.title = `プレビュー：${session.launch.title}`;
   }, [session]);
 
   const capture = async () => setShot((await win?.({ action: "capture" }).catch(() => undefined)) ?? "");
@@ -199,7 +199,7 @@ export function TryWindow({ projectId }: { projectId: string }) {
     <div className="tryw">
       <header className="tryw-bar">
         {/* biome-ignore lint/a11y/useSemanticElements: 切り替えボタンの並び（見た目は他の画面の切り替えと同じ） */}
-        <div className="seg" role="group" aria-label="窓の大きさ">
+        <div className="seg" role="group" aria-label="ウィンドウサイズ">
           {DEVICES.map((d) => (
             <button
               key={d}
@@ -228,8 +228,8 @@ export function TryWindow({ projectId }: { projectId: string }) {
         <button
           type="button"
           className="btn quiet icon"
-          aria-label="読み直す"
-          title="読み直す"
+          aria-label="再読み込み"
+          title="再読み込み"
           onClick={() => void win?.({ action: "reload" })}
         >
           <Icon name="refresh" />
@@ -241,19 +241,19 @@ export function TryWindow({ projectId }: { projectId: string }) {
           aria-expanded={panel}
           onClick={() => void toggle()}
         >
-          部長に送る
+          部長に送信
         </button>
         <button
           type="button"
           className="btn"
           onClick={() => void call("DELETE", `/api/projects/${projectId}/try`).catch(() => {})}
         >
-          終える
+          終了
         </button>
       </header>
       {panel && (
-        <aside className="tryw-panel" aria-label="気づいたことを部長に送る">
-          <h2>気づいたことを部長に送る</h2>
+        <aside className="tryw-panel" aria-label="気づいたことを部長に送信">
+          <h2>気づいたことを部長に送信</h2>
           <Notice text={error} />
           {!info?.canSend ? (
             <p>
@@ -262,7 +262,7 @@ export function TryWindow({ projectId }: { projectId: string }) {
             </p>
           ) : sent ? (
             <>
-              <p role="status">部長に送りました。読んで、直す担当と内容を決めます。</p>
+              <p role="status">部長に送信しました。直す担当と内容は部長が決めます。</p>
               <div className="try-acts">
                 <button
                   type="button"
@@ -272,31 +272,29 @@ export function TryWindow({ projectId }: { projectId: string }) {
                     void capture();
                   }}
                 >
-                  続けて送る
+                  続けて送信
                 </button>
               </div>
             </>
           ) : (
             <>
               {shot ? (
-                <img src={`data:image/png;base64,${shot}`} alt="添える画面の写し" />
+                <img src={`data:image/png;base64,${shot}`} alt="添えるスクリーンショット" />
               ) : (
-                <p className="muted small">画面の写しはありません。文だけを送ります。</p>
+                <p className="muted small">スクリーンショットはありません。文だけを送信します。</p>
               )}
               <button type="button" className="btn sm" onClick={() => void capture()}>
-                写しを撮り直す
+                スクリーンショットを撮り直す
               </button>
               <label className="tryw-text">
                 <span>どこが、どうなっていてほしいか</span>
                 <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} />
               </label>
               {info.approval && (
-                <p className="muted small">
-                  いまは完了の承認待ちです。送ると、完了の承認を差し戻し、部長が直しを始めます。
-                </p>
+                <p className="muted small">完了承認待ちです。送信すると、完了承認を差し戻し、部長が直しを始めます。</p>
               )}
               <button type="button" className="btn primary" disabled={busy || !text.trim()} onClick={() => void send()}>
-                {info.approval ? "差し戻して送る" : "部長に送る"}
+                {info.approval ? "差し戻して送信" : "部長に送信"}
               </button>
             </>
           )}

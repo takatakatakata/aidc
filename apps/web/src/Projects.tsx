@@ -271,11 +271,11 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
       footer={
         <>
           <span className="note-left" aria-live="polite">
-            {savedText(draft) || "入力欄の灰色の文字は例です。"}
+            {savedText(draft)}
           </span>
           {!id && <DraftSaveButton draft={draft} />}
           <button type="button" className="btn primary" disabled={!ready || busy} onClick={() => void save()}>
-            {id ? "保存する" : "作成する"}
+            {id ? "保存" : "作成"}
           </button>
         </>
       }
@@ -294,7 +294,7 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
             type="text"
             value={form.title}
             onChange={set("title")}
-            placeholder="新人向けに「良い議事録の書き方」を1ページにまとめる"
+            placeholder="例：新人向けに「良い議事録の書き方」を1ページにまとめる"
           />
         </Field>
         <Field label="内容" required id="pf-body" help="何をしてほしいか、背景や読み手を書きます">
@@ -302,7 +302,7 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
             id="pf-body"
             value={form.body}
             onChange={set("body")}
-            placeholder="今年入った新人が、会議のあとすぐに議事録を書けるようにしたい。要点・決定事項・宿題の書き分けが分かる1ページの手引きにする。"
+            placeholder="例：今年入った新人が、会議のあとすぐに議事録を書けるようにしたい。要点・決定事項・宿題の書き分けが分かる1ページの手引きにする。"
           />
         </Field>
         <Field label="目標・合格条件" required id="pf-goal" help="部長は、これを満たしたかで完了を判断します">
@@ -310,10 +310,10 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
             id="pf-goal"
             value={form.goal}
             onChange={set("goal")}
-            placeholder="A4で1ページに収まる。新人が読んで、見本と同じ形で議事録を書ける。"
+            placeholder="例：A4で1ページに収まる。新人が読んで、見本と同じ形で議事録を書ける。"
           />
         </Field>
-        <Field label="完了の承認" id="pf-approval">
+        <Field label="完了承認" id="pf-approval" help="オフにすると、部長の報告で完了します">
           <label className="switch">
             <input
               id="pf-approval"
@@ -321,7 +321,7 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
               checked={form.completionApproval}
               onChange={(e) => setForm({ ...form, completionApproval: e.target.checked })}
             />
-            {form.completionApproval ? "CEOが承認して完了にする" : "部長の報告で完了にする"}
+            完了前にCEO承認を必須にする
           </label>
         </Field>
         <Field
@@ -351,7 +351,7 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
           label="使う素材"
           id="pf-assets"
           optional
-          help="資料室の「素材」に入れた素材から、このプロジェクトで社員に使わせるものを選びます。依頼したあとも、プロジェクトの詳細から変えられます"
+          help="資料室の「素材」に入れた素材から、このプロジェクトで社員に許可するものを選びます。依頼したあとも、プロジェクトの詳細から変えられます"
         >
           <AssetPicker
             id="pf-assets"
@@ -408,7 +408,7 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
             id="pf-notes"
             value={form.notes}
             onChange={set("notes")}
-            placeholder="専門用語は使わず、入社1か月の人が読める言葉で書く"
+            placeholder="例：専門用語は使わず、入社1か月の人が読める言葉で書く"
           />
         </Field>
       </form>
@@ -461,7 +461,7 @@ function FolderPicker({ value, onChange }: { value: string; onChange(v: string):
           </button>
           {value && (
             <button type="button" className="btn quiet" onClick={() => onChange("")}>
-              指定をやめる
+              指定を解除
             </button>
           )}
         </>
@@ -508,7 +508,7 @@ function phaseSteps(completionApproval: boolean) {
     { label: "計画書の確認", phases: ["plan_review"] },
     { label: "実行", phases: ["running", "awaiting_approval"] },
   ];
-  if (completionApproval) steps.push({ label: "完了の承認", phases: ["completion_review"] });
+  if (completionApproval) steps.push({ label: "完了承認", phases: ["completion_review"] });
   steps.push({ label: "完了", phases: ["completed"] });
   return steps;
 }
@@ -551,7 +551,7 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
       <>
         <span className="note-left">このプロジェクトを削除します。元に戻せません。</span>
         <button type="button" className="btn" onClick={() => setConfirmDelete(false)}>
-          やめる
+          キャンセル
         </button>
         <button type="button" className="btn danger" onClick={() => void remove()}>
           削除する
@@ -577,7 +577,7 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
           一覧と詳細から取り除きます。実行記録・承認・実績書の記録は業務履歴に残ります。
         </span>
         <button type="button" className="btn" onClick={() => setConfirmDelete(false)}>
-          やめる
+          キャンセル
         </button>
         <button type="button" className="btn danger" onClick={() => void remove()}>
           削除する
@@ -703,7 +703,7 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
                 </dd>
               </div>
               <div>
-                <dt>利用枠の上限で止まった</dt>
+                <dt>使用制限で停止</dt>
                 <dd>
                   {run.usage.limitStops}回
                   {run.usage.limitStops > 0 && <small>合わせて約{minutesText(run.usage.limitMinutes)}</small>}
@@ -771,7 +771,7 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
                     <tr>
                       <th>No.</th>
                       <th>ステップ</th>
-                      <th>先に終えるステップ</th>
+                      <th>先に完了するステップ</th>
                       <th>担当</th>
                       <th>状態</th>
                       <th>最新の依頼</th>
@@ -813,7 +813,7 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
                                   <div className="sub">
                                     {t.state}
                                     {t.stateOwner ? `（${t.stateOwner}）` : ""}：
-                                    {t.reviewingSince ? "部長が成果を確かめています" : t.stateReason}
+                                    {t.reviewingSince ? "部長が成果を確認しています" : t.stateReason}
                                   </div>
                                 )}
                               </>
@@ -849,8 +849,8 @@ export function ProjectDetailSheet({ id, onBack }: { id: string } & Back) {
               <dd className="pre">{p.body}</dd>
               <dt>目標・合格条件</dt>
               <dd className="pre">{p.goal}</dd>
-              <dt>完了の承認</dt>
-              <dd>{p.completionApproval ? "CEOが承認して完了にする" : "部長の報告で完了にする"}</dd>
+              <dt>完了承認</dt>
+              <dd>{p.completionApproval ? "必須" : "不要"}</dd>
               <dt>作業場所</dt>
               <dd>{p.folder ? <span className="path">{p.folder}</span> : "回ごとの作業フォルダ"}</dd>
               <dt>定期実行</dt>
@@ -942,7 +942,7 @@ function Rounds({ project: p }: { project: ProjectDetail }) {
             ? `${formatRun(Date.parse(p.waitingRound.slotAt), tz)}の回が待機しています。`
             : "初回が待機しています。"}
           {p.run && !["completed", "cancelled"].includes(p.run.phase)
-            ? "いまの回が終わると始まります。"
+            ? "現在の回が終わると始まります。"
             : "部署で進行中のプロジェクトが終わると始まります。"}
         </p>
       )}
@@ -1030,8 +1030,8 @@ function RecurringApprovals({ project: p }: { project: ProjectDetail }) {
       <div className="row-end">
         <span className="note-left">
           CEOが承認するステップ：
-          {current.length ? current.map((n) => `ステップ${n}`).join("、") : "なし"}・完了の承認：
-          {p.completionApproval ? "あり" : "なし"}
+          {current.length ? current.map((n) => `ステップ${n}`).join("、") : "なし"}・完了承認：
+          {p.completionApproval ? "必須" : "不要"}
         </span>
         <button
           type="button"
@@ -1070,15 +1070,15 @@ function RecurringApprovals({ project: p }: { project: ProjectDetail }) {
       )}
       <label className="switch">
         <input type="checkbox" checked={completion} onChange={(e) => setCompletion(e.target.checked)} />
-        {completion ? "CEOが承認して完了にする（いまの回から）" : "部長の報告で完了にする（いまの回から）"}
+        完了前にCEO承認を必須にする（現在の回から）
       </label>
       <Notice text={error} />
       <div className="btns">
         <button type="button" className="btn" onClick={() => setOpen(false)}>
-          やめる
+          キャンセル
         </button>
         <button type="button" className="btn primary" onClick={() => void save()}>
-          保存する
+          保存
         </button>
       </div>
     </fieldset>
@@ -1126,7 +1126,7 @@ export function RequestProjectTo({ departmentId, onBack }: { departmentId: strin
       onBack={onBack}
       footer={
         <button type="button" className="btn primary" disabled={!chosen || busy} onClick={() => void submit()}>
-          依頼する
+          依頼
         </button>
       }
     >
@@ -1211,7 +1211,7 @@ export function RequestToDepartment({ id, onBack }: { id: string } & Back) {
       onBack={onBack}
       footer={
         <button type="button" className="btn primary" disabled={!dept || busy} onClick={() => void submit()}>
-          依頼する
+          依頼
         </button>
       }
     >

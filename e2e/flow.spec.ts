@@ -18,7 +18,7 @@ const inboxOpen = (win: Page) =>
     return (await w.aidc.request("GET", "/api/inbox")).body.filter((r) => r.status === "open");
   });
 
-test("プロジェクトを作って依頼し、計画書の確認・承認段階・完了の承認を画面から行える", async () => {
+test("プロジェクトを作って依頼し、計画書の確認・承認段階・完了承認を画面から行える", async () => {
   test.setTimeout(120_000);
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-flow-"));
   const app = await electron.launch({
@@ -48,10 +48,10 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
       .fill(
         "A4で1ページに収まる。短い見本（架空の定例会議）が付いている。新人が読んで、見本と同じ形で議事録を書ける。",
       );
-    await win.getByRole("button", { name: "作成する" }).click();
+    await win.getByRole("button", { name: "作成", exact: true }).click();
     await win.getByRole("button", { name: "部署に依頼" }).click();
     await win.getByRole("radio", { name: /企画部/ }).check();
-    await win.getByRole("button", { name: "依頼する" }).click();
+    await win.getByRole("button", { name: "依頼", exact: true }).click();
 
     // 受信箱から、届いた依頼に順に応える。計画書（計画の変更を含む）はステップごとに承認の要否を選んで承認する。
     // 承認段階は1回差し戻し、次は承認する。最後に完了を承認する
@@ -73,7 +73,7 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
       const card = panel.getByRole("article", { name: new RegExp(title) }).first();
       decided.push(open?.kind ?? "");
       if (open?.kind === "plan_review") {
-        await card.getByRole("button", { name: "計画書を確認する" }).click();
+        await card.getByRole("button", { name: "計画書を確認" }).click();
         const review = win.getByRole("dialog", { name: /計画(書|の変更)の確認/ });
         const boxes = review.getByRole("checkbox");
         await review.getByRole("table").waitFor();
@@ -81,7 +81,7 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
         let checked = 0;
         for (let j = 0; j < n; j++) if (await boxes.nth(j).isChecked()) checked++;
         if (checked === 0 && n > 0) await boxes.nth(Math.max(0, n - 2)).check();
-        await review.getByRole("button", { name: "承認する" }).click();
+        await review.getByRole("button", { name: "承認", exact: true }).click();
         await expect(review).toBeHidden();
         continue;
       }
@@ -105,19 +105,19 @@ test("プロジェクトを作って依頼し、計画書の確認・承認段�
           .fill(
             "見本の議事録に「次回までの宿題」の担当者と期限が入っているか、もう一度確かめてください。入っていなければ足してください。",
           );
-        await card.getByRole("button", { name: "差し戻す" }).click();
+        await card.getByRole("button", { name: "差し戻し", exact: true }).click();
         continue;
       }
       if (open?.kind === "question") {
         await card.getByRole("textbox").fill("おまかせします。目標・合格条件を満たす範囲で判断してください。");
-        await card.getByRole("button", { name: "回答する" }).click();
+        await card.getByRole("button", { name: "回答", exact: true }).click();
         continue;
       }
       if (open?.kind === "report") {
         await card.getByRole("button", { name: "確認しました" }).click();
         continue;
       }
-      await card.getByRole("button", { name: "承認する" }).click();
+      await card.getByRole("button", { name: "承認", exact: true }).click();
       if (open?.kind === "completion_approval") break;
     }
     expect(decided[0]).toBe("plan_review");
@@ -165,10 +165,10 @@ test("進行中のプロジェクトを、詳細から中断・再開し、確�
     await win.getByLabel("プロジェクト名").fill(TITLE);
     await win.getByRole("textbox", { name: "内容" }).fill("新人向けの議事録の手引きを作る。");
     await win.getByLabel("目標・合格条件").fill("A4で1ページに収まる。");
-    await win.getByRole("button", { name: "作成する" }).click();
+    await win.getByRole("button", { name: "作成", exact: true }).click();
     await win.getByRole("button", { name: "部署に依頼" }).click();
     await win.getByRole("radio", { name: /企画部/ }).check();
-    await win.getByRole("button", { name: "依頼する" }).click();
+    await win.getByRole("button", { name: "依頼", exact: true }).click();
 
     const dock = win.getByRole("navigation", { name: "ツールバー" });
     await expect(dock.getByRole("button", { name: /Message\s*1/ })).toBeVisible({ timeout: 20_000 });
@@ -178,16 +178,16 @@ test("進行中のプロジェクトを、詳細から中断・再開し、確�
     await list.getByRole("button", { name: TITLE }).click();
     const detail = win.getByRole("dialog", { name: TITLE });
 
-    await detail.getByRole("button", { name: "中断する" }).click();
-    await expect(detail.getByRole("button", { name: "再開する" })).toBeVisible();
-    await detail.getByRole("button", { name: "再開する" }).click();
-    await expect(detail.getByRole("button", { name: "中断する" })).toBeVisible();
+    await detail.getByRole("button", { name: "中断", exact: true }).click();
+    await expect(detail.getByRole("button", { name: "再開", exact: true })).toBeVisible();
+    await detail.getByRole("button", { name: "再開", exact: true }).click();
+    await expect(detail.getByRole("button", { name: "中断", exact: true })).toBeVisible();
 
     // 中止は確認してから行う。やめると何も起きない
-    await detail.getByRole("button", { name: "中止する" }).click();
+    await detail.getByRole("button", { name: "中止", exact: true }).click();
     await expect(detail.getByText(/中止したプロジェクトは再開できません/)).toBeVisible();
-    await detail.getByRole("button", { name: "やめる" }).click();
-    await detail.getByRole("button", { name: "中止する" }).click();
+    await detail.getByRole("button", { name: "戻る（中止しない）" }).click();
+    await detail.getByRole("button", { name: "中止", exact: true }).click();
     await detail.getByLabel(/中止の理由/).fill("方針が変わったため");
     await detail.getByRole("button", { name: "中止する" }).click();
     await expect(detail.getByRole("listitem").filter({ hasText: "（中止）" })).toBeVisible({ timeout: 20_000 });

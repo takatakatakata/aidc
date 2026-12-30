@@ -316,7 +316,7 @@ function RoomView({ room, onRoom }: { room: Room; onRoom(r: Room | null): void }
 
 /** スマホで開ける設定と確認の画面。PCでだけ変更できる項目はPCで行う */
 const SETTINGS_LINKS: [string, string, SheetState][] = [
-  ["利用枠", "5時間ごとの枠・週の枠の使用率とリセット予定", { kind: "usage" }],
+  ["使用量", "5時間ごとの枠・週の枠の使用率とリセット予定", { kind: "usage" }],
   ["全体進捗", "部署ごとのプロジェクトの進み具合", { kind: "overview" }],
   ["資料室", "成果物と参考資料", { kind: "library" }],
   ["業務履歴", "組織と設定の変更の記録", { kind: "history" }],

@@ -69,7 +69,7 @@ test("権限プロンプトに受信箱から答え、今後も許可した操�
     await expect(card).toContainText("作業を区切っています");
     await shot(win, "op-1-inbox.png");
     await card.getByRole("radio", { name: /このプロジェクトでは今後も/ }).check();
-    await card.getByRole("button", { name: "許可する" }).click();
+    await card.getByRole("button", { name: "許可", exact: true }).click();
     // 答えたものは対応待ちから外れ、「すべて」で結果を示す
     await expect(card).toBeHidden();
     await win.getByRole("region", { name: "Message" }).getByRole("button", { name: "すべて" }).click();
@@ -87,7 +87,7 @@ test("権限プロンプトに受信箱から答え、今後も許可した操�
     await expect(sec).toContainText("CEOが操作を許可（このプロジェクトでは今後も）");
     await sec.scrollIntoViewIfNeeded();
     await shot(win, "op-2-project.png");
-    await sec.getByRole("button", { name: /の許可を取り消す/ }).click();
+    await sec.getByRole("button", { name: /の許可の取り消し/ }).click();
     await expect(sec).toContainText("許した操作はありません");
     await sec.getByRole("button", { name: "Manual（毎回CEOに聞く）" }).click();
     await expect(sec.getByRole("button", { name: "Manual（毎回CEOに聞く）" })).toHaveAttribute("aria-pressed", "true");
@@ -105,7 +105,7 @@ test("権限プロンプトに受信箱から答え、今後も許可した操�
     await expect(risk.getByRole("button", { name: "サンドボックスなしにする" })).toBeDisabled();
     await risk.scrollIntoViewIfNeeded();
     await shot(win, "op-3-fence-none.png");
-    await risk.getByRole("checkbox", { name: "守られなくなるものを確かめました" }).check();
+    await risk.getByRole("checkbox", { name: "守られなくなるものを確認しました" }).check();
     await risk.getByRole("button", { name: "サンドボックスなしにする" }).click();
     await expect(sec.getByRole("button", { name: "サンドボックスなし", exact: true })).toHaveAttribute(
       "aria-pressed",

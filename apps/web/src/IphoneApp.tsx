@@ -14,11 +14,11 @@ const day = (iso: string) =>
   new Date(iso).toLocaleDateString("ja-JP", { year: "numeric", month: "long", day: "numeric" });
 
 const STATE: Record<Exclude<IphoneJobState, "done" | "failed">, string> = {
-  checking: "署名と iPhone の準備を確かめています",
+  checking: "署名と iPhone の準備を確認しています",
   preparing: "Xcode で開発用のプロファイルを用意しています（iPhone の登録を含みます）",
-  building: "写しを作り、Xcode で組み立てています（1〜2分かかることがあります）",
+  building: "コピーを作り、Xcode でビルドしています（1〜2分かかることがあります）",
   signing: "署名しています",
-  installing: "iPhone に入れています",
+  installing: "iPhone にインストールしています",
   launching: "iPhone で起動しています",
 };
 
@@ -39,9 +39,9 @@ const deviceState = (d: IphoneDeviceView) =>
 
 /** 確かめの間に端末を止めないための案内（Q128 (5)） */
 export const LOCK_NOTE =
-  "端末がロックされていると起動できません。確かめの間は、端末を電源につなぎ、設定 › 画面表示と明るさ › 自動ロック を「なし」にしてください。";
+  "端末がロックされていると起動できません。確認の間は、端末を電源につなぎ、設定 › 画面表示と明るさ › 自動ロック を「なし」にしてください。";
 
-/** プロジェクトの詳細の「iPhone に入れる」。入れられるアプリがなければ出さない */
+/** プロジェクトの詳細の「iPhone にインストール」。入れられるアプリがなければ出さない */
 export function IphoneSection({ projectId }: { projectId: string }) {
   const res = useLive<IphoneInfo>(`/api/projects/${projectId}/iphone`, ["tryout", "projects"]);
   const pcSide = !isPhone();
@@ -74,10 +74,10 @@ export function IphoneSection({ projectId }: { projectId: string }) {
   };
 
   return (
-    <section className="pd-sec iphone" aria-label="iPhone に入れる">
-      <h3>iPhone に入れる</h3>
+    <section className="pd-sec iphone" aria-label="iPhone にインストール">
+      <h3>iPhone にインストール</h3>
       <p className="muted small">
-        社員が組み立てたアプリを、AIDC が署名して、この Mac にケーブルか同じ Wi-Fi でつないだ iPhone
+        社員がビルドしたアプリを、AIDC が署名して、この Mac にケーブルか同じ Wi-Fi でつないだ iPhone
         に入れて起動します（Wi-Fi はケーブルより時間がかかります）。Web 版ではなく iPhone
         のアプリとして動きます。成果のファイルは変わりません。
       </p>
@@ -143,7 +143,7 @@ export function IphoneSection({ projectId }: { projectId: string }) {
               <pre>{job.log}</pre>
             </details>
           )}
-          <p className="muted small">署名と iPhone の準備の様子は、設定 › 外部ツールで確かめられます。</p>
+          <p className="muted small">署名と iPhone の準備の様子は、設定 › 外部ツールで確認できます。</p>
         </div>
       )}
       {!working && apps.length > 0 && (
@@ -153,11 +153,11 @@ export function IphoneSection({ projectId }: { projectId: string }) {
             <div className="try-acts">
               <button type="button" className="btn" onClick={() => void install()} disabled={busy || Boolean(blocked)}>
                 <Icon name="play" />
-                {job?.state === "done" ? "もう一度入れる" : "iPhone に入れる"}
+                {job?.state === "done" ? "再インストール" : "iPhone にインストール"}
               </button>
             </div>
           ) : (
-            <p className="muted small">iPhone に入れる操作は、iPhone をつないだ PC で行います。</p>
+            <p className="muted small">iPhone へのインストールは、iPhone をつないだ PC で行います。</p>
           )}
         </>
       )}
@@ -173,7 +173,7 @@ const IPHONE_STEPS = [
   "同じ画面でチームを選び、「Manage Certificates…」で「Apple Development」の証明書を作ります。",
   "iPhone をケーブルでこの Mac につなぎ、iPhone に出る「このコンピュータを信頼しますか？」で「信頼」を選びます。",
   "iPhone の「設定」の「プライバシーとセキュリティ」で「デベロッパモード」をオンにし、再起動します（この項目は、Mac とつないだあとに出ます）。",
-  "「確かめ直す」を押します。初めて入れるときは、キーチェーンが署名の鍵を使ってよいかを聞くので、許可します。",
+  "「再確認」を押します。初めて入れるときは、キーチェーンが署名の鍵を使ってよいかを聞くので、許可します。",
 ];
 
 /** 設定 › 外部ツールの「Xcode と iPhone」（Q122 (9)、v0.117 でアクセス権限から移した） */
@@ -199,11 +199,11 @@ export function IphoneSettings() {
       id="iphone"
       title="Xcode と iPhone"
       ready={s ? s.missing.length === 0 : undefined}
-      purpose="社員が作った Xcode のプロジェクト（Godot の書き出しなど）を、プロジェクトの詳細の「iPhone に入れる」で、AIDC が組み立てて署名し、この Mac につないだ iPhone・iPad に入れるために使います。プロジェクトの「実機での確かめ」で端末を選ぶと、部署が自分で入れて起動し、記録を持ち帰れます。署名の鍵はこの Mac のキーチェーンにあり、社員には使わせません。チームの ID・証明書の名前・端末の名前は、画面・記録に出さず、保存しません。"
+      purpose="社員が作った Xcode のプロジェクト（Godot の書き出しなど）を、プロジェクトの詳細の「iPhone にインストール」で、AIDC がビルドして署名し、この Mac につないだ iPhone・iPad にインストールするために使います。プロジェクトの「実機での確認」で端末を選ぶと、部署が自分でインストールして起動し、記録を持ち帰れます。署名の鍵はこの Mac のキーチェーンにあり、社員は使えません。チームの ID・証明書の名前・端末の名前は、画面・記録に出さず、保存しません。"
       steps={IPHONE_STEPS}
     >
       <Notice text={error ?? res.error} />
-      {!s && !res.error && <p className="muted">この Mac を確かめています…</p>}
+      {!s && !res.error && <p className="muted">この Mac を確認しています…</p>}
       {s && (
         <>
           <p>
@@ -266,7 +266,7 @@ export function IphoneSettings() {
             </ul>
           )}
           <button type="button" className="btn sm" disabled={busy} onClick={() => void recheck()}>
-            確かめ直す
+            再確認
           </button>
         </>
       )}
@@ -286,7 +286,7 @@ export function Row({ name, ok, text }: { name: string; ok: boolean; text: strin
 }
 
 /**
- * プロジェクトの「実機での確かめ」（Q128 (2)）。部署が使ってよい端末を選ぶ。変えるのは PC だけ（CEO の決定）
+ * プロジェクトの「実機での確認」（Q128 (2)）。部署が使ってよい端末を選ぶ。変えるのは PC だけ（CEO の決定）
  */
 export function ProjectDevices({
   project: p,
@@ -309,9 +309,9 @@ export function ProjectDevices({
   const toggle = (key: string, on: boolean) => void put(on ? [...p.devices, key] : p.devices.filter((k) => k !== key));
   return (
     <Field
-      label="実機での確かめ"
+      label="実機での確認"
       id={`${id}-h`}
-      help={`選んだ端末（この Mac にケーブルか同じ Wi-Fi でつないだ iPhone・iPad。iOS 17 以降）で、このプロジェクトの部長とメンバーが、アプリを入れて起動し、記録と写しを持ち帰れます。起動するのは、このプロジェクトのアプリだけです。実機のアプリは通信を止められないため、外部への送信が「権限のとおり」のときだけ使えます。${LOCK_NOTE}`}
+      help={`選んだ端末（この Mac にケーブルか同じ Wi-Fi でつないだ iPhone・iPad。iOS 17 以降）で、このプロジェクトの部長とメンバーが、アプリをインストールして起動し、記録とスクリーンショットを持ち帰れます。起動するのは、このプロジェクトのアプリだけです。実機のアプリは通信を止められないため、外部への送信が「権限のとおり」のときだけ使えます。${LOCK_NOTE}`}
     >
       <div id={`${id}-h`}>
         {!shown && (
@@ -325,10 +325,10 @@ export function ProjectDevices({
           </p>
         )}
         {shown && <Notice text={res.error} />}
-        {shown && !res.data && !res.error && <p className="muted small">つないだ端末を確かめています…</p>}
+        {shown && !res.data && !res.error && <p className="muted small">つないだ端末を確認しています…</p>}
         {res.data && known.length === 0 && (
           <p className="muted small">
-            つないだことのある端末がありません。設定 › 外部ツールの「Xcode と iPhone」で確かめてください。
+            つないだことのある端末がありません。設定 › 外部ツールの「Xcode と iPhone」で確認してください。
           </p>
         )}
         {known.length > 0 && (
@@ -356,7 +356,7 @@ export function ProjectDevices({
         )}
         {away.length > 0 && pc && (
           <p className="muted small">
-            いまつながっていない端末が{away.length}台選ばれています。
+            現在つながっていない端末が{away.length}台選ばれています。
             <button
               type="button"
               className="btn sm"

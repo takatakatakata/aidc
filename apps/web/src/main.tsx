@@ -17,7 +17,7 @@ if (remote) {
 }
 chooseLayout();
 
-// 動かしてみる窓（Q122）の操作の帯。Electron のメインが ?try=<プロジェクト> を付けて開く
+// プレビューのウィンドウ（Q122）の操作の帯。Electron のメインが ?try=<プロジェクト> を付けて開く
 const tried = remote ? null : new URLSearchParams(location.search).get("try");
 
 const root = document.getElementById("root");

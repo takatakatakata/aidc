@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { _electron as electron, expect, type Page, test } from "@playwright/test";
 
-// Godot の Web 版（wasm 約31MB）を「動かしてみる」で開く（M19 段階A）。PC の別の窓と、スマホの画面の枠の中の両方。
+// Godot の Web 版（wasm 約31MB）を「プレビュー」で開く（M19 段階A）。PC の別の窓と、スマホの画面の枠の中の両方。
 // Godot の書き出しは大きく Godot の本体も要るため、試験には含めない。spikes/m19/t6-device.mjs と
 // Web への書き出し（godot --export-release Web build/web/index.html）を済ませた Mac でだけ動く
 
@@ -72,9 +72,9 @@ test("Godot の Web 版を、PC の窓とスマホの画面で動かせる", asy
       ) as Promise<T>;
     await win.getByRole("button", { name: "プロジェクト一覧", exact: true }).click();
     await win.getByRole("dialog", { name: "プロジェクト" }).getByRole("button", { name: "3D の見本" }).click();
-    const sec = win.getByRole("region", { name: "動かしてみる" });
+    const sec = win.getByRole("region", { name: "プレビュー" });
     const opened = app.waitForEvent("window", { predicate: (w) => w.url().includes("try=") });
-    await sec.getByRole("button", { name: "動かしてみる" }).click();
+    await sec.getByRole("button", { name: "プレビュー", exact: true }).click();
     const tw = await opened;
     await expect
       .poll(() => inApp<string>("document.getElementById('status') ? 'loading' : 'ok'").catch(() => "none"), {
@@ -90,8 +90,8 @@ test("Godot の Web 版を、PC の窓とスマホの画面で動かせる", asy
     expect(png.length).toBeGreaterThan(1000);
     if (process.env.AIDC_SHOTS)
       writeFileSync(join(process.env.AIDC_SHOTS, "godot-1-pc.png"), Buffer.from(png, "base64"));
-    await sec.getByRole("button", { name: "終える" }).click();
-    await expect(sec.getByRole("button", { name: "動かしてみる" })).toBeEnabled();
+    await sec.getByRole("button", { name: "終了", exact: true }).click();
+    await expect(sec.getByRole("button", { name: "プレビュー", exact: true })).toBeEnabled();
 
     // スマホ：端末を登録して、画面の枠の中で開く
     const pairing = await api<{ url: string }>(win, "POST", "/api/devices/pairings");
@@ -114,9 +114,9 @@ test("Godot の Web 版を、PC の窓とスマホの画面で動かせる", asy
     await expect(tabs).toBeVisible({ timeout: 30_000 });
     await tabs.getByRole("button", { name: "プロジェクト" }).click();
     await phone.getByText("3D の見本").first().click();
-    const psec = phone.getByRole("region", { name: "動かしてみる" });
-    await psec.getByRole("button", { name: "動かしてみる" }).click();
-    await expect(phone.getByRole("dialog", { name: /動かしてみる/ })).toBeVisible({ timeout: 30_000 });
+    const psec = phone.getByRole("region", { name: "プレビュー" });
+    await psec.getByRole("button", { name: "プレビュー", exact: true }).click();
+    await expect(phone.getByRole("dialog", { name: /プレビュー/ })).toBeVisible({ timeout: 30_000 });
     const frame = phone.frameLocator("iframe.tryr-app");
     await expect(frame.locator("canvas")).toBeVisible({ timeout: 30_000 });
     await expect(frame.locator("#status")).toHaveCount(0, { timeout: 60_000 });

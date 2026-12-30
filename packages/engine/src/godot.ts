@@ -59,8 +59,8 @@ export function planGodot(f: GodotFacts, at = new Date()): { view: GodotSetupVie
       "Godot 4 が見つかりません。godotengine.org から Godot 4（.NET 版ではないもの）をダウンロードし、Godot.app を「アプリケーション」フォルダに入れてください",
     );
   else if (!f.version || !templateName(f.version))
-    missing.push("Godot の版を読めませんでした。一度 Godot を開いて、起動できることを確かめてください");
-  else if (major !== 4) missing.push(`Godot ${f.version} は使えません。Godot 4 を入れてください（確かめた版は 4.8）`);
+    missing.push("Godot の版を読めませんでした。一度 Godot を開いて、起動できることを確認してください");
+  else if (major !== 4) missing.push(`Godot ${f.version} は使えません。Godot 4 を入れてください（確認した版は 4.8）`);
   else if (!f.templates?.web || !f.templates.ios)
     missing.push(
       `書き出しのひな形（${[!f.templates?.web && "Web 用", !f.templates?.ios && "iOS 用"].filter(Boolean).join("と")}）がありません。${HOW_TEMPLATES}`,
@@ -134,6 +134,6 @@ export function fakeGodot(o: { usable?: boolean } = {}) {
 
 /** 設定 › 外部ツールの「Godot」 */
 export async function godotSetupView(ctx: Ctx, fresh = false): Promise<GodotSetupView> {
-  if (!ctx.godot) throw new OperationError("この AIDC では Godot を確かめられません", 404);
+  if (!ctx.godot) throw new OperationError("この AIDC では Godot を確認できません", 404);
   return (await ctx.godot.check(fresh)).view;
 }

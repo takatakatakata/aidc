@@ -777,7 +777,7 @@ export class OfficeEngine {
           act: "type",
           side: -1,
           dur: rnd(6, 11),
-          doing: s === "対応待ち" ? "受信箱を確かめている" : "PCで作業している",
+          doing: s === "対応待ち" ? "受信箱を確認している" : "PCで作業している",
         },
         { act: "think", dur: 2.4, doing: "考えている" },
       ];
@@ -993,7 +993,7 @@ export class OfficeEngine {
           a.lock = false;
         },
       },
-      { act, back: false, side: -1, until: () => a.t >= stay(), doing: "次の用件を確かめている" },
+      { act, back: false, side: -1, until: () => a.t >= stay(), doing: "次の用件を確認している" },
       ...this.toSeatAfter(a),
     ];
   }
@@ -1031,7 +1031,7 @@ export class OfficeEngine {
                 this.resetPlan(to);
                 to.plan = [
                   ...this.toSeat(to),
-                  { act: "read", side: -1, dur: 2.4, doing: `${from.p.name}さんの報告を確かめている` },
+                  { act: "read", side: -1, dur: 2.4, doing: `${from.p.name}さんの報告を確認している` },
                   {
                     act: "look",
                     side: this.iso(...from.pos)[0] >= this.iso(...to.pos)[0] ? 1 : -1,

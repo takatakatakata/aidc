@@ -60,7 +60,7 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
             className="btn primary"
             onClick={() => nav.open({ kind: "plan", requestId: request.id })}
           >
-            計画書を確認する
+            計画書を確認
           </button>
         </div>
       )}
@@ -81,7 +81,7 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
               disabled={busy}
               onClick={() => void decide({ decision: "approve", comment })}
             >
-              承認する
+              承認
             </button>
             <button
               type="button"
@@ -89,11 +89,11 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
               disabled={busy || !comment.trim()}
               onClick={() => void decide({ decision: "return", comment })}
             >
-              差し戻す
+              差し戻し
             </button>
             {request.kind === "stage_approval" && !cancelling && (
               <button type="button" className="btn danger quiet" disabled={busy} onClick={() => setCancelling(true)}>
-                中止する
+                中止
               </button>
             )}
             {request.projectId && (
@@ -116,8 +116,14 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
             中止したプロジェクトは再開できません。コメントは中止の理由として部長に伝わります。
           </p>
           <div className="btns">
-            <button type="button" className="btn" disabled={busy} onClick={() => setCancelling(false)}>
-              やめる
+            <button
+              type="button"
+              className="btn"
+              aria-label="戻る（中止しない）"
+              disabled={busy}
+              onClick={() => setCancelling(false)}
+            >
+              戻る
             </button>
             <button
               type="button"
@@ -147,7 +153,7 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
               disabled={busy || !comment.trim()}
               onClick={() => void decide({ decision: "answer", comment })}
             >
-              回答する
+              回答
             </button>
           </div>
         </>
@@ -183,7 +189,7 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
               disabled={busy || choice === undefined}
               onClick={() => void decide({ decision: "choose", choice, comment })}
             >
-              決定する
+              決定
             </button>
             <button
               type="button"
@@ -191,7 +197,7 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
               disabled={busy || !comment.trim()}
               onClick={() => void decide({ decision: "return", comment })}
             >
-              差し戻す
+              差し戻し
             </button>
           </div>
         </>
@@ -277,7 +283,7 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
               disabled={busy}
               onClick={() => void decide({ decision: "approve", comment })}
             >
-              追加を終える
+              追加を完了
             </button>
             <button
               type="button"
@@ -298,7 +304,7 @@ export function RequestCard({ request, compact }: { request: CeoRequest; compact
             )}
           </div>
           <p className="ask-note">
-            雇用・配属（未配属の社員は部署の管理から追加）したら「追加を終える」を押すと、部長に伝わります。対応するまで、該当のステップは人員待ちです。
+            雇用・配属（未配属の社員は部署の管理から追加）したら「追加を完了」を押すと、部長に伝わります。対応するまで、該当のステップは人員待ちです。
           </p>
         </>
       )}

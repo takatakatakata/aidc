@@ -223,7 +223,7 @@ export class GuardedSim {
       const waited = Date.now() - started;
       if (seen && left.length === 0 && waited > 5_000) return;
       if (waited > 20_000)
-        throw new Error("シミュレーターのサンドボックスを確かめられなかったため、アプリを開かずに止めました");
+        throw new Error("シミュレーターのサンドボックスを確認できなかったため、アプリを開かずに止めました");
       await sleep(400, signal);
     }
   }

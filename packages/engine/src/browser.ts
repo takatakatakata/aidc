@@ -114,7 +114,7 @@ const inside = (root: string, p: string) => {
  */
 export function shotFile(root: string, dir: string, name: string): { path: string; rel: string } {
   const real = realpathSync(root);
-  const outside = new Error(`${dir}/ が作業フォルダの外を指しているため、画面の写しを置けません`);
+  const outside = new Error(`${dir}/ が作業フォルダの外を指しているため、スクリーンショットを置けません`);
   // 1段ずつ作って確かめる（途中のフォルダがリンクで外を指していたら、その先に何も作らない）
   let at = real;
   for (const part of dir.split("/")) {
@@ -921,7 +921,7 @@ export async function checkInBrowser(
         const { path, rel } = shotFile(realRoot, SHOT_DIR, st.screenshot);
         writeFileSync(path, Buffer.from(data, "base64"));
         res.shots.push(rel);
-        res.steps.push(`${n} 画面の写しを ${rel} に置いた`);
+        res.steps.push(`${n} スクリーンショットを ${rel} に置いた`);
       } else if ("text" in st) {
         const r = await s<{ result: Record<string, unknown> }>("Runtime.evaluate", {
           expression: `(() => { const e = document.querySelector(${JSON.stringify(st.text)}); return e ? e.innerText : null; })()`,
@@ -964,7 +964,7 @@ export function resultText(r: BrowserCheckResult): string {
     list("コンソールの出力（エラー以外）", r.console, "0件"),
     list("止めた通信・作業フォルダの外の読み込み", r.blocked, "0件"),
     r.shots.length
-      ? `【画面の写し】${r.shots.join("、")}（作業フォルダの中。Read で見られます。成果物にするときは submit_report の files に入れます）`
+      ? `【スクリーンショット】${r.shots.join("、")}（作業フォルダの中。Read で見られます。成果物にするときは submit_report の files に入れます）`
       : "",
   ]
     .filter(Boolean)

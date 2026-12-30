@@ -1,7 +1,7 @@
 import type { IncomingHttpHeaders, IncomingMessage, Server } from "node:http";
 import { serveFolder } from "./browser.ts";
 
-// 動かしてみるを、スマホ・タブレットから開く（Q122 の (7)。技術検証 spikes/m17/t5〜t8）。
+// プレビューを、スマホ・タブレットから開く（Q122 の (7)。技術検証 spikes/m17/t5〜t8）。
 // スマホでは Electron の窓のように通信を止められないので、ブラウザの決まりで分ける。
 // ・AIDC の画面の枠の中に「だれでもない接続元」（sandbox に allow-same-origin を付けない）として開く。
 //   AIDC と同じ名前で配るため、これがないとクッキーを書かれ、AIDC の画面まで開けなくされる

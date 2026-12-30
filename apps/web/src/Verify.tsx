@@ -24,7 +24,7 @@ const toB64u = (b: ArrayBuffer) =>
     .replace(/\//g, "_")
     .replace(/=+$/, "");
 
-const CANCELLED = "パスキーで確認できませんでした。もう一度押すか、やめてください";
+const CANCELLED = "パスキーで確認できませんでした。もう一度押すか、キャンセルしてください";
 const unsupported = () => !window.PublicKeyCredential || !navigator.credentials;
 
 /** この端末に本人確認の鍵を作り、実行サービスに登録する */
@@ -137,7 +137,7 @@ export function VerifyDialog() {
         </h2>
         <p className="ph-verify-text">
           {register
-            ? "この端末で初めての本人確認です。まず、この端末にパスキー（本人確認の鍵）を作ります。鍵は端末の中に作られ、確かめるときの Face ID・Touch ID などの情報はAIDCに送られません。"
+            ? "この端末で初めての本人確認です。まず、この端末にパスキー（本人確認の鍵）を作ります。鍵は端末の中に作られ、確認するときの Face ID・Touch ID などの情報はAIDCに送られません。"
             : "承認・決裁・中止など影響の大きい操作の前に、パスキーで本人確認をします。"}
         </p>
         {error && (
@@ -146,10 +146,10 @@ export function VerifyDialog() {
           </p>
         )}
         <button type="button" className="btn primary ph-btn" disabled={busy} onClick={() => void go()}>
-          {busy ? "確かめています…" : register ? "パスキーを登録する" : "パスキーで確認する"}
+          {busy ? "確認中…" : register ? "パスキーを登録" : "パスキーで確認"}
         </button>
         <button type="button" className="btn ph-btn" disabled={busy} onClick={() => finish(null)}>
-          やめる
+          キャンセル
         </button>
       </div>
     </div>

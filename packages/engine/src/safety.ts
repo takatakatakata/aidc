@@ -58,7 +58,7 @@ export function safetyDevices(db: DatabaseSync, connections = safetyConnections(
         : connections
             .map(
               (c) =>
-                `${c.name}：${c.protectedBranch === undefined ? "ブランチの保護はまだ確かめていません" : c.protectedBranch ? "ブランチの保護あり" : "ブランチの保護なし（AIDC の側で試験の結果を確かめます）"}`,
+                `${c.name}：${c.protectedBranch === undefined ? "ブランチの保護はまだ確認していません" : c.protectedBranch ? "ブランチの保護あり" : "ブランチの保護なし（AIDC の側で試験の結果を確認します）"}`,
             )
             .join("。"),
     },

@@ -4,7 +4,7 @@ import type { LaunchDevice, TrySession, TryWindowAction } from "@aidc/shared";
 import { BrowserWindow, type Session, screen, session, WebContentsView } from "electron";
 import { layoutOf, requestAllowedIn, SIZES } from "./try-layout.ts";
 
-// 動かしてみる窓（Q122。技術検証 spikes/m17/t2-window.cjs）。
+// プレビューのウィンドウ（Q122。技術検証 spikes/m17/t2-window.cjs）。
 // 窓そのものは AIDC の画面（上の操作の帯と、気づいたことを送る欄）で、その中に、社員の作ったアプリを分けた表示（WebContentsView）で重ねる。
 // アプリの側は、保存場所を AIDC と分け、AIDC とのやりとりの口（preload）を持たせず、つながるのは自分の住所だけにする
 
@@ -83,7 +83,7 @@ export class TryWindow {
       useContentSize: true,
       minWidth: 560,
       minHeight: 480,
-      title: `動かしてみる：${s.launch.title}`,
+      title: `プレビュー：${s.launch.title}`,
       backgroundColor: "#f6f5f2",
       show: false,
       fullscreenable: false,

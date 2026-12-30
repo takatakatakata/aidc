@@ -141,7 +141,7 @@ export function startUpdateCheck(opts: {
       if (changed) opts.onChange();
     } catch {
       // つながらないときは、次の機会に確かめる
-      error = "最新の版を確かめられませんでした。インターネットにつながっているか確かめて、もう一度お試しください";
+      error = "最新の版を確認できませんでした。インターネットにつながっているか確認して、もう一度お試しください";
     }
   };
   const check = async ({ force = false } = {}) => {

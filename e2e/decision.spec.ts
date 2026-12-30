@@ -60,9 +60,9 @@ test("決裁依頼で選択肢を選ぶ。外部サービスの閲覧の申請�
     // 決裁依頼：選択肢と影響を見て選ぶ
     const decision = card(/比較する競合の数/);
     await expect(decision.getByText("1日かかるが網羅的")).toBeVisible();
-    await expect(decision.getByRole("button", { name: "決定する" })).toBeDisabled();
+    await expect(decision.getByRole("button", { name: "決定", exact: true })).toBeDisabled();
     await decision.getByRole("radio", { name: /5社にする/ }).check();
-    await decision.getByRole("button", { name: "決定する" }).click();
+    await decision.getByRole("button", { name: "決定", exact: true }).click();
     await expect
       .poll(async () => (await inbox()).find((r) => r.kind === "decision"))
       .toMatchObject({
@@ -75,7 +75,7 @@ test("決裁依頼で選択肢を選ぶ。外部サービスの閲覧の申請�
   }
 });
 
-test("この Mac への導入は「入れた」で確かめる。置き場の追加の申請は受信箱に届かない", async () => {
+test("この Mac への導入は「入れた」で確認する。置き場の追加の申請は受信箱に届かない", async () => {
   test.setTimeout(60_000);
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-applications-"));
   const app = await electron.launch({

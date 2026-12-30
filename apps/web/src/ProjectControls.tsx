@@ -51,7 +51,7 @@ export function ProjectControls({ project, onDone }: { project: Target; onDone?:
         <p className="confirm-text">
           「{project.title}」を中止します。
           {inRound(project) &&
-            "依頼中の作業を取り消し、CEOへの未対応の依頼を取り下げます。部長が中止時点の実績書を作って資料室に保管し、部屋のメッセージは整理されます。"}
+            "依頼中の作業を取り消し、CEOへの未対応の依頼を取り下げます。部長が中止時点の実績書を作って資料室に保管し、部屋のメッセージは表示されなくなります。"}
           {project.recurring && "定期実行も止まり、以後の回は始めません。"}
           中止したプロジェクトは再開できません。
         </p>
@@ -60,8 +60,14 @@ export function ProjectControls({ project, onDone }: { project: Target; onDone?:
           <input type="text" value={reason} onChange={(e) => setReason(e.target.value)} />
         </label>
         <div className="btns">
-          <button type="button" className="btn" disabled={busy} onClick={() => setConfirm(false)}>
-            やめる
+          <button
+            type="button"
+            className="btn"
+            aria-label="戻る（中止しない）"
+            disabled={busy}
+            onClick={() => setConfirm(false)}
+          >
+            戻る
           </button>
           <button type="button" className="btn danger" disabled={busy} onClick={() => void send("cancel")}>
             中止する
@@ -75,15 +81,15 @@ export function ProjectControls({ project, onDone }: { project: Target; onDone?:
     <div className="controls">
       {project.paused ? (
         <button type="button" className="btn" disabled={busy} onClick={() => void send("resume")}>
-          再開する
+          再開
         </button>
       ) : (
         <button type="button" className="btn" disabled={busy} onClick={() => void send("pause")}>
-          中断する
+          中断
         </button>
       )}
       <button type="button" className="btn sm danger quiet ctl-cancel" disabled={busy} onClick={() => setConfirm(true)}>
-        中止する
+        中止
       </button>
       <Notice text={error} />
     </div>

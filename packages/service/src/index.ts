@@ -219,7 +219,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
     },
     remove: (id: string, device?: string) => {
       const ok = deleteBackup(opts.dataDir, id);
-      if (ok) engine.recordData("data_backup_deleted", `バックアップを消しました（${id}）`, { id }, device);
+      if (ok) engine.recordData("data_backup_deleted", `バックアップを削除しました（${id}）`, { id }, device);
       return ok;
     },
     busy: () => restoring,
@@ -399,7 +399,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       if (r.served) console.log("[service] 消えていた Tailscale の中継を設定し直しました");
       else if (r.problem) console.error(`[service] ${r.problem}`);
     } catch (e) {
-      console.error("[service] Tailscale の中継を確かめられませんでした", e);
+      console.error("[service] Tailscale の中継を確認できませんでした", e);
     } finally {
       keeping = false;
     }
@@ -414,7 +414,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
     opts.agent,
     () => store,
     () => engine,
-  ).catch((e) => console.error("[service] Claude Code の版を確かめられませんでした", e));
+  ).catch((e) => console.error("[service] Claude Code の版を確認できませんでした", e));
 
   // 毎日の自動バックアップ。最後のバックアップから1日たったら作る（作業中でも、その時点の一貫した写しを作る）
   const checkMs = opts.backupCheckMs ?? 10 * 60_000;

@@ -6,7 +6,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
 
 // 使い方 › AIDC が動ける範囲（Q116）：図と、操作ごとのいまの状態が設定 › Claude Code と設定 › アクセス権限に合う
-test("使い方を開くと、AIDC が動ける範囲といまの状態が設定に合わせて示される", async () => {
+test("使い方を開くと、AIDC が動ける範囲と現在の状態が設定に合わせて示される", async () => {
   test.setTimeout(60_000);
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-guide-"));
   const app = await electron.launch({
@@ -43,7 +43,7 @@ test("使い方を開くと、AIDC が動ける範囲といまの状態が設定
     // 設定 › Claude Code で既定のサンドボックスを「作業フォルダだけ」にすると、サーバーは使えず、通信は確認で許したものだけになる
     await sheet.getByRole("button", { name: "設定 › Claude Code を開く" }).click();
     await win.getByRole("button", { name: "作業フォルダだけ", exact: true }).click();
-    await win.getByRole("button", { name: "保存する" }).click();
+    await win.getByRole("button", { name: "保存", exact: true }).click();
     await expect(win.getByText(/保存しました/)).toBeVisible();
     await win.getByRole("button", { name: "戻る" }).click();
     await expect(row("Bash")).toContainText("既定のサンドボックス：作業フォルダだけ");
@@ -53,7 +53,7 @@ test("使い方を開くと、AIDC が動ける範囲といまの状態が設定
     // 設定 › Claude Code で Bash を外すと、表と図が止めている表示になる
     await sheet.getByRole("button", { name: "設定 › Claude Code を開く" }).click();
     await win.getByLabel("Bash").uncheck();
-    await win.getByRole("button", { name: "保存する" }).click();
+    await win.getByRole("button", { name: "保存", exact: true }).click();
     await expect(win.getByText(/保存しました/)).toBeVisible();
     await win.getByRole("button", { name: "戻る" }).click();
     await expect(row("Bash")).toContainText("止めています");
@@ -103,9 +103,9 @@ test("iOS での確認を選び、Expo Go を取り、使い方に状態が出�
     const caps = win.locator(".cap-list");
     await expect(caps).not.toContainText("も選ぶと使えます");
     await expect(caps).toContainText("Xcode・iOS のシミュレーター・操作の道具・Expo Go のどれかが足りません。");
-    await win.getByRole("button", { name: "保存する" }).click();
+    await win.getByRole("button", { name: "保存", exact: true }).click();
     await expect(win.getByText(/保存しました/)).toBeVisible();
-    await caps.getByRole("button", { name: "外部ツールで準備する" }).click();
+    await caps.getByRole("button", { name: "外部ツールで準備" }).click();
     const parts = win.getByRole("region", { name: "iOS シミュレーター" });
     await expect(parts).toContainText("準備が要ります");
     await expect(parts).toContainText("あります（26.3）");
@@ -120,7 +120,7 @@ test("iOS での確認を選び、Expo Go を取り、使い方に状態が出�
     await parts.getByRole("button", { name: "Expo Go を取る" }).click();
     await expect(parts).toContainText("必要なものはすべてそろっています");
     await expect(parts).toContainText("使えます");
-    await expect(parts.getByRole("button", { name: /Expo Go を取る|確かめ直す/ })).toHaveCount(0);
+    await expect(parts.getByRole("button", { name: /Expo Go を取る|再確認/ })).toHaveCount(0);
     // 準備ができたら、接続の手順はたたむ
     await expect(parts.getByText("Xcode の「設定」（Settings）の「Components」")).toBeHidden();
     await win.getByRole("button", { name: "戻る" }).click();

@@ -141,7 +141,7 @@ export function updateSettings(
   try {
     const current = settingsVersion(db);
     if (input.version !== current) {
-      throw new OperationError("設定がほかの画面で変更されています。最新の状態を読み直してください", 409, true);
+      throw new OperationError("設定がほかの画面で変更されています。最新の状態に更新してください", 409, true);
     }
     if (changes.length > 0) writeChanges(ctx, changes, { actorId, device: who.device ?? ctx.device ?? null });
     db.exec("COMMIT");

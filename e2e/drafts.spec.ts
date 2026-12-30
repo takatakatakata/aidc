@@ -77,7 +77,7 @@ test("プロジェクトの作成：閉じるときに尋ね、下書きから�
     await expect(win.getByLabel("プロジェクト名")).toHaveValue("議事録の手引き");
     await win.getByRole("textbox", { name: "内容" }).fill("新人向けに議事録の書き方を1ページにまとめる。");
     await win.getByLabel("目標・合格条件").fill("A4で1ページに収まる。");
-    await win.getByRole("button", { name: "作成する" }).click();
+    await win.getByRole("button", { name: "作成", exact: true }).click();
     await expect(win.getByRole("dialog", { name: "議事録の手引き" })).toBeVisible();
     await expect(ask(win)).toHaveCount(0);
     expect(await drafts(win, "project")).toEqual([]);
@@ -118,7 +118,7 @@ test("部署の作成と新規雇用：下書きに保存して続きから作�
       .click();
     await expect(win.locator("#d-name")).toHaveValue("海外SNS部");
     await win.locator("#d-domain").fill("英語圏向けSNSの企画と運用");
-    await sheet.getByRole("button", { name: "作成する" }).click();
+    await sheet.getByRole("button", { name: "作成", exact: true }).click();
     await expect(
       sheet.getByRole("navigation", { name: "部署" }).getByRole("button", { name: /海外SNS部/ }),
     ).toBeVisible();
@@ -147,7 +147,7 @@ test("部署の作成と新規雇用：下書きに保存して続きから作�
     await expect(win.locator("#h-name")).toHaveValue("北村 セナ");
     await expect(hire.getByRole("img", { name: "できあがりの見た目" })).toBeVisible();
     await win.locator("#h-id").fill("sena");
-    await hire.getByRole("button", { name: "この内容で雇用する" }).click();
+    await hire.getByRole("button", { name: "この内容で雇用" }).click();
     await expect(win.getByRole("dialog", { name: /北村 セナ/ })).toBeVisible();
     expect(await drafts(win, "hire")).toEqual([]);
   } finally {

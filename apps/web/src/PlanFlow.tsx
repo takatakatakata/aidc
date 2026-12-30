@@ -14,7 +14,7 @@ import { Icon } from "./ui.tsx";
 
 /** 「いま作業中」の1行に並べる状態 */
 const SUMMARY: { label: string; states: FlowState[] }[] = [
-  { label: "いま作業中", states: ["working", "queued"] },
+  { label: "作業中", states: ["working", "queued"] },
   { label: "依頼待ち", states: ["ready"] },
   { label: "部長が確認中", states: ["reviewing"] },
   { label: "部長の確認待ち", states: ["review"] },
@@ -157,7 +157,7 @@ export function PlanFlow({
   return (
     <div className="pflow">
       {tasks && (
-        <ul className="pflow-sum" aria-label="いま動いているステップ">
+        <ul className="pflow-sum" aria-label="実行中のステップ">
           {SUMMARY.map((g) => {
             const list = views.filter((v) => g.states.includes(v.state));
             return (
@@ -279,7 +279,7 @@ function StepDetail({ view, tasks, onRoom }: { view: StepView; tasks: Task[]; on
       <dl className="kv">
         <dt>担当</dt>
         <dd>{s.assigneeId ? `${personName(org, s.assigneeId)}（${personHandle(org, s.assigneeId)}）` : "人員待ち"}</dd>
-        <dt>先に終えるステップ</dt>
+        <dt>先に完了するステップ</dt>
         <dd>{afterLabel(s.after)}</dd>
         <dt>やること</dt>
         <dd>
@@ -298,7 +298,7 @@ function StepDetail({ view, tasks, onRoom }: { view: StepView; tasks: Task[]; on
               <span className="path">{s.branch}</span>
               <div className="sub muted">
                 {s.workdir && s.status !== "done"
-                  ? `ほかのステップと同時に進むため、専用フォルダの写し（${s.workdir}）で作業しています`
+                  ? `ほかのステップと同時に進むため、専用フォルダのコピー（${s.workdir}）で作業しています`
                   : "変更は専用フォルダのこのブランチに残っています。あとのステップで取り込みます"}
               </div>
             </dd>
@@ -321,7 +321,7 @@ function StepDetail({ view, tasks, onRoom }: { view: StepView; tasks: Task[]; on
         )}
         {view.note && (
           <>
-            <dt>いまの状況</dt>
+            <dt>現在の状況</dt>
             <dd>{view.note}</dd>
           </>
         )}

@@ -61,8 +61,8 @@ test("CEOのスキルを使わせてよいものに選び、役割に付け、�
     await expect(sec.getByText(/新しく見つかった道具が/)).toBeHidden();
     // 「すべて」は、危なさを示してから選ぶ
     await sec.getByRole("checkbox", { name: "すべて（あなたが後から入れたものも）" }).first().click();
-    await expect(sec.getByText(/後から入れたスキルも、そのまま社員に使わせます/)).toBeVisible();
-    await sec.getByRole("button", { name: "やめる" }).click();
+    await expect(sec.getByText(/後から入れたスキルも、そのまま社員に許可します/)).toBeVisible();
+    await sec.getByRole("button", { name: "キャンセル", exact: true }).click();
     const view = await api<{ allowed: string[] }>(win, "GET", "/api/claude-tools");
     expect(view.allowed).toEqual(["skill:slides"]);
     await win.getByRole("button", { name: "閉じる" }).click();
@@ -85,7 +85,7 @@ test("CEOのスキルを使わせてよいものに選び、役割に付け、�
     await win.getByRole("checkbox", { name: "slides" }).check();
     await expect(win.getByRole("checkbox", { name: "review" })).toHaveCount(0);
     await shot(win, "tools-2-role.png");
-    await win.getByRole("button", { name: "保存する" }).click();
+    await win.getByRole("button", { name: "保存", exact: true }).click();
     await expect(win.getByText("スキル「slides」")).toBeVisible();
 
     // 社員の詳細：役割から付いた道具を、この社員だけ外す
@@ -103,7 +103,7 @@ test("CEOのスキルを使わせてよいものに選び、役割に付け、�
     await expect(box).toBeChecked();
     await box.uncheck();
     await shot(win, "tools-3-person.png");
-    await win.getByRole("button", { name: "保存する" }).click();
+    await win.getByRole("button", { name: "保存", exact: true }).click();
     await expect.poll(async () => (await detail()).toolsOff).toEqual(["skill:slides"]);
     expect((await detail()).effective.some((c) => c.capability === "skill:slides")).toBe(false);
   } finally {

@@ -70,14 +70,14 @@ export function UpdateSheet({ onBack }: { onBack?: () => void }) {
   else if (!checking)
     action = (
       <button type="button" className="btn" onClick={() => void check()}>
-        もう一度確かめる
+        再確認
       </button>
     );
 
   return (
     <Sheet
       title="アップデート"
-      sub={s && `いまの版は ${s.current} です`}
+      sub={s && `現在の版は ${s.current} です`}
       onClose={nav.close}
       onBack={onBack}
       footer={action}
@@ -85,7 +85,7 @@ export function UpdateSheet({ onBack }: { onBack?: () => void }) {
       <section className="section" aria-live="polite">
         <Notice text={problem} />
         {checking && !busy && phase !== "ready" ? (
-          <p className="muted">最新の版を確かめています…</p>
+          <p className="muted">最新の版を確認しています…</p>
         ) : latest ? (
           <>
             <h3>新しい版 {latest.version} があります</h3>
@@ -118,7 +118,7 @@ export function UpdateSheet({ onBack }: { onBack?: () => void }) {
                 >
                   <i style={{ width: `${percent}%` }} />
                 </span>
-                <span className="num">{percent === 100 ? "確かめています…" : `${percent}%`}</span>
+                <span className="num">{percent === 100 ? "確認中…" : `${percent}%`}</span>
               </div>
             ) : phase === "ready" || phase === "installing" ? (
               <>
@@ -187,7 +187,7 @@ export function UpdateNotice() {
   return (
     <div className="update-chip" role="status">
       <span>
-        新しい版 {update.latest} があります（いまは {update.current}）
+        新しい版 {update.latest} があります（現在は {update.current}）
       </span>
       <button type="button" className="btn sm" onClick={() => nav.open({ kind: "update" })}>
         アップデートを開く

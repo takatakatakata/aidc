@@ -64,9 +64,7 @@ export function PushControl({ device, method, onChange }: { device: Device; meth
       )}
       {support === "unsupported" && <p className="ph-note">このブラウザは通知に対応していません。</p>}
       {method === "app" && (
-        <p className="ph-note">
-          いまは「設定 › 通知設定」で「アプリ内だけ」にしているため、この端末には通知を送りません。
-        </p>
+        <p className="ph-note">「設定 › 通知設定」で「アプリ内だけ」にしているため、この端末には通知を送りません。</p>
       )}
       {error && (
         <p className="ph-error" role="alert">
@@ -80,7 +78,7 @@ export function PushControl({ device, method, onChange }: { device: Device; meth
           </button>
         ) : (
           <button type="button" className="btn primary ph-btn" disabled={busy} onClick={() => void run(subscribe)}>
-            {busy ? "登録しています…" : "通知を受け取る"}
+            {busy ? "登録中…" : "通知を受け取る"}
           </button>
         ))}
     </>

@@ -81,10 +81,10 @@ export function ProjectPermission({ project: p }: { project: ProjectDetail }) {
                 type="button"
                 className="btn sm"
                 disabled={busy}
-                aria-label={`${r.label}の許可を取り消す`}
+                aria-label={`${r.label}の許可の取り消し`}
                 onClick={() => void act(() => call("DELETE", `/api/op-rules/${r.id}`))}
               >
-                取り消す
+                取り消し
               </button>
             </li>
           ))}
@@ -172,7 +172,7 @@ function ProjectFence({
           </p>
           <label className="inline-check">
             <input type="checkbox" className="chk" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-            守られなくなるものを確かめました
+            守られなくなるものを確認しました
           </label>
           <div className="row-actions">
             <button
@@ -187,7 +187,7 @@ function ProjectFence({
               サンドボックスなしにする
             </button>
             <button type="button" className="btn" onClick={() => setAsking(false)}>
-              やめる
+              キャンセル
             </button>
           </div>
         </section>

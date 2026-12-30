@@ -257,7 +257,7 @@ export interface AppDeps {
     status(): Promise<MobileStatus>;
     prepare(): Promise<MobileStatus>;
     stop(): Promise<MobileStatus>;
-    /** 動かしてみる（Q122）のアプリをスマホに中継する口と、その住所の候補 */
+    /** プレビュー（Q122）のアプリをスマホに中継する口と、その住所の候補 */
     tryRelay?: TryRelay;
     tryOrigins?(host: string): string[];
   };
@@ -572,7 +572,7 @@ export function createApp(deps: AppDeps) {
     return c.json(queries.project(db(), c.req.param("id")));
   });
 
-  // 動かしてみる（Q122）。PCでは分けた窓で、スマホ・タブレットでは画面の枠の中で開く
+  // プレビュー（Q122）。PCでは分けた窓で、スマホ・タブレットでは画面の枠の中で開く
   app.get("/api/projects/:id/try", (c) => c.json(tryInfo(ctx(c), c.req.param("id"))));
   app.post("/api/projects/:id/try", async (c) =>
     c.json(startTry(ctx(c), c.req.param("id"), (await json(c)).index), 201),
@@ -599,7 +599,7 @@ export function createApp(deps: AppDeps) {
       return c.json({ url });
     } catch (e) {
       if (e instanceof OperationError) throw e;
-      console.error("[service] 動かしてみるを中継できませんでした", e);
+      console.error("[service] プレビューを中継できませんでした", e);
       throw new OperationError(`スマホで開く準備ができませんでした：${(e as Error).message}`, 409);
     }
   });
@@ -632,7 +632,7 @@ export function createApp(deps: AppDeps) {
   // iPhone に入れる（Q122 (9)）。社員が組み立てたアプリを、AIDC が署名してつないだ iPhone に入れる（PCでだけ）
   app.get("/api/projects/:id/iphone", (c) => c.json(iphoneInfo(ctx(c), c.req.param("id"))));
   app.post("/api/projects/:id/iphone", async (c) => {
-    pcOnlyRoute(c, "iPhone に入れる操作");
+    pcOnlyRoute(c, "iPhone へのインストール");
     const b = await json(c);
     return c.json(await installIphone(ctx(c), c.req.param("id"), b.index, b.device), 201);
   });
@@ -1069,7 +1069,7 @@ export function createApp(deps: AppDeps) {
     return c.json(claudeToolsView(db()));
   });
   app.put("/api/claude-tools", async (c) => {
-    pcOnlyRoute(c, "社員に使わせてよい道具の変更");
+    pcOnlyRoute(c, "社員に許可する道具の変更");
     const b = await json(c);
     setCompanyTools(ctx(c), { allowed: b.allowed, version: Number(b.version) });
     return c.json(claudeToolsView(db()));
@@ -1082,7 +1082,7 @@ export function createApp(deps: AppDeps) {
     const before = fenceOfProject(db(), c.req.param("id"));
     // サンドボックスなしは、守られなくなるものを示してCEOが確かめてから選ぶ（画面で確かめたことを送る）
     if (fence === "none" && before !== "none" && b.confirmed !== true)
-      return c.json({ error: "サンドボックスなしを選ぶには、守られなくなるものを確かめてください" }, 400);
+      return c.json({ error: "サンドボックスなしを選ぶには、守られなくなるものを確認してください" }, 400);
     setProjectFence(ctx(c), c.req.param("id"), fence);
     return c.json(queries.project(db(), c.req.param("id")));
   });
@@ -1266,7 +1266,7 @@ export function createApp(deps: AppDeps) {
     }
     const name = basename(file);
     const fresh = name === "index.html" || name === "sw.js" || name.endsWith(".webmanifest");
-    // 画面は枠を使わない指定（frame-src 'none'）で作ってある。スマホに配るときだけ、動かしてみる（Q122）の住所を許す。
+    // 画面は枠を使わない指定（frame-src 'none'）で作ってある。スマホに配るときだけ、プレビュー（Q122）の住所を許す。
     // 枠の中のアプリは、この指定により、ほかの住所へ移れない
     const frames = name === "index.html" ? deps.mobile?.tryOrigins?.(c.req.header("host") ?? "").join(" ") : "";
     const body = frames

@@ -120,7 +120,7 @@ export function Notice({ text, onRetry }: { text?: string; onRetry?: () => void 
       <span>{text}</span>
       {onRetry && (
         <button type="button" className="btn sm" onClick={onRetry}>
-          最新の状態を読み直す
+          最新の状態に更新
         </button>
       )}
     </div>

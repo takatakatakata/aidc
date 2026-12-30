@@ -118,8 +118,8 @@ godot --headless --path . --export-debug iOS ios/Game.ipa
 
 ## してはいけないこと
 
-- **Xcode の組み立て（\`xcodebuild\`）をしない。** サンドボックスの中で組み立てると、Xcode の常駐の道具が壊れた状態で残り、CEO の Xcode まで組み立てられなくなります。組み立ては、CEO が「iPhone に入れる」を押したときに AIDC が行います。
-- iOS のシミュレーターを使わない（公式のひな形では組み立てられません）。
+- **Xcode のビルド（\`xcodebuild\`）をしない。** サンドボックスの中でビルドすると、Xcode の常駐の道具が壊れた状態で残り、CEO の Xcode までビルドできなくなります。ビルドは、CEO が「iPhone にインストール」を押したときに AIDC が行います。
+- iOS のシミュレーターを使わない（公式のひな形ではビルドできません）。
 - 署名（\`codesign\`、証明書、プロファイル）と、iPhone への取り付けをしない（AIDC が行います）。
 - Godot の本体・ひな形・エディターの設定を書き換えない。
 
@@ -130,5 +130,5 @@ godot --headless --path . --export-debug iOS ios/Game.ipa
 - Web 版：\`{ title, folder: "build/web", device: "iphone" }\`
 - iPhone のアプリ：\`{ title, folder: "ios/Game.xcodeproj", device: "iphone", kind: "ios" }\`
 
-CEO は「動かしてみる」で Web 版を、「iPhone に入れる」で実機のアプリを遊びます。
+CEO は「プレビュー」で Web 版を、「iPhone にインストール」で実機のアプリを遊びます。
 `;

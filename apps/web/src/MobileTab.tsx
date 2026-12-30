@@ -37,7 +37,7 @@ export function MobileTab({ value, set }: TabProps) {
               checked={value("mobile.enabled") === "1"}
               onChange={(e) => set("mobile.enabled", e.target.checked ? "1" : "0")}
             />
-            {value("mobile.enabled") === "1" ? "有効" : "無効"}
+            有効にする
           </label>
         </Field>
       </section>
@@ -66,7 +66,7 @@ function nextSteps(s: MobileStatus): { title: string; steps: React.ReactNode[] }
           ）。入れたら起動して、自分のアカウントでログインします。
         </>,
         "iPhone に App Store から Tailscale を入れ、PCと同じアカウントでログインします。",
-        "入れ終わったら、右上の「確かめ直す」を押してください。",
+        "入れ終わったら、右上の「再確認」を押してください。",
       ],
     };
   if (s.tailscale === "stopped")
@@ -74,7 +74,7 @@ function nextSteps(s: MobileStatus): { title: string; steps: React.ReactNode[] }
       title: "Tailscale を起動する",
       steps: [
         "このPCで Tailscale を起動し、ログインして「接続」にします（メニューバーのアイコンから）。",
-        "起動したら、右上の「確かめ直す」を押してください。",
+        "起動したら、右上の「再確認」を押してください。",
       ],
     };
   if (!s.https)
@@ -89,12 +89,12 @@ function nextSteps(s: MobileStatus): { title: string; steps: React.ReactNode[] }
           を開きます。
         </>,
         "「MagicDNS」と「HTTPS Certificates」を有効にします。",
-        "有効にしたら、右上の「確かめ直す」を押してください。",
+        "有効にしたら、右上の「再確認」を押してください。",
       ],
     };
   if (s.otherProxy)
     return {
-      title: "ほかの用途の中継を確かめる",
+      title: "ほかの用途の中継を確認する",
       steps: [
         `Tailscale の中継（HTTPS）が、ほかの用途（${s.otherProxy}）で使われています。AIDC はほかの用途の中継を上書きしません。以前に開発版の AIDC で設定した中継が残っている場合もこの表示になります。`,
         <>
@@ -138,7 +138,7 @@ function Connection() {
       <div className="section-head">
         <h3>接続の準備</h3>
         <button type="button" className="btn sm" onClick={() => void status.reload()}>
-          確かめ直す
+          再確認
         </button>
       </div>
       <p className="muted">
@@ -296,7 +296,7 @@ function Devices() {
               })
             }
           >
-            許可する
+            許可
           </button>
         </div>
       ))}
@@ -306,7 +306,7 @@ function Devices() {
             「{ask.name}」の登録を解除します。この端末からは操作できなくなり、使うには登録し直します。
           </span>
           <button type="button" className="btn sm" onClick={() => setAsk(undefined)}>
-            やめる
+            キャンセル
           </button>
           <button
             type="button"
@@ -319,7 +319,7 @@ function Devices() {
               })
             }
           >
-            解除する
+            解除
           </button>
         </div>
       )}
@@ -420,7 +420,7 @@ function PairingPanel({ pairing, onStop }: { pairing: DevicePairing; onStop(): v
         <ol>
           <li>スマホ・タブレットで Tailscale をつなぎます。</li>
           <li>その端末のカメラでこのQRコードを読み取り、Safari で開きます。</li>
-          <li>その端末で端末名を確かめて申し込み、このPCで「許可する」を押します。</li>
+          <li>その端末で端末名を確認して申し込み、このPCで「許可」を押します。</li>
           <li>登録できたら、Safari の共有ボタンから「ホーム画面に追加」します（通知を受けるのに要ります）。</li>
         </ol>
         <p className="muted small">
@@ -428,7 +428,7 @@ function PairingPanel({ pairing, onStop }: { pairing: DevicePairing; onStop(): v
           QRコードは1回だけ使えます。
         </p>
         <button type="button" className="btn sm" onClick={onStop}>
-          {expired ? "閉じる" : "やめる"}
+          {expired ? "閉じる" : "キャンセル"}
         </button>
       </div>
     </div>

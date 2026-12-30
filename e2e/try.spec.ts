@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { _electron as electron, expect, type Page, test } from "@playwright/test";
 import { toolbar } from "./ui.ts";
 
-// 動かしてみる（Q122）：社員の作ったアプリを分けた窓で動かし、外へ出さず、気づいたことを部長に送り、終えると残さない
+// プレビュー（Q122）：社員の作ったアプリを分けた窓で動かし、外へ出さず、気づいたことを部長に送り、終えると残さない
 
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
 
@@ -18,7 +18,7 @@ const api = <T>(win: Page, method: string, path: string, body?: unknown) =>
     [method, path, body] as const,
   ) as Promise<T>;
 
-test("動かしてみる：分けた窓で開き、外へ出さず、部長に送り、終えると残さない", async () => {
+test("プレビュー：分けた窓で開き、外へ出さず、部長に送り、終えると残さない", async () => {
   test.setTimeout(120_000);
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-try-"));
   const folder = mkdtempSync(join(tmpdir(), "aidc-e2e-try-game-"));
@@ -95,14 +95,14 @@ window.R = R;
 
     await toolbar(win).getByRole("button", { name: "プロジェクト一覧", exact: true }).click();
     await win.getByRole("dialog", { name: "プロジェクト" }).getByRole("button", { name: "くらげのゲーム" }).click();
-    const sec = win.getByRole("region", { name: "動かしてみる" });
+    const sec = win.getByRole("region", { name: "プレビュー" });
     await expect(sec).toContainText("くらげの冒険");
     await shot(win, "try-1-detail.png");
 
     const opened = app.waitForEvent("window", { predicate: (w) => w.url().includes("try=") });
-    await sec.getByRole("button", { name: "動かしてみる" }).click();
+    await sec.getByRole("button", { name: "プレビュー", exact: true }).click();
     const tw = await opened;
-    await expect(sec).toContainText("別の窓で動かしています");
+    await expect(sec).toContainText("別のウィンドウで動かしています");
     await expect.poll(() => inApp<boolean>("window.R && window.R.done"), { timeout: 20_000 }).toBe(true);
     const r = await inApp<Record<string, string | null>>("window.R");
     expect(r).toMatchObject({
@@ -125,40 +125,40 @@ window.R = R;
     await expect.poll(() => inApp("[innerWidth, innerHeight]")).toEqual([852, 393]);
     await tw.getByRole("button", { name: "縦と横を替える" }).click();
     const titles = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.getTitle()));
-    expect(titles).toContain("動かしてみる：くらげの冒険");
+    expect(titles).toContain("プレビュー：くらげの冒険");
     expect(titles).not.toContain("AIDC 設定");
 
     // 気づいたことを、画面の写しを添えて送る
-    await tw.getByRole("button", { name: "部長に送る" }).click();
-    const panel = tw.getByRole("complementary", { name: "気づいたことを部長に送る" });
-    await expect(panel.getByRole("img", { name: "添える画面の写し" })).toBeVisible();
+    await tw.getByRole("button", { name: "部長に送信", exact: true }).click();
+    const panel = tw.getByRole("complementary", { name: "気づいたことを部長に送信" });
+    await expect(panel.getByRole("img", { name: "添えるスクリーンショット" })).toBeVisible();
     await panel.getByLabel("どこが、どうなっていてほしいか").fill("題を大きくしてほしい");
     await shot(tw, "try-2-panel.png");
-    await panel.getByRole("button", { name: "部長に送る" }).click();
-    await expect(panel).toContainText("部長に送りました");
+    await panel.getByRole("button", { name: "部長に送信", exact: true }).click();
+    await expect(panel).toContainText("部長に送信しました");
     expect(readdirSync(join(folder, ".aidc", "CEOの写し"))).toHaveLength(1);
 
     // 窓から終える。「離れますか」で止められず、写しは残らない
-    await tw.getByRole("button", { name: "終える" }).click();
+    await tw.getByRole("button", { name: "終了", exact: true }).click();
     await expect.poll(() => app.windows().length).toBe(1);
-    await expect(sec.getByRole("button", { name: "動かしてみる" })).toBeEnabled();
+    await expect(sec.getByRole("button", { name: "プレビュー", exact: true })).toBeEnabled();
     await expect.poll(() => left()).toEqual([]);
 
     // もう一度開くと、アプリが保存したものが残っている。終わったプロジェクトでは部長に送れない
     phase("completed", "completed");
     const again = app.waitForEvent("window", { predicate: (w) => w.url().includes("try=") });
-    await sec.getByRole("button", { name: "動かしてみる" }).click();
+    await sec.getByRole("button", { name: "プレビュー", exact: true }).click();
     const tw2 = await again;
     await expect.poll(() => inApp("window.R && window.R.before")).toBe("42");
-    await tw2.getByRole("button", { name: "部長に送る" }).click();
+    await tw2.getByRole("button", { name: "部長に送信", exact: true }).click();
     await expect(tw2.getByRole("complementary")).toContainText("新しいプロジェクト");
     // 窓を閉じても終わる
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()
-        .find((w) => w.getTitle().startsWith("動かしてみる"))
+        .find((w) => w.getTitle().startsWith("プレビュー"))
         ?.close(),
     );
-    await expect(sec.getByRole("button", { name: "動かしてみる" })).toBeEnabled();
+    await expect(sec.getByRole("button", { name: "プレビュー", exact: true })).toBeEnabled();
     await expect.poll(() => left()).toEqual([]);
     expect(existsSync(join(folder, "game", "index.html"))).toBe(true);
     expect(hits).toEqual([]);

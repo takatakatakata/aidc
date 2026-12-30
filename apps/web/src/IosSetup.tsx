@@ -13,8 +13,8 @@ const IOS_STEPS = [
   "App Store から Xcode を入れ、一度開いて、求められた追加の部品を入れます。",
   "Xcode の「設定」（Settings）の「Components」で、iOS のシミュレーター（iOS … Simulator）を入れます。",
   "ターミナルで「brew install cameroncooke/axe/axe」を実行して、操作の道具（AXe）を入れます（Homebrew が要ります）。",
-  "下の「Expo Go を取る」を押します。AIDC が取って、照合値を確かめて置きます。",
-  "「確かめ直す」を押し、すべて「あります」になれば使えます。",
+  "下の「Expo Go を取る」を押します。AIDC が取って、照合値を確認して置きます。",
+  "「再確認」を押し、すべて「あります」になれば使えます。",
 ];
 
 export function IosSetup() {
@@ -43,11 +43,11 @@ export function IosSetup() {
       id="ios"
       title="iOS シミュレーター"
       ready={s?.ready}
-      purpose="iOS での確認で、社員が Expo で作った iPhone・iPad のアプリを、この Mac の iOS シミュレーターの Expo Go で開いて確かめるために使います。端末は毎回使い捨てで、別のサンドボックスで閉じ込めます。"
+      purpose="iOS での確認で、社員が Expo で作った iPhone・iPad のアプリを、この Mac の iOS シミュレーターの Expo Go で開いて確認するために使います。端末は毎回使い捨てで、別のサンドボックスで閉じ込めます。"
       steps={IOS_STEPS}
     >
       <Notice text={error ?? ios.error} />
-      {!s && !ios.error && <p className="muted">この Mac を確かめています…</p>}
+      {!s && !ios.error && <p className="muted">この Mac を確認しています…</p>}
       {s && (
         <>
           <p>{s.ready ? "必要なものはすべてそろっています。" : "足りないものがあります。そろうと使えます。"}</p>
@@ -61,7 +61,7 @@ export function IosSetup() {
                   <div className="cap-what">
                     作ったアプリを開くためのアプリです。{s.expoGoSource} から {s.expoGoVersion}（
                     {megabytes(s.expoGoBytes)}
-                    MB）を取り、照合値を確かめて AIDC のデータ領域に置きます。
+                    MB）を取り、照合値を確認して AIDC のデータ領域に置きます。
                   </div>
                   {loading ? (
                     <output className="cap-what">取っています… {Math.round((s.downloading ?? 0) * 100)}%</output>
@@ -87,11 +87,11 @@ export function IosSetup() {
               disabled={busy}
               onClick={() => void act(() => call<IosStatus>("GET", "/api/ios?fresh=1"))}
             >
-              確かめ直す
+              再確認
             </button>
           )}
           <p className="muted">
-            使える Expo の SDK は {s.sdk} です。確かめている間は、約1.6GBの空き容量とメモリを使います（同時に1台まで）。
+            使える Expo の SDK は {s.sdk} です。確認している間は、約1.6GBの空き容量とメモリを使います（同時に1台まで）。
           </p>
         </>
       )}

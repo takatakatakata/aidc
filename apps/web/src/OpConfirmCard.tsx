@@ -8,8 +8,8 @@ import { Notice } from "./ui.tsx";
 /** 権限プロンプト（Q123）：社員が範囲の外の操作をしようとしている。答えるまで社員は待つ（30分を過ぎたら作業を区切る） */
 
 export const SCOPES: [OpScope, string, string][] = [
-  ["once", "この1回", "いまの操作だけを許します"],
-  ["task", "この作業の間", "この社員が、いまの作業の間に同じ操作をしたら通します"],
+  ["once", "この1回", "この操作だけを許可します"],
+  ["task", "この作業の間", "この社員が、この作業の間に同じ操作をしたら通します"],
   [
     "project",
     "このプロジェクトでは今後も",
@@ -23,7 +23,7 @@ function scopeNote(c: { unsandboxed: boolean; domains: string[] }, k: OpScope, n
   if (c.unsandboxed || c.domains.length === 0 || k === "once") return note;
   const d = c.domains.join("、");
   return k === "task"
-    ? `この社員が、いまの作業の間に ${d} へ通信するサンドボックスの中のコマンドは、コマンドが違っても通します`
+    ? `この社員が、この作業の間に ${d} へ通信するサンドボックスの中のコマンドは、コマンドが違っても通します`
     : `このプロジェクトの社員が ${d} へ通信するサンドボックスの中のコマンドは、コマンドが違っても通します。プロジェクトの詳細で取り消せます`;
 }
 
@@ -89,13 +89,13 @@ export function OpConfirmCard({ confirm: c }: { confirm: OpConfirm }) {
       {c.domains.length > 0 && (
         <p className={open ? "op-warn" : "from"}>
           このコマンドだけ、許していない通信先（{c.domains.join("、")}
-          ）に通信します。外へデータを送れるため、通信先と中身を確かめてから許可してください。
+          ）に通信します。外へデータを送れるため、通信先と中身を確認してから許可してください。
         </p>
       )}
       {open && c.unsandboxed && (
         <p className="op-warn">
           サンドボックスの外で動きます。この Mac
-          のファイルと通信に、制限なく届きます。中身を確かめてから許可してください。
+          のファイルと通信に、制限なく届きます。中身を確認してから許可してください。
         </p>
       )}
       {c.status === "open" && c.waitUntil && (
@@ -126,10 +126,10 @@ export function OpConfirmCard({ confirm: c }: { confirm: OpConfirm }) {
           />
           <div className="btns">
             <button type="button" className="btn primary" disabled={busy} onClick={() => void answer(true)}>
-              許可する
+              許可
             </button>
             <button type="button" className="btn" disabled={busy} onClick={() => void answer(false)}>
-              却下する
+              却下
             </button>
           </div>
         </>

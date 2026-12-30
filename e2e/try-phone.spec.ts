@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { _electron as electron, expect, type Page, test } from "@playwright/test";
 
-// 動かしてみるをスマホから開く（Q122 の (7)）：画面の枠の中で動き、AIDC にも外にも触れず、記録が次も残り、終えると残さない。
+// プレビューをスマホから開く（Q122 の (7)）：画面の枠の中で動き、AIDC にも外にも触れず、記録が次も残り、終えると残さない。
 // Tailscale の代わりに aidc-phone.localhost を使う。iPhone と同じ WebKit での確認は spikes/m17/t8 と t9
 
 const appDir = join(import.meta.dirname, "..", "apps", "desktop");
@@ -18,7 +18,7 @@ const api = <T>(win: Page, method: string, path: string, body?: unknown) =>
     [method, path, body] as const,
   ) as Promise<T>;
 
-test("動かしてみる：スマホの画面の中で動き、AIDC にも外にも触れず、終えると残さない", async () => {
+test("プレビュー：スマホの画面の中で動き、AIDC にも外にも触れず、終えると残さない", async () => {
   test.setTimeout(120_000);
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-tryp-"));
   const folder = mkdtempSync(join(tmpdir(), "aidc-e2e-tryp-game-"));
@@ -118,15 +118,15 @@ window.R = R;
     await expect(tabs).toBeVisible({ timeout: 30_000 });
     await tabs.getByRole("button", { name: "プロジェクト" }).click();
     await phone.getByText("くらげのゲーム").first().click();
-    const sec = phone.getByRole("region", { name: "動かしてみる" });
+    const sec = phone.getByRole("region", { name: "プレビュー" });
     await expect(sec).toContainText("個人情報やパスワードを入力しないでください");
     await sec.scrollIntoViewIfNeeded();
     await shot(phone, "tryp-1-detail.png");
 
     // 押すと、できしだい画面いっぱいに開く。PC には窓を出さない
     const before = app.windows().length;
-    await sec.getByRole("button", { name: "動かしてみる" }).click();
-    const view = phone.getByRole("dialog", { name: "動かしてみる：くらげの冒険" });
+    await sec.getByRole("button", { name: "プレビュー", exact: true }).click();
+    const view = phone.getByRole("dialog", { name: "プレビュー：くらげの冒険" });
     await expect(view).toBeVisible({ timeout: 20_000 });
     const inApp = phone.frameLocator("iframe.tryr-app");
     await expect(inApp.locator("#go")).toBeVisible({ timeout: 20_000 });
@@ -148,18 +148,18 @@ window.R = R;
     expect(r.nested).toBeUndefined();
     expect(r.api).toBe("止められた");
     await shot(phone, "tryp-2-app.png");
-    for (const name of ["戻る（動かしたまま）", "読み直す", "部長に送る", "終える"]) {
+    for (const name of ["戻る（動かしたまま）", "再読み込み", "部長に送信", "終了"]) {
       const box = await view.getByRole("button", { name, exact: true }).boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
 
     // アプリが保存したものを、読み直しても渡す
-    await view.getByRole("button", { name: "読み直す" }).click();
+    await view.getByRole("button", { name: "再読み込み", exact: true }).click();
     await expect.poll(async () => (await R().catch(() => undefined))?.before, { timeout: 20_000 }).toBe("42");
 
     // 差し戻して送るときは本人確認を求める。やめると送らない
-    await view.getByRole("button", { name: "部長に送る" }).click();
-    const panel = phone.getByRole("complementary", { name: "気づいたことを部長に送る" });
+    await view.getByRole("button", { name: "部長に送信", exact: true }).click();
+    const panel = phone.getByRole("complementary", { name: "気づいたことを部長に送信" });
     await panel.getByLabel("どこが、どうなっていてほしいか").fill("題を大きくしてほしい");
     await phone.getByLabel("添えるスクリーンショット").setInputFiles({
       name: "shot.png",
@@ -169,12 +169,12 @@ window.R = R;
         "base64",
       ),
     });
-    await expect(panel.getByRole("img", { name: "添える画面の写し" })).toBeVisible();
+    await expect(panel.getByRole("img", { name: "添えるスクリーンショット" })).toBeVisible();
     await panel.scrollIntoViewIfNeeded();
     await shot(phone, "tryp-3-panel.png");
     // 承認の依頼は作っていないので、部屋への投稿として届く
-    await panel.getByRole("button", { name: "部長に送る" }).click();
-    await expect(panel).toContainText("部長に送りました");
+    await panel.getByRole("button", { name: "部長に送信", exact: true }).click();
+    await expect(panel).toContainText("部長に送信しました");
     expect(readdirSync(join(folder, ".aidc", "CEOの写し"))).toHaveLength(1);
     await panel.getByRole("button", { name: "アプリに戻る" }).click();
 
@@ -187,8 +187,8 @@ window.R = R;
     expect(info.session).toMatchObject({ state: "ready", by: expect.stringContaining("iPhone") });
     expect(hits).toEqual([]);
 
-    await sec.getByRole("button", { name: "終える" }).click();
-    await expect(sec.getByRole("button", { name: "動かしてみる" })).toBeEnabled();
+    await sec.getByRole("button", { name: "終了", exact: true }).click();
+    await expect(sec.getByRole("button", { name: "プレビュー", exact: true })).toBeEnabled();
     await expect.poll(() => left()).toEqual([]);
     expect(existsSync(join(folder, "game", "index.html"))).toBe(true);
     db.close();

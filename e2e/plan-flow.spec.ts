@@ -25,7 +25,7 @@ const box = async (l: Locator) => {
   return b;
 };
 
-test("並列の計画書：計画書の確認とプロジェクトの詳細にフロー図を出し、状態・選択・一覧・スマホの縦の並びを確かめる", async () => {
+test("並列の計画書：計画書の確認とプロジェクトの詳細にフロー図を出し、状態・選択・一覧・スマホの縦の並びを確認する", async () => {
   test.setTimeout(150_000);
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-plan-flow-"));
   const app = await electron.launch({
@@ -64,16 +64,16 @@ test("並列の計画書：計画書の確認とプロジェクトの詳細に�
       .toBe(true);
     await openInbox(win);
     const panel = win.getByRole("region", { name: "Message" });
-    await panel.getByRole("button", { name: "計画書を確認する" }).first().click();
+    await panel.getByRole("button", { name: "計画書を確認" }).first().click();
     const review = win.getByRole("dialog", { name: "計画書の確認" });
     const planFlow = review.getByRole("group", { name: "計画書のステップの流れ" });
     await expect(planFlow.getByRole("button")).toHaveCount(6);
     await expect(planFlow.getByRole("button", { name: /ステップ5「統合」.*ステップ2・3のあと/ })).toBeVisible();
-    await expect(review.getByRole("columnheader", { name: "先に終えるステップ" })).toBeVisible();
+    await expect(review.getByRole("columnheader", { name: "先に完了するステップ" })).toBeVisible();
     await expect(review.getByRole("columnheader", { name: "書いてよい場所" })).toBeVisible();
     await expect(review.getByRole("row", { name: /保存.*ステップ1のあと.*src\/store\// })).toBeVisible();
     await shot(win, "m13-plan-review.png");
-    await review.getByRole("button", { name: "承認する" }).click();
+    await review.getByRole("button", { name: "承認", exact: true }).click();
     await expect(review).toBeHidden();
 
     // 部長が要件の整理のあと、画面と保存をまとめて依頼し、2人の報告が届くまで進める
@@ -96,13 +96,13 @@ test("並列の計画書：計画書の確認とプロジェクトの詳細に�
       .click();
     await win.getByRole("dialog", { name: "プロジェクト" }).getByRole("button", { name: TITLE }).click();
     const detail = win.getByRole("dialog", { name: TITLE });
-    const sum = detail.getByRole("list", { name: "いま動いているステップ" });
-    await expect(sum).toContainText("いま作業中 0件");
+    const sum = detail.getByRole("list", { name: "実行中のステップ" });
+    await expect(sum).toContainText("作業中 0件");
     await expect(sum).toContainText("依頼待ち 1件");
     await expect(sum).toContainText("部長の確認待ち 2件");
     await expect(detail.getByText("作業中のステップ")).toBeVisible();
     // 仕事の重さは料金でなく利用枠で示す（要件 Q083）。試験の応答には利用枠の状態がないため「—」
-    await expect(detail.getByText("利用枠の上限で止まった")).toBeVisible();
+    await expect(detail.getByText("使用制限で停止")).toBeVisible();
     await expect(detail.getByText("週の枠（始め → 今）")).toBeVisible();
     await expect(detail.getByText("同じ期間のほかの利用も含む")).toBeVisible();
     const flow = detail.getByRole("group", { name: "ステップの流れ" });
@@ -144,7 +144,7 @@ test("並列の計画書：計画書の確認とプロジェクトの詳細に�
 
     // 一覧に切り替えると、いまの表に「先に終えるステップ」の列が付く
     await detail.getByRole("button", { name: "一覧" }).click();
-    await expect(detail.getByRole("columnheader", { name: "先に終えるステップ" })).toBeVisible();
+    await expect(detail.getByRole("columnheader", { name: "先に完了するステップ" })).toBeVisible();
     await expect(detail.getByRole("row", { name: /統合.*ステップ2・3のあと/ })).toBeVisible();
     await detail.getByRole("button", { name: "フロー" }).click();
     await expect(flow).toBeVisible();
@@ -177,7 +177,7 @@ test("並列の計画書：計画書の確認とプロジェクトの詳細に�
     await phone.reload();
     await phone.waitForLoadState();
     await phone.getByRole("button", { name: "登録を申し込む" }).click();
-    await win.getByRole("button", { name: "許可する" }).click();
+    await win.getByRole("button", { name: "許可", exact: true }).click();
     const tabs = phone.getByRole("navigation", { name: "画面の切り替え" });
     await tabs.getByRole("button", { name: "プロジェクト" }).click({ timeout: 30_000 });
     await phone.getByText(TITLE).first().click();

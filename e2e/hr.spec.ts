@@ -62,11 +62,11 @@ const dock = (win: Page) => win.getByRole("navigation", { name: "ツールバー
 async function hireFromForm(win: Page, name: string, handle: string) {
   await dock(win).getByRole("button", { name: "人事", exact: true }).click();
   await win.getByRole("button", { name: "新規雇用" }).click();
-  await expect(win.getByRole("button", { name: "この内容で雇用する" })).toBeDisabled();
+  await expect(win.getByRole("button", { name: "この内容で雇用" })).toBeDisabled();
   await win.getByRole("button", { name: "おまかせで作る" }).click();
   await win.locator("#h-name").fill(name);
   await win.locator("#h-id").fill(handle);
-  await win.getByRole("button", { name: "この内容で雇用する" }).click();
+  await win.getByRole("button", { name: "この内容で雇用" }).click();
 }
 
 test("新規雇用した社員は人事の窓口で待ち、部署の管理からメンバーに追加できる", async () => {
@@ -89,7 +89,7 @@ test("新規雇用した社員は人事の窓口で待ち、部署の管理か�
     await win.getByRole("button", { name: "メンバーを追加" }).first().click();
     const add = win.getByRole("dialog", { name: "企画部に追加する社員" });
     await add.getByRole("checkbox", { name: /北村 セナ/ }).check();
-    await add.getByRole("button", { name: "追加する" }).click();
+    await add.getByRole("button", { name: "追加", exact: true }).click();
     await expect
       .poll(
         async () => (await api<Org>(win, "GET", "/api/org")).employees.find((e) => e.handle === "sena")?.departmentId,
@@ -106,7 +106,7 @@ test("新規雇用した社員は人事の窓口で待ち、部署の管理か�
   }
 });
 
-test("部長とメンバーの権限を、部署の一覧からまとめて変える。配属の画面では、その人の権限を確かめて変える", async () => {
+test("部長とメンバーの権限を、部署の一覧からまとめて変える。配属の画面では、その人の権限を確認して変える", async () => {
   test.setTimeout(90_000);
   const { win, done } = await launch("capabilities");
   const shot = async (name: string) => {
@@ -122,12 +122,12 @@ test("部長とメンバーの権限を、部署の一覧からまとめて変�
     await expect(win.getByText("持っている社員はいません")).toHaveCount(1);
     await expect(win.getByText(/名が持っています/).first()).toBeVisible();
     await shot("caps-settings");
-    await win.getByRole("button", { name: "保存する" }).click();
+    await win.getByRole("button", { name: "保存", exact: true }).click();
     await win.getByRole("button", { name: "部長とメンバーの権限を開く" }).click();
 
     const region = win.getByRole("region", { name: "部長とメンバーの権限" });
     const box = (name: string) => region.getByRole("checkbox", { name });
-    const save = region.getByRole("button", { name: "保存する" });
+    const save = region.getByRole("button", { name: "保存", exact: true });
     await expect(save).toBeDisabled();
     // 部長も、メンバーと同じ項目から選べる。足りない権限を示し、一緒に選べる
     await box("高橋 美咲：Bash").uncheck();
@@ -158,7 +158,7 @@ test("部長とメンバーの権限を、部署の一覧からまとめて変�
     await add.getByRole("button", { name: "権限を変える" }).click();
     await add.getByRole("checkbox", { name: "ブラウザでの確認" }).uncheck();
     await shot("caps-assign");
-    await add.getByRole("button", { name: "追加する" }).click();
+    await add.getByRole("button", { name: "追加", exact: true }).click();
     await expect(box("北村 セナ：WebSearch・WebFetch")).toBeChecked();
     await expect(box("北村 セナ：ブラウザでの確認")).not.toBeChecked();
     expect(await capsOf("sena")).toEqual(["web", "command"]);
@@ -205,7 +205,7 @@ test("部署を解体すると、部屋は「解体した部署」に移って�
     await win.getByRole("button", { name: "部署を作成" }).click();
     await win.locator("#d-name").fill("海外SNS部");
     await win.locator("#d-domain").fill("英語圏向けSNSの企画と運用");
-    await win.getByRole("button", { name: "作成する" }).click();
+    await win.getByRole("button", { name: "作成", exact: true }).click();
     await win.getByRole("button", { name: "部署を解体" }).last().click();
     await expect(win.getByRole("button", { name: "解体する" })).toBeDisabled();
     await win.locator("#dd-confirm").fill("海外SNS部");

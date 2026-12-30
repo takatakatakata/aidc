@@ -250,9 +250,7 @@ export function AssetShelfView() {
       {form && (
         <Sheet
           className="side"
-          title={
-            "bulk" in form ? "まとめて棚に入れる" : "asset" in form ? `素材「${form.asset.name}」` : "素材を棚に入れる"
-          }
+          title={"bulk" in form ? "まとめて追加" : "asset" in form ? `素材「${form.asset.name}」` : "素材を追加"}
           onClose={() => close()}
         >
           {"bulk" in form ? (
@@ -315,7 +313,7 @@ export function AssetShelfView() {
       {downloads.length > 0 && (
         <section className="section" aria-label="Unity でダウンロード済み">
           <h3>
-            Unity でダウンロード済み（まだ棚にない）<span className="muted small"> {downloads.length}件</span>
+            Unity でダウンロード済み（素材棚に未追加）<span className="muted small"> {downloads.length}件</span>
           </h3>
           <p className="muted small">
             Unity の Package Manager の「My Assets」でダウンロードした素材です。AIDC
@@ -339,7 +337,7 @@ export function AssetShelfView() {
                 disabled={!pickedDownloads.length}
                 onClick={() => open({ bulk: pickedDownloads })}
               >
-                選んだ{pickedDownloads.length}件をまとめて棚に入れる
+                選んだ{pickedDownloads.length}件をまとめて追加
               </button>
             )}
           </div>
@@ -400,8 +398,8 @@ function DownloadRow({
         label
       )}
       {edit && (
-        <button type="button" className="btn sm" aria-label={`「${d.name}」を棚に入れる`} onClick={onAdd}>
-          棚に入れる
+        <button type="button" className="btn sm" aria-label={`「${d.name}」を素材棚に追加`} onClick={onAdd}>
+          素材棚に追加
         </button>
       )}
     </li>
@@ -450,12 +448,12 @@ function BulkForm({
     setAdded(ok);
     if (!failed.length) return onDone(ok);
     setLeft(failed);
-    setError(`${ok.length}件を棚に入れました。次の素材は入れられませんでした。\n${errors.join("\n")}`);
+    setError(`${ok.length}件を追加しました。次の素材は追加できませんでした。\n${errors.join("\n")}`);
   };
   return (
     <form
       className="asset-form"
-      aria-label="まとめて棚に入れる"
+      aria-label="まとめて追加"
       onSubmit={(e) => {
         e.preventDefault();
         void save();
@@ -481,17 +479,17 @@ function BulkForm({
           type="text"
           value={category}
           onChange={(e) => setCategory(e.target.value)}
-          placeholder="キャラクター・背景・効果・音・UI など"
+          placeholder="例：キャラクター・背景・効果・音・UI など"
         />
       </div>
       <Notice text={error} />
       <div className="btns">
         <span className="grow" />
         <button type="button" className="btn" onClick={added.length ? () => onDone(added) : onCancel}>
-          {added.length ? "閉じる" : "やめる"}
+          {added.length ? "閉じる" : "キャンセル"}
         </button>
         <button type="submit" className="btn primary" disabled={busy || !left.length}>
-          {left.length}件を棚に入れる
+          {left.length}件を追加
         </button>
       </div>
     </form>
@@ -534,7 +532,7 @@ function AssetForm(props: FormOf & { onCancel(): void; onDone(added?: string[]):
   return (
     <form
       className="asset-form"
-      aria-label={a ? `素材「${a.name}」を編集` : "素材を棚に入れる"}
+      aria-label={a ? `素材「${a.name}」を編集` : "素材を追加"}
       onSubmit={(e) => {
         e.preventDefault();
         void save();
@@ -546,8 +544,8 @@ function AssetForm(props: FormOf & { onCancel(): void; onDone(added?: string[]):
         {a && a.state !== "ok" && (
           <span className="muted small">
             {a.state === "missing"
-              ? "元のファイルが見つかりません。移したり消したりしたときは、棚から外して登録し直します。"
-              : "登録したときから、大きさか日時が変わっています。中身を確かめたら「確かめた」を押します。"}
+              ? "元のファイルが見つかりません。移動や削除をしたときは、棚から外して登録し直します。"
+              : "登録したときから、大きさか日時が変わっています。中身を確認したら「確認済み」を押します。"}
           </span>
         )}
       </div>
@@ -562,7 +560,7 @@ function AssetForm(props: FormOf & { onCancel(): void; onDone(added?: string[]):
           type="text"
           value={category}
           onChange={(e) => setCategory(e.target.value)}
-          placeholder="キャラクター・背景・効果・音・UI など"
+          placeholder="例：キャラクター・背景・効果・音・UI など"
         />
       </div>
       <div className="field">
@@ -572,7 +570,7 @@ function AssetForm(props: FormOf & { onCancel(): void; onDone(added?: string[]):
           type="text"
           value={source}
           onChange={(e) => setSource(e.target.value)}
-          placeholder="Poly Haven（https://polyhaven.com/）"
+          placeholder="例：Poly Haven（https://polyhaven.com/）"
         />
       </div>
       <div className="field">
@@ -581,7 +579,7 @@ function AssetForm(props: FormOf & { onCancel(): void; onDone(added?: string[]):
           id={`${id}-license`}
           value={license}
           onChange={(e) => setLicense(e.target.value)}
-          placeholder="CC0。表示は不要。／アセットストアの標準の規約（素材そのものの再配布は不可）"
+          placeholder="例：CC0。表示は不要。／アセットストアの標準の規約（素材そのものの再配布は不可）"
         />
       </div>
       <div className="field">
@@ -590,7 +588,7 @@ function AssetForm(props: FormOf & { onCancel(): void; onDone(added?: string[]):
           id={`${id}-memo`}
           value={memo}
           onChange={(e) => setMemo(e.target.value)}
-          placeholder="遺跡の石の壁と柱に使う。草は別の素材を使う"
+          placeholder="例：遺跡の石の壁と柱に使う。草は別の素材を使う"
         />
       </div>
       {a && inUse.length > 0 && (
@@ -617,15 +615,15 @@ function AssetForm(props: FormOf & { onCancel(): void; onDone(added?: string[]):
               void act(() => call("PATCH", `/api/assets/${a.id}`, { ...fields, version: a.version, recheck: true }))
             }
           >
-            確かめた
+            確認済み
           </button>
         )}
         <span className="grow" />
         <button type="button" className="btn" onClick={props.onCancel}>
-          やめる
+          キャンセル
         </button>
         <button type="submit" className="btn primary" disabled={busy || !name.trim()}>
-          {a ? "保存する" : "棚に入れる"}
+          {a ? "保存" : "追加"}
         </button>
       </div>
     </form>
@@ -640,7 +638,7 @@ export function AssetPicker({ value, onChange, id }: { value: string[]; onChange
   if (shelf.data && assets.length === 0)
     return (
       <p className="muted" id={id}>
-        素材棚に素材がありません。資料室の「素材」で棚に入れると選べます。
+        素材棚に素材がありません。資料室の「素材」で追加すると選べます。
       </p>
     );
   const chosen = assets.filter((a) => value.includes(a.id));
@@ -725,10 +723,10 @@ export function ProjectAssets({ project: p }: { project: ProjectDetail }) {
           <Notice text={error?.text} />
           <div className="btns">
             <button type="button" className="btn" onClick={() => setPicked(undefined)}>
-              やめる
+              キャンセル
             </button>
             <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
-              保存する
+              保存
             </button>
           </div>
         </>

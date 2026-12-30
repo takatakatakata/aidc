@@ -91,17 +91,17 @@ export function RemoteApp() {
         <Center title="スマホ・タブレットからの操作は止めています">
           <p>{boot.message}</p>
           <button type="button" className="btn ph-btn" onClick={() => void check()}>
-            もう一度つなぐ
+            再接続
           </button>
         </Center>
       );
     case "offline":
       return (
         <Center title="PCに接続できません">
-          <p>PCが起動していて、Tailscale につながっているか確かめてください。つながると自動で開きます。</p>
+          <p>PCが起動していて、Tailscale につながっているか確認してください。つながると自動で開きます。</p>
           <LastConnected />
           <button type="button" className="btn ph-btn" onClick={() => void check()}>
-            もう一度つなぐ
+            再接続
           </button>
         </Center>
       );
@@ -129,7 +129,7 @@ function Unpaired() {
       <ol className="ph-steps">
         <li>PCのAIDCで「設定 › スマホ・タブレットからの操作 › 端末を追加」を開きます。</li>
         <li>PCに表示されたQRコードを、この端末のカメラで読み取ります。</li>
-        <li>開いた画面で端末名を確かめて申し込み、PCで許可します。</li>
+        <li>開いた画面で端末名を確認して申し込み、PCで許可します。</li>
       </ol>
       {standalone() && (
         <p className="ph-note">
@@ -199,7 +199,7 @@ function Waiting({ device, onApproved, onLost }: { device: Device; onApproved():
     <Center title="PCの許可を待っています">
       <p>
         PCのAIDCに「{device.name}
-        」の申し込みが出ています。PCで「許可する」を押してください。5分たつと申し込みは無効になります。
+        」の申し込みが出ています。PCで「許可」を押してください。5分たつと申し込みは無効になります。
       </p>
     </Center>
   );

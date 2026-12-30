@@ -45,7 +45,7 @@ export interface Ctx {
   checkInBrowser?: typeof checkInBrowser;
   /** iOS での確認（Q119） */
   ios?: IosHost;
-  /** 動かしてみる（Q122） */
+  /** プレビュー（Q122） */
   tryouts?: Tryouts;
   /** Expo Go に届ける（Q122 (8)） */
   expo?: ExpoDeliveries;
@@ -545,7 +545,7 @@ export const scopeLabel = (scope: PermissionScope) =>
     ? "このプロジェクトの間"
     : scope === "employee"
       ? "社員の権限として常に"
-      : "いまの部署の全員の社員の権限として常に";
+      : "現在の部署の全員の社員の権限として常に";
 
 /** 権限を持たせる（CEOが権限の追加の依頼を承認したとき。Q111） */
 export function grantCapability(

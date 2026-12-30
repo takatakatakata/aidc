@@ -167,11 +167,11 @@ const hm = (iso: string) => new Date(iso).toLocaleTimeString("ja-JP", { hour: "2
 const LOGIN_WAIT_MS = 60_000;
 
 const INTERRUPTED_MANAGER = `【前回の対応が途中で止まりました】
-AIDCが止まったため、この出来事への前回の対応が途中で止まりました。下の「いまの状況」と、作業フォルダ・部屋のやり取りを確かめ、まだ済んでいないことだけを行ってください。済んだ操作をもう一度行う必要はありません（行っても、AIDCは重ねて登録しません）。
+AIDCが止まったため、この出来事への前回の対応が途中で止まりました。下の「いまの状況」と、作業フォルダ・部屋のやり取りを確認し、まだ済んでいないことだけを行ってください。済んだ操作をもう一度行う必要はありません（行っても、AIDCは重ねて登録しません）。
 
 `;
 const INTERRUPTED_MEMBER = `【前回の作業が途中で止まりました】
-AIDCが止まったため、この依頼への前回の作業が途中で止まりました。作業フォルダのファイルを確かめ、続きから仕上げて submit_report で報告してください。
+AIDCが止まったため、この依頼への前回の作業が途中で止まりました。作業フォルダのファイルを確認し、続きから仕上げて submit_report で報告してください。
 
 `;
 
@@ -303,13 +303,13 @@ export class Engine {
     return ios;
   }
 
-  /** 動かしてみる（Q122）。前に動いていた AIDC が写しを残していれば、裏で片付ける */
+  /** プレビュー（Q122）。前に動いていた AIDC が写しを残していれば、裏で片付ける */
   private tryouts() {
     const t = new Tryouts({
       onChange: (projectId) => this.bus.emit({ topic: "tryout", projectId }),
       mask: (text) => maskText(this.opts.store.db, text),
     });
-    void t.cleanLeftovers().catch((e) => console.error("[engine] 動かしてみるの写しを片付けられませんでした", e));
+    void t.cleanLeftovers().catch((e) => console.error("[engine] プレビューのコピーを片付けられませんでした", e));
     return t;
   }
 
@@ -324,7 +324,7 @@ export class Engine {
         const days = Number(settingValue(this.opts.store.db, "data.historyDays"));
         const n = purgeHistory(this.opts.store.db, days, at);
         if (n > 0)
-          this.recordData("data_history_purged", `保存期間（${days}日）を過ぎた業務履歴${n}件を消しました`, {
+          this.recordData("data_history_purged", `保存期間（${days}日）を過ぎた業務履歴${n}件を削除しました`, {
             days,
             n,
           });
@@ -430,7 +430,7 @@ export class Engine {
           runId: a.run_id,
           senderId: a.employee_id,
           kind: "system",
-          body: `AIDCが止まったため、${who?.name ?? ""}の${a.task_id ? "作業" : "対応"}が途中で止まりました。状況を確かめてから続けます。`,
+          body: `AIDCが止まったため、${who?.name ?? ""}の${a.task_id ? "作業" : "対応"}が途中で止まりました。状況を確認してから続けます。`,
         });
       }
       addHistory(this.ctx, {
@@ -853,7 +853,7 @@ export class Engine {
       // 取り込みの前に、利用者の commit されていない変更を控える（実行のあとに社員の変更だけを commit するため）
       snapshotMain(main, taskId);
     } catch (e) {
-      say(`専用フォルダの変更を確かめられませんでした：${e instanceof Error ? e.message : String(e)}`);
+      say(`専用フォルダの変更を確認できませんでした：${e instanceof Error ? e.message : String(e)}`);
     }
     try {
       const p = prepareStep(this.opts.store.db, main, stepId, { name: me?.name ?? "", handle: me?.handle ?? "" });
@@ -902,7 +902,7 @@ export class Engine {
         );
         if (r.skipped.length) {
           say(
-            `ステップ${s.seq}で、commit されていない変更があったファイル（${r.skipped.join("、")}）をメンバーも変えました。利用者の変更と分けられないため commit していません。確かめて commit してください`,
+            `ステップ${s.seq}で、commit されていない変更があったファイル（${r.skipped.join("、")}）をメンバーも変えました。利用者の変更と分けられないため commit していません。確認して commit してください`,
           );
         }
       } catch (e) {
@@ -1022,7 +1022,7 @@ export class Engine {
         kind: "wait",
         reason: "limit",
         until,
-        message: `利用枠の上限に達したため、新しい作業を止めています。${hm(until)}ごろのリセット後、回復を確かめてから続きを進めます。`,
+        message: `使用制限に達したため、新しい作業を止めています。${hm(until)}ごろのリセット後、回復を確認してから続きを進めます。`,
       };
     }
     const n = tries + 1;
@@ -1288,7 +1288,7 @@ export class Engine {
       mark("tries = ?, failed_at = ?", next.tries, now());
       note(
         "system",
-        `相談役の回答が${failed(next.tries, result.reason)}ため止めました：${result.error}\n「もう一度試す」でやり直せます。`,
+        `相談役の回答が${failed(next.tries, result.reason)}ため止めました：${result.error}\n「再試行」でやり直せます。`,
         adv.id,
       );
     } finally {
@@ -1328,7 +1328,7 @@ export class Engine {
       "SELECT id, name, handle, model, effort, skill_version FROM employees WHERE position = 'advisor' AND status = 'active' LIMIT 1",
     );
     if (!adv) throw new OperationError("相談役がいないため、案を作れません", 409);
-    if (limitedUntil(db)) throw new OperationError("利用枠の上限に達しているため、いまは案を作れません", 409);
+    if (limitedUntil(db)) throw new OperationError("使用制限に達しているため、現在は案を作れません", 409);
     const model = adv.model || settingValue(db, "ai.manager.model") || null;
     const effort = adv.effort || settingValue(db, "ai.manager.effort") || null;
     const agentRunId = newId("ar");
@@ -1491,7 +1491,7 @@ export class Engine {
       perm.workflow && a.runId && a.role !== "advisor"
         ? { sizeGuideline: size, maxConcurrentAgents: WORKFLOW_MAX_CONCURRENT[size] }
         : undefined;
-    // 社員ごとのモデルと effort レベルがなければ、設定の管理役・実務役の初期値を使う（要件「認証と利用枠」）。相談役は管理役の値
+    // 社員ごとのモデルと effort レベルがなければ、設定の管理役・実務役の初期値を使う（要件「認証と使用量」）。相談役は管理役の値
     const kind = a.role === "member" ? "member" : "manager";
     const model = me.model || settingValue(db, `ai.${kind}.model`) || null;
     const effort = me.effort || settingValue(db, `ai.${kind}.effort`) || null;

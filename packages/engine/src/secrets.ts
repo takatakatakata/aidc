@@ -300,7 +300,7 @@ export function deleteSecret(ctx: Ctx, store: Store, id: string) {
   installMasker(store);
   addHistory(ctx, {
     kind: "data_secret_deleted",
-    summary: `機密値「${s.name}」の登録を消しました（伏せた記録は元に戻りません）`,
+    summary: `機密値「${s.name}」の登録を削除しました（伏せた記録は元に戻りません）`,
     actorId: ceoId(ctx),
     device: ctx.device ?? null,
   });

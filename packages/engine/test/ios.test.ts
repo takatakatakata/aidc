@@ -381,7 +381,7 @@ describe("要るものの状態と Expo Go の取り込み", () => {
 });
 
 describe("シミュレーターでの確認", () => {
-  it("サンドボックスをかけて起動し、確かめてから開いて操作し、終わったら端末を消す", async () => {
+  it("サンドボックスをかけて起動し、確認してから開いて操作し、終わったら端末を消す", async () => {
     const mac = fakeMac();
     const s = simulators(mac);
     const m = await metro();
@@ -543,7 +543,7 @@ describe("シミュレーターでの確認", () => {
     expect(mac.calls.filter((c) => c.includes("aidc-ios-111-a"))).toHaveLength(2);
   });
 
-  it("画面の写しは、社員が置いたリンクをたどって作業フォルダの外に書かない", async () => {
+  it("スクリーンショットは、社員が置いたリンクをたどって作業フォルダの外に書かない", async () => {
     const s = simulators(fakeMac());
     const m = await metro();
     const outside = tempDir("aidc-ios-test-out-");
@@ -629,7 +629,9 @@ describe("権限と道具", () => {
     expect(done.isError).toBeFalsy();
     expect(done.text).toContain("iPad (A16)");
     const h = db.prepare("SELECT summary FROM history WHERE kind = 'tool:check_on_ios'").all() as { summary: string }[];
-    expect(h.map((x) => x.summary)).toEqual(["iOS シミュレーターで確かめた：iPad（エラー 0件、画面の写し 0枚）"]);
+    expect(h.map((x) => x.summary)).toEqual([
+      "iOS シミュレーターで確認した：iPad（エラー 0件、スクリーンショット 0枚）",
+    ]);
 
     expect((await callToolAsync(ctx, me, "stop_server", { port: 5000 })).text).toContain(
       "ポート 5000 のサーバーを止めました",

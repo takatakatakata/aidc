@@ -1,6 +1,6 @@
 import type { LaunchDevice } from "@aidc/shared";
 
-// 動かしてみる窓（Q122）の配置と、通信を通すかの決まり（Electron に触れない部分）
+// プレビューのウィンドウ（Q122）の配置と、通信を通すかの決まり（Electron に触れない部分）
 
 /** 上の操作の帯の高さ（画面側の .tryw-bar と合わせる） */
 export const BAR = 56;

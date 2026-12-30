@@ -55,8 +55,8 @@ export function limitedUntil(db: DatabaseSync): string | undefined {
 /** 利用枠待ちの理由（画面とAIに出す） */
 export const limitText = (until: string | undefined) =>
   until
-    ? `利用枠待ち（${hm(until)}ごろのリセット後、回復を確かめてから始めます）`
-    : "利用枠待ち（回復を確かめてから始めます）";
+    ? `使用制限の解除待ち（${hm(until)}ごろのリセット後、回復を確認してから始めます）`
+    : "使用制限の解除待ち（回復を確認してから始めます）";
 
 // 画面とAIに渡す形に読み出す。書き込みは commands.ts と tools.ts で行う。
 
@@ -188,7 +188,7 @@ function employeeState(db: DatabaseSync, e: EmployeeRow): { state: EmployeeState
     if (pending && (limited || pending.wait_reason === "limit"))
       return { state: "作業待ち", detail: limitText(limited) };
     if (pending?.interrupted)
-      return { state: "確認待ち", detail: "前回の対応が途中で止まりました。状況を確かめてから続けます" };
+      return { state: "確認待ち", detail: "前回の対応が途中で止まりました。状況を確認してから続けます" };
     if (pending?.not_before && pending.not_before > now())
       return { state: "作業待ち", detail: `${hm(pending.not_before)}ごろにやり直します` };
     // 止まった対応の続き（上）は、CEOの確認待ちの間も行うため、承認待ちより先に示す
@@ -477,7 +477,7 @@ interface ProjectRow {
   devices: string;
 }
 
-/** 実機での確かめに使ってよい端末の印（Q128）。JSON の並び。読めないものは空とする */
+/** 実機での確認に使ってよい端末の印（Q128）。JSON の並び。読めないものは空とする */
 export function deviceKeys(text: string | undefined): string[] {
   try {
     const v = JSON.parse(text || "[]") as unknown;

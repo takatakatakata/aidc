@@ -149,7 +149,7 @@ describe("サンドボックスと手元のサーバー（Q117・Q124）", () =>
       db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, v);
   };
 
-  it("iOS での確認（Q119）は、作り方と確かめ方を、手元のサーバーを立てられる社員（サンドボックス「広い」かサンドボックスなし）にだけ伝える", async () => {
+  it("iOS での確認（Q119）は、作り方と確認方法を、手元のサーバーを立てられる社員（サンドボックス「広い」かサンドボックスなし）にだけ伝える", async () => {
     const turns = () => ({
       "misaki-01": { actions: [PLAN] },
       "misaki-02": { actions: [req()] },
@@ -289,7 +289,7 @@ describe("権限が足りないとき", () => {
       expect(d.options.map((o) => o.label)).toEqual([
         "このプロジェクトの間だけ持たせる",
         "この社員に常に持たせる",
-        "いまの部署の全員に常に持たせる",
+        "現在の部署の全員に常に持たせる",
         "許可しない",
       ]);
       expect(t.task()).toMatchObject({ state: "確認待ち", stateOwner: "CEO" });
@@ -321,9 +321,9 @@ describe("権限が足りないとき", () => {
     expect(t.detail("aoi")?.effective).toEqual([]);
   });
 
-  it("いまの部署の全員に常に：承認した時点の部長とメンバーの1人ずつに持たせ、後から入る社員には持たせない", async () => {
+  it("現在の部署の全員に常に：承認した時点の部長とメンバーの1人ずつに持たせ、後から入る社員には持たせない", async () => {
     const t = await flow(2);
-    expect(t.last("ren-02")?.prompt).toMatch(/いまの部署の全員の社員の権限として常に使えるようにしました/);
+    expect(t.last("ren-02")?.prompt).toMatch(/現在の部署の全員の社員の権限として常に使えるようにしました/);
     for (const h of ["misaki", "ren", "aoi", "yamato"]) expect(t.detail(h)?.capabilities).toEqual(["web"]);
     const later = hire(t.ctx, {
       departmentId: null,

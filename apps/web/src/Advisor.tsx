@@ -117,7 +117,7 @@ export function AdvisorRoom({ threadId, onThread }: { threadId?: string; onThrea
               {ask.openProposals > 0 && `確認待ちの操作の案${ask.openProposals}件は取り下げます。`}
             </span>
             <button type="button" className="btn sm" onClick={() => setAsk(undefined)}>
-              やめる
+              キャンセル
             </button>
             <button type="button" className="btn sm danger-fill" onClick={() => void remove(ask)}>
               削除する
@@ -174,7 +174,7 @@ export function AdvisorRoom({ threadId, onThread }: { threadId?: string; onThrea
         {d?.state === "failed" && (
           <div className="typing">
             <button type="button" className="btn sm" onClick={() => void retry()}>
-              もう一度試す
+              再試行
             </button>
           </div>
         )}
@@ -265,10 +265,10 @@ function ProposalCard({
                   : "今の仕事の記録・設定・資料をバックアップの時点のものに置き換えます。よろしいですか？"}
               </span>
               <button type="button" className="btn sm" disabled={busy} onClick={() => setConfirming(false)}>
-                やめる
+                キャンセル
               </button>
               <button type="button" className="btn sm danger-fill" disabled={busy} onClick={() => void act("execute")}>
-                復元する
+                復元
               </button>
             </div>
           ) : (
@@ -277,7 +277,7 @@ function ProposalCard({
                 確認して実行
               </button>
               <button type="button" className="btn" disabled={busy} onClick={() => void act("withdraw")}>
-                やめる
+                キャンセル
               </button>
             </div>
           )}
@@ -393,11 +393,11 @@ function OpView({ op }: { op: ProposalOp }) {
             <dt>目標・合格条件</dt>
             <dd>{op.goal}</dd>
             <dt>完了承認</dt>
-            <dd>{op.completionApproval ? "必要" : "不要"}</dd>
+            <dd>{op.completionApproval ? "必須" : "不要"}</dd>
             <dt>成果物の置き場所</dt>
             <dd>AIDC の作業フォルダ（決めた場所に置くときは、作成したあと編集で専用フォルダを選びます）</dd>
           </dl>
-          <p className="from">部署への依頼は、作成したプロジェクトを確かめてからあなたが行います。</p>
+          <p className="from">部署への依頼は、作成したプロジェクトを確認してからあなたが行います。</p>
         </>
       );
     case "restore_backup":
@@ -512,7 +512,7 @@ function Diff({ lines }: { lines: DiffLine[] }) {
             <span className="dm" aria-hidden="true">
               {l.kind === "add" ? "+" : l.kind === "del" ? "−" : ""}
             </span>
-            {l.kind !== "same" && <span className="sr-only">{l.kind === "add" ? "足した行：" : "消した行："}</span>}
+            {l.kind !== "same" && <span className="sr-only">{l.kind === "add" ? "追加した行：" : "削除した行："}</span>}
             <span className="tx">{l.text || " "}</span>
           </div>
         ),

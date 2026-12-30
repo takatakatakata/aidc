@@ -103,7 +103,7 @@ function RoleDetailView({ id }: { id: string }) {
           <div className="confirm-bar" role="alert">
             <span className="confirm-text">役割「{role.name}」を削除します。過去の記録の役割名は残ります。</span>
             <button type="button" className="btn sm" onClick={() => setAsk(false)}>
-              やめる
+              キャンセル
             </button>
             <button type="button" className="btn sm danger-fill" onClick={() => void del()}>
               削除する
@@ -252,7 +252,7 @@ export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
       footer={
         <>
           <button type="button" className="btn" onClick={onBack ?? nav.close}>
-            やめる
+            キャンセル
           </button>
           <button
             type="button"
@@ -260,7 +260,7 @@ export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
             disabled={!v?.name.trim() || !v.skill.trim() || busy}
             onClick={() => void save()}
           >
-            保存する
+            保存
           </button>
         </>
       }
@@ -285,7 +285,7 @@ export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
               id="ro-name"
               type="text"
               value={v.name}
-              placeholder="翻訳"
+              placeholder="例：翻訳"
               disabled={role?.fixed}
               onChange={(e) => set("name", e.target.value)}
             />

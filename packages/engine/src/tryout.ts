@@ -30,7 +30,7 @@ import { ownTmpDir } from "./temp.ts";
 import { openShelf, type RemoteShelf, type TryGate, type TryRelay } from "./try-remote.ts";
 import { all, newId, OperationError, one, run, STALE_MESSAGE } from "./util.ts";
 
-// 動かしてみる（Q122）。CEO が、社員の作ったアプリをプロジェクトの画面から動かして触る。
+// プレビュー（Q122）。CEO が、社員の作ったアプリをプロジェクトの画面から動かして触る。
 // 成果の写しを作り、AIDC がかけるサンドボックス（fence.ts）の中で組み立て、できたファイルだけをこの Mac の中だけの住所で配る。
 // 開くのは apps/desktop の分けた窓。組み立てのあとは、社員の作ったコードは窓の中だけで動く
 
@@ -93,7 +93,7 @@ export function normalizeLaunch(v: unknown): Launch {
         "種類 ios では、folder に Xcode のプロジェクト（.xcodeproj）の場所を書いてください（例：ios/Game.xcodeproj）",
       );
     if (s("command"))
-      throw new TryError("種類 ios では command を書きません（組み立ては「iPhone に入れる」で AIDC が行います）");
+      throw new TryError("種類 ios では command を書きません（ビルドは「iPhone にインストール」で AIDC が行います）");
     return {
       title: title.slice(0, 80),
       folder,
@@ -108,7 +108,7 @@ export function normalizeLaunch(v: unknown): Launch {
   if (command.length > 500 || /[\n\r]/.test(command)) throw new TryError("command は1行で書いてください");
   const output = rel("output");
   if (command && output === ".")
-    throw new TryError("output（組み立てたものが入るフォルダ。例：dist）を、folder からの相対で書いてください");
+    throw new TryError("output（ビルドしたものが入るフォルダ。例：dist）を、folder からの相対で書いてください");
   const device = DEVICES.includes(o.device as LaunchDevice) ? (o.device as LaunchDevice) : "pc";
   return { title: title.slice(0, 80), folder: rel("folder"), command, output, device, from: "manager" };
 }
@@ -170,7 +170,7 @@ export function findLaunches(root: string): { launches: Launch[]; note: string |
         });
         return;
       }
-      if (server) note ??= `「${title}」はサーバーが要るアプリ（${server}）のようです。いまは動かせません`;
+      if (server) note ??= `「${title}」はサーバーが要るアプリ（${server}）のようです。現在は動かせません`;
     }
     if (entries.includes("index.html")) {
       const html = readFileSync(join(dir, "index.html"), "utf8").slice(0, 20_000);
@@ -341,12 +341,12 @@ export class Tryouts {
     });
     signal.throwIfAborted();
     const log = this.o.mask?.(r.output) ?? r.output;
-    if (r.timedOut) throw new TryError(`組み立てが${Math.round(limit / 60_000)}分で終わりませんでした`, log);
-    if (r.code !== 0) throw new TryError("組み立てに失敗しました", log);
+    if (r.timedOut) throw new TryError(`ビルドが${Math.round(limit / 60_000)}分で終わりませんでした`, log);
+    if (r.code !== 0) throw new TryError("ビルドに失敗しました", log);
     const out = join(app, l.output);
     // 組み立ての結果が、ほかの場所を指すリンクになっていないことを確かめてから移す
     if (!existsSync(out) || !lstatSync(out).isDirectory() || !inside(app, realpathSync(out)))
-      throw new TryError(`組み立てたもの（${l.output}）が見つかりません`, log);
+      throw new TryError(`ビルドしたもの（${l.output}）が見つかりません`, log);
     if (!existsSync(join(out, need))) throw new TryError(`${l.output} に ${need} がありません`, log);
     renameSync(out, site);
     return site;
@@ -409,7 +409,7 @@ export class Tryouts {
     if (this.stopper.signal.aborted) throw new OperationError("AIDC を終了しています", 409);
     if (this.live && this.live.state !== "failed")
       throw new OperationError(
-        `「${this.live.projectTitle}」を動かしています。終えてから、もう一度押してください`,
+        `「${this.live.projectTitle}」を動かしています。終了してから、もう一度押してください`,
         409,
       );
     const old = this.live;
@@ -472,7 +472,7 @@ export class Tryouts {
   async openRemote(projectId: string, o: RemoteOptions): Promise<string> {
     const live = this.live;
     if (!live?.site || live.projectId !== projectId || live.state !== "ready")
-      throw new OperationError("動かしていません。「動かしてみる」を押してください", 409, true);
+      throw new OperationError("動かしていません。「プレビュー」を押してください", 409, true);
     if (!live.remote) {
       const opening = openShelf({
         ...o,
@@ -576,7 +576,7 @@ export function tryInfo(ctx: Ctx, projectId: string): TryInfo {
   const given = launchesOf(
     one<{ launches: string }>(ctx.db, "SELECT launches FROM project_runs WHERE id = ?", r.id)?.launches ?? "",
   );
-  // iPhone のアプリ（種類 ios）は「iPhone に入れる」で扱い、ここには出さない
+  // iPhone のアプリ（種類 ios）は「iPhone にインストール」で扱い、ここには出さない
   if (given.length) return { ...info, launches: given.filter((l) => l.kind !== "ios") };
   // 作りかけの成果は見分けない（完了の承認待ちと、終わったものだけ）
   if (activePhase(r.phase) && r.phase !== "completion_review") return info;
@@ -647,17 +647,18 @@ export function sendTryNote(
   if (typeof input.shot === "string" && input.shot) {
     const png = Buffer.from(input.shot, "base64");
     if (png.length > 20_000_000 || !png.subarray(0, 4).equals(PNG))
-      throw new OperationError("画面の写しを読めませんでした");
+      throw new OperationError("スクリーンショットを読めませんでした");
     const root = workspaceDir(ctx, r.id);
     const dir = join(root, CEO_SHOT_DIR);
     mkdirSync(dir, { recursive: true });
     // 社員が置いたリンクをたどって、作業場所の外に書かない
-    if (!inside(realpathSync(root), realpathSync(dir))) throw new OperationError("画面の写しを置けませんでした");
+    if (!inside(realpathSync(root), realpathSync(dir)))
+      throw new OperationError("スクリーンショットを置けませんでした");
     const name = `${new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15)}.png`;
     writeFileSync(join(dir, name), png, { flag: "wx" });
     shot = `${CEO_SHOT_DIR}${sep}${name}`;
   }
-  const note = `「動かしてみる」で気づいたこと：${body}${shot ? `\n画面の写し：${shot}` : ""}`;
+  const note = `「プレビュー」で気づいたこと：${body}${shot ? `\nスクリーンショット：${shot}` : ""}`;
   if (input.approval) {
     const { id, version } = input.approval;
     if (id !== openApproval(ctx, r.id)?.id) throw new OperationError(STALE_MESSAGE, 409, true);
@@ -675,11 +676,11 @@ export function sendTryNote(
 export function launchCheckText(l: Launch): string {
   if (l.kind === "ios")
     return l.folder.endsWith(".xcodeproj")
-      ? `「${l.title}」：Xcode のプロジェクトの形（場所・大きさ・外を指すリンクがないこと）を確かめました。まだ組み立てていません。組み立ては、CEO が「iPhone に入れる」を押したときに AIDC が行い、組み立てられるかはそのときに分かります。`
-      : `「${l.title}」：アプリの中身（実機向け・大きさ・拡張がないこと）を確かめました。署名と取り付けは、CEO が「iPhone に入れる」を押したときに AIDC が行います。`;
+      ? `「${l.title}」：Xcode のプロジェクトの形（場所・大きさ・外を指すリンクがないこと）を確認しました。まだビルドしていません。ビルドは、CEO が「iPhone にインストール」を押したときに AIDC が行い、ビルドできるかはそのときに分かります。`
+      : `「${l.title}」：アプリの中身（実機向け・大きさ・拡張がないこと）を確認しました。署名と取り付けは、CEO が「iPhone にインストール」を押したときに AIDC が行います。`;
   return l.command
-    ? `「${l.title}」：AIDC のサンドボックスの中で組み立てられ、開くページができることを確かめました。CEO は「動かしてみる」で開けます。`
-    : `「${l.title}」：開くページのファイルがそろっていることを確かめました（組み立てはしていません）。CEO は「動かしてみる」で開けます。`;
+    ? `「${l.title}」：AIDC のサンドボックスの中でビルドでき、開くページができることを確認しました。CEO は「プレビュー」で開けます。`
+    : `「${l.title}」：開くページのファイルがそろっていることを確認しました（ビルドはしていません）。CEO は「プレビュー」で開けます。`;
 }
 
 export async function setLaunches(ctx: Ctx, runId: string, items: unknown, signal?: AbortSignal): Promise<Launch[]> {
@@ -693,12 +694,12 @@ export async function setLaunches(ctx: Ctx, runId: string, items: unknown, signa
       // iPhone のアプリは組み立てずに、中身（実機向けか・大きさ・拡張がないか）だけを確かめる（Q122 (9)）
       if (l.kind === "ios") await checkIosLaunch(root, l.folder);
       else {
-        if (!ctx.tryouts) throw new TryError("この AIDC では動かし方を確かめられません");
+        if (!ctx.tryouts) throw new TryError("この AIDC では動かし方を確認できません");
         await ctx.tryouts.check(root, l, signal ? AbortSignal.any([signal, deadline]) : deadline);
       }
     } catch (e) {
       if (deadline.aborted)
-        throw new TryError(`「${l.title}」：${CHECK_MS / 60_000}分のうちに確かめ終わりませんでした`);
+        throw new TryError(`「${l.title}」：${CHECK_MS / 60_000}分のうちに確認が終わりませんでした`);
       if (e instanceof TryError || e instanceof IphoneError) throw new TryError(`「${l.title}」：${e.message}`, e.log);
       throw e;
     }

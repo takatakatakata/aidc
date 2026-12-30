@@ -77,7 +77,7 @@ test("スマホ幅：登録して受信箱から始まり、影響の大きい�
     await phone.waitForLoadState();
     await phone.getByRole("button", { name: "登録を申し込む" }).click();
     await expect(phone.getByText("PCの許可を待っています")).toBeVisible();
-    await win.getByRole("button", { name: "許可する" }).click();
+    await win.getByRole("button", { name: "許可", exact: true }).click();
 
     // 受信箱から始まり、下のタブで切り替える。押せる場所は44px以上
     await expect(phone.getByText("件の対応待ち")).toBeVisible({ timeout: 30_000 });
@@ -98,12 +98,12 @@ test("スマホ幅：登録して受信箱から始まり、影響の大きい�
 
     // 計画書の確認が届いたら、スマホで承認しようとすると本人確認を求める。やめると操作は行わない
     await expect(phone.getByRole("article", { name: /^計画書の確認/ })).toBeVisible({ timeout: 60_000 });
-    await phone.getByRole("button", { name: "計画書を確認する" }).click();
-    await phone.getByRole("button", { name: /^承認する/ }).click();
+    await phone.getByRole("button", { name: "計画書を確認" }).click();
+    await phone.getByRole("button", { name: /^承認/ }).click();
     const dialog = phone.getByRole("dialog", { name: "本人確認" });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "やめる" }).click();
-    await expect(phone.getByText("本人確認をやめました。操作は行っていません")).toBeVisible();
+    await dialog.getByRole("button", { name: "キャンセル", exact: true }).click();
+    await expect(phone.getByText("本人確認をキャンセルしました。操作は行っていません")).toBeVisible();
     await phone.getByRole("button", { name: "戻る" }).click();
 
     // PCで先に承認すると、スマホの受信箱の依頼は対応した端末を示す

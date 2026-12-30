@@ -33,17 +33,17 @@ const CLAUDE_CODE_CAPS = [
   [
     "ultracode",
     "UltraCode",
-    "社員が1回の作業の中で、Claude Code の Workflow でサブエージェントを並列に動かせるようにします。サブエージェントは社員と同じ道具・書いてよい場所の中で動きます。利用枠を多く使います。オンにしたあと、人事で社員に付けます。規模は設定 › 実行管理で決めます",
+    "社員が1回の作業の中で、Claude Code の Workflow でサブエージェントを並列に動かせるようにします。サブエージェントは社員と同じ道具・書いてよい場所の中で動きます。使用量が増えます。オンにしたあと、人事で社員に付けます。規模は設定 › 実行管理で決めます",
   ],
 ] as const;
 
 // AIDC の道具を渡す操作と接続（設定 › アクセス権限）。GitHub は接続した外部ツール（Q112）。準備と接続の設定は設定 › 外部ツール
 const AIDC_CAPS = [
-  ["browser", "ブラウザでの確認", "作ったページや画面を、AIDC が Chrome で開いて確かめる"],
+  ["browser", "ブラウザでの確認", "作ったページや画面を、AIDC が Chrome で開いて確認する"],
   [
     "ios",
     "iOS での確認",
-    "社員が Expo で作った iPhone・iPad のアプリを、AIDC が iOS シミュレーターで開いて確かめる。端末は毎回使い捨てで、別のサンドボックスで閉じ込め、その社員のサーバーだけを開く。Bash と合わせて使い、サンドボックスが「広い」かサンドボックスなしのプロジェクトで使える",
+    "社員が Expo で作った iPhone・iPad のアプリを、AIDC が iOS シミュレーターで開いて確認する。端末は毎回使い捨てで、別のサンドボックスで閉じ込め、その社員のサーバーだけを開く。Bash と合わせて使い、サンドボックスが「広い」かサンドボックスなしのプロジェクトで使える",
   ],
   [
     "github",
@@ -105,7 +105,7 @@ export const PERMISSION_MODES = [
   [
     "auto",
     "auto（分類器が判断）",
-    "Claude Code の分類器が操作を1つずつ判断し、危ないものだけを止めます。続けて止められた操作と、サンドボックスの外で動かす操作はCEOに確認します。分類器の分の利用枠を使います。",
+    "Claude Code の分類器が操作を1つずつ判断し、危ないものだけを止めます。続けて止められた操作と、サンドボックスの外で動かす操作はCEOに確認します。分類器の分だけ使用量が増えます。",
   ],
   ["ask", "Manual（毎回CEOに聞く）", "範囲の外の操作は、すべてCEOに確認します。"],
 ] as const;
@@ -148,7 +148,7 @@ function PermissionMode({ value, set }: TabProps) {
           className="wide-input"
           value={value("access.policy")}
           onChange={(e) => set("access.policy", e.target.value)}
-          placeholder="外部のサービスにデータを送らない"
+          placeholder="例：外部のサービスにデータを送らない"
         />
       </Field>
     </section>
@@ -160,7 +160,7 @@ export const FENCES = [
   [
     "standard",
     "作業フォルダだけ",
-    "コマンドが書けるのは作業フォルダだけで、通信もサーバーの待ち受けもできません。ライブラリを入れるなど通信が要るときは、社員が許可するドメインの追加をし、CEOに確認が届きます（「このプロジェクトでは今後も」で許すと、そのドメインへの通信は、コマンドが違っても次から確認なしで通ります）。サーバーが要る確かめ方と iOS での確認は使えません。",
+    "コマンドが書けるのは作業フォルダだけで、通信もサーバーの待ち受けもできません。ライブラリを入れるなど通信が要るときは、社員が許可するドメインの追加をし、CEOに確認が届きます（「このプロジェクトでは今後も」で許すと、そのドメインへの通信は、コマンドが違っても次から確認なしで通ります）。サーバーが要る確認方法と iOS での確認は使えません。",
   ],
   [
     "wide",
@@ -309,7 +309,7 @@ function Folders({ value, set }: TabProps) {
       )}
       <div className="btns">
         <button type="button" className="btn" disabled={!pick} onClick={() => void add()}>
-          場所を加える
+          場所を追加
         </button>
         {!pick && <span className="muted">PCのアプリで選びます</span>}
       </div>
@@ -348,7 +348,7 @@ function Capabilities({
         {list === CLAUDE_CODE_CAPS
           ? "社員に Claude Code のツール（WebSearch・WebFetch・Bash・UltraCode）を渡す操作の、アプリ全体のオン・オフです。"
           : "社員に AIDC の道具を渡す操作と、接続した外部ツールの、アプリ全体のオン・オフです。"}
-        外した操作は、社員・プロジェクトの権限にあっても使わせず、権限の追加の依頼も受け付けません。権限の設定は書き換えないため、ここで戻せば元どおり使えます。
+        外した操作は、社員・プロジェクトの権限にあっても使えず、権限の追加の依頼も受け付けません。権限の設定は書き換えないため、ここで戻せば元どおり使えます。
       </p>
       <div className="cap-hand">
         <p>ここで選んだだけでは、だれも使えません。使う社員にも持たせます。</p>
@@ -410,13 +410,13 @@ function CapReady({ k, go }: { k: "browser" | "ios" | "github"; go(): void }) {
         : gh.data &&
           (!gh.data.registered
             ? "接続を登録していません。"
-            : gh.data.status.ok === false && "接続を確かめられませんでした。");
+            : gh.data.status.ok === false && "接続を確認できませんでした。");
   if (!missing) return null;
   return (
     <div className="cap-ready">
       <span>{missing}</span>
       <button type="button" className="btn sm" onClick={go}>
-        外部ツールで準備する
+        外部ツールで準備
       </button>
     </div>
   );
@@ -426,12 +426,12 @@ export const EXTERNAL_LEVELS = [
   [
     "all",
     "権限のとおり",
-    "社員・プロジェクトの権限とサンドボックスのとおりに、WebSearch・WebFetch、コマンドの通信、Claude Code の MCP・プラグイン、接続を使わせます。",
+    "社員・プロジェクトの権限とサンドボックスのとおりに、WebSearch・WebFetch、コマンドの通信、Claude Code の MCP・プラグイン、接続を許可します。",
   ],
   [
     "read",
     "読むだけにする",
-    "接続をすべて「読む」の段階に下げ、書く・送る操作を止めます。Claude Code の MCP・プラグインは使わせず、サンドボックス「広い」・サンドボックスなしも「作業フォルダだけ」と同じ通信先にします（許可するドメインの追加は、CEOの確認で許せます）。WebSearch・WebFetch は使えます。",
+    "接続をすべて「読む」の段階に下げ、書く・送る操作を止めます。Claude Code の MCP・プラグインは許可せず、サンドボックス「広い」・サンドボックスなしも「作業フォルダだけ」と同じ通信先にします（許可するドメインの追加は、CEOの確認で許せます）。WebSearch・WebFetch は使えます。",
   ],
   [
     "none",
@@ -495,17 +495,17 @@ function External({ value, set }: TabProps) {
               <td>
                 Expo<span className="muted">（アカウント：{expo.data.account}）</span>
               </td>
-              <td>iPhone 用に組み立てたアプリ（プロジェクトの詳細の「iPhone に届ける」）</td>
+              <td>iPhone 用にビルドしたアプリ（プロジェクトの詳細の「Expo に公開」）</td>
               <td>
                 {external === "all"
-                  ? "CEOが届けるときだけ（毎回、送るものを示して承認を求める）。社員は使えない"
+                  ? "CEOが公開するときだけ（毎回、送るものを示して承認を求める）。社員は使えない"
                   : "使わない（外部への送信を止めています）。公開をやめることはできる"}
               </td>
             </tr>
           )}
           <tr>
             <td>実機（iPhone・iPad）で動かすアプリの通信先</td>
-            <td>部署がプロジェクトの「実機での確かめ」で動かすアプリが送るもの（Mac のサンドボックスで囲めない）</td>
+            <td>部署がプロジェクトの「実機での確認」で動かすアプリが送るもの（Mac のサンドボックスで囲めない）</td>
             <td>
               {external === "all"
                 ? "CEO が端末を選んだプロジェクトの部長とメンバー"
@@ -571,7 +571,7 @@ function External({ value, set }: TabProps) {
                     : !github
                       ? "使わない（実行できる操作で外しています）"
                       : holders.length
-                        ? `${holders.join("、")}。上限は「${GITHUB_LEVEL_LABEL[r.max]}」${external === "read" ? "（いまは読むだけ）" : ""}`
+                        ? `${holders.join("、")}。上限は「${GITHUB_LEVEL_LABEL[r.max]}」${external === "read" ? "（現在は読むだけ）" : ""}`
                         : "権限を持つ社員はいません"}
                 </td>
               </tr>
@@ -636,7 +636,7 @@ function Safety() {
                 <div>{d.what}</div>
                 <div className="level-note">
                   <div>
-                    <span className="k">いまの状態</span>
+                    <span className="k">現在の状態</span>
                     {d.state}
                   </div>
                 </div>

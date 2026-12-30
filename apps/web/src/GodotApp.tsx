@@ -11,9 +11,9 @@ import { Notice } from "./ui.tsx";
 const GODOT_STEPS = [
   "Godot の公式サイト（godotengine.org）から、Mac 用の Godot 4 をダウンロードします（「.NET」と付いていないもの）。",
   "Godot.app を「アプリケーション」フォルダへ移します。",
-  "Godot を開き、最初の画面（プロジェクトマネージャー）で新しいプロジェクトを作って開きます。場所はどこでもよく、あとで消してかまいません（最初の画面には、次のメニューがありません）。",
+  "Godot を開き、最初の画面（プロジェクトマネージャー）で新しいプロジェクトを作って開きます。場所はどこでもよく、あとで削除してかまいません（最初の画面には、次のメニューがありません）。",
   "画面の上のメニューバーの「エディター」から「エクスポートテンプレートの管理…」を開き、「ダウンロードしてインストール」を押します（約1GB）。",
-  "「確かめ直す」を押します。Godot の版を上げたときは、新しい版のエクスポートテンプレートも同じように入れます。",
+  "「再確認」を押します。Godot の版を上げたときは、新しい版のエクスポートテンプレートも同じように入れます。",
 ];
 
 export function GodotSettings() {
@@ -42,7 +42,7 @@ export function GodotSettings() {
       steps={GODOT_STEPS}
     >
       <Notice text={error ?? res.error} />
-      {!s && !res.error && <p className="muted">この Mac を確かめています…</p>}
+      {!s && !res.error && <p className="muted">この Mac を確認しています…</p>}
       {s && (
         <>
           <p>
@@ -59,12 +59,12 @@ export function GodotSettings() {
             <Row
               name="Web 用のひな形"
               ok={s.templates.web}
-              text={s.templates.web ? "あります" : s.templates.dir ? "ありません" : "本体の版が分かると確かめます"}
+              text={s.templates.web ? "あります" : s.templates.dir ? "ありません" : "本体の版が分かると確認します"}
             />
             <Row
               name="iOS 用のひな形"
               ok={s.templates.ios}
-              text={s.templates.ios ? "あります" : s.templates.dir ? "ありません" : "本体の版が分かると確かめます"}
+              text={s.templates.ios ? "あります" : s.templates.dir ? "ありません" : "本体の版が分かると確認します"}
             />
           </ul>
           {s.missing.length > 0 && (
@@ -79,7 +79,7 @@ export function GodotSettings() {
             <pre>{s.skill}</pre>
           </details>
           <button type="button" className="btn sm" disabled={busy} onClick={() => void recheck()}>
-            確かめ直す
+            再確認
           </button>
         </>
       )}

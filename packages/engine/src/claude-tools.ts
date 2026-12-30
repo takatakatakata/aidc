@@ -56,7 +56,7 @@ export function toolLabel(c: string): string | undefined {
   const t = splitToolCapability(c);
   if (!t) return undefined;
   const kind = TOOL_KIND_LABEL[t.kind];
-  return t.name === "*" ? `${kind}（使わせてよいものすべて）` : `${kind}「${t.name}」`;
+  return t.name === "*" ? `${kind}（許可したものすべて）` : `${kind}「${t.name}」`;
 }
 
 interface Row {
@@ -131,7 +131,7 @@ export function scanLocalTools(ctx: Ctx, home?: string) {
 export function recordMcp(ctx: Ctx, found: FoundMcp[] | undefined) {
   if (!found)
     throw new OperationError(
-      "Claude Code の MCP の一覧を読めませんでした。Claude Code が入っているか確かめてください",
+      "Claude Code の MCP の一覧を読めませんでした。Claude Code が入っているか確認してください",
       502,
     );
   record(

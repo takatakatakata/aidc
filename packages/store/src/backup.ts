@@ -215,7 +215,7 @@ function inspect(path: string) {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     const ok = (db.prepare("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check;
-    if (ok !== "ok") throw new Error(`バックアップの保存データを確かめられません（${ok}）`);
+    if (ok !== "ok") throw new Error(`バックアップの保存データを確認できません（${ok}）`);
     const has = (t: string) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(t));
     const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name);
     const count = (sql: string) => (db.prepare(sql).get() as { n: number | null }).n ?? 0;

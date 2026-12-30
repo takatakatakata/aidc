@@ -370,7 +370,7 @@ export function AddMembers({ dept, label = "メンバーを追加" }: { dept: De
               disabled={Boolean(dept.addBlock)}
               onClick={() => nav.open({ kind: "hire", departmentId: dept.id })}
             >
-              新規雇用する
+              新規雇用
             </button>
             {free.length > 0 && (
               <button
@@ -379,7 +379,7 @@ export function AddMembers({ dept, label = "メンバーを追加" }: { dept: De
                 disabled={picked.length === 0 || busy}
                 onClick={() => void add()}
               >
-                追加する
+                追加
               </button>
             )}
           </div>
@@ -636,7 +636,7 @@ function DismissConfirm({ e, onCancel, onDone }: { e: EmployeeDetail; onCancel()
       footer={
         <>
           <button type="button" className="btn" onClick={onCancel}>
-            やめる
+            キャンセル
           </button>
           <button type="button" className="btn danger-fill" disabled={busy} onClick={() => void go()}>
             解雇する
@@ -1011,7 +1011,7 @@ export function PersonForm({
           )}
           {!edit && <DraftSaveButton draft={formDraft} />}
           <button type="button" className="btn" onClick={onBack ?? nav.close}>
-            やめる
+            キャンセル
           </button>
           <button
             type="button"
@@ -1019,7 +1019,7 @@ export function PersonForm({
             disabled={!ready || missing.length > 0 || busy}
             onClick={() => void submit()}
           >
-            {edit ? "保存する" : "この内容で雇用する"}
+            {edit ? "保存" : "この内容で雇用"}
           </button>
         </>
       }
@@ -1217,7 +1217,7 @@ export function PersonForm({
                     </div>
                     <div className="help-in">
                       {role?.model ? `役割「${role.name}」の推奨は ${modelText(role)} です。` : ""}
-                      上位のモデルや高い effort レベルほど、利用枠の消費が増えます。
+                      上位のモデルや高い effort レベルほど、使用量が増えます。
                     </div>
                   </div>
                 </div>
@@ -1326,10 +1326,10 @@ export function OwnCapabilities({ e }: { e: EmployeeDetail }) {
             <Notice text={error} />
             <div className="row-end">
               <button type="button" className="btn" onClick={() => setDraft(undefined)}>
-                やめる
+                キャンセル
               </button>
               <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
-                保存する
+                保存
               </button>
             </div>
           </div>

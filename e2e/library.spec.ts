@@ -43,7 +43,7 @@ test("会社の資料室に資料を追加して読み、ゴミ箱に移して�
     await win.getByRole("button", { name: "資料を追加" }).click();
     await win.getByLabel("資料の名前").fill("表現ルール");
     await win.getByLabel("本文（Markdown）").fill("# 表現ルール\n\n- 敬体で書く\n- 数字は半角");
-    await win.getByRole("button", { name: "追加する" }).click();
+    await win.getByRole("button", { name: "追加", exact: true }).click();
 
     // 資料はアイコンで並ぶ（要件 Q129）。Markdown を整形して表示する
     await win.getByRole("button", { name: /表現ルール/ }).click();
@@ -65,8 +65,8 @@ test("会社の資料室に資料を追加して読み、ゴミ箱に移して�
 
     // 完全に削除は確認を挟む。やめて、元に戻す
     await row.getByRole("button", { name: "完全に削除" }).click();
-    await expect(win.getByText(/完全に削除します。すべての版のファイルを消し、元に戻せません/)).toBeVisible();
-    await win.getByRole("button", { name: "やめる" }).click();
+    await expect(win.getByText(/完全に削除します。すべての版のファイルを削除し、元に戻せません/)).toBeVisible();
+    await win.getByRole("button", { name: "キャンセル", exact: true }).click();
     await row.getByRole("button", { name: "元に戻す" }).click();
     await expect(win.getByText("ゴミ箱は空です。")).toBeVisible();
     await win.getByRole("tab", { name: /会社の資料室（1）/ }).click();
@@ -122,7 +122,7 @@ test("見た目の資料：Markdownの色の番号に色見本が付き、図（
   }
 });
 
-test("定期実行をフォームとCron式で設定し、説明・Cron式・次回の予定を確かめて保存する", async () => {
+test("定期実行をフォームとCron式で設定し、説明・Cron式・次回の予定を確認して保存する", async () => {
   const { win, close } = await launch("schedule");
   try {
     await win.getByRole("button", { name: "プロジェクトを作成" }).click();
@@ -143,7 +143,7 @@ test("定期実行をフォームとCron式で設定し、説明・Cron式・次
     await expect(win.getByLabel("Cron式")).toHaveValue("0 9 * * 1,3,5");
     await win.getByLabel("Cron式").fill("*/30 * * * *");
     await expect(win.getByText("1時間より短い間隔では実行できません")).toBeVisible();
-    await expect(win.getByRole("button", { name: "作成する" })).toBeDisabled();
+    await expect(win.getByRole("button", { name: "作成", exact: true })).toBeDisabled();
     // フォームで表せない式は、確かめてから切り替える
     await win.getByLabel("Cron式").fill("0 9,17 * * *");
     await expect(win.getByText("フォームでは表せない式です")).toBeVisible();
@@ -153,7 +153,7 @@ test("定期実行をフォームとCron式で設定し、説明・Cron式・次
     await expect(win.getByRole("button", { name: "火", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(win.getByLabel("時刻")).toHaveValue("07:45");
 
-    await win.getByRole("button", { name: "作成する" }).click();
+    await win.getByRole("button", { name: "作成", exact: true }).click();
     await expect(win.getByText("Cron式 45 7 * * 2,4")).toBeVisible();
     const list = await api<{ title: string; recurring: string }[]>(win, "GET", "/api/projects");
     expect(list.find((p) => p.title === "週次のショート動画")?.recurring).toBe("毎週火・木曜 7:45");

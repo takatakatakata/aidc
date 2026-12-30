@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { shouldBlockSleep, statusLine, trayBitmap } from "../src/resident.ts";
 
 describe("常駐の表示", () => {
-  it("動きを一行で示す。利用枠待ちを先に示す", () => {
+  it("動きを一行で示す。使用制限の解除待ちを先に示す", () => {
     expect(statusLine({ running: 0, waiting: 0 })).toBe("動いている作業はありません");
     expect(statusLine({ running: 2, waiting: 1 })).toBe("作業中 2件・順番待ち 1件");
     expect(statusLine({ running: 0, waiting: 3 })).toBe("順番待ち 3件");
     const until = new Date(2026, 11, 7, 23, 54).toISOString();
     expect(statusLine({ running: 0, waiting: 3, limitedUntil: until })).toBe(
-      "利用枠待ち（23:54ごろのリセット後に再開）",
+      "使用制限の解除待ち（23:54ごろのリセット後に再開）",
     );
   });
 

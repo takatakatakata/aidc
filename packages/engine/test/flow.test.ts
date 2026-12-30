@@ -235,7 +235,7 @@ describe("一連の流れ（依頼から完了まで）", () => {
     await engine.step(); // 部長が受理、資料を保存、完了を報告
     const done = agent.results["misaki-09"] ?? [];
     expect(done[3]).toMatch(/^NG .*(外|ありません)/); // 作業フォルダの外は保存できない
-    expect(done[4]).toMatch(/^OK .*完了の承認をCEOに依頼/);
+    expect(done[4]).toMatch(/^OK .*完了承認をCEOに依頼/);
     expect(queries.project(db, pid)?.phase).toBe("completion_review");
 
     const detail = queries.project(db, pid);

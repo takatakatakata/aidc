@@ -362,7 +362,7 @@ export class IosSimulators implements IosHost {
       try {
         res = await (this.o.fetch ?? fetch)(r.url, { headers: { "user-agent": "AIDC" }, signal });
       } catch {
-        throw new Error("Expo Go を取れませんでした。インターネットにつながっているか確かめてください");
+        throw new Error("Expo Go を取れませんでした。インターネットにつながっているか確認してください");
       }
       if (!res.ok || !res.body) throw new Error(`Expo Go を取れませんでした（${res.status}）`);
       const hash = createHash("sha256");
@@ -388,7 +388,7 @@ export class IosSimulators implements IosHost {
         await file.close();
       }
       if (size !== r.bytes || hash.digest("hex") !== r.sha256)
-        throw new Error("取ったファイルが、公開されているものと一致しません。置くのをやめました");
+        throw new Error("取ったファイルが、公開されているものと一致しません。取り込みを中止しました");
       // 中身はそのままアプリのフォルダの中身になっている
       const app = join(work, "Expo Go.app");
       mkdirSync(app);
@@ -652,7 +652,7 @@ export class IosSimulators implements IosHost {
       await sleep(700, signal);
     }
     if (signal.aborted) return;
-    if (!res.opened) res.steps.push("アプリの画面が出るのを60秒待ちましたが、確かめられませんでした");
+    if (!res.opened) res.steps.push("アプリの画面が出るのを60秒待ちましたが、確認できませんでした");
     else res.steps.push(`開いた：http://127.0.0.1:${port} のアプリ（${sim.name}）`);
     if (input.orientation === "landscape")
       res.steps.push(
@@ -689,7 +689,7 @@ export class IosSimulators implements IosHost {
           if (!hit) await sleep(500, signal);
         }
         if (!hit) {
-          say(`「${name}」が見つかりません（5秒待ちました。elements で画面の要素を確かめてください）`);
+          say(`「${name}」が見つかりません（5秒待ちました。elements で画面の要素を確認してください）`);
           return;
         }
         const [x, y] = [hit.x + hit.width / 2, hit.y + hit.height / 2];
@@ -728,7 +728,7 @@ export class IosSimulators implements IosHost {
       const { path, rel } = shotFile(root, IOS_SHOT_DIR, st.screenshot);
       writeFileSync(path, readFileSync(r.file));
       res.shots.push(rel);
-      say(`画面の写しを ${rel} に置いた`);
+      say(`スクリーンショットを ${rel} に置いた`);
     } else {
       const { screen, list } = await sim.elements(signal);
       const rows = list.slice(0, MAX_ELEMENTS).map((e) => {
@@ -784,7 +784,7 @@ export function iosResultText(r: IosCheckResult): string {
     list("アプリのエラー", r.errors),
     list("アプリの記録（エラー以外）", r.console),
     r.shots.length
-      ? `【画面の写し】${r.shots.join("、")}（作業フォルダの中。Read で見られます。成果物にするときは submit_report の files に入れます）`
+      ? `【スクリーンショット】${r.shots.join("、")}（作業フォルダの中。Read で見られます。成果物にするときは submit_report の files に入れます）`
       : "",
   ]
     .filter(Boolean)

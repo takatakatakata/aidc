@@ -121,7 +121,7 @@ export function deleteHistoryBefore(ctx: Ctx, before: string): number {
   ctx.db.prepare("DELETE FROM history WHERE at < ?").run(dayStart(before));
   addHistory(ctx, {
     kind: "data_history_deleted",
-    summary: `${before.replaceAll("-", "/")}より前の業務履歴${n}件を消しました`,
+    summary: `${before.replaceAll("-", "/")}より前の業務履歴${n}件を削除しました`,
     actorId: ceoId(ctx),
     device: ctx.device ?? null,
     data: { before, n },

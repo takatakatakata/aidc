@@ -96,7 +96,7 @@ test("タブレット：登録するとPCと同じ構成で開き、影響の大
     await tablet.getByRole("button", { name: "登録を申し込む" }).click();
     await expect(tablet.getByText("PCの許可を待っています")).toBeVisible();
     await expect(win.getByText("「iPad」（タブレット）が登録を申し込んでいます")).toBeVisible();
-    await win.getByRole("button", { name: "許可する" }).click();
+    await win.getByRole("button", { name: "許可", exact: true }).click();
     await expect(win.getByRole("cell", { name: "タブレット" })).toBeVisible();
 
     // PCと同じ構成：オフィスの社員とツールバー。スマホの下のタブ・初回の案内・アップデートは出さない
@@ -111,7 +111,7 @@ test("タブレット：登録するとPCと同じ構成で開き、影響の大
     await dock.getByRole("button", { name: "設定" }).click();
     await expect(tablet.getByRole("heading", { name: "この端末" })).toBeVisible();
     await expect(tablet.getByText("iPad", { exact: true })).toBeVisible();
-    await expect(tablet.getByRole("button", { name: "パスキーを登録する" })).toBeVisible();
+    await expect(tablet.getByRole("button", { name: "パスキーを登録" })).toBeVisible();
     await expect(tablet.getByRole("button", { name: "オフィス表示" })).toBeVisible();
     for (const name of [
       "Claude Code",
@@ -134,13 +134,13 @@ test("タブレット：登録するとPCと同じ構成で開き、影響の大
     // 計画書の確認が届いたら、Message で承認しようとすると本人確認を求める。やめると操作は行わない
     await dock.getByRole("button", { name: /^Message/ }).click();
     await expect(tablet.getByRole("article", { name: /^計画書の確認/ })).toBeVisible({ timeout: 60_000 });
-    await tablet.getByRole("button", { name: "計画書を確認する" }).click();
-    await tablet.getByRole("button", { name: /^承認する/ }).click();
+    await tablet.getByRole("button", { name: "計画書を確認" }).click();
+    await tablet.getByRole("button", { name: /^承認/ }).click();
     const dialog = tablet.getByRole("dialog", { name: "本人確認" });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "パスキーを登録する" })).toBeVisible();
-    await dialog.getByRole("button", { name: "やめる" }).click();
-    await expect(tablet.getByText("本人確認をやめました。操作は行っていません")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "パスキーを登録" })).toBeVisible();
+    await dialog.getByRole("button", { name: "キャンセル", exact: true }).click();
+    await expect(tablet.getByText("本人確認をキャンセルしました。操作は行っていません")).toBeVisible();
 
     // タブレットからの操作は、業務履歴に「タブレット（iPad）」と残る
     const made = await tablet.evaluate(async () => {

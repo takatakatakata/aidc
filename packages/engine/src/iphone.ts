@@ -125,12 +125,12 @@ export const XCODE_HOW = {
   old: "この端末は iOS が古く（17 より前）、AIDC から使えません。端末の 設定 › 一般 › ソフトウェアアップデート で iOS 17 以降に上げ、ケーブルでつないで信頼し直してください",
   connect:
     "iPhone をこの Mac にケーブルでつなぐか、Mac と同じ Wi-Fi につないでロックを外してください（Wi-Fi は、一度ケーブルでつないで信頼した端末だけ）",
-  picked: "選んだ端末が見つかりません。ケーブルか同じ Wi-Fi でつないでから、確かめ直してください",
+  picked: "選んだ端末が見つかりません。ケーブルか同じ Wi-Fi でつないでから、再確認してください",
 };
 
 /** 端末がロックされていて起動できないときの案内（Q128 (5)） */
 export const LOCK_HOW =
-  "端末のロックを外してください。確かめの間は、端末を電源につなぎ、設定 › 画面表示と明るさ › 自動ロック を「なし」にしておくと、途中で止まりません";
+  "端末のロックを外してください。確認の間は、端末を電源につなぎ、設定 › 画面表示と明るさ › 自動ロック を「なし」にしておくと、途中で止まりません";
 
 /**
  * 確かめた様子から、画面に示すものと使うものを決める。pick は使う端末の印（v0.126。省くと、つながっている最初の1台）
@@ -269,8 +269,8 @@ export function deviceErrorText(out: string): string {
     return "iPhone とつながりませんでした。ケーブルか同じ Wi-Fi でつなぎ、ロックを外して、もう一度押してください";
   if (/storage|space|disk full/i.test(out)) return "iPhone の空き容量が足りません";
   if (/provision|profile|signature|entitlement|code ?sign/i.test(out))
-    return "署名が iPhone に受け入れられませんでした。設定 › 外部ツールの「Xcode と iPhone」で状態を確かめ直してください";
-  return "iPhone に入れられませんでした";
+    return "署名が iPhone に受け入れられませんでした。設定 › 外部ツールの「Xcode と iPhone」で状態を再確認してください";
+  return "iPhone にインストールできませんでした";
 }
 
 /** 署名の出力などから、証明書の名前やメールアドレスを伏せる */
@@ -305,13 +305,13 @@ export function machOProblem(buf: Buffer): string | null {
       if (cmd === LC_BUILD_VERSION) {
         const platform = b.readUInt32LE(at + 8);
         if (platform === 2) return null;
-        if (platform === 7) return "シミュレーター向けに組み立てられています（実機向けに組み立て直してください）";
+        if (platform === 7) return "シミュレーター向けにビルドされています（実機向けにビルドし直してください）";
         return "iPhone 向けではありません";
       }
       if (size < 8) break;
       at += size;
     }
-    return "iPhone 向けかどうかを確かめられませんでした";
+    return "iPhone 向けかどうかを確認できませんでした";
   };
   if (buf.length >= 8 && buf.readUInt32BE(0) === 0xcafebabe) {
     const n = buf.readUInt32BE(4);
@@ -373,7 +373,7 @@ export async function checkIosApp(
   try {
     st = lstatSync(app);
   } catch {
-    throw new IphoneError(`${folder} がありません。組み立ててから添えてください`);
+    throw new IphoneError(`${folder} がありません。ビルドしてから添えてください`);
   }
   if (!st.isDirectory()) throw new IphoneError(`${folder} はアプリ（.app のフォルダ）ではありません`);
   const real = realpathSync(app);
@@ -410,7 +410,7 @@ export async function checkIosApp(
   const platforms = asList(info.CFBundleSupportedPlatforms);
   if (platforms.length && !platforms.includes("iPhoneOS"))
     throw new IphoneError(
-      "シミュレーター向けに組み立てられています（-sdk iphoneos で、実機向けに組み立て直してください）",
+      "シミュレーター向けにビルドされています（-sdk iphoneos で、実機向けにビルドし直してください）",
     );
   let head: Buffer;
   try {
@@ -777,7 +777,7 @@ export class MacIphone implements IphoneTool {
           `DEVELOPMENT_TEAM=${team}`,
           "build",
         ],
-        "Xcode で開発用のプロファイルを用意できませんでした。設定 › 外部ツールの「Xcode と iPhone」の状態を確かめてください",
+        "Xcode で開発用のプロファイルを用意できませんでした。設定 › 外部ツールの「Xcode と iPhone」の状態を確認してください",
         { env, signal, timeoutMs: 10 * 60_000 },
       );
     } finally {
@@ -828,7 +828,7 @@ export class MacIphone implements IphoneTool {
     if (!scheme)
       throw new IphoneError(
         schemes.length
-          ? `Xcode のプロジェクトに組み立てのしかた（スキーム）が複数あります。プロジェクトと同じ名前のスキーム（${name}）を作ってください`
+          ? `Xcode のプロジェクトにビルドのしかた（スキーム）が複数あります。プロジェクトと同じ名前のスキーム（${name}）を作ってください`
           : "Xcode のプロジェクトを読めませんでした",
         this.mask(`${list.out}\n${list.err}`).slice(-3000),
       );
@@ -851,7 +851,7 @@ export class MacIphone implements IphoneTool {
           "CODE_SIGNING_ALLOWED=NO",
           "build",
         ]),
-        "Xcode で組み立てられませんでした（記録を見て、社員に直してもらってください）",
+        "Xcode でビルドできませんでした（記録を見て、社員に直してもらってください）",
         o,
       );
     } finally {
@@ -862,14 +862,14 @@ export class MacIphone implements IphoneTool {
     const [only] = apps;
     if (apps.length !== 1 || !only)
       throw new IphoneError(
-        apps.length ? "組み立てでアプリが2つ以上できました。1つにしてください" : "組み立てでアプリができませんでした",
+        apps.length ? "ビルドでアプリが2つ以上できました。1つにしてください" : "ビルドでアプリができませんでした",
       );
     return join(products, only);
   }
 
   async sign(app: string, bundleId: string, use: Required<IphoneUse>, signal: AbortSignal) {
     const info = join(app, "Info.plist");
-    await this.must("/usr/bin/xattr", ["-cr", app], "アプリの写しを整えられませんでした", { signal });
+    await this.must("/usr/bin/xattr", ["-cr", app], "アプリのコピーを整えられませんでした", { signal });
     await this.must(
       "/usr/bin/plutil",
       ["-replace", "CFBundleIdentifier", "-string", bundleId, info],
@@ -896,7 +896,7 @@ export class MacIphone implements IphoneTool {
     await this.must("/usr/bin/codesign", [...sign, "--entitlements", entFile, app], "アプリに署名できませんでした", {
       signal,
     });
-    await this.must("/usr/bin/codesign", ["--verify", "--deep", "--strict", app], "署名を確かめられませんでした", {
+    await this.must("/usr/bin/codesign", ["--verify", "--deep", "--strict", app], "署名を確認できませんでした", {
       signal,
     });
   }
@@ -1107,7 +1107,7 @@ export function fakeIphoneTool(
     async build(project, work) {
       calls.push(`build ${basename(project)}`);
       if (o.fail === "build")
-        throw new IphoneError("Xcode で組み立てられませんでした（記録を見て、社員に直してもらってください）");
+        throw new IphoneError("Xcode でビルドできませんでした（記録を見て、社員に直してもらってください）");
       return writeFakeApp(join(work, "dd", `${basename(project, ".xcodeproj")}.app`));
     },
     async stopHelpers() {
@@ -1258,7 +1258,7 @@ export class IphoneInstalls {
       use = (await this.setup(true, deviceKey(use.device.udid))).use;
       if (!use?.profile)
         throw new IphoneError(
-          "開発用のプロファイルに、つないだ端末が入りませんでした。設定 › 外部ツールの「Xcode と iPhone」で状態を確かめてください",
+          "開発用のプロファイルに、つないだ端末が入りませんでした。設定 › 外部ツールの「Xcode と iPhone」で状態を確認してください",
         );
     }
     const work = await ownTmp("aidc-iphone-");
@@ -1304,13 +1304,13 @@ export class IphoneInstalls {
   ) {
     if (this.check)
       throw new OperationError(
-        `部署が実機で確かめています（「${this.check.title}」）。終わってから、もう一度押してください`,
+        `部署が実機で確認しています（「${this.check.title}」）。終わってから、もう一度押してください`,
         409,
       );
     if (this.busy()) {
-      if (this.job?.projectId === p.projectId) throw new OperationError("iPhone に入れています", 409, true);
+      if (this.job?.projectId === p.projectId) throw new OperationError("iPhone にインストールしています", 409, true);
       throw new OperationError(
-        "ほかのプロジェクトのアプリを iPhone に入れています。終わってから、もう一度押してください",
+        "ほかのプロジェクトのアプリを iPhone にインストールしています。終わってから、もう一度押してください",
         409,
       );
     }
@@ -1334,7 +1334,7 @@ export class IphoneInstalls {
       try {
         const first = await this.setup(true, p.device);
         const use = first.use;
-        if (!use) throw new IphoneError(first.view.missing[0] ?? "iPhone に入れる準備ができていません");
+        if (!use) throw new IphoneError(first.view.missing[0] ?? "iPhone にインストールする準備ができていません");
         this.set(job, { model: use.device.model });
         const { bytes } = await this.installApp(use, p.source, p.bundleId, signal, (state) => this.set(job, { state }));
         this.set(job, { state: "launching" });
@@ -1352,7 +1352,7 @@ export class IphoneInstalls {
               ? e.message
               : signal.aborted
                 ? `${JOB_MS / 60_000}分のうちに終わりませんでした`
-                : "iPhone に入れる途中で問題が起きました",
+                : "iPhone にインストールする途中で問題が起きました",
           log: e instanceof IphoneError ? e.log : "",
         });
       } finally {
@@ -1385,11 +1385,11 @@ export function iosApps(ctx: Ctx, projectId: string) {
 
 /** 設定 › 外部ツールの「Xcode と iPhone」 */
 export async function iphoneSetupView(ctx: Ctx, fresh = false): Promise<IphoneSetupView> {
-  if (!ctx.iphone) throw new OperationError("この AIDC では iPhone に入れられません", 404);
+  if (!ctx.iphone) throw new OperationError("この AIDC では iPhone にインストールできません", 404);
   return (await ctx.iphone.setup(fresh)).view;
 }
 
-/** プロジェクトの「iPhone に入れる」の状態 */
+/** プロジェクトの「iPhone にインストール」の状態 */
 export function iphoneInfo(ctx: Ctx, projectId: string): IphoneInfo {
   const p = projectRow(ctx.db, projectId);
   if (!p || p.deleted_at) throw new OperationError("プロジェクトが見つかりません", 404);
@@ -1399,11 +1399,11 @@ export function iphoneInfo(ctx: Ctx, projectId: string): IphoneInfo {
   return {
     apps: apps.map((l) => ({ title: l.title, folder: l.folder })),
     blocked: !ctx.iphone
-      ? "この AIDC では iPhone に入れられません"
+      ? "この AIDC では iPhone にインストールできません"
       : ctx.iphone.check
-        ? `部署が実機で確かめています（「${ctx.iphone.check.title}」）。終わると使えます`
+        ? `部署が実機で確認しています（「${ctx.iphone.check.title}」）。終わると使えます`
         : job && !mine && ctx.iphone.busy()
-          ? `「${job.title}」を iPhone に入れています。終わると使えます`
+          ? `「${job.title}」を iPhone にインストールしています。終わると使えます`
           : null,
     job: mine
       ? {
@@ -1426,7 +1426,7 @@ export async function installIphone(
   index: unknown,
   device?: unknown,
 ): Promise<IphoneInfo> {
-  if (!ctx.iphone) throw new OperationError("この AIDC では iPhone に入れられません", 404);
+  if (!ctx.iphone) throw new OperationError("この AIDC では iPhone にインストールできません", 404);
   const p = projectRow(ctx.db, projectId);
   if (!p || p.deleted_at) throw new OperationError("プロジェクトが見つかりません", 404);
   const { r, apps } = iosApps(ctx, projectId);

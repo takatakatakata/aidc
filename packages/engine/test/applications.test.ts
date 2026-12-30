@@ -86,7 +86,7 @@ async function setup(turns: Record<string, Turn>, o: { caps?: string; checks?: T
 }
 
 describe("この Mac への導入", () => {
-  it("手詰まりを受けて部長が申請し、CEO が「入れた」を押すと AIDC が確かめ、作業が続きから進む", async () => {
+  it("手詰まりを受けて部長が申請し、CEO が「入れた」を押すと AIDC が確認し、作業が続きから進む", async () => {
     const t = await setup(
       {
         "misaki-01": { actions: [PLAN] },
@@ -119,13 +119,13 @@ describe("この Mac への導入", () => {
     );
     expect(t.open().version).toBe(a.version);
     // 確かめずに承認する道はない
-    expect(() => decide(t.ctx, a.id, { decision: "approve", version: a.version })).toThrow(/確かめられません/);
+    expect(() => decide(t.ctx, a.id, { decision: "approve", version: a.version })).toThrow(/確認できません/);
 
     await decideRequest(t.ctx, a.id, { decision: "approve", version: a.version });
     expect(t.asked).toEqual(["go", "go", "go", "go"]);
     await t.engine.step();
     expect(t.last("misaki-04")?.prompt).toMatch(
-      /「Go 1.23 以上」がこの Mac に入り、AIDC が確かめました（go version go1.25/,
+      /「Go 1.23 以上」がこの Mac に入り、AIDC が確認しました（go version go1.25/,
     );
     await t.engine.step();
     // 同じステップの前の会話を続ける
@@ -159,7 +159,7 @@ describe("この Mac への導入", () => {
     expect(out[3]).toMatch(/^NG .*必須項目が足りません：command.*how/);
   });
 
-  it("差し戻すと理由が部長に届く。確かめは動かさない", async () => {
+  it("差し戻すと理由が部長に届く。確認は動かさない", async () => {
     const t = await setup({
       "misaki-01": { actions: [PLAN, GO] },
       "misaki-02": { actions: [] },

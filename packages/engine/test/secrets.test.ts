@@ -150,7 +150,7 @@ describe("業務履歴の保存期間・出力・削除と診断ログ", () => {
     expect(historyCountBefore(s.db, "2026-11-15")).toBe(1);
     expect(deleteHistoryBefore(s.ctx, "2026-11-15")).toBe(1);
     const left = searchHistory(s.db, { limit: 10 }).items.map((i) => i.summary);
-    expect(left[0]).toMatch(/2026\/11\/15より前の業務履歴1件を消しました/);
+    expect(left[0]).toMatch(/2026\/11\/15より前の業務履歴1件を削除しました/);
     expect(left).toContain("12月の記録");
   });
 

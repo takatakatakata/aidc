@@ -86,7 +86,7 @@ describe("画面に頼らない復元処理", () => {
     const { io, out } = scripted(["1", "いいえ"]);
     expect(await restoreCli([], io, { dataDir: dir, appVersion: "1.0.0", serviceRunning: () => false })).toBe(1);
     expect(titles(dir)).toEqual(["前", "後"]);
-    expect(out.at(-1)).toBe("復元をやめました。");
+    expect(out.at(-1)).toBe("復元を中止しました。");
   });
 
   it("AIDC が動いている間は置き換えない", async () => {

@@ -15,7 +15,7 @@ type Key = keyof SettingsValues;
 type TabProps = { value(k: Key): string; set(k: Key, v: string): void };
 
 const KEEP = [
-  ["0", "無期限（消さない）"],
+  ["0", "無期限（削除しない）"],
   ["30", "30日"],
   ["90", "90日"],
   ["180", "180日"],
@@ -57,7 +57,7 @@ function KeepField({ value, set }: TabProps) {
     <Field
       label="保存期間"
       id={id}
-      help="過ぎた業務履歴は1時間ごとに確かめて消します。仕事の記録（プロジェクト・計画書・資料・Message）は消しません"
+      help="過ぎた業務履歴は1時間ごとに確認して削除します。仕事の記録（プロジェクト・計画書・資料・Message）は削除しません"
     >
       <select id={id} value={value("data.historyDays")} onChange={(e) => set("data.historyDays", e.target.value)}>
         {KEEP.map(([v, label]) => (
@@ -124,19 +124,19 @@ function Backups() {
         </div>
         <p className="muted">
           更新で保存データを移行する前、1日1回、復元の直前に自動で作ります。自動の分は直近{d?.keepAutomatic ?? 7}
-          回まで残し、手動の分は消すまで残します。専用フォルダと Claude Code のログインは含みません。復元は、Message
+          回まで残し、手動の分は削除するまで残します。専用フォルダと Claude Code のログインは含みません。復元は、Message
           の相談役に「更新前のバックアップから復元して」のように頼みます。アプリが起動しないときの手順は README
           の「バックアップからの復元」にあります。
         </p>
         <Notice text={error ?? list.error} />
         {ask && (
           <div className="confirm-bar" role="alert">
-            <span className="confirm-text">{when(ask.createdAt)}のバックアップを消します。元に戻せません。</span>
+            <span className="confirm-text">{when(ask.createdAt)}のバックアップを削除します。元に戻せません。</span>
             <button type="button" className="btn sm" onClick={() => setAsk(undefined)}>
-              やめる
+              キャンセル
             </button>
             <button type="button" className="btn sm danger-fill" onClick={() => void remove(ask)}>
-              消す
+              削除する
             </button>
           </div>
         )}
@@ -171,10 +171,10 @@ function Backups() {
                       <button
                         type="button"
                         className="btn sm"
-                        aria-label={`${when(b.createdAt)}のバックアップを消す`}
+                        aria-label={`${when(b.createdAt)}のバックアップを削除`}
                         onClick={() => setAsk(b)}
                       >
-                        消す
+                        削除
                       </button>
                     )}
                   </td>
@@ -251,7 +251,7 @@ function Secrets({ value, set }: TabProps) {
             checked={value("data.maskPatterns") === "1"}
             onChange={(e) => set("data.maskPatterns", e.target.checked ? "1" : "0")}
           />
-          {value("data.maskPatterns") === "1" ? "伏せる" : "伏せない"}
+          伏せる
         </label>
       </Field>
       <Notice text={error ?? list.error} />
@@ -277,11 +277,11 @@ function Secrets({ value, set }: TabProps) {
                   <button
                     type="button"
                     className="btn sm"
-                    aria-label={`機密値「${s.name}」の登録を消す`}
+                    aria-label={`機密値「${s.name}」の登録を削除`}
                     title="これから保存するものは伏せなくなります。伏せたものは戻りません"
                     onClick={() => void remove(s)}
                   >
-                    登録を消す
+                    登録を削除
                   </button>
                 </td>
               </tr>
@@ -320,10 +320,10 @@ function Secrets({ value, set }: TabProps) {
             すでに保存した記録・資料・バックアップからも「［機密：{name.trim()}］」に置き換えます。元に戻せません。
           </span>
           <button type="button" className="btn sm" disabled={busy} onClick={() => setConfirm(false)}>
-            やめる
+            キャンセル
           </button>
           <button type="button" className="btn sm danger-fill" disabled={busy} onClick={() => void register()}>
-            登録する
+            登録
           </button>
         </div>
       ) : (
@@ -454,7 +454,7 @@ function HistoryDelete() {
     setBusy(true);
     try {
       const r = await call<{ deleted: number }>("POST", "/api/data/history/delete", { before });
-      setDone(`${r.deleted}件を消しました`);
+      setDone(`${r.deleted}件を削除しました`);
       setBefore("");
       setCount(undefined);
     } catch (e) {
@@ -467,9 +467,9 @@ function HistoryDelete() {
     <section className="section">
       <h3>業務履歴の削除</h3>
       <Field
-        label="この日より前の業務履歴を消す"
+        label="この日より前の業務履歴を削除"
         id={id}
-        help="消したという記録は業務履歴に残ります。バックアップの中の履歴は消えません"
+        help="削除したという記録は業務履歴に残ります。バックアップの中の履歴は削除されません"
       >
         <input id={id} type="date" value={before} onChange={(e) => void check(e.target.value)} />
       </Field>
@@ -477,11 +477,11 @@ function HistoryDelete() {
       {count !== undefined && (
         <div className="confirm-bar" role="alert">
           <span className="confirm-text">
-            {count > 0 ? `${count}件の業務履歴を消します。元に戻せません。` : "この日より前の業務履歴はありません。"}
+            {count > 0 ? `${count}件の業務履歴を削除します。元に戻せません。` : "この日より前の業務履歴はありません。"}
           </span>
           {count > 0 && (
             <button type="button" className="btn sm danger-fill" disabled={busy} onClick={() => void remove()}>
-              消す
+              削除する
             </button>
           )}
         </div>

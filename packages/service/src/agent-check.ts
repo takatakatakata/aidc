@@ -26,7 +26,7 @@ export async function checkAgentVersion(agent: AgentConnector, store: () => Stor
   store().setSetting(AGENT_CHECK_KEY, JSON.stringify(check));
   engine().recordData(
     "agent_version_changed",
-    `Claude Code の版が ${previous} から ${status.version} に変わりました。接続を確かめました：${status.available ? "使えます" : `使えません（${status.detail}）`}`,
+    `Claude Code の版が ${previous} から ${status.version} に変わりました。接続を確認しました：${status.available ? "使えます" : `使えません（${status.detail}）`}`,
     check,
   );
   engine().bus.emit({ topic: "settings" });

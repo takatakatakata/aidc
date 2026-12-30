@@ -4,7 +4,7 @@ import { useApp } from "./context.tsx";
 import { subagentText, when } from "./labels.ts";
 import { Notice, Sheet } from "./ui.tsx";
 
-// CEO業務 › 利用枠（要件「利用枠の表示」）。ツールバーの円形の表示（中央に使用率）から開く。
+// CEO業務 › 利用枠（要件「使用量の表示」）。ツールバーの円形の表示（中央に使用率）から開く。
 
 const UNKNOWN = "取得不可";
 
@@ -58,12 +58,12 @@ export function UsageButton({ usage, error }: { usage?: UsageResponse; error?: s
     <button
       type="button"
       className="tool usage-tool"
-      aria-label={`利用枠 ${percent === null ? UNKNOWN : `${percent}%`}${limited ? "（上限に達しています）" : ""}${failed ? "（更新できません）" : ""}`}
-      title={failed ? `利用枠を更新できません：${error}` : top ? `${top.label} ${percent}%` : "利用枠"}
+      aria-label={`使用量 ${percent === null ? UNKNOWN : `${percent}%`}${limited ? "（上限に達しています）" : ""}${failed ? "（更新できません）" : ""}`}
+      title={failed ? `使用量を更新できません：${error}` : top ? `${top.label} ${percent}%` : "使用量"}
       onClick={() => nav.open({ kind: "usage" })}
     >
       <Ring percent={limited ? 100 : percent} />
-      <span className={failed ? "usage-fail" : undefined}>{failed ? "利用枠（更新できません）" : "利用枠"}</span>
+      <span className={failed ? "usage-fail" : undefined}>{failed ? "使用量（更新できません）" : "使用量"}</span>
     </button>
   );
 }
@@ -86,7 +86,7 @@ export function authText(u: UsageResponse["auth"]) {
 /** 枠ごとの使用率とリセット予定 */
 export function UsageWindows({ usage }: { usage: UsageResponse }) {
   if (usage.windows.length === 0) {
-    return <p className="empty">{UNKNOWN}（AIが一度動くと、Claude Code が出す利用枠の状態を記録します）</p>;
+    return <p className="empty">{UNKNOWN}（AIが一度動くと、Claude Code が出す使用量の状態を記録します）</p>;
   }
   return (
     <ul className="windows">
@@ -115,10 +115,10 @@ export function UsageSheet({ onBack }: { onBack?: () => void }) {
   const cost = settings.data?.values["run.showCost"] !== "0";
   const u = usage.data;
   return (
-    <Sheet title="利用枠" sub="Claude Code が実行ごとに出す利用上限の状態" onClose={nav.close} onBack={onBack}>
+    <Sheet title="使用量" sub="Claude Code が実行ごとに出す使用制限の状態" onClose={nav.close} onBack={onBack}>
       {usage.error && (
         <Notice
-          text={`利用枠を更新できません（${usage.error}）。${u?.fetchedAt ? `表示は${when(u.fetchedAt)}に取得した値です。` : ""}`}
+          text={`使用量を更新できません（${usage.error}）。${u?.fetchedAt ? `表示は${when(u.fetchedAt)}に取得した値です。` : ""}`}
           onRetry={() => void usage.reload()}
         />
       )}
@@ -126,8 +126,8 @@ export function UsageSheet({ onBack }: { onBack?: () => void }) {
         <>
           {u.limitedUntil && (
             <p className="limit-banner" role="status">
-              利用枠の上限に達したため、新しい作業を止めています。{when(u.limitedUntil)}
-              ごろのリセット後、回復を確かめてから再開します。
+              使用制限に達したため、新しい作業を止めています。{when(u.limitedUntil)}
+              ごろのリセット後、回復を確認してから再開します。
             </p>
           )}
           <section className="section">
@@ -141,7 +141,7 @@ export function UsageSheet({ onBack }: { onBack?: () => void }) {
             </dl>
           </section>
           <section className="section">
-            <h3>利用枠待ちの仕事</h3>
+            <h3>使用制限の解除待ちの仕事</h3>
             {u.waiting.length === 0 ? (
               <p className="empty">ありません</p>
             ) : (
@@ -168,7 +168,7 @@ export function UsageSheet({ onBack }: { onBack?: () => void }) {
             )}
           </section>
           <section className="section">
-            <h3>今日の利用量</h3>
+            <h3>今日の使用量</h3>
             {cost && (
               <p>
                 料金はAPIで実行した場合の参考値で、サブスクリプションで請求される額ではありません。仕事ごとの利用量を比べる目安です。

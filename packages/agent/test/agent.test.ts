@@ -46,7 +46,7 @@ describe("toEvents", () => {
     ]);
   });
 
-  it("利用枠の上限で止まった結果を limit とし、利用枠の状態を読み取る", () => {
+  it("使用制限で止まった結果を limit とし、使用量の状態を読み取る", () => {
     for (const text of [
       "Claude AI usage limit reached|1765000000",
       "You've hit your limit · resets 3pm",
@@ -57,7 +57,7 @@ describe("toEvents", () => {
         kind: "finished",
         ok: false,
         reason: "limit",
-        error: `利用枠の上限に達しました（${text}）`,
+        error: `使用制限に達しました（${text}）`,
       });
     }
     expect(
@@ -241,7 +241,7 @@ describe("記録した実物の出力", () => {
   const connector = new ReplayConnector(fixtures);
   const play = (replayKey: string) => collect(connector.run({ prompt: "x", cwd: "/tmp", replayKey }));
 
-  it("途中経過・利用枠・結果を読み取る", async () => {
+  it("途中経過・使用量・結果を読み取る", async () => {
     const events = await play("basic");
     expect(events[0]).toMatchObject({ kind: "started", model: "claude-haiku-5-5" });
     expect(

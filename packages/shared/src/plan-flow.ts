@@ -18,7 +18,7 @@ export function parseAfter(value: unknown, seq: number): { after: number[] } | {
   if (value === undefined || value === null) return { after: seq > 1 ? [seq - 1] : [] };
   if (!Array.isArray(value)) {
     return {
-      error: `ステップ${seq}の after は、先に終えるステップの番号の一覧で書いてください（例：[2, 3]。最初から始められるなら []）`,
+      error: `ステップ${seq}の after は、先に完了するステップの番号の一覧で書いてください（例：[2, 3]。最初から始められるなら []）`,
     };
   }
   const seen = new Set<number>();
@@ -28,7 +28,7 @@ export function parseAfter(value: unknown, seq: number): { after: number[] } | {
     }
     if (n >= seq) {
       return {
-        error: `ステップ${seq}の after に、自分以降のステップ${n}があります。after には自分より前（番号の小さい）のステップだけを書き、先に終えるステップを前に並べてください`,
+        error: `ステップ${seq}の after に、自分以降のステップ${n}があります。after には自分より前（番号の小さい）のステップだけを書き、先に完了するステップを前に並べてください`,
       };
     }
     if (seen.has(n)) return { error: `ステップ${seq}の after で、ステップ${n}が重なっています` };

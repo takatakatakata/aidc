@@ -69,7 +69,7 @@ function secondDepartment(store: Store) {
 
 const employee = (store: Store, handle: string) => queries.org(store.db).employees.find((e) => e.handle === handle);
 
-describe("利用枠の上限", () => {
+describe("使用制限", () => {
   const reset = later(90);
   const rejected = {
     kind: "limit" as const,
@@ -80,7 +80,7 @@ describe("利用枠の上限", () => {
     ],
   };
 
-  it("上限に達したら新しい作業を始めず利用枠待ちにし、リセット後に回復を確かめて続きから再開する", async () => {
+  it("上限に達したら新しい作業を始めず使用制限の解除待ちにし、リセット後に回復を確認して続きから再開する", async () => {
     const { store, db, engine, agent, dept } = setup({
       "misaki-01": { limit: rejected, fail: "limit" },
       "misaki-02": { actions: [PLAN] },
@@ -93,8 +93,8 @@ describe("利用枠の上限", () => {
     const ev = db.prepare("SELECT tries, wait_reason, interrupted FROM manager_events").get();
     expect(ev).toEqual({ tries: 0, wait_reason: "limit", interrupted: 1 });
     expect(employee(store, "misaki")).toMatchObject({ state: "作業待ち" });
-    expect(employee(store, "misaki")?.stateDetail).toMatch(/^利用枠待ち/);
-    expect(queries.messages(db, dept.id).at(-1)?.body).toMatch(/利用枠の上限に達したため/);
+    expect(employee(store, "misaki")?.stateDetail).toMatch(/^使用制限の解除待ち/);
+    expect(queries.messages(db, dept.id).at(-1)?.body).toMatch(/使用制限に達したため/);
 
     // 利用枠の画面：使用率・リセット予定・上限に達した枠・利用枠待ちの仕事
     const u = usageOf(db, { mode: "claude-code", available: true, detail: "", authMethod: "claude.ai", plan: "max" });
@@ -133,7 +133,7 @@ describe("利用枠の上限", () => {
     expect(await engine.step()).toBe(false);
   });
 
-  it("メンバーの作業が上限で止まったら、作業を利用枠待ちとして示す", async () => {
+  it("メンバーの作業が上限で止まったら、作業を使用制限の解除待ちとして示す", async () => {
     const { store, db, engine, dept } = setup({
       "misaki-01": { actions: [PLAN] },
       "misaki-02": { actions: [{ tool: "request_work", input: { step: 1, instruction: "調べて research.md に" } }] },
@@ -148,8 +148,8 @@ describe("利用枠の上限", () => {
     await engine.step();
     const task = queries.project(db, pid)?.run?.tasks[0];
     expect(task).toMatchObject({ state: "待機", waitReason: "limit", tries: 0 });
-    expect(task?.stateReason).toMatch(/^利用枠待ち/);
-    expect(employee(store, "ren")?.stateDetail).toMatch(/利用枠待ち/);
+    expect(task?.stateReason).toMatch(/^使用制限の解除待ち/);
+    expect(employee(store, "ren")?.stateDetail).toMatch(/使用制限の解除待ち/);
   });
 });
 
@@ -198,7 +198,7 @@ describe("同時実行", () => {
 });
 
 describe("設定と実行の記録", () => {
-  it("設定は版を確かめて保存し、変更を記録する。実行記録には接続先と設定版を残す", async () => {
+  it("設定は版を確認して保存し、変更を記録する。実行記録には接続先と設定版を残す", async () => {
     const { db, engine, agent, dept } = setup({ "misaki-01": { actions: [PLAN] } });
     expect(settingsOf(db)).toMatchObject({ version: 0, values: { "run.concurrency": "1", "run.retries": "2" } });
 

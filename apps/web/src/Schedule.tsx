@@ -214,7 +214,7 @@ export function ScheduleEditor({ value, onChange }: { value: Schedule; onChange(
                 spellCheck={false}
                 autoCapitalize="off"
                 autoComplete="off"
-                placeholder="0 9 * * 1-5"
+                placeholder="例：0 9 * * 1-5"
                 onChange={(e) => setForm({ cron: e.target.value })}
               />
             </div>
@@ -309,8 +309,8 @@ export function ScheduleEditor({ value, onChange }: { value: Schedule; onChange(
             onChange={(e) => set({ end: e.target.value as Schedule["end"] })}
           >
             <option value="none">しない</option>
-            <option value="date">日付で終える</option>
-            <option value="count">回数で終える</option>
+            <option value="date">日付で終了</option>
+            <option value="count">回数で終了</option>
           </select>
           {s.end === "date" && (
             <input
@@ -347,8 +347,8 @@ export function ScheduleEditor({ value, onChange }: { value: Schedule; onChange(
             value={s.missed}
             onChange={(e) => set({ missed: e.target.value as Schedule["missed"] })}
           >
-            <option value="skip">その回はスキップする</option>
-            <option value="catchup">復帰後に1回だけ実行する</option>
+            <option value="skip">その回はスキップ</option>
+            <option value="catchup">復帰後に1回だけ実行</option>
           </select>
         </div>
       </div>

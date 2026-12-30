@@ -82,7 +82,7 @@ test("Message は動かし・大きくし・しまえて、ツールバーから
       "設定",
       "使い方",
     ]);
-    expect(names[9]).toContain("利用枠");
+    expect(names[9]).toContain("使用量");
 
     await tb.getByRole("button", { name: /^Message/ }).click();
     const msg = win.getByRole("region", { name: "Message" });
@@ -137,7 +137,7 @@ test("名前の札は、設定で「マウスを当てたとき」にすると�
     await toolbar(win).getByRole("button", { name: "設定" }).click();
     await win.getByRole("button", { name: "オフィス表示" }).click();
     await win.getByRole("button", { name: "マウスを当てたとき" }).click();
-    await win.getByRole("button", { name: "保存する" }).click();
+    await win.getByRole("button", { name: "保存", exact: true }).click();
     await expect(win.getByText(/オフィスの表示に反映しました/)).toBeVisible();
     await win.getByRole("button", { name: "閉じる" }).click();
     await expect(nameTag(win, "小林 蓮")).toBeHidden();

@@ -96,7 +96,7 @@ export async function restoreCli(args: string[], io: CliIo, env: CliEnv): Promis
   if (idAt >= 0) {
     target = list.find((b) => b.id === args[idAt + 1]);
     if (!target) {
-      io.print(`バックアップ「${args[idAt + 1] ?? ""}」が見つかりません。--list で一覧を確かめてください。`);
+      io.print(`バックアップ「${args[idAt + 1] ?? ""}」が見つかりません。--list で一覧を確認してください。`);
       return 1;
     }
   } else {
@@ -104,10 +104,12 @@ export async function restoreCli(args: string[], io: CliIo, env: CliEnv): Promis
     list.forEach((b, i) => {
       io.print(`  ${i + 1}. ${describeBackup(b)}`);
     });
-    const n = Number((await io.ask(`復元するものの番号（1〜${list.length}。やめるときは空のまま Enter）：`)).trim());
+    const n = Number(
+      (await io.ask(`復元するものの番号（1〜${list.length}。キャンセルするときは空のまま Enter）：`)).trim(),
+    );
     target = Number.isInteger(n) ? list[n - 1] : undefined;
     if (!target) {
-      io.print("復元をやめました。");
+      io.print("復元を中止しました。");
       return 1;
     }
   }
@@ -127,7 +129,7 @@ export async function restoreCli(args: string[], io: CliIo, env: CliEnv): Promis
   if (!args.includes("--yes")) {
     const ok = (await io.ask("置き換えてよければ「はい」と入力してください：")).trim();
     if (ok !== "はい" && ok.toLowerCase() !== "yes") {
-      io.print("復元をやめました。");
+      io.print("復元を中止しました。");
       return 1;
     }
   }
@@ -149,7 +151,7 @@ export async function restoreCli(args: string[], io: CliIo, env: CliEnv): Promis
     if (!args.includes("--yes")) {
       const go = (await io.ask("残さずに置き換えてよければ「はい」と入力してください：")).trim();
       if (go !== "はい" && go.toLowerCase() !== "yes") {
-        io.print("復元をやめました。");
+        io.print("復元を中止しました。");
         return 1;
       }
     }
@@ -174,7 +176,7 @@ export async function restoreCli(args: string[], io: CliIo, env: CliEnv): Promis
       pruneBackups(dataDir);
       io.print("");
       io.print(restoreMessage(report).replace(/^- 復元の直前の状態は.*\n?/m, before ? "$&" : ""));
-      io.print("Claude Code のログインは、アプリを開いて 設定 › Claude Code の「接続テスト」で確かめてください。");
+      io.print("Claude Code のログインは、アプリを開いて 設定 › Claude Code の「接続テスト」で確認してください。");
     } finally {
       store.close();
     }

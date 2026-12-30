@@ -240,7 +240,7 @@ describe("アクセス権限", () => {
     expect(queries.project(t.db, before)?.folder).toBe(outside.replace(/^\/var\//, "/private/var/"));
   });
 
-  it("設定の値を確かめ、AI接続とアクセス権限はPCでだけ変えられる", () => {
+  it("設定の値を確認し、AI接続とアクセス権限はPCでだけ変えられる", () => {
     const t = setup({});
     expect(() => t.set({ "access.folders": "[" })).toThrow(/読めません/);
     expect(() => t.set({ "access.folders": JSON.stringify(["/no/such/folder"]) })).toThrow(/見つかりません/);
@@ -294,7 +294,7 @@ describe("安全装置", () => {
     const withConn = safetyDevices(t.db, [
       { name: "GitHub「a/b」", limits: { tagsPerDay: 1, writesPerHour: 10 }, protectedBranch: false },
     ]);
-    expect(withConn[2]?.state).toBe("GitHub「a/b」：ブランチの保護なし（AIDC の側で試験の結果を確かめます）");
+    expect(withConn[2]?.state).toBe("GitHub「a/b」：ブランチの保護なし（AIDC の側で試験の結果を確認します）");
     expect(withConn[4]?.state).toBe("GitHub「a/b」：版の印 1日1回まで、書き込み 1時間に10件まで");
   });
 });

@@ -159,7 +159,7 @@ async function checkXcode(command: "xcodebuild" | "simctl"): Promise<ToolCheck> 
     return {
       found: false,
       problem:
-        "Xcode が見つかりません（「アプリケーション」フォルダを探しました）。入れ終わっているかを確かめてください。",
+        "Xcode が見つかりません（「アプリケーション」フォルダを探しました）。入れ終わっているかを確認してください。",
     };
   const args = command === "simctl" ? ["simctl", "list", "runtimes", "-j"] : ["xcodebuild", "-version"];
   return new Promise((done) => {
@@ -214,7 +214,7 @@ export async function checkTool(command: string, path?: string): Promise<ToolChe
   if (!file)
     return {
       found: false,
-      problem: `「${command}」が見つかりません（あなたのシェルの PATH と、Homebrew などのよくある置き場所を探しました）。入れ終わっているか、新しいターミナルで「${command}」が動くかを確かめてから、もう一度押してください。`,
+      problem: `「${command}」が見つかりません（あなたのシェルの PATH と、Homebrew などのよくある置き場所を探しました）。入れ終わっているか、新しいターミナルで「${command}」が動くかを確認してから、もう一度押してください。`,
     };
   const args = Object.hasOwn(VERSION_ARGS, command) ? VERSION_ARGS[command] : undefined;
   if (!args) return { found: true, path: file };

@@ -65,7 +65,7 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
         disabled={decision.busy || !comment.trim()}
         onClick={() => void decision.decide({ decision: "return", comment })}
       >
-        差し戻す
+        差し戻し
       </button>
       <button
         type="button"
@@ -73,7 +73,7 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
         disabled={decision.busy}
         onClick={() => void decision.decide({ decision: "approve", comment, approvalStepIds: [...approval] })}
       >
-        承認する
+        承認
       </button>
     </>
   ) : undefined;
@@ -99,7 +99,7 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
           <div className="section">
             <h3>ステップ</h3>
             <p className="muted small">
-              矢印は「先に終えるステップ」です。同じ列に並んだステップは、同時に進められます。
+              矢印は「先に完了するステップ」です。同じ列に並んだステップは、同時に進められます。
               {change && "完了済み（引き継ぎ）のステップは完了として示します。"}
             </p>
             <PlanFlow plan={plan} label="計画書のステップの流れ" />
@@ -114,7 +114,7 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
                 <tr>
                   <th>No.</th>
                   <th>ステップ</th>
-                  <th>先に終えるステップ</th>
+                  <th>先に完了するステップ</th>
                   <th>担当</th>
                   <th>成果物・確認方法</th>
                   <th>書いてよい場所</th>

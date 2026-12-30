@@ -81,12 +81,12 @@ test("パーツの絵と色を選んで見た目を作り、固定したとこ�
     await pick.getByRole("button", { name: "頭の小物の色を固定中" }).click();
     await part("ベレー帽", "頭").click();
     await pick.getByRole("button", { name: "頭を固定中" }).click();
-    await expect(pick.getByRole("button", { name: "頭を固定する" })).toBeVisible();
+    await expect(pick.getByRole("button", { name: "頭を固定" })).toBeVisible();
     await shot(win, "pc-items");
 
     // 固定した髪型・髪の色・服・目は、何度作り直しても変わらない
     for (let i = 0; i < 8; i++) await pick.getByRole("button", { name: "おまかせで作る" }).click();
-    await expect(pick.getByRole("button", { name: "メガネを固定する" })).toBeVisible();
+    await expect(pick.getByRole("button", { name: "メガネを固定" })).toBeVisible();
     await pick.getByRole("button", { name: "この見た目にする" }).click();
 
     // 選ぶ前に書いた名前は残っている
@@ -94,7 +94,7 @@ test("パーツの絵と色を選んで見た目を作り、固定したとこ�
     await expect(win.getByRole("img", { name: "できあがりの見た目" })).toBeVisible();
     await shot(win, "pc-form");
     await win.locator("#h-id").fill("sena");
-    await win.getByRole("button", { name: "この内容で雇用する" }).click();
+    await win.getByRole("button", { name: "この内容で雇用" }).click();
     await expect(win.getByRole("dialog").getByText("@sena").first()).toBeVisible();
     const look = await lookOf(win, "sena");
     expect(look.parts).toMatchObject({ style: "三つ編み", hair: "#8f4a36", outfit: "和服", eyes: "たれ目" });
@@ -105,7 +105,7 @@ test("パーツの絵と色を選んで見た目を作り、固定したとこ�
     await win.getByRole("button", { name: "見た目を選ぶ" }).click();
     await part("アフロ", "髪型").click();
     await win.keyboard.press("Escape");
-    await win.getByRole("button", { name: "保存する" }).click();
+    await win.getByRole("button", { name: "保存", exact: true }).click();
     await expect(win.getByRole("dialog").getByText("@sena").first()).toBeVisible();
     expect(await lookOf(win, "sena")).toEqual(look);
     await shot(win, "pc-detail");
@@ -149,7 +149,7 @@ test("編集では「この見た目にする」で社員に保存され、ほ�
     await expect(pick.getByRole("alert")).toBeVisible();
     await shot(win, "pc-stale");
     expect((await lookOf(win, "ceo")).parts.style).toBe("ミディアム");
-    await pick.getByRole("button", { name: "最新の状態を読み直す" }).click();
+    await pick.getByRole("button", { name: "最新の状態に更新" }).click();
     await expect(pick.getByRole("alert")).toBeHidden();
     await expect(style("ウルフ")).toHaveAttribute("aria-pressed", "true");
     await pick.getByRole("button", { name: "この見た目にする" }).click();
@@ -158,7 +158,7 @@ test("編集では「この見た目にする」で社員に保存され、ほ�
 
     // 見た目を保存した後も、続けて「保存する」で残りを保存できる
     await win.locator("#h-name").fill("新しい名前");
-    await win.getByRole("button", { name: "保存する" }).click();
+    await win.getByRole("button", { name: "保存", exact: true }).click();
     await expect.poll(async () => (await detail()).name).toBe("新しい名前");
   } finally {
     await done();
@@ -197,7 +197,7 @@ test("スマホでも見た目を選べる（横にはみ出さず、押せる�
     await phone.reload();
     await phone.waitForLoadState();
     await phone.getByRole("button", { name: "登録を申し込む" }).click();
-    await win.getByRole("button", { name: "許可する" }).click();
+    await win.getByRole("button", { name: "許可", exact: true }).click();
     const tabs = phone.getByRole("navigation", { name: "画面の切り替え" });
     await tabs.getByRole("button", { name: "人事" }).click({ timeout: 30_000 });
     await phone.getByRole("button", { name: "新規雇用" }).first().click();

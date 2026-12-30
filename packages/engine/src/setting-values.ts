@@ -100,7 +100,7 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   "ai.member.effort": { default: "", check: oneOf(EFFORTS), label: "実務役の初期の effort レベル" },
   "power.preventSleep": { default: "1", check: flag, label: "作業中はスリープを防ぐ" },
   "app.resident": { default: "1", check: flag, label: "メニューバーに常駐する" },
-  "app.updateCheck": { default: "1", check: flag, label: "新しい版を確かめる" },
+  "app.updateCheck": { default: "1", check: flag, label: "新しい版の確認" },
   "run.taskMinutes": { default: "30", check: int(5, 240), label: "1回の作業の時間の上限（分）" },
   // 既定の「小」は CEO の決定（docs/proposals/ultracode.md 6-4）
   "run.workflowSize": { default: "small", check: oneOf([...WORKFLOW_SIZES]), label: "UltraCode の規模" },
@@ -126,7 +126,7 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   "access.permissionMode": { default: "auto", check: oneOf(["ask", "auto"]), label: "権限モード" },
   "access.policy": { default: "", check: policyText, label: "auto モードの拒否ルール" },
   "access.fence": { default: "wide", check: oneOf(["standard", "wide"]), label: "サンドボックス" },
-  "access.claudeTools": { default: "[]", check: toolList, label: "社員に使わせてよいスキル・プラグイン・MCP" },
+  "access.claudeTools": { default: "[]", check: toolList, label: "社員に許可するスキル・プラグイン・MCP" },
   "data.historyDays": {
     default: "0",
     check: oneOf(["0", "30", "90", "180", "365"]),

@@ -327,13 +327,13 @@ export function DeptCapabilities({ d, members }: { d: Department; members: Emplo
         <span className="note-left" aria-live="polite">
           {changed.length
             ? `${changed.length}名の権限を変えています。保存すると、次の実行から使います。`
-            : "チェックを変えて「保存する」を押します。次の実行から使います。"}
+            : "チェックを変えて「保存」を押します。次の実行から使います。"}
         </span>
         <button type="button" className="btn" disabled={!changed.length || busy} onClick={reset}>
-          やめる
+          キャンセル
         </button>
         <button type="button" className="btn primary" disabled={!changed.length || busy} onClick={() => void save()}>
-          保存する
+          保存
         </button>
       </div>
     </>

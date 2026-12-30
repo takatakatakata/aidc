@@ -161,11 +161,11 @@ const COUNT_TOOL: ToolDef = {
 export const BROWSER_TOOL: ToolDef = {
   name: "check_in_browser",
   description:
-    "作業フォルダの HTML か、あなたがコマンドで立てたサーバー（http://127.0.0.1:ポート/…）を Google Chrome で開き、手順どおりに操作して、ページのエラー・コンソールの出力・指定した文字・式の結果・画面の写しを受け取る。" +
+    "作業フォルダの HTML か、あなたがコマンドで立てたサーバー（http://127.0.0.1:ポート/…）を Google Chrome で開き、手順どおりに操作して、ページのエラー・コンソールの出力・指定した文字・式の結果・スクリーンショットを受け取る。" +
     "sandbox の中では Chrome を起動できないため、AIDC が代わりに起動する。作業フォルダの HTML は、AIDC が作業フォルダを http://127.0.0.1:ポート/ で配って開く（ビルドした結果のフォルダの index.html もそのまま開ける）。" +
     "画面を出さずに開き、音は消す。作業フォルダとあなたのサーバーのほかへの通信はすべて止める。" +
     "毎回新しいプロフィールで開く（保存したデータは1回の確認の中でだけ残る。reload で読み込み直しても残る）。1回は180秒まで。" +
-    `画面の写しは作業フォルダの ${SHOT_DIR}/ に置かれ、Read で見られる。`,
+    `スクリーンショットは作業フォルダの ${SHOT_DIR}/ に置かれ、Read で見られる。`,
   inputSchema: {
     type: "object",
     properties: {
@@ -212,9 +212,9 @@ export const STOP_SERVER_TOOL: ToolDef = {
 export const IOS_TOOL: ToolDef = {
   name: "check_on_ios",
   description:
-    "あなたがコマンドで立てた Expo の開発用サーバー（Metro）のアプリを、この Mac の iOS シミュレーターの Expo Go で開き、手順どおりに操作して、画面の要素・画面の写し・アプリの記録とエラーを受け取る。" +
+    "あなたがコマンドで立てた Expo の開発用サーバー（Metro）のアプリを、この Mac の iOS シミュレーターの Expo Go で開き、手順どおりに操作して、画面の要素・スクリーンショット・アプリの記録とエラーを受け取る。" +
     "sandbox の中ではシミュレーターを動かせないため、AIDC が代わりに動かす。端末は毎回新しく作り、終わると消す（保存したデータは次の確認には残らない）。端末からは、あなたの Metro のほかへは通信できない。" +
-    `始めるまでに約1分かかるため、確かめたい操作はまとめて steps に書く。同時に動かせるのは1台で、ほかの社員が使っていれば順番を待つ。1回は180秒まで。画面の写しは作業フォルダの ${IOS_SHOT_DIR}/ に置かれ、Read で見られる。`,
+    `始めるまでに約1分かかるため、確かめたい操作はまとめて steps に書く。同時に動かせるのは1台で、ほかの社員が使っていれば順番を待つ。1回は180秒まで。スクリーンショットは作業フォルダの ${IOS_SHOT_DIR}/ に置かれ、Read で見られる。`,
   inputSchema: {
     type: "object",
     properties: {
@@ -300,7 +300,7 @@ export const CAPTURE_TOOL: ToolDef = {
   description:
     "run_unity で書き出した Mac 版のゲーム（.app）か、Godot のプロジェクトを、窓を見せずに動かし、指定した時刻の画面を写す。" +
     "sandbox の中のコマンドでは画面を使えないため、AIDC が代わりに動かす。通信はできず、保存したものは残らない。ゲームが「AIDC 」から始めて書いた行（Unity は Debug.Log、Godot は print）と、例外・エラーも返す。キーやタッチの操作はできない（確かめたい場面は、args で渡した引数を見て、ゲームがそこから始まるように作る）。Unity の Mac 版は、写しても遊びが止まらないので、動きの続きを見るときは、1回の起動で時刻を並べて写す（起動が少ないほど速い）。" +
-    `写しは作業フォルダの ${APP_SHOT_DIR}/ に置かれ、Read で見られる（git には入らない）。2枚以上写したときは、小さく並べた一覧の絵も1枚返すので、まず一覧を見て、細かく見たいものだけ元の絵を読む（Read した絵は会話に残り、そのあとの返事のたびに読み直されて利用枠を使う）。`,
+    `写しは作業フォルダの ${APP_SHOT_DIR}/ に置かれ、Read で見られる（git には入らない）。2枚以上写したときは、小さく並べた一覧の絵も1枚返すので、まず一覧を見て、細かく見たいものだけ元の絵を読む（Read した絵は会話に残り、そのあとの返事のたびに読み直されて使用量が増える）。`,
   inputSchema: {
     type: "object",
     properties: {
@@ -327,7 +327,7 @@ export const DEVICE_TOOL: ToolDef = {
   name: "check_on_device",
   description:
     "この Mac につないだ（ケーブルか同じ Wi-Fi）CEO の iPhone・iPad（実機）で、このプロジェクトの iPhone アプリを動かして確かめる。sandbox の中のコマンドでは実機を使えないため、AIDC が代わりに行う。" +
-    "install を書くと、先に、部長が set_launch（kind ios）で添えた iPhone アプリ（Xcode のプロジェクトか実機向けの .app）を、AIDC が組み立て・署名して入れる（1〜数分。中身はいまの作業場所のもの）。そのあと args を付けて起動し、アプリが自分で終わるのを seconds まで待ち（過ぎたら止める）、アプリの保存領域から pull の場所を持ち帰る。launch: false で、起動せずに持ち帰るだけもできる（CEO が遊んだあとの記録を読むときなど）。" +
+    "install を書くと、先に、部長が set_launch（kind ios）で添えた iPhone アプリ（Xcode のプロジェクトか実機向けの .app）を、AIDC がビルド・署名して入れる（1〜数分。中身はいまの作業場所のもの）。そのあと args を付けて起動し、アプリが自分で終わるのを seconds まで待ち（過ぎたら止める）、アプリの保存領域から pull の場所を持ち帰る。launch: false で、起動せずに持ち帰るだけもできる（CEO が遊んだあとの記録を読むときなど）。" +
     `持ち帰ったものとアプリの出力は作業フォルダの ${DEVICE_DIR}/ に置かれ、Read で読める（画像も見られる。git には入らない）。アプリが「AIDC 」から始めて書いた行と例外・エラーも返す。` +
     "起動するのは、このプロジェクトのアプリ（AIDC が決めた ID のもの）だけ。タップなどの操作は送れないので、確かめたい場面や測定は、引数を見てアプリが自分で始め、終わったら自分で終わるように作る。記録はアプリの Documents の下に書く。" +
     "端末がロックされていると起動できない。そのときは部長に伝える（部長が CEO に、ロックを外し、自動ロックを「なし」にするよう頼む）。実機は AIDC 全体で同時に1つしか使えないため、ほかの作業が使っていれば終わるまで待つ。",
@@ -359,11 +359,11 @@ export const DEVICE_TOOL: ToolDef = {
 /** 担当がまだいないステップの assignee に書く言葉 */
 const STAFF_WAIT = new Set(["人員待ち", "未定"]);
 
-/** 動かしてみる（Q122）の動かし方を添える。AIDC が実際に組み立てて確かめるため、時間がかかる */
+/** プレビュー（Q122）の動かし方を添える。AIDC が実際に組み立てて確かめるため、時間がかかる */
 const LAUNCH_TOOL: ToolDef = {
   name: "set_launch",
   description:
-    "CEOが「動かしてみる」で開けるように、アプリの動かし方を成果に添える。AIDC が外への通信のないサンドボックスの中で実際に組み立てて確かめ、できなければ理由を返す。出し直すと置き換わる。サーバーが要るアプリは対象外。Xcode で組み立てる iPhone のアプリ（Godot の iOS への書き出しなど）は kind を ios にして、Xcode のプロジェクト（.xcodeproj）の場所を添える（社員は組み立てない）。CEO は「iPhone に入れる」で、AIDC が組み立てと署名をして自分の iPhone に入れる。",
+    "CEOが「プレビュー」で開けるように、アプリの動かし方を成果に添える。AIDC が外への通信のないサンドボックスの中で実際にビルドして確かめ、できなければ理由を返す。出し直すと置き換わる。サーバーが要るアプリは対象外。Xcode でビルドする iPhone のアプリ（Godot の iOS への書き出しなど）は kind を ios にして、Xcode のプロジェクト（.xcodeproj）の場所を添える（社員はビルドしない）。CEO は「iPhone にインストール」で、AIDC がビルドと署名をして自分の iPhone に入れる。",
   inputSchema: {
     type: "object",
     properties: {
@@ -379,16 +379,16 @@ const LAUNCH_TOOL: ToolDef = {
             folder: {
               ...str,
               description:
-                "アプリのフォルダ（作業フォルダからの相対）。組み立てるなら package.json と node_modules がある所",
+                "アプリのフォルダ（作業フォルダからの相対）。ビルドするなら package.json と node_modules がある所",
             },
             command: {
               ...str,
               description:
-                "組み立てのコマンド。Vite は npm run build、Expo は npx expo export --platform web --output-dir dist。そのまま開ける HTML なら省略する",
+                "ビルドのコマンド。Vite は npm run build、Expo は npx expo export --platform web --output-dir dist。そのまま開ける HTML なら省略する",
             },
             output: {
               ...str,
-              description: "組み立てたものが入り、index.html があるフォルダ（folder からの相対。例：dist）",
+              description: "ビルドしたものが入り、index.html があるフォルダ（folder からの相対。例：dist）",
             },
             device: { type: "string", enum: ["iphone", "ipad", "pc"], description: "合う大きさ" },
             kind: {
@@ -410,7 +410,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
   {
     name: "submit_plan",
     description:
-      "計画書をCEOに提出し、確認を依頼する。やることをステップとして並べ、各ステップの after に先に終える必要があるステップを書く（省くと1つ前のステップのあと）。after のステップが終わっていれば、ほかのステップの途中でも依頼できる。CEOが承認するまで作業は始められない。実行中に計画を変える（ステップを足す・直す）ときも、変更後の計画書全体を出し直す。完了したステップは carry_over で引き継ぐ。",
+      "計画書をCEOに提出し、確認を依頼する。やることをステップとして並べ、各ステップの after に先に完了する必要があるステップを書く（省くと1つ前のステップのあと）。after のステップが終わっていれば、ほかのステップの途中でも依頼できる。CEOが承認するまで作業は始められない。実行中に計画を変える（ステップを足す・直す）ときも、変更後の計画書全体を出し直す。完了したステップは carry_over で引き継ぐ。",
     inputSchema: {
       type: "object",
       properties: {
@@ -434,7 +434,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
                 type: "array",
                 items: { type: "integer", minimum: 1 },
                 description:
-                  "先に終える必要があるステップの番号（自分より小さい番号だけ）。省くと1つ前のステップのあと、[] は最初から始められる。本当に待つ必要があるステップだけを書く（例：設計のあとに分けて作る3つのステップは、どれも [2]）",
+                  "先に完了する必要があるステップの番号（自分より小さい番号だけ）。省くと1つ前のステップのあと、[] は最初から始められる。本当に待つ必要があるステップだけを書く（例：設計のあとに分けて作る3つのステップは、どれも [2]）",
               },
               area: {
                 ...str,
@@ -516,7 +516,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
   {
     name: "mark_for_ceo",
     description:
-      "この回の資料に「CEO向け」の印を付ける（外す）。CEOのメッセージでは、印の付いた資料だけがファイルで出て、ほかは畳まれる。結果のまとめ・手順・見比べの図など、CEOが判断や確認に使う物に付ける。コードや途中の写しには付けない。",
+      "この回の資料に「CEO向け」の印を付ける（外す）。CEOのメッセージでは、印の付いた資料だけがファイルで出て、ほかは畳まれる。結果のまとめ・手順・見比べの図など、CEOが判断や確認に使う物に付ける。コードや途中のスクリーンショットには付けない。",
     inputSchema: {
       type: "object",
       properties: {
@@ -861,7 +861,7 @@ export async function callToolAsync(
     const text = resultText(r);
     addHistory(ctx, {
       kind: `tool:${name}`,
-      summary: `ブラウザで確かめた：${opts.url ?? opts.file}（エラー ${r.errors.length}件、画面の写し ${r.shots.length}枚）`,
+      summary: `ブラウザで確認した：${opts.url ?? opts.file}（エラー ${r.errors.length}件、スクリーンショット ${r.shots.length}枚）`,
       actorId: caller.employeeId,
       runId: caller.runId,
       taskId: caller.taskId,
@@ -918,7 +918,7 @@ async function checkOnIos(ctx: Ctx, caller: Caller, input: Record<string, unknow
     const r = await ctx.ios.check(root, opts, { ports: caller.serverPorts?.() ?? [], signal: caller.signal });
     addHistory(ctx, {
       kind: `tool:${IOS_TOOL.name}`,
-      summary: `iOS シミュレーターで確かめた：${opts.device === "ipad" ? "iPad" : "iPhone"}（エラー ${r.errors.length}件、画面の写し ${r.shots.length}枚）`,
+      summary: `iOS シミュレーターで確認した：${opts.device === "ipad" ? "iPad" : "iPhone"}（エラー ${r.errors.length}件、スクリーンショット ${r.shots.length}枚）`,
       actorId: caller.employeeId,
       runId: caller.runId,
       taskId: caller.taskId,
@@ -1472,7 +1472,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           {
             planning: "計画書がまだ承認されていません。submit_plan で計画書を出してください",
             plan_review: "計画書のCEOの確認待ちです。承認されるまで依頼できません",
-            completion_review: "完了の承認待ちです",
+            completion_review: "完了承認待ちです",
           }[r.phase] ?? "いまは依頼できません",
         );
       }
@@ -1777,16 +1777,16 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           departmentId: r.department_id,
           fromId: caller.employeeId,
           kind: "completion_approval",
-          title: `完了の承認：${project.title}`,
+          title: `完了承認：${project.title}`,
           body,
         });
         attachToRequest(ctx, reqId, attach);
         setPhase(ctx, r.id, "completion_review");
-        say("ceo_request", `@${ceoHandle} すべてのステップが終わりました。完了の承認をお願いします。\n${body}`, {
+        say("ceo_request", `@${ceoHandle} すべてのステップが終わりました。完了承認をお願いします。\n${body}`, {
           requestId: reqId,
           documentId: doc.id,
         });
-        return "完了の承認をCEOに依頼しました。実績書を資料室に保存しました。今回の作業はここで終えてください。";
+        return "完了承認をCEOに依頼しました。実績書を資料室に保存しました。今回の作業はここで終えてください。";
       }
       say("report", `@${ceoHandle} プロジェクトが完了しました。\n${body}`, { documentId: doc.id, mentions: [ceo] });
       // 回を終えると未対応の依頼を取り下げるため、完了の報告は終えたあとに置く（CEOが確認するまで受信箱に残す）
@@ -1950,10 +1950,10 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           impact: `${who}が、ほかのプロジェクトでも「${label}」を使えます（異動してもついていきます）`,
         },
         {
-          label: "いまの部署の全員に常に持たせる",
-          impact: `いま部署にいる部長とメンバーの全員が、ほかのプロジェクトでも「${label}」を使えます（後から入る社員には持たせません）`,
+          label: "現在の部署の全員に常に持たせる",
+          impact: `現在部署にいる部長とメンバーの全員が、ほかのプロジェクトでも「${label}」を使えます（後から入る社員には持たせません）`,
         },
-        { label: "許可しない", impact: "いま使える権限で進めます。進められなければ部長が計画を見直します" },
+        { label: "許可しない", impact: "現在使える権限で進めます。進められなければ部長が計画を見直します" },
       ];
       if (input.step !== undefined && input.step !== null) {
         const { step } = approvedStep(input.step);

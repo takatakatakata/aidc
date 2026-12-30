@@ -78,15 +78,11 @@ test("作業場所を分ける：同時に進む2人は作業用ブランチで�
       )
       .toBe(true);
     await openInbox(win);
-    await win
-      .getByRole("region", { name: "Message" })
-      .getByRole("button", { name: "計画書を確認する" })
-      .first()
-      .click();
+    await win.getByRole("region", { name: "Message" }).getByRole("button", { name: "計画書を確認" }).first().click();
     const review = win.getByRole("dialog", { name: "計画書の確認" });
     await expect(review.getByRole("row", { name: /画面.*最初から.*src\/ui\// })).toBeVisible();
     await expect(review.getByRole("row", { name: /保存.*最初から.*src\/store\// })).toBeVisible();
-    await review.getByRole("button", { name: "承認する" }).click();
+    await review.getByRole("button", { name: "承認", exact: true }).click();
     await expect(review).toBeHidden();
 
     // 画面の担当が報告し、部長が確かめて終える（保存の担当は作業中のまま）
@@ -120,7 +116,7 @@ test("作業場所を分ける：同時に進む2人は作業用ブランチで�
     await card(2).click();
     const d2 = detail.getByRole("region", { name: "ステップ2の詳細" });
     await expect(d2).toContainText("aidc/1-step2");
-    await expect(d2).toContainText("専用フォルダの写し（.aidc/work/");
+    await expect(d2).toContainText("専用フォルダのコピー（.aidc/work/");
     await d2.scrollIntoViewIfNeeded();
     await shot(win, "m13c-branch.png");
 

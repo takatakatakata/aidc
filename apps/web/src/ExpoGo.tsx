@@ -46,7 +46,7 @@ function PreviewCard({ p, phone }: { p: ExpoPreview; phone: boolean }) {
     <dl className="kv expo-preview">
       <dt>送るもの</dt>
       <dd>
-        「{p.title}」を iPhone 用に組み立てたファイル {p.files}個（{mb(p.bytes)}）。成果のほかのファイルは送りません。
+        「{p.title}」を iPhone 用にビルドしたファイル {p.files}個（{mb(p.bytes)}）。成果のほかのファイルは送りません。
       </dd>
       <dt>送り先</dt>
       <dd>
@@ -68,21 +68,21 @@ function PreviewCard({ p, phone }: { p: ExpoPreview; phone: boolean }) {
       )}
       {p.replaces && (
         <>
-          <dt>前に届けたもの</dt>
-          <dd>消して、これに置き換えます。</dd>
+          <dt>前に公開したもの</dt>
+          <dd>削除して、これに置き換えます。</dd>
         </>
       )}
       {phone && (
         <>
           <dt>本人確認</dt>
-          <dd>承認するときに、Face ID などで本人を確かめます。</dd>
+          <dd>承認するときに、Face ID などで本人を確認します。</dd>
         </>
       )}
     </dl>
   );
 }
 
-/** プロジェクトの詳細の「iPhone に届ける」。Expo のアプリがなければ出さない */
+/** プロジェクトの詳細の「Expo に公開」。Expo のアプリがなければ出さない */
 export function ExpoSection({ projectId }: { projectId: string }) {
   const res = useLive<ExpoInfo>(`/api/projects/${projectId}/expo`, ["tryout", "projects", "settings"]);
   const [busy, setBusy] = useState(false);
@@ -108,8 +108,8 @@ export function ExpoSection({ projectId }: { projectId: string }) {
   const working = job && job.state !== "failed" && job.state !== "ready";
 
   return (
-    <section className="pd-sec expo" aria-label="iPhone に届ける">
-      <h3>iPhone に届ける（Expo Go）</h3>
+    <section className="pd-sec expo" aria-label="Expo に公開">
+      <h3>Expo に公開</h3>
       <p className="muted small">
         Expo（外部のサービス）に公開し、iPhone・iPad の Expo Go で開きます。PCが止まっていても開け、Web 版ではなく
         iPhone 用のアプリとして動きます。公開のたびに、送るものを示して承認を求めます。
@@ -118,7 +118,7 @@ export function ExpoSection({ projectId }: { projectId: string }) {
       {published && !working && (
         <div className="expo-published">
           <p>
-            {when(published.publishedAt)}に届けました{published.by ? `（${published.by}から）` : ""}。
+            {when(published.publishedAt)}に公開しました{published.by ? `（${published.by}から）` : ""}。
           </p>
           {pc ? (
             <div className="expo-open">
@@ -139,14 +139,17 @@ export function ExpoSection({ projectId }: { projectId: string }) {
           {stopping ? (
             <section className="expo-stop" aria-label="公開をやめる">
               <p>
-                公開をやめると、リンク・QRコード・PROJECTS から新しく開けなくなります。ただし、次のものは消せません。
+                公開をやめると、リンク・QRコード・PROJECTS
+                から新しく開けなくなります。ただし、次のものは削除できません。
               </p>
               <ul>
-                <li>一度開いた端末に残っている写し（Expo Go が「残っている写しを使うか」を聞き、選ぶと開けます）</li>
+                <li>
+                  一度開いた端末に残っているコピー（Expo Go が「残っているコピーを使うか」を聞き、選ぶと開けます）
+                </li>
                 <li>やめる前に、リンクやQRコードから取られた中身</li>
               </ul>
               <p className="muted small">
-                Expo の側のプロジェクト「{published.slug}」は残ります。消すときは、Expo のサイトで行ってください。
+                Expo の側のプロジェクト「{published.slug}」は残ります。削除するときは、Expo のサイトで行ってください。
               </p>
               <div className="try-acts">
                 <button
@@ -176,7 +179,7 @@ export function ExpoSection({ projectId }: { projectId: string }) {
                   onClick={() => void prepare()}
                   disabled={busy || Boolean(blocked)}
                 >
-                  届け直す
+                  再公開
                 </button>
                 <button type="button" className="btn" onClick={() => setStopping(true)} disabled={busy}>
                   公開をやめる…
@@ -188,24 +191,26 @@ export function ExpoSection({ projectId }: { projectId: string }) {
       )}
       {job?.state === "building" && (
         <div className="try-acts">
-          <p role="status">「{info.app.title}」を iPhone 用に組み立てています</p>
+          <p role="status">「{info.app.title}」を iPhone 用にビルドしています</p>
           <button
             type="button"
             className="btn"
             disabled={busy}
             onClick={() => void act(() => call("DELETE", `${base}/job`))}
           >
-            やめる
+            中止
           </button>
         </div>
       )}
       {job?.state === "publishing" && (
-        <p role="status">Expo に届けています（初めて届けるときは、公開の道具を入れるため数分かかることがあります）</p>
+        <p role="status">
+          Expo に公開しています（初めて公開するときは、公開の道具を入れるため数分かかることがあります）
+        </p>
       )}
       {job?.state === "stopping" && <p role="status">公開をやめています</p>}
       {job?.state === "ready" && job.preview && (
-        <section className="expo-confirm" aria-label="送る前に確かめる">
-          <h4 className="sub-h">送る前に確かめてください</h4>
+        <section className="expo-confirm" aria-label="送信前の確認">
+          <h4 className="sub-h">送信前に確認してください</h4>
           <PreviewCard p={job.preview} phone={!pc} />
           <div className="try-acts">
             <button
@@ -214,7 +219,7 @@ export function ExpoSection({ projectId }: { projectId: string }) {
               disabled={busy}
               onClick={() => void act(() => call("POST", `${base}/publish`, { preview: job.preview?.id }))}
             >
-              承認して届ける
+              承認して公開
             </button>
             <button
               type="button"
@@ -222,14 +227,14 @@ export function ExpoSection({ projectId }: { projectId: string }) {
               disabled={busy}
               onClick={() => void act(() => call("DELETE", `${base}/job`))}
             >
-              送らずにやめる
+              キャンセル
             </button>
           </div>
         </section>
       )}
       {job?.state === "failed" && (
         <div className="try-failed" role="alert">
-          <p>届けられませんでした：{job.error}</p>
+          <p>公開できませんでした：{job.error}</p>
           {job.log && (
             <details>
               <summary>出力</summary>
@@ -243,7 +248,7 @@ export function ExpoSection({ projectId }: { projectId: string }) {
           {blocked && <p className="muted small">{blocked}</p>}
           <div className="try-acts">
             <button type="button" className="btn" onClick={() => void prepare()} disabled={busy || Boolean(blocked)}>
-              iPhone に届ける
+              Expo に公開
             </button>
           </div>
         </>
@@ -251,7 +256,7 @@ export function ExpoSection({ projectId }: { projectId: string }) {
       {published && job?.state === "failed" && !blocked && (
         <div className="try-acts">
           <button type="button" className="btn" onClick={() => void prepare()} disabled={busy}>
-            もう一度届ける
+            再公開
           </button>
         </div>
       )}
@@ -269,7 +274,7 @@ const EXPO_STEPS = [
   "Expo のサイト（expo.dev）でアカウントを作ります。",
   "iPhone に App Store の Expo Go を入れ、同じアカウントでログインします。",
   "下の「トークンの作り方」のとおりにトークンを作って貼り、登録します。",
-  "プロジェクトの詳細の「iPhone に届ける」で使います（社員には使わせません）。",
+  "プロジェクトの詳細の「Expo に公開」で使います（社員は使えません）。",
 ];
 
 /** 設定 › 外部ツールの「Expo」（Q112・Q122 (8)、v0.117 でアクセス権限から移した。PCでだけ変えられる） */
@@ -281,7 +286,7 @@ export function ExpoSettings() {
       id="expo"
       title="Expo"
       ready={v ? v.registered && v.status.ok !== false : undefined}
-      purpose="Expo のアプリを、プロジェクトの詳細の「iPhone に届ける」で Expo に公開し、iPhone の Expo Go で開くために使います。使うのは CEO の操作だけで、社員には使わせません。トークンはこの Mac のキーチェーンに暗号化して保存し、AI・保存データ・記録・画面には出しません。"
+      purpose="Expo のアプリを、プロジェクトの詳細の「Expo に公開」で Expo に公開し、iPhone の Expo Go で開くために使います。使うのは CEO の操作だけで、社員は使えません。トークンはこの Mac のキーチェーンに暗号化して保存し、AI・保存データ・記録・画面には出しません。"
       steps={EXPO_STEPS}
     >
       <Notice text={view.error} />
@@ -324,19 +329,19 @@ function ExpoForm({ v, onSaved }: { v: ExpoAccountView; onSaved(): void }) {
           <dd>{v.account}</dd>
           <dt>トークン</dt>
           <dd className="mono">{v.tokenHint}</dd>
-          <dt>確かめた結果</dt>
+          <dt>確認結果</dt>
           <dd>
             {s.checkedAt ? (
               <>
                 {s.ok ? "つながります" : <span className="conn-bad">{s.error ?? "つながりません"}</span>}
-                <span className="muted small">（{when(s.checkedAt)}に確かめた）</span>
+                <span className="muted small">（{when(s.checkedAt)}に確認）</span>
               </>
             ) : (
-              <span className="muted">まだ確かめていません</span>
+              <span className="muted">未確認</span>
             )}
           </dd>
           <dt>公開の道具</dt>
-          <dd>{v.toolInstalled ? "入っています" : "初めて届けるときに入れます（約160MB）"}</dd>
+          <dd>{v.toolInstalled ? "入っています" : "初めて公開するときに入れます（約160MB）"}</dd>
         </dl>
       )}
       <Notice text={error} />
@@ -348,9 +353,9 @@ function ExpoForm({ v, onSaved }: { v: ExpoAccountView; onSaved(): void }) {
       {pc ? (
         <>
           <Field
-            label={v.registered ? "トークンを差し替える" : "トークン"}
+            label={v.registered ? "トークンの差し替え" : "トークン"}
             id={tokenId}
-            help="登録するときに、Expo につながるかと、どのアカウントかを確かめます。"
+            help="登録するときに、Expo につながるかと、どのアカウントかを確認します。"
           >
             <div>
               <input
@@ -383,7 +388,7 @@ function ExpoForm({ v, onSaved }: { v: ExpoAccountView; onSaved(): void }) {
                 }, "登録しました")
               }
             >
-              {v.registered ? "差し替える" : "登録する"}
+              {v.registered ? "差し替え" : "登録"}
             </button>
             {v.registered && (
               <>
@@ -393,7 +398,7 @@ function ExpoForm({ v, onSaved }: { v: ExpoAccountView; onSaved(): void }) {
                   disabled={busy}
                   onClick={() => void run(() => call("POST", "/api/connections/expo/check"))}
                 >
-                  つながるか確かめる
+                  接続を確認
                 </button>
                 <button type="button" className="btn" disabled={busy} onClick={() => setRemoving(true)}>
                   削除…
@@ -402,9 +407,9 @@ function ExpoForm({ v, onSaved }: { v: ExpoAccountView; onSaved(): void }) {
             )}
           </div>
           {removing && (
-            <section className="expo-stop" aria-label="Expo の接続を削除する">
+            <section className="expo-stop" aria-label="Expo の接続を削除">
               <p>
-                トークンをキーチェーンから消します。届けたものは Expo に残り、AIDC
+                トークンをキーチェーンから削除します。公開したものは Expo に残り、AIDC
                 から「公開をやめる」ことができなくなります。先に、プロジェクトごとに公開をやめてください。
               </p>
               <div className="try-acts">
@@ -422,7 +427,7 @@ function ExpoForm({ v, onSaved }: { v: ExpoAccountView; onSaved(): void }) {
                   削除する
                 </button>
                 <button type="button" className="btn" onClick={() => setRemoving(false)}>
-                  やめる
+                  キャンセル
                 </button>
               </div>
             </section>

@@ -286,7 +286,7 @@ describe("ブラウザでの確認：入力", () => {
     expect(keyInfo("F1")).toBeUndefined();
   });
 
-  it("結果の文章に、版・エラー・止めた通信・画面の写しを入れる", () => {
+  it("結果の文章に、版・エラー・止めた通信・スクリーンショットを入れる", () => {
     const r: BrowserCheckResult = {
       version: "Chrome 158.0.0.0",
       url: "file:///w/game/index.html",
@@ -381,7 +381,7 @@ describe("ブラウザでの確認：権限と道具", () => {
     const h = s.db.prepare("SELECT summary FROM history WHERE kind = 'tool:check_in_browser'").all() as {
       summary: string;
     }[];
-    expect(h[0]?.summary).toMatch(/ブラウザで確かめた：index.html/);
+    expect(h[0]?.summary).toMatch(/ブラウザで確認した：index.html/);
     const out = await callToolAsync(s.ctx, s.caller(true), "check_in_browser", { file: "../../x.html" });
     expect(out.isError).toBe(true);
     expect(s.calls).toHaveLength(1);
@@ -435,7 +435,7 @@ describe("ブラウザでの確認：権限と道具", () => {
 
 // 実際の Chrome を起動する（この Mac に Chrome があるときだけ。配布物を作る CI では行わない）
 describe.skipIf(!chromePath() || process.env.CI)("ブラウザでの確認：実際の Chrome", () => {
-  it("キー・クリック・保存・読み込み直しを行い、エラーと止めた通信を返し、画面の写しを作業フォルダに置く", async () => {
+  it("キー・クリック・保存・読み込み直しを行い、エラーと止めた通信を返し、スクリーンショットを作業フォルダに置く", async () => {
     // 同じ利用者の AIDC が並んで動いていることがあるので、この試験で増えたものだけを見る
     const profiles = () => readdirSync(ownTmpDir()).filter((f) => f.startsWith("aidc-chrome-"));
     const before = new Set(profiles());

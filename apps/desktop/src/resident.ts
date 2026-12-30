@@ -14,7 +14,7 @@ const hm = (iso: string) => {
 
 /** メニューに出す一行の状態 */
 export function statusLine(a: Activity): string {
-  if (a.limitedUntil) return `利用枠待ち（${hm(a.limitedUntil)}ごろのリセット後に再開）`;
+  if (a.limitedUntil) return `使用制限の解除待ち（${hm(a.limitedUntil)}ごろのリセット後に再開）`;
   if (a.running > 0) return `作業中 ${a.running}件${a.waiting > 0 ? `・順番待ち ${a.waiting}件` : ""}`;
   if (a.waiting > 0) return `順番待ち ${a.waiting}件`;
   return "動いている作業はありません";

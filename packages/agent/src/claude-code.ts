@@ -230,7 +230,7 @@ export function describeStatus(version: string, auth: AuthInfo | undefined, apiK
       detail: "APIキーの環境変数が設定されているため、従量課金で実行されます",
     };
   }
-  if (!auth) return { ...base, available: true, detail: "ログインの状態を確かめられませんでした" };
+  if (!auth) return { ...base, available: true, detail: "ログインの状態を確認できませんでした" };
   if (!auth.loggedIn) return { ...base, available: false, loggedIn: false, detail: NOT_LOGGED_IN_MESSAGE };
   const plan = auth.plan ? `（${auth.plan}）` : "";
   return {

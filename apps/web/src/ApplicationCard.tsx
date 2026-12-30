@@ -14,7 +14,7 @@ export function ToolApplicationFields({ a }: { a: ApplicationData }) {
         <dd>{a.purpose}</dd>
         <dt>入れ方</dt>
         <dd className="pre">{a.install?.how}</dd>
-        <dt>確かめるコマンド</dt>
+        <dt>確認するコマンド</dt>
         <dd className="mono">{a.install?.command}</dd>
         {a.approvedScope && (
           <>
@@ -67,7 +67,7 @@ export function ToolApplicationActions({
     <>
       <p className="ask-body">
         AIDC と社員は、この Mac に何も入れません。あなたが入れてから「入れた」を押すと、AIDC
-        が確かめて、作業を続きから進めます。
+        が確認して、作業を続きから進めます。
       </p>
       <textarea
         className="ask-input"
@@ -83,7 +83,7 @@ export function ToolApplicationActions({
           disabled={busy}
           onClick={() => void decide({ decision: "approve", comment })}
         >
-          {busy ? "確かめています…" : "入れた"}
+          {busy ? "確認中…" : "入れた"}
         </button>
         <button
           type="button"
@@ -91,7 +91,7 @@ export function ToolApplicationActions({
           disabled={busy || !comment.trim()}
           onClick={() => void decide({ decision: "return", comment })}
         >
-          差し戻す
+          差し戻し
         </button>
       </div>
     </>

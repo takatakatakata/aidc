@@ -30,10 +30,10 @@ CEOの依頼で、人事の入力欄に入れる案を作ります。道具は�
 const CAP_TEXT: Record<BasicCapability, string> = {
   web: "WebSearch・WebFetch",
   command: "Bash",
-  browser: "ブラウザでの確認（作業フォルダの HTML を Chrome で開いて確かめる）",
-  ios: "iOS での確認（Expo で作ったアプリを iOS シミュレーターで開いて確かめる。Bash と合わせて使う）",
+  browser: "ブラウザでの確認（作業フォルダの HTML を Chrome で開いて確認する）",
+  ios: "iOS での確認（Expo で作ったアプリを iOS シミュレーターで開いて確認する。Bash と合わせて使う）",
   ultracode:
-    "UltraCode（Workflow の道具でサブエージェントを並列・段階的に動かし、網羅的な調査やレビューを確かめ合いながら進める。利用枠を多く使う）",
+    "UltraCode（Workflow の道具でサブエージェントを並列・段階的に動かし、網羅的な調査やレビューを確かめ合いながら進める。使用量が増える）",
 };
 
 /** 雇用の案を頼む指示文 */
@@ -96,7 +96,7 @@ export function authorityPrompt(db: DatabaseSync, input: AuthorityDraftInput): s
   const items = BASIC_CAPABILITIES.map(
     (c) => `- ${c}：${CAP_TEXT[c]}${allowed.includes(c) ? "" : "（選べない）"}`,
   ).join("\n");
-  return `CEOが部長の権限を文章で書きました。AIDC が実行時に確かめられる権限の項目に置き換えてください。
+  return `CEOが部長の権限を文章で書きました。AIDC が実行時に確認できる権限の項目に置き換えてください。
 
 ## CEOが書いたこと
 ${text}
@@ -104,7 +104,7 @@ ${text}
 ## 権限の項目（社員の権限：その部長がいつでも使ってよいもの。部長は権限をメンバーに渡さない）
 ${items}
 
-文章から読み取れるものだけを選んでください。書かれていないものや、CEOに確認すると書かれているものは選びません。iOS での確認（ios）を選ぶなら Bash（command）も選びます。部長は自分で確かめるために使い、成果の作成や直しはメンバーに依頼します。
+文章から読み取れるものだけを選んでください。書かれていないものや、CEOに確認すると書かれているものは選びません。iOS での確認（ios）を選ぶなら Bash（command）も選びます。部長は自分で確認するために使い、成果の作成や直しはメンバーに依頼します。
 
 ## 返す形（この JSON だけ）
 {"capabilities":["web"],"reason":"選んだ理由と、選ばなかったものの理由を1〜2文で"}`;

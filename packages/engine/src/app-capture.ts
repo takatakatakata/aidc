@@ -240,7 +240,7 @@ export function captureResultText(root: string, o: CaptureOptions, r: CaptureRes
     ...(r.sheet
       ? [
           `一覧の絵：${r.sheet}（${r.shots.length}枚を左上から右へ、時刻の順：${(r.times ?? []).map((s) => `${s}秒`).join("・")}）`,
-          "まず一覧の絵を Read で見て、細かく見たいものだけ元の絵を Read で見てください。Read した絵は会話に残り、そのあとの返事のたびに読み直されて利用枠を使います。",
+          "まず一覧の絵を Read で見て、細かく見たいものだけ元の絵を Read で見てください。Read した絵は会話に残り、そのあとの返事のたびに読み直されて使用量が増えます。",
         ]
       : r.shots.length
         ? ["Read で絵を見て確かめてください。"]
