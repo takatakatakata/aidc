@@ -2,7 +2,7 @@
   "name": "@aidc/store",
   "private": true,
   "license": "MIT",
-  "version": "0.1.51",
+  "version": "0.1.52",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
