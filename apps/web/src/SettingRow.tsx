@@ -76,6 +76,8 @@ export interface Choice {
   value: string;
   label: string;
   note?: string;
+  /** 選んでいる間だけ下に出す続き */
+  more?: string;
   disabled?: boolean;
 }
 
@@ -103,6 +105,7 @@ export function ChoiceEdit({
   const name = useId();
   const [picked, setPicked] = useState(value);
   const more = picked === value ? undefined : extra?.(picked);
+  const detail = choices.find((c) => c.value === picked)?.more;
   return (
     <>
       <fieldset className="ask-options" aria-label={label}>
@@ -120,6 +123,7 @@ export function ChoiceEdit({
           </label>
         ))}
       </fieldset>
+      {detail && <p className="muted small">{detail}</p>}
       {note && <p className="muted small">{note}</p>}
       {more?.node}
       <EditButtons

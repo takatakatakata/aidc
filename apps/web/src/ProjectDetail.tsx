@@ -144,7 +144,6 @@ export function ProjectDetailSheet({ id, onBack }: { id: string; onBack?: () => 
       onClose={nav.close}
       onBack={onBack}
       wide
-      fixed
       actions={actions}
       banner={banner}
       contentRef={content}

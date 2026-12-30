@@ -6,7 +6,7 @@ import { useApp } from "./context.tsx";
 import { HISTORY_CATEGORY } from "./History.tsx";
 import { when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
-import { Notice } from "./ui.tsx";
+import { Notice, SectionHead } from "./ui.tsx";
 
 // 設定 › データ管理（要件「設定 › データ管理」Q018・Q019・Q021）：データの保存場所、バックアップの一覧と
 // 「今すぐバックアップ」、業務履歴の保存期間、機密値の登録と伏せ字、業務履歴の出力と削除、診断ログ
@@ -57,7 +57,8 @@ function KeepField({ value, set }: TabProps) {
     <Field
       label="保存期間"
       id={id}
-      help="過ぎた業務履歴は1時間ごとに確認して削除します。仕事の記録（プロジェクト・計画書・資料・Message）は削除しません"
+      help="過ぎた業務履歴は、自動で削除します。"
+      more="1時間ごとに確認します。仕事の記録（プロジェクト・計画書・資料・Message）は削除しません。"
     >
       <select id={id} value={value("data.historyDays")} onChange={(e) => set("data.historyDays", e.target.value)}>
         {KEEP.map(([v, label]) => (
@@ -117,17 +118,22 @@ function Backups() {
       </section>
       <section className="section">
         <div className="section-head">
-          <h3>バックアップ{d ? `（${d.backups.length}件）` : ""}</h3>
+          <SectionHead
+            title={`バックアップ${d ? `（${d.backups.length}件）` : ""}`}
+            note={`自動の分は直近${d?.keepAutomatic ?? 7}回まで残し、手動の分は削除するまで残します。`}
+            more={
+              <ul>
+                <li>1日1回、更新で保存データを移行する前、復元の直前に、自動で作ります。</li>
+                <li>専用フォルダと Claude Code のログインは含みません。</li>
+                <li>復元は、Message の相談役に「更新前のバックアップから復元して」のように頼みます。</li>
+                <li>アプリが起動しないときの手順は、README の「バックアップからの復元」にあります。</li>
+              </ul>
+            }
+          />
           <button type="button" className="btn" disabled={busy} onClick={() => void now()}>
             {busy ? "作っています…" : "今すぐバックアップ"}
           </button>
         </div>
-        <p className="muted">
-          更新で保存データを移行する前、1日1回、復元の直前に自動で作ります。自動の分は直近{d?.keepAutomatic ?? 7}
-          回まで残し、手動の分は削除するまで残します。専用フォルダと Claude Code のログインは含みません。復元は、Message
-          の相談役に「更新前のバックアップから復元して」のように頼みます。アプリが起動しないときの手順は README
-          の「バックアップからの復元」にあります。
-        </p>
         <Notice text={error ?? list.error} />
         {ask && (
           <div className="confirm-bar" role="alert">
@@ -233,16 +239,16 @@ function Secrets({ value, set }: TabProps) {
   };
   return (
     <section className="section">
-      <h3>機密情報</h3>
-      <p className="muted">
-        {
-          "登録した機密値は、仕事の記録・資料室の資料・バックアップに保存する時点で「［機密：登録名］」に置き換え、元の値を残しません。登録すると、すでに保存したものからも伏せます。伏せた値は元に戻せません。登録した値そのものも保存しません（照合に使う要約値と前後2文字だけを残します）。"
-        }
-      </p>
+      <SectionHead
+        title="機密情報"
+        note="登録した値を伏せて保存します。伏せた値は元に戻せません。"
+        more="仕事の記録・資料室の資料・バックアップに保存する時点で「［機密：登録名］」に置き換え、元の値を残しません。登録すると、すでに保存したものからも伏せます。登録した値そのものも保存しません（照合に使う要約値と前後2文字だけを残します）。"
+      />
       <Field
         label="APIキーなどの決まった形も伏せる"
         id={patternsId}
-        help="Anthropic・OpenAI・GitHub・AWS・Google・Slack・Stripe のキーやトークン、秘密鍵、JWT を「［機密］」に置き換えます。保存すると、すでに保存したものからも伏せます"
+        help="保存すると、すでに保存したものからも伏せます。元に戻せません。"
+        more="Anthropic・OpenAI・GitHub・AWS・Google・Slack・Stripe のキーやトークン、秘密鍵、JWT を「［機密］」に置き換えます。"
       >
         <label className="switch">
           <input
@@ -375,8 +381,11 @@ function HistoryExport() {
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
   return (
     <section className="section">
-      <h3>業務履歴の出力</h3>
-      <p className="muted">範囲を選んで、CSV（表計算ソフト向け）か JSON で保存します。機密値は伏せたまま出力します。</p>
+      <SectionHead
+        title="業務履歴の出力"
+        note="範囲を選んで保存します。機密値は伏せたままです。"
+        more="CSV（表計算ソフト向け）か JSON で保存します。"
+      />
       <Field label="期間" id={`${id}-from`} help="空にすると、最初から、または今日までを出力します">
         <span className="with-unit">
           <input
@@ -469,7 +478,8 @@ function HistoryDelete() {
       <Field
         label="この日より前の業務履歴を削除"
         id={id}
-        help="削除したという記録は業務履歴に残ります。バックアップの中の履歴は削除されません"
+        help="バックアップの中の履歴は削除されません。"
+        more="削除したという記録は、業務履歴に残ります。"
       >
         <input id={id} type="date" value={before} onChange={(e) => void check(e.target.value)} />
       </Field>
@@ -511,11 +521,11 @@ function Diagnostics() {
   };
   return (
     <section className="section">
-      <h3>診断ログ</h3>
-      <p className="muted">
-        不具合を調べるための情報（アプリと保存データの版、設定、件数、失敗した実行の理由、バックアップの一覧）を JSON
-        で保存します。仕事の本文や、機密値の照合に使う値は含めません。
-      </p>
+      <SectionHead
+        title="診断ログ"
+        note="不具合を調べるための情報を JSON で保存します。"
+        more="アプリと保存データの版、設定、件数、失敗した実行の理由、バックアップの一覧を含みます。仕事の本文や、機密値の照合に使う値は含めません。"
+      />
       <Notice text={error} />
       <div className="btns">
         <button type="button" className="btn" onClick={() => void run()}>

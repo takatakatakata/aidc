@@ -185,7 +185,7 @@ export function AdvisorRoom({ threadId, onThread }: { threadId?: string; onThrea
           people={adv ? [adv] : []}
           peopleLabel="相談役の部屋にいる人"
           placeholder="相談役に相談する（例：このプロジェクトを評価して）"
-          hint="雇用や部署の作成を頼むと、操作の案が出ます。実行前にあなたが確認します。「@」で宛先の候補が出ます"
+          hint="操作の案は、あなたが確認してから実行します。「@」で宛先の候補が出ます。"
           onSend={async (body) => {
             await call("POST", `/api/advisor/threads/${current.id}/messages`, { body });
           }}

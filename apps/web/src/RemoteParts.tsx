@@ -87,8 +87,7 @@ export function ThisDevice({ device: initial }: { device?: Device }) {
       {!device.hasPasskey && (
         <>
           <p className="ph-note">
-            承認・決裁・中止などの前に、パスキー（この端末の Face ID・Touch ID
-            など）で本人確認をします。初めて確認するときに登録することもできます。
+            承認や中止の前に、この端末の Face ID・Touch ID などで本人確認をします。初めて確認するときにも登録できます。
           </p>
           {error && (
             <p className="ph-error" role="alert">
@@ -106,4 +105,15 @@ export function ThisDevice({ device: initial }: { device?: Device }) {
 
 /** PCでだけ変更できる項目の説明（設定の「この端末」の下に出す） */
 export const PC_ONLY_NOTE =
-  "Claude Code の設定と認証（権限モードを「Manual（毎回CEOに聞く）」にする・サンドボックスを狭める操作を除く）、アクセス権限（外部への送信を止める・下げる操作を除く）、スマホ・タブレットからの操作（端末の一覧と解除、有効・無効）、データの削除・バックアップ・復元は、乗っ取られたときの被害が大きいため、PCでだけ変更します。この端末を失くしたときは、PCで登録を解除してください。";
+  "乗っ取られたときの被害が大きい項目は、PCでだけ変更します。この端末を失くしたときは、PCで登録を解除してください。";
+export const PC_ONLY_LIST = (
+  <ul>
+    <li>
+      Claude Code
+      の設定と認証（権限モードを「Manual（毎回CEOに聞く）」にする操作と、サンドボックスを狭める操作は、この端末でもできます）
+    </li>
+    <li>アクセス権限（外部への送信を止める・下げる操作は、この端末でもできます）</li>
+    <li>スマホ・タブレットからの操作（端末の一覧と解除、有効・無効）</li>
+    <li>データの削除・バックアップ・復元</li>
+  </ul>
+);

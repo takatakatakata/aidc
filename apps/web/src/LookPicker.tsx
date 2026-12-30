@@ -24,9 +24,9 @@ import {
   paintPart,
   withPart,
 } from "@aidc/shared";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Avatar, Figure } from "./Avatar.tsx";
-import { Icon, Notice, Sheet } from "./ui.tsx";
+import { Icon, Notice, Sheet, TabBar, TabPanel, WithMore } from "./ui.tsx";
 
 // 見た目を作る（要件「見た目の生成」）・見た目を選ぶ（要件 Q107）。
 // パーツは名前だけでなく、そのパーツだけを灰色の人形に付けた絵を見て選ぶ
@@ -109,7 +109,7 @@ export function LookPanel({
         </button>
       </div>
       <p className="lkhelp">
-        「おまかせで作る」は、押すたびに違う組み合わせになります。髪型や服、色を1つずつ決めるときは「見た目を選ぶ」を押します。
+        「おまかせで作る」は、押すたびに違う組み合わせになります。
         {saves && "「見た目を選ぶ」で決めた見た目は、すぐに保存されます。"}
       </p>
     </aside>
@@ -236,6 +236,7 @@ export function LookPicker({
   const [look, setLook] = useState(start);
   const [history, setHistory] = useState<Appearance[]>([]);
   const [tab, setTab] = useState(0);
+  const tabsId = useId();
   const scroll = useRef<HTMLDivElement>(null);
   // 色を自由に選ぶ間は値が次々に変わるので、まとめて1回の変更として戻せるようにする
   const last = useRef<string>(undefined);
@@ -383,32 +384,27 @@ export function LookPicker({
             1つ戻す
           </button>
         </div>
-        <p className="lkhelp">
-          自分で選んだ項目は固定され、「おまかせで作る」を押しても変わりません。性別は「おまかせで作る」で出やすいパーツを変えるだけで、どのパーツも選べます。
-        </p>
+        <WithMore more="性別は「おまかせで作る」で出やすいパーツを変えるだけで、どのパーツも選べます。">
+          <p className="lkhelp">自分で選んだ項目は、「おまかせで作る」を押しても変わりません。</p>
+        </WithMore>
       </aside>
       <div className="lp-parts">
-        {/* biome-ignore lint/a11y/useSemanticElements: 切り替えボタンの並び */}
-        <div className="seg lp-tabs" role="group" aria-label="パーツの種類">
-          {TABS.map((t, i) => (
-            <button
-              key={t.name}
-              type="button"
-              className={tab === i ? "active" : ""}
-              aria-pressed={tab === i}
-              onClick={() => {
-                setTab(i);
-                scroll.current?.scrollTo(0, 0);
-                // スマホでは画面全体が流れる
-                scroll.current?.closest(".scrim")?.scrollTo(0, 0);
-              }}
-            >
-              {t.name}
-            </button>
-          ))}
-        </div>
+        <TabBar
+          id={tabsId}
+          label="パーツの種類"
+          tabs={TABS.map((t) => [t.name, t.name] as const)}
+          value={TABS[tab]?.name ?? ""}
+          onChange={(name) => {
+            setTab(TABS.findIndex((t) => t.name === name));
+            scroll.current?.scrollTo(0, 0);
+            // スマホでは内容の全体が流れる
+            scroll.current?.closest(".content")?.scrollTo(0, 0);
+          }}
+        />
         <div className="lp-scroll" ref={scroll}>
-          {TABS[tab]?.sections.map(section)}
+          <TabPanel id={tabsId} value={TABS[tab]?.name ?? ""}>
+            {TABS[tab]?.sections.map(section)}
+          </TabPanel>
         </div>
       </div>
     </Sheet>

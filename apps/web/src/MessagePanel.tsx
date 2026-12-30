@@ -472,7 +472,7 @@ export function Room({ departmentId }: { departmentId: string }) {
           placeholder={
             boss ? `@${boss.handle} へ送信（${dept?.name}の部長）` : "部長への指示や質問を書きます（@ID でメンション）"
           }
-          hint="メンバーへの指示は部長を経由します。「@」で部屋にいる人の候補が出ます"
+          hint="メンバーへの指示は部長を経由します。「@」で宛先の候補が出ます。"
           onSend={async (body) => {
             await call("POST", `/api/rooms/${departmentId}/messages`, { body });
           }}

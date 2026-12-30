@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { call, errorText } from "./api.ts";
 import { keepStore, readStore } from "./try-store.ts";
-import { Icon, Notice } from "./ui.tsx";
+import { Icon, Notice, useNeedText } from "./ui.tsx";
 
 // プレビューを、スマホ・タブレットの画面いっぱいに出す（Q122 の (7)）。
 // アプリは枠の中に「だれでもない接続元」として開く（sandbox に allow-same-origin を付けない。理由は engine の try-remote.ts）。
@@ -142,6 +142,7 @@ export function TryRemote({
 /** 気づいたことを部長に送る。画面の写しは、この端末で撮ったスクリーンショットから選ぶ */
 function NotePanel({ info, projectId, onClose }: { info: TryInfo; projectId: string; onClose(): void }) {
   const [text, setText] = useState("");
+  const words = useNeedText(text, "どうなっていてほしいかを書いてください。");
   const [shot, setShot] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -190,8 +191,9 @@ function NotePanel({ info, projectId, onClose }: { info: TryInfo; projectId: str
         <>
           <label className="tryw-text">
             <span>どこが、どうなっていてほしいか</span>
-            <textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} />
+            <textarea ref={words.ref} rows={5} value={text} onChange={(e) => setText(e.target.value)} />
           </label>
+          {words.note}
           {shot && <img src={`data:image/png;base64,${shot}`} alt="添えるスクリーンショット" />}
           <div className="try-acts">
             <button type="button" className="btn" onClick={() => file.current?.click()}>
@@ -219,7 +221,7 @@ function NotePanel({ info, projectId, onClose }: { info: TryInfo; projectId: str
               完了承認待ちです。送信すると、完了承認を差し戻し、部長が直しを始めます。送信する前に本人確認をします。
             </p>
           )}
-          <button type="button" className="btn primary" disabled={busy || !text.trim()} onClick={() => void send()}>
+          <button type="button" className="btn primary" disabled={busy} onClick={words.press(send)}>
             {info.approval ? "差し戻して送信" : "部長に送信"}
           </button>
         </>

@@ -47,7 +47,7 @@ test("スマホ幅：登録して受信箱から始まり、影響の大きい�
 
     // PCで登録用のQRコードを出す（画面のQRコードは読めないので、同じ使い捨てのURLをAPIで作る）
     await win.getByRole("navigation", { name: "ツールバー" }).getByRole("button", { name: "設定" }).click();
-    await win.getByRole("button", { name: "スマホ・タブレットからの操作" }).click();
+    await win.getByRole("tab", { name: "スマホ・タブレットからの操作" }).click();
     await win.getByRole("button", { name: "端末を追加" }).click();
     await expect(win.locator(".pair-qr")).toBeVisible();
     const pairing = await api<{ url: string }>(win, "POST", "/api/devices/pairings");
@@ -88,12 +88,21 @@ test("スマホ幅：登録して受信箱から始まり、影響の大きい�
     }
     await tabs.getByRole("button", { name: "プロジェクト" }).click();
     await expect(phone.getByText("新人向けに『良い議事録の書き方』を1ページにまとめる").first()).toBeVisible();
+    // プロジェクトと社員の一覧は、1件を1つの行にして、状態を横に送らずに見せる（要件 Q132 (5)）
+    await expect(phone.getByRole("table")).toHaveCount(0);
+    await phone.evaluate(() => window.scrollTo(0, 9999));
+    await tabs.getByRole("button", { name: "人事" }).click();
+    await expect(phone.getByRole("button", { name: "新規雇用" })).toBeInViewport({ ratio: 1 });
+    await expect(phone.getByRole("table")).toHaveCount(0);
+    const row = phone.getByRole("button", { name: /高橋 美咲.*@misaki・部長・マネジメント/ });
+    await expect(row.locator(".ph-st")).toBeInViewport({ ratio: 1 });
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     await tabs.getByRole("button", { name: "設定" }).click();
     await expect(phone.getByRole("heading", { name: "この端末" })).toBeVisible();
     // PCでだけ行う設定は出さない
     await phone.getByRole("button", { name: /^設定/ }).first().click();
-    await expect(phone.getByRole("button", { name: "通知設定" })).toBeVisible();
-    await expect(phone.getByRole("button", { name: "スマホ・タブレットからの操作" })).toHaveCount(0);
+    await expect(phone.getByRole("tab", { name: "通知設定" })).toBeVisible();
+    await expect(phone.getByRole("tab", { name: "スマホ・タブレットからの操作" })).toHaveCount(0);
     await tabs.getByRole("button", { name: "受信箱" }).click();
 
     // 計画書の確認が届いたら、スマホで承認しようとすると本人確認を求める。やめると操作は行わない

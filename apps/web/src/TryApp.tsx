@@ -2,7 +2,7 @@ import type { Launch, LaunchDevice, TryInfo } from "@aidc/shared";
 import { useEffect, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
 import { sendNote, TryRemote } from "./TryRemote.tsx";
-import { Icon, Notice } from "./ui.tsx";
+import { Icon, Notice, useNeedText } from "./ui.tsx";
 
 // プレビュー（Q122）。プロジェクトの詳細の項目と、別の窓（アプリを重ねて示す窓）の操作の帯
 
@@ -106,9 +106,7 @@ export function TrySection({ projectId }: { projectId: string }) {
             {other && <span className="muted small">「{other}」を動かしています。終了すると使えます。</span>}
           </div>
           {pc ? (
-            <p className="muted small">
-              コピーを作って別のウィンドウで開きます。成果のファイルは変わりません。アプリから外への通信はできません。
-            </p>
+            <p className="muted small">コピーを開くので、成果のファイルは変わりません。外への通信はできません。</p>
           ) : (
             <p className="small">
               {launch.device === "pc" && "PC向けの大きさで作られたアプリです。指では操作できないことがあります。"}
@@ -161,6 +159,7 @@ export function TryWindow({ projectId }: { projectId: string }) {
   const [panel, setPanel] = useState(false);
   const [shot, setShot] = useState("");
   const [text, setText] = useState("");
+  const words = useNeedText(text, "どうなっていてほしいかを書いてください。");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string>();
@@ -288,12 +287,13 @@ export function TryWindow({ projectId }: { projectId: string }) {
               </button>
               <label className="tryw-text">
                 <span>どこが、どうなっていてほしいか</span>
-                <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} />
+                <textarea ref={words.ref} rows={6} value={text} onChange={(e) => setText(e.target.value)} />
               </label>
+              {words.note}
               {info.approval && (
                 <p className="muted small">完了承認待ちです。送信すると、完了承認を差し戻し、部長が直しを始めます。</p>
               )}
-              <button type="button" className="btn primary" disabled={busy || !text.trim()} onClick={() => void send()}>
+              <button type="button" className="btn primary" disabled={busy} onClick={words.press(send)}>
                 {info.approval ? "差し戻して送信" : "部長に送信"}
               </button>
             </>

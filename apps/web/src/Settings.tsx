@@ -19,12 +19,12 @@ import { when } from "./labels.ts";
 import { MobileTab } from "./MobileTab.tsx";
 import { Field } from "./Projects.tsx";
 import { currentLayout, isPhone } from "./phone.ts";
-import { PC_ONLY_NOTE, ThisDevice } from "./RemoteParts.tsx";
+import { PC_ONLY_LIST, PC_ONLY_NOTE, ThisDevice } from "./RemoteParts.tsx";
 import { SetupTab } from "./Setup.tsx";
 import { useHealth } from "./Status.tsx";
 import { ToolsTab } from "./ToolsTab.tsx";
 import { authText, UsageWindows, useUsage } from "./Usage.tsx";
-import { Notice, Sheet } from "./ui.tsx";
+import { Notice, SectionHead, Sheet, TabBar, TabPanel } from "./ui.tsx";
 
 // 設定 › Claude Code・実行管理など。保存のたびに設定の版が上がり、実行記録に残る（要件「接続先・モデルの変更と記録」）
 
@@ -123,6 +123,7 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
   const [tab, setTab] = useState<Tab>(
     shownTab(initial) ? initial : currentLayout() === "tablet" ? "device" : isPhone() ? "run" : "ai",
   );
+  const tabsId = useId();
   const [draft, setDraft] = useState<Partial<SettingsValues>>({});
   const [error, setError] = useState<string>();
   const [stale, setStale] = useState(false);
@@ -162,6 +163,15 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
       onClose={nav.close}
       onBack={onBack}
       wide
+      tabs={
+        <TabBar<Tab>
+          id={tabsId}
+          label="設定の分類"
+          tabs={TABS.filter(([k]) => shownTab(k))}
+          value={tab}
+          onChange={setTab}
+        />
+      }
       footer={
         OWN_SAVE.includes(tab) ? undefined : (
           <>
@@ -174,9 +184,11 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
                     ? "保存するとオフィスの表示に反映します"
                     : tab === "data"
                       ? "保存期間と伏せ方は、保存すると反映します"
-                      : tab === "notify"
-                        ? "変更は次の通知から使います"
-                        : "変更は次の実行から使います"}
+                      : tab === "mobile"
+                        ? "保存すると、スマホ・タブレットからの操作に反映します"
+                        : tab === "notify"
+                          ? "変更は次の通知から使います"
+                          : "変更は次の実行から使います"}
             </span>
             <button
               type="button"
@@ -198,85 +210,73 @@ export function SettingsSheet({ onBack, tab: initial = "ai" }: { onBack?: () => 
         )
       }
     >
-      <div className="seg settings-tabs">
-        {TABS.filter(([k]) => shownTab(k)).map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            className={tab === k ? "active" : ""}
-            aria-pressed={tab === k}
-            onClick={() => setTab(k)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <Notice
-        text={error ?? settings.error}
-        onRetry={
-          stale
-            ? () => {
-                setDraft({});
-                setError(undefined);
-                setStale(false);
-                void settings.reload();
-              }
-            : undefined
-        }
-      />
-      {tab === "device" && (
-        <>
-          <section className="section device-tab">
-            <h3>この端末</h3>
-            <ThisDevice />
-          </section>
+      <TabPanel id={tabsId} value={tab}>
+        <Notice
+          text={error ?? settings.error}
+          onRetry={
+            stale
+              ? () => {
+                  setDraft({});
+                  setError(undefined);
+                  setStale(false);
+                  void settings.reload();
+                }
+              : undefined
+          }
+        />
+        {tab === "device" && (
+          <>
+            <section className="section device-tab">
+              <h3>この端末</h3>
+              <ThisDevice />
+            </section>
+            <section className="section">
+              <SectionHead title="PCでだけ変更できる項目" note={PC_ONLY_NOTE} more={PC_ONLY_LIST} />
+            </section>
+          </>
+        )}
+        {s && tab === "ai" && <AiTab value={value} set={set} />}
+        {s && tab === "run" && currentLayout() !== "pc" && <ExternalStop value={value} set={set} />}
+        {s && tab === "run" && currentLayout() !== "pc" && <PermissionStop value={value} set={set} />}
+        {s && tab === "run" && <RunTab value={value} set={set} />}
+        {s && tab === "notify" && <NotifyTab value={value} set={set} />}
+        {s && tab === "office" && <OfficeTab value={value} set={set} />}
+        {s && tab === "access" && <AccessTab value={value} set={set} go={setTab} />}
+        {tab === "tools" && <ToolsTab />}
+        {s && tab === "mobile" && <MobileTab value={value} set={set} />}
+        {s && tab === "data" && <DataTab value={value} set={set} />}
+        {tab === "company" && <CompanyTab />}
+        {tab === "setup" && <SetupTab />}
+        {s && !OWN_SAVE.includes(tab) && s.history.length > 0 && (
           <section className="section">
-            <h3>PCでだけ変更できる項目</h3>
-            <p className="muted">{PC_ONLY_NOTE}</p>
-          </section>
-        </>
-      )}
-      {s && tab === "ai" && <AiTab value={value} set={set} />}
-      {s && tab === "run" && currentLayout() !== "pc" && <ExternalStop value={value} set={set} />}
-      {s && tab === "run" && currentLayout() !== "pc" && <PermissionStop value={value} set={set} />}
-      {s && tab === "run" && <RunTab value={value} set={set} />}
-      {s && tab === "notify" && <NotifyTab value={value} set={set} />}
-      {s && tab === "office" && <OfficeTab value={value} set={set} />}
-      {s && tab === "access" && <AccessTab value={value} set={set} go={setTab} />}
-      {tab === "tools" && <ToolsTab />}
-      {s && tab === "mobile" && <MobileTab value={value} set={set} />}
-      {s && tab === "data" && <DataTab value={value} set={set} />}
-      {tab === "company" && <CompanyTab />}
-      {tab === "setup" && <SetupTab />}
-      {s && !OWN_SAVE.includes(tab) && s.history.length > 0 && (
-        <section className="section">
-          <h3>変更の記録</h3>
-          <table className="t">
-            <thead>
-              <tr>
-                <th>版</th>
-                <th>日時</th>
-                <th>項目</th>
-                <th>変更</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {s.history.map((h) => (
-                <tr key={`${h.version}-${h.key}`}>
-                  <td className="num">{h.version}</td>
-                  <td className="nowrap">{when(h.changedAt)}</td>
-                  <td>{SETTING_LABELS[h.key] ?? h.key}</td>
-                  <td>
-                    {show(h.key, h.previous ?? "")} → {show(h.key, h.value)}
-                  </td>
-                  <td className="nowrap muted">{[h.actorName, h.device].filter(Boolean).join("・")}</td>
+            <h3>変更の記録</h3>
+            <table className="t">
+              <thead>
+                <tr>
+                  <th>版</th>
+                  <th>日時</th>
+                  <th>項目</th>
+                  <th>変更</th>
+                  <th>操作</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
+              </thead>
+              <tbody>
+                {s.history.map((h) => (
+                  <tr key={`${h.version}-${h.key}`}>
+                    <td className="num">{h.version}</td>
+                    <td className="nowrap">{when(h.changedAt)}</td>
+                    <td>{SETTING_LABELS[h.key] ?? h.key}</td>
+                    <td>
+                      {show(h.key, h.previous ?? "")} → {show(h.key, h.value)}
+                    </td>
+                    <td className="nowrap muted">{[h.actorName, h.device].filter(Boolean).join("・")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+      </TabPanel>
     </Sheet>
   );
 }
@@ -346,12 +346,18 @@ function Choice({
   k,
   options,
   help,
+  more,
   value,
   set,
-}: TabProps & { k: Key; options: readonly (readonly [string, string])[]; help?: string }) {
+}: TabProps & {
+  k: Key;
+  options: readonly (readonly [string, string])[];
+  help?: string;
+  more?: string;
+}) {
   const id = useId();
   return (
-    <Field label={SETTING_LABELS[k]} id={id} help={help}>
+    <Field label={SETTING_LABELS[k]} id={id} help={help} more={more}>
       <div className="seg">
         {options.map(([v, label]) => (
           <button
@@ -428,7 +434,7 @@ function AiTab({ value, set }: TabProps) {
           <span className="muted" aria-live="polite">
             {test.status
               ? `${when(test.status.checkedAt)}に確認しました：${test.status.available ? "使えます" : "使えません"}`
-              : "Claude Code の導入とログインを確認します。AIには依頼しないので、使用量は増えません"}
+              : "導入とログインを確認します。使用量は増えません。"}
           </span>
         </div>
         <Notice text={test.error} />
@@ -440,11 +446,11 @@ function AiTab({ value, set }: TabProps) {
       </section>
 
       <section className="section">
-        <h3>初期のモデルと effort レベル</h3>
-        <p>
-          役割に推奨値がない社員に使います。社員ごとに決めたモデルと effort
-          レベルがあれば、そちらを優先します。利用可能なモデルは Fable・Opus・Sonnet・Haiku です。
-        </p>
+        <SectionHead
+          title="初期のモデルと effort レベル"
+          note="役割に推奨値がない社員に使います。"
+          more="社員ごとに決めたモデルと effort レベルがあれば、そちらを優先します。利用可能なモデルは Fable・Opus・Sonnet・Haiku です。"
+        />
         <ModelFields who="manager" label="管理役（部長）" value={value} set={set} />
         <ModelFields who="member" label="実務役（メンバー）" value={value} set={set} />
       </section>
@@ -489,16 +495,17 @@ function NumberField({
   min,
   max,
   help,
+  more,
   unit,
   value,
   set,
-}: TabProps & { k: Key; min: number; max: number; help: string; unit?: string }) {
+}: TabProps & { k: Key; min: number; max: number; help: string; more?: string; unit?: string }) {
   const id = useId();
   const [text, setText] = useState(value(k));
   const current = value(k);
   useEffect(() => setText(current), [current]);
   return (
-    <Field label={SETTING_LABELS[k]} id={id} help={help}>
+    <Field label={SETTING_LABELS[k]} id={id} help={help} more={more}>
       <span className="with-unit">
         <input
           id={id}
@@ -519,10 +526,10 @@ function NumberField({
 }
 
 /** スイッチ。オンにすると何が起きるかを on に書き、オンとオフで文を変えない（要件 Q131） */
-function Toggle({ k, on, help, value, set }: TabProps & { k: Key; on: string; help: string }) {
+function Toggle({ k, on, help, more, value, set }: TabProps & { k: Key; on: string; help: string; more?: string }) {
   const id = useId();
   return (
-    <Field label={SETTING_LABELS[k]} id={id} help={help}>
+    <Field label={SETTING_LABELS[k]} id={id} help={help} more={more}>
       <label className="switch">
         <input
           id={id}
@@ -556,7 +563,8 @@ function NotifyTab({ value, set }: TabProps) {
             ["push", "スマホ・タブレットのプッシュ通知とアプリ内"],
             ["app", "アプリ内だけ"],
           ]}
-          help="部長・相談役からのCEOへの依頼と、部署の部屋でCEOにメンションしたメッセージを知らせます。通知の文面は部署名と依頼の種類だけで、業務の内容は載せません。スマホ・タブレットでは、ホーム画面に追加したAIDCの「設定 › この端末」で通知を受け取るようにします"
+          help="通知に載せるのは、部署名と依頼の種類だけです。"
+          more="知らせるのは、部長・相談役からのCEOへの依頼と、部署の部屋でCEOにメンションしたメッセージです。業務の内容は載せません。スマホ・タブレットでは、ホーム画面に追加したAIDCの「設定 › この端末」で通知を受け取るようにします。"
           value={value}
           set={set}
         />
@@ -566,7 +574,8 @@ function NotifyTab({ value, set }: TabProps) {
         <Field
           label={SETTING_LABELS["notify.quietStart"]}
           id={startId}
-          help="この時間帯はスマホ・タブレットに通知を送らず、明けたら件数だけをまとめて1回知らせます。開始と終了の両方を入れると使います（日をまたいでもかまいません）"
+          help="開始と終了の両方を入れると使います。"
+          more="この時間帯はスマホ・タブレットに通知を送らず、明けたら件数だけをまとめて1回知らせます。日をまたいでもかまいません。"
         >
           <input id={startId} type="time" value={start} onChange={(e) => set("notify.quietStart", e.target.value)} />
         </Field>
@@ -590,7 +599,7 @@ function NotifyTab({ value, set }: TabProps) {
         <Field
           label={SETTING_LABELS["notify.timeZone"]}
           id={tzId}
-          help="PCを持って移動しても、決めた地域の時刻で判定したいときに選びます"
+          help="PCを持って移動しても、選んだ地域の時刻で判定します。"
         >
           <select id={tzId} value={zone} onChange={(e) => set("notify.timeZone", e.target.value)}>
             <option value="">PCのタイムゾーン（{pcZone}）</option>
@@ -622,21 +631,23 @@ function OfficeTab({ value, set }: TabProps) {
             ["always", "常に表示"],
             ["hover", "マウスを当てたとき"],
           ]}
-          help="「マウスを当てたとき」でも、選んでいる社員の名前は表示します"
+          help="「マウスを当てたとき」でも、選んでいる社員の名前は表示します。"
           value={value}
           set={set}
         />
         <Toggle
           k="office.bubbles"
           on="表示する"
-          help="名前の札を出していないとき、対応待ち・停止中の社員の頭の上に状態を吹き出しで示します。Messageのやり取りの吹き出しは、これによらず出します"
+          help="対応待ち・停止中の社員の頭の上に、状態を示します。"
+          more="名前の札を出していないときに示します。Messageのやり取りの吹き出しは、この設定によらず出します。"
           value={value}
           set={set}
         />
         <Toggle
           k="office.motion"
           on="動かす"
-          help="止めると、社員は席や窓口にとどまります。OSで動きを減らす設定をしている場合は、これによらず止めた状態で開きます"
+          help="止めると、社員は席や窓口にとどまります。"
+          more="OSで動きを減らす設定をしている場合は、この設定によらず、止めた状態で開きます。"
           value={value}
           set={set}
         />
@@ -646,14 +657,15 @@ function OfficeTab({ value, set }: TabProps) {
         <Choice
           k="office.plate"
           options={PLATE}
-          help="部署の部屋の札に、進行中のプロジェクトのステップと状態を添えるかを選びます"
+          help="札に、進行中のステップと状態を添えるかを選びます。"
           value={value}
           set={set}
         />
         <Field
           label={SETTING_LABELS["office.start"]}
           id={startId}
-          help="アプリを開いたときに見せる場所。部署の部屋を選ぶと、その部屋に寄せて開きます"
+          help="アプリを開いたときに見せる場所です。"
+          more="部署の部屋を選ぶと、その部屋に寄せて開きます。"
         >
           <select id={startId} value={start} onChange={(e) => set("office.start", e.target.value)}>
             <option value="all">オフィス全体</option>
@@ -670,7 +682,7 @@ function OfficeTab({ value, set }: TabProps) {
         <Choice
           k="office.listFilter"
           options={LIST_FILTER}
-          help="ツールバーからプロジェクト一覧を開いたときの絞り込み"
+          help="ツールバーからプロジェクト一覧を開いたときの絞り込みです。"
           value={value}
           set={set}
         />
@@ -688,7 +700,8 @@ function RunTab({ value, set }: TabProps) {
           k="run.concurrency"
           min={1}
           max={8}
-          help="全体で同時に動かす作業（部長とメンバーの実行）の数。既定は1。増やすと、別のプロジェクトの作業や、同じプロジェクトの中で互いに待つ必要のないステップを同時に動かしますが、使用制限に早く達します"
+          help="増やすと早く進みますが、使用制限に早く達します。"
+          more="部長とメンバーの実行を合わせた、AIDC全体の数です。既定は1。別のプロジェクトの作業や、同じプロジェクトの中で互いに待つ必要のないステップを、同時に動かします。"
           value={value}
           set={set}
         />
@@ -696,7 +709,8 @@ function RunTab({ value, set }: TabProps) {
           k="run.perProject"
           min={1}
           max={8}
-          help="1つのプロジェクトで同時に動かすメンバーの作業の数。既定は3。部長が並列にする計画を立てたときに使います。同じ社員は1件ずつです。並列にすると早く終わりますが、作業の総量は減らず、使用制限に早く達します"
+          help="増やすと早く終わりますが、使用制限に早く達します。"
+          more="既定は3。部長が並列にする計画を立てたときに使います。同じ社員は1件ずつです。作業の総量は減りません。"
           value={value}
           set={set}
         />
@@ -704,7 +718,8 @@ function RunTab({ value, set }: TabProps) {
           k="run.retries"
           min={0}
           max={5}
-          help="AIの実行が一時的な問題で止まったとき、待ち時間を倍にしながらやり直す回数。超えたら部長またはCEOに知らせます"
+          help="超えたら、部長またはCEOに知らせます。"
+          more="AIの実行が一時的な問題で止まったとき、待ち時間を倍にしながらやり直します。"
           value={value}
           set={set}
         />
@@ -712,7 +727,8 @@ function RunTab({ value, set }: TabProps) {
           k="run.corrections"
           min={0}
           max={5}
-          help="計画書や報告の必須項目が足りないとき、AIに直しを求める回数。超えたら部長またはCEOに知らせます"
+          help="超えたら、部長またはCEOに知らせます。"
+          more="計画書や報告の必須項目が足りないとき、AIに直しを求めます。"
           value={value}
           set={set}
         />
@@ -724,7 +740,8 @@ function RunTab({ value, set }: TabProps) {
           min={5}
           max={240}
           unit="分"
-          help="AIを1回動かす時間の上限（5〜240分）。超えたら止めて失敗にし、やり直さずに部長（部長の実行ではCEO）に判断を任せます"
+          help="5〜240分。超えたら止めて、失敗にします。"
+          more="AIを1回動かす時間の上限です。やり直さずに、部長に判断を任せます。部長の実行では、CEOが判断します。"
           value={value}
           set={set}
         />
@@ -733,7 +750,8 @@ function RunTab({ value, set }: TabProps) {
           min={30}
           max={1440}
           unit="分"
-          help="1回のプロジェクト（定期プロジェクトでは回）でAIを動かした時間の合計の上限（30〜1440分）。達したらプロジェクトを中断して受信箱で知らせます。再開すると、そこから数え直します"
+          help="30〜1440分。達したら中断し、受信箱で知らせます。"
+          more="1回のプロジェクトで、AIを動かした時間の合計です。定期プロジェクトでは、1回ごとに数えます。再開すると、そこから数え直します。"
           value={value}
           set={set}
         />
@@ -743,7 +761,8 @@ function RunTab({ value, set }: TabProps) {
         <Toggle
           k="run.approvalHint"
           on="はじめから印を付ける"
-          help="部長が計画書で「CEOの承認を勧める」としたステップに、確認の画面を開いた時から承認の印を付けます。計画の変更では、これによらず、前の版で選んだステップ（まだ終わっていないもの）に印を付けます。印はいつでも外せます"
+          help="部長が承認を勧めたステップに、最初から印を付けます。"
+          more="計画書の確認を開いた時から、承認の印が付きます。印はいつでも外せます。計画の変更では、この設定によらず、前の版で選んだステップのうち、まだ終わっていないものに印を付けます。"
           value={value}
           set={set}
         />
@@ -753,7 +772,8 @@ function RunTab({ value, set }: TabProps) {
         <Choice
           k="run.workflowSize"
           options={WORKFLOW_SIZE}
-          help={`UltraCode の権限を持つ社員が、1回の作業の中でサブエージェントを並列に動かすときの規模の目安。1つのワークフローで同時に動くのは、小は${WORKFLOW_MAX_CONCURRENT.small}件まで、中は${WORKFLOW_MAX_CONCURRENT.medium}件まで、大は${WORKFLOW_MAX_CONCURRENT.large}件まで。既定は小。大きくすると使用制限に早く達します`}
+          help="大きくすると、使用制限に早く達します。"
+          more={`UltraCode の権限を持つ社員が、1回の作業の中でサブエージェントを並列に動かすときの目安です。1つのワークフローで同時に動くのは、小は${WORKFLOW_MAX_CONCURRENT.small}件まで、中は${WORKFLOW_MAX_CONCURRENT.medium}件まで、大は${WORKFLOW_MAX_CONCURRENT.large}件まで。既定は小です。`}
           value={value}
           set={set}
         />
@@ -763,35 +783,40 @@ function RunTab({ value, set }: TabProps) {
         <Choice
           k="run.onPause"
           options={ON_PAUSE}
-          help="「すぐに止める」では、AIの作業を途中で止めます。再開すると、止めたところから状況を確認して続けます"
+          help="どちらでも、再開すると続きから進めます。"
+          more="「すぐに止める」では、AIの作業を途中で止めます。再開すると、止めたところから状況を確認して続けます。"
           value={value}
           set={set}
         />
         <Choice
           k="run.resumeOnStart"
           options={RESUME}
-          help="AIDCが止まる前に進めていたプロジェクトを、起動したときにどうするか。「中断して待つ」では、部屋の「再開」を押すまで進めません"
+          help="AIDCが止まる前に進めていたプロジェクトの扱いです。"
+          more="「中断して待つ」では、「再開」を押すまで進めません。"
           value={value}
           set={set}
         />
         <Toggle
           k="app.resident"
           on="常駐する"
-          help="ウィンドウを閉じても、メニューバーのアイコンから作業を続けます。常駐しない場合は、ウィンドウを閉じるとAIDCを終了し、作業は次の起動で続きから進めます"
+          help="常駐しないと、ウィンドウを閉じたときに作業も止まります。"
+          more="常駐すると、ウィンドウを閉じても、メニューバーのアイコンから作業を続けます。常駐しない場合は、ウィンドウを閉じるとAIDCを終了し、作業は次の起動で続きから進めます。"
           value={value}
           set={set}
         />
         <Toggle
           k="power.preventSleep"
           on="防ぐ"
-          help="AIが作業している間だけ、PCがスリープしないようにします。ノートPCを閉じたときや電源を切ったときは止まります"
+          help="ノートPCを閉じたときや、電源を切ったときは止まります。"
+          more="AIが作業している間だけ、PCがスリープしないようにします。"
           value={value}
           set={set}
         />
         <Toggle
           k="app.updateCheck"
           on="確認する"
-          help="起動したときと1日に1回、GitHub で公開している最新の版だけを確認し、新しい版があれば画面の左上に示します。利用者の情報は送りません。押すまでは、ダウンロードも入れ替えもしません"
+          help="新しい版があれば、画面の左上に示します。"
+          more="起動したときと1日に1回、GitHub で公開している最新の版だけを確認します。利用者の情報は送りません。押すまでは、ダウンロードも入れ替えもしません。"
           value={value}
           set={set}
         />
@@ -801,7 +826,8 @@ function RunTab({ value, set }: TabProps) {
         <Toggle
           k="run.showCost"
           on="表示する"
-          help="Claude Code が返す、APIで実行した場合の参考の料金を使用量の画面に出します。サブスクリプションで請求される額ではありません"
+          help="サブスクリプションで請求される額ではありません。"
+          more="Claude Code が返す、APIで実行した場合の参考の料金です。使用量の画面に出します。"
           value={value}
           set={set}
         />
@@ -875,7 +901,8 @@ function CompanyTab() {
         label="CEOのID"
         id="co-handle"
         required
-        help="Messageでのメンションに使います。半角の英小文字・数字・「.」「-」が使えます。"
+        help="半角の英小文字・数字・「.」「-」が使えます。"
+        more="Messageでのメンションに使います。"
       >
         <input
           id="co-handle"
@@ -886,7 +913,7 @@ function CompanyTab() {
         />
       </Field>
       <p className="muted small gap-top">
-        変更は、画面左上の会社名、Message、過去のメッセージのメンションを含むすべての表示に反映します。CEOの見た目は社員台帳のCEOの詳細から変えられます。
+        変更は、過去のメッセージも含むすべての表示に反映します。CEOの見た目は、社員台帳のCEOの詳細から変えられます。
       </p>
       <div className="row-end">
         <span className="note-left" aria-live="polite">

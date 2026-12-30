@@ -10,7 +10,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
 import { when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
-import { Notice } from "./ui.tsx";
+import { Notice, SectionHead } from "./ui.tsx";
 
 // 設定 › スマホ・タブレットからの操作（要件「スマホ・タブレットからの操作」。PCでだけ開く）：Tailscale での接続の準備、
 // 登録用のQRコードと許可、登録した端末の一覧と解除、スマホ・タブレットからの操作全体の有効・無効
@@ -28,7 +28,8 @@ export function MobileTab({ value, set }: TabProps) {
         <Field
           label="スマホ・タブレットからの操作"
           id={enabledId}
-          help="無効にすると、登録した端末からも操作できなくなります。端末を失くしたときは、下の一覧でその端末の登録を解除してください"
+          help="無効にすると、登録した端末からも操作できなくなります。"
+          more="端末を失くしたときは、下の一覧で、その端末の登録を解除してください。"
         >
           <label className="switch">
             <input
@@ -136,15 +137,15 @@ function Connection() {
   return (
     <section className="section">
       <div className="section-head">
-        <h3>接続の準備</h3>
+        <SectionHead
+          title="接続の準備"
+          note="PCが起動していて、Tailscale につながっている間だけ使えます。"
+          more="スマホ・タブレットからは、自分の端末だけをつなぐ非公開のネットワーク（Tailscale）を通してこのPCにつなぎます。インターネットには公開しません。"
+        />
         <button type="button" className="btn sm" onClick={() => void status.reload()}>
           再確認
         </button>
       </div>
-      <p className="muted">
-        スマホ・タブレットからは、自分の端末だけをつなぐ非公開のネットワーク（Tailscale）を通してこのPCにつなぎます。インターネットには公開しません。PCが起動していて
-        Tailscale につながっている間だけ使えます。
-      </p>
       <Notice text={status.error ?? error} />
       {s === null && <p className="empty">この起動のしかたでは、スマホ・タブレットからの操作を使えません。</p>}
       {s && (
@@ -192,10 +193,7 @@ function Connection() {
       )}
       {s?.served && (
         <>
-          <p className="muted small">
-            パスキー（本人確認の鍵）は「このPCの名前」にひも付きます。PCの名前や Tailscale
-            のネットワークの名前を変えたら、端末を登録し直してください。
-          </p>
+          <p className="muted small">PCや Tailscale のネットワークの名前を変えたら、端末を登録し直してください。</p>
           {asking ? (
             <div className="confirm-bar" role="alert">
               <span className="confirm-text">

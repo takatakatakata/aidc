@@ -85,7 +85,7 @@ test("タブレット：登録するとPCと同じ構成で開き、影響の大
 
     // PCで登録用のQRコードを出す
     await win.getByRole("navigation", { name: "ツールバー" }).getByRole("button", { name: "設定" }).click();
-    await win.getByRole("button", { name: "スマホ・タブレットからの操作" }).click();
+    await win.getByRole("tab", { name: "スマホ・タブレットからの操作" }).click();
     await win.getByRole("button", { name: "端末を追加" }).click();
     await expect(win.locator(".pair-qr")).toBeVisible();
     const pairing = await api<{ url: string }>(win, "POST", "/api/devices/pairings");
@@ -112,7 +112,7 @@ test("タブレット：登録するとPCと同じ構成で開き、影響の大
     await expect(tablet.getByRole("heading", { name: "この端末" })).toBeVisible();
     await expect(tablet.getByText("iPad", { exact: true })).toBeVisible();
     await expect(tablet.getByRole("button", { name: "パスキーを登録" })).toBeVisible();
-    await expect(tablet.getByRole("button", { name: "オフィス表示" })).toBeVisible();
+    await expect(tablet.getByRole("tab", { name: "オフィス表示" })).toBeVisible();
     for (const name of [
       "Claude Code",
       "アクセス権限",

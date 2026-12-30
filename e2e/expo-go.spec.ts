@@ -89,7 +89,7 @@ fs.writeFileSync(out + "/metadata.json", "{}");
 
     // 設定 › 外部ツールで登録する。トークンは前後の数文字だけを示す
     await win.getByRole("button", { name: "設定", exact: true }).click();
-    await win.getByRole("button", { name: "外部ツール" }).click();
+    await win.getByRole("tab", { name: "外部ツール" }).click();
     const expo = win.getByRole("region", { name: "Expo", exact: true });
     await expect(expo).toContainText("準備が要ります");
     await expo.getByLabel("トークン").fill("expo_0123456789abcdefghijklmnop");
@@ -99,7 +99,7 @@ fs.writeFileSync(out + "/metadata.json", "{}");
     await expect(expo).not.toContainText("expo_0123456789");
     await expect(expo).toContainText("使えます");
     // 送信先の一覧（設定 › アクセス権限の外部への送信）にも出る
-    await win.getByRole("button", { name: "アクセス権限" }).click();
+    await win.getByRole("tab", { name: "アクセス権限" }).click();
     await expect(win.getByRole("cell", { name: /Expo（アカウント：ceo-account）/ })).toBeVisible();
     await shot(win, "expo-1-settings.png");
     await win.getByRole("button", { name: "閉じる" }).click();

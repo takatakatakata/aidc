@@ -7,7 +7,7 @@ import { DocChips } from "./FileBrowser.tsx";
 import { useKept } from "./kept-text.ts";
 import { personName, REQUEST_KIND, REQUEST_STATUS, when } from "./labels.ts";
 import { MessageText } from "./Markdown.tsx";
-import { ActionButtons, ActionPlace, Notice } from "./ui.tsx";
+import { ActionButtons, ActionPlace, Notice, useNeedText } from "./ui.tsx";
 
 /** CEOへの依頼を判断する。stale のときは最新の状態を読み直す */
 export function useDecide(request: CeoRequest | undefined, onDone?: () => void) {
@@ -54,6 +54,8 @@ export function RequestCard({
     setComment("");
     setPicked("");
   });
+  const back = useNeedText(comment, "直してほしい点を、コメントに書いてください。");
+  const reply = useNeedText(comment, "回答を書いてください。");
   const [cancelling, setCancelling] = useState(false);
   const choice = picked === "" ? undefined : Number(picked);
   const open = request.status === "open";
@@ -95,12 +97,14 @@ export function RequestCard({
       {open && (request.kind === "stage_approval" || request.kind === "completion_approval") && (
         <ActionPlace slot={slot}>
           <textarea
+            ref={back.ref}
             className="ask-input"
             aria-label="コメント（差し戻すときは理由）"
             placeholder="コメント（差し戻すときは、直してほしい点を書きます）"
             value={comment}
             onChange={(e) => setComment(e.target.value)}
           />
+          {back.note}
           <ActionButtons slot={slot}>
             <button
               type="button"
@@ -113,8 +117,8 @@ export function RequestCard({
             <button
               type="button"
               className="btn"
-              disabled={busy || !comment.trim()}
-              onClick={() => void decide({ decision: "return", comment })}
+              disabled={busy}
+              onClick={back.press(() => decide({ decision: "return", comment }))}
             >
               差し戻し
             </button>
@@ -167,18 +171,20 @@ export function RequestCard({
       {open && request.kind === "question" && (
         <ActionPlace slot={slot}>
           <textarea
+            ref={reply.ref}
             className="ask-input"
             aria-label="回答"
             placeholder="回答を書きます"
             value={comment}
             onChange={(e) => setComment(e.target.value)}
           />
+          {reply.note}
           <ActionButtons slot={slot}>
             <button
               type="button"
               className="btn primary"
-              disabled={busy || !comment.trim()}
-              onClick={() => void decide({ decision: "answer", comment })}
+              disabled={busy}
+              onClick={reply.press(() => decide({ decision: "answer", comment }))}
             >
               回答
             </button>
@@ -204,12 +210,14 @@ export function RequestCard({
           </fieldset>
           <ActionPlace slot={slot}>
             <textarea
+              ref={back.ref}
               className="ask-input"
               aria-label="コメント（差し戻すときは理由）"
               placeholder="コメント（差し戻すときは、見直してほしい点を書きます）"
               value={comment}
               onChange={(e) => setComment(e.target.value)}
             />
+            {back.note}
             <ActionButtons slot={slot}>
               <button
                 type="button"
@@ -222,8 +230,8 @@ export function RequestCard({
               <button
                 type="button"
                 className="btn"
-                disabled={busy || !comment.trim()}
-                onClick={() => void decide({ decision: "return", comment })}
+                disabled={busy}
+                onClick={back.press(() => decide({ decision: "return", comment }))}
               >
                 差し戻し
               </button>
@@ -342,7 +350,7 @@ export function RequestCard({
             </ActionButtons>
           </ActionPlace>
           <p className="ask-note">
-            雇用・配属（未配属の社員は部署の管理から追加）したら「追加を完了」を押すと、部長に伝わります。対応するまで、該当のステップは人員待ちです。
+            雇用・配属したら「追加を完了」を押してください。それまで該当のステップは人員待ちです。
           </p>
         </>
       )}

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
 import { Row } from "./IphoneApp.tsx";
 import { ToolSection } from "./ToolSection.tsx";
-import { Notice } from "./ui.tsx";
+import { Notice, WithMore } from "./ui.tsx";
 
 // 設定 › 外部ツールの「Unity」（要件 Q122 (11)）。CEO が Unity Hub で入れた Unity を AIDC が確かめた結果と、
 // 社員に必ず付ける AIDC のスキル「unity」の中身（編集できない）を示す
@@ -38,7 +38,8 @@ export function UnitySettings() {
       id="unity"
       title="Unity"
       ready={s?.usable}
-      purpose="社員が Unity 6 で大型の 3D ゲームを作り、Mac 版と iPhone のアプリに書き出すために使います。AIDC が自分のサンドボックスの中で、画面を出さずに Unity を動かします。使えるのは、権限「Bash」を持ち、プロジェクトのサンドボックスが「広い」かサンドボックスなしの社員です。"
+      purpose="3D ゲームを作り、Mac 版と iPhone のアプリに書き出すために使います。"
+      more="使えるのは、権限「Bash」を持ち、プロジェクトのサンドボックスが「広い」かサンドボックスなしの社員です。AIDC が自分のサンドボックスの中で、画面を出さずに Unity 6 を動かします。"
       steps={UNITY_STEPS}
     >
       <Notice text={error ?? res.error} />
@@ -76,12 +77,25 @@ export function UnitySettings() {
               ))}
             </ul>
           )}
-          <p className="muted">
-            社員が作ったプロジェクトをあなたが Unity で開くと、社員の書いた C#
-            がサンドボックスの外で動きます。アセットストアの素材を許可するときは、Unity の「Package Manager」の「My
-            Assets」で「Download」を押します（ファイルは <code>~/Library/Unity/Asset Store-5.x</code>{" "}
-            に入ります）。資料室の「素材」に出るので素材棚に追加し、プロジェクトの「使う素材」で選ぶと、社員が取り込みます。
-          </p>
+          <WithMore
+            more={
+              <>
+                <p>アセットストアの素材を許可する手順：</p>
+                <ul>
+                  <li>
+                    Unity の「Package Manager」の「My Assets」で「Download」を押します（ファイルは{" "}
+                    <code>~/Library/Unity/Asset Store-5.x</code> に入ります）。
+                  </li>
+                  <li>資料室の「素材」に出るので、素材棚に追加します。</li>
+                  <li>プロジェクトの「使う素材」で選ぶと、社員が取り込みます。</li>
+                </ul>
+              </>
+            }
+          >
+            <p className="muted">
+              社員が作ったプロジェクトをあなたが Unity で開くと、社員の書いた C# がサンドボックスの外で動きます。
+            </p>
+          </WithMore>
           <details className="godot-skill">
             <summary>社員に付けるスキル「unity」（AIDC が用意したもの。編集できません）</summary>
             <pre>{s.skill}</pre>

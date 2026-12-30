@@ -5,7 +5,7 @@ import { when } from "./labels.ts";
 import { isPhone } from "./phone.ts";
 import { EditButtons, SettingRow } from "./SettingRow.tsx";
 import { ToolSection } from "./ToolSection.tsx";
-import { Icon, Notice } from "./ui.tsx";
+import { Icon, Notice, SectionHead, WithMore } from "./ui.tsx";
 
 // iPhone に入れる（要件 Q122 (9)）。プロジェクトの詳細の項目と、設定 › 外部ツールの署名と iPhone の準備の様子。
 // チームの ID・証明書の名前・端末の名前は、API が返さないため画面にも出ない
@@ -75,12 +75,11 @@ export function IphoneSection({ projectId }: { projectId: string }) {
 
   return (
     <section className="pd-sec iphone" aria-label="iPhone にインストール">
-      <h3>iPhone にインストール</h3>
-      <p className="muted small">
-        社員がビルドしたアプリを、AIDC が署名して、この Mac にケーブルか同じ Wi-Fi でつないだ iPhone
-        に入れて起動します（Wi-Fi はケーブルより時間がかかります）。Web 版ではなく iPhone
-        のアプリとして動きます。成果のファイルは変わりません。
-      </p>
+      <SectionHead
+        title="iPhone にインストール"
+        note="この Mac につないだ iPhone に入れて、起動します。"
+        more="社員がビルドしたアプリに、AIDC が署名します。ケーブルか同じ Wi-Fi でつなぎます（Wi-Fi はケーブルより時間がかかります）。Web 版ではなく iPhone のアプリとして動きます。成果のファイルは変わりません。"
+      />
       <Notice text={error} />
       {apps.length > 1 && !working && (
         <fieldset className="try-list">
@@ -199,7 +198,8 @@ export function IphoneSettings() {
       id="iphone"
       title="Xcode と iPhone"
       ready={s ? s.missing.length === 0 : undefined}
-      purpose="社員が作った Xcode のプロジェクト（Godot の書き出しなど）を、プロジェクトの詳細の「iPhone にインストール」で、AIDC がビルドして署名し、この Mac につないだ iPhone・iPad にインストールするために使います。プロジェクトの「実機での確認」で端末を選ぶと、部署が自分でインストールして起動し、記録を持ち帰れます。署名の鍵はこの Mac のキーチェーンにあり、社員は使えません。チームの ID・証明書の名前・端末の名前は、画面・記録に出さず、保存しません。"
+      purpose="作ったアプリを、つないだ iPhone・iPad に入れるために使います。"
+      more="Xcode のプロジェクト（Godot の書き出しなど）を、プロジェクトの詳細の「iPhone にインストール」で、AIDC がビルドして署名します。プロジェクトの「実機での確認」で端末を選ぶと、部署が自分でインストールして起動し、記録を持ち帰れます。署名の鍵はこの Mac のキーチェーンにあり、社員は使えません。チームの ID・証明書の名前・端末の名前は、画面・記録に出さず、保存しません。"
       steps={IPHONE_STEPS}
     >
       <Notice text={error ?? res.error} />
@@ -349,11 +349,20 @@ function DevicesEdit({
   const away = res.data ? picked.filter((k) => !known.some((d) => d.key === k)) : [];
   return (
     <>
-      <p className="muted small">
-        選んだ端末（この Mac にケーブルか同じ Wi-Fi でつないだ iPhone・iPad。iOS 17
-        以降）で、このプロジェクトの部長とメンバーが、アプリをインストールして起動し、記録とスクリーンショットを持ち帰れます。起動するのは、このプロジェクトのアプリだけです。実機のアプリは通信を止められないため、外部への送信が「権限のとおり」のときだけ使えます。
-        {LOCK_NOTE}
-      </p>
+      <WithMore
+        more={
+          <ul>
+            <li>端末は、この Mac にケーブルか同じ Wi-Fi でつないだ iPhone・iPad（iOS 17 以降）です。</li>
+            <li>部長とメンバーが、アプリをインストールして起動し、記録とスクリーンショットを持ち帰れます。</li>
+            <li>起動するのは、このプロジェクトのアプリだけです。</li>
+            <li>{LOCK_NOTE}</li>
+          </ul>
+        }
+      >
+        <p className="muted small">
+          選んだ端末で、部署がアプリを確かめられます。アプリの通信は止められないため、外部への送信が「権限のとおり」のときだけ使えます。
+        </p>
+      </WithMore>
       <Notice text={res.error} />
       {!res.data && !res.error && <p className="muted small">つないだ端末を確認しています…</p>}
       {res.data && known.length === 0 && (

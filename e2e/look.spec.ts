@@ -61,17 +61,17 @@ test("パーツの絵と色を選んで見た目を作り、固定したとこ�
     await expect(part("三つ編み", "髪型")).toHaveAttribute("aria-pressed", "true");
     await pick.getByRole("button", { name: "髪の色 栗色" }).click();
     await shot(win, "pc-hair");
-    await pick.getByRole("button", { name: "服", exact: true }).click();
+    await pick.getByRole("tab", { name: "服", exact: true }).click();
     await part("和服", "服").click();
     await expect(pick.getByText("「和服」は足元まであるため選べません")).toBeVisible();
     await shot(win, "pc-outfit");
     await part("エプロン", "服").click();
     await pick.getByRole("button", { name: "1つ戻す" }).click();
     await expect(part("和服", "服")).toHaveAttribute("aria-pressed", "true");
-    await pick.getByRole("button", { name: "顔", exact: true }).click();
+    await pick.getByRole("tab", { name: "顔", exact: true }).click();
     await part("たれ目", "目").click();
     await shot(win, "pc-face");
-    await pick.getByRole("button", { name: "小物", exact: true }).click();
+    await pick.getByRole("tab", { name: "小物", exact: true }).click();
     // 動物の耳は髪の色にそろい、色を選ぶと変わる
     await part("うさ耳", "頭").click();
     await shot(win, "pc-ears");
@@ -170,7 +170,7 @@ test("スマホでも見た目を選べる（横にはみ出さず、押せる�
   const { app, win, done } = await launch();
   try {
     await dock(win).getByRole("button", { name: "設定" }).click();
-    await win.getByRole("button", { name: "スマホ・タブレットからの操作" }).click();
+    await win.getByRole("tab", { name: "スマホ・タブレットからの操作" }).click();
     await win.getByRole("button", { name: "端末を追加" }).click();
     await expect(win.locator(".pair-qr")).toBeVisible();
     const pairing = await api<{ url: string }>(win, "POST", "/api/devices/pairings");
@@ -207,12 +207,19 @@ test("スマホでも見た目を選べる（横にはみ出さず、押せる�
     await expect(pick.getByRole("img", { name: "できあがりの見た目" })).toBeVisible();
     await shot(phone, "phone-hair");
     for (const name of ["髪", "顔", "服", "小物"]) {
-      await pick.getByRole("button", { name, exact: true }).click();
+      await pick.getByRole("tab", { name, exact: true }).click();
       expect(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
       const small = await pick.getByRole("button").evaluateAll((list) =>
         list
           .filter((b) => !b.classList.contains("sw-c") && b.getClientRects().length > 0)
-          .map((b) => ({ name: b.textContent, h: b.getBoundingClientRect().height }))
+          .map((b) => ({
+            name: b.textContent,
+            // 「?」は、押せる範囲を ::after で広げている
+            h: Math.max(
+              b.getBoundingClientRect().height,
+              Number.parseFloat(getComputedStyle(b, "::after").height) || 0,
+            ),
+          }))
           .filter((b) => b.h < 44),
       );
       expect(small).toEqual([]);

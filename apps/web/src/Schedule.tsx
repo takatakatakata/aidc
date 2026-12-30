@@ -15,6 +15,7 @@ import {
   upcomingRuns,
 } from "@aidc/shared";
 import { useState } from "react";
+import { WithMore } from "./ui.tsx";
 
 // 定期実行の設定（要件「定期実行の設定」）。フォーム（時間ごと・毎日・毎週・毎月）かCron式で設定し、
 // 入力中は説明・Cron式・次回から3回分の予定を示す。フォームとCronは相互に切り替えられる
@@ -218,10 +219,9 @@ export function ScheduleEditor({ value, onChange }: { value: Schedule; onChange(
                 onChange={(e) => setForm({ cron: e.target.value })}
               />
             </div>
-            <p className="sc-help">
-              分・時・日・月・曜日の順に、スペースで区切って書きます。曜日は0か7が日曜です。日に L
-              と書くと末日になります。
-            </p>
+            <WithMore more="曜日は0か7が日曜です。日に L と書くと末日になります。">
+              <p className="sc-help">分・時・日・月・曜日の順に、スペースで区切って書きます。</p>
+            </WithMore>
           </>
         )}
       </div>

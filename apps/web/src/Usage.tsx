@@ -169,11 +169,7 @@ export function UsageSheet({ onBack }: { onBack?: () => void }) {
           </section>
           <section className="section">
             <h3>今日の使用量</h3>
-            {cost && (
-              <p>
-                料金はAPIで実行した場合の参考値で、サブスクリプションで請求される額ではありません。仕事ごとの利用量を比べる目安です。
-              </p>
-            )}
+            {cost && <p>料金は仕事ごとの量を比べる目安で、サブスクリプションで請求される額ではありません。</p>}
             {u.today.length === 0 ? (
               <p className="empty">今日はまだAIを動かしていません</p>
             ) : (

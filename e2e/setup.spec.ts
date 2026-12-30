@@ -40,7 +40,7 @@ test("新しい会社で起動すると初回の案内が開き、Claude Code・
 
     // 設定 › 初回設定手順から開き直せる
     await toolbar(win).getByRole("button", { name: "設定" }).click();
-    await win.getByRole("button", { name: "初回設定手順", exact: true }).click();
+    await win.getByRole("tab", { name: "初回設定手順", exact: true }).click();
     await expect(win.getByText("ダウンロードとインストール")).toBeVisible();
     await expect(win.getByText(/現在の状態：試験用の応答で動いています/)).toBeVisible();
     await win.getByRole("button", { name: "初回の案内を開く" }).click();

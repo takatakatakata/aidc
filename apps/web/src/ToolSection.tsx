@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { WithMore } from "./ui.tsx";
 
 // 設定 › 外部ツールの1つの欄の形（要件「設定 › 外部ツール」、v0.117）：
 // 準備の状態、何に使うか、接続の手順（CEO が行うこと）、そのあとに確かめ直すボタンと接続の設定を置く
@@ -9,13 +10,17 @@ export function ToolSection({
   title,
   ready,
   purpose,
+  more,
   steps,
   children,
 }: {
   id: string;
   title: string;
   ready: boolean | undefined;
+  /** 何に使うか。1文 */
   purpose: ReactNode;
+  /** 「?」で開く補足 */
+  more: ReactNode;
   /** 接続の手順（CEO が行うこと）。準備ができていないときは開いて示し、できているときはたたむ */
   steps: ReactNode[];
   children?: ReactNode;
@@ -28,7 +33,9 @@ export function ToolSection({
           {ready === undefined ? "確認中…" : ready ? "使えます" : "準備が要ります"}
         </span>
       </div>
-      <p className="muted tool-purpose">{purpose}</p>
+      <WithMore more={more}>
+        <p className="muted tool-purpose">{purpose}</p>
+      </WithMore>
       {/* 状態が変わったら開き方を決め直す（key） */}
       <details className="tool-steps" open={ready === false} key={String(ready)}>
         <summary>接続の手順</summary>

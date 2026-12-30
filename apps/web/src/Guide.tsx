@@ -4,7 +4,7 @@ import { useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { currentLayout } from "./phone.ts";
 import { type ScopeState, scopeState } from "./scope.ts";
-import { Notice, Sheet } from "./ui.tsx";
+import { Notice, Sheet, WithMore } from "./ui.tsx";
 
 // 使い方（要件 Q116）。初めの項目「AIDC の考え方」に、方針と Claude Code・AIDC の分け方を示す。
 // 次の項目「AIDC が動ける範囲」に、社員がどこで何をできるかの図と、操作ごとのいまの状態
@@ -71,11 +71,9 @@ function Policy() {
     <section className="section" aria-labelledby="guide-policy">
       <h3 id="guide-policy">AIDC の考え方</h3>
       <p className="guide-policy">Claude Code でできることは Claude Code に任せ、AIDC は組織の管理に集中する</p>
-      <p>
-        部長とメンバーは、どれもこの Mac に入っている Claude Code
-        そのものです。考えること、ファイルの読み書き、コマンド、Web での調べものは Claude Code が行います。AIDC
-        は、それを会社として動かすための仕組みだけを足します。
-      </p>
+      <WithMore more="考えること、ファイルの読み書き、コマンド、Web での調べものは Claude Code が行います。AIDC は、それを会社として動かすための仕組みだけを足します。Claude Code の設定で同じことができるものは、足しません。たとえば、ライブラリを入れるための権限は、Claude Code のサンドボックスと許可するドメインの追加で足りるため除きました。">
+        <p>部長とメンバーは、この Mac に入っている Claude Code そのものです。</p>
+      </WithMore>
       <div className="table-scroll">
         <table className="t policy-table">
           <thead>
@@ -102,11 +100,6 @@ function Policy() {
           </tbody>
         </table>
       </div>
-      <p className="muted">
-        Claude Code の設定で同じことができるものは、AIDC
-        には足しません。たとえば、ライブラリを入れるための権限は、Claude Code
-        のサンドボックスと許可するドメインの追加で足りるため除きました。
-      </p>
     </section>
   );
 }
@@ -121,11 +114,9 @@ function Scope() {
   return (
     <section className="section" aria-labelledby="guide-scope">
       <h3 id="guide-scope">AIDC が動ける範囲</h3>
-      <p>
-        社員（AI）は、すべてこの Mac の上で動きます。仮想の機械ではなく、Mac に入っている Node.js や Python
-        をそのまま使います。社員が Claude Code として自分で行うことと、Claude Code のサンドボックスの中ではできないため
-        AIDC が代わりに行うことを分け、どちらにも制限を付けています。
-      </p>
+      <WithMore more="仮想の機械ではなく、Mac に入っている Node.js や Python をそのまま使います。社員が Claude Code として自分で行うことと、Claude Code のサンドボックスの中ではできないため AIDC が代わりに行うことを分け、どちらにも制限を付けています。">
+        <p>社員（AI）は、すべてこの Mac の上で、制限の中で動きます。</p>
+      </WithMore>
       <ScopeDiagram state={st} githubRegistered={gh.data?.registered} />
       <h4 className="sub-h">操作ごとの範囲と現在の状態</h4>
       <div className="table-scroll">

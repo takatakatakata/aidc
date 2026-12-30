@@ -52,7 +52,7 @@ test("iPhone に入れる：準備の様子と Godot を見て、プロジェク
 
     // 設定 › 外部ツール：準備の様子。チームの ID や端末の識別子は出さない
     await win.getByRole("button", { name: "設定", exact: true }).click();
-    await win.getByRole("button", { name: "外部ツール" }).click();
+    await win.getByRole("tab", { name: "外部ツール" }).click();
     const setup = win.getByRole("region", { name: "Xcode と iPhone" });
     await expect(setup).toContainText("使えます");
     // 準備ができているときは、接続の手順をたたんでおき、開くと CEO が行うことを番号つきで示す
@@ -150,6 +150,7 @@ test("iPhone に入れる：準備の様子と Godot を見て、プロジェク
     await perm.getByRole("button", { name: "実機での確認を変更" }).click();
     const pick = perm.getByRole("checkbox", { name: /iPhone 17/ });
     await pick.check();
+    await perm.getByRole("button", { name: "補足" }).first().click();
     await expect(perm).toContainText("自動ロック を「なし」");
     await expect(perm).not.toContainText("FAKE");
     await perm.scrollIntoViewIfNeeded();

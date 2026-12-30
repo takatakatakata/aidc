@@ -38,7 +38,8 @@ export function GodotSettings() {
       id="godot"
       title="Godot"
       ready={s?.usable}
-      purpose="社員が Godot 4 でゲームを作り、Web 版と iPhone のアプリに書き出すために使います。使えるのは、権限「Bash」を持ち、プロジェクトのサンドボックスが「広い」かサンドボックスなしの社員です。使える状態のときは、その社員に下のスキルを必ず付けます。"
+      purpose="ゲームを作り、Web 版と iPhone のアプリに書き出すために使います。"
+      more="使えるのは、権限「Bash」を持ち、プロジェクトのサンドボックスが「広い」かサンドボックスなしの社員です。使える状態のときは、その社員に下のスキルを必ず付けます。対応する版は Godot 4 です。"
       steps={GODOT_STEPS}
     >
       <Notice text={error ?? res.error} />

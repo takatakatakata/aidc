@@ -52,8 +52,8 @@ export function Icon({ name }: { name: keyof typeof PATHS }) {
 }
 
 /**
- * 画面の上に重ねるシート。見出し・内容・下の操作。
- * fixed では見出しと下の操作を止め、内容だけを送る（要件 Q078。長い画面でも操作が隠れない）
+ * 画面の上に重ねるシート。見出し・タブ・下の操作を止め、内容だけを送る（要件 Q132 (1)。長い画面でも操作が隠れない）。
+ * タブ（TabBar）を渡すと、内容を替えても大きさが変わらない
  */
 export function Sheet({
   title,
@@ -62,7 +62,7 @@ export function Sheet({
   onBack,
   footer,
   wide,
-  fixed,
+  tabs,
   actions,
   banner,
   contentRef,
@@ -75,7 +75,8 @@ export function Sheet({
   onBack?: () => void;
   footer?: ReactNode;
   wide?: boolean;
-  fixed?: boolean;
+  /** 見出しの下に止めるタブ。内容は TabPanel で包む */
+  tabs?: ReactNode;
   /** 見出しの右（閉じるの左）に置く操作 */
   actions?: ReactNode;
   /** 見出しのすぐ下に止めて出す確認や知らせ */
@@ -87,7 +88,8 @@ export function Sheet({
   const id = useId();
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    ref.current?.focus();
+    // スマホではページ全体を送るため、フォーカスで送る位置を動かさない（上の操作から見せる）
+    ref.current?.focus({ preventScroll: true });
   }, []);
   // 押したボタンが送っている間だけ無効になると、キーボードの位置がシートの外（body）に外れる。そのときも Esc で閉じる
   const latest = useRef(onClose);
@@ -104,7 +106,7 @@ export function Sheet({
     // biome-ignore lint/a11y/noStaticElementInteractions: 背景を押したら閉じる。キーボードでは Esc と「閉じる」で閉じられる
     <div className="scrim" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section
-        className={["sheet", wide && "wide", fixed && "fix", className].filter(Boolean).join(" ")}
+        className={["sheet", wide && "wide", tabs && "tabbed", className].filter(Boolean).join(" ")}
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}
@@ -133,6 +135,7 @@ export function Sheet({
           </button>
         </header>
         {banner && <div className="sheet-banner">{banner}</div>}
+        {tabs && <div className="sheet-tabs">{tabs}</div>}
         <div className="content" ref={contentRef}>
           {children}
         </div>
@@ -249,6 +252,17 @@ export function TabBar<T extends string>({
   onChange(v: T): void;
 }) {
   const row = useRef<HTMLDivElement>(null);
+  // 横に送る幅のタブでは、選んだタブが見える位置まで送る
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 選んだタブが変わるたびに確かめる
+  useEffect(() => {
+    const box = row.current;
+    const on = box?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!box || !on) return;
+    const a = box.getBoundingClientRect();
+    const b = on.getBoundingClientRect();
+    if (b.left < a.left) box.scrollLeft -= a.left - b.left + 16;
+    else if (b.right > a.right) box.scrollLeft += b.right - a.right + 16;
+  }, [value]);
   return (
     <div className="tabbar" role="tablist" aria-label={label} ref={row}>
       {tabs.map(([k, name], i) => (
@@ -317,5 +331,126 @@ export function Mentions({ text, handles, me }: { text: string; handles: Readonl
         ),
       )}
     </>
+  );
+}
+
+/** TabBar で切り替える内容 */
+export function TabPanel({ id, value, children }: { id: string; value: string; children: ReactNode }) {
+  return (
+    <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${value}`}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * 補足（要件 Q132 (4)）。項目名や見出しの横に「?」を置き、押すとその場に続きを開く。
+ * 危険、費用と使用制限、元に戻せないこと、入力できる範囲、操作できない理由は補足に入れず、いつも見える説明に書く
+ */
+export function WithMore({ more, children }: { more?: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  if (!more) return <>{children}</>;
+  return (
+    <>
+      <div className="with-more">
+        {children}
+        <button
+          type="button"
+          className="more-q"
+          aria-label="補足"
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          onClick={() => setOpen(!open)}
+        >
+          ?
+        </button>
+      </div>
+      {open && (
+        <div className="more-text" id={id}>
+          {more}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** 節の見出しと、2行までの説明。続きは「?」の補足に入れる */
+export function SectionHead({
+  title,
+  id,
+  note,
+  more,
+}: {
+  title: ReactNode;
+  id?: string;
+  note?: ReactNode;
+  more?: ReactNode;
+}) {
+  return (
+    <div className="sec-head">
+      <WithMore more={more}>
+        <h3 id={id}>{title}</h3>
+      </WithMore>
+      {note && <p className="muted">{note}</p>}
+    </div>
+  );
+}
+
+/**
+ * 書き足りないだけのボタンを押せるままにする（要件 Q132 (6)）。
+ * 空のまま押すと、足りない欄へ移して理由（note）を示す
+ */
+export function useNeedText(text: string, message: string) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const [asked, setAsked] = useState(false);
+  const empty = !text.trim();
+  const press = (run: () => unknown) => () => {
+    setAsked(empty);
+    if (!empty) return void run();
+    ref.current?.focus();
+    ref.current?.scrollIntoView({ block: "nearest" });
+  };
+  const note =
+    asked && empty ? (
+      <p className="need-text" role="alert">
+        {message}
+      </p>
+    ) : null;
+  return { ref, press, note };
+}
+
+/** スマホの一覧の1行（要件 Q132 (5)）。題名、補足、右に状態や件数を置き、行のどこを押しても開く */
+export function PhoneRow({
+  title,
+  sub,
+  lead,
+  end,
+  gone,
+  onClick,
+}: {
+  title: ReactNode;
+  sub?: ReactNode;
+  /** 題名の左（アバターなど） */
+  lead?: ReactNode;
+  /** 右端（状態、件数） */
+  end?: ReactNode;
+  gone?: boolean;
+  onClick(): void;
+}) {
+  return (
+    <li>
+      <button type="button" className={gone ? "ph-row gone" : "ph-row"} onClick={onClick}>
+        {lead}
+        <span className="ph-row-text">
+          <span className="ph-row-title">{title}</span>
+          {sub && <span className="ph-row-sub">{sub}</span>}
+        </span>
+        {end}
+        <svg className="ph-row-go" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 5l7 7-7 7" />
+        </svg>
+      </button>
+    </li>
   );
 }

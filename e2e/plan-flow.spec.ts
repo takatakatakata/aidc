@@ -73,6 +73,12 @@ test("並列の計画書：計画書の確認とプロジェクトの詳細に�
     await expect(review.getByRole("columnheader", { name: "書いてよい場所" })).toBeVisible();
     await expect(review.getByRole("row", { name: /保存.*ステップ1のあと.*src\/store\// })).toBeVisible();
     await shot(win, "m13-plan-review.png");
+    // 送らなくても承認が見える。コメントなしの差し戻しは、コメント欄へ移して理由を示す（要件 Q132 (1)(6)）
+    await expect(review.getByRole("button", { name: "承認", exact: true })).toBeInViewport({ ratio: 1 });
+    await review.getByRole("button", { name: "差し戻し", exact: true }).click();
+    await expect(review.getByRole("textbox", { name: "コメント" })).toBeFocused();
+    await expect(review.getByRole("alert")).toHaveText("直してほしい点を、コメントに書いてください。");
+    await expect(review.getByRole("alert")).toBeInViewport();
     await review.getByRole("button", { name: "承認", exact: true }).click();
     await expect(review).toBeHidden();
 
@@ -151,7 +157,7 @@ test("並列の計画書：計画書の確認とプロジェクトの詳細に�
     // スマホ：上から下に流し、同時に進むステップをまとめる
     await win.getByRole("button", { name: "閉じる", exact: true }).click();
     await win.getByRole("navigation", { name: "ツールバー" }).getByRole("button", { name: "設定" }).click();
-    await win.getByRole("button", { name: "スマホ・タブレットからの操作" }).click();
+    await win.getByRole("tab", { name: "スマホ・タブレットからの操作" }).click();
     await win.getByRole("button", { name: "端末を追加" }).click();
     const pairing = await api<{ url: string }>(win, "POST", "/api/devices/pairings");
     const opened = app.waitForEvent("window");

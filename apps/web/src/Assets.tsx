@@ -4,7 +4,7 @@ import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { sizeText } from "./Library.tsx";
 import { EditButtons, SettingRow } from "./SettingRow.tsx";
-import { Icon, Notice, Sheet } from "./ui.tsx";
+import { Icon, Notice, Sheet, WithMore } from "./ui.tsx";
 
 // 素材棚（要件 Q126）。資料室の「素材」に置く。登録・編集・棚から外すのはPCだけで、スマホとタブレットでは見るだけ。
 // プロジェクトでは「使う素材」で選ぶ（依頼したあとも、詳細から変えられる）
@@ -230,10 +230,18 @@ export function AssetShelfView() {
   return (
     <>
       <div className="lib-head">
-        <p className="muted lib-note">
-          ゲームなどに使う素材を会社に一度登録し、プロジェクトの「使う素材」で選びます。社員は選ばれた素材だけを使えます。元のファイルは読むだけで、書き換えません。
-          {!edit && "登録と編集はPCで行います。"}
-        </p>
+        <div className="lib-note">
+          <WithMore
+            more={
+              <>
+                ゲームなどに使う素材を会社に一度登録し、プロジェクトの「使う素材」で選びます。元のファイルは読むだけで、書き換えません。
+                {!edit && "登録と編集はPCで行います。"}
+              </>
+            }
+          >
+            <p className="muted">社員が使えるのは、プロジェクトで選んだ素材だけです。</p>
+          </WithMore>
+        </div>
         {edit && (
           <div className="btns">
             <button type="button" className="btn" onClick={() => void pick("folder")}>
@@ -317,8 +325,7 @@ export function AssetShelfView() {
             Unity でダウンロード済み（素材棚に未追加）<span className="muted small"> {downloads.length}件</span>
           </h3>
           <p className="muted small">
-            Unity の Package Manager の「My Assets」でダウンロードした素材です。AIDC
-            はファイルの名前と大きさだけを見ています。
+            Unity の「My Assets」でダウンロードした素材です。AIDC が見るのは名前と大きさだけです。
           </p>
           <div className="asset-filters">
             <div className="fb-search">

@@ -14,13 +14,13 @@ import {
 import { useId, useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { capabilityLabel, when } from "./labels.ts";
-import { Notice } from "./ui.tsx";
+import { Notice, SectionHead } from "./ui.tsx";
 
 // スキル・プラグイン・MCP（要件 Q125）：CEOが Claude Code に入れたスキル・プラグイン・MCP を、会社全体（設定 › アクセス権限）・
 // 役割・社員で社員に使わせる。AIDC は名前だけを扱う
 
 const KIND_NOTE: Record<ToolKind, string> = {
-  skill: "Claude Code の ~/.claude/skills に入れたものと、claude.ai から同期したもの",
+  skill: "~/.claude/skills に入れたものと、claude.ai から同期したもの",
   plugin: "Claude Code に入れたプラグイン",
   mcp: "Claude Code に足した MCP と、claude.ai のコネクタ",
 };
@@ -97,9 +97,7 @@ export function ToolChecks({
       </span>
       {!kinds.length && (
         <div className="cap-what">
-          {view.data
-            ? "設定 › アクセス権限の「スキル・プラグイン・MCP」で、社員に許可するものを選ぶと選べます"
-            : "読み込んでいます"}
+          {view.data ? "設定 › Claude Code の「スキル・プラグイン・MCP」で許可すると選べます" : "読み込んでいます"}
         </div>
       )}
       {kinds.map((k) => {
@@ -144,7 +142,7 @@ export function ToolChecks({
   );
 }
 
-/** 設定 › アクセス権限：社員に使わせてよいスキル・プラグイン・MCP（会社全体） */
+/** 設定 › Claude Code：社員に使わせてよいスキル・プラグイン・MCP（会社全体） */
 export function CompanyTools() {
   const view = useClaudeTools();
   const [draft, setDraft] = useState<ToolCapability[]>();
@@ -187,13 +185,19 @@ export function CompanyTools() {
   const newCount = data?.tools.filter((t) => t.isNew).length ?? 0;
   return (
     <section className="section" aria-labelledby="cc-tools-h">
-      <h3 id="cc-tools-h">スキル・プラグイン・MCP</h3>
-      <p className="muted">
-        あなたが Claude Code に入れたスキル・プラグイン・MCP
-        のうち、社員に許可するものです。ここで選んだものを、役割と社員ごとに付けます（人事の役割管理と社員の詳細）。AIDC
-        は名前だけを読み、MCP の設定やつなぐための合言葉は読みません。あなたの許可の決まり・フック・CLAUDE.md
-        は社員に混ぜません。MCP とプラグインは、外部への送信を「権限のとおり」にしているときだけ使えます。
-      </p>
+      <SectionHead
+        id="cc-tools-h"
+        title="スキル・プラグイン・MCP"
+        note="あなたが Claude Code に入れたもののうち、社員に許可するものです。"
+        more={
+          <ul>
+            <li>ここで選んだものを、役割と社員ごとに付けます（人事の役割管理と社員の詳細）。</li>
+            <li>MCP とプラグインは、外部への送信を「権限のとおり」にしているときだけ使えます。</li>
+            <li>AIDC は名前だけを読み、MCP の設定やつなぐための合言葉は読みません。</li>
+            <li>あなたの許可の決まり・フック・CLAUDE.md は、社員に混ぜません。</li>
+          </ul>
+        }
+      />
       <Notice
         text={error ?? view.error}
         onRetry={

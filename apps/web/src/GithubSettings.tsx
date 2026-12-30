@@ -71,7 +71,8 @@ export function GithubSettings() {
       id="github"
       title="GitHub"
       ready={v ? v.registered && v.status.ok !== false : undefined}
-      purpose="社員がリポジトリを読み、作業用ブランチへの push と PR、試験が通った PR のマージ、版の印（リリース）を行うために使います。操作は AIDC が sandbox の外で行い、トークンはこの Mac のキーチェーンに暗号化して保存して、AI・保存データ・記録・画面には出しません。"
+      purpose="社員が読み書きする、GitHub のリポジトリの接続です。"
+      more="作業用ブランチへの push と PR、試験が通った PR のマージ、版の印（リリース）を行えます。操作は AIDC がサンドボックスの外で行います。トークンはこの Mac のキーチェーンに暗号化して保存し、AI・保存データ・記録・画面には出しません。"
       steps={GITHUB_STEPS}
     >
       {v && !v.enabled && v.registered && (
@@ -204,7 +205,8 @@ function GithubForm({ v, onSaved }: { v: GithubConnectionView; onSaved(): void }
         label={v.registered ? "トークンの差し替え" : "トークン"}
         id={tokenId}
         optional={v.registered}
-        help="リポジトリと操作を選べるトークン（fine-grained personal access token）を勧めます。"
+        help="リポジトリと操作を選べるトークンを勧めます。"
+        more="fine-grained personal access token という種類です。"
       >
         <div>
           <input

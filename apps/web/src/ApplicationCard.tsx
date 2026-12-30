@@ -1,5 +1,5 @@
 import { type ApplicationData, applicationType, type DecisionInput } from "@aidc/shared";
-import { ActionButtons, ActionPlace } from "./ui.tsx";
+import { ActionButtons, ActionPlace, useNeedText } from "./ui.tsx";
 
 // この Mac への導入の依頼（Q118）。前の版の置き場の追加の申請（v0.108 で除いた）は、記録として内容だけを示す。
 // 外部サービスの閲覧の申請（同じく除いた）は RequestCard が描く
@@ -59,6 +59,7 @@ export function ToolApplicationActions({
   decide(input: Omit<DecisionInput, "version">): Promise<void>;
   slot?: HTMLElement | null;
 }) {
+  const back = useNeedText(comment, "直してほしい点を、コメントに書いてください。");
   if (applicationType(a) !== "install")
     return (
       <p className="ask-body">
@@ -74,12 +75,14 @@ export function ToolApplicationActions({
       </p>
       <ActionPlace slot={slot}>
         <textarea
+          ref={back.ref}
           className="ask-input"
           aria-label="コメント（差し戻すときは理由）"
           placeholder="コメント（差し戻すときは理由を書きます）"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
         />
+        {back.note}
         <ActionButtons slot={slot}>
           <button
             type="button"
@@ -92,8 +95,8 @@ export function ToolApplicationActions({
           <button
             type="button"
             className="btn"
-            disabled={busy || !comment.trim()}
-            onClick={() => void decide({ decision: "return", comment })}
+            disabled={busy}
+            onClick={back.press(() => decide({ decision: "return", comment }))}
           >
             差し戻し
           </button>

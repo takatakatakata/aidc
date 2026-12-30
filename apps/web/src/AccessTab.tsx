@@ -14,7 +14,7 @@ import { useApp } from "./context.tsx";
 import { capabilityLabel } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import type { TabProps } from "./Settings.tsx";
-import { Notice } from "./ui.tsx";
+import { Notice, SectionHead, WithMore } from "./ui.tsx";
 
 // 設定 › アクセス権限（要件「設定 › アクセス権限」）：AIDC の機能のうち、社員の作業がどこまで届くかを決めるもの。
 // 専用フォルダに選べる場所、AIDC の道具を渡す操作と接続のオン・オフ、外部への送信と送信先（Q114）、安全装置（Q113）。
@@ -24,31 +24,35 @@ import { Notice } from "./ui.tsx";
 
 // Claude Code のツール（WebSearch・WebFetch・Bash・UltraCode）を渡す操作（設定 › Claude Code）
 const CLAUDE_CODE_CAPS = [
-  ["web", "WebSearch・WebFetch", "Claude Code の WebSearch と WebFetch で、検索サービスで調べ、Webのページを読む"],
+  ["web", "WebSearch・WebFetch", "検索サービスで調べ、Webのページを読みます。"],
   [
     "command",
     "Bash",
-    "Claude Code の Bash で、作業フォルダの中のコマンドをサンドボックスの中で実行する。どこへ書け、どこへ通信できるかは、下のサンドボックスで決まる",
+    "コマンドを、サンドボックスの中で実行します。",
+    "どこへ書け、どこへ通信できるかは、下のサンドボックスで決まります。",
   ],
   [
     "ultracode",
     "UltraCode",
-    "社員が1回の作業の中で、Claude Code の Workflow でサブエージェントを並列に動かせるようにします。サブエージェントは社員と同じ道具・書いてよい場所の中で動きます。使用量が増えます。オンにしたあと、人事で社員に付けます。規模は設定 › 実行管理で決めます",
+    "サブエージェントを並列に動かします。使用量が増えます。",
+    "社員が1回の作業の中で、Claude Code の Workflow を使います。サブエージェントは、社員と同じ道具・書いてよい場所の中で動きます。オンにしたあと、人事で社員に付けます。規模は設定 › 実行管理で決めます。",
   ],
 ] as const;
 
 // AIDC の道具を渡す操作と接続（設定 › アクセス権限）。GitHub は接続した外部ツール（Q112）。準備と接続の設定は設定 › 外部ツール
 const AIDC_CAPS = [
-  ["browser", "ブラウザでの確認", "作ったページや画面を、AIDC が Chrome で開いて確認する"],
+  ["browser", "ブラウザでの確認", "作ったページや画面を、AIDC が Chrome で開いて確かめます。"],
   [
     "ios",
     "iOS での確認",
-    "社員が Expo で作った iPhone・iPad のアプリを、AIDC が iOS シミュレーターで開いて確認する。端末は毎回使い捨てで、別のサンドボックスで閉じ込め、その社員のサーバーだけを開く。Bash と合わせて使い、サンドボックスが「広い」かサンドボックスなしのプロジェクトで使える",
+    "Expo で作ったアプリを、iOS シミュレーターで開いて確かめます。",
+    "Bash と合わせて使い、サンドボックスが「広い」かサンドボックスなしのプロジェクトで使えます。端末は毎回使い捨てで、別のサンドボックスで閉じ込め、その社員のサーバーだけを開きます。",
   ],
   [
     "github",
     "GitHub",
-    "リポジトリを読み、作業用ブランチへの push と PR、試験が通った PR のマージ、版の印（リリース）を行う。操作は AIDC が sandbox の外で行い、トークンはAIに見せない",
+    "リポジトリを読み、push、PR、マージ、リリースを行います。",
+    "push は作業用ブランチだけ、マージは試験が通った PR だけです。操作は AIDC がサンドボックスの外で行い、トークンはAIに見せません。",
   ],
 ] as const;
 
@@ -105,9 +109,10 @@ export const PERMISSION_MODES = [
   [
     "auto",
     "auto（分類器が判断）",
-    "Claude Code の分類器が操作を1つずつ判断し、危ないものだけを止めます。続けて止められた操作と、サンドボックスの外で動かす操作はCEOに確認します。分類器の分だけ使用量が増えます。",
+    "分類器が危ない操作だけを止めます。その分、使用量が増えます。",
+    "Claude Code の分類器が、操作を1つずつ判断します。続けて止められた操作と、サンドボックスの外で動かす操作は、CEOに確認します。",
   ],
-  ["ask", "Manual（毎回CEOに聞く）", "範囲の外の操作は、すべてCEOに確認します。"],
+  ["ask", "Manual（毎回CEOに聞く）", "範囲の外の操作は、すべてCEOに確認します。", undefined],
 ] as const;
 
 export const permissionModeText = (v: string) => PERMISSION_MODES.find(([k]) => k === v)?.[1] ?? v;
@@ -119,11 +124,12 @@ function PermissionMode({ value, set }: TabProps) {
   const cur = PERMISSION_MODES.find(([k]) => k === mode);
   return (
     <section className="section">
-      <h3>権限プロンプト</h3>
-      <p className="muted">
-        部長とメンバーが、許されていない操作（作業フォルダの外への書き込み、サンドボックスの外でのコマンドなど）をしようとしたときの扱いです。断らずに受信箱へ確認を出し、社員は返事を30分まで待ちます。過ぎたら作業を区切り、答えると続きから再開します。プロジェクトごとに変えられます。
-      </p>
-      <Field label="権限モード" id={id} help={cur?.[2]}>
+      <SectionHead
+        title="権限プロンプト"
+        note="部長とメンバーが、許されていない操作をしようとしたときの扱いです。"
+        more="作業フォルダの外への書き込みや、サンドボックスの外でのコマンドなどが当てはまります。断らずに受信箱へ確認を出し、社員は返事を30分まで待ちます。過ぎたら作業を区切り、答えると続きから再開します。プロジェクトごとに変えられます。"
+      />
+      <Field label="権限モード" id={id} help={cur?.[2]} more={cur?.[3]}>
         <div className="seg">
           {PERMISSION_MODES.map(([v, label]) => (
             <button
@@ -141,7 +147,8 @@ function PermissionMode({ value, set }: TabProps) {
       <Field
         label="auto モードの拒否ルール"
         id={policyId}
-        help="auto モードの分類器に必ず止めさせることを1行に1つ書きます（例：本番のデータベースに触らない）。止めた操作は社員に返り、続けば確認が届きます。"
+        help="分類器に必ず止めさせることを、1行に1つ書きます。"
+        more="止めた操作は社員に返り、続けばCEOに確認が届きます。"
       >
         <textarea
           id={policyId}
@@ -160,17 +167,20 @@ export const FENCES = [
   [
     "standard",
     "作業フォルダだけ",
-    "コマンドが書けるのは作業フォルダだけで、通信もサーバーの待ち受けもできません。ライブラリを入れるなど通信が要るときは、社員が許可するドメインの追加をし、CEOに確認が届きます（「このプロジェクトでは今後も」で許すと、そのドメインへの通信は、コマンドが違っても次から確認なしで通ります）。サーバーが要る確認方法と iOS での確認は使えません。",
+    "書けるのは作業フォルダだけで、通信とサーバーの待ち受けはできません。",
+    "ライブラリを入れるなど通信が要るときは、社員が許可するドメインの追加をし、CEOに確認が届きます（「このプロジェクトでは今後も」で許すと、そのドメインへの通信は、コマンドが違っても次から確認なしで通ります）。サーバーが要る確認方法と iOS での確認は使えません。",
   ],
   [
     "wide",
     "広い",
-    "コマンドは、ホームフォルダ・Homebrew・アプリケーションのフォルダ・Mac の一時フォルダにも書け、どこへでも通信でき、この Mac の中でサーバーを立てられます。npm・pip などのライブラリは確認なしで入れられます（Homebrew での導入は、サンドボックスの外の実行としてCEOに確認が届きます）。あなたの書類などを書き換えること、どこへでも送ることもできます。",
+    "どこへでも通信でき、あなたの書類なども書き換えられます。",
+    "コマンドは、ホームフォルダ・Homebrew・アプリケーションのフォルダ・Mac の一時フォルダにも書け、どこへでも通信でき、この Mac の中でサーバーを立てられます。npm・pip などのライブラリは確認なしで入れられます（Homebrew での導入は、サンドボックスの外の実行としてCEOに確認が届きます）。",
   ],
   [
     "none",
     "サンドボックスなし",
-    "コマンドをサンドボックスの外で動かします。守りは権限モードだけになります（Manual では、コマンドのたびに確認が届きます）。",
+    "サンドボックスの外で動かします。守りは権限モードだけになります。",
+    "Manual では、コマンドのたびに確認が届きます。",
   ],
 ] as const;
 
@@ -186,13 +196,17 @@ function FenceSetting({ value, set }: TabProps) {
   const cur = FENCES.find(([k]) => k === fence);
   return (
     <section className="section">
-      <h3>サンドボックス</h3>
-      <p className="muted">
-        Bash
-        の権限を持つ部長とメンバーのコマンドを、どこまで閉じ込めるかです。プロジェクトごとに変えられ、サンドボックスなしはプロジェクトの詳細でだけ選べます。
-        {FENCE_KEEPS}
-      </p>
-      <Field label="会社全体の既定" id={id} help={cur?.[2]}>
+      <SectionHead
+        title="サンドボックス"
+        note="Bash の権限を持つ部長とメンバーのコマンドを、どこまで閉じ込めるかです。"
+        more={
+          <>
+            <p>プロジェクトごとに変えられます。サンドボックスなしは、プロジェクトの詳細でだけ選べます。</p>
+            <p>{FENCE_KEEPS}</p>
+          </>
+        }
+      />
+      <Field label="会社全体の既定" id={id} help={cur?.[2]} more={cur?.[3]}>
         <div className="seg">
           {FENCES.filter(([k]) => k !== "none").map(([v, label]) => (
             <button
@@ -223,7 +237,8 @@ export function PermissionStop({ value, set }: TabProps) {
       <Field
         label="権限モード"
         id={id}
-        help="異変に気づいたときは、Manual（毎回CEOに聞く）にできます。auto に戻すのはPCで行います。"
+        help="Manual（毎回CEOに聞く）に変えられます。戻すのはPCで行います。"
+        more="異変に気づいたときに使います。"
       >
         <div className="seg">
           {PERMISSION_MODES.map(([v, label]) => (
@@ -244,7 +259,8 @@ export function PermissionStop({ value, set }: TabProps) {
       <Field
         label="サンドボックス"
         id={fenceId}
-        help="異変に気づいたときは、サンドボックス「作業フォルダだけ」に狭められます。サンドボックス「広い」に戻すのはPCで行います。"
+        help="「作業フォルダだけ」に狭められます。戻すのはPCで行います。"
+        more="異変に気づいたときに使います。"
       >
         <div className="seg">
           {FENCES.filter(([k]) => k !== "none").map(([v, label]) => (
@@ -283,10 +299,18 @@ function Folders({ value, set }: TabProps) {
   };
   return (
     <section className="section">
-      <h3>専用フォルダに選べる場所</h3>
-      <p className="muted">
-        プロジェクトの専用フォルダ（AIが成果物を書き込むPCのフォルダ）を、登録した場所の中に限ります。ここに登録しただけでは、社員は書き込めません。書けるのは、プロジェクトで選んだ専用フォルダの中だけです。登録がなければ、AIDCのデータ領域・ドライブ・ホームフォルダそのもの以外を選べます。登録した場所の外にある専用フォルダのプロジェクトは、実行の時点で止めて理由を示します。
-      </p>
+      <SectionHead
+        title="専用フォルダに選べる場所"
+        note="プロジェクトの専用フォルダを、登録した場所の中に限ります。"
+        more={
+          <ul>
+            <li>専用フォルダは、AIが成果物を書き込むPCのフォルダです。</li>
+            <li>登録しただけでは、社員は書き込めません。書けるのは、プロジェクトで選んだ専用フォルダの中だけです。</li>
+            <li>登録がなければ、AIDCのデータ領域・ドライブ・ホームフォルダそのもの以外を選べます。</li>
+            <li>登録した場所の外に専用フォルダがあるプロジェクトは、実行の時点で止めて理由を示します。</li>
+          </ul>
+        }
+      />
       <Notice text={error} />
       {list.length > 0 ? (
         <ul className="plain-list">
@@ -343,13 +367,15 @@ function Capabilities({
     );
   return (
     <section className="section">
-      <h3>{list === CLAUDE_CODE_CAPS ? "Claude Code の操作" : "AIDC の操作と接続"}</h3>
-      <p className="muted">
-        {list === CLAUDE_CODE_CAPS
-          ? "社員に Claude Code のツール（WebSearch・WebFetch・Bash・UltraCode）を渡す操作の、アプリ全体のオン・オフです。"
-          : "社員に AIDC の道具を渡す操作と、接続した外部ツールの、アプリ全体のオン・オフです。"}
-        外した操作は、社員・プロジェクトの権限にあっても使えず、権限の追加の依頼も受け付けません。権限の設定は書き換えないため、ここで戻せば元どおり使えます。
-      </p>
+      <SectionHead
+        title={list === CLAUDE_CODE_CAPS ? "Claude Code の操作" : "AIDC の操作と接続"}
+        note={
+          list === CLAUDE_CODE_CAPS
+            ? "社員に Claude Code のツールを渡す操作の、アプリ全体のオン・オフです。"
+            : "AIDC の道具を渡す操作と外部ツールの、アプリ全体のオン・オフです。"
+        }
+        more="外した操作は、社員・プロジェクトの権限にあっても使えず、権限の追加の依頼も受け付けません。権限の設定は書き換えないため、ここで戻せば元どおり使えます。"
+      />
       <div className="cap-hand">
         <p>ここで選んだだけでは、だれも使えません。使う社員にも持たせます。</p>
         {hasDept && (
@@ -359,18 +385,20 @@ function Capabilities({
         )}
       </div>
       <ul className="cap-list">
-        {list.map(([k, label, what]) => (
+        {list.map(([k, label, what, more]) => (
           <li key={k}>
-            <label className="cap-row">
-              <input
-                type="checkbox"
-                className="chk"
-                checked={on.includes(k)}
-                aria-describedby={`${id}-${k}`}
-                onChange={(e) => toggle(k, e.target.checked)}
-              />
-              <span className="cap-name">{label}</span>
-            </label>
+            <WithMore more={more}>
+              <label className="cap-row">
+                <input
+                  type="checkbox"
+                  className="chk"
+                  checked={on.includes(k)}
+                  aria-describedby={`${id}-${k}`}
+                  onChange={(e) => toggle(k, e.target.checked)}
+                />
+                <span className="cap-name">{label}</span>
+              </label>
+            </WithMore>
             {on.includes(k) && org && (
               <span className={holders(k) ? "cap-holders" : "cap-holders none"}>
                 {holders(k) ? `${holders(k)}名が持っています` : "持っている社員はいません"}
@@ -426,17 +454,20 @@ export const EXTERNAL_LEVELS = [
   [
     "all",
     "権限のとおり",
-    "社員・プロジェクトの権限とサンドボックスのとおりに、WebSearch・WebFetch、コマンドの通信、Claude Code の MCP・プラグイン、接続を許可します。",
+    "社員・プロジェクトの権限とサンドボックスのとおりに許可します。",
+    "許可するのは、WebSearch・WebFetch、コマンドの通信、Claude Code の MCP・プラグイン、接続です。",
   ],
   [
     "read",
     "読むだけにする",
-    "接続をすべて「読む」の段階に下げ、書く・送る操作を止めます。Claude Code の MCP・プラグインは許可せず、サンドボックス「広い」・サンドボックスなしも「作業フォルダだけ」と同じ通信先にします（許可するドメインの追加は、CEOの確認で許せます）。WebSearch・WebFetch は使えます。",
+    "接続を「読む」に下げ、書く・送る操作を止めます。",
+    "Claude Code の MCP・プラグインは許可せず、サンドボックス「広い」・サンドボックスなしも「作業フォルダだけ」と同じ通信先にします（許可するドメインの追加は、CEOの確認で許せます）。WebSearch・WebFetch は使えます。",
   ],
   [
     "none",
     "すべて止める",
-    "WebSearch・WebFetch、Claude Code の MCP・プラグイン、接続、コマンドの外への通信（許可するドメインの追加も）をすべて止めます。iOS での確認は、端末が外へ送れないため使えます。作業中の社員は送信の道具が断られ、部長に報告します。",
+    "Web、MCP・プラグイン、接続、コマンドの外への通信を止めます。",
+    "許可するドメインの追加も止めます。iOS での確認は、端末が外へ送れないため使えます。作業中の社員は送信の道具が断られ、部長に報告します。",
   ],
 ] as const;
 
@@ -459,7 +490,15 @@ function External({ value, set }: TabProps) {
       <Field
         label="送ってよい範囲"
         id={id}
-        help={`${cur?.[2] ?? ""}どれを選んでも権限の設定は消さず、「権限のとおり」に戻せばそのまま使えます。止める・下げる操作はスマホ・タブレットからもでき、広げる操作はPCでだけ行えます。`}
+        help={cur?.[2]}
+        more={
+          <>
+            <p>{cur?.[3]}</p>
+            <p>
+              どれを選んでも権限の設定は消さず、「権限のとおり」に戻せばそのまま使えます。止める・下げる操作はスマホ・タブレットからもでき、広げる操作はPCでだけ行えます。
+            </p>
+          </>
+        }
       >
         <div className="seg">
           {EXTERNAL_LEVELS.map(([v, label]) => (
@@ -591,11 +630,7 @@ export function ExternalStop({ value, set }: TabProps) {
   return (
     <section className="section">
       <h3>外部への送信</h3>
-      <Field
-        label="送ってよい範囲"
-        id={id}
-        help="異変に気づいたときは、ここで止められます。下げる・止める操作はこの端末からでき、広げる操作はPCで行います。"
-      >
+      <Field label="送ってよい範囲" id={id} help="異変に気づいたら、ここで止められます。広げるのはPCで行います。">
         <div className="seg">
           {EXTERNAL_LEVELS.map(([v, label], i) => (
             <button
@@ -621,11 +656,12 @@ function Safety() {
   const list = useLive<SafetyDevice[]>("/api/access/safety", ["settings"]);
   return (
     <section className="section" aria-labelledby="safety-h">
-      <h3 id="safety-h">安全装置</h3>
-      <p className="muted">
-        接続（GitHub
-        など外部ツールの操作）には、次の安全装置が常に付きます。権限や段階の設定では外せません。安全装置で断った操作は、どの安全装置で断ったかを社員に返し、記録に残します。
-      </p>
+      <SectionHead
+        id="safety-h"
+        title="安全装置"
+        note="接続に常に付く歯止めです。権限や段階の設定では外せません。"
+        more="接続は、GitHub など外部ツールの操作です。安全装置で断った操作は、どの安全装置で断ったかを社員に返し、記録に残します。"
+      />
       <Notice text={list.error} />
       {list.data && (
         <dl className="safety">

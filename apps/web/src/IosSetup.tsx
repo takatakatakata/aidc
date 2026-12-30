@@ -43,7 +43,8 @@ export function IosSetup() {
       id="ios"
       title="iOS シミュレーター"
       ready={s?.ready}
-      purpose="iOS での確認で、社員が Expo で作った iPhone・iPad のアプリを、この Mac の iOS シミュレーターの Expo Go で開いて確認するために使います。端末は毎回使い捨てで、別のサンドボックスで閉じ込めます。"
+      purpose="社員が Expo で作ったアプリを、この Mac で開いて確かめるために使います。"
+      more="権限「iOS での確認」で、iOS シミュレーターの Expo Go を使います。端末は毎回使い捨てで、別のサンドボックスで閉じ込めます。"
       steps={IOS_STEPS}
     >
       <Notice text={error ?? ios.error} />
@@ -91,7 +92,7 @@ export function IosSetup() {
             </button>
           )}
           <p className="muted">
-            使える Expo の SDK は {s.sdk} です。確認している間は、約1.6GBの空き容量とメモリを使います（同時に1台まで）。
+            Expo の SDK は {s.sdk} です。確認中は、約1.6GBの空き容量とメモリを使います（同時に1台まで）。
           </p>
         </>
       )}

@@ -25,7 +25,7 @@ test("データ管理で、今すぐバックアップし、機密値を登録�
     const win = await app.firstWindow();
     await expect(win.getByRole("heading", { name: "AIDC" })).toBeVisible();
     await win.getByRole("button", { name: "設定", exact: true }).click();
-    await win.getByRole("button", { name: "データ管理" }).click();
+    await win.getByRole("tab", { name: "データ管理" }).click();
 
     // 保存場所とバックアップ
     await expect(win.getByText(dataDir, { exact: true })).toBeVisible();

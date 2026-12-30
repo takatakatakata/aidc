@@ -16,8 +16,9 @@ import { useApp } from "./context.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
 import { type PickedRef, RefPicker } from "./Library.tsx";
 import { deptName, personName, projectState, waitsForCeo, when } from "./labels.ts";
+import { currentLayout } from "./phone.ts";
 import { ScheduleEditor } from "./Schedule.tsx";
-import { Icon, Notice, Sheet } from "./ui.tsx";
+import { Icon, Notice, PhoneRow, Sheet, WithMore } from "./ui.tsx";
 
 type Back = { onBack?: () => void };
 
@@ -79,7 +80,19 @@ export function ProjectList({ onBack }: Back) {
             : "該当するプロジェクトはありません。"}
         </p>
       )}
-      {rows.length > 0 && (
+      {rows.length > 0 && currentLayout() === "phone" && (
+        <ul className="ph-rows">
+          {rows.map((p) => (
+            <PhoneRow
+              key={p.id}
+              title={p.title}
+              sub={<ProjectSub p={p} />}
+              onClick={() => nav.open({ kind: "project", id: p.id })}
+            />
+          ))}
+        </ul>
+      )}
+      {rows.length > 0 && currentLayout() !== "phone" && (
         <table className="t">
           <thead>
             <tr>
@@ -114,6 +127,24 @@ export function ProjectList({ onBack }: Back) {
         </table>
       )}
     </Sheet>
+  );
+}
+
+/** スマホの一覧の補足：状態、部署、定期実行、ステップ、CEOの対応、更新。値のない項目は出さない */
+function ProjectSub({ p }: { p: ProjectSummary }) {
+  const { org } = useApp();
+  const facts = [
+    p.departmentId && deptName(org, p.departmentId),
+    p.recurring,
+    p.stepsTotal > 0 && `ステップ ${p.stepsDone}/${p.stepsTotal}`,
+    p.openRequests > 0 && `CEOの対応 ${p.openRequests}件`,
+    `更新 ${when(p.updatedAt)}`,
+  ].filter(Boolean);
+  return (
+    <>
+      <span className={waitsForCeo(p.phase) ? "state wait" : "state"}>{projectState(p)}</span>
+      <span>{facts.join("・")}</span>
+    </>
   );
 }
 
@@ -299,7 +330,8 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
           label="参考資料"
           id="pf-refs"
           optional
-          help="資料室の資料を選ぶと、部署はその資料を読めます。他部署の資料は、選んだ時点の版を読み取りだけで参照します。会社の資料室の資料は選ばなくても参照できます"
+          help="選んだ資料を、部署が読めるようになります。"
+          more="他部署の資料は、選んだ時点の版を読み取りだけで参照します。会社の資料室の資料は、選ばなくても参照できます。"
         >
           <div className="stack">
             <RefPicker
@@ -322,7 +354,8 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
           label="使う素材"
           id="pf-assets"
           optional
-          help="資料室の「素材」に入れた素材から、このプロジェクトで社員に許可するものを選びます。依頼したあとも、プロジェクトの詳細から変えられます"
+          help="このプロジェクトで社員に許可する素材を選びます。"
+          more="資料室の「素材」に入れたものから選びます。依頼したあとも、プロジェクトの詳細から変えられます。"
         >
           <AssetPicker
             id="pf-assets"
@@ -337,7 +370,8 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
           label="専用フォルダ"
           id="pf-folder"
           optional
-          help="成果物を置く場所を決めたいときや、既存のコードなどを使うとき（コピーを入れておく）に選びます。各回はこのフォルダで作業し、AIDCによる書き込みはこのフォルダの中に限ります。選ばなければ AIDC の回ごとの作業フォルダに置きます。部署に依頼したあとは変えられません"
+          help="部署に依頼したあとは変えられません。"
+          more="成果物を置く場所を決めたいときや、既存のコードなどを使うとき（コピーを入れておく）に選びます。各回はこのフォルダで作業し、AIDCによる書き込みはこのフォルダの中に限ります。選ばなければ、AIDC の回ごとの作業フォルダに置きます。"
         >
           <FolderPicker
             value={folder}
@@ -351,7 +385,8 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
           label="定期実行"
           id="pf-recurring"
           optional
-          help="部署に依頼すると初回が始まり、2回目からは予定の時刻に始まります。2回目以降は前回の計画書を流用し、計画書の確認は行いません"
+          help="2回目からは、計画書の確認を行わずに始まります。"
+          more="部署に依頼すると初回が始まり、2回目からは予定の時刻に始まります。2回目以降は、前回の計画書を流用します。"
         >
           <div>
             <label className="switch">
@@ -449,22 +484,28 @@ export function Field({
   required,
   optional,
   help,
+  more,
   children,
 }: {
   label: string;
   id: string;
   required?: boolean;
   optional?: boolean;
+  /** いつも見せる説明。1文、全角40字まで */
   help?: string;
+  /** 「?」で開く補足 */
+  more?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <div className="field">
-      <label htmlFor={id}>
-        {label}
-        {required && <span className="req">必須</span>}
-        {optional && <span className="req">任意</span>}
-      </label>
+      <WithMore more={more}>
+        <label htmlFor={id}>
+          {label}
+          {required && <span className="req">必須</span>}
+          {optional && <span className="req">任意</span>}
+        </label>
+      </WithMore>
       {children}
       {help && <span className="help">{help}</span>}
     </div>
@@ -599,7 +640,7 @@ export function RequestToDepartment({ id, onBack }: { id: string } & Back) {
       }
     >
       <p className="lead">
-        依頼を受けた部長が計画書を作り、CEOの確認を求めます。1つの部署が進めるプロジェクトは一度に1つです。
+        部長が計画書を作り、CEOの確認を求めます。1つの部署が一度に進めるのは1つです。
         {recurring && `定期プロジェクト（${res.data?.recurring}）は、2回目から予定の時刻に始まります。`}
       </p>
       <fieldset className="choices">

@@ -117,7 +117,7 @@ test("部長とメンバーの権限を、部署の一覧からまとめて変�
   try {
     // iOS での確認は、アプリ全体で選んでから持たせる。選んだだけではだれも使えないことを示す
     await dock(win).getByRole("button", { name: "設定", exact: true }).click();
-    await win.getByRole("button", { name: "アクセス権限" }).click();
+    await win.getByRole("tab", { name: "アクセス権限" }).click();
     await win.getByLabel("iOS での確認").check();
     await expect(win.getByText("持っている社員はいません")).toHaveCount(1);
     await expect(win.getByText(/名が持っています/).first()).toBeVisible();

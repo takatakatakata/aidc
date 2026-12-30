@@ -7,7 +7,7 @@ import type {
   TrashItem,
 } from "@aidc/shared";
 import { APPLICATION_TYPE_LABEL, type Placement } from "@aidc/shared";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AssetShelfView } from "./Assets.tsx";
 import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
@@ -15,7 +15,7 @@ import { FileBrowser, restOf } from "./FileBrowser.tsx";
 import { DOCUMENT_KIND, personName, when } from "./labels.ts";
 import { MarkdownView } from "./Markdown.tsx";
 import { isPhone } from "./phone.ts";
-import { Icon, Notice, Sheet } from "./ui.tsx";
+import { Icon, Notice, Sheet, TabBar, TabPanel } from "./ui.tsx";
 
 // 資料室（要件「資料室」「資料の閲覧」）。部署ごと・会社の資料室を、プロジェクトと回ごとに分けて並べる。
 // 資料は開いて読める：Markdown は整形、PDF はページごと、動画はプレビュー・字幕・情報、画像はそのまま
@@ -77,6 +77,8 @@ export function LibrarySheet({ place: initial, onBack }: { place?: string } & Ba
   const inTrash = place === "trash";
   const inAssets = place === "assets";
   const current = inTrash || inAssets ? undefined : (places.data?.find((p) => p.id === place) ?? places.data?.[0]);
+  const tabsId = useId();
+  const shown = inTrash ? "trash" : inAssets ? "assets" : (current?.id ?? "");
   const docs = useLive<DocumentInfo[]>(current ? `/api/library/${current.id}` : null, ["library", "projects"]);
   const [adding, setAdding] = useState(false);
   const apps = useLive<ApplicationSummary[]>(
@@ -89,80 +91,55 @@ export function LibrarySheet({ place: initial, onBack }: { place?: string } & Ba
   return (
     <Sheet
       title="資料室"
-      sub="部署ごとに成果物と途中の資料を保管します。他部署の資料は、プロジェクトの参考資料に指定したときだけ参照されます。"
+      sub="他部署の資料は、プロジェクトの参考資料に指定したときだけ参照されます。"
       onClose={nav.close}
       onBack={onBack}
       wide
+      tabs={
+        <TabBar
+          id={tabsId}
+          label="資料室"
+          tabs={[
+            ...(places.data ?? []).map((p) => [p.id, `${p.name}（${p.count}）`] as const),
+            ["assets", "素材"],
+            ["trash", `ゴミ箱（${trash.data?.length ?? 0}）`],
+          ]}
+          value={shown}
+          onChange={(k) => {
+            setPlace(k);
+            setAdding(false);
+          }}
+        />
+      }
     >
-      <div className="seg" role="tablist" aria-label="資料室">
-        {(places.data ?? []).map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            role="tab"
-            aria-selected={p.id === current?.id}
-            className={p.id === current?.id ? "active" : ""}
-            onClick={() => {
-              setPlace(p.id);
-              setAdding(false);
-            }}
-          >
-            {p.name}
-            <span className="muted">（{p.count}）</span>
-          </button>
-        ))}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={inAssets}
-          className={inAssets ? "active" : ""}
-          onClick={() => {
-            setPlace("assets");
-            setAdding(false);
-          }}
-        >
-          素材
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={inTrash}
-          className={inTrash ? "active" : ""}
-          onClick={() => {
-            setPlace("trash");
-            setAdding(false);
-          }}
-        >
-          ゴミ箱
-          <span className="muted">（{trash.data?.length ?? 0}）</span>
-        </button>
-      </div>
-      {inTrash && <TrashView items={trash.data} error={trash.error} />}
-      {inAssets && <AssetShelfView />}
-      <Notice text={places.error ?? docs.error} />
-      {current && (
-        <div className="lib-head">
-          <p className="muted lib-note">
-            {current.id === "company"
-              ? "会社共通の資料は、すべての部署から参照できます。解体した部署の資料は「旧〇〇部」にあります。"
-              : `${current.name}の部長とメンバーが、担当の作業に必要な範囲で参照します。`}
-          </p>
-          {!adding && (
-            <button type="button" className="btn" onClick={() => setAdding(true)}>
-              <Icon name="plus" />
-              資料を追加
-            </button>
-          )}
-        </div>
-      )}
-      {current && adding && <AddDocument place={current} onDone={() => setAdding(false)} />}
-      {current && docs.data && <FileBrowser key={current.id} docs={rows} place={placeOf} rootLabel={current.name} />}
-      {current && (apps.data?.length ?? 0) > 0 && (
-        <section className="section">
-          <h3>利用申請書</h3>
-          <ApplicationTable rows={apps.data ?? []} />
-        </section>
-      )}
+      <TabPanel id={tabsId} value={shown}>
+        {inTrash && <TrashView items={trash.data} error={trash.error} />}
+        {inAssets && <AssetShelfView />}
+        <Notice text={places.error ?? docs.error} />
+        {current && (
+          <div className="lib-head">
+            <p className="muted lib-note">
+              {current.id === "company"
+                ? "すべての部署から参照できます。解体した部署の資料は「旧〇〇部」にあります。"
+                : "この部署の部長とメンバーが、担当の作業に必要な範囲で参照します。"}
+            </p>
+            {!adding && (
+              <button type="button" className="btn" onClick={() => setAdding(true)}>
+                <Icon name="plus" />
+                資料を追加
+              </button>
+            )}
+          </div>
+        )}
+        {current && adding && <AddDocument place={current} onDone={() => setAdding(false)} />}
+        {current && docs.data && <FileBrowser key={current.id} docs={rows} place={placeOf} rootLabel={current.name} />}
+        {current && (apps.data?.length ?? 0) > 0 && (
+          <section className="section">
+            <h3>利用申請書</h3>
+            <ApplicationTable rows={apps.data ?? []} />
+          </section>
+        )}
+      </TabPanel>
     </Sheet>
   );
 }
@@ -189,7 +166,7 @@ function TrashView({ items, error }: { items?: TrashItem[]; error?: string }) {
     <>
       <div className="lib-head">
         <p className="muted lib-note">
-          ゴミ箱の資料は、移してから30日たつと自動で削除します。元に戻す・完全に削除するはPCで行います。
+          移してから30日たつと自動で削除します。{isPhone() && "元に戻す操作はPCで行います。"}
         </p>
         {(items?.length ?? 0) > 0 && !confirm && !isPhone() && (
           <button type="button" className="btn danger" onClick={() => setConfirm({ kind: "all" })}>
@@ -788,6 +765,7 @@ export function RefPicker({ value, onChange }: { value: PickedRef[]; onChange(re
   const places = useLive<DocumentPlace[]>("/api/library", ["library", "org"]);
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<string>();
+  const tabsId = useId();
   const current = places.data?.find((p) => p.id === place) ?? places.data?.[0];
   const docs = useLive<DocumentInfo[]>(open && current ? `/api/library/${current.id}` : null, ["library"]);
   return (
@@ -824,47 +802,42 @@ export function RefPicker({ value, onChange }: { value: PickedRef[]; onChange(re
       {open && (
         <fieldset className="pickbox">
           <legend>参考資料にする資料</legend>
-          <div className="seg" role="tablist" aria-label="資料室">
-            {(places.data ?? []).map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                role="tab"
-                aria-selected={p.id === current?.id}
-                className={p.id === current?.id ? "active" : ""}
-                onClick={() => setPlace(p.id)}
-              >
-                {p.name}
-              </button>
-            ))}
-          </div>
-          {docs.data?.length === 0 && <p className="muted">資料はありません。</p>}
-          <ul className="plain checks">
-            {(docs.data ?? []).map((d) => (
-              <li key={d.id}>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={value.some((x) => x.id === d.id)}
-                    onChange={(e) =>
-                      onChange(
-                        e.target.checked
-                          ? [...value, { id: d.id, title: d.title, place: current?.name ?? "" }]
-                          : value.filter((x) => x.id !== d.id),
-                      )
-                    }
-                  />
-                  <span>
-                    {d.title}
-                    <span className="muted small">
-                      {" "}
-                      {groupOf(d)}・第{d.version}版
+          <TabBar
+            id={tabsId}
+            label="資料室"
+            tabs={(places.data ?? []).map((p) => [p.id, p.name] as const)}
+            value={current?.id ?? ""}
+            onChange={setPlace}
+          />
+          <TabPanel id={tabsId} value={current?.id ?? ""}>
+            {docs.data?.length === 0 && <p className="muted">資料はありません。</p>}
+            <ul className="plain checks">
+              {(docs.data ?? []).map((d) => (
+                <li key={d.id}>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={value.some((x) => x.id === d.id)}
+                      onChange={(e) =>
+                        onChange(
+                          e.target.checked
+                            ? [...value, { id: d.id, title: d.title, place: current?.name ?? "" }]
+                            : value.filter((x) => x.id !== d.id),
+                        )
+                      }
+                    />
+                    <span>
+                      {d.title}
+                      <span className="muted small">
+                        {" "}
+                        {groupOf(d)}・第{d.version}版
+                      </span>
                     </span>
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </TabPanel>
           <div className="btns">
             <button type="button" className="btn sm" onClick={() => setOpen(false)}>
               完了

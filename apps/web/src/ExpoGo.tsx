@@ -6,7 +6,7 @@ import { when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import { isPhone } from "./phone.ts";
 import { ToolSection } from "./ToolSection.tsx";
-import { Notice } from "./ui.tsx";
+import { Notice, SectionHead } from "./ui.tsx";
 
 // Expo Go に届ける（要件 Q122 (8)・Q112）。プロジェクトの詳細の項目と、設定 › 外部ツールの Expo の接続
 
@@ -109,11 +109,11 @@ export function ExpoSection({ projectId }: { projectId: string }) {
 
   return (
     <section className="pd-sec expo" aria-label="Expo に公開">
-      <h3>Expo に公開</h3>
-      <p className="muted small">
-        Expo（外部のサービス）に公開し、iPhone・iPad の Expo Go で開きます。PCが止まっていても開け、Web 版ではなく
-        iPhone 用のアプリとして動きます。公開のたびに、送るものを示して承認を求めます。
-      </p>
+      <SectionHead
+        title="Expo に公開"
+        note="外部のサービス Expo に公開し、iPhone・iPad の Expo Go で開きます。"
+        more="PCが止まっていても開け、Web 版ではなく iPhone 用のアプリとして動きます。公開のたびに、送るものを示して承認を求めます。"
+      />
       <Notice text={error} />
       {published && !working && (
         <div className="expo-published">
@@ -286,7 +286,8 @@ export function ExpoSettings() {
       id="expo"
       title="Expo"
       ready={v ? v.registered && v.status.ok !== false : undefined}
-      purpose="Expo のアプリを、プロジェクトの詳細の「Expo に公開」で Expo に公開し、iPhone の Expo Go で開くために使います。使うのは CEO の操作だけで、社員は使えません。トークンはこの Mac のキーチェーンに暗号化して保存し、AI・保存データ・記録・画面には出しません。"
+      purpose="Expo のアプリを公開し、iPhone の Expo Go で開くために使います。"
+      more="プロジェクトの詳細の「Expo に公開」で使います。使うのは CEO の操作だけで、社員は使えません。トークンはこの Mac のキーチェーンに暗号化して保存し、AI・保存データ・記録・画面には出しません。"
       steps={EXPO_STEPS}
     >
       <Notice text={view.error} />

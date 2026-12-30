@@ -9,7 +9,7 @@ import { POSITION, projectState } from "./labels.ts";
 import { AddMembers, NameWithAvatar } from "./Personnel.tsx";
 import { Field } from "./Projects.tsx";
 import { isPhone } from "./phone.ts";
-import { Icon, Notice, Sheet } from "./ui.tsx";
+import { Icon, Notice, SectionHead, Sheet, WithMore } from "./ui.tsx";
 
 // 人事 › 部署の管理：作成・詳細・メンバーの追加と外す・部長とメンバーの権限・解体（要件「部署の作成」「部署の解体」、Q110・Q121）
 
@@ -235,7 +235,8 @@ function DeptCreate({ onCreated }: { onCreated(id: string): void }) {
       <Field
         label="部長"
         id="d-boss"
-        help="部長は役割「マネジメント」の共通スキルで動きます。部長ごとの違いは個別スキルと社員の権限です。"
+        help="役割「マネジメント」の共通スキルで動きます。"
+        more="部長ごとの違いは、個別スキルと社員の権限です。"
       >
         <select id="d-boss" value={boss} onChange={(e) => setBoss(e.target.value)}>
           <option value="later">後で設定</option>
@@ -411,9 +412,9 @@ function DeptDetail({ d, caps }: { d: Department; caps?: boolean }) {
             </button>
             <AddMembers dept={d} label="未配属の部長を任命" />
           </div>
-          <p className="muted small">
-            権限は部長ごとに持ちます。前の部長がいた部署では、新しい部長の権限を前の部長にそろえることもできます。
-          </p>
+          <WithMore more="前の部長がいた部署では、新しい部長の権限を前の部長にそろえることもできます。">
+            <p className="muted small">権限は部長ごとに持ちます。</p>
+          </WithMore>
         </section>
       )}
 
@@ -480,10 +481,12 @@ function DeptDetail({ d, caps }: { d: Department; caps?: boolean }) {
       </section>
 
       <section className="section" ref={capsRef} aria-labelledby="dept-caps-h">
-        <h3 id="dept-caps-h">部長とメンバーの権限</h3>
-        <p className="muted small">
-          権限は社員が1人ずつ持ち、別の部署に移ってもついていきます。「全員」の行では、現在この部署にいる社員をまとめて変更します。プロジェクトの間だけの権限は、申請を承認したときに別に足されます。
-        </p>
+        <SectionHead
+          id="dept-caps-h"
+          title="部長とメンバーの権限"
+          note="権限は社員が1人ずつ持ち、異動してもついていきます。"
+          more="「全員」の行では、現在この部署にいる社員をまとめて変更します。プロジェクトの間だけの権限は、申請を承認したときに別に足されます。"
+        />
         <DeptCapabilities d={d} members={members} />
       </section>
 

@@ -30,11 +30,11 @@ test("新しい版があれば左上に示し、閉じられる。設定で確�
 
     // 設定 › 初回設定手順にも示す
     await toolbar(win).getByRole("button", { name: "設定" }).click();
-    await win.getByRole("button", { name: "初回設定手順", exact: true }).click();
+    await win.getByRole("tab", { name: "初回設定手順", exact: true }).click();
     await expect(win.getByText(`現在の版は ${version} です。新しい版 9.9.9 があります。`)).toBeVisible();
 
     // 設定 › 実行管理で止めると示さない
-    await win.getByRole("button", { name: "実行管理", exact: true }).click();
+    await win.getByRole("tab", { name: "実行管理", exact: true }).click();
     await win.getByLabel("新しい版の確認").uncheck();
     await win.getByRole("button", { name: "保存", exact: true }).click();
     await expect(notice).toBeHidden();

@@ -27,9 +27,26 @@ test("実行管理・オフィス表示・アクセス権限を変えると、�
     await expect(win.getByRole("heading", { name: "AIDC" })).toBeVisible();
     await expect(win.locator(".of-plaque", { hasText: "企画部" })).toContainText("待機中");
 
-    // 実行管理
+    // 画面の共通の決まり（要件 Q132）：タブを替えても高さは変わらず、保存は送らなくても見える。補足はその場に開く
     await win.getByRole("button", { name: "設定", exact: true }).click();
-    await win.getByRole("button", { name: "実行管理" }).click();
+    const sheet = win.getByRole("dialog", { name: "設定" });
+    const heights = new Set<number>();
+    for (const name of ["Claude Code", "実行管理", "通知設定", "会社情報", "アクセス権限"]) {
+      await sheet.getByRole("tab", { name, exact: true }).click();
+      heights.add(Math.round((await sheet.boundingBox())?.height ?? 0));
+      if (name !== "会社情報")
+        await expect(sheet.getByRole("button", { name: "保存", exact: true })).toBeInViewport({ ratio: 1 });
+    }
+    expect(heights.size).toBe(1);
+    await sheet.getByRole("tab", { name: "実行管理" }).click();
+    const more = sheet.getByRole("button", { name: "補足" }).first();
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await more.click();
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    await expect(sheet.getByText(/AIDC全体の数です/)).toBeVisible();
+
+    // 実行管理
+    await win.getByRole("tab", { name: "実行管理" }).click();
     await win.getByLabel("1回の作業の時間の上限").fill("45");
     await win.getByRole("button", { name: "すぐに止める" }).click();
     await win.getByRole("button", { name: "中断して待つ" }).click();
@@ -40,7 +57,7 @@ test("実行管理・オフィス表示・アクセス権限を変えると、�
     await expect(win.getByRole("cell", { name: "自動で続ける → 中断して待つ" })).toBeVisible();
 
     // オフィス表示
-    await win.getByRole("button", { name: "オフィス表示" }).click();
+    await win.getByRole("tab", { name: "オフィス表示" }).click();
     await win.getByLabel("社員の動き").uncheck();
     await win.getByRole("button", { name: "部署名だけ" }).click();
     await win.getByLabel("最初に開くエリア").selectOption({ label: "企画部の部屋" });
@@ -50,10 +67,10 @@ test("実行管理・オフィス表示・アクセス権限を変えると、�
     await expect(win.getByRole("cell", { name: "オフィス全体 → 企画部" })).toBeVisible();
 
     // Claude Code：Bash のアプリ全体のオン・オフはここにある（v0.108）。タブを移っても変更は残る
-    await win.getByRole("button", { name: "Claude Code", exact: true }).click();
+    await win.getByRole("tab", { name: "Claude Code", exact: true }).click();
     await win.getByLabel("Bash").uncheck();
     // アクセス権限
-    await win.getByRole("button", { name: "アクセス権限" }).click();
+    await win.getByRole("tab", { name: "アクセス権限" }).click();
     await expect(win.getByLabel("Bash")).toHaveCount(0);
     await expect(win.getByText("登録していません（制限しない）")).toBeVisible();
     await win.getByRole("button", { name: "場所を追加" }).click();
@@ -95,7 +112,7 @@ test("実行管理・オフィス表示・アクセス権限を変えると、�
     await register.click();
     await expect(win.getByText(`github_pat_x1Y2…x1Y2`)).toBeVisible();
     await expect(ghConn.getByRole("button", { name: "接続を確認" })).toBeVisible();
-    await win.getByRole("button", { name: "アクセス権限" }).click();
+    await win.getByRole("tab", { name: "アクセス権限" }).click();
     await expect(win.getByRole("cell", { name: /→ .*、GitHub$/ })).toBeVisible();
     await expect(win.locator(".cap-ready")).toHaveCount(0);
     await expect(win.getByRole("button", { name: "保存", exact: true })).toBeDisabled();

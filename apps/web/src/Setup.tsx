@@ -11,7 +11,7 @@ import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { useHealth } from "./Status.tsx";
 import { useUpdate } from "./Update.tsx";
-import { Icon, Notice, Sheet } from "./ui.tsx";
+import { Icon, Notice, Sheet, WithMore } from "./ui.tsx";
 
 // 初回の案内（要件定義書 Q011・開発計画 M10）：Claude Code の導入とログイン、作業フォルダの選択、使い始め方。
 // 初めて起動したときに開き、閉じたら終えたことにする。設定 › 初回設定手順から開き直せる（PCでだけ）
@@ -100,11 +100,11 @@ function AgentStep({ initial }: { initial?: AgentStatus }) {
   const state = agent ? agentSetupState(agent) : undefined;
   return (
     <section className="section">
-      <p>
-        AIDC は、この Mac に入っている Claude Code を起動して、AI の社員を動かします。Claude Code
-        は同梱していないので、ご自身で入れて、Claude の有料プラン（Pro・Max など）でログインしてください。AIDC
-        はログイン情報を読まず、保存もしません。
-      </p>
+      <WithMore more="Claude Code は同梱していないので、ご自身で入れてください。AIDC はログイン情報を読まず、保存もしません。">
+        <p>
+          AI の社員は、この Mac の Claude Code で動きます。Claude の有料プラン（Pro・Max など）でのログインが要ります。
+        </p>
+      </WithMore>
       <div className="setup-state" aria-live="polite">
         {state ? (
           <>
@@ -216,10 +216,9 @@ function FolderStep({ dataDir }: { dataDir?: string }) {
   };
   return (
     <section className="section">
-      <p>
-        既存のコードや資料を使うプロジェクトでは、AI が作業するフォルダ（専用フォルダ）を Mac
-        の中から選べます。専用フォルダを置く場所を選んでおくと、AI が書き込めるのはその中だけになります。
-      </p>
+      <WithMore more="既存のコードや資料を使うプロジェクトでは、AI が作業するフォルダ（専用フォルダ）を Mac の中から選べます。">
+        <p>専用フォルダを置く場所を選んでおくと、AI が書き込めるのはその中だけになります。</p>
+      </WithMore>
       {list.length > 0 ? (
         <ul className="plain-list">
           {list.map((f) => (

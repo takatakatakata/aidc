@@ -8,9 +8,10 @@ import { Room as MsgRoom } from "./MessagePanel.tsx";
 import { isOpenOp, OpConfirmCard } from "./OpConfirmCard.tsx";
 import { standalone } from "./Push.tsx";
 import { setSwitchGuard } from "./phone.ts";
-import { OfflineBar, type OpenLink, PC_ONLY_NOTE, ThisDevice, useOpenLinks } from "./RemoteParts.tsx";
+import { OfflineBar, type OpenLink, PC_ONLY_LIST, PC_ONLY_NOTE, ThisDevice, useOpenLinks } from "./RemoteParts.tsx";
 import { RequestCard } from "./RequestCard.tsx";
 import { TopSheet, useSheetStack } from "./Sheets.tsx";
+import { PhoneRow, TabBar, TabPanel, WithMore } from "./ui.tsx";
 import { useShownOpen } from "./useShown.ts";
 import { VerifyDialog } from "./Verify.tsx";
 
@@ -101,6 +102,8 @@ export function PhoneMain({ device }: { device: Device }) {
       setRoot(r);
       setStack(r);
       if (k === "message" && tab === "message") setRoom(null);
+      // 前の画面で送った位置を残さず、上の操作から見せる（要件 Q132 (1)）
+      window.scrollTo(0, 0);
     });
   const open = [...(inbox.data ?? []).filter(isOpen), ...(ops.data ?? []).filter(isOpenOp)];
   const data: AppData = {
@@ -125,19 +128,16 @@ export function PhoneMain({ device }: { device: Device }) {
           <header className="ph-header">
             <h1 className="ph-title">{title}</h1>
             {tab === "people" && (
-              <div className="seg ph-seg">
-                {PEOPLE.map(([k, label, st]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    className={peopleKey === k ? "active" : ""}
-                    aria-pressed={peopleKey === k}
-                    onClick={() => go("people", [st])}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <TabBar
+                id="people"
+                label="人事"
+                tabs={PEOPLE.map(([k, label]) => [k, label] as const)}
+                value={peopleKey}
+                onChange={(k) => {
+                  const st = PEOPLE.find(([p]) => p === k)?.[2];
+                  if (st) go("people", [st]);
+                }}
+              />
             )}
           </header>
         )}
@@ -160,7 +160,13 @@ export function PhoneMain({ device }: { device: Device }) {
           {tab === "message" && room && <RoomView room={room} onRoom={setRoom} />}
           {root.length > 0 && (
             <div className="ph-sheet-root">
-              <TopSheet stack={stack.slice(0, root.length)} />
+              {tab === "people" ? (
+                <TabPanel id="people" value={peopleKey}>
+                  <TopSheet stack={stack.slice(0, root.length)} />
+                </TabPanel>
+              ) : (
+                <TopSheet stack={stack.slice(0, root.length)} />
+              )}
             </div>
           )}
           {tab === "settings" && <PhoneSettings device={device} />}
@@ -252,18 +258,14 @@ function Rooms({ onRoom }: { onRoom(r: Room): void }) {
   const departments = (org?.departments ?? []).filter((d) => !d.dissolved);
   const dissolved = (org?.departments ?? []).filter((d) => d.dissolved);
   const row = (key: string, name: string, sub: string, n: number, onClick: () => void, gone = false) => (
-    <li key={key}>
-      <button type="button" className={gone ? "ph-row gone" : "ph-row"} onClick={onClick}>
-        <span className="ph-row-text">
-          <span className="ph-row-title">{name}</span>
-          {sub && <span className="ph-row-sub">{sub}</span>}
-        </span>
-        {n > 0 && <span className="ph-row-count">{n}</span>}
-        <svg className="ph-row-go" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M9 5l7 7-7 7" />
-        </svg>
-      </button>
-    </li>
+    <PhoneRow
+      key={key}
+      title={name}
+      sub={sub}
+      end={n > 0 && <span className="ph-row-count">{n}</span>}
+      gone={gone}
+      onClick={onClick}
+    />
   );
   return (
     <>
@@ -330,17 +332,7 @@ function PhoneSettings({ device }: { device: Device }) {
     <>
       <ul className="ph-rows">
         {SETTINGS_LINKS.map(([name, sub, st]) => (
-          <li key={name}>
-            <button type="button" className="ph-row" onClick={() => nav.open(st)}>
-              <span className="ph-row-text">
-                <span className="ph-row-title">{name}</span>
-                <span className="ph-row-sub">{sub}</span>
-              </span>
-              <svg className="ph-row-go" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M9 5l7 7-7 7" />
-              </svg>
-            </button>
-          </li>
+          <PhoneRow key={name} title={name} sub={sub} onClick={() => nav.open(st)} />
         ))}
       </ul>
       <section className="ph-section">
@@ -349,7 +341,9 @@ function PhoneSettings({ device }: { device: Device }) {
       </section>
       <section className="ph-section">
         <h2 className="ph-h2">PCでだけ変更できる項目</h2>
-        <p className="ph-note">{PC_ONLY_NOTE}</p>
+        <WithMore more={PC_ONLY_LIST}>
+          <p className="ph-note">{PC_ONLY_NOTE}</p>
+        </WithMore>
       </section>
     </>
   );

@@ -6,7 +6,7 @@ import { useApp } from "./context.tsx";
 import { capabilityLabel, EFFORT_LABEL, MODEL_LABEL, modelText, POSITION, when } from "./labels.ts";
 import { useRoles } from "./Personnel.tsx";
 import { Field } from "./Projects.tsx";
-import { Icon, Notice, Sheet } from "./ui.tsx";
+import { Icon, Notice, Sheet, WithMore } from "./ui.tsx";
 
 // 人事 › 役割管理：役割ごとに共通スキル（版を管理）と推奨モデルを持つ（要件「役割管理」「共通スキルと個別スキル」）
 //
@@ -35,7 +35,7 @@ export function RolesSheet({ id, onBack }: { id?: string; onBack?: () => void })
   return (
     <Sheet
       title="役割管理"
-      sub="役割ごとに共通スキルを管理します。社員は、役割の共通スキルと社員ごとの個別スキルで仕事をします。"
+      sub="役割ごとの共通スキルを管理します。社員の個別スキルと合わせて使います。"
       onClose={nav.close}
       onBack={onBack}
       wide
@@ -333,13 +333,19 @@ export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
                     onChange={(next) => setForm({ ...v, tools: onlyTools(next) })}
                   />
                 </ul>
-                <div className="help-in">
-                  この役割の社員全員が、次の仕事から使えます。社員ごとに外すことも、足すこともできます（社員の詳細）。
-                </div>
+                <WithMore more="社員ごとに外すことも、足すこともできます（社員の詳細）。">
+                  <div className="help-in">この役割の社員全員が、次の仕事から使えます。</div>
+                </WithMore>
               </div>
             </div>
           )}
-          <Field label="共通スキル" id="ro-skill" required help={ROLE_SKILL_GUIDE}>
+          <Field
+            label="共通スキル"
+            id="ro-skill"
+            required
+            help="この役割の人が何をできるかを書きます。"
+            more={ROLE_SKILL_GUIDE}
+          >
             <textarea
               id="ro-skill"
               className="mono tall"

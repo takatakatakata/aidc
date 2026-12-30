@@ -79,10 +79,11 @@ function PermissionMode({ project: p, busy, act, notice }: Part) {
                 label: p.permissionMode ? "会社全体の既定" : `会社全体の既定（${name(p.permissionModeEffective)}）`,
                 disabled: phone,
               },
-              ...PERMISSION_MODES.map(([value, label, note]) => ({
+              ...PERMISSION_MODES.map(([value, label, note, more]) => ({
                 value,
                 label,
                 note,
+                more,
                 disabled: phone && value !== "ask",
               })),
             ]}
@@ -167,10 +168,11 @@ function ProjectFence({ project: p, busy, act, notice }: Part) {
                 label: p.fence ? "会社全体の既定" : `会社全体の既定（${name(p.fenceEffective)}）`,
                 disabled: phone,
               },
-              ...FENCES.map(([value, label, note]) => ({
+              ...FENCES.map(([value, label, note, more]) => ({
                 value,
                 label,
                 note,
+                more,
                 disabled: phone && value !== "standard",
               })),
             ]}

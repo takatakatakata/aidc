@@ -14,7 +14,7 @@ import { personHandle, personName, REQUEST_STATUS } from "./labels.ts";
 import { MessageText } from "./Markdown.tsx";
 import { PlanFlow } from "./PlanFlow.tsx";
 import { useDecide } from "./RequestCard.tsx";
-import { Notice, Sheet } from "./ui.tsx";
+import { Notice, Sheet, useNeedText } from "./ui.tsx";
 
 /**
  * 計画書の確認。ステップごとに「CEOの承認が必要か」を選んで承認するか、指摘を付けて差し戻す。
@@ -61,14 +61,15 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
     else nav.close();
   });
 
+  const back = useNeedText(comment, "直してほしい点を、コメントに書いてください。");
   const footer = open ? (
     <>
       <span className="note-left">差し戻すときは、直してほしい点をコメントに書きます。</span>
       <button
         type="button"
         className="btn"
-        disabled={decision.busy || !comment.trim()}
-        onClick={() => void decision.decide({ decision: "return", comment })}
+        disabled={decision.busy}
+        onClick={back.press(() => decision.decide({ decision: "return", comment }))}
       >
         差し戻し
       </button>
@@ -104,15 +105,13 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
           <div className="section">
             <h3>ステップ</h3>
             <p className="muted small">
-              矢印は「先に完了するステップ」です。同じ列に並んだステップは、同時に進められます。
+              矢印の順に進みます。同じ列のステップは、同時に進められます。
               {change && "完了済み（引き継ぎ）のステップは完了として示します。"}
             </p>
             <PlanFlow plan={plan} label="計画書のステップの流れ" />
             <p>
-              CEOの承認が必要なステップに印を付けます。印を付けたステップは、終わったところでCEOの承認を待ちます。
-              {open &&
-                origins.size > 0 &&
-                "前の版で選んだステップと部長が勧めたステップには、はじめから印を付けています。"}
+              印を付けたステップは、終わったところでCEOの承認を待ちます。
+              {open && origins.size > 0 && "前の版で選んだものと部長が勧めたものには、印を付けてあります。"}
             </p>
             <table className="t">
               <thead>
@@ -178,12 +177,14 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
             <div className="section">
               <h3>コメント</h3>
               <textarea
+                ref={back.ref}
                 className="wide-input"
                 aria-label="コメント"
                 placeholder="例：ステップ2の見本は、社内の定例会議を題材にしてください。"
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
               />
+              {back.note}
             </div>
           )}
           <Notice text={decision.error?.text} />
