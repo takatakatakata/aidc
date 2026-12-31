@@ -58,17 +58,17 @@
 - サーバーが審判役になれるので、対戦で勝ち負けをごまかされにくい。
 - 部屋ごとに分かれるため、部屋が増えても作り直さずに済む。部屋は、最初に開いた人の近くにできる。
 - 無料の範囲で眠って1分待つことがなく、超えても止まるだけで請求にならない。
-- Durable Objects を Mac の中で動かす公式の道具（wrangler）がある。
+- Durable Objects を Mac の中で動かす公式の道具がある（`cf`。これまでの wrangler の後継で、公式が新しいものにはこちらを勧めている）。
 
 ### Cloudflare の弱い所
 - 作り方が独自で、ほかの会社に移すにはサーバーの部分を書き直す。ゲームの決まりごとのプログラムを分けておき、書き直す量を減らす。
 - ログインは別に足す。
 - 有料にしたあとの費用の上限は、アプリの側の制限（5章）と知らせで守る。
-- AIDC のプレビューで wrangler が動くかは、まだ確かめていない。動かなければ AIDC の直しが要る。
+- AIDC のプレビューで `cf` が動くかは、まだ確かめていない。動かないときは、AIDC を直すか、Cloudflare に作る試す場所で確かめるかを選ぶ。
 
 ## 3. 進め方（段階B）
 
-1. **この Mac だけで試す**：○×ゲームのサーバーを Cloudflare の形で小さく作り、AIDC のプレビュー、ブラウザ、iPhone でつながるかを確かめる。登録は要らない。ここでだめなら、作り方を選び直す。
+1. **この Mac だけで試す**：○×ゲームのサーバーを Cloudflare の形で小さく作り、AIDC のプレビュー、ブラウザ、iPhone でつながるかを確かめる。登録は要らない見込み。
 2. 社員が、4章の直しを入れて作り直す。
 3. CEO が GitHub と Cloudflare に登録する。
 4. 部長がバージョンタグを付けようとすると、AIDC が CEO に承認を求める。承認すると、GitHub Actions がテストを通して公開する。
@@ -77,6 +77,21 @@
 GitHub には、Cloudflare の鍵を秘密の値として CEO が登録する。鍵は Workers の公開に要る権限だけにし、AIDC 専用の Cloudflare のアカウントを使う。社員に公開の仕組みのファイル（`.github/workflows/`）は変えさせず、最初に1回だけ CEO が貼り付ける。
 
 前の版に戻す機能はあるが、Durable Objects の種類を足したり消したりした前には戻せない。その変更は、ほかの変更と分けて公開する。
+
+### 公式のプラグインと、AIDC の専用の接続（段階C）
+
+Cloudflare は Claude Code 用の公式のプラグインを出している。中身は、作り方の知識（スキル）と、Cloudflare を操作する窓口（MCP）。AIDC は、CEO が Claude Code に入れたプラグインを社員に使わせられる（要件 Q125）。
+
+| すること | 使うもの | 理由 |
+|---|---|---|
+| 正しい作り方を知る | プラグインのスキル | 公式が更新する。AIDC で作り直す意味がない |
+| 記録や動いているかを見る | プラグインの MCP（見るだけの権限でつなぐ） | つなぐときに権限を選べる |
+| 本番に公開する | GitHub の接続のリリース | CEO の承認、鍵を社員に見せないこと、記録がすでにそろっている |
+| 前の版に戻す | 前の版を GitHub から公開し直す。急ぐときは CEO が Cloudflare の画面で戻す | 同じ |
+
+MCP に書き込みの権限は渡さない。この MCP は「実行する」道具1つで、公開も削除も行う。AIDC は、社員に許可した MCP の操作を1つずつ確認しないため、削除だけを止めることができない。
+
+このため、**Cloudflare 専用の接続は、いまは作らない**。上の形で運用して、足りない操作がはっきりしたときだけ作る。AIDC から起動した社員がプラグインの MCP に実際につながるかは、段階B で確かめる。
 
 ## 4. ○×ゲームで直すこと
 
@@ -118,5 +133,6 @@ GitHub には、Cloudflare の鍵を秘密の値として CEO が登録する。
 - Firebase：[Realtime Database](https://firebase.google.com/docs/database)、[2つのデータベースの違い](https://firebase.google.com/docs/database/rtdb-vs-firestore)、[場所](https://firebase.google.com/docs/database/locations)、[制限](https://firebase.google.com/docs/database/usage/limits)、[Functions の条件](https://firebase.google.com/docs/functions/get-started)、[費用の上限](https://firebase.google.com/docs/projects/billing/avoid-surprise-bills)、[Unity](https://firebase.google.com/docs/unity/setup)、[MCP](https://firebase.google.com/docs/cli/mcp-server)
 - Supabase：[料金](https://supabase.com/pricing)、[Realtime の制限](https://supabase.com/docs/guides/realtime/limits)、[Edge Functions の制限](https://supabase.com/docs/guides/functions/limits)、[場所](https://supabase.com/docs/guides/platform/regions)、[Mac の中で試す](https://supabase.com/docs/guides/local-development)、[MCP](https://supabase.com/docs/guides/ai-tools/mcp)
 - Cloudflare：[Durable Objects](https://developers.cloudflare.com/durable-objects/concepts/what-are-durable-objects/)、[料金](https://developers.cloudflare.com/durable-objects/platform/pricing/)、[制限](https://developers.cloudflare.com/durable-objects/platform/limits/)、[場所](https://developers.cloudflare.com/durable-objects/reference/data-location/)、[WebSocket](https://developers.cloudflare.com/durable-objects/best-practices/websockets/)、[Mac の中で試す](https://developers.cloudflare.com/workers/development-testing/)、[前の版に戻す](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)、[MCP](https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/)
+- Cloudflare のプラグイン：[プラグイン](https://github.com/cloudflare/skills)、[MCP](https://github.com/cloudflare/mcp)、[cf](https://developers.cloudflare.com/cf/get-started/)
 - Render：[料金](https://render.com/pricing)、[無料の範囲](https://render.com/docs/free)、[WebSocket](https://render.com/docs/websocket)、[MCP](https://render.com/docs/mcp-server)
 - AWS：費用は公式の料金表のデータ（東京、ECS Express Mode）から計算した。Railway・Fly.io を含む細かい比較は Git の履歴（d6a1ab0）にある
