@@ -997,6 +997,8 @@ export interface ProjectDetail extends ProjectSummary {
   permissionMode: PermissionMode | "";
   /** サンドボックスの上書き（空なら会社全体の既定。Q124） */
   fence: Fence | "";
+  /** 標準で試す道具（空ならすべて AIDC の道具。Q137） */
+  standardTrials: StandardTrial[];
   /** 実機での確認に使ってよい端末の印（空なら使わない。Q128） */
   devices: string[];
   /** 使う素材（Q126） */
@@ -1069,6 +1071,47 @@ export interface ProjectAsset {
 
 /** ask は Manual（毎回CEOに聞く）／auto は auto モードの分類器（Claude Code の分類器） */
 export type PermissionMode = "ask" | "auto";
+
+// ── 許可ルール（Q135）・サンドボックスの外で動かすコマンド（Q136）・標準で試す（Q137） ──
+
+/** mode は権限モードに従う（ルールなしと同じ）、allow 許可・ask 確認・deny 禁止（Claude Code の permissions） */
+export type PermissionAction = "mode" | "allow" | "ask" | "deny";
+export const PERMISSION_ACTION_LABEL: Record<PermissionAction, string> = {
+  mode: "権限モードに従う",
+  allow: "許可",
+  ask: "確認",
+  deny: "禁止",
+};
+/** 制限の強さ。大きいほど強い。重なったときは強いものが効く */
+export const PERMISSION_STRICTNESS: Record<PermissionAction, number> = { allow: 0, mode: 1, ask: 2, deny: 3 };
+/** 許可ルールを持たせる所 */
+export type RuleScope = "company" | "employee" | "project";
+export interface PermissionRule {
+  /** コマンドの書き方（Claude Code の Bash(…) の中。例：git push *） */
+  pattern: string;
+  action: PermissionAction;
+  /** サンドボックスの外で動かす（会社全体とプロジェクトだけ） */
+  outside: boolean;
+}
+export interface PermissionRules {
+  scope: RuleScope;
+  name: string;
+  rules: PermissionRule[];
+  /** 保存のときに送り返す版 */
+  version: string;
+  /** 合わせて効く、ほかの所のルール */
+  others: { scope: RuleScope; name: string; rules: PermissionRule[] }[];
+}
+/** 用途の名前で選べるコマンド */
+export interface CommandUse {
+  key: string;
+  label: string;
+  commands: string[];
+  warning?: string;
+}
+/** 標準で試せる AIDC の道具 */
+export const STANDARD_TRIALS = ["github", "browser", "ios", "unity", "device"] as const;
+export type StandardTrial = (typeof STANDARD_TRIALS)[number];
 /** 社員のサンドボックス：standard 「強化」／wide サンドボックス「標準」／none サンドボックスなし（Q124） */
 export type Fence = "standard" | "wide" | "none";
 /** 許可の範囲：この1回／この作業の間（部長はこの回の間）／このプロジェクトでは今後も */
@@ -1105,6 +1148,8 @@ export interface OpConfirm {
   decidedAt: string | null;
   /** 社員が待つ期限（open のとき） */
   waitUntil: string | null;
+  /** 許可ルールの「確認」で届いた（毎回聞くため、答えは「この1回」だけ。Q135 (4)） */
+  byRule: boolean;
 }
 
 /** CEOが許した操作の決まり（このプロジェクトでは今後も、など） */

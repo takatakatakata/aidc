@@ -42,6 +42,13 @@ export interface AgentRunRequest {
   askUnsandboxed?: boolean;
   /** そのコマンドだけ許可するドメインの追加（allowed_domains）も確認に回す（既定）。すべての通信先に通信できるサンドボックスでは false（Q124） */
   askDomains?: boolean;
+  /**
+   * 許可ルール（Claude Code の permissions。例：Bash(git push *)）。禁止・確認・許可の順に強く、
+   * 確認と禁止はフックの許可よりも強い（Q135。技術検証 M27 t1）
+   */
+  permissionRules?: { allow: string[]; ask: string[]; deny: string[] };
+  /** サンドボックスの外で動かすコマンド（sandbox.excludedCommands。Q136）。sandbox のときだけ効く */
+  outsideCommands?: string[];
   /** フックのコマンドを待つ時間（秒）。CEOの返事をフックの中で待つため長くする */
   hookTimeout?: number;
   /** CEOのスキル・プラグイン・MCP のうち、この社員に渡すもの（Q125）。省略すると何も渡さない */

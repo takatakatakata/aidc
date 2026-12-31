@@ -29,6 +29,7 @@ import { toolList } from "./claude-tools.ts";
 import { fenceOfProject } from "./command-fence.ts";
 import { documentsAt, documentsOfRun, projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
+import { trialsOfProject } from "./permission-rules.ts";
 import { capabilityList, effectiveCapabilities } from "./permissions.ts";
 import {
   addBlock,
@@ -839,6 +840,7 @@ export function project(db: DatabaseSync, id: string): ProjectDetail | undefined
     folder: p.folder,
     permissionMode: p.permission_mode === "ask" || p.permission_mode === "auto" ? p.permission_mode : "",
     fence: p.fence === "standard" || p.fence === "wide" || p.fence === "none" ? p.fence : "",
+    standardTrials: trialsOfProject(db, p.id),
     devices: deviceKeys(p.devices),
   };
 }

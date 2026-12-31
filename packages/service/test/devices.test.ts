@@ -6,7 +6,17 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ReplayConnector } from "@aidc/agent";
 import { afterRestore, createProject, Engine, fakeIos, queries, requestProject, type TryRelay } from "@aidc/engine";
-import type { Device, DevicePairing, MobileStatus, Org, ProjectDetail, SettingsResponse, TryInfo } from "@aidc/shared";
+import type {
+  CommandUse,
+  Device,
+  DevicePairing,
+  MobileStatus,
+  Org,
+  PermissionRules,
+  ProjectDetail,
+  SettingsResponse,
+  TryInfo,
+} from "@aidc/shared";
 import { openStore } from "@aidc/store";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp, DEVICE_COOKIE, proxyOf } from "../src/index.ts";
@@ -125,6 +135,30 @@ describe("端末の登録", () => {
     expect(await res.json()).toMatchObject({ unpaired: true });
     // PCの合言葉をスマホの Host に付けても受け付けない
     expect((await t.phone("GET", "/api/org", undefined, { authorization: "Bearer secret" })).status).toBe(401);
+  });
+
+  it("許可ルールは、スマホからは制限を強める変更だけを受け付ける。標準で試す道具は PC で変える（Q135・Q137）", async () => {
+    const t = setup();
+    await t.approve((await t.pair("許可ルールの試験")).device);
+    const { id } = t.project("running");
+    const path = `/api/permission-rules/project?id=${id}`;
+    const get = async () => (await (await t.pc("GET", path)).json()) as PermissionRules;
+    const put = async (who: typeof t.pc, rules: unknown) => who("PUT", path, { rules, version: (await get()).version });
+    const push = { pattern: "git push *", action: "ask", outside: true };
+    expect((await put(t.phone, [push])).status).toBe(403);
+    expect((await put(t.pc, [push])).status).toBe(200);
+    expect((await put(t.phone, [{ ...push, action: "allow" }])).status).toBe(403);
+    expect((await put(t.phone, [{ ...push, action: "deny", outside: false }])).status).toBe(200);
+    expect((await get()).rules).toEqual([{ ...push, action: "deny", outside: false }]);
+    // 古い一覧への保存は断る
+    expect((await t.pc("PUT", path, { rules: [], version: "old" })).status).toBe(409);
+    expect((await t.pc("GET", "/api/permission-rules/department")).status).toBe(404);
+    expect((await t.phone("PUT", `/api/projects/${id}/trials`, { trials: ["ios"] })).status).toBe(403);
+    const res = await t.pc("PUT", `/api/projects/${id}/trials`, { trials: ["ios"] });
+    expect(((await res.json()) as ProjectDetail).standardTrials).toEqual(["ios"]);
+    expect(((await (await t.pc("GET", "/api/command-uses")).json()) as CommandUse[])[0]?.commands).toContain(
+      "git push *",
+    );
   });
 
   it("QRコードで申し込み、PCで許可すると操作できる。QRコードは1回しか使えない", async () => {

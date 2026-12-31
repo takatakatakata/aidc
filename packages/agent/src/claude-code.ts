@@ -162,6 +162,20 @@ export function buildArgs(request: AgentRunRequest): string[] {
   if (hooks.length) settings.hooks = { PreToolUse: hooks };
   if (mode === "auto" && request.autoModeRules?.length)
     settings.autoMode = { hard_deny: ["$defaults", ...request.autoModeRules] };
+  // 外で動かす git が、社員の書いたフックや設定を外で動かさないようにする。コマンドからの書き込みはサンドボックスが既定で
+  // 止めるが、ファイルの道具は auto モードで通ることがあるため、標準の拒否ルールで断る（技術検証 M27 t1 hookNarrow・writeAuto）
+  const outside = request.sandbox ? (request.outsideCommands ?? []) : [];
+  const root = `/${request.cwd.replace(/\/+$/, "")}`;
+  const rules = {
+    allow: request.permissionRules?.allow ?? [],
+    ask: request.permissionRules?.ask ?? [],
+    deny: [
+      ...(request.permissionRules?.deny ?? []),
+      ...(outside.length ? [`Edit(${root}/**/.git/hooks/**)`, `Edit(${root}/**/.git/config)`] : []),
+    ],
+  };
+  const permissions = Object.fromEntries(Object.entries(rules).filter(([, v]) => v.length));
+  if (Object.keys(permissions).length) settings.permissions = permissions;
   if (request.sandbox) {
     const filesystem = {
       // 書き込み先の外を Bash に書かせない（列挙したものだけ。技術検証 c-area）
@@ -179,6 +193,7 @@ export function buildArgs(request: AgentRunRequest): string[] {
         // sandbox を起動できないときは、サンドボックスなしで動かさずに始めない
         failIfUnavailable: true,
         ...(Object.keys(filesystem).length && { filesystem }),
+        ...(outside.length && { excludedCommands: outside }),
         // コマンドの通信先（ライブラリの置き場）と、この Mac の中だけの待ち受け（技術検証 M15 t1）
         ...(request.network && {
           network: {

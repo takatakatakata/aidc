@@ -1342,6 +1342,32 @@ export const migrations: readonly Migration[] = [
       CREATE UNIQUE INDEX employees_seat ON employees(department_id, seat) WHERE seat IS NOT NULL;
     `,
   },
+  {
+    version: 41,
+    description: "許可ルールと、サンドボックスの外で動かすコマンド、標準で試す（Q135〜Q137、M27）",
+    sql: `
+      -- 社員の操作を先に分けておく決まり。target_id は社員かプロジェクトの識別子（会社全体は ''）。
+      -- kind は command（Bash のコマンドの書き方）と mcp（MCP の名前か「名前/操作」）
+      CREATE TABLE permission_rules (
+        id         TEXT PRIMARY KEY,
+        scope      TEXT NOT NULL CHECK (scope IN ('company', 'employee', 'project')),
+        target_id  TEXT NOT NULL DEFAULT '',
+        kind       TEXT NOT NULL CHECK (kind IN ('command', 'mcp')),
+        pattern    TEXT NOT NULL,
+        -- mode は権限モードに従う（サンドボックスの外で動かすだけのときに使う）
+        action     TEXT NOT NULL CHECK (action IN ('mode', 'allow', 'ask', 'deny')),
+        -- サンドボックスの外で動かす（Claude Code の sandbox.excludedCommands）
+        outside    INTEGER NOT NULL DEFAULT 0,
+        sort       INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        UNIQUE (scope, target_id, kind, pattern)
+      ) STRICT;
+      -- 標準で試す道具（カンマ区切り。空ならすべて AIDC の道具）
+      ALTER TABLE projects ADD COLUMN standard_trials TEXT NOT NULL DEFAULT '';
+      -- 許可ルールの「確認」で届いた確認（毎回聞く）
+      ALTER TABLE op_confirms ADD COLUMN by_rule INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

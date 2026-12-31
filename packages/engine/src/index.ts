@@ -185,6 +185,7 @@ export {
   SCOPE_LABEL,
   setProjectPermissionMode,
 } from "./op-confirm.ts";
+export { commandUses, permissionRules, savePermissionRules, setProjectTrials } from "./permission-rules.ts";
 export {
   allowedFolders,
   appCapabilities,

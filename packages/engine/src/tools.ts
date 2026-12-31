@@ -43,6 +43,7 @@ import {
   setPhase,
   settlePermission,
 } from "./ops.ts";
+import { type RunRules, TRIAL_LABEL, trialsOfRun, triedCapability } from "./permission-rules.ts";
 import {
   capabilitiesOf,
   capabilityLabel,
@@ -113,6 +114,12 @@ export type Caller = {
   confirm?: boolean;
   /** そのコマンドだけ許可するドメインの追加も確認に回す（すべての通信先に通信できるサンドボックス「標準」では false。Q124） */
   askDomains?: boolean;
+  /** 今回の起動に効く許可ルールと、サンドボックスの外で動かすコマンド（Q135・Q136） */
+  rules?: RunRules;
+  /** フックで許した操作の印（それでも確認が届いたら「確認」のルールに当たっている。Q135 (4)） */
+  hookAllowed?: Set<string>;
+  /** フックの中でCEOが許した操作の印（すぐあとに同じ操作の確認が届いても、2回聞かない） */
+  answered?: Set<string>;
 };
 
 export interface ToolDef {
@@ -128,6 +135,15 @@ export interface ToolResult {
 
 /** 道具の使い方の誤りなど、AIに直してもらうためのエラー */
 class ToolError extends Error {}
+
+/** 標準で試している AIDC の道具の権限は、申請しても渡さない（Q137） */
+function notOnTrial(ctx: Ctx, runId: string, c: Capability) {
+  const t = triedCapability(trialsOfRun(ctx.db, runId), c);
+  if (t)
+    throw new ToolError(
+      `「${TRIAL_LABEL[t]}」は、CEOがこのプロジェクトで Claude Code の標準の機能で試しています。AIDC の道具は申請せず、指示文の【標準で試す】のやり方で進めてください`,
+    );
+}
 
 /** 提出物の必須項目が足りない（要件「計画・レビュー・報告の必須項目」）。回数まで訂正を求め、超えたら責任者に渡す */
 class MissingFields extends ToolError {
@@ -1854,6 +1870,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         extra: capabilityList(task.grants),
       });
       if (have.includes(c)) throw new ToolError(`「${capabilityLabel(c)}」はすでに使えます`);
+      notOnTrial(ctx, r.id, c);
       const reason = text(input.reason, "reason（理由）");
       const j = judge(ctx.db, r.id, c);
       const permId = newId("perm");
@@ -2001,6 +2018,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           runId: r.id,
         });
         if (have.includes(c)) throw new ToolError(`「${capabilityLabel(c)}」はすでに使えます`);
+        notOnTrial(ctx, r.id, c);
         const j = judge(ctx.db, r.id, c);
         if (!j.ok) throw new ToolError(`「${capabilityLabel(c)}」は依頼できません：${judgeText(j.reason)}`);
         options = scopeOptions(`部長（@${me?.handle}）`, capabilityLabel(c), true);

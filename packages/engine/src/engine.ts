@@ -56,6 +56,7 @@ import {
   postMessage,
   workspaceDir,
 } from "./ops.ts";
+import { matchesPlain, rulesForRun, trialsOfRun, withoutTried } from "./permission-rules.ts";
 import { capabilitiesOf, capabilityList, externalMode, toolsFor } from "./permissions.ts";
 import { managerHandover, managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
 import { ACTIVE_PHASES, company, employeeById, limitedUntil } from "./queries.ts";
@@ -729,8 +730,10 @@ export class Engine {
     // 会話が実際に始まっていれば再開する（最初の実行がログイン前などで始まらなかった場合は新しく始める）
     const fresh = !one<{ id: string }>(db, "SELECT id FROM agent_runs WHERE session_id = ? LIMIT 1", session);
     const system = managerSystem(db, dept.manager_id, r.department_id);
-    const godot = (await this.ctx.godot?.check())?.use;
-    const unity = this.ctx.unity?.check().use;
+    // 標準で試す道具は、AIDC の道具・権限・説明を渡さない（Q137）
+    const trials = trialsOfRun(db, job.runId);
+    const godot = trials.includes("unity") ? undefined : (await this.ctx.godot?.check())?.use;
+    const unity = trials.includes("unity") ? undefined : this.ctx.unity?.check().use;
     const result = await this.invoke({
       employeeId: dept.manager_id,
       runId: job.runId,
@@ -747,10 +750,7 @@ export class Engine {
       personalSkillVersion: system.personalSkillVersion,
       builtinTools: MANAGER_BUILTIN_TOOLS,
       toolNames: MANAGER_TOOLS.map((t) => t.name),
-      capabilities: capabilitiesOf(db, {
-        employeeId: dept.manager_id,
-        runId: job.runId,
-      }),
+      capabilities: withoutTried(trials, capabilitiesOf(db, { employeeId: dept.manager_id, runId: job.runId })),
       session: fresh ? { newSessionId: session } : { sessionId: session },
       ac,
     });
@@ -1096,8 +1096,10 @@ export class Engine {
       });
     // コードの仕事で同時に進むステップは、写しの作業用ブランチで作業し、先に終えたステップのブランチを取り込む（M13 段階C）
     const place = this.prepareWorkspace(job.runId, job.taskId, t.step_id, t.assignee_id, say);
-    const godot = (await this.ctx.godot?.check())?.use;
-    const unity = this.ctx.unity?.check().use;
+    // 標準で試す道具は、AIDC の道具・権限・説明を渡さない（Q137）
+    const trials = trialsOfRun(db, job.runId);
+    const godot = trials.includes("unity") ? undefined : (await this.ctx.godot?.check())?.use;
+    const unity = trials.includes("unity") ? undefined : this.ctx.unity?.check().use;
     const result = await this.invoke({
       employeeId: t.assignee_id,
       runId: job.runId,
@@ -1118,11 +1120,10 @@ export class Engine {
       builtinTools: MEMBER_BUILTIN_TOOLS,
       toolNames: MEMBER_TOOLS.map((x) => x.name),
       // 部署・社員・プロジェクトの権限（Q110）。いまの仕組みに移る前に部長が渡した権限は、この作業の間だけ足す
-      capabilities: capabilitiesOf(db, {
-        employeeId: t.assignee_id,
-        runId: job.runId,
-        extra: capabilityList(t.grants),
-      }),
+      capabilities: withoutTried(
+        trials,
+        capabilitiesOf(db, { employeeId: t.assignee_id, runId: job.runId, extra: capabilityList(t.grants) }),
+      ),
       session: prev ? { sessionId: prev.session_id } : { newSessionId: randomUUID() },
       permissionMode: "acceptEdits",
       area: stepArea(db, t.step_id),
@@ -1564,6 +1565,13 @@ export class Engine {
     const toolsDir = join(runDir, `${agentRunId}.tools`);
     if (caller.confirm) writeFileSync(hookFile, `Authorization: Bearer ${token}\n`, { mode: 0o600 });
     const mode = caller.confirm && a.runId ? permissionModeOf(this.ctx, a.runId) : undefined;
+    // 許可ルールと、サンドボックスの外で動かすコマンド（Q135・Q136）。部長とメンバーのプロジェクトの実行だけに効く
+    const rules =
+      caller.confirm && a.runId
+        ? rulesForRun(db, { employeeId: a.employeeId, runId: a.runId, manual: mode === "ask", fence, external })
+        : undefined;
+    caller.rules = rules;
+    const bash = (list: string[]) => list.map((c) => `Bash(${c})`);
     const ac = a.ac;
     let text = "";
     let error = "";
@@ -1673,6 +1681,14 @@ export class Engine {
         appendSystemPrompt: a.system,
         mcpConfig: mcpFile,
         permissionMode: mode === "auto" ? "auto" : a.permissionMode,
+        ...(rules && {
+          permissionRules: {
+            allow: bash(rules.allow),
+            ask: bash([...rules.ask, ...rules.promptOnly]),
+            deny: bash(rules.deny),
+          },
+          outsideCommands: rules.outside,
+        }),
         ...(caller.confirm && {
           permissionPromptTool: `mcp__aidc__${PROMPT_TOOL}`,
           askUnsandboxed: true,
@@ -1839,7 +1855,7 @@ export function hookCommand(headerFile: string, url: string, maxSec = 20): strin
 function recordCommand(ctx: Ctx, caller: Caller, input: unknown) {
   const i = (input ?? {}) as { command?: unknown; dangerouslyDisableSandbox?: unknown };
   if (typeof i.command !== "string") return;
-  const outside = i.dangerouslyDisableSandbox === true;
+  const outside = i.dangerouslyDisableSandbox === true || matchesPlain(caller.rules?.outside ?? [], i.command);
   addHistory(ctx, {
     kind: "op:command",
     summary: `${outside ? "サンドボックスの外で" : ""}コマンド：${i.command.slice(0, 300)}`,

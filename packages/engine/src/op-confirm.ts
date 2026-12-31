@@ -8,6 +8,7 @@ import { realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import type { OpConfirm, OpRule, OpScope, PermissionMode } from "@aidc/shared";
 import { addHistory, addManagerEvent, type Ctx } from "./ops.ts";
+import { matchesAny, matchesPlain } from "./permission-rules.ts";
 import { settingValue } from "./setting-values.ts";
 import type { Caller } from "./tools.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE } from "./util.ts";
@@ -191,23 +192,45 @@ export const domainKey = (domain: string) => createHash("sha256").update(`${DOMA
 /** ドメインごとに効かせる操作か：サンドボックスの中のコマンドに、許可するドメインを足すもの */
 const byDomain = (op: { unsandboxed: boolean; domains: string[] }) => !op.unsandboxed && op.domains.length > 0;
 
+/** 操作のコマンド（Bash のときだけ） */
+const commandOf = (op: Op) => (op.tool === "Bash" ? op.detail : undefined);
+
+/**
+ * CEOが許可ルールで「確認」にした操作か。フックが許可を返したのに確認が届いたときも、Claude Code が「確認」のルールに
+ * 当てたものとみなす（Claude Code の見分け方のほうが細かいため。技術検証 M27 t1 autoAskRemembered）
+ */
+function askedByRule(caller: Caller, op: Op): boolean {
+  const command = commandOf(op);
+  if (command === undefined || !caller.rules?.ask.length) return false;
+  return matchesAny(caller.rules.ask, command) || caller.hookAllowed?.has(op.key) === true;
+}
+
+/** フックの許可では通らず、必ず確認の道具に届く操作か（「確認」のルールは、フックの許可より強い） */
+function goesToPrompt(caller: Caller, op: Op): boolean {
+  const command = commandOf(op);
+  const r = caller.rules;
+  return command !== undefined && !!r && matchesAny([...r.ask, ...r.promptOnly], command);
+}
+
 /** 当たる決まり（project はプロジェクトの全員、task・once はその社員のその作業。部長は回） */
 function matchRule(ctx: Ctx, caller: Caller, op: Op): RuleRow | undefined {
+  // 許可ルールの「確認」は毎回聞く。「この1回」（区切ったあとに答えて、もう一度行うもの）だけを通す（Q135 (4)）
+  if (askedByRule(caller, op)) return matchKey(ctx, caller, op.key, "onlyOnce");
   const exact = matchKey(ctx, caller, op.key);
   if (exact || !byDomain(op)) return exact;
   // 足すドメインがすべて、ドメインの許可ルール（この作業の間・このプロジェクトでは今後も）で許されていれば通す
-  const rows = op.domains.map((d) => matchKey(ctx, caller, domainKey(d), true));
+  const rows = op.domains.map((d) => matchKey(ctx, caller, domainKey(d), "noOnce"));
   return rows.every((r) => r) ? rows[0] : undefined;
 }
 
-function matchKey(ctx: Ctx, caller: Caller, key: string, noOnce = false): RuleRow | undefined {
+function matchKey(ctx: Ctx, caller: Caller, key: string, only?: "noOnce" | "onlyOnce"): RuleRow | undefined {
   const r = one<{ project_id: string }>(ctx.db, "SELECT project_id FROM project_runs WHERE id = ?", caller.runId);
   if (!r) return undefined;
   return one<RuleRow>(
     ctx.db,
     `SELECT id, scope FROM op_rules
       WHERE project_id = ? AND op_key = ? AND revoked_at IS NULL
-        AND (scope = 'project' OR (employee_id = ? AND run_id = ? AND task_id IS ?))${noOnce ? " AND scope != 'once'" : ""}
+        AND (scope = 'project' OR (employee_id = ? AND run_id = ? AND task_id IS ?))${only ? ` AND scope ${only === "noOnce" ? "!=" : "="} 'once'` : ""}
       ORDER BY CASE scope WHEN 'once' THEN 0 WHEN 'task' THEN 1 ELSE 2 END LIMIT 1`,
     r.project_id,
     key,
@@ -265,7 +288,8 @@ export async function hookDecision(
     if (s(event.cwd) && !samePlace(s(event.cwd), caller.cwd)) return out("deny", SUBAGENT_CWD_MESSAGE);
     // サブエージェントのコマンドは社員の stream-json に出ないので、ここで操作の記録に残す（Q123 (7)）
     if (tool === "Bash" && typeof input.command === "string") {
-      const outside = input.dangerouslyDisableSandbox === true;
+      const outside =
+        input.dangerouslyDisableSandbox === true || matchesPlain(caller.rules?.outside ?? [], input.command);
       addHistory(ctx, {
         kind: "op:command",
         summary: `サブエージェントが${outside ? "サンドボックスの外で" : ""}コマンド：${input.command.slice(0, 300)}`,
@@ -278,6 +302,13 @@ export async function hookDecision(
   }
   const op = opOf(tool, input, caller.cwd);
   if (outsideArea(caller, op)) return out("deny", AREA_MESSAGE);
+  // 「禁止」のルールは、CEOに聞く前に断る（聞いて許しても、Claude Code が断るため）
+  const command = commandOf(op);
+  if (command !== undefined && matchesAny(caller.rules?.deny ?? [], command))
+    return out(
+      "deny",
+      "CEOが許可ルールで禁止しているコマンドです。別の書き方で実行し直さず、要るときは報告に書いてください",
+    );
   // サンドボックスの外で実行する指定と許可するドメインの追加は、ここでCEOに確認して答えを返す。auto モードの分類器は、フックが「確認に回す」と
   // 返しても先に断ることがあるため（M18 段階Bの終わりの確認）、分類器より先に効くフックの答え（許可・拒否）で決める
   if (mustAsk(caller, op)) {
@@ -285,9 +316,21 @@ export async function hookDecision(
       behavior: string;
       message?: string;
     };
-    return r.behavior === "allow" ? out("allow", "CEOが許した操作です") : out("deny", r.message ?? "却下されました");
+    if (r.behavior !== "allow") return out("deny", r.message ?? "却下されました");
+    // 「確認」のルールにも当たるときは、このあと確認の道具にも届く。同じ操作を2回聞かない
+    if (goesToPrompt(caller, op)) {
+      caller.answered ??= new Set();
+      caller.answered.add(op.key);
+    }
+    return out("allow", "CEOが許した操作です");
   }
-  if (!widens(op) && allowRule(ctx, caller, op)) return out("allow", "CEOが許した操作です");
+  if (!widens(op) && !goesToPrompt(caller, op) && allowRule(ctx, caller, op)) {
+    if (caller.rules?.ask.length) {
+      caller.hookAllowed ??= new Set();
+      caller.hookAllowed.add(op.key);
+    }
+    return out("allow", "CEOが許した操作です");
+  }
   return {};
 }
 
@@ -316,7 +359,16 @@ export async function permissionPrompt(
   if (outsideArea(caller, op)) return deny(AREA_MESSAGE);
   // 外部送信の制限を「すべて禁止」にしているときは、外へ届きうる操作を確認に回さずに断る（Q114 が優先）
   if (widens(op) && settingValue(ctx.db, "access.external") === "none") return deny(EXTERNAL_OFF);
+  if (caller.answered?.delete(op.key)) return allow();
+  const byRule = askedByRule(caller, op);
+  const command = commandOf(op);
+  // 権限モードに従うはずの操作を「確認」として渡したもの（Manual）のうち、CEOが「許可」にしたものは通す
+  if (command !== undefined && !byRule && !widens(op) && caller.rules && matchesPlain(caller.rules.allow, command))
+    return allow();
   if (allowRule(ctx, caller, op)) return allow();
+  // サンドボックスの外で動かすコマンド（Q136）は、外で動くことを確認に示し、スマホでは本人確認を求める
+  const outside = op.unsandboxed || (command !== undefined && matchesAny(caller.rules?.outside ?? [], command));
+  const label = outside && !op.unsandboxed ? "サンドボックスの外でコマンドを実行する" : op.label;
   const r = one<{ project_id: string; department_id: string }>(
     ctx.db,
     "SELECT project_id, department_id FROM project_runs WHERE id = ?",
@@ -326,8 +378,8 @@ export async function permissionPrompt(
   const id = newId("op");
   run(
     ctx.db,
-    `INSERT INTO op_confirms (id, run_id, agent_run_id, employee_id, task_id, role, tool, op_key, label, detail, reason, unsandboxed, domains, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO op_confirms (id, run_id, agent_run_id, employee_id, task_id, role, tool, op_key, label, detail, reason, unsandboxed, domains, by_rule, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     caller.runId,
     caller.agentRunId,
@@ -336,20 +388,21 @@ export async function permissionPrompt(
     caller.role,
     op.tool,
     op.key,
-    op.label,
+    label,
     op.detail,
     op.reason,
-    op.unsandboxed ? 1 : 0,
+    outside ? 1 : 0,
     op.domains.join(","),
+    byRule ? 1 : 0,
     now(),
   );
   addHistory(ctx, {
     kind: "op:asked",
-    summary: `権限プロンプトをCEOに出した：${op.label}（${op.detail.slice(0, 120)}）`,
+    summary: `権限プロンプトをCEOに出した：${label}（${op.detail.slice(0, 120)}）`,
     actorId: caller.employeeId,
     runId: caller.runId,
     taskId: caller.taskId,
-    data: { confirmId: id, tool: op.tool, unsandboxed: op.unsandboxed, domains: op.domains },
+    data: { confirmId: id, tool: op.tool, unsandboxed: outside, domains: op.domains, byRule },
   });
   changed(ctx, r.project_id);
   const waitMs = ctx.opWaitMs ?? OP_WAIT_MS;
@@ -390,13 +443,13 @@ export async function permissionPrompt(
       run(
         ctx.db,
         "UPDATE tasks SET status = 'queued', hold = ?, updated_at = ? WHERE id = ? AND status = 'running'",
-        `権限プロンプト：${op.label}（CEOの返事待ち）`,
+        `権限プロンプト：${label}（CEOの返事待ち）`,
         now(),
         caller.taskId,
       );
     addHistory(ctx, {
       kind: "op:paused",
-      summary: `権限プロンプトの返事が30分なかったため、作業を区切った：${op.label}`,
+      summary: `権限プロンプトの返事が30分なかったため、作業を区切った：${label}`,
       actorId: caller.employeeId,
       runId: caller.runId,
       taskId: caller.taskId,
@@ -466,9 +519,10 @@ export function answerOpConfirm(
     detail: string;
     unsandboxed: number;
     domains: string;
+    by_rule: number;
   }>(
     ctx.db,
-    "SELECT status, version, run_id, employee_id, task_id, role, tool, op_key, label, detail, unsandboxed, domains FROM op_confirms WHERE id = ?",
+    "SELECT status, version, run_id, employee_id, task_id, role, tool, op_key, label, detail, unsandboxed, domains, by_rule FROM op_confirms WHERE id = ?",
     id,
   );
   if (!row) throw new OperationError("確認が見つかりません", 404);
@@ -476,6 +530,8 @@ export function answerOpConfirm(
     throw new OperationError(STALE_MESSAGE, 409, true);
   const scope: OpScope = input.allow ? (input.scope ?? "once") : "once";
   if (!SCOPES.includes(scope)) throw new OperationError("許可の範囲を選んでください");
+  if (row.by_rule === 1 && scope !== "once")
+    throw new OperationError("許可ルールで「確認」にした操作は、毎回確認します。許可できるのは「この1回」だけです");
   const comment = (input.comment ?? "").trim().slice(0, 1000);
   const r = one<{ project_id: string }>(ctx.db, "SELECT project_id FROM project_runs WHERE id = ?", row.run_id);
   const live = row.status === "open" && waiters.has(id);
@@ -605,6 +661,7 @@ interface ConfirmRow {
   reason: string;
   unsandboxed: number;
   domains: string;
+  by_rule: number;
   status: OpConfirm["status"];
   scope: OpScope | "";
   comment: string;
@@ -615,7 +672,7 @@ interface ConfirmRow {
 
 const CONFIRM_SELECT = `
   SELECT c.id, c.run_id, r.project_id, p.title AS project_title, r.department_id, c.employee_id, c.role, c.task_id,
-         s.seq AS step_seq, c.tool, c.label, c.detail, c.reason, c.unsandboxed, c.domains, c.status, c.scope, c.comment, c.version,
+         s.seq AS step_seq, c.tool, c.label, c.detail, c.reason, c.unsandboxed, c.domains, c.by_rule, c.status, c.scope, c.comment, c.version,
          c.created_at, c.decided_at
     FROM op_confirms c
     JOIN project_runs r ON r.id = c.run_id
@@ -647,6 +704,7 @@ function toView(r: ConfirmRow, waitMs = OP_WAIT_MS): OpConfirm {
     createdAt: r.created_at,
     decidedAt: r.decided_at,
     waitUntil: r.status === "open" ? new Date(Date.parse(r.created_at) + waitMs).toISOString() : null,
+    byRule: r.by_rule === 1,
   };
 }
 

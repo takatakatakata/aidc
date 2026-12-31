@@ -24,6 +24,7 @@ import {
   chromeSetupView,
   claimPairing,
   claudeToolsView,
+  commandUses,
   createDepartment,
   createFromDraft,
   createProject,
@@ -78,6 +79,7 @@ import {
   pairingStatus,
   passkeyOf,
   pauseProject,
+  permissionRules,
   postCeoMessage,
   postToAdvisor,
   prepareExpo,
@@ -103,6 +105,7 @@ import {
   saveFormDraft,
   saveGithub,
   saveOfficeLayout,
+  savePermissionRules,
   scanLocalTools,
   searchHistory,
   secretsOf,
@@ -114,6 +117,7 @@ import {
   setProjectDevices,
   setProjectFence,
   setProjectPermissionMode,
+  setProjectTrials,
   setPush,
   setRecurringApprovals,
   settingsOf,
@@ -152,6 +156,7 @@ import {
   type MobileStatus,
   type OpScope,
   type RestoreReport,
+  type RuleScope,
   type SetupResponse,
   type UpdateInfo,
 } from "@aidc/shared";
@@ -1105,6 +1110,32 @@ export function createApp(deps: AppDeps) {
     if (fence === "none" && before !== "none" && b.confirmed !== true)
       return c.json({ error: "サンドボックスなしを選ぶには、守られなくなるものを確認してください" }, 400);
     setProjectFence(ctx(c), c.req.param("id"), fence);
+    return c.json(queries.project(db(), c.req.param("id")));
+  });
+  // 許可ルールと、サンドボックスの外で動かすコマンド（Q135・Q136）。制限を緩める変更はPCでだけ行う（確かめは保存の中で行う）
+  const ruleTarget = (c: Context<Env>) => {
+    const scope = c.req.param("scope");
+    if (scope !== "company" && scope !== "employee" && scope !== "project")
+      throw new OperationError("許可ルールを持たせる所が正しくありません", 404);
+    return { scope: scope as RuleScope, id: scope === "company" ? "" : (c.req.query("id") ?? "") };
+  };
+  app.get("/api/permission-rules/:scope", (c) => c.json(permissionRules(db(), ruleTarget(c))));
+  app.put("/api/permission-rules/:scope", async (c) => {
+    const b = await json(c);
+    return c.json(
+      savePermissionRules(
+        ctx(c),
+        ruleTarget(c),
+        { rules: b.rules, version: b.version },
+        { desktop: c.get("client").kind === "desktop" },
+      ),
+    );
+  });
+  app.get("/api/command-uses", (c) => c.json(commandUses(ctx(c).unity?.check().use?.bin)));
+  // 標準で試す（Q137）
+  app.put("/api/projects/:id/trials", async (c) => {
+    pcOnlyRoute(c, "標準で試す道具の変更");
+    setProjectTrials(ctx(c), c.req.param("id"), (await json(c)).trials);
     return c.json(queries.project(db(), c.req.param("id")));
   });
   app.post("/api/requests/:id/decide", async (c) => {

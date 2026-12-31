@@ -16,6 +16,7 @@ import {
   XCODE_HOW,
 } from "./iphone.ts";
 import { addHistory, type Ctx, workspaceDir } from "./ops.ts";
+import { trialsOfRun } from "./permission-rules.ts";
 import { externalMode } from "./permissions.ts";
 import { deviceKeys } from "./queries.ts";
 import { ownTmp } from "./temp.ts";
@@ -229,6 +230,8 @@ export function projectDevices(db: Ctx["db"], projectId: string): string[] {
 /** その回のプロジェクトで、部署に「実機で確かめる」を渡すか（Q128 (2)） */
 export function deviceCheckAllowed(ctx: Ctx, runId: string): boolean {
   if (!ctx.iphone || externalMode(ctx.db) !== "all") return false;
+  // 標準のコマンドで試しているプロジェクトには渡さない（Q137）
+  if (trialsOfRun(ctx.db, runId).includes("device")) return false;
   const p = one<{ project_id: string }>(ctx.db, "SELECT project_id FROM project_runs WHERE id = ?", runId);
   return Boolean(p && projectDevices(ctx.db, p.project_id).length);
 }

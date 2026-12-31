@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Fence } from "@aidc/shared";
+import type { Fence, StandardTrial } from "@aidc/shared";
 import { afterLabel, concurrentWith, describeSchedule, isToolCapability, stepList } from "@aidc/shared";
 import { assetsBlock } from "./assets.ts";
 import { fenceOf } from "./command-fence.ts";
@@ -8,6 +8,7 @@ import { type GodotUse, godotFor } from "./godot.ts";
 import { EXPO_GO } from "./ios.ts";
 import { projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
+import { rulesForRun, TRIAL_LABEL, trialsOfRun, withoutTried } from "./permission-rules.ts";
 import { appCapabilities, capabilitiesOf, capabilityLabel, capabilityList } from "./permissions.ts";
 import { currentPlan, employeeRows, parseDeps, projectRow, tasksOf } from "./queries.ts";
 import { settingValue } from "./setting-values.ts";
@@ -248,6 +249,51 @@ const serverLines = [
   "- 画面用と API 用のようにサーバーを2つ以上立てるときは、ブラウザで開くほう（画面）だけが PORT を使い、ほかは別の名前（例：API_PORT）と決まった番号を設定ファイルやコードに書きます（どちらも PORT を読むと番号がぶつかります）。",
   "- ビルドした結果（dist/index.html など）は、サーバーを立てずに check_in_browser の file で開けます。",
 ];
+
+/** 標準で試す道具の、標準のやり方（Q137） */
+const TRIAL_HOW: Record<StandardTrial, string> = {
+  github:
+    "git と gh のコマンドで操作します（送る：git push、PR・マージ・リリースの確認：gh）。GitHub のログイン情報は CEO の Mac のものを使います。force push と main への直接の push は、依頼に書かれているときだけ行います",
+  browser:
+    "Playwright など、CEO が使えるようにしたプラグインか MCP の道具を使います。なければ、確かめていないことを報告に書きます",
+  ios: "xcrun simctl（起動・インストール・スクリーンショット）と axe（画面の操作）のコマンドを使います",
+  unity:
+    "Unity のコマンド（-batchmode -quit -projectPath … -executeMethod … -logFile …）で組み立てます。Unity は同時に1つだけ動かします",
+  device:
+    "xcrun devicectl のコマンドで、CEO の iPhone・iPad にアプリを入れ、起動します。アプリや記録を消す操作は、依頼に書かれているときだけ行います",
+};
+
+/** 標準で試す道具と、サンドボックスの外で動かすコマンドの使い方（Q136・Q137） */
+function standardBlock(db: DatabaseSync, runId: string, employeeId: string, caps: string[]): string[] {
+  const trials = trialsOfRun(db, runId);
+  const command = caps.includes("command");
+  const rules = rulesForRun(db, {
+    employeeId,
+    runId,
+    manual: false,
+    fence: fenceOf(db, runId),
+    external: settingValue(db, "access.external"),
+  });
+  return [
+    ...(trials.length
+      ? [
+          "",
+          "【標準で試す】",
+          "- CEO は、次の仕事を AIDC の道具ではなく、Claude Code の標準のコマンドやプラグインで行えるかを試しています。AIDC の道具（github_push・check_in_browser・check_on_ios・run_unity・check_on_device など）のうち、次に当たるものは渡していません。使い方の説明があっても当てはまりません。",
+          ...trials.map((t) => `- ${TRIAL_LABEL[t]}：${TRIAL_HOW[t]}。`),
+          "- うまくいかなければ、試したコマンドとエラーをそのまま報告に書きます（使えるかを決める材料になります）。",
+        ]
+      : []),
+    ...(command && rules.outside.length
+      ? [
+          "",
+          "【サンドボックスの外で動くコマンド】",
+          `- 次のコマンドは、CEO がサンドボックスの外で動くようにしています：${rules.outside.map((c) => `\`${c}\``).join("、")}`,
+          "- 使うときは、dangerouslyDisableSandbox を付けず、そのコマンドだけを1回の Bash で実行します。&& や ; や | でほかのコマンドとつなぐと、サンドボックスの中で動いて失敗します。フォルダの移動や準備は、前の Bash で行います。",
+        ]
+      : []),
+  ];
+}
 
 /** 部長に伝える、このプロジェクトのサンドボックス（Q124） */
 function fenceLine(db: DatabaseSync, runId: string) {
@@ -633,12 +679,16 @@ export function managerPrompt(
       "SELECT id, handle FROM employees WHERE department_id = ? AND position = 'member' AND dismissed_at IS NULL ORDER BY created_at",
       run.department_id,
     );
-    const mine = capabilitiesOf(db, { employeeId: dept?.manager_id ?? "", runId });
+    const trials = trialsOfRun(db, runId);
+    const mine = withoutTried(trials, capabilitiesOf(db, { employeeId: dept?.manager_id ?? "", runId }));
     lines.push(
       "",
       "【権限】（1人ずつ持つ。社員の権限と、このプロジェクトの間だけの権限を合わせたもの。あなたは権限を渡せず、足りなければCEOに依頼する）",
       `あなたが使える道具：作業フォルダの読み取り${mine.map((c) => `、${capabilityLabel(c)}`).join("")}`,
-      ...staff.map((m) => `@${m.handle} が使える権限：${list(capabilitiesOf(db, { employeeId: m.id, runId }))}`),
+      ...staff.map(
+        (m) =>
+          `@${m.handle} が使える権限：${list(withoutTried(trials, capabilitiesOf(db, { employeeId: m.id, runId })))}`,
+      ),
       fenceLine(db, runId),
     );
     lines.push(
@@ -651,6 +701,7 @@ export function managerPrompt(
     lines.push(...unityBlock(unity, mine, fenceOf(db, runId), false));
     lines.push(...deviceBlock(device, false));
     lines.push(...managerCheckBlock(mine, fenceOf(db, runId)));
+    lines.push(...standardBlock(db, runId, dept?.manager_id ?? "", mine));
     const pending = all<{ seq: number; handle: string; capability: string; status: string }>(
       db,
       `SELECT s.seq, e.handle, p.capability, p.status FROM permission_requests p
@@ -791,11 +842,10 @@ export function memberPrompt(db: DatabaseSync, taskId: string, godot?: GodotUse,
         .map((n) => planSteps.find((x) => x.seq === n))
         .filter((x) => x && x.status !== "done" && x.area)
     : [];
-  const caps = capabilitiesOf(db, {
-    employeeId: t.assignee_id,
-    runId: t.run_id,
-    extra: capabilityList(t.grants),
-  });
+  const caps = withoutTried(
+    trialsOfRun(db, t.run_id),
+    capabilitiesOf(db, { employeeId: t.assignee_id, runId: t.run_id, extra: capabilityList(t.grants) }),
+  );
   return [
     "【部長からの依頼】",
     t.instruction,
@@ -824,6 +874,7 @@ export function memberPrompt(db: DatabaseSync, taskId: string, godot?: GodotUse,
     ...godotBlock(godot, caps, fenceOf(db, t.run_id)),
     ...unityBlock(unity, caps, fenceOf(db, t.run_id)),
     ...deviceBlock(device, true),
+    ...standardBlock(db, t.run_id, t.assignee_id, caps),
     "",
     "【プロジェクト】",
     r ? projectBlock(db, r.project_id) : "",

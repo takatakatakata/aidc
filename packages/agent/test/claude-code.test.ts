@@ -34,6 +34,25 @@ const alive = (pid: number) => {
 };
 
 describe("buildArgs", () => {
+  it("許可ルールと、サンドボックスの外で動かすコマンドを Claude Code の設定で渡す（Q135・Q136）", () => {
+    const settings = (r: object) => {
+      const args = buildArgs({ prompt: "x", cwd: "/w", ...r });
+      return JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}");
+    };
+    const rules = { allow: [], ask: ["Bash(git push *)"], deny: ["Bash(gh repo delete *)"] };
+    const on = settings({ sandbox: true, permissionRules: rules, outsideCommands: ["git push *"] });
+    expect(on.sandbox.excludedCommands).toEqual(["git push *"]);
+    expect(on.permissions).toEqual({
+      ask: ["Bash(git push *)"],
+      // 外で動く git が、社員の書いたフックや設定を外で動かさないようにする
+      deny: ["Bash(gh repo delete *)", "Edit(//w/**/.git/hooks/**)", "Edit(//w/**/.git/config)"],
+    });
+    const off = settings({ permissionRules: rules, outsideCommands: ["git push *"] });
+    expect(off.sandbox).toBeUndefined();
+    expect(off.permissions.deny).toEqual(["Bash(gh repo delete *)"]);
+    expect(settings({ sandbox: true, permissionRules: { allow: [], ask: [], deny: [] } }).permissions).toBeUndefined();
+  });
+
   it("指示文を引数に入れず、利用者の設定を混ぜず、既定では Bash を渡さない", () => {
     const args = buildArgs({ prompt: "秘密の指示", cwd: "/tmp" });
     expect(args).not.toContain("秘密の指示");
