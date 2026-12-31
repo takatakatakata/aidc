@@ -1,4 +1,4 @@
-import type { Launch, LaunchDevice, TryInfo } from "@aidc/shared";
+import type { Launch, LaunchDevice, TryInfo, TrySession } from "@aidc/shared";
 import { useEffect, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
 import { sendNote, TryRemote } from "./TryRemote.tsx";
@@ -10,9 +10,70 @@ const DEVICE: Record<LaunchDevice, string> = { iphone: "iPhone", ipad: "iPad", p
 const DEVICES: LaunchDevice[] = ["iphone", "ipad", "pc"];
 
 const how = (l: Launch) =>
-  [`${DEVICE[l.device]}向け`, l.command && `ビルド ${l.command}`, l.folder === "." ? "" : l.folder]
+  [
+    `${DEVICE[l.device]}向け`,
+    l.server && "サーバーが要るアプリ",
+    l.command && `ビルド ${l.command}`,
+    l.folder === "." ? "" : l.folder,
+  ]
     .filter(Boolean)
     .join("・");
+
+/** 途中で止まったサーバーの理由と出力を示し、部長に送る（Q122 (13)）。プロジェクトの詳細と、別の窓で使う */
+function ServerDown({ info, session }: { info: TryInfo; session: TrySession }) {
+  const [text, setText] = useState("サーバーが途中で止まりました。原因を調べて直してください。");
+  const words = useNeedText(text, "部長に伝えることを書いてください。");
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string>();
+  const send = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await sendNote(session.projectId, { text, shot: "", log: true, approval: info.approval ?? undefined });
+      setSent(true);
+    } catch (e) {
+      setError(errorText(e));
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="try-failed">
+      <p role="alert">
+        「{session.launch.title}」が途中で動かなくなりました：{session.error}
+      </p>
+      {session.log && (
+        <details>
+          <summary>サーバーの出力</summary>
+          <pre>{session.log}</pre>
+        </details>
+      )}
+      <Notice text={error} />
+      {!info.canSend ? (
+        <p>
+          このプロジェクトは終わっているため、部長は受け取れません。直しは、新しいプロジェクトとして依頼してください。
+        </p>
+      ) : sent ? (
+        <p role="status">部長に送信しました。直す担当と内容は部長が決めます。</p>
+      ) : (
+        <>
+          <label className="tryw-text">
+            <span>部長に伝えること</span>
+            <textarea ref={words.ref} rows={3} value={text} onChange={(e) => setText(e.target.value)} />
+          </label>
+          {words.note}
+          <p className="muted small">
+            上の理由と、サーバーの出力の終わりの部分を添えて送信します。
+            {info.approval && "完了承認待ちのため、送信すると完了承認を差し戻し、部長が直しを始めます。"}
+          </p>
+          <button type="button" className="btn" disabled={busy} onClick={words.press(send)}>
+            {info.approval ? "差し戻して送信" : "部長に送信"}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
 
 /** プロジェクトの詳細の「プレビュー」。動かせるものがなければ出さない */
 export function TrySection({ projectId }: { projectId: string }) {
@@ -34,6 +95,8 @@ export function TrySection({ projectId }: { projectId: string }) {
   const pc = Boolean(window.aidc?.tryWindow);
   const index = chosen < launches.length ? chosen : 0;
   const launch = launches[index];
+  // スマホ・タブレットから開くのは、開発計画 M25 の段階D
+  const pcOnly = !pc && Boolean(launch?.server);
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -79,28 +142,34 @@ export function TrySection({ projectId }: { projectId: string }) {
               <span className="sub">{how(launch)}</span>
             </p>
           )}
-          {session?.state === "failed" && (
+          {session?.crashed && <ServerDown key={session.id} info={info} session={session} />}
+          {session?.state === "failed" && !session.crashed && (
             <div className="try-failed" role="alert">
               <p>
                 「{session.launch.title}」を動かせませんでした：{session.error}
               </p>
               {session.log && (
                 <details>
-                  <summary>ビルドの出力</summary>
+                  <summary>{session.launch.server ? "ビルドとサーバーの出力" : "ビルドの出力"}</summary>
                   <pre>{session.log}</pre>
                 </details>
               )}
             </div>
           )}
           <div className="try-acts">
-            <button type="button" className="btn" onClick={start} disabled={busy || Boolean(other)}>
+            <button type="button" className="btn" onClick={start} disabled={busy || Boolean(other) || pcOnly}>
               <Icon name="play" />
               プレビュー
             </button>
             {other && <span className="muted small">「{other}」を動かしています。終了すると使えます。</span>}
           </div>
           {pc ? (
-            <p className="muted small">コピーを開くので、成果のファイルは変わりません。外への通信はできません。</p>
+            <p className="muted small">
+              コピーを開くので、成果のファイルは変わりません。外への通信はできません。
+              {launch.server && "サーバーが保存したもの（履歴など）は、終了すると消えます。"}
+            </p>
+          ) : pcOnly ? (
+            <p className="small">サーバーが要るアプリは、いまは PC でだけプレビューできます。</p>
           ) : (
             <p className="small">
               {launch.device === "pc" && "PC向けの大きさで作られたアプリです。指では操作できないことがあります。"}
@@ -117,13 +186,14 @@ export function TrySection({ projectId }: { projectId: string }) {
             {live.state === "copying" && `「${live.launch.title}」のコピーを作っています`}
             {live.state === "building" &&
               `「${live.launch.title}」をビルドしています（大きなアプリでは数分かかることがあります）`}
+            {live.state === "starting" && `「${live.launch.title}」のサーバーを起動しています`}
             {live.state === "ready" &&
               (live.by
                 ? `「${live.launch.title}」を${live.by}から動かしています`
                 : `「${live.launch.title}」を${pc ? "" : "PCの"}別のウィンドウで動かしています`)}
           </p>
           <div className="try-acts">
-            {live.state === "ready" && (
+            {live.state === "ready" && (pc || !live.launch.server) && (
               <button
                 type="button"
                 className="btn"
@@ -147,7 +217,7 @@ export function TrySection({ projectId }: { projectId: string }) {
 }
 
 /** プレビューのウィンドウの操作の帯と、気づいたことを送る欄。アプリは Electron のメインがこの上に重ねる */
-export function TryWindow({ projectId }: { projectId: string }) {
+export function TryWindow({ projectId, second }: { projectId: string; second: boolean }) {
   const res = useLive<TryInfo>(`/api/projects/${projectId}/try`, ["tryout", "projects", "inbox"]);
   const [device, setDevice] = useState<LaunchDevice>();
   const [panel, setPanel] = useState(false);
@@ -163,8 +233,8 @@ export function TryWindow({ projectId }: { projectId: string }) {
   const win = window.aidc?.tryWindow;
 
   useEffect(() => {
-    if (session) document.title = `プレビュー：${session.launch.title}`;
-  }, [session]);
+    if (session) document.title = `プレビュー${second ? "（2人目）" : ""}：${session.launch.title}`;
+  }, [session, second]);
 
   const capture = async () => setShot((await win?.({ action: "capture" }).catch(() => undefined)) ?? "");
   const toggle = async () => {
@@ -187,6 +257,23 @@ export function TryWindow({ projectId }: { projectId: string }) {
     }
     setBusy(false);
   };
+
+  const end = () => void call("DELETE", `/api/projects/${projectId}/try`).catch(() => {});
+
+  if (info && session?.crashed)
+    return (
+      <div className="tryw">
+        <header className="tryw-bar">
+          <span className="tryw-space" />
+          <button type="button" className="btn" onClick={end}>
+            終了
+          </button>
+        </header>
+        <main className="tryw-down">
+          <ServerDown info={info} session={session} />
+        </main>
+      </div>
+    );
 
   return (
     <div className="tryw">
@@ -228,6 +315,11 @@ export function TryWindow({ projectId }: { projectId: string }) {
           <Icon name="refresh" />
         </button>
         <span className="tryw-space" />
+        {session?.launch.server && !second && (
+          <button type="button" className="btn" onClick={() => void win?.({ action: "second" })}>
+            もう1人の画面を開く
+          </button>
+        )}
         <button
           type="button"
           className={`btn${panel ? " on" : ""}`}
@@ -236,12 +328,8 @@ export function TryWindow({ projectId }: { projectId: string }) {
         >
           部長に送信
         </button>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => void call("DELETE", `/api/projects/${projectId}/try`).catch(() => {})}
-        >
-          終了
+        <button type="button" className="btn" onClick={() => (second ? void win?.({ action: "close" }) : end())}>
+          {second ? "閉じる" : "終了"}
         </button>
       </header>
       {panel && (

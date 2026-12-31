@@ -27,9 +27,15 @@ const ancestors = (p: string): string[] => {
   return up === p ? [] : [up, ...ancestors(up)];
 };
 
-/** サンドボックスの決まり。書けるのは work の中だけ、読めるのはそれと OS の部品・道具の置き場（readable）だけ。通信はすべて断る */
-export function fenceProfile(o: { work: string; readable: string[] }): string {
+/**
+ * サンドボックスの決まり。書けるのは work の中だけ、読めるのはそれと OS の部品・道具の置き場（readable）だけ。通信はすべて断る。
+ * port があれば、その番号での待ち受けだけを許す（つなぎに行くことは、この Mac の中へもできない。Q122 (13)）。
+ * 「localhost」と書いても 0.0.0.0 での待ち受けは止まらない（macOS のサンドボックスの限り）。try-server.ts が見張って止める
+ */
+export function fenceProfile(o: { work: string; readable: string[]; port?: number }): string {
   const work = quote(o.work);
+  if (o.port !== undefined && !(Number.isInteger(o.port) && o.port > 0 && o.port < 65_536))
+    throw new Error("待ち受けるポートの番号が正しくありません");
   // 場所をたどるため、上のフォルダは有ることだけを見せる
   const above = [...new Set([o.work, ...o.readable].flatMap(ancestors))].map((p) => `(literal ${quote(p)})`).join(" ");
   return `(version 1)
@@ -49,7 +55,7 @@ export function fenceProfile(o: { work: string; readable: string[] }): string {
 (allow file-write* (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
 (allow file-ioctl (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
 (allow network* (local unix (subpath ${work})) (remote unix (subpath ${work})))
-`;
+${o.port === undefined ? "" : `(allow network-bind network-inbound (local tcp "localhost:${o.port}"))\n`}`;
 }
 
 /** node のために読ませる場所。道具の置き場が広すぎる（ホームフォルダを含む）ときは、node と npm だけにする */
@@ -95,6 +101,12 @@ export interface FencedResult {
   timedOut: boolean;
 }
 
+/**
+ * AIDC が落ちたときに、動かしているものも止める仕掛け。AIDC が握る口（3番）が閉じたら、グループごと止める。
+ * コマンドは文に混ぜず引数で渡し、口は引き継がせない
+ */
+const LIFELINE = '(/bin/cat <&3 >/dev/null 2>&1; kill -9 0) & exec 3<&-; exec /bin/sh -c "$1"';
+
 /** 出力を残す量 */
 const TAIL = 8_000;
 
@@ -105,21 +117,26 @@ export async function runFenced(o: {
   cwd: string;
   command: string;
   node: string;
-  timeoutMs: number;
+  /** 時間の上限（なければ、止めるまで動かす） */
+  timeoutMs?: number;
+  /** 待ち受けてよいポート（サーバーを動かすとき） */
+  port?: number;
   env?: Record<string, string>;
   signal?: AbortSignal;
   onStart?(pid: number): void;
+  /** 出力が増えるたびに、終わりの部分を渡す */
+  onOutput?(tail: string): void;
 }): Promise<FencedResult> {
   const home = join(o.work, "home");
   const tmp = join(o.work, "tmp");
   for (const d of [home, tmp]) mkdirSync(d, { recursive: true });
   const nodeBin = dirname(o.node);
-  const profile = fenceProfile({ work: o.work, readable: nodeReadable(o.node) });
+  const profile = fenceProfile({ work: o.work, readable: nodeReadable(o.node), port: o.port });
   return new Promise((done, fail) => {
-    const child: ChildProcess = spawn(SANDBOX_EXEC, ["-p", profile, "/bin/sh", "-c", o.command], {
+    const child: ChildProcess = spawn(SANDBOX_EXEC, ["-p", profile, "/bin/sh", "-c", LIFELINE, "sh", o.command], {
       cwd: o.cwd,
       detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["ignore", "pipe", "pipe", "pipe"],
       env: {
         PATH: [join(o.cwd, "node_modules", ".bin"), nodeBin, "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":"),
         HOME: home,
@@ -135,7 +152,9 @@ export async function runFenced(o: {
     let timedOut = false;
     const add = (d: Buffer) => {
       output = (output + d.toString("utf8")).slice(-TAIL);
+      o.onOutput?.(output);
     };
+    child.stdio[3]?.on("error", () => {});
     child.stdout?.on("data", add);
     child.stderr?.on("data", add);
     const kill = () => {
@@ -145,10 +164,13 @@ export async function runFenced(o: {
         // すでに終わっている
       }
     };
-    const timer = setTimeout(() => {
-      timedOut = true;
-      kill();
-    }, o.timeoutMs);
+    const timer =
+      o.timeoutMs === undefined
+        ? undefined
+        : setTimeout(() => {
+            timedOut = true;
+            kill();
+          }, o.timeoutMs);
     o.signal?.addEventListener("abort", kill, { once: true });
     if (o.signal?.aborted) kill();
     if (child.pid) o.onStart?.(child.pid);

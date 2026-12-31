@@ -12,7 +12,7 @@ import { Icon, Notice, useNeedText } from "./ui.tsx";
 /** 気づいたことを部長に送る。完了の承認待ちなら、差し戻す指摘として送る（スマホでは本人確認を求める） */
 export const sendNote = (
   projectId: string,
-  { approval, ...note }: { text: string; shot: string; approval?: { id: string; version: number } },
+  { approval, ...note }: { text: string; shot: string; log?: boolean; approval?: { id: string; version: number } },
 ) =>
   call("POST", `/api/projects/${projectId}/try/${approval ? "return" : "note"}`, {
     ...note,

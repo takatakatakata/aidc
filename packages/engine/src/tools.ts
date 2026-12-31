@@ -369,7 +369,7 @@ const STAFF_WAIT = new Set(["人員待ち", "未定"]);
 const LAUNCH_TOOL: ToolDef = {
   name: "set_launch",
   description:
-    "CEOが「プレビュー」で開けるように、アプリの動かし方を成果に添える。AIDC が外への通信のないサンドボックスの中で実際にビルドして確かめ、できなければ理由を返す。出し直すと置き換わる。サーバーが要るアプリは対象外。Xcode でビルドする iPhone のアプリ（Godot の iOS への書き出しなど）は kind を ios にして、Xcode のプロジェクト（.xcodeproj）の場所を添える（社員はビルドしない）。CEO は「iPhone にインストール」で、AIDC がビルドと署名をして自分の iPhone に入れる。",
+    "CEOが「プレビュー」で開けるように、アプリの動かし方を成果に添える。AIDC が外への通信のないサンドボックスの中で実際にビルドして確かめ、できなければ理由を返す。出し直すと置き換わる。サーバーが要るアプリ（チャット・対戦など）は server に始めるコマンドを添えると、AIDC が実際に始めて画面が返るかを確かめ、止める。対象は Node.js のサーバーで、画面と WebSocket を1つのポート（環境変数 PORT の番号、127.0.0.1）で配るもの。外への通信と、ほかのサーバー（データベースなど）への接続はできない。Xcode でビルドする iPhone のアプリ（Godot の iOS への書き出しなど）は kind を ios にして、Xcode のプロジェクト（.xcodeproj）の場所を添える（社員はビルドしない）。CEO は「iPhone にインストール」で、AIDC がビルドと署名をして自分の iPhone に入れる。",
   inputSchema: {
     type: "object",
     properties: {
@@ -395,6 +395,11 @@ const LAUNCH_TOOL: ToolDef = {
             output: {
               ...str,
               description: "ビルドしたものが入り、index.html があるフォルダ（folder からの相対。例：dist）",
+            },
+            server: {
+              ...str,
+              description:
+                "サーバーが要るアプリだけ：サーバーを始めるコマンド（例：npm start、node server.js）。folder で動かす。ビルドが要るなら command も書く。output は書かない",
             },
             device: { type: "string", enum: ["iphone", "ipad", "pc"], description: "合う大きさ" },
             kind: {

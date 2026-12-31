@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BAR, layoutOf, PANEL, requestAllowedIn } from "../src/try-layout.ts";
+import { BAR, beside, layoutOf, MIN_WIDTH_WIDE, PANEL, requestAllowedIn } from "../src/try-layout.ts";
 
 // 動かしてみる窓（Q122）の配置と、通信を通すかの決まり
 
@@ -55,5 +55,26 @@ describe("動かしてみる窓", () => {
     ])
       expect(requestAllowedIn(u, o)).toBe(false);
     expect(requestAllowedIn(`${o}/`, undefined)).toBe(false);
+  });
+
+  it("操作の帯が長いときは、窓の幅の下限を広げる", () => {
+    const area = { width: 1440, height: 900 };
+    const a = layoutOf({ device: "iphone", landscape: false, panel: false, area, min: MIN_WIDTH_WIDE });
+    expect(a.window.width).toBe(MIN_WIDTH_WIDE);
+  });
+
+  it("もう1人の窓は、入れば左右に並べ、入らなければずらして重ねる。どちらも画面からはみ出さない", () => {
+    const area = { x: 0, y: 25, width: 1512, height: 900 };
+    const phone = { x: 400, y: 60, width: 720, height: 800 };
+    const a = beside(phone, { width: 560, height: 800 }, area);
+    expect(a.first.x + a.first.width).toBeLessThanOrEqual(a.second.x);
+    expect(a.second.x + a.second.width).toBeLessThanOrEqual(area.width);
+    expect(a.first.x).toBeGreaterThanOrEqual(0);
+    const pc = { x: 156, y: 60, width: 1200, height: 856 };
+    const b = beside(pc, { width: 1200, height: 856 }, area);
+    expect(b.first).toEqual(pc);
+    expect([b.second.x, b.second.y]).toEqual([196, 69]);
+    const far = beside({ ...pc, x: 312, y: 69 }, { width: 1200, height: 856 }, area);
+    expect(far.second.x + far.second.width).toBeLessThanOrEqual(area.width);
   });
 });

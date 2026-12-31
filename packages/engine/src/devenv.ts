@@ -207,6 +207,8 @@ export class ServerWatch {
       source?: ProcessSource;
       /** 実行が始まった時刻（ミリ秒）。ps の時刻は秒単位のため、1秒前からを対象にする */
       startedAt?: number;
+      /** rootPid そのものも見張る（社員の実行では、Claude Code 自身の待ち受けを除くため見ない） */
+      ownRoot?: boolean;
     },
   ) {
     this.since = (o.startedAt ?? Date.now()) - 1_000;
@@ -298,7 +300,7 @@ export class ServerWatch {
     }
     this.loopbackPorts.clear();
     for (const l of listeners) {
-      if (!this.mine.has(l.pid) || l.pid === this.o.rootPid) continue;
+      if (!this.mine.has(l.pid) || (l.pid === this.o.rootPid && !this.o.ownRoot)) continue;
       if (isLoopback(l.host)) {
         this.loopbackPorts.add(l.port);
       } else {

@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { rm } from "node:fs/promises";
-import type { IncomingMessage, Server } from "node:http";
+import type { IncomingMessage } from "node:http";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Launch, LaunchDevice, TryInfo, TrySession } from "@aidc/shared";
@@ -28,6 +28,7 @@ import { addHistory, type Ctx, ceoId, workspaceDir } from "./ops.ts";
 import { ACTIVE_PHASES, latestRun, projectRow } from "./queries.ts";
 import { ownTmpDir } from "./temp.ts";
 import { openShelf, type RemoteShelf, type TryGate, type TryRelay } from "./try-remote.ts";
+import { type AppServer, relayTo, startServer, TryError } from "./try-server.ts";
 import { all, newId, OperationError, one, run, STALE_MESSAGE } from "./util.ts";
 
 // プレビュー（Q122）。CEO が、社員の作ったアプリをプロジェクトの画面から動かして触る。
@@ -55,19 +56,20 @@ const SKIP = new Set(["node_modules", "dist", "build", "out", "browser-check", "
 /** 写しに含めない、一番上のもの（AIDC と git の持ち物） */
 const LEAVE = new Set([".git", ".aidc", ".aidc-cache"]);
 const DEVICES: LaunchDevice[] = ["iphone", "ipad", "pc"];
+
+export { TryError };
+
+/** 組み立てとサーバーで、外へつなごうとしたり、ホームフォルダに書こうとしたりさせない */
+const quiet = (work: string) => ({
+  EXPO_OFFLINE: "1",
+  EXPO_NO_TELEMETRY: "1",
+  __UNSAFE_EXPO_HOME_DIRECTORY: join(work, "home", "expo"),
+  npm_config_cache: join(work, "tmp", "npm"),
+});
+/** 成果から見分けるときに、サーバーが要るとみなす部品 */
+const SERVER_LIBS = ["next", "express", "fastify", "hono", "koa", "@nestjs/core", "ws", "socket.io"];
 /** iPhone 用に組み立てたものを置くフォルダの名前（写しの中） */
 const IOS_OUT = "aidc-ios";
-
-/** 動かせない理由（AIと画面に、そのまま示せる文） */
-export class TryError extends Error {
-  constructor(
-    message: string,
-    /** 組み立ての出力の終わりの部分 */
-    readonly log = "",
-  ) {
-    super(message);
-  }
-}
 
 const inside = (root: string, p: string) => {
   const r = relative(root, p);
@@ -92,6 +94,7 @@ export function normalizeLaunch(v: unknown): Launch {
       throw new TryError(
         "種類 ios では、folder に Xcode のプロジェクト（.xcodeproj）の場所を書いてください（例：ios/Game.xcodeproj）",
       );
+    if (s("server")) throw new TryError("種類 ios では server を書きません");
     if (s("command"))
       throw new TryError("種類 ios では command を書きません（ビルドは「iPhone にインストール」で AIDC が行います）");
     return {
@@ -106,10 +109,23 @@ export function normalizeLaunch(v: unknown): Launch {
   }
   const command = s("command");
   if (command.length > 500 || /[\n\r]/.test(command)) throw new TryError("command は1行で書いてください");
+  const device = DEVICES.includes(o.device as LaunchDevice) ? (o.device as LaunchDevice) : "pc";
+  const server = s("server");
+  if (server.length > 500 || /[\n\r]/.test(server)) throw new TryError("server は1行で書いてください");
+  // 画面もサーバーが配るため、できたものの場所は要らない
+  if (server)
+    return {
+      title: title.slice(0, 80),
+      folder: rel("folder"),
+      command,
+      output: ".",
+      device,
+      from: "manager",
+      server,
+    };
   const output = rel("output");
   if (command && output === ".")
     throw new TryError("output（ビルドしたものが入るフォルダ。例：dist）を、folder からの相対で書いてください");
-  const device = DEVICES.includes(o.device as LaunchDevice) ? (o.device as LaunchDevice) : "pc";
   return { title: title.slice(0, 80), folder: rel("folder"), command, output, device, from: "manager" };
 }
 
@@ -159,7 +175,19 @@ export function findLaunches(root: string): { launches: Launch[]; note: string |
           note = `「${name}」は Expo のアプリですが、Web 版の部品（react-native-web と react-dom）が入っていないため、ここでは動かせません`;
         return;
       }
-      const server = ["next", "express", "fastify", "hono", "koa", "@nestjs/core"].find((d) => deps.has(d));
+      const server = SERVER_LIBS.find((d) => deps.has(d));
+      // 動かすときに使う部品に入っていて、始めるコマンドもあるときだけ（開発の道具として入っているものと取り違えない）
+      if (scripts.has("start") && SERVER_LIBS.some((d) => names(pkg.dependencies).includes(d))) {
+        built.push({
+          ...base,
+          title,
+          command: scripts.has("build") ? "npm run build" : "",
+          output: ".",
+          device: "pc",
+          server: "npm start",
+        });
+        return;
+      }
       if (scripts.has("build") && (deps.has("vite") || deps.has("react-scripts"))) {
         built.push({
           ...base,
@@ -170,7 +198,8 @@ export function findLaunches(root: string): { launches: Launch[]; note: string |
         });
         return;
       }
-      if (server) note ??= `「${title}」はサーバーが要るアプリ（${server}）のようです。現在は動かせません`;
+      if (server)
+        note ??= `「${title}」はサーバーが要るアプリ（${server}）のようですが、サーバーを始めるコマンド（package.json の start）が見つからないため、動かせません`;
     }
     if (entries.includes("index.html")) {
       const html = readFileSync(join(dir, "index.html"), "utf8").slice(0, 20_000);
@@ -200,26 +229,42 @@ export const copyTree = (from: string, to: string, signal?: AbortSignal) =>
   });
 
 /** 住所の番号を決める。保存したもの（スコアなど）が次も残るよう、プロジェクトごとに同じ番号を使う */
-async function serveFor(db: DatabaseSync, projectId: string, site: string) {
+async function serveFor(
+  db: DatabaseSync,
+  projectId: string,
+  serve: (port?: number) => Promise<{ port: number; close(): void }>,
+) {
   const at = one<{ try_port: number | null }>(db, "SELECT try_port FROM projects WHERE id = ?", projectId)?.try_port;
   if (at) {
     try {
-      return await serveFolder(site, { port: at, app: true });
+      return await serve(at);
     } catch {
       // ほかのプログラムが使っている。新しい番号にする
     }
   }
   for (;;) {
-    const s = await serveFolder(site, { app: true });
+    const s = await serve();
     const used = one(db, "SELECT 1 AS x FROM projects WHERE try_port = ? AND id <> ?", s.port, projectId);
     if (used) {
-      s.server.close();
+      s.close();
       continue;
     }
     run(db, "UPDATE projects SET try_port = ? WHERE id = ?", s.port, projectId);
     return s;
   }
 }
+
+/** 組み立てたものを、この Mac の中だけの住所で配る */
+const serveSite = (site: string) => async (at?: number) => {
+  const { server, port } = await serveFolder(site, { port: at, app: true });
+  return {
+    port,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+};
 
 /** 窓の保存場所の名前（プロジェクトごと。大文字と小文字を区別しないディスクでも重ならないようにする） */
 export const tryPartition = (projectId: string) =>
@@ -243,10 +288,12 @@ export interface TryoutOptions {
   node?: () => Promise<string | undefined>;
   idleMs?: number;
   buildMs?: number;
+  readyMs?: number;
 }
 
 type Live = TrySession & {
-  server?: Server;
+  close?: () => void;
+  app?: AppServer;
   site?: string;
   remote?: Promise<RemoteShelf>;
   work: string;
@@ -267,7 +314,7 @@ export class Tryouts {
 
   session(): TrySession | undefined {
     if (!this.live) return undefined;
-    const { server: _s, site: _t, remote: _r, work: _w, ac: _a, done: _d, ...s } = this.live;
+    const { close: _c, app: _p, site: _t, remote: _r, work: _w, ac: _a, done: _d, ...s } = this.live;
     return s;
   }
 
@@ -287,7 +334,7 @@ export class Tryouts {
     return mkdtempSync(join(this.root, `${TRYOUT_PREFIX}${process.pid}-`));
   }
 
-  /** 写しを作り、サンドボックスの中で組み立て、できたものだけを work/site に残す */
+  /** 写しを作り、サンドボックスの中で組み立て、できたものだけを work/site に残す。サーバーが要るアプリは work/app をそのまま使う */
   private async prepare(
     source: string,
     l: Launch,
@@ -305,15 +352,18 @@ export class Tryouts {
     const { bavail, bsize } = statfsSync(work);
     if (bavail * bsize < FREE_BYTES) throw new TryError("この Mac の空き容量が足りません（1GB 以上が要ります）");
     const site = join(work, "site");
-    if (!l.command) {
+    if (!l.command && !l.server) {
       const page = realpathSync(existsSync(join(from, l.output)) ? join(from, l.output) : from);
       if (!inside(root, page) || !existsSync(join(page, "index.html")))
         throw new TryError(`index.html がありません：${join(l.folder, l.output)}`);
       await this.copyTop(page, site, signal);
       return site;
     }
-    if (!existsSync(join(from, "package.json"))) throw new TryError(`package.json がありません：${l.folder}`);
-    if (!existsSync(join(from, "node_modules")))
+    const pkg = readJson(join(from, "package.json"));
+    if (l.command && !existsSync(join(from, "package.json")))
+      throw new TryError(`package.json がありません：${l.folder}`);
+    // 部品を使わないサーバー（Node.js だけで動くもの）は、入っていなくてよい
+    if ((!l.server || names(pkg.dependencies).length) && !existsSync(join(from, "node_modules")))
       throw new TryError(
         `ライブラリ（node_modules）が入っていません：${l.folder}。ライブラリを入れたフォルダを folder にしてください`,
       );
@@ -321,8 +371,9 @@ export class Tryouts {
     if (!node) throw new TryError("この Mac に node が見つかりません");
     const app = join(work, "app");
     await this.copyTop(from, app, signal);
+    if (!l.command) return app;
     // 前の組み立ての結果が残っていると、失敗に気づけない
-    rmSync(join(app, l.output), { recursive: true, force: true });
+    if (!l.server) rmSync(join(app, l.output), { recursive: true, force: true });
     onBuild?.();
     const limit = this.o.buildMs ?? TRY_BUILD_MS;
     const r = await runFenced({
@@ -332,17 +383,13 @@ export class Tryouts {
       node,
       timeoutMs: limit,
       signal,
-      env: {
-        EXPO_OFFLINE: "1",
-        EXPO_NO_TELEMETRY: "1",
-        __UNSAFE_EXPO_HOME_DIRECTORY: join(work, "home", "expo"),
-        npm_config_cache: join(work, "tmp", "npm"),
-      },
+      env: quiet(work),
     });
     signal.throwIfAborted();
     const log = this.o.mask?.(r.output) ?? r.output;
     if (r.timedOut) throw new TryError(`ビルドが${Math.round(limit / 60_000)}分で終わりませんでした`, log);
     if (r.code !== 0) throw new TryError("ビルドに失敗しました", log);
+    if (l.server) return app;
     const out = join(app, l.output);
     // 組み立ての結果が、ほかの場所を指すリンクになっていないことを確かめてから移す
     if (!existsSync(out) || !lstatSync(out).isDirectory() || !inside(app, realpathSync(out)))
@@ -350,6 +397,22 @@ export class Tryouts {
     if (!existsSync(join(out, need))) throw new TryError(`${l.output} に ${need} がありません`, log);
     renameSync(out, site);
     return site;
+  }
+
+  /** サーバーを始める（写しの中で動かす。Q122 (13)） */
+  private async serve(command: string, work: string, app: string, signal: AbortSignal): Promise<AppServer> {
+    const node = await (this.o.node ?? realNode)();
+    if (!node) throw new TryError("この Mac に node が見つかりません");
+    return startServer({
+      work,
+      cwd: app,
+      command,
+      node,
+      signal,
+      mask: this.o.mask,
+      readyMs: this.o.readyMs,
+      env: quiet(work),
+    });
   }
 
   private async copyTop(from: string, to: string, signal: AbortSignal) {
@@ -385,14 +448,15 @@ export class Tryouts {
     }
   }
 
-  /** 部長が添えた動かし方で、本当に組み立てられるかを確かめる（開かない）。1つずつ行う */
+  /** 部長が添えた動かし方で、本当に組み立てられるか（サーバーなら、始まって画面が返るか）を確かめる（開かない）。1つずつ行う */
   check(source: string, l: Launch, signal?: AbortSignal): Promise<void> {
     const next = this.checking.then(async () => {
       const s = AbortSignal.any([this.stopper.signal, ...(signal ? [signal] : [])]);
       s.throwIfAborted();
       const work = this.newWork();
       try {
-        await this.prepare(source, l, work, s);
+        const app = await this.prepare(source, l, work, s);
+        if (l.server) await (await this.serve(l.server, work, app, s)).stop();
       } finally {
         await rm(work, { recursive: true, force: true, maxRetries: 3 });
       }
@@ -421,6 +485,7 @@ export class Tryouts {
       launch: p.launch,
       state: "copying",
       url: null,
+      crashed: false,
       error: null,
       log: "",
       startedAt: new Date().toISOString(),
@@ -440,18 +505,33 @@ export class Tryouts {
     live.done = (async () => {
       try {
         const site = await this.prepare(p.source, p.launch, live.work, ac.signal, () => set({ state: "building" }));
+        const { server: command } = p.launch;
+        if (command) {
+          ac.signal.throwIfAborted();
+          set({ state: "starting" });
+          const app = await this.serve(command, live.work, site, ac.signal);
+          live.app = app;
+          const { port, close } = await serveFor(db, p.projectId, (at) => relayTo(app, at));
+          live.close = close;
+          if (ac.signal.aborted) return;
+          this.touch();
+          set({ state: "ready", url: `http://127.0.0.1:${port}/` });
+          void app.over.then((r) => r && this.crashed(live, r));
+          return;
+        }
         // 写しは消し、組み立てたものだけを残す
         for (const d of ["app", "home", "tmp"])
           await rm(join(live.work, d), { recursive: true, force: true, maxRetries: 3 });
         ac.signal.throwIfAborted();
-        const { server, port } = await serveFor(db, p.projectId, site);
-        live.server = server;
+        const { port, close } = await serveFor(db, p.projectId, serveSite(site));
+        live.close = close;
         live.site = site;
         if (ac.signal.aborted) return;
         this.touch();
         set({ state: "ready", url: `http://127.0.0.1:${port}/` });
       } catch (e) {
         if (ac.signal.aborted) return;
+        await live.app?.stop();
         await rm(live.work, { recursive: true, force: true, maxRetries: 3 });
         if (!(e instanceof TryError)) console.error("[tryout]", e);
         set({
@@ -465,12 +545,23 @@ export class Tryouts {
     return this.session() as TrySession;
   }
 
+  /** 開いたあとにサーバーが止まった。住所と写しを片付け、理由と出力を残す（画面で示し、部長に送れるようにする） */
+  private crashed(live: Live, r: { reason: string; log: string }) {
+    if (this.live !== live) return;
+    if (this.idle) clearTimeout(this.idle);
+    live.close?.();
+    live.done = rm(live.work, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+    Object.assign(live, { state: "failed", crashed: true, url: null, error: r.reason, log: r.log });
+    this.o.onChange(live.projectId);
+  }
+
   /**
    * スマホ・タブレットに配る口を開き、開く住所を返す（動かしている間に何度呼んでもよい）。
    * 中継が切れていれば開き直す
    */
   async openRemote(projectId: string, o: RemoteOptions): Promise<string> {
     const live = this.live;
+    if (live?.projectId === projectId && live.launch.server) throw new OperationError(SERVER_ON_PC, 409);
     if (!live?.site || live.projectId !== projectId || live.state !== "ready")
       throw new OperationError("動かしていません。「プレビュー」を押してください", 409, true);
     if (!live.remote) {
@@ -509,8 +600,8 @@ export class Tryouts {
     live.ac.abort();
     this.o.onChange(live.projectId);
     await live.done;
-    live.server?.closeAllConnections();
-    live.server?.close();
+    live.close?.();
+    await live.app?.stop();
     const remote = await live.remote?.catch(() => undefined);
     await remote?.close();
     await rm(live.work, { recursive: true, force: true, maxRetries: 3 });
@@ -583,6 +674,8 @@ export function tryInfo(ctx: Ctx, projectId: string): TryInfo {
   return { ...info, ...findLaunches(root) };
 }
 
+const SERVER_ON_PC = "サーバーが要るアプリのプレビューは、いまは PC でだけ使えます";
+
 /** スマホ・タブレットからの操作なら、その端末の名前 */
 const remoteDevice = (ctx: Ctx) => (ctx.device && ctx.device !== "PC" ? ctx.device : undefined);
 
@@ -591,12 +684,14 @@ export function startTry(ctx: Ctx, projectId: string, index: unknown): TryInfo {
   const { p, r } = projectRun(ctx, projectId);
   const launch = tryInfo(ctx, projectId).launches[typeof index === "number" ? index : 0];
   if (!r || !launch) throw new OperationError("動かし方が見つかりません", 409, true);
+  const by = remoteDevice(ctx);
+  if (by && launch.server) throw new OperationError(SERVER_ON_PC, 409);
   host(ctx).start(ctx.db, {
     projectId,
     projectTitle: p.title,
     source: workspaceDir(ctx, r.id),
     launch,
-    by: remoteDevice(ctx),
+    by,
   });
   addHistory(ctx, {
     kind: "project_tried",
@@ -624,16 +719,19 @@ export async function endTry(ctx: Ctx, projectId: string): Promise<TryInfo> {
   return tryInfo(ctx, projectId);
 }
 
+/** 部屋に送る、サーバーの出力の長さ */
+const NOTE_LOG = 3_000;
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 
 /**
  * 触って気づいたことを、画面の写しを添えて部長に送る（進行中のプロジェクトだけ）。
+ * log が true なら、止まったサーバーの出力の終わりの部分を添える（文は画面から受け取らず、AIDC が持つものを使う）。
  * approval（画面に示した完了の承認）があれば、それを差し戻す指摘として送る
  */
 export function sendTryNote(
   ctx: Ctx,
   projectId: string,
-  input: { text?: unknown; shot?: unknown; approval?: { id?: unknown; version?: unknown } },
+  input: { text?: unknown; shot?: unknown; log?: unknown; approval?: { id?: unknown; version?: unknown } },
 ) {
   const { r } = projectRun(ctx, projectId);
   if (!r || !activePhase(r.phase))
@@ -658,7 +756,16 @@ export function sendTryNote(
     writeFileSync(join(dir, name), png, { flag: "wx" });
     shot = `${CEO_SHOT_DIR}${sep}${name}`;
   }
-  const note = `「プレビュー」で気づいたこと：${body}${shot ? `\nスクリーンショット：${shot}` : ""}`;
+  const s = ctx.tryouts?.session();
+  const down = input.log === true && s?.projectId === projectId && s.crashed ? s : undefined;
+  const note = [
+    `「プレビュー」で気づいたこと：${body}`,
+    ...(shot ? [`スクリーンショット：${shot}`] : []),
+    ...(down ? [`AIDC の記録：${down.error}`] : []),
+    ...(down?.log
+      ? ["サーバーの出力の終わりの部分：", "```", down.log.slice(-NOTE_LOG).replaceAll("```", "~~~"), "```"]
+      : []),
+  ].join("\n");
   if (input.approval) {
     const { id, version } = input.approval;
     if (id !== openApproval(ctx, r.id)?.id) throw new OperationError(STALE_MESSAGE, 409, true);
@@ -678,6 +785,8 @@ export function launchCheckText(l: Launch): string {
     return l.folder.endsWith(".xcodeproj")
       ? `「${l.title}」：Xcode のプロジェクトの形（場所・大きさ・外を指すリンクがないこと）を確認しました。まだビルドしていません。ビルドは、CEO が「iPhone にインストール」を押したときに AIDC が行い、ビルドできるかはそのときに分かります。`
       : `「${l.title}」：アプリの中身（実機向け・大きさ・拡張がないこと）を確認しました。署名と取り付けは、CEO が「iPhone にインストール」を押したときに AIDC が行います。`;
+  if (l.server)
+    return `「${l.title}」：AIDC のサンドボックスの中で${l.command ? "ビルドでき、" : ""}サーバーが動いて最初の画面が返ることを確認し、止めました。2人がつながって動くかは確認していません。CEO は「プレビュー」で開け、「もう1人の画面を開く」で2人分を試せます。`;
   return l.command
     ? `「${l.title}」：AIDC のサンドボックスの中でビルドでき、開くページができることを確認しました。CEO は「プレビュー」で開けます。`
     : `「${l.title}」：開くページのファイルがそろっていることを確認しました（ビルドはしていません）。CEO は「プレビュー」で開けます。`;

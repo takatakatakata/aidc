@@ -16,6 +16,11 @@ export const SIZES: Record<LaunchDevice, { width: number; height: number }> = {
   pc: { width: 1200, height: 800 },
 };
 
+/** 窓の幅の下限（上の操作の帯が収まる幅） */
+export const MIN_WIDTH = 560;
+/** 帯に「もう1人の画面を開く」も並ぶときの下限 */
+export const MIN_WIDTH_WIDE = 720;
+
 interface Size {
   width: number;
   height: number;
@@ -26,6 +31,8 @@ export function layoutOf(o: {
   device: LaunchDevice;
   landscape: boolean;
   panel: boolean;
+  /** 窓の幅の下限（なければ MIN_WIDTH） */
+  min?: number;
   /** 画面の使える広さ */
   area: Size;
   /** いまの窓の中の広さ（なければ、ちょうどよい広さで考える） */
@@ -55,7 +62,7 @@ export function layoutOf(o: {
     );
   const ideal = fit(max);
   const window = {
-    width: Math.max(560, Math.round(screen.width * ideal) + MARGIN * 2) + side,
+    width: Math.max(o.min ?? MIN_WIDTH, Math.round(screen.width * ideal) + MARGIN * 2) + side,
     height: Math.round(screen.height * ideal) + BAR + MARGIN * 2,
   };
   const c = o.content ?? window;
@@ -73,6 +80,31 @@ export function layoutOf(o: {
     },
     scale,
     screen,
+  };
+}
+
+type Box = { x: number; y: number } & Size;
+
+/** もう1人の窓を置く場所。2つとも入る幅があれば左右に並べ、なければ少しずらして重ねる（どちらの窓も見えるように） */
+export function beside(first: Box, second: Size, area: Box): { first: Box; second: Box } {
+  const gap = 8;
+  const clamp = (v: number, min: number, size: number, room: number) =>
+    Math.round(Math.max(min, Math.min(v, min + room - size)));
+  const total = first.width + gap + second.width;
+  if (total <= area.width) {
+    // 1人目は、要るときだけ左へ動かす
+    const x = clamp(first.x, area.x, total, area.width);
+    const y = clamp(first.y, area.y, Math.max(first.height, second.height), area.height);
+    return { first: { ...first, x, y }, second: { ...second, x: x + first.width + gap, y } };
+  }
+  const to = (v: number, min: number, size: number, room: number) => clamp(v + 40, min, size, room);
+  return {
+    first,
+    second: {
+      ...second,
+      x: to(first.x, area.x, second.width, area.width),
+      y: to(first.y, area.y, second.height, area.height),
+    },
   };
 }
 

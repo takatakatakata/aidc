@@ -6111,6 +6111,25 @@ html.phone .cap-lack {
   border-radius: 6px;
   resize: vertical;
 }
+.tryw-down {
+  max-width: 640px;
+  margin: 24px auto;
+  padding: 0 24px;
+}
+.tryw-down .try-failed,
+.try .try-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.tryw-down p,
+.try .try-failed p {
+  margin: 0;
+}
+.try-failed details {
+  max-width: 100%;
+}
 .tryw-note {
   position: absolute;
   bottom: 0;

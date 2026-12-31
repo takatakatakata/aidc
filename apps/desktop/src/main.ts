@@ -52,7 +52,19 @@ const tryWindow = new TryWindow({
   preload: join(__dirname, "preload.cjs"),
   load: (win, projectId) => loadRenderer(win, { try: projectId }),
   touch: () => service?.engine.ctx.tryouts?.touch(),
-  closed: (projectId) => void service?.engine.ctx.tryouts?.end(projectId),
+  // サーバーが止まったあとに閉じたときは、理由と出力を AIDC の画面に残す
+  closed: (projectId) => {
+    const t = service?.engine.ctx.tryouts;
+    if (t?.session()?.state !== "failed") void t?.end(projectId);
+  },
+});
+/** プレビューの、もう1人の画面のウィンドウ（サーバーが要るアプリだけ。Q122 (13)） */
+const secondWindow = new TryWindow({
+  preload: join(__dirname, "preload.cjs"),
+  load: (win, projectId) => loadRenderer(win, { try: projectId, second: "1" }),
+  touch: () => service?.engine.ctx.tryouts?.touch(),
+  closed: () => {},
+  first: () => tryWindow.window(),
 });
 /** メニューで選ばれ、画面がまだ受け取っていない操作 */
 let pendingCommand: AppCommand | undefined;
@@ -235,7 +247,14 @@ async function boot() {
       if (s?.state === "ready" && s.projectId === a.projectId) await tryWindow.open(s);
       return undefined;
     }
-    return tryWindow.owns(event.sender.id) ? tryWindow.act(a) : undefined;
+    if (secondWindow.owns(event.sender.id)) return secondWindow.act(a);
+    if (!tryWindow.owns(event.sender.id)) return undefined;
+    if (a.action === "second") {
+      const s = service?.engine.ctx.tryouts?.session();
+      if (s?.state === "ready" && s.launch.server) await secondWindow.open(s);
+      return undefined;
+    }
+    return tryWindow.act(a);
   });
 
   // メニューで選ばれた操作を、画面が受け取る（1回だけ）
@@ -277,7 +296,7 @@ async function boot() {
   // 常駐の表示とスリープの抑止を、実行管理の動きと設定に合わせる
   let pending = false;
   service.engine.bus.subscribe((e) => {
-    if (e.topic === "tryout") tryWindow.sync(service?.engine.ctx.tryouts?.session());
+    if (e.topic === "tryout") for (const w of [tryWindow, secondWindow]) w.sync(service?.engine.ctx.tryouts?.session());
     if (pending) return;
     pending = true;
     setTimeout(() => {
@@ -530,6 +549,7 @@ app.on("before-quit", (e) => {
   if (quitting || !service) return;
   e.preventDefault();
   quitting = true;
+  secondWindow.dispose();
   tryWindow.dispose();
   if (sleepBlocker !== undefined) powerSaveBlocker.stop(sleepBlocker);
   tray?.destroy();

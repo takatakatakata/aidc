@@ -2,7 +2,7 @@ import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { LaunchDevice, TrySession, TryWindowAction } from "@aidc/shared";
 import { BrowserWindow, type Session, screen, session, WebContentsView } from "electron";
-import { layoutOf, requestAllowedIn, SIZES } from "./try-layout.ts";
+import { beside, layoutOf, MIN_WIDTH, MIN_WIDTH_WIDE, requestAllowedIn, SIZES } from "./try-layout.ts";
 
 // プレビューのウィンドウ（Q122。技術検証 spikes/m17/t2-window.cjs）。
 // 窓そのものは AIDC の画面（上の操作の帯と、気づいたことを送る欄）で、その中に、社員の作ったアプリを分けた表示（WebContentsView）で重ねる。
@@ -16,6 +16,11 @@ interface Deps {
   touch(): void;
   /** 窓を閉じた（動かしているものを終える） */
   closed(projectId: string): void;
+  /**
+   * もう1人の画面にするとき、1人目の窓（Q122 (13)）。保存場所を1人目と分け、開くたびに空から始める。
+   * CEO が押したときだけ開き、閉じても、動かしているものは終わらない
+   */
+  first?(): BrowserWindow | undefined;
 }
 
 const prepared = new WeakSet<Session>();
@@ -49,12 +54,18 @@ export class TryWindow {
   private panel = false;
   private touched = 0;
   private loaded = false;
+  /** サーバーが止まり、アプリの表示を外した（窓には、理由と部長に送る欄だけを残す） */
+  private down = false;
 
   constructor(private readonly deps: Deps) {}
 
   /** この窓の操作の帯から来た操作か */
   owns(id: number) {
     return this.win?.webContents.id === id;
+  }
+
+  window() {
+    return this.win;
   }
 
   async open(s: TrySession) {
@@ -73,17 +84,21 @@ export class TryWindow {
     this.landscape = false;
     this.panel = false;
     this.loaded = false;
+    this.down = false;
+    const { first } = this.deps;
     const origin = new URL(s.url).origin;
-    const ses = session.fromPartition(`persist:${s.partition}`);
+    // persist: を付けないものは、ディスクに残らない
+    const ses = session.fromPartition(first ? `${s.partition}-2` : `persist:${s.partition}`);
+    if (first) await ses.clearStorageData();
     await guard(ses, origin);
     if (this.current !== s) return;
     const size = this.windowSize();
     const win = new BrowserWindow({
       ...size,
       useContentSize: true,
-      minWidth: 560,
+      minWidth: this.minWidth(),
       minHeight: 480,
-      title: `プレビュー：${s.launch.title}`,
+      title: `プレビュー${first ? "（2人目）" : ""}：${s.launch.title}`,
       backgroundColor: "#f6f5f2",
       show: false,
       fullscreenable: false,
@@ -102,6 +117,8 @@ export class TryWindow {
     });
     await this.deps.load(win, s.projectId);
     if (this.win !== win) return;
+    // 重ねる前にサーバーが止まった
+    if (this.down) return win.show();
 
     const view = new WebContentsView({
       webPreferences: {
@@ -131,15 +148,40 @@ export class TryWindow {
     win.contentView.addChildView(view);
     this.layout();
     await wc.loadURL(s.url).catch(() => {});
-    if (this.win !== win) return;
+    if (this.win !== win || this.down) return;
     this.loaded = true;
     this.layout();
+    const one = first?.();
+    if (one && !one.isDestroyed()) {
+      const at = beside(one.getBounds(), win.getBounds(), screen.getDisplayMatching(one.getBounds()).workArea);
+      one.setPosition(at.first.x, at.first.y);
+      win.setPosition(at.second.x, at.second.y);
+    }
     win.show();
+  }
+
+  /** サーバーが止まった。動かないアプリの表示を外し、窓に理由を出す（もう1人の画面は閉じる） */
+  private drop() {
+    if (this.deps.first) return this.dispose();
+    if (this.down) return;
+    this.down = true;
+    const { win, view } = this;
+    this.view = undefined;
+    if (!win || !view) return;
+    win.contentView.removeChildView(view);
+    if (!view.webContents.isDestroyed()) view.webContents.close();
+    win.show();
+  }
+
+  private minWidth() {
+    return this.current?.launch.server && !this.deps.first ? MIN_WIDTH_WIDE : MIN_WIDTH;
   }
 
   /** 実行サービスの状態に合わせる。準備ができたら開き（スマホから始めたものは開かない）、終わったら閉じる */
   sync(s: TrySession | undefined) {
     if (this.current && this.current.id !== s?.id) this.dispose();
+    if (this.current && s?.state === "failed") this.drop();
+    if (this.deps.first) return;
     if (s?.state === "ready" && !s.by && this.current?.id !== s.id)
       void this.open(s).catch((e) => {
         console.error("[try] 窓を開けませんでした", e);
@@ -149,6 +191,7 @@ export class TryWindow {
   }
 
   async act(a: TryWindowAction): Promise<string | undefined> {
+    if (a.action === "close" && this.deps.first) this.dispose();
     const { win, view } = this;
     if (!win || !view) return undefined;
     switch (a.action) {
@@ -187,6 +230,7 @@ export class TryWindow {
       device: this.device,
       landscape: this.landscape,
       panel: this.panel,
+      min: this.minWidth(),
       area: this.workArea(),
     });
     return window;
@@ -207,6 +251,7 @@ export class TryWindow {
       device: this.device,
       landscape: this.landscape,
       panel: this.panel,
+      min: this.minWidth(),
       area: this.workArea(),
       content: { width, height },
     });

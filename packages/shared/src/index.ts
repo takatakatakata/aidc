@@ -1138,6 +1138,8 @@ export interface Launch {
   from: "manager" | "found";
   /** 種類。ios は iPhone のアプリ（folder が Xcode のプロジェクト .xcodeproj か、署名なしに組み立てた .app。「iPhone にインストール」で使う。Q122 (9)） */
   kind?: "web" | "ios";
+  /** サーバーを始めるコマンド（サーバーが要るアプリだけ。画面とサーバーを1つのポートで配る。Q122 (13)） */
+  server?: string;
 }
 
 export interface TrySession {
@@ -1145,11 +1147,13 @@ export interface TrySession {
   projectId: string;
   projectTitle: string;
   launch: Launch;
-  state: "copying" | "building" | "ready" | "failed";
+  state: "copying" | "building" | "starting" | "ready" | "failed";
+  /** 開いたあとにサーバーが止まったか（state は failed） */
+  crashed: boolean;
   /** 開く住所（この Mac の中だけ） */
   url: string | null;
   error: string | null;
-  /** 組み立ての出力の終わりの部分（失敗したとき） */
+  /** 組み立て・サーバーの出力の終わりの部分（失敗したとき） */
   log: string;
   startedAt: string;
   /** 窓の保存場所の名前（プロジェクトごと） */
@@ -1354,7 +1358,11 @@ export type TryWindowAction =
   | { action: "rotate" }
   | { action: "reload" }
   | { action: "panel"; open: boolean }
-  | { action: "capture" };
+  | { action: "capture" }
+  /** もう1人の画面を開く（サーバーが要るアプリだけ） */
+  | { action: "second" }
+  /** もう1人の画面を閉じる */
+  | { action: "close" };
 
 /** 定期プロジェクトの回 */
 export interface RoundSummary {

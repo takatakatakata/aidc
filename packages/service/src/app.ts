@@ -613,15 +613,15 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true });
   });
   app.post("/api/projects/:id/try/note", async (c) => {
-    const { text, shot } = await json(c);
-    sendTryNote(ctx(c), c.req.param("id"), { text, shot });
+    const { text, shot, log } = await json(c);
+    sendTryNote(ctx(c), c.req.param("id"), { text, shot, log });
     return c.json({ ok: true }, 201);
   });
   // 完了の承認を差し戻す指摘として送る（完了の承認と同じく、スマホでは本人確認を求める）
   app.post("/api/projects/:id/try/return", async (c) => {
-    const { text, shot, approval } = await json(c);
+    const { text, shot, log, approval } = await json(c);
     if (!approval || typeof approval !== "object") throw new OperationError("差し戻す承認が指定されていません");
-    sendTryNote(ctx(c), c.req.param("id"), { text, shot, approval });
+    sendTryNote(ctx(c), c.req.param("id"), { text, shot, log, approval });
     return c.json({ ok: true }, 201);
   });
 

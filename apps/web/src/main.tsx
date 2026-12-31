@@ -18,11 +18,14 @@ if (remote) {
 chooseLayout();
 
 // プレビューのウィンドウ（Q122）の操作の帯。Electron のメインが ?try=<プロジェクト> を付けて開く
-const tried = remote ? null : new URLSearchParams(location.search).get("try");
+const query = new URLSearchParams(location.search);
+const tried = remote ? null : query.get("try");
 
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
-    <StrictMode>{remote ? <RemoteApp /> : tried ? <TryWindow projectId={tried} /> : <App />}</StrictMode>,
+    <StrictMode>
+      {remote ? <RemoteApp /> : tried ? <TryWindow projectId={tried} second={query.has("second")} /> : <App />}
+    </StrictMode>,
   );
 }
