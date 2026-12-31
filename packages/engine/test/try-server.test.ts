@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fenceProfile, realNode } from "../src/fence.ts";
 import { createProject, Engine, queries, requestProject } from "../src/index.ts";
 import { workspaceDir } from "../src/ops.ts";
+import { managerSystem } from "../src/prompts.ts";
 import { ownTmpDir } from "../src/temp.ts";
 import { type Caller, callToolAsync } from "../src/tools.ts";
 import { fromOwnPage, relayTo, startServer, TryError } from "../src/try-server.ts";
@@ -508,4 +509,12 @@ describe("サーバー付きプレビュー：プロジェクトで動かす", (
     await until(() => o.state.closed === 1);
     await expect(openTry(s.engine.ctx, s.id, o)).rejects.toThrow(/動かしていません/);
   }, 60_000);
+
+  it("部長に、登録したスマホ・タブレットも入れることと、クッキーを使えないことを伝える", () => {
+    const s = setup();
+    const dept = queries.org(s.engine.ctx.db).departments[0];
+    const text = managerSystem(s.engine.ctx.db, dept?.managerId ?? "", dept?.id ?? "").text;
+    expect(text).toContain("CEOが登録したスマホ・タブレットは、AIDC を通して同じサーバーに入れます");
+    expect(text).toContain("スマホ・タブレットのプレビューではクッキーを使えない");
+  });
 });
