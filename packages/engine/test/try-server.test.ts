@@ -547,5 +547,6 @@ describe("サーバー付きプレビュー：プロジェクトで動かす", (
     expect(text).toContain("CEOが登録したスマホ・タブレットは、AIDC を通して同じサーバーに入れます");
     expect(text).toContain("スマホ・タブレットのプレビューではクッキーを使えない");
     expect(text).toContain("開いたリンクの # の後ろの aidc= から受け取る");
+    expect(text).toContain("Expo のアプリは、プロジェクトの「Expo に公開」で公開する");
   });
 });

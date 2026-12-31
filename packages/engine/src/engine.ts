@@ -15,7 +15,7 @@ import {
 } from "@aidc/shared";
 import type { Store } from "@aidc/store";
 import { ADVISOR_TOOLS, advisorHandover, advisorOf, advisorPrompt, advisorSystem, ensureThread } from "./advisor.ts";
-import { outsideEntries, resultEntries, stepArea } from "./areas.ts";
+import { areaWithCache, outsideEntries, resultEntries, stepArea } from "./areas.ts";
 import { runHasAssets } from "./assets.ts";
 import { BROWSER_LIMIT_SECONDS } from "./browser.ts";
 import { ChangeBus } from "./bus.ts";
@@ -1588,7 +1588,7 @@ export class Engine {
       workdir = cwd;
       caller.cwd = cwd;
       // 書き込み先：ファイルの道具は許可の決まりで、sandbox の中の Bash は場所の外にあるものを並べて止める
-      const area = a.area?.paths.length ? a.area : undefined;
+      const area = a.area?.paths.length ? { ...a.area, paths: areaWithCache(a.area.paths) } : undefined;
       const abs = (p: string) => join(cwd, p).replace(/\/+$/, "");
       const writeArea = area?.paths.map(abs);
       caller.writeArea = writeArea;

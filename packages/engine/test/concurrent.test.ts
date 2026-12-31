@@ -555,13 +555,15 @@ describe("書き込み先（段階C）", () => {
     const ren = t.agent.requests.find((r) => r.replayKey?.endsWith("/ren-01"));
     const aoi = t.agent.requests.find((r) => r.replayKey?.endsWith("/aoi-01"));
     const ws = ren?.cwd ?? "";
-    expect(ren?.writeArea).toEqual([join(ws, "src/ui")]);
-    expect(aoi?.writeArea).toEqual([join(ws, "src/store"), join(ws, "data.json")]);
+    expect(ren?.writeArea).toEqual([join(ws, "src/ui"), join(ws, ".aidc-cache")]);
+    expect(aoi?.writeArea).toEqual([join(ws, "src/store"), join(ws, "data.json"), join(ws, ".aidc-cache")]);
     // 開発部はコマンドの権限を持つため、sandbox の Bash に同時に進むほかのステップの場所を書かせない
     expect(ren?.sandbox).toBe(true);
     expect(ren?.denyWrite).toEqual(expect.arrayContaining([join(ws, "src/store"), join(ws, "data.json")]));
     expect(ren?.denyWrite?.some((p) => p.startsWith(join(ws, "src/ui")))).toBe(false);
-    expect(ren?.prompt).toMatch(/書き込み先：src\/ui\/（この場所の外への書き込みは AIDC が止めます/);
+    expect(ren?.prompt).toMatch(
+      /書き込み先：src\/ui\/（この場所と、取り置き・確認用の \.aidc-cache\/ の外への書き込みは、AIDC が止めます/,
+    );
     expect(ren?.prompt).toMatch(/同時に進むほかのステップ：ステップ2「保存」（src\/store\/、data.json）/);
     expect(existsSync(join(ws, "src/ui/a.js"))).toBe(true);
     expect(existsSync(join(ws, "src/store/x.js"))).toBe(false);
@@ -647,7 +649,10 @@ describe("コードの作業場所（段階C）", () => {
     expect(req("ren-01")?.cwd).toBe(join(folder, ".aidc/work", s1?.id ?? ""));
     expect(req("aoi-01")?.cwd).toBe(join(folder, ".aidc/work", s2?.id ?? ""));
     expect([s1?.branch, s2?.branch]).toEqual(["aidc/1-step1", "aidc/1-step2"]);
-    expect(req("ren-01")?.writeArea).toEqual([join(folder, ".aidc/work", s1?.id ?? "", "src/ui")]);
+    expect(req("ren-01")?.writeArea).toEqual([
+      join(folder, ".aidc/work", s1?.id ?? "", "src/ui"),
+      join(folder, ".aidc/work", s1?.id ?? "", ".aidc-cache"),
+    ]);
     expect(req("ren-01")?.prompt).toMatch(/作業用ブランチ aidc\/1-step1 で作業します/);
     // 利用者の commit されていない変更（design.md）は commit せず、写しにも入れず、部屋で知らせる（CEOの決定）
     expect(git(folder, "log", "--format=%s", "main")).not.toMatch(/AIDC：ステップごとに作業を分ける前/);

@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "@aidc/store";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ASSET_IMPORT_DIR,
   ASSET_STORE_DIR,
@@ -28,6 +28,14 @@ import { workspaceDir } from "../src/ops.ts";
 import { projectBlock } from "../src/prompts.ts";
 import { type Caller, callToolAsync, toolsOf, USE_ASSET_TOOL } from "../src/tools.ts";
 import type { UnityUse } from "../src/unity.ts";
+
+// 写したあとに残る空き（5GB）を見る決まりが、試験を動かす Mac の空きに左右されないようにする
+const disk = vi.hoisted(() => ({ freeGb: 100 }));
+vi.mock("node:fs", async (load) => ({
+  ...(await load<typeof import("node:fs")>()),
+  statfsSync: () => ({ bavail: disk.freeGb * 1024 ** 2, bsize: 1024 }),
+}));
+
 import { TurnConnector } from "./turns.ts";
 
 // 素材棚（Q126、M21）：登録・状態・外す・プロジェクトで選ぶ・指示文・社員の道具
@@ -250,6 +258,11 @@ describe("素材を使う道具", () => {
       writeArea: [join(s.root, "Scenes")],
     });
     await err({ asset: "足音", action: "list" }, /選ばれていません/, { assets: false });
+    disk.freeGb = 5;
+    await err({ asset: "足音", action: "copy", to: "Assets/x" }, /Mac の空きが5GBを切ります/).finally(() => {
+      disk.freeGb = 100;
+    });
+    expect(existsSync(join(s.root, "Assets/x"))).toBe(false);
   });
 
   it("パッケージは一時置き場に写して取り込み、終わったら消す", async () => {

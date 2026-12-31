@@ -38,6 +38,12 @@ export function stepArea(db: DatabaseSync, stepId: string): { paths: string[]; o
 }
 
 /**
+ * 書き込み先に、AIDC が決めた一時的な置き場（npm などの取り置き・確認用のもの・スクリーンショット）を足す。
+ * 指示文はここを使うよう伝えるため、足さないと、書き込み先を絞ったステップでライブラリを入れられずに止まる（M25 の F5）
+ */
+export const areaWithCache = (paths: string[]) => [...new Set([...paths, `${CACHE_DIR}/`])];
+
+/**
  * 作業フォルダの中で、書き込み先の外にあるもの（いまあるもの）の相対パス。場所に向かう途中のフォルダは中を見る。
  * .git は commit のために除く（コードの仕事は作業場所を分けて守る）
  */

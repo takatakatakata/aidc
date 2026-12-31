@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { outsideEntries, resultEntries } from "../src/areas.ts";
+import { areaWithCache, outsideEntries, resultEntries } from "../src/areas.ts";
 
 // sandbox の中の Bash に書かせない場所（M13 段階C）。場所に向かう途中のフォルダは中を見て、場所の外にあるものを並べる。
 
@@ -35,6 +35,14 @@ describe("書き込み先の外にあるもの", () => {
       "src/store",
       "src/ui",
     ]);
+  });
+
+  it("取り置きと確認用の置き場（.aidc-cache）は、書き込み先を絞っても書ける", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "aidc-areas-"));
+    for (const d of ["app", "docs", ".aidc-cache/npm"]) mkdirSync(join(cwd, d), { recursive: true });
+    expect(areaWithCache(["app/"])).toEqual(["app/", ".aidc-cache/"]);
+    expect(areaWithCache(["app/", ".aidc-cache/"])).toEqual(["app/", ".aidc-cache/"]);
+    expect(outsideEntries(cwd, areaWithCache(["app/"]))).toEqual(["docs"]);
   });
 });
 

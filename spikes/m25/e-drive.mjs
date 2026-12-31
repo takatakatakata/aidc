@@ -1,10 +1,11 @@
 // M25 段階E：実際のAIでの確認（利用枠を使う）。部長1人とメンバー1人に、サーバーを通して2人がつながるアプリ（チャットか○×ゲーム）を作らせ、
 // 社員が2人分の画面での確認（check_in_browser の people: 2）を使い、部長が server 付きの動かし方を添えて完了を報告するかを見る。
 // 依頼文には、やり方（ポート、127.0.0.1、people など）を書かない。できたものは e-try.mjs（チャット）と ox-try.mjs（○×ゲーム）でプレビューする。
-//   pnpm build && node spikes/m25/e-drive.mjs [chat|ox]
-// 出力：spikes/m25/out/<e か ox>-<時刻>/（record/ に記録、log.json に経過、summary.json に結果、data/ にデータ領域、work/ に専用フォルダ）
+//   pnpm build && node spikes/m25/e-drive.mjs [chat|ox|app]
+// app は F5（E_WORK=<段階E の専用フォルダ> を付ける）。
+// 出力：spikes/m25/out/<e・ox・f5>-<時刻>/（record/ に記録、log.json に経過、summary.json に結果、data/ にデータ領域、work/ に専用フォルダ）
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { constants, cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -23,14 +24,20 @@ const PROJECTS = {
     body: "ブラウザで使う、2人で遊ぶ○×ゲームを作る。2人がそれぞれ自分の画面で開くと対戦が始まり、○と×を交互に置く。置いた印は、相手の画面にすぐ出る。自分がどちらの印か、いまどちらの番かが見て分かる。勝ち・負け・引き分けが両方の画面に出て、もう一度遊べる。途中で通信が切れても、戻ったら自分でつなぎ直して続けられる。パソコンで使う。小さな見本なので、機能は増やさず、早く仕上げる。専用フォルダの git のリポジトリに作る。",
     goal: "2人で開いて、置いた印が相手の画面にすぐ出て、勝ち・負け・引き分けまで遊べる。相手の番には置けない。片方が読み込み直しても、通信が一度切れても、対戦の続きに戻れる。CEO が「プレビュー」を押すだけで開いて触れる。",
   },
+  // 段階F の F5。もとは段階E で社員が作ったチャット（E_WORK の専用フォルダの写し）。社員は「iOS での確認」も使える
+  app: {
+    title: "ひとことチャットのアプリ",
+    body: "専用フォルダに、ブラウザで使う小さなチャットがある。これに、iPhone と iPad で使う Expo のアプリ（Expo Go で開く）を足す。アプリの人とブラウザの人が、同じ部屋で話せる。サーバーは今あるものを使い、ブラウザの画面もそのまま使えるようにしておく。アプリでも、名前を入れて部屋に入り、だれの発言かと、自分の発言かどうかが見て分かる。途中で通信が切れても、戻ったら自分でつなぎ直して、続きから話せる。小さな見本なので、機能は増やさず、早く仕上げる。",
+    goal: "iPhone のアプリとブラウザで開いて、どちらから送った文も、相手の画面にすぐ出る。アプリを開き直しても、それまでの会話が見えて、また話せる。CEO が AIDC でプレビューを始めて、自分の iPhone と iPad のアプリからそのサーバーにつないで触れる。",
+  },
 };
 const kind = process.argv[2] ?? "chat";
 const PROJECT = PROJECTS[kind];
-if (!PROJECT) throw new Error("chat か ox を指定してください");
+if (!PROJECT) throw new Error("chat・ox・app のどれかを指定してください");
 const out = join(
   import.meta.dirname,
   "out",
-  `${kind === "chat" ? "e" : kind}-${new Date().toISOString().slice(5, 16).replace(/[-:T]/g, "")}`,
+  `${{ chat: "e", app: "f5" }[kind] ?? kind}-${new Date().toISOString().slice(5, 16).replace(/[-:T]/g, "")}`,
 );
 for (const d of ["record", "data", "work"]) mkdirSync(join(out, d), { recursive: true });
 const work = join(out, "work");
@@ -46,10 +53,23 @@ const git = (...a) =>
       GIT_COMMITTER_EMAIL: "test@example.invalid",
     },
   }).trim();
-git("init", "-q", "-b", "main");
-writeFileSync(join(work, "README.md"), `# ${PROJECT.title}\n`);
-git("add", "-A");
-git("commit", "-q", "-m", "最初");
+if (kind === "app") {
+  if (!process.env.E_WORK) throw new Error("E_WORK に、段階E でできたチャットの専用フォルダを指定してください");
+  git("clone", "-q", "--no-hardlinks", process.env.E_WORK, ".");
+  git("remote", "remove", "origin");
+  // Expo Go は、CEO の AIDC が取ったものの写し（容量を使わない）
+  mkdirSync(join(out, "data", "ios"));
+  cpSync(
+    join(homedir(), "Library/Application Support/@aidc/desktop/ios/expo-go"),
+    join(out, "data", "ios", "expo-go"),
+    { recursive: true, mode: constants.COPYFILE_FICLONE, verbatimSymlinks: true },
+  );
+} else {
+  git("init", "-q", "-b", "main");
+  writeFileSync(join(work, "README.md"), `# ${PROJECT.title}\n`);
+  git("add", "-A");
+  git("commit", "-q", "-m", "最初");
+}
 
 const LIMIT_MS = 50 * 60_000;
 const t0 = Date.now();
@@ -89,6 +109,13 @@ try {
   const health = await req("GET", "/api/health");
   if (!health.agent.available || health.agent.loggedIn === false) throw new Error("Claude Code が使えません");
   usage = [await req("GET", "/api/usage").catch(() => undefined)];
+  if (kind === "app") {
+    const s = await req("GET", "/api/settings");
+    await req("POST", "/api/settings", {
+      values: { "access.capabilities": "web,command,browser,ios" },
+      version: s.version,
+    });
+  }
   const dev = await req("POST", "/api/departments", { name: "開発部", domain: "小さな Web アプリの開発" });
   const hire = (position, role, name, kana, handle, gender, model) =>
     req("POST", "/api/employees", {
@@ -102,6 +129,7 @@ try {
       effort: null,
       skill: "",
       profile: "",
+      ...(kind === "app" ? { capabilities: ["web", "command", "browser", "ios"] } : {}),
       appearance: generateLook({ gender }, newSeed()),
     });
   await hire("manager", "management", "石田 航", "いしだ わたる", "wataru", "男性", null);
