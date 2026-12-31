@@ -292,6 +292,37 @@ describe("ブラウザでの確認：入力", () => {
     }
   });
 
+  it("中継は、止まっているサーバーにつながらないことを、待たせずに知らせる（M25 段階E）", async () => {
+    const gone = await listen(createServer());
+    await new Promise((ok) => gone.server.close(ok));
+    const proxy = await guardProxy([gone.port], () => {});
+    const at = `127.0.0.1:${gone.port}`;
+    /** 最初の行を返し、閉じられるまで待つ。閉じられなければ「待ったまま」 */
+    const ask = (head: string) =>
+      new Promise<string>((ok) => {
+        let got = "";
+        const sock = connect(proxy.port, "127.0.0.1", () => sock.write(`${head}\r\nHost: ${at}\r\n\r\n`));
+        const timer = setTimeout(() => {
+          sock.destroy();
+          ok("待ったまま");
+        }, 2_000);
+        sock.on("data", (d) => {
+          got += d;
+        });
+        sock.on("error", () => {});
+        sock.on("close", () => {
+          clearTimeout(timer);
+          ok(got.split("\r\n")[0] ?? "");
+        });
+      });
+    try {
+      expect(await ask(`CONNECT ${at} HTTP/1.1`)).toContain("502");
+      expect(await ask(`GET ws://${at}/ws HTTP/1.1\r\nConnection: Upgrade\r\nUpgrade: websocket`)).toContain("502");
+    } finally {
+      proxy.close();
+    }
+  });
+
   it("作業フォルダを配る仕組みは、作業フォルダの中のファイルだけを返す", async () => {
     const root = workspace();
     mkdirSync(join(root, "dist"));
@@ -806,6 +837,45 @@ addEventListener("touchend", () => { throw new Error("さわった"); });
     } finally {
       own.server.close();
       other.server.close();
+    }
+  }, 60_000);
+
+  it("サーバーが止まって戻ると、画面は自分でつなぎ直せる（M25 段階E）", async () => {
+    const page = `<!doctype html><script>
+window.log = [];
+const go = () => {
+  const w = new WebSocket("ws://" + location.host + "/ws");
+  w.onopen = () => log.push("open");
+  w.onclose = () => { log.push("close"); setTimeout(go, 100); };
+};
+go();
+</script>`;
+    let chat = chatServer(page);
+    const { port } = await listen(chat.server);
+    const stop = () => {
+      chat.end();
+      chat.server.closeAllConnections();
+      chat.server.close();
+    };
+    // 開いてから1秒ほどで止め、2秒ほどで戻す
+    const timer = setInterval(() => {
+      if (!chat.cookies.length) return;
+      clearInterval(timer);
+      setTimeout(stop, 1_000);
+      setTimeout(() => {
+        chat = chatServer(page);
+        chat.server.listen(port, "127.0.0.1");
+      }, 2_000);
+    }, 50);
+    try {
+      const root = workspace();
+      const steps = [{ wait: 4 }, { eval: "[log[0], log.filter((x) => x === 'close').length > 1, log.at(-1)].join()" }];
+      const input = normalizeInput(root, { url: `http://127.0.0.1:${port}/`, steps }, [port]);
+      const r = await checkInBrowser(root, input, { ports: [port] });
+      expect(r.steps.at(-1)).toBe("2. 式の結果：open,true,open");
+    } finally {
+      clearInterval(timer);
+      stop();
     }
   }, 60_000);
 });

@@ -389,6 +389,22 @@ export function guardProxy(
     sock.once("close", () => sockets.delete(sock));
     sock.on("error", () => sock.destroy());
   };
+  /**
+   * 相手につながらないときと、途中で切れたときに、画面の側も閉じる。
+   * 閉じないと、止まっているサーバーへの WebSocket がいつまでも「接続中」のままになり、画面がつなぎ直せない（M25 段階E）
+   */
+  const pair = (up: Socket, client: Socket) => {
+    let joined = false;
+    track(up);
+    up.once("connect", () => {
+      joined = true;
+    });
+    up.once("close", () => {
+      if (joined) client.destroySoon();
+      else client.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
+    });
+    client.once("close", () => up.destroy());
+  };
   // 中継を通る http:// の要求（ページの通信は先に Fetch で絞ってあるが、ここでも確かめる）
   const server = createServer((req, res) => {
     const url = req.url ?? "";
@@ -432,7 +448,7 @@ export function guardProxy(
       up.pipe(client);
       client.pipe(up);
     });
-    track(up);
+    pair(up, client);
   });
   // 中継に直接来た WebSocket（ws:// を CONNECT にしない場合）
   server.on("upgrade", (req: IncomingMessage, client: Socket, head: Buffer) => {
@@ -455,7 +471,7 @@ export function guardProxy(
       up.pipe(client);
       client.pipe(up);
     });
-    track(up);
+    pair(up, client);
   });
   return new Promise((ok, ng) => {
     server.once("error", ng);

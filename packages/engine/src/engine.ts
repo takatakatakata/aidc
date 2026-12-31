@@ -1712,7 +1712,11 @@ export class Engine {
               cwd: realOf(cwd),
               onBlocked: (l) => this.serverBlocked(a, me, l),
             }).start();
-            caller.serverPorts = () => watch?.ports() ?? [];
+            // 見張りは1秒おきなので、立てたばかりのサーバーも見つかるよう、聞かれたときに見直す
+            caller.serverPorts = () => {
+              watch?.tick();
+              return watch?.ports() ?? [];
+            };
             caller.stopServer = (port) => watch?.stopPort(port) ?? false;
           }
         }
