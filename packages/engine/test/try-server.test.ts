@@ -1,5 +1,5 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -17,6 +17,7 @@ import {
   findLaunches,
   launchCheckText,
   normalizeLaunch,
+  openTry,
   sendTryNote,
   startTry,
   Tryouts,
@@ -431,11 +432,80 @@ describe("サーバー付きプレビュー：プロジェクトで動かす", (
     await t.stop();
   }, 60_000);
 
-  it("スマホ・タブレットからは、いまは始められない", async () => {
+  /** スマホに中継する代わり。住所は、この Mac の中の番号のまま */
+  const phone = (device = "iphone") => {
+    const state = { closed: 0 };
+    return {
+      state,
+      device,
+      aidc: "http://phone.test",
+      relay: {
+        open: async (port: number) => ({
+          url: `http://127.0.0.1:${port}/`,
+          addresses: () => [],
+          onClose: () => {},
+          close: async () => {
+            state.closed++;
+          },
+        }),
+      },
+      gate: { device: (c: string | undefined) => c, active: () => true },
+      cookieOf: () => device,
+    };
+  };
+  const talk = (url: string, key?: string) =>
+    new Promise<{ say(t: string): void; heard: string[]; closed(): boolean }>((ok, ng) => {
+      const ws = new WebSocket(`${url.replace(/^http/, "ws")}ws${key ? `?aidc-try=${key}` : ""}`, {
+        headers: { origin: new URL(url).origin },
+      } as never);
+      const heard: string[] = [];
+      let closed = false;
+      ws.onmessage = (e) => heard.push(String(e.data));
+      ws.onclose = () => {
+        closed = true;
+      };
+      ws.onopen = () => ok({ say: (t) => ws.send(t), heard, closed: () => closed });
+      ws.onerror = () => ng(new Error("つながりません"));
+    });
+
+  it("スマホ・タブレットからも始められ、PC と同じサーバーで互いの発言が届き、口だけを閉じても PC は続く", async () => {
     const s = setup();
     await s.add();
-    expect(() => startTry({ ...s.engine.ctx, device: "スマホ（iPhone）" }, s.id, 0)).toThrow(/PC でだけ/);
-    expect(s.session()).toBeNull();
-    expect(readFileSync(join(s.root, "app", "server.js"), "utf8")).toBe(CHAT);
-  }, 30_000);
+    startTry({ ...s.engine.ctx, device: "スマホ（iPhone）" }, s.id, 0);
+    await until(() => s.session()?.state === "ready", 30_000);
+    expect(s.session()?.by).toBe("スマホ（iPhone）");
+    const o = phone();
+    const at = await openTry(s.engine.ctx, s.id, o);
+    expect(at.key).toMatch(/^[\w-]{30,}$/);
+    const mac = await talk(String(s.session()?.url));
+    const mobile = await talk(at.url, at.key);
+    mac.say("a");
+    await until(() => mobile.heard.includes("a"));
+    mobile.say("b");
+    await until(() => mac.heard.includes("b"));
+
+    await s.engine.ctx.tryouts?.closeRemote();
+    await until(() => mobile.closed());
+    expect(mac.closed()).toBe(false);
+    expect(s.session()?.state).toBe("ready");
+    // 開き直せる
+    const again = await openTry(s.engine.ctx, s.id, o);
+    const back = await talk(again.url, again.key);
+    await endTry(s.engine.ctx, s.id);
+    await until(() => back.closed() && mac.closed());
+    expect(o.state.closed).toBe(2);
+    expect(left()).toEqual([]);
+  }, 60_000);
+
+  it("サーバーが落ちると、スマホに配る口も閉じる", async () => {
+    const s = setup();
+    await s.add();
+    const url = await s.run();
+    const o = phone();
+    await openTry(s.engine.ctx, s.id, o);
+    await fetch(`${url}crash`).catch(() => {});
+    await until(() => s.session()?.crashed === true);
+    await until(() => o.state.closed === 1);
+    await expect(openTry(s.engine.ctx, s.id, o)).rejects.toThrow(/動かしていません/);
+  }, 60_000);
 });

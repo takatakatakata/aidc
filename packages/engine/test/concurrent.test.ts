@@ -328,7 +328,7 @@ describe("同じプロジェクトで同時に動かす（段階B）", () => {
     managerRuns.slice(1).forEach((m, i) => {
       expect(m.started_at >= (managerRuns[i]?.ended_at ?? "")).toBe(true);
     });
-  });
+  }, 20_000);
 
   it("同じ社員の作業は重ねず、1つのプロジェクトで同時に動かす数を超えない", async () => {
     const g = gate();

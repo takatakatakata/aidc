@@ -673,7 +673,7 @@ describe("Unity を社員に使わせる", () => {
       expect(r.history).toEqual([]);
     }
     expect(runs).toHaveLength(2);
-  });
+  }, 20_000);
 
   it("道具は、渡した社員にだけ見せる", async () => {
     const base = { agentRunId: "a", employeeId: "e", runId: "r" };

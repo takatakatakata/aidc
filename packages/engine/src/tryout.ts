@@ -273,6 +273,8 @@ export const tryPartition = (projectId: string) =>
 export interface RemoteOptions {
   relay: TryRelay;
   gate: TryGate;
+  /** 開こうとしている端末 */
+  device: string;
   /** AIDC の画面の住所（スマホから見たもの） */
   aidc: string;
   cookieOf(req: IncomingMessage): string | undefined;
@@ -550,24 +552,25 @@ export class Tryouts {
     if (this.live !== live) return;
     if (this.idle) clearTimeout(this.idle);
     live.close?.();
+    void this.closeRemote();
     live.done = rm(live.work, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
     Object.assign(live, { state: "failed", crashed: true, url: null, error: r.reason, log: r.log });
     this.o.onChange(live.projectId);
   }
 
   /**
-   * スマホ・タブレットに配る口を開き、開く住所を返す（動かしている間に何度呼んでもよい）。
+   * スマホ・タブレットに配る口を開き、開く住所と、サーバーにつなぐための端末の鍵を返す（動かしている間に何度呼んでもよい）。
    * 中継が切れていれば開き直す
    */
-  async openRemote(projectId: string, o: RemoteOptions): Promise<string> {
+  async openRemote(projectId: string, o: RemoteOptions): Promise<{ url: string; key?: string }> {
     const live = this.live;
-    if (live?.projectId === projectId && live.launch.server) throw new OperationError(SERVER_ON_PC, 409);
-    if (!live?.site || live.projectId !== projectId || live.state !== "ready")
+    const site = live?.app ?? live?.site;
+    if (!live || !site || live.projectId !== projectId || live.state !== "ready")
       throw new OperationError("動かしていません。「プレビュー」を押してください", 409, true);
     if (!live.remote) {
       const opening = openShelf({
         ...o,
-        site: live.site,
+        site,
         onUse: () => this.live === live && this.touch(),
         onClose: () => {
           if (live.remote === opening) live.remote = undefined;
@@ -578,10 +581,19 @@ export class Tryouts {
         if (live.remote === opening) live.remote = undefined;
       });
     }
-    const { url } = await live.remote;
-    if (this.live !== live) throw new OperationError("動かしていたものは終わりました", 409, true);
+    const shelf = await live.remote;
+    if (this.live !== live || live.state !== "ready")
+      throw new OperationError("動かしていたものは終わりました", 409, true);
     this.touch();
-    return url;
+    return { url: shelf.url, key: shelf.key(o.device) };
+  }
+
+  /** スマホ・タブレットに配る口だけを閉じる（つながっているものも切れる。PC の窓では動かし続ける） */
+  async closeRemote() {
+    const opened = this.live?.remote;
+    if (!this.live || !opened) return;
+    this.live.remote = undefined;
+    await (await opened.catch(() => undefined))?.close();
   }
 
   /** 触ったことを知らせる（触らないまま30分たつと止める） */
@@ -674,8 +686,6 @@ export function tryInfo(ctx: Ctx, projectId: string): TryInfo {
   return { ...info, ...findLaunches(root) };
 }
 
-const SERVER_ON_PC = "サーバーが要るアプリのプレビューは、いまは PC でだけ使えます";
-
 /** スマホ・タブレットからの操作なら、その端末の名前 */
 const remoteDevice = (ctx: Ctx) => (ctx.device && ctx.device !== "PC" ? ctx.device : undefined);
 
@@ -685,7 +695,6 @@ export function startTry(ctx: Ctx, projectId: string, index: unknown): TryInfo {
   const launch = tryInfo(ctx, projectId).launches[typeof index === "number" ? index : 0];
   if (!r || !launch) throw new OperationError("動かし方が見つかりません", 409, true);
   const by = remoteDevice(ctx);
-  if (by && launch.server) throw new OperationError(SERVER_ON_PC, 409);
   host(ctx).start(ctx.db, {
     projectId,
     projectTitle: p.title,

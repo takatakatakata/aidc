@@ -1,5 +1,7 @@
-import type { IncomingHttpHeaders, IncomingMessage, Server } from "node:http";
+import { randomBytes } from "node:crypto";
+import type { IncomingHttpHeaders, IncomingMessage, OutgoingHttpHeaders } from "node:http";
 import { serveFolder } from "./browser.ts";
+import { type AppServer, type RemoteRules, relayTo } from "./try-server.ts";
 
 // プレビューを、スマホ・タブレットから開く（Q122 の (7)。技術検証 spikes/m17/t5〜t8）。
 // スマホでは Electron の窓のように通信を止められないので、ブラウザの決まりで分ける。
@@ -8,6 +10,11 @@ import { serveFolder } from "./browser.ts";
 // ・つなげる先は名前で書く。この形では 'self' が、同じ名前の別のポート（AIDC の口）にも当たる
 // ・WebRTC はブラウザの決まりで止められない。ページの先頭で消し、取り戻せる入れ子の枠を作られた直後に外す
 // ・先読みの接続（preconnect）だけは止められない。開く前に、個人情報を入力しないことを画面で示す
+//
+// サーバーが要るアプリ（Q122 (13) の (f)。技術検証 spikes/m25/d1）は、その前に中継を置く。
+// ・WebSocket と書き込みには Origin が「null」としか付かず、同じ端末のほかのページと見分けられない（Chrome は Referer も付けない）。
+//   端末ごとの鍵を AIDC の画面から枠に渡し、鍵のあるものだけを通す。鍵で端末が分かるので、登録を解いたら、その端末のものだけを切れる
+// ・AIDC と同じ名前で配るため、AIDC の合言葉のクッキーが付いてくる。社員のサーバーには渡さず、サーバーが書くクッキーも端末に返さない
 
 /** スマホに中継する口（Tailscale。packages/service の tailscale.ts） */
 export interface TryRelay {
@@ -28,13 +35,17 @@ export interface OpenRelay {
 export interface TryGate {
   device(cookie: string | undefined): string | undefined;
   active(deviceId: string): boolean;
+  /** 登録や設定が変わったときに知らせる。やめる関数を返す */
+  watch?(fn: () => void): () => void;
 }
 
-/** アプリのページに付ける守り。origin はアプリの住所、aidc は AIDC の画面の住所 */
-export const pagePolicy = (origin: string, aidc: string) =>
+/** アプリのページに付ける守り。origin はアプリの住所、aidc は AIDC の画面の住所。server ならそのサーバーへの WebSocket を許す */
+export const pagePolicy = (origin: string, aidc: string, server = false) =>
   [
     "sandbox allow-scripts allow-forms",
     `default-src ${origin} data: blob: 'unsafe-inline' 'unsafe-eval'`,
+    // https の住所を許しても、wss は許したことにならない
+    ...(server ? [`connect-src ${origin} ${origin.replace(/^http/, "ws")} data: blob:`] : []),
     "frame-src 'none'",
     "object-src 'none'",
     "worker-src blob:",
@@ -62,8 +73,11 @@ const DENY = [
 /**
  * アプリのどのスクリプトよりも先に動かすもの。
  * 1. WebRTC を消し、取り戻せる入れ子の枠と、先読みの接続の指定を、足された直後に外す
- * 2. この形では使えない localStorage などの代わりを置く。中身は AIDC の画面が枠の名前（window.name）で渡し、変わるたびに受け取る
+ * 2. この形では使えない localStorage などの代わりを置く。中身は AIDC の画面が枠の名前（window.name）で渡し、変わるたびに受け取る。
+ *    枠の名前は、アプリが自分で読み直しても残る
  * 3. 使えないものに触れたときに、アプリが止まらないようにする
+ * 4. アプリ自身のサーバーへの WebSocket と書き込みに、端末の鍵を付ける
+ * 5. 人が触ったことを AIDC の画面に知らせる（アプリが自動で送る通信は、触ったことに数えない）
  */
 const PRELUDE = `<script>(() => {
 const drop = (o, k) => { try { delete o[k]; } catch {} };
@@ -113,16 +127,65 @@ const store = (first, save) => {
     getOwnPropertyDescriptor: (t, k) => m.has(k) ? { value: m.get(k), enumerable: true, configurable: true, writable: true } : undefined,
   });
 };
-let first = {};
-try { first = JSON.parse(window.name || "{}") || {}; } catch {}
+let given = {};
+try { given = JSON.parse(window.name || "{}") || {}; } catch {}
+const now = { all: given.all || {}, session: given.session || {}, key: given.key };
 const put = (o, k, value) => { try { Object.defineProperty(o, k, { value, configurable: true }); } catch {} };
-let waiting = false;
-put(window, "localStorage", store(first, (m) => {
-  if (waiting) return;
-  waiting = true;
-  queueMicrotask(() => { waiting = false; const all = Object.fromEntries(m); window.name = JSON.stringify(all); post({ aidcTry: "store", all }, "*"); });
-}));
-put(window, "sessionStorage", store({}, () => {}));
+const box = (name, kind, part) => {
+  let waiting = false;
+  put(window, name, store(now[part], (m) => {
+    if (waiting) return;
+    waiting = true;
+    queueMicrotask(() => { waiting = false; const all = now[part] = Object.fromEntries(m); window.name = JSON.stringify(now); post({ aidcTry: kind, all }, "*"); });
+  }));
+};
+box("localStorage", "store", "all");
+box("sessionStorage", "session", "session");
+if (now.key) {
+  const keyed = (url, ws) => {
+    const u = new URL(url, document.baseURI);
+    if (u.host !== location.host) return u.href;
+    if (ws) u.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    const q = u.search.replace(/[?&]aidc-try=[\\w-]+$/, "");
+    u.search = q + (q ? "&" : "?") + "aidc-try=" + now.key;
+    return u.href;
+  };
+  const writes = (m) => !/^(get|head)$/i.test(m || "get");
+  const Native = WebSocket;
+  put(window, "WebSocket", class WebSocket extends Native {
+    constructor(url, protocols) {
+      if (protocols === undefined) super(keyed(url, true)); else super(keyed(url, true), protocols);
+    }
+  });
+  const get = fetch.bind(window);
+  put(window, "fetch", async (to, o) => {
+    const r = to instanceof Request ? to : undefined;
+    const method = (o && o.method) || (r ? r.method : "GET");
+    if (!writes(method)) return get(to, o);
+    if (!r) return get(keyed(to), o);
+    const body = o && o.body !== undefined ? o.body : await r.arrayBuffer();
+    return get(keyed(r.url), { headers: r.headers, signal: r.signal, redirect: r.redirect, ...o, method, body });
+  });
+  const open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (m, to, ...rest) { return open.call(this, m, writes(m) ? keyed(to) : to, ...rest); };
+  const beacon = navigator.sendBeacon && navigator.sendBeacon.bind(navigator);
+  if (beacon) put(navigator, "sendBeacon", (to, d) => beacon(keyed(to), d));
+  const mark = (form, by) => {
+    if (!writes((by && by.getAttribute("formmethod")) || form.getAttribute("method"))) return;
+    const [at, k] = by && by.hasAttribute("formaction") ? [by, "formaction"] : [form, "action"];
+    at.setAttribute(k, keyed(at.getAttribute(k) || location.href));
+  };
+  addEventListener("submit", (e) => { if (!e.defaultPrevented) mark(e.target, e.submitter); });
+  const submit = HTMLFormElement.prototype.submit;
+  HTMLFormElement.prototype.submit = function () { mark(this); return submit.call(this); };
+}
+let told = 0;
+// iOS の Safari は、指の操作を待つものがないページでは pointerdown を出さないことがあるので、click なども待つ
+for (const k of ["pointerdown", "touchstart", "touchmove", "click", "keydown"]) addEventListener(k, (e) => {
+  if (!e.isTrusted || Date.now() - told < 30000) return;
+  told = Date.now();
+  post({ aidcTry: "touch" }, "*");
+}, { capture: true, passive: true });
 try { Object.defineProperty(document, "cookie", { get: () => "", set: () => {}, configurable: true }); } catch {}
 drop(Navigator.prototype, "serviceWorker");
 drop(window, "caches");
@@ -151,87 +214,154 @@ const last = (h: string | string[] | undefined) =>
 /**
  * 返してよい求めか。初め（枠で開くとき）は端末の合言葉で確かめる。「だれでもない接続元」からの部品の読み込みには
  * 合言葉が付かないものがあるため、以後は、確かめた端末の番地（Tailscale が伝える）で見る。
- * 同じ端末で開いているほかのサイトのページからの求めは、Origin と Referer で断る（どちらも、その形では付かないことがある）
+ * 同じ端末で開いているほかのサイトのページからの求めは、Origin と Referer で断る（どちらも、その形では付かないことがある）。
+ * 返してよければ、その端末を返す
  */
 export function remoteAccess(gate: TryGate, relay: Pick<OpenRelay, "addresses">, origin: string) {
   const granted = new Map<string, string>();
-  return (h: IncomingHttpHeaders, remote: string | undefined, cookie: string | undefined) => {
+  return (h: IncomingHttpHeaders, remote: string | undefined, cookie: string | undefined): string | undefined => {
     // 枠の外で、それだけのページとして開かせない（別のページへの移動を止められなくなるため）
-    if (h["sec-fetch-dest"] === "document") return false;
+    if (h["sec-fetch-dest"] === "document") return undefined;
     const ip = last(h["x-forwarded-for"]) || (remote ?? "");
     const device = gate.device(cookie);
     if (device) {
       for (const a of [ip, ...relay.addresses(ip)]) granted.set(a, device);
-      return true;
+      return device;
     }
     const known = granted.get(ip);
-    if (!known || !gate.active(known)) return false;
-    if (h.origin && h.origin !== "null" && h.origin !== origin) return false;
-    return !h.referer || h.referer === origin || h.referer.startsWith(`${origin}/`);
+    if (!known || !gate.active(known)) return undefined;
+    if (h.origin && h.origin !== "null" && h.origin !== origin) return undefined;
+    return !h.referer || h.referer === origin || h.referer.startsWith(`${origin}/`) ? known : undefined;
   };
 }
 
+/** 鍵を付ける場所（道のりの終わり）。サーバーに渡す前に取り除く */
+const KEY = /[?&]aidc-try=([\w-]+)$/;
+/** サーバーに渡さない見出し：AIDC の合言葉、だれのどの端末か（Tailscale が付ける）、途中を省く求め */
+const PRIVATE = /^(cookie|forwarded|x-forwarded-.*|x-real-ip|tailscale-.*|if-none-match|if-modified-since)$/;
+/**
+ * 端末に返す見出し。ほかは返さない：クッキー（AIDC の合言葉を消せてしまう）、サーバー自身の守りの指定（AIDC の仕組みまで止める）、
+ * 先読みの接続の指定など
+ */
+const RETURNED =
+  /^(content-(type|length|range|language|disposition|encoding)|accept-ranges|cache-control|etag|last-modified|expires|location|retry-after|date|vary)$/;
+
 export interface RemoteShelf {
   url: string;
+  /** その端末が WebSocket と書き込みに付ける鍵（サーバーが要るアプリだけ） */
+  key(device: string): string | undefined;
   close(): Promise<void>;
 }
 
 /** 組み立てたものを、登録した端末にだけ配る口を開く */
 export async function openShelf(o: {
-  site: string;
+  /** 組み立てたものの場所か、動いているサーバー */
+  site: string | AppServer;
   relay: TryRelay;
   gate: TryGate;
   /** AIDC の画面の住所（スマホから見たもの） */
   aidc: string;
   cookieOf(req: IncomingMessage): string | undefined;
+  /** 組み立てたものを読みにきた（サーバーが要るアプリでは、自動で送り続けるものと見分けられないので数えない） */
   onUse(): void;
   onClose(): void;
 }): Promise<RemoteShelf> {
-  let allow: ((req: IncomingMessage) => boolean) | undefined;
+  const server = typeof o.site !== "string";
+  let access: ReturnType<typeof remoteAccess> | undefined;
   let origin = "";
-  const { server, port } = await serveFolder(o.site, {
-    app: true,
-    remote: {
-      host: () => origin && new URL(origin).host,
-      allow: (req) => Boolean(allow?.(req)),
-      page: guardPage,
-      headers: (page) => ({
-        "content-security-policy": page ? pagePolicy(origin, o.aidc) : FILE_POLICY,
-        "permissions-policy": DENY,
-        // だれでもない接続元からの読み込み（type="module" など）に要る。返すかどうかは allow で決める
-        "access-control-allow-origin": "null",
-        "referrer-policy": "origin",
-        "x-content-type-options": "nosniff",
-        "x-dns-prefetch-control": "off",
-      }),
-    },
+  const host = () => origin && new URL(origin).host;
+  const deviceOf = (req: IncomingMessage) => access?.(req.headers, req.socket.remoteAddress, o.cookieOf(req));
+  const headers = (page: boolean) => ({
+    "content-security-policy": page ? pagePolicy(origin, o.aidc, server) : FILE_POLICY,
+    "permissions-policy": DENY,
+    // だれでもない接続元からの読み込み（type="module" など）に要る。返すかどうかは allow で決める
+    "access-control-allow-origin": "null",
+    "referrer-policy": "origin",
+    "x-content-type-options": "nosniff",
+    "x-dns-prefetch-control": "off",
   });
-  const shut = (s: Server) => {
-    s.closeAllConnections();
-    s.close();
+  const keys = new Map<string, string>();
+  const rules: RemoteRules = {
+    allow: (req, socket) => {
+      const h = req.headers;
+      const url = req.url ?? "/";
+      if (!host() || h.host !== host()) return undefined;
+      if (!socket && (req.method === "GET" || req.method === "HEAD")) {
+        const device = deviceOf(req);
+        return device ? { device, path: url } : undefined;
+      }
+      // ほかのページから送られると、アプリの中身を変えられてしまうため、鍵のあるものだけを通す
+      if ((h.origin !== "null" && h.origin !== origin) || h["sec-fetch-dest"] === "document") return undefined;
+      const device = keys.get(KEY.exec(url)?.[1] ?? "");
+      return device && o.gate.active(device) ? { device, path: url.replace(KEY, "") } : undefined;
+    },
+    request: (h) => {
+      const out: OutgoingHttpHeaders = Object.fromEntries(Object.entries(h).filter(([k]) => !PRIVATE.test(k)));
+      // サーバーが送り元を確かめていても通るよう、自分のページからの求めとして渡す
+      if (h.origin) out.origin = origin;
+      if (h["sec-fetch-site"]) out["sec-fetch-site"] = "same-origin";
+      out["accept-encoding"] = "identity";
+      return out;
+    },
+    response: (h, page) => ({
+      ...Object.fromEntries(Object.entries(h).filter(([k]) => RETURNED.test(k))),
+      ...headers(page),
+      ...(page && { "cache-control": "no-store" }),
+    }),
+    page: guardPage,
   };
+  const { port, shut, cut } = await (async () => {
+    if (typeof o.site !== "string") {
+      const r = await relayTo(o.site, 0, rules);
+      return { port: r.port, shut: r.close, cut: r.cut };
+    }
+    const s = await serveFolder(o.site, {
+      app: true,
+      remote: {
+        host,
+        allow: (req) => {
+          const ok = Boolean(deviceOf(req));
+          if (ok) o.onUse();
+          return ok;
+        },
+        page: guardPage,
+        headers,
+      },
+    });
+    const close = () => {
+      s.server.closeAllConnections();
+      s.server.close();
+    };
+    return { port: s.port, shut: close, cut: undefined };
+  })();
   try {
     const relay = await o.relay.open(port);
     origin = new URL(relay.url).origin;
-    const check = remoteAccess(o.gate, relay, origin);
-    allow = (req) => {
-      const ok = check(req.headers, req.socket.remoteAddress, o.cookieOf(req));
-      if (ok) o.onUse();
-      return ok;
-    };
+    access = remoteAccess(o.gate, relay, origin);
+    // 登録を解くか、スマホからの操作を止めたら、つながっているものもその場で切る
+    const unwatch = cut && o.gate.watch?.(() => cut((d) => o.gate.active(d)));
     relay.onClose(() => {
-      shut(server);
+      unwatch?.();
+      shut();
       o.onClose();
     });
     return {
       url: relay.url,
+      key: (device) => {
+        if (!server) return undefined;
+        for (const [k, d] of keys) if (d === device) return k;
+        const key = randomBytes(24).toString("base64url");
+        keys.set(key, device);
+        return key;
+      },
       close: async () => {
-        shut(server);
+        unwatch?.();
+        shut();
         await relay.close();
       },
     };
   } catch (e) {
-    shut(server);
+    shut();
     throw e;
   }
 }

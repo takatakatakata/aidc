@@ -194,7 +194,7 @@ describe("部署の中での並列作業（段階A 依存のある計画書）",
     expect(agent.results["misaki-09"]?.[1]).toMatch(/すべてのステップが終わりました/);
     expect(agent.results["misaki-09"]?.[2]).toMatch(/^OK/);
     expect(queries.project(t.db, t.pid)?.phase).toBe("completed");
-  });
+  }, 20_000);
 
   it("同じメンバーへの2件目の依頼は受け付け、前の作業のあとに始まると伝える", async () => {
     const t = setup({

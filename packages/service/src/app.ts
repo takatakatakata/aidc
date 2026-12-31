@@ -588,20 +588,22 @@ export function createApp(deps: AppDeps) {
   // スマホ・タブレットで開く住所。配る口は、開いた間だけ作り、登録した端末にだけ返す
   app.post("/api/projects/:id/try/open", async (c) => {
     const relay = deps.mobile?.tryRelay;
-    if (c.get("client").kind !== "phone" || !relay)
-      throw new OperationError("スマホ・タブレットから開いてください", 404);
+    const client = c.get("client");
+    if (client.kind !== "phone" || !relay) throw new OperationError("スマホ・タブレットから開いてください", 404);
     const enabled = (id: string | undefined) => (id && mobileEnabled() && deviceActive(db(), id) ? id : undefined);
     try {
-      const url = await openTry(ctx(c), c.req.param("id"), {
+      const opened = await openTry(ctx(c), c.req.param("id"), {
         relay,
+        device: client.deviceId,
         aidc: phoneOrigin(c),
         cookieOf: (req) => cookieIn(req.headers.cookie, DEVICE_COOKIE),
         gate: {
           device: (cookie) => enabled(cookie ? authenticateDevice(db(), cookie)?.id : undefined),
           active: (id) => Boolean(enabled(id)),
+          watch: (fn) => engine().bus.subscribe((e) => (e.topic === "devices" || e.topic === "settings") && fn()),
         },
       });
-      return c.json({ url });
+      return c.json(opened);
     } catch (e) {
       if (e instanceof OperationError) throw e;
       console.error("[service] プレビューを中継できませんでした", e);
@@ -765,6 +767,8 @@ export function createApp(deps: AppDeps) {
     const s = await deps.mobile.stop();
     if (s.problem) throw new OperationError(s.problem, 409);
     cancelAllPairings(ctx(c));
+    // プレビューは別の口で中継しているので、そちらも閉じる（Q122 (7)・(13)）
+    await ctx(c).tryouts?.closeRemote();
     return c.json(s);
   });
   app.post("/api/devices/pairings", async (c) => {

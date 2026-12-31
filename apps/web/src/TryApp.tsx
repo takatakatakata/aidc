@@ -95,8 +95,6 @@ export function TrySection({ projectId }: { projectId: string }) {
   const pc = Boolean(window.aidc?.tryWindow);
   const index = chosen < launches.length ? chosen : 0;
   const launch = launches[index];
-  // スマホ・タブレットから開くのは、開発計画 M25 の段階D
-  const pcOnly = !pc && Boolean(launch?.server);
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -157,7 +155,7 @@ export function TrySection({ projectId }: { projectId: string }) {
             </div>
           )}
           <div className="try-acts">
-            <button type="button" className="btn" onClick={start} disabled={busy || Boolean(other) || pcOnly}>
+            <button type="button" className="btn" onClick={start} disabled={busy || Boolean(other)}>
               <Icon name="play" />
               プレビュー
             </button>
@@ -168,12 +166,12 @@ export function TrySection({ projectId }: { projectId: string }) {
               コピーを開くので、成果のファイルは変わりません。外への通信はできません。
               {launch.server && "サーバーが保存したもの（履歴など）は、終了すると消えます。"}
             </p>
-          ) : pcOnly ? (
-            <p className="small">サーバーが要るアプリは、いまは PC でだけプレビューできます。</p>
           ) : (
             <p className="small">
               {launch.device === "pc" && "PC向けの大きさで作られたアプリです。指では操作できないことがあります。"}
-              PCでビルドして、この画面で開きます。
+              {launch.server
+                ? "PCでサーバーを動かして、この画面で開きます。サーバーが保存したもの（履歴など）は、終了すると消えます。"
+                : "PCでビルドして、この画面で開きます。"}
               <strong>アプリに、個人情報やパスワードを入力しないでください</strong>
               （短い文字が外へ出る道を、ブラウザの作りのため完全には止められません）。
             </p>
@@ -193,7 +191,7 @@ export function TrySection({ projectId }: { projectId: string }) {
                 : `「${live.launch.title}」を${pc ? "" : "PCの"}別のウィンドウで動かしています`)}
           </p>
           <div className="try-acts">
-            {live.state === "ready" && (pc || !live.launch.server) && (
+            {live.state === "ready" && (
               <button
                 type="button"
                 className="btn"
@@ -206,6 +204,13 @@ export function TrySection({ projectId }: { projectId: string }) {
               {live.state === "ready" ? "終了" : "中止"}
             </button>
           </div>
+          {live.state === "ready" && live.launch.server && (
+            <p className="small">
+              {pc
+                ? "登録したスマホ・タブレットでこのプロジェクトを開き、「この画面で開く」を押すと、もう1人として入れます。"
+                : "PCや、登録したほかの端末でもこのプロジェクトを開くと、もう1人として入れます。"}
+            </p>
+          )}
           {!pc && <p className="small">アプリに、個人情報やパスワードを入力しないでください。</p>}
           {!pc && view === "on" && live.state === "ready" && (
             <TryRemote info={info} session={live} onBack={() => setView("off")} onEnd={() => void end()} />

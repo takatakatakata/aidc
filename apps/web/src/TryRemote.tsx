@@ -7,7 +7,8 @@ import { Icon, Notice, useNeedText } from "./ui.tsx";
 
 // プレビューを、スマホ・タブレットの画面いっぱいに出す（Q122 の (7)）。
 // アプリは枠の中に「だれでもない接続元」として開く（sandbox に allow-same-origin を付けない。理由は engine の try-remote.ts）。
-// この形ではアプリが自分で保存できないため、保存したものはここで預かり、次に開くときに枠の名前で渡す
+// この形ではアプリが自分で保存できないため、保存したものはここで預かり、次に開くときに枠の名前で渡す。
+// 画面ごとの記憶（sessionStorage）も、同じプレビューの間は渡し、読み直しても同じ人として戻れるようにする
 
 /** 気づいたことを部長に送る。完了の承認待ちなら、差し戻す指摘として送る（スマホでは本人確認を求める） */
 export const sendNote = (
@@ -21,6 +22,14 @@ export const sendNote = (
 
 /** 触っている間、30分の時計を戻す間隔 */
 const TOUCH_MS = 2 * 60_000;
+
+/** 枠の名前で渡すもの（受け取るのは engine の try-remote.ts） */
+const frameName = (session: TrySession, key?: string) =>
+  JSON.stringify({
+    all: JSON.parse(readStore(session.projectId)),
+    session: JSON.parse(readStore(session.id, sessionStorage)),
+    key,
+  });
 
 /** 選んだ写真を、向きと大きさを整えて PNG にする（撮った場所などの情報も落とす） */
 async function toPng(file: File): Promise<string> {
@@ -44,7 +53,10 @@ export function TryRemote({
   onBack(): void;
   onEnd(): void;
 }) {
-  const { projectId } = session;
+  const { projectId, id } = session;
+  const server = Boolean(session.launch.server);
+  const latest = useRef(session);
+  latest.current = session;
   const [page, setPage] = useState<{ url: string; name: string; n: number }>();
   const [error, setError] = useState<string>();
   const [panel, setPanel] = useState(false);
@@ -55,8 +67,8 @@ export function TryRemote({
   const load = useCallback(async () => {
     setError(undefined);
     try {
-      const { url } = await call<{ url: string }>("POST", `/api/projects/${projectId}/try/open`);
-      setPage((p) => ({ url, name: readStore(projectId), n: (p?.n ?? 0) + 1 }));
+      const { url, key } = await call<{ url: string; key?: string }>("POST", `/api/projects/${projectId}/try/open`);
+      setPage((p) => ({ url, name: frameName(latest.current, key), n: (p?.n ?? 0) + 1 }));
     } catch (e) {
       setPage(undefined);
       setError(errorText(e));
@@ -65,21 +77,24 @@ export function TryRemote({
   useEffect(() => void load(), [load]);
 
   useEffect(() => {
+    const touched = () => void call("POST", `/api/projects/${projectId}/try/touch`).catch(() => {});
     const onMessage = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow) return;
       const d = e.data as { aidcTry?: unknown; all?: unknown } | null;
       if (d?.aidcTry === "store") keepStore(projectId, d.all);
+      if (d?.aidcTry === "session") keepStore(id, d.all, sessionStorage);
+      if (d?.aidcTry === "touch" && server) touched();
     };
     window.addEventListener("message", onMessage);
+    // サーバーが要るアプリは、開いているだけでは触ったことに数えない（人が触ると、アプリの枠から届く）
     const touch = setInterval(() => {
-      if (document.visibilityState === "visible")
-        void call("POST", `/api/projects/${projectId}/try/touch`).catch(() => {});
+      if (!server && document.visibilityState === "visible") touched();
     }, TOUCH_MS);
     return () => {
       window.removeEventListener("message", onMessage);
       clearInterval(touch);
     };
-  }, [projectId]);
+  }, [projectId, id, server]);
 
   useEffect(() => {
     const before = document.activeElement;
