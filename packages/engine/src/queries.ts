@@ -82,6 +82,7 @@ interface EmployeeRow {
   authority_note: string;
   capabilities: string;
   tools_off: string;
+  seat: number | null;
 }
 
 export const ACTIVE_PHASES: RunPhase[] = [
@@ -102,12 +103,15 @@ export function company(db: DatabaseSync) {
   return { name: row.name, ceoId: row.ceo_id, version: row.version };
 }
 
+export const officeVersion = (db: DatabaseSync) =>
+  one<{ v: number }>(db, "SELECT office_version AS v FROM company WHERE id = 1")?.v ?? 1;
+
 export function employeeRows(db: DatabaseSync): EmployeeRow[] {
   return all<EmployeeRow>(
     db,
     `SELECT e.id, e.handle, e.name, e.kana, e.position, e.role_id, r.name AS role_name, e.department_id, e.model, e.effort,
             e.status, e.skill, e.skill_version, e.appearance, e.version, e.dismissed_at, e.original_handle, e.profile,
-            e.authority_note, e.capabilities, e.tools_off
+            e.authority_note, e.capabilities, e.tools_off, e.seat
        FROM employees e JOIN roles r ON r.id = e.role_id
       ORDER BY CASE e.position WHEN 'ceo' THEN 0 WHEN 'advisor' THEN 1 WHEN 'manager' THEN 2 ELSE 3 END, e.kana`,
   );
@@ -274,6 +278,7 @@ function toEmployee(db: DatabaseSync, e: EmployeeRow): Employee {
           })
         : [],
     toolsOff: worker ? toolList(e.tools_off) : [],
+    seat: e.seat,
     version: e.version,
   };
 }
@@ -289,10 +294,12 @@ export function org(db: DatabaseSync): Org {
     manager_id: string | null;
     status: string;
     dissolved_at: string | null;
+    room: number | null;
     version: number;
   }>(
     db,
-    "SELECT id, name, domain, policy, manager_id, status, dissolved_at, version FROM departments ORDER BY sort, created_at",
+    // どの画面の部署の並びも、オフィスの左の部屋からの順にする（Q133）。解体した部署は最後
+    "SELECT id, name, domain, policy, manager_id, status, dissolved_at, room, version FROM departments ORDER BY room IS NULL, room, sort, created_at",
   ).map((d) => {
     const c = { db };
     const add = addBlock(c, d.id);
@@ -322,6 +329,7 @@ export function org(db: DatabaseSync): Org {
         "SELECT project_id FROM waiting_rounds WHERE department_id = ? ORDER BY created_at, rowid",
         d.id,
       ).map((w) => w.project_id),
+      room: d.room,
       dissolved: d.status !== "active",
       dissolvedAt: d.dissolved_at,
       staffingOpen: staffingOpen(c, d.id),
@@ -332,7 +340,7 @@ export function org(db: DatabaseSync): Org {
       version: d.version,
     };
   });
-  return { company: company(db), departments, employees };
+  return { company: company(db), officeVersion: officeVersion(db), departments, employees };
 }
 
 /** 社員の詳細（共通スキルの版と個別スキル、担当中の作業、配置履歴、編集・解雇の可否） */

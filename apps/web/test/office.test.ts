@@ -1,15 +1,16 @@
+import { firstFreeSeat, MIN_ROOMS } from "@aidc/shared";
 import { describe, expect, it } from "vitest";
 import { type BubbleBox, MAX_LIFT, overlap, placeBubbles } from "../src/office/bubble.ts";
 import {
   areaShape,
   buildLayout,
+  deskAt,
   findPath,
   freeAt,
   HY,
   insideShape,
   isoOf,
   type Layout,
-  MIN_ROOMS,
   type Pt,
 } from "../src/office/layout.ts";
 import {
@@ -53,6 +54,36 @@ describe("オフィスの配置", () => {
       const labels = L.plaques.filter((p) => p.deptId || p.key.startsWith("empty-")).map((p) => p.label);
       expect(labels.filter((l) => l === "空き部屋")).toHaveLength(MIN_ROOMS - n);
     }
+  });
+
+  it("空き部屋を挟んで部署を置ける。部屋の幅は部署に付いて動く", () => {
+    const L = buildLayout([null, { id: "a", name: "企画部", cols: 5 }, null, { id: "b", name: "開発部" }]);
+    expect(L.deptRooms.map((r) => [r.deptId, r.w])).toEqual([
+      [null, 10.5],
+      ["a", 16.5],
+      [null, 10.5],
+      ["b", 10.5],
+    ]);
+    const labels = L.plaques.filter((p) => p.deptId || p.key.startsWith("empty-")).map((p) => p.label);
+    expect(labels).toEqual(["空き部屋", "企画部", "空き部屋", "開発部"]);
+  });
+
+  it("席の番号は、部屋が右に広がっても同じ行と列の机を指す", () => {
+    const three = buildLayout([{ id: "a", name: "a", cols: 3 }]).deptRooms[0];
+    const five = buildLayout([{ id: "a", name: "a", cols: 5 }]).deptRooms[0];
+    if (!three || !five) throw new Error("部屋がありません");
+    for (let seat = 0; seat < 9; seat++) expect(deskAt(five, seat)?.seat).toEqual(deskAt(three, seat)?.seat);
+    expect(deskAt(three, 9)).toBeNull();
+    // 15席すべてが別の机を指す
+    expect(new Set(Array.from({ length: 15 }, (_, i) => deskAt(five, i))).size).toBe(15);
+    // 空いた席は前の行の左から埋める（今までの並び）
+    const taken = new Set<number>();
+    for (const desk of five.desks) {
+      const n = firstFreeSeat(taken, 5) as number;
+      taken.add(n);
+      expect(deskAt(five, n)).toBe(desk);
+    }
+    expect(firstFreeSeat(taken, 5)).toBeNull();
   });
 
   it("人事の窓口・資料室を押せる範囲は部屋の形で、部署の部屋の社員や隣の部屋に重ならない", () => {

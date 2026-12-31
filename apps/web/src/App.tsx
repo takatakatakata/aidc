@@ -34,13 +34,15 @@ export function App({ device }: { device?: Device } = {}) {
     if (t) setMessageTarget(t);
     setMsgOpen(t !== null);
   }, []);
+  // オフィスのレイアウトの変更中は、ツールバーの場所に変更中のバーを出す（Q133）
+  const [editing, setEditing] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   // オフィスの見えている範囲（下のツールバーと右の Message に隠れる部分を除く）
   const visibleArea = useCallback(() => {
     const main = mainRef.current;
     const w = main?.clientWidth ?? window.innerWidth;
     const h = main?.clientHeight ?? window.innerHeight;
-    const dock = document.querySelector(".dock")?.getBoundingClientRect();
+    const dock = document.querySelector(".dock:not([hidden])")?.getBoundingClientRect();
     const msg = document.querySelector(".msg")?.getBoundingClientRect();
     return {
       w: msg && msg.left > w / 3 ? Math.max(240, msg.left - 8) : w,
@@ -116,7 +118,7 @@ export function App({ device }: { device?: Device } = {}) {
         </header>
 
         <main className="main" ref={mainRef}>
-          <Office visible={visibleArea} />
+          <Office visible={visibleArea} editing={editing} onEditing={setEditing} />
         </main>
 
         {message && (
@@ -126,6 +128,7 @@ export function App({ device }: { device?: Device } = {}) {
         <nav
           className={dock.moving ? "dock moving" : "dock"}
           aria-label="ツールバー"
+          hidden={editing}
           ref={dock.ref}
           style={dock.style}
           onPointerDown={dock.onPointerDown}
@@ -220,6 +223,8 @@ function useDock() {
     const el = ref.current;
     if (!el) return;
     const ro = new ResizeObserver(() => {
+      // 隠している間（レイアウトの変更中）は、代わりに出しているバーの高さを使う
+      if (!el.offsetHeight) return;
       document.documentElement.style.setProperty("--dock-h", `${el.offsetHeight}px`);
       setTick((n) => n + 1);
     });

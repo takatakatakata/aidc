@@ -4,6 +4,8 @@
 // 床は1マス＝横20ドット。高さ（z）はキャラクター（24×40ドット）に合わせた単位で書き、K倍して描く。
 // 奥の列に部署の部屋、廊下をはさんで手前の列にCEO室・人事の窓口・資料室を置く。
 
+import { MIN_ROOMS, seatPosition } from "@aidc/shared";
+
 export const K = 1.25;
 export const TW = 20;
 export const TH = 10;
@@ -21,8 +23,6 @@ export const BY = 13.5;
 export const HY = 15.5;
 /** 奥行き */
 export const NY = 21.5;
-/** 少なくとも描く部署の部屋の数（足りない部屋は空き部屋として描く） */
-export const MIN_ROOMS = 3;
 /** CEO室・人事の窓口の右端（ここから右が資料室） */
 const CEO_W = 12;
 const HR_X1 = 19;
@@ -44,6 +44,12 @@ export interface Slot {
   boss: boolean;
   seat: Pt;
   opt: DeskOpt;
+}
+
+/** 席の番号（要件 Q133）の席。desks は行ごとに左から並ぶ。いまの列の数に収まらなければ null */
+export function deskAt(room: Pick<RoomInfo, "desks" | "cols">, seat: number): Slot | null {
+  const { row, col } = seatPosition(seat);
+  return col < room.cols ? (room.desks[row * room.cols + col] ?? null) : null;
 }
 
 /** 部屋で立ち寄る場所 */
@@ -148,10 +154,10 @@ export function roomAt(L: Pick<Layout, "deptRooms">, x: number): RoomInfo {
 }
 
 /**
- * 部署（並び順のとおり奥の列に左から置く）から配置を作る。cols はメンバーの席の列の数（省くと3列。
+ * 奥の列の部屋（左から。null は空き部屋。3つに満たなければ空き部屋を足す）から配置を作る。cols はメンバーの席の列の数（省くと3列。
  * seatColumns でメンバーの人数から決める）
  */
-export function buildLayout(depts: { id: string; name: string; cols?: number }[]): Layout {
+export function buildLayout(depts: ({ id: string; name: string; cols?: number } | null)[]): Layout {
   const rooms = Math.max(MIN_ROOMS, depts.length);
   const widths = Array.from({ length: rooms }, (_, r) => roomWidth(depts[r]?.cols ?? 3));
   const lefts = widths.map((_, r) => widths.slice(0, r).reduce((a, b) => a + b, 0));

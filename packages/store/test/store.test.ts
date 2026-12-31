@@ -353,6 +353,77 @@ describe("openStore", () => {
     after.close();
   });
 
+  it("部屋と席を、今までの並びのまま引き継ぐ（版40）", () => {
+    const path = tempDb();
+    const before = openStore(
+      path,
+      migrations.filter((m) => m.version < 40),
+    );
+    before.db.exec(`
+      INSERT INTO roles (id, name, position) VALUES ('r', '役割', 'member');
+      INSERT INTO departments (id, name, domain, policy, sort, status) VALUES
+        ('d1', '先', '', '', 1, 'active'), ('gone', '解体', '', '', 2, 'dissolved'),
+        ('d2', '次', '', '', 3, 'active'), ('d3', '大', '', '', 4, 'active');
+    `);
+    const add = before.db.prepare(
+      "INSERT INTO employees (id, handle, name, kana, position, role_id, department_id, status) VALUES (?, ?, ?, ?, ?, 'r', ?, ?)",
+    );
+    const put = (id: string, kana: string, dept: string | null, position = "member", status = "active") =>
+      add.run(id, id, id, kana, position, dept, status);
+    put("boss", "あ", "d1", "manager");
+    put("c", "う", "d1");
+    put("a", "あ", "d1");
+    put("b", "い", "d1");
+    put("d", "え", "d1");
+    put("free", "あ", null);
+    put("old", "あ", null, "member", "dismissed");
+    for (let i = 0; i < 10; i++) put(`m${i}`, `か${i}`, "d2");
+    for (let i = 0; i < 16; i++) put(`n${String(i).padStart(2, "0")}`, `さ${String(i).padStart(2, "0")}`, "d3");
+    before.close();
+
+    const s = openStore(path);
+    const rooms = s.db.prepare("SELECT id, room FROM departments ORDER BY sort").all() as {
+      id: string;
+      room: number;
+    }[];
+    expect(rooms.map((r) => [r.id, r.room])).toEqual([
+      ["d1", 0],
+      ["gone", null],
+      ["d2", 1],
+      ["d3", 2],
+    ]);
+    const seats = Object.fromEntries(
+      (s.db.prepare("SELECT id, seat FROM employees").all() as { id: string; seat: number | null }[]).map((r) => [
+        r.id,
+        r.seat,
+      ]),
+    );
+    // 4人：読みの順に、前の行の左から（3列。4人目は2行目の左）
+    expect([seats.a, seats.b, seats.c, seats.d]).toEqual([0, 3, 6, 1]);
+    expect([seats.boss, seats.free, seats.old]).toEqual([null, null, null]);
+    // 10人：4列。15人まで：5列。16人目は席がない
+    expect(Array.from({ length: 10 }, (_, i) => seats[`m${i}`])).toEqual([0, 3, 6, 9, 1, 4, 7, 10, 2, 5]);
+    expect(Array.from({ length: 16 }, (_, i) => seats[`n${String(i).padStart(2, "0")}`])).toEqual([
+      0,
+      3,
+      6,
+      9,
+      12,
+      1,
+      4,
+      7,
+      10,
+      13,
+      2,
+      5,
+      8,
+      11,
+      14,
+      null,
+    ]);
+    s.close();
+  });
+
   it("アプリより新しい版のデータは開かない", () => {
     const path = tempDb();
     openStore(path, [

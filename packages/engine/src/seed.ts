@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { type Appearance, DEFAULT_CAPABILITIES, generateLook, hashSeed, type LookSpec } from "@aidc/shared";
+import { settleOffice } from "./office.ts";
 import { DEFAULT_ROLES } from "./skills.ts";
 import { all, newId, one, run, tx } from "./util.ts";
 
@@ -193,6 +194,7 @@ export function seedIfEmpty(db: DatabaseSync, kind: "empty" | "sample" = "empty"
     employee("ren", "小林 蓮", "こばやし れん", "member", "research", dept, "要点を観点ごとに整理するのが得意。");
     employee("aoi", "中村 葵", "なかむら あおい", "member", "production", dept, "読み手に合わせた平易な文章を書く。");
     employee("yamato", "山本 大和", "やまもと やまと", "member", "review", dept, "抜け漏れと根拠の弱さに厳しい。");
+    settleOffice(db);
   });
   return true;
 }

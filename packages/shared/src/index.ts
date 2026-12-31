@@ -226,6 +226,8 @@ export interface Employee {
   effective: EffectiveCapability[];
   /** 役割から付いたスキル・プラグイン・MCP のうち、この社員だけ外したもの（Q125） */
   toolsOff: ToolCapability[];
+  /** オフィスの席の番号（seatNumber）。部署に配属されたメンバーだけが持つ */
+  seat: number | null;
   /** 状態の版（編集・配置・解雇で上がる） */
   version: number;
 }
@@ -592,6 +594,8 @@ export interface Department {
   activeProjectId: string | null;
   /** 待機中の定期プロジェクト（依頼した順） */
   waitingProjectIds: string[];
+  /** オフィスの部屋の番号（左から0）。解体した部署は null */
+  room: number | null;
   dissolved: boolean;
   dissolvedAt: string | null;
   /** 部長からの人員の追加依頼が対応中か（進行中でもメンバーを追加・雇用できる） */
@@ -645,8 +649,40 @@ export function seatColumns(members: number): number {
   return Math.max(3, Math.min(Math.ceil(MAX_MEMBERS / SEAT_ROWS), Math.ceil(members / SEAT_ROWS)));
 }
 
+/** オフィスに少なくとも置く、部署の部屋の数（足りない部屋は空き部屋） */
+export const MIN_ROOMS = 3;
+
+/** 部署の部屋の数：3つか、一番右の部署の部屋まで。rooms は部署の部屋の番号（左から0） */
+export const roomCount = (rooms: readonly (number | null)[]) =>
+  Math.max(MIN_ROOMS, rooms.length, ...rooms.map((r) => (r ?? -1) + 1));
+
+/**
+ * 席の番号（要件 Q133）。列を先に数える（列×3＋行）。メンバーが増えて部屋が右に広がっても、今いる人の席は変わらない
+ */
+export const seatNumber = (row: number, col: number) => col * SEAT_ROWS + row;
+export const seatPosition = (seat: number) => ({ row: seat % SEAT_ROWS, col: Math.floor(seat / SEAT_ROWS) });
+
+/** 空いている席のうち、前の行の左から数えて最初の席。cols は席の列の数。なければ null */
+export function firstFreeSeat(taken: ReadonlySet<number>, cols: number): number | null {
+  for (let row = 0; row < SEAT_ROWS; row++)
+    for (let col = 0; col < cols; col++) if (!taken.has(seatNumber(row, col))) return seatNumber(row, col);
+  return null;
+}
+
+/** オフィスのレイアウトの保存（要件 Q133）。部屋のある部署と、席のあるメンバーをすべて並べる */
+export interface OfficeLayoutInput {
+  /** 部屋の番号（左から0） */
+  rooms: { departmentId: string; room: number }[];
+  /** 席の番号（seatNumber） */
+  seats: { employeeId: string; seat: number }[];
+  /** 開いたときの Org.officeVersion */
+  version: number;
+}
+
 export interface Org {
   company: { name: string; ceoId: string; version: number };
+  /** オフィスのレイアウトの版（保存するたびに上がる） */
+  officeVersion: number;
   departments: Department[];
   employees: Employee[];
 }

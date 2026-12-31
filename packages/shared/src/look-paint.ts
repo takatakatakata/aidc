@@ -233,8 +233,13 @@ function legs(c0: Canvas) {
       ? "ズボン"
       : look.bottom;
   // 歩くときは、左右の足を交互に上げる
-  const upL = o.act === "walk" && o.frame === 3 ? 1 : 0;
-  const upR = o.act === "walk" && o.frame === 1 ? 1 : 0;
+  // つかまれているときは、ぶら下がった足を交互にけり上げる（丈の長い服は少しだけ）
+  const kick = o.act === "held" ? (kind === "ロングスカート" || kind === "和服" ? 1 : 3) : 0;
+  const upL = kick ? ([0, 1, kick, 1][o.frame ?? 0] ?? 0) : o.act === "walk" && o.frame === 3 ? 1 : 0;
+  const upR = kick ? ([kick, 1, 0, 1][o.frame ?? 0] ?? 0) : o.act === "walk" && o.frame === 1 ? 1 : 0;
+  /** けり上げた足先は外へ開く */
+  const outL = kick > 1 && upL > 1 ? 1 : 0;
+  const outR = kick > 1 && upR > 1 ? 1 : 0;
   const shoe = doll ? DOLL.clothS : kind === "和服" ? "#f4f1ea" : SHOE;
   /** 素足と靴 */
   const bare = (y0: number) => {
@@ -242,8 +247,8 @@ function legs(c0: Canvas) {
     for (let y = y0; y <= 38 - upR; y++) hl(y, 13, 14, S);
     px(10, y0, Ss);
     px(13, y0, Ss);
-    hl(39 - upL, 8, 10, shoe);
-    hl(39 - upR, 13, 15, shoe);
+    hl(39 - upL, 8 - outL, 10 - outL, shoe);
+    hl(39 - upR, 13 + outR, 15 + outR, shoe);
   };
   if (kind === "スカート") {
     hl(32, 7, 16, color);
@@ -260,8 +265,8 @@ function legs(c0: Canvas) {
     for (let y = 32; y <= 37; y++) hl(y, 7, 16, color);
     vl(13, 32, 37, dark);
     hl(38, 7, 16, dark);
-    hl(39 - upL, 8, 10, shoe);
-    hl(39 - upR, 13, 15, shoe);
+    hl(39 - upL, 8 - outL, 10 - outL, shoe);
+    hl(39 - upR, 13 + outR, 15 + outR, shoe);
   } else {
     const end = kind === "ハーフパンツ" ? 34 : 38;
     hl(32, 8, 15, color);
@@ -276,8 +281,8 @@ function legs(c0: Canvas) {
         px(13, y, skin ? Ss : dark);
       }
     }
-    hl(39 - upL, 7, 10, shoe);
-    hl(39 - upR, 13, 16, shoe);
+    hl(39 - upL, 7 - outL, 10 - outL, shoe);
+    hl(39 - upR, 13 + outR, 16 + outR, shoe);
   }
 }
 
@@ -827,6 +832,7 @@ function hands(c0: Canvas) {
       break;
     case "stretch":
     case "cheer":
+    case "held":
       break;
     case "drink":
     case "think":
@@ -911,6 +917,13 @@ function eyes(c0: Canvas) {
   const El = tint(E, 0.35);
   const lash = ["ぱっちり", "長いまつげ", "きらきら"].includes(look.eyes);
   const closed = look.eyes === "細目" || look.eyes === "にっこり";
+  if (o.act === "held" && o.blink) {
+    // もがく：ぎゅっとつぶった「> <」の目（笑うときと違い、ほおは赤くしない）
+    sym(12, 7, 7, LINE);
+    sym(13, 8, 9, LINE);
+    sym(14, 7, 7, LINE);
+    return;
+  }
   if (o.act === "laugh") {
     // 笑う：ぎゅっとつぶった「> <」の目と、ほおの赤み
     sym(12, 7, 7, LINE);
@@ -1993,6 +2006,22 @@ function arms(c0: Canvas) {
       hl(y, 4, 5, S);
       hl(y, 18, 19, S);
     }
+  } else if (o.act === "held") {
+    // つかまれてバタバタする：左右の腕を横に開き、交互に上下させる。高さは手先の位置（肩は 22）
+    const hand = [16, 20, 26, 20];
+    const limb = (side: 0 | 1, tip: number) => {
+      for (let i = 0; i <= 6; i++) {
+        const y = Math.round(22 + ((tip - 22) * i) / 6);
+        const x = 5 - i;
+        const c = i >= 5 ? S : short && i >= 2 ? S : sleeve;
+        const d = i >= 5 || (short && i >= 2) ? Ss : shade(sleeve, 0.25);
+        const X = side ? 23 - x : x;
+        vl(X, y, y + 1, c);
+        vl(X, y + 2, y + 2, d);
+      }
+    };
+    limb(0, hand[f % 4] ?? 20);
+    limb(1, hand[(f + 2) % 4] ?? 20);
   } else if (o.act === "drink") {
     const s = f ? 1 : 0;
     for (let y = 20; y <= 23; y++) hl(y, 5, 6, short ? S : sleeve);
@@ -2030,6 +2059,15 @@ export function paintLook(look: LookParts, pose: PaintPose = {}): Grid {
   if (!pose.bust) legs(c);
   body(c);
   neckWear(c);
+  if (pose.act === "held") {
+    // つままれて、とがった襟首（HELD_AT がつまむ点）
+    const w = look.outfit;
+    const cloth = w === "ベスト" ? SHIRT : w === "エプロン" || w === "オーバーオール" ? c.A : c.O;
+    c.hl(21, 16, 18, cloth);
+    c.hl(20, 17, 19, cloth);
+    c.hl(19, 18, 20, cloth);
+    c.hl(18, 19, 20, shade(cloth, 0.25));
+  }
   if (!pose.bust) hands(c);
   if (pose.back) {
     hairBack(c);

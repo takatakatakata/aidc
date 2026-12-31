@@ -42,6 +42,7 @@ const PATHS = {
   refresh: "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5",
   minus: "M5 12h14",
   fit: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
+  swap: "M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4",
   expand: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
   shrink: "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7",
   more: "M5 12h.01M12 12h.01M19 12h.01",

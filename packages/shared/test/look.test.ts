@@ -144,6 +144,18 @@ describe("見た目を描く", () => {
       }
   });
 
+  it("つかまれているときは、どの服でも手足を交互に動かす", () => {
+    for (const outfit of PARTS.outfit)
+      for (const bottom of PARTS.bottom) {
+        const a = { ...base, parts: { ...base.parts, outfit, bottom } };
+        const frames = [0, 1, 2, 3].map((frame) => hash(officeSpritePixels(a, { act: "held", frame })));
+        // 右、真ん中、左、真ん中の順に動く
+        expect(frames[1]).toBe(frames[3]);
+        expect(new Set(frames).size, `${outfit}・${bottom}`).toBe(3);
+        expect(frames).not.toContain(hash(officeSpritePixels(a, { act: "stand" })));
+      }
+  });
+
   it("座っているときは、どの服でも足元を描かない", () => {
     for (const outfit of PARTS.outfit)
       for (const bottom of PARTS.bottom)

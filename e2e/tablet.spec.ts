@@ -9,6 +9,7 @@ import {
   type Page,
   test,
 } from "@playwright/test";
+import { officeRoom, officeSeat, officeState } from "./ui.ts";
 
 // タブレット（M11②）：iPad の大きさで、iPad の Safari と同じく Mac と名乗り、タッチできる点を5つにしたブラウザーで
 // PCに出したQRコードの URL を開き、登録するとPCと同じ構成（オフィス・ツールバー）が出ることを確かめる。
@@ -281,6 +282,36 @@ test("タブレット：指で社員を選び、2本指で拡大・縮小し、M
     // ボタンでも拡大・縮小できる
     await touch.tap(...(await center(tablet, "縮小")));
     expect((await viewOf(tablet)).scale).toBeLessThan(panned.scale);
+
+    // レイアウトの変更：社員は指でつかんで席を入れ替え、部署は札を押して行き先を押す。変更中も2本指で拡大できる
+    await touch.tap(...(await center(tablet, "全体を表示")));
+    await tablet.waitForTimeout(800);
+    await touch.tap(...(await center(tablet, "レイアウトを変更")));
+    const bar = tablet.getByRole("region", { name: "レイアウトの変更" });
+    await expect(bar).toBeVisible();
+    for (const b of await bar.getByRole("button").all())
+      expect((await b.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    const seats0 = (await officeState(tablet)).seats;
+    const [ax, ay] = await officeSeat(tablet, "小林 蓮");
+    const [bx, by, scale] = await officeSeat(tablet, "山本 大和");
+    const k = Math.max(1.8, scale * 1.25);
+    await touch.drag([ax, ay], [bx + 6 * k, by - 10 * k]);
+    await expect(bar.getByText("小林 蓮と山本 大和を入れ替えました")).toBeVisible();
+    const still = await viewOf(tablet);
+    await touch.pinch([ax, ay], 80, 120);
+    expect((await viewOf(tablet)).scale).toBeGreaterThan(still.scale * 1.2);
+    await touch.tap(...(await center(tablet, "全体を表示")));
+    await tablet.waitForTimeout(800);
+    await touch.tap(...(await center(tablet, "企画部の部屋")));
+    await expect(bar.getByText("企画部の移動先を選びます")).toBeVisible();
+    await touch.tap(...(await officeRoom(tablet, 1)));
+    await touch.tap(...(await center(bar, "保存")));
+    await expect(tablet.getByText("レイアウトを保存しました")).toBeVisible();
+    // PC でも同じ配置になる
+    await expect.poll(async () => (await officeState(win)).rooms).toEqual({ 企画部: 1 });
+    const seats1 = (await officeState(win)).seats;
+    expect(seats1["小林 蓮"]).toBe(seats0["山本 大和"]);
+    expect(seats1["山本 大和"]).toBe(seats0["小林 蓮"]);
 
     // Message：見出しで動かし、左の端をつかんで広げ、部署の部屋で返信する
     await touch.tap(...(await center(tablet, /^Message/)));

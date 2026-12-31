@@ -36,6 +36,7 @@ import { IphoneInstalls, type IphoneTool, MacIphone } from "./iphone.ts";
 import { CLEAN_ENV, userPath } from "./mac-tools.ts";
 import { handleRpc } from "./mcp.ts";
 import { tokenizeLegacy } from "./names.ts";
+import { settleOffice } from "./office.ts";
 import {
   hookDecision,
   OP_WAIT_MS,
@@ -282,6 +283,7 @@ export class Engine {
     seedIfEmpty(opts.store.db, opts.seed ?? "empty");
     syncBuiltinSkills(opts.store.db);
     backfillAppearance(opts.store.db);
+    settleOffice(opts.store.db);
     tokenizeLegacy(opts.store.db);
     ensureThread(opts.store.db);
     this.recover();

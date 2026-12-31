@@ -1311,6 +1311,37 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE assets ADD COLUMN category TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    version: 40,
+    description: "オフィスのレイアウト：部署の部屋と、メンバーの席を保存する（Q133）",
+    sql: `
+      -- 部屋の番号（左から0）。解体した部署は NULL
+      ALTER TABLE departments ADD COLUMN room INTEGER;
+      -- 席の番号（列×3＋行）。部署に配属されたメンバーだけが持つ
+      ALTER TABLE employees ADD COLUMN seat INTEGER;
+      -- レイアウトの版（別の端末で先に変えられたことを見分ける）
+      ALTER TABLE company ADD COLUMN office_version INTEGER NOT NULL DEFAULT 1;
+
+      -- 今までの並びを引き継ぐ：部署は作った順に左から
+      UPDATE departments SET room = (
+        SELECT t.n FROM (
+          SELECT id, row_number() OVER (ORDER BY sort, created_at, rowid) - 1 AS n FROM departments WHERE status = 'active'
+        ) t WHERE t.id = departments.id
+      ) WHERE status = 'active';
+      -- メンバーは名前の読みの順に、前の行の左から（列の数は人数で決まる。16人目からは席がない）
+      UPDATE employees SET seat = (
+        SELECT (t.i % t.cols) * 3 + t.i / t.cols FROM (
+          SELECT id,
+                 row_number() OVER (PARTITION BY department_id ORDER BY kana, rowid) - 1 AS i,
+                 max(3, min(5, (count(*) OVER (PARTITION BY department_id) + 2) / 3)) AS cols
+            FROM employees WHERE status = 'active' AND position = 'member' AND department_id IS NOT NULL
+        ) t WHERE t.id = employees.id AND t.i < 15
+      ) WHERE status = 'active' AND position = 'member' AND department_id IS NOT NULL;
+
+      CREATE UNIQUE INDEX departments_room ON departments(room) WHERE room IS NOT NULL;
+      CREATE UNIQUE INDEX employees_seat ON employees(department_id, seat) WHERE seat IS NOT NULL;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

@@ -144,7 +144,7 @@ export function places(db: DatabaseSync): DocumentPlace[] {
   const depts = all<{ id: string; name: string; n: number }>(
     db,
     `SELECT p.id, p.name, (SELECT count(*) FROM documents d WHERE d.department_id = p.id AND d.trashed_at IS NULL) AS n
-      FROM departments p WHERE p.dissolved_at IS NULL ORDER BY p.created_at`,
+      FROM departments p WHERE p.dissolved_at IS NULL ORDER BY p.room IS NULL, p.room, p.created_at`,
   );
   const company = one<{ n: number }>(
     db,

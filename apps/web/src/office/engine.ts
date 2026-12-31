@@ -10,6 +10,7 @@ import {
   type OfficePose,
   officeSpritePixels,
   type Position,
+  roomCount,
   seatColumns,
 } from "@aidc/shared";
 import { type Box, placeBubbles, type Shift } from "./bubble.ts";
@@ -17,6 +18,7 @@ import {
   areaShape,
   BY,
   buildLayout,
+  deskAt,
   findPath,
   isoOf,
   K,
@@ -57,6 +59,8 @@ export interface OfficePerson {
   /** 表示する役割（メンバーは役割、それ以外は役職） */
   role: string;
   departmentId: string | null;
+  /** 席の番号（メンバーだけ） */
+  seat: number | null;
   state: EmployeeState;
   look: Appearance;
 }
@@ -68,6 +72,8 @@ export interface OfficeDept {
   status: string;
   /** メンバーの人数（部長を除く）。席の列の数と部屋の幅を決める（M14） */
   members: number;
+  /** 部屋の番号（左から0） */
+  room: number;
 }
 
 /** オフィスの動きにする Message の投稿 */
@@ -111,7 +117,7 @@ type Step = {
 };
 type BubbleKind = "face" | "msg" | "st";
 
-interface Actor {
+export interface Actor {
   p: OfficePerson;
   desk: Slot | null;
   state: EmployeeState;
@@ -183,35 +189,35 @@ const esc = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
 export class OfficeEngine {
-  private L: Layout;
+  protected L: Layout;
   private painter: Painter;
   private bg: HTMLCanvasElement;
   private light: PaintLayer | null;
   private propLayers: { k: number; L: PaintLayer | null; slot?: Slot }[] = [];
   private layoutKey = "";
   /** 配置を組み直した直後（社員を新しい席にそのまま置く） */
-  private relaid = false;
+  protected relaid = false;
   private readonly cv: HTMLCanvasElement;
-  private readonly gx: CanvasRenderingContext2D;
-  private readonly office: HTMLDivElement;
+  protected readonly gx: CanvasRenderingContext2D;
+  protected readonly office: HTMLDivElement;
   private readonly lyName: HTMLDivElement;
   private readonly lyBub: HTMLDivElement;
-  private plaqueEls = new Map<string, HTMLElement>();
+  protected plaqueEls = new Map<string, HTMLElement>();
   private areaEls: { el: HTMLButtonElement; r: { x: number; y: number; w: number; h: number } }[] = [];
-  private depts: OfficeDept[] = [];
-  private people: OfficePerson[] = [];
-  private readonly actors = new Map<string, Actor>();
+  protected depts: OfficeDept[] = [];
+  protected people: OfficePerson[] = [];
+  protected readonly actors = new Map<string, Actor>();
   private readonly spriteCache = new Map<string, HTMLCanvasElement>();
   private T = 0;
   private raf = 0;
   private last = 0;
-  private hovered: string | null = null;
-  private selected: string | null = null;
+  protected hovered: string | null = null;
+  protected selected: string | null = null;
   private popEl: HTMLElement | null = null;
   private names: "always" | "hover" = "always";
-  private motion = true;
+  protected motion = true;
   /** OSで動きを減らす設定をしているか（していれば、設定によらず止める） */
-  private readonly reduced: boolean;
+  protected readonly reduced: boolean;
   /** 対応待ち・停止中を吹き出しで示すか（設定 › 表示） */
   private bubbles = true;
   /** 部署の札に進み具合を添えるか */
@@ -219,17 +225,17 @@ export class OfficeEngine {
   /** 最初に開くエリア（部署の id。なければ全体） */
   private startArea: string | null = null;
   // 表示位置と拡大率
-  private scale = 1;
-  private panX = 0;
-  private panY = 0;
-  private viewTouched = false;
+  protected scale = 1;
+  protected panX = 0;
+  protected panY = 0;
+  protected viewTouched = false;
   private cam: { s: number; x: number; y: number } | null = null;
   private savedView: { s: number; x: number; y: number } | null = null;
   private drag: { x: number; y: number; px: number; py: number; moved: boolean } | null = null;
   // Messageのやり取り
   private readonly seen = new Map<string, Set<string>>();
   private readonly given = new Set<string>();
-  private readonly queue: {
+  protected readonly queue: {
     from: string;
     to: string;
     how: MotionHow;
@@ -238,8 +244,8 @@ export class OfficeEngine {
     crowd: string[];
     at: number;
   }[] = [];
-  private readonly planes: { to: Actor; t0: number; dur: number; start: Pt; cb?: () => void }[] = [];
-  private readonly busySpots = new Map<string, Actor>();
+  protected readonly planes: { to: Actor; t0: number; dur: number; start: Pt; cb?: () => void }[] = [];
+  protected readonly busySpots = new Map<string, Actor>();
   /** 部屋ごとに、次に笑い合う組を始めてよい時刻 */
   private readonly chatNext = new Map<number, number>();
   /** 笑い合う組を探す間隔の計り */
@@ -251,8 +257,8 @@ export class OfficeEngine {
   private fpsAcc = { n: 0, t: 0 };
 
   constructor(
-    private readonly vp: HTMLElement,
-    private readonly hooks: OfficeHooks,
+    protected readonly vp: HTMLElement,
+    protected readonly hooks: OfficeHooks,
   ) {
     this.office = document.createElement("div");
     this.office.className = "of-office";
@@ -354,8 +360,11 @@ export class OfficeEngine {
 
   /** 部署と社員を渡す（変わったところだけ動きを組み直す） */
   setData(depts: OfficeDept[], people: OfficePerson[]) {
-    // 席の列の数が変わったら（メンバーが10人・13人を超えた・下回った）部屋の幅が変わるため作り直す
-    const key = depts.map((d) => `${d.id}:${d.name}:${seatColumns(d.members)}`).join("|");
+    // 部屋を入れ替えたら、または席の列の数が変わったら（メンバーが10人・13人を超えた・下回った）部屋の幅が変わるため作り直す
+    const key = [
+      this.roomTotal(depts),
+      ...depts.map((d) => `${d.room}:${d.id}:${d.name}:${seatColumns(d.members)}`),
+    ].join("|");
     this.depts = depts;
     if (key !== this.layoutKey) {
       this.layoutKey = key;
@@ -414,8 +423,12 @@ export class OfficeEngine {
 
   // ---------- 配置 ----------
 
-  private rebuild(depts: OfficeDept[]) {
-    this.L = buildLayout(depts.map((d) => ({ id: d.id, name: d.name, cols: seatColumns(d.members) })));
+  protected rebuild(depts: OfficeDept[]) {
+    const rooms = Array.from({ length: this.roomTotal(depts) }, (_, r) => {
+      const d = depts.find((x) => x.room === r);
+      return d ? { id: d.id, name: d.name, cols: seatColumns(d.members) } : null;
+    });
+    this.L = buildLayout(rooms);
     this.painter = new Painter(this.L);
     this.bg = this.painter.background();
     this.light = this.painter.light();
@@ -489,7 +502,7 @@ export class OfficeEngine {
     else this.applyView();
   }
 
-  private updatePlaques() {
+  protected updatePlaques() {
     for (const pq of this.L.plaques) {
       const el = this.plaqueEls.get(pq.key);
       if (!el) continue;
@@ -501,23 +514,26 @@ export class OfficeEngine {
     }
   }
 
-  /** 社員の席（部長は部長の席、メンバーは前の行から順に） */
-  private deskOf(p: OfficePerson, taken: Set<Slot>): Slot | null {
+  /** 部署の部屋の数（空き部屋を含む） */
+  protected roomTotal(depts: OfficeDept[]) {
+    return roomCount(depts.map((d) => d.room));
+  }
+
+  /** 社員の席（部長は部長の席、メンバーは保存した席の番号の席） */
+  private deskOf(p: OfficePerson): Slot | null {
     if (p.position === "ceo") return this.L.ceoSlot;
     if (p.position === "advisor") return this.L.advSlot;
     const room = this.L.deptRooms.find((r) => r.deptId && r.deptId === p.departmentId);
     if (!room) return null;
     if (p.position === "manager") return room.boss;
-    return room.desks.find((s) => !taken.has(s)) ?? null;
+    return p.seat === null ? null : deskAt(room, p.seat);
   }
 
   private syncPeople() {
-    const taken = new Set<Slot>();
     const ids = new Set(this.people.map((p) => p.id));
     for (const p of this.people) {
       let a = this.actors.get(p.id);
-      const desk = this.deskOf(p, taken);
-      if (desk) taken.add(desk);
+      const desk = this.deskOf(p);
       if (!a) {
         a = this.newActor(p, desk);
         this.actors.set(p.id, a);
@@ -656,7 +672,7 @@ export class OfficeEngine {
   private release(a: Actor) {
     for (const [k, v] of this.busySpots) if (v === a) this.busySpots.delete(k);
   }
-  private resetPlan(a: Actor) {
+  protected resetPlan(a: Actor) {
     a.plan = [];
     a.cur = null;
     this.release(a);
@@ -872,7 +888,7 @@ export class OfficeEngine {
   }
 
   /** 動きを止める設定のとき：席・窓口にそのまま置く */
-  private settle(a: Actor) {
+  protected settle(a: Actor) {
     const s = a.p.state;
     a.plan = [];
     a.cur = null;
@@ -900,7 +916,7 @@ export class OfficeEngine {
   // ---------- Messageのやり取りを動きで見せる ----------
   // ふだんは席で入力して紙飛行機が飛び、相手に「！」。新しい仕事の依頼と差し戻しだけ直接話しに行く
 
-  private queueMessage(m: OfficeMessage) {
+  protected queueMessage(m: OfficeMessage) {
     const mo = messageMotion(m, this.people, this.given);
     if (!mo) return;
     if (mo.how === "celebrate") {
@@ -1383,7 +1399,7 @@ export class OfficeEngine {
     return key;
   }
 
-  private sprite(look: Appearance, s: OfficePose & { side: 1 | -1 }): HTMLCanvasElement {
+  protected sprite(look: Appearance, s: OfficePose & { side: 1 | -1 }): HTMLCanvasElement {
     const key = [
       this.lookKey(look),
       s.back ? 1 : 0,
@@ -1481,7 +1497,7 @@ export class OfficeEngine {
       for (let k = 0; k <= 4; k++) dot(x + Math.round((k - 2) / 2), y0t + k);
   }
 
-  private drawPerson(a: Actor) {
+  protected drawPerson(a: Actor) {
     const gx = this.gx;
     const T = this.T;
     const p = a.p;
@@ -1713,7 +1729,7 @@ export class OfficeEngine {
 
   // ---------- 重ねる画面部品（部屋の札・名前の札・吹き出し・押せる場所） ----------
 
-  private placeOverlays() {
+  protected placeOverlays() {
     const s = this.scale;
     const ow = this.L.W * s;
     for (const pq of this.L.plaques) {
@@ -1896,7 +1912,7 @@ export class OfficeEngine {
 
   // ---------- 表示位置と拡大率 ----------
 
-  private applyView() {
+  protected applyView() {
     this.office.style.transform = `translate(${Math.round(this.panX)}px, ${Math.round(this.panY)}px)`;
     const w = Math.round(this.L.W * this.scale);
     const h = Math.round(this.L.H * this.scale);
@@ -1967,7 +1983,7 @@ export class OfficeEngine {
     return [a.w * 0.38, a.h * 0.55];
   }
 
-  private camTick(dt: number) {
+  protected camTick(dt: number) {
     if (this.selected) {
       const a = this.actors.get(this.selected);
       if (!a) {
@@ -2014,12 +2030,12 @@ export class OfficeEngine {
   };
 
   /** 画面に触れている指（タッチ）。2本になったら拡大・縮小する */
-  private readonly touches = new Map<number, Pt>();
+  protected readonly touches = new Map<number, Pt>();
   private pinch: { s: number; panX: number; panY: number; mid: [number, number]; dist: number } | null = null;
   /** 最後に押したのが指（タッチ・ペン）か。指なら、押した位置に最も近い社員を選ぶ */
   private touchInput = false;
 
-  private local(e: { clientX: number; clientY: number }): Pt {
+  protected local(e: { clientX: number; clientY: number }): Pt {
     const r = this.vp.getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top];
   }

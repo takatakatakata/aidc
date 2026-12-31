@@ -20,7 +20,9 @@ export type OfficeAct =
   | "drink"
   | "think"
   /** 笑う（目を細め、口を開ける。手の空いた社員どうしが笑い合うとき） */
-  | "laugh";
+  | "laugh"
+  /** つかまれて手足をバタバタさせる（レイアウトの変更でつかんだとき） */
+  | "held";
 
 export interface OfficePose {
   act: OfficeAct;

@@ -254,6 +254,9 @@ svg.i {
   border-radius: 8px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
+.dock[hidden] {
+  display: none;
+}
 .dock.moving {
   cursor: grabbing;
   user-select: none;
@@ -3422,6 +3425,132 @@ ul.refs li {
   justify-content: center;
   padding: 0;
 }
+.of-zoom .zoom-sep {
+  height: 1px;
+  margin: 0 4px;
+  background: var(--line);
+}
+/* レイアウトの変更（要件 Q133）：つかめるもの、置ける場所の枠、つかんでいるもの */
+.of-viewport.editing .of-area,
+.of-viewport.editing .of-plaque.static {
+  pointer-events: none;
+}
+.of-viewport.editing .of-hit,
+.of-viewport.editing .of-plaque:not(.static) {
+  cursor: grab;
+}
+.of-viewport.editing .of-plaque:not(.static) {
+  padding-left: 4px;
+  touch-action: none;
+}
+.of-viewport.grabbing,
+.of-viewport.grabbing * {
+  cursor: grabbing;
+  user-select: none;
+}
+.of-viewport.grabbing .of-hit .of-tag {
+  display: none;
+}
+.of-grip {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+  color: var(--text-3);
+  align-self: center;
+  margin-right: -4px;
+}
+.of-edit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+  overflow: visible;
+}
+.of-edit polygon {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.of-edit .can {
+  stroke-dasharray: 4 4;
+}
+.of-edit .from {
+  stroke: var(--text-2);
+  stroke-width: 2;
+}
+.of-edit .to {
+  stroke-width: 4;
+}
+.of-ghost {
+  position: absolute;
+  z-index: 7;
+  display: none;
+  pointer-events: none;
+}
+/* 絵の中の襟首（88ドットのうち左から44・上から40）を、指しているところに合わせる */
+.of-ghost canvas {
+  display: block;
+  transform: translate(-50%, -45.4545%);
+}
+.of-ghost .of-plaque {
+  position: static;
+  transform: translate(-16px, -50%);
+  border-color: var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+.of-tip {
+  position: absolute;
+  z-index: 8;
+  display: none;
+  transform: translateX(-50%);
+  pointer-events: none;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.of-tip.no {
+  background: var(--text);
+}
+.layout-bar {
+  padding: 8px 8px 8px 16px;
+  gap: 8px;
+  font-size: 13px;
+}
+.layout-bar:focus {
+  outline: none;
+}
+.layout-bar .btn {
+  height: 36px;
+  border-radius: 8px;
+}
+.layout-bar p {
+  margin: 0;
+  width: 328px;
+  max-width: 100%;
+}
+.layout-bar p.bad {
+  color: var(--danger);
+}
+.layout-saved span {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--dock-h, 54px) + 32px);
+  transform: translateX(-50%);
+  z-index: 8;
+  padding: 8px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  font-size: 13px;
+}
 /* 名前の札（役職ごとの背景色は描画側で付ける） */
 .of-name {
   position: absolute;
@@ -4981,6 +5110,15 @@ html.tablet :where(.tool, .sheet .btn.icon) {
 html.tablet .tool,
 html.tablet .dock .btn.primary {
   height: 44px;
+}
+html.tablet .layout-bar .btn {
+  height: 44px;
+}
+/* 部署の札：見た目は変えず、つかめる範囲を44ptにする */
+html.tablet .of-viewport.editing .of-plaque:not(.static)::after {
+  content: "";
+  position: absolute;
+  inset: -12px 0;
 }
 html.tablet .dock .grip {
   width: 28px;

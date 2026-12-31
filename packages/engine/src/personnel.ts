@@ -23,6 +23,7 @@ import {
 } from "@aidc/shared";
 import { toolList } from "./claude-tools.ts";
 import { handleProblem, reassignedHandle, who } from "./names.ts";
+import { settleOffice } from "./office.ts";
 import { addHistory, addManagerEvent, type Ctx, ceoId, postMessage } from "./ops.ts";
 import { capabilityLabel, capabilityList, defaultCapabilities, parseCapability } from "./permissions.ts";
 import { activeRun, employeeById } from "./queries.ts";
@@ -279,6 +280,7 @@ function placeInto(ctx: Ctx, e: EmpRow, dept: DeptRow, reason: string) {
     if (block) throw new OperationError(block, 409);
   }
   run(ctx.db, "UPDATE employees SET department_id = ?, version = version + 1 WHERE id = ?", dept.id, e.id);
+  settleOffice(ctx.db);
   startAssignment(ctx, e, dept.id, reason);
   if (e.position === "member") tellManager(ctx, dept.id, e, roleName(ctx, e.role_id));
   addHistory(ctx, {
@@ -617,6 +619,7 @@ export function unassign(ctx: Ctx, deptId: string, employeeId: string, version: 
     if (dept?.manager_id === employeeId)
       run(ctx.db, "UPDATE departments SET manager_id = NULL, version = version + 1 WHERE id = ?", deptId);
     else run(ctx.db, "UPDATE departments SET version = version + 1 WHERE id = ?", deptId);
+    settleOffice(ctx.db);
     endAssignment(ctx, employeeId, "外す");
     addHistory(ctx, {
       kind: "employee_unassigned",
@@ -658,6 +661,7 @@ export function createDepartment(ctx: Ctx, input: DepartmentInput): string {
       sort,
       now(),
     );
+    settleOffice(ctx.db);
     addHistory(ctx, {
       kind: "department_created",
       summary: `部署「${name}」を作成`,
@@ -750,6 +754,7 @@ export function dissolveDepartment(
       now(),
       id,
     );
+    settleOffice(ctx.db);
     const expired = all<{ id: string }>(
       ctx.db,
       "SELECT id FROM ceo_requests WHERE department_id = ? AND status = 'open'",

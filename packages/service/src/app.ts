@@ -101,6 +101,7 @@ import {
   saveExpoAccount,
   saveFormDraft,
   saveGithub,
+  saveOfficeLayout,
   scanLocalTools,
   searchHistory,
   secretsOf,
@@ -445,6 +446,11 @@ export function createApp(deps: AppDeps) {
 
   // 組織
   app.get("/api/org", (c) => c.json(queries.org(db())));
+  // オフィスのレイアウト（部署の部屋と、メンバーの席）をまとめて保存する（Q133）
+  app.put("/api/office/layout", async (c) => {
+    saveOfficeLayout(ctx(c), (await json(c)) as never);
+    return c.json(queries.org(db()));
+  });
 
   // 人事 › 社員・新規雇用・社員の詳細と編集・解雇
   const employee = (c: Context<Env>, id: string) => {

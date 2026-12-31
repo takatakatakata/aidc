@@ -8,11 +8,14 @@ import {
   type SettingsResponse,
 } from "@aidc/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Avatar } from "./Avatar.tsx";
 import { call, useChanges, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
+import { LayoutBar } from "./LayoutBar.tsx";
 import { modelText, POSITION, projectState } from "./labels.ts";
-import { type OfficeDept, OfficeEngine, type OfficePerson } from "./office/engine.ts";
+import { LayoutEngine } from "./office/edit.ts";
+import type { OfficeDept, OfficePerson } from "./office/engine.ts";
 import { Icon } from "./ui.tsx";
 
 // オフィス：部署ごとの部屋と社員の配置。社員の動きは状態と Message のやり取りから決める（要件「オフィスとMessage」）
@@ -22,13 +25,24 @@ const isOpen = (r: CeoRequest) => r.status === "open";
 /** オフィスに出す役割（メンバーは役割、それ以外は役職） */
 const roleOf = (e: Employee) => (e.position === "member" ? e.roleName : POSITION[e.position]);
 
-export function Office({ visible }: { visible: () => { w: number; h: number } }) {
+export function Office({
+  visible,
+  editing,
+  onEditing,
+}: {
+  visible: () => { w: number; h: number };
+  /** レイアウトを変更しているか（ツールバーを、変更中のバーに替える） */
+  editing: boolean;
+  onEditing(on: boolean): void;
+}) {
   const { org, inbox, nav } = useApp();
   const projects = useLive<ProjectSummary[]>("/api/projects", ["projects"]);
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
   const vpRef = useRef<HTMLDivElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
-  const engineRef = useRef<OfficeEngine | null>(null);
+  const engineRef = useRef<LayoutEngine | null>(null);
+  const layoutRef = useRef<HTMLButtonElement>(null);
+  const [saved, setSaved] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [doing, setDoing] = useState("");
   const visibleRef = useRef(visible);
@@ -40,7 +54,7 @@ export function Office({ visible }: { visible: () => { w: number; h: number } })
   useEffect(() => {
     const vp = vpRef.current;
     if (!vp) return;
-    const engine = new OfficeEngine(vp, {
+    const engine = new LayoutEngine(vp, {
       onSelect: setSelected,
       onRoom: (departmentId) => navRef.current.message({ departmentId }),
       onArea: (kind) => navRef.current.open(kind === "hr" ? { kind: "hr" } : { kind: "library" }),
@@ -48,7 +62,7 @@ export function Office({ visible }: { visible: () => { w: number; h: number } })
     });
     engineRef.current = engine;
     engine.start();
-    (window as unknown as { __aidcOffice?: OfficeEngine }).__aidcOffice = engine;
+    (window as unknown as { __aidcOffice?: LayoutEngine }).__aidcOffice = engine;
     return () => {
       engine.destroy();
       engineRef.current = null;
@@ -63,7 +77,8 @@ export function Office({ visible }: { visible: () => { w: number; h: number } })
       .map((d) => {
         const p = projects.data?.find((x) => x.id === d.activeProjectId);
         const members = d.memberIds.filter((id) => id !== d.managerId).length;
-        if (!p) return { id: d.id, name: d.name, status: "待機中", members };
+        const room = d.room ?? 0;
+        if (!p) return { id: d.id, name: d.name, status: "待機中", members, room };
         // 同時に作業しているときは「完了2/7・作業中3」（M13 段階B）。中断・中止の手続き中はその状態を出す
         const many = p.working > 0 && !p.paused && !p.cancelling;
         const step = p.stepsTotal > 0 ? `${many ? "完了" : "ステップ"}${p.stepsDone}/${p.stepsTotal}・` : "";
@@ -72,6 +87,7 @@ export function Office({ visible }: { visible: () => { w: number; h: number } })
           name: d.name,
           status: `${step}${many ? `作業中${p.working}` : projectState(p)}`,
           members,
+          room,
         };
       });
   }, [org, projects.data]);
@@ -87,6 +103,7 @@ export function Office({ visible }: { visible: () => { w: number; h: number } })
         position: e.position,
         role: roleOf(e),
         departmentId: e.departmentId && active.has(e.departmentId) ? e.departmentId : null,
+        seat: e.seat,
         state: e.state,
         look: e.appearance ?? generateLook({ gender: "女性" }, hashSeed(e.id)),
       }));
@@ -153,6 +170,18 @@ export function Office({ visible }: { visible: () => { w: number; h: number } })
     return () => window.removeEventListener("keydown", onKey);
   }, [selected]);
 
+  // レイアウトを保存した知らせ
+  useEffect(() => {
+    if (!saved) return;
+    const t = setTimeout(() => setSaved(false), 3000);
+    return () => clearTimeout(t);
+  }, [saved]);
+  const endEditing = (kept: boolean) => {
+    onEditing(false);
+    setSaved(kept);
+    layoutRef.current?.focus();
+  };
+
   const person = selected ? org?.employees.find((e) => e.id === selected) : undefined;
   const close = () => engineRef.current?.select(null);
   const go = (fn: () => void) => {
@@ -191,7 +220,33 @@ export function Office({ visible }: { visible: () => { w: number; h: number } })
         >
           <Icon name="fit" />
         </button>
+        <span className="zoom-sep" />
+        <button
+          type="button"
+          className={editing ? "tool on" : "tool"}
+          aria-label="レイアウトを変更"
+          title={depts.length ? "レイアウトを変更" : "レイアウトを変更（部署を作成すると使えます）"}
+          aria-pressed={editing}
+          disabled={!editing && !depts.length}
+          ref={layoutRef}
+          onClick={() => {
+            if (editing) return engineRef.current?.leave();
+            setSaved(false);
+            onEditing(true);
+          }}
+        >
+          <Icon name="swap" />
+        </button>
       </fieldset>
+      {editing && org && engineRef.current && (
+        <LayoutBar engine={engineRef.current} version={org.officeVersion} onEnd={endEditing} />
+      )}
+      {createPortal(
+        <div className="layout-saved" role="status">
+          {saved && <span>レイアウトを保存しました</span>}
+        </div>,
+        document.body,
+      )}
       {person && (
         <>
           <button type="button" className="btn of-back" onClick={close}>

@@ -62,6 +62,26 @@ describe("組織とプロジェクトのAPI", () => {
     expect(org.departments.map((d) => d.name)).toContain("企画部");
   });
 
+  it("オフィスの部屋と席をまとめて保存し、古い版からの保存を断る", async () => {
+    const org = (await (await call("GET", "/api/org")).json()) as Org;
+    const seated = org.employees.filter((e) => e.seat !== null);
+    const body = {
+      rooms: org.departments.map((d) => ({ departmentId: d.id, room: 2 })),
+      seats: seated.map((e, i) => ({ employeeId: e.id, seat: 8 - i })),
+      version: org.officeVersion,
+    };
+    const res = await call("PUT", "/api/office/layout", body);
+    expect(res.status).toBe(200);
+    const after = (await res.json()) as Org;
+    expect(after.departments[0]?.room).toBe(2);
+    expect(after.officeVersion).toBe(org.officeVersion + 1);
+    expect(after.employees.filter((e) => e.seat !== null).map((e) => e.seat)).toEqual([8, 7, 6]);
+    const stale = await call("PUT", "/api/office/layout", body);
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ stale: true });
+    expect((await app.request("/api/office/layout", { method: "PUT" })).status).toBe(401);
+  });
+
   it("古い版への操作は「すでに対応済み」で断る", async () => {
     const res = await call("POST", "/api/projects", { title: "試験", body: "内容", goal: "目標" });
     expect(res.status).toBe(201);

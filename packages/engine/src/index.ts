@@ -173,6 +173,7 @@ export {
   versionFile,
 } from "./library.ts";
 export { handleProblem, render, tokenize } from "./names.ts";
+export { saveOfficeLayout, settleOffice } from "./office.ts";
 export {
   answerOpConfirm,
   MODE_LABEL,
