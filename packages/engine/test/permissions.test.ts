@@ -82,6 +82,8 @@ describe("権限の持ち方と、実行に渡す道具", () => {
       /あなたが使える道具：作業フォルダの読み取り、WebSearch・WebFetch、Bash、ブラウザでの確認\n/,
     );
     expect(m?.prompt).toContain("【あなたが自分で確かめるとき】");
+    // サンドボックス「強化」ではサーバーを立てられないため、2人での確認は案内しない（Q109、v0.139）
+    expect(m?.prompt).not.toContain("people: 2");
     expect(m?.prompt).toMatch(/@ren が使える権限：WebSearch・WebFetch、Bash、ブラウザでの確認/);
     await t.engine.step();
     expect(t.agent.results["misaki-02"]?.[0]).toMatch(
@@ -148,6 +150,17 @@ describe("サンドボックスとローカルサーバー（Q117・Q124）", ()
     for (const [k, v] of Object.entries({ "access.capabilities": caps, ...extra }))
       db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, v);
   };
+
+  it("自分で確かめる部長には、サーバーを立てられてブラウザでの確認を持つときだけ、2人での確認を伝える（Q109、v0.139）", async () => {
+    const prompt = async (caps: string[]) => {
+      const t = await setup({ "misaki-01": { actions: [PLAN] }, "misaki-02": { actions: [req()] } }, { caps });
+      setCaps(t.db, "web,command,browser", { "access.fence": "wide" });
+      await t.engine.step();
+      return t.last("misaki-02")?.prompt;
+    };
+    expect(await prompt(["command", "browser"])).toContain("people: 2 で2人分の画面");
+    expect(await prompt(["command"])).not.toContain("people: 2");
+  });
 
   it("iOS での確認（Q119）は、作り方と確認方法を、ローカルサーバーを立てられる社員（サンドボックス「標準」かサンドボックスなし）にだけ伝える", async () => {
     const turns = () => ({

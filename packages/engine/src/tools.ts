@@ -164,6 +164,7 @@ export const BROWSER_TOOL: ToolDef = {
     "sandbox の中では Chrome を起動できないため、AIDC が代わりに起動する。作業フォルダの HTML は、AIDC が作業フォルダを http://127.0.0.1:ポート/ で配って開く（ビルドした結果のフォルダの index.html もそのまま開ける）。" +
     "画面を出さずに開き、音は消す。作業フォルダとあなたのサーバーのほかへの通信はすべて止める。" +
     "毎回新しいプロフィールで開く（保存したデータは1回の確認の中でだけ残る。reload で読み込み直しても残る）。1回は180秒まで。" +
+    "サーバーを通して2人がつながる成果（チャット・対戦など）は people を 2 にすると、保存領域とログインを分けた2人分の画面 A と B に同じ場所を開き、手順ごとに who で操作する画面を選べる。結果・エラー・コンソールの出力には、どちらの画面のものかが付く。" +
     `スクリーンショットは作業フォルダの ${SHOT_DIR}/ に置かれ、Read で見られる。`,
   inputSchema: {
     type: "object",
@@ -177,6 +178,11 @@ export const BROWSER_TOOL: ToolDef = {
       suffix: { ...str, description: "場所に続ける ?… や #…（例：#debug&t=30）。なければ省く" },
       width: { type: "integer", description: "画面の幅（既定 1280）" },
       height: { type: "integer", description: "画面の高さ（既定 800）" },
+      people: {
+        type: "integer",
+        enum: [1, 2],
+        description: "開く画面の人数（既定 1）。2 なら、A と B の2人分を、A・B の順に開く",
+      },
       steps: {
         type: "array",
         description:
@@ -186,6 +192,7 @@ export const BROWSER_TOOL: ToolDef = {
           '{ "screenshot": "名前.png" }、{ "text": "CSS セレクター" }（その要素の文字）、' +
           '{ "eval": "JavaScript の式" }（ページの中で評価した結果。Promise は待つ）、{ "reload": true }。' +
           "キーは ArrowUp・ArrowDown・ArrowLeft・ArrowRight・Space・Enter・Escape・Tab・Backspace・Shift・Control・Alt・Meta・英字1文字・数字1文字。100個まで。" +
+          'people が 2 のときは、wait のほかのすべての手順に "who": "A" か "B" を付ける（例：{ "who": "A", "click": [100, 200] }）。wait は2人に共通。screenshot のファイル名の頭には A- か B- が付く。' +
           "click・drag・touch は Chrome への本物の入力として送るため、canvas のゲーム（Godot など）にも届く。ページの中で作った出来事（dispatchEvent）で代えたり、そのための細工を成果物に入れたりしない",
         items: { type: "object" },
       },
@@ -860,7 +867,7 @@ export async function callToolAsync(
     const text = resultText(r);
     addHistory(ctx, {
       kind: `tool:${name}`,
-      summary: `ブラウザで確認した：${opts.url ?? opts.file}（エラー ${r.errors.length}件、スクリーンショット ${r.shots.length}枚）`,
+      summary: `ブラウザで確認した：${opts.url ?? opts.file}（${opts.people ? "2人分の画面、" : ""}エラー ${r.errors.length}件、スクリーンショット ${r.shots.length}枚）`,
       actorId: caller.employeeId,
       runId: caller.runId,
       taskId: caller.taskId,

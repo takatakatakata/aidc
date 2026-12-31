@@ -532,6 +532,9 @@ describe("役割", () => {
     for (const t of ["submit_report", "report_blocker", "request_permission", "read_document", "取り決め"]) {
       expect(member).toContain(t);
     }
+    // サーバーを通して2人がつながる成果の確かめ方（Q109、v0.139）
+    expect(member).toContain("people: 2");
+    expect(member).toContain("2人では確かめていないことを報告に書きます");
     const misaki = ids("misaki");
     const manager = managerSystem(db, misaki.id, misaki.department_id).text;
     for (const t of [

@@ -45,7 +45,14 @@ const MAX_MOVE_MS = 10_000;
 /** ドラッグとタッチで、点と点の間を動かす1回の間隔（ミリ秒。画面の書き換え1回ぶん） */
 const FRAME_MS = 16;
 
-export type BrowserStep =
+/** 2人分の画面を開くときの、どちらの画面か（Q109、v0.139） */
+export type Who = "A" | "B";
+const PEOPLE: Who[] = ["A", "B"];
+
+/** who は、2人分の画面を開くときに操作する画面（1人のときは付けない） */
+export type BrowserStep = { who?: Who } & BrowserAction;
+
+type BrowserAction =
   | { wait: number }
   | { key: string; action?: "press" | "down" | "up"; modifiers?: string[] }
   | { click: [number, number] }
@@ -65,6 +72,8 @@ export interface BrowserCheckInput {
   suffix?: string;
   width?: number;
   height?: number;
+  /** 2：保存領域とログインを分けた2人分の画面（A と B）を開く。なければ1人 */
+  people?: 2;
   steps?: BrowserStep[];
 }
 
@@ -193,7 +202,14 @@ export function normalizeInput(
     typeof x === "number" && Number.isFinite(x) ? Math.max(200, Math.min(2000, Math.round(x))) : d;
   const raw = Array.isArray(v.steps) ? v.steps : [];
   if (raw.length > MAX_STEPS) throw new BrowserInputError(`steps は ${MAX_STEPS} 個までです`);
-  const steps = raw.map((s, i) => stepOf(s, i + 1));
+  if (v.people !== undefined && v.people !== 1 && v.people !== 2)
+    throw new BrowserInputError("people は 1 か 2 です（2 で、2人分の画面 A と B を開きます）");
+  const two = v.people === 2;
+  const steps = raw.map((s, i) => {
+    const step = stepOf(s, i + 1);
+    const who = whoOf(s, i + 1, two, "wait" in step);
+    return who ? { ...step, who } : step;
+  });
   return {
     file,
     ...(url && { url }),
@@ -201,6 +217,7 @@ export function normalizeInput(
     suffix,
     width: size(v.width, 1280),
     height: size(v.height, 800),
+    ...(two && { people: 2 as const }),
     steps,
   };
 }
@@ -468,7 +485,21 @@ export function requestAllowed(url: string, ports: number[]): boolean {
   }
 }
 
-function stepOf(s: unknown, n: number): BrowserStep {
+/** 手順をどちらの画面で行うか。取り違えたまま確かめたことにしないよう、2人のときは必ず書かせる（待つだけの手順は除く） */
+function whoOf(s: unknown, n: number, two: boolean, wait: boolean): Who | undefined {
+  const who = (s as { who?: unknown }).who;
+  if (who === undefined) {
+    if (!two || wait) return undefined;
+    throw new BrowserInputError(
+      `steps の ${n} 番目：people が 2 のときは、who にどちらの画面か（"A" か "B"）を書きます`,
+    );
+  }
+  if (!two) throw new BrowserInputError(`steps の ${n} 番目：who は、people を 2 にしたときだけ使えます`);
+  if (who !== "A" && who !== "B") throw new BrowserInputError(`steps の ${n} 番目：who は "A" か "B" です`);
+  return wait ? undefined : who;
+}
+
+function stepOf(s: unknown, n: number): BrowserAction {
   const bad = (m: string) => new BrowserInputError(`steps の ${n} 番目：${m}`);
   if (!s || typeof s !== "object")
     throw bad("{ wait } { key } { click } { drag } { touch } { screenshot } { text } { eval } { reload } のどれかです");
@@ -503,7 +534,7 @@ function stepOf(s: unknown, n: number): BrowserStep {
       );
     const ms = o.ms === undefined ? (pts.length > 1 ? 500 : 0) : o.ms;
     if (typeof ms !== "number" || !(ms >= 0)) throw bad("ms はかける時間（ミリ秒）です");
-    return { [kind]: pts.map(([x, y]) => [x, y]), ms: Math.min(MAX_MOVE_MS, Math.round(ms)) } as BrowserStep;
+    return { [kind]: pts.map(([x, y]) => [x, y]), ms: Math.min(MAX_MOVE_MS, Math.round(ms)) } as BrowserAction;
   }
   if ("screenshot" in o) {
     const name = typeof o.screenshot === "string" ? basename(o.screenshot.trim()) : "";
@@ -647,6 +678,18 @@ class Cdp {
   }
 }
 
+/** 開いた画面（1人なら1つ、2人なら A と B） */
+interface Page {
+  s<T = Record<string, unknown>>(method: string, params?: Record<string, unknown>): Promise<T>;
+  /** 押したままのキー */
+  held: Set<string>;
+  /** 読み込み直し、終わるまで待つ */
+  reload(): Promise<void>;
+}
+
+/** 結果の行の頭に付ける、どちらの画面か（1人のときは付けない） */
+const tag = (who: Who | undefined) => (who ? `${who}：` : "");
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const short = (s: string, n = MAX_TEXT) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -659,6 +702,7 @@ function remoteText(a: Record<string, unknown>): string {
 
 /**
  * Chrome で作業フォルダの HTML を開き、手順どおりに操作して、結果を返す。
+ * people が 2 なら、保存領域を分けた2人分の画面（A と B）に同じ住所を開く。通信の制限は2人とも同じ中継で受ける。
  * root は作業フォルダ。画面の写しは root/.aidc-cache/browser-check/ に置く
  */
 export async function checkInBrowser(
@@ -765,12 +809,37 @@ export async function checkInBrowser(
   async function run() {
     const ver = await cdp.send<{ product?: string }>("Browser.getVersion");
     res.version = String(ver.product ?? "").replace(/^(Headless)?Chrome\//, "Chrome ");
-    const { targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
+    const rel = relative(realRoot, input.path).split(sep).map(encodeURIComponent).join("/");
+    res.url = `${input.url ?? `http://127.0.0.1:${served?.port}/${rel}`}${input.suffix ?? ""}`;
+    const pages = new Map<Who | undefined, Page>();
+    for (const who of input.people === 2 ? PEOPLE : [undefined]) pages.set(who, await openPage(who));
+
+    for (const [i, st] of (input.steps ?? []).entries()) {
+      if ("wait" in st) {
+        await sleep(st.wait * 1000);
+        res.steps.push(`${i + 1}. ${st.wait}秒待った`);
+        continue;
+      }
+      const page = pages.get(st.who);
+      if (!page) throw new Error(`${i + 1} 番目の手順の画面がありません`);
+      await act(page, st, `${i + 1}. ${tag(st.who)}`);
+    }
+    await sleep(200);
+  }
+
+  /** 画面を1つ用意して開く。who があれば、保存領域とログインをほかの画面と分ける */
+  async function openPage(who: Who | undefined): Promise<Page> {
+    const context = who && (await cdp.send<{ browserContextId: string }>("Target.createBrowserContext"));
+    const { targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", {
+      url: "about:blank",
+      ...(context && { browserContextId: context.browserContextId }),
+    });
     const { sessionId: sid } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", {
       targetId,
       flatten: true,
     });
     const s = <T = Record<string, unknown>>(m: string, p: Record<string, unknown> = {}) => cdp.send<T>(m, p, sid);
+    const at = tag(who);
     let loaded = 0;
     cdp.on((m) => {
       if (m.sessionId !== sid || !m.params) return;
@@ -778,7 +847,10 @@ export async function checkInBrowser(
       if (m.method === "Page.loadEventFired") loaded++;
       else if (m.method === "Runtime.consoleAPICalled") {
         const args = (p.args as Record<string, unknown>[]).map(remoteText).join(" ");
-        pushLog(p.type === "error" || p.type === "assert" ? res.errors : res.console, `console.${p.type}: ${args}`);
+        pushLog(
+          p.type === "error" || p.type === "assert" ? res.errors : res.console,
+          `${at}console.${p.type}: ${args}`,
+        );
       } else if (m.method === "Runtime.exceptionThrown") {
         const d = p.exceptionDetails as {
           text?: string;
@@ -787,14 +859,14 @@ export async function checkInBrowser(
           lineNumber?: number;
         };
         const where = d.url ? ` (${basename(d.url)}:${(d.lineNumber ?? 0) + 1})` : "";
-        pushLog(res.errors, `例外：${d.exception?.description ?? d.text ?? ""}${where}`);
+        pushLog(res.errors, `${at}例外：${d.exception?.description ?? d.text ?? ""}${where}`);
       } else if (m.method === "Log.entryAdded") {
         const e = p.entry as { level?: string; text?: string; url?: string; source?: string };
         // ページが指定していなくても Chrome が読みにいくアイコンが無いだけのものは、エラーに混ぜない
         if (e.source === "network" && /\/favicon\.ico(\?|$)/.test(e.url ?? "")) return;
         if (e.level === "error")
-          pushLog(res.errors, `${e.source ?? "log"}: ${e.text ?? ""}${e.url ? ` ${e.url}` : ""}`);
-        else if (e.level === "warning") pushLog(res.console, `${e.source ?? "log"} の警告: ${e.text ?? ""}`);
+          pushLog(res.errors, `${at}${e.source ?? "log"}: ${e.text ?? ""}${e.url ? ` ${e.url}` : ""}`);
+        else if (e.level === "warning") pushLog(res.console, `${at}${e.source ?? "log"} の警告: ${e.text ?? ""}`);
       } else if (m.method === "Fetch.requestPaused") {
         const req = p.request as { url: string };
         const id = p.requestId as string;
@@ -809,7 +881,7 @@ export async function checkInBrowser(
         }
         if (ok) void s("Fetch.continueRequest", { requestId: id }).catch(() => {});
         else {
-          pushLog(res.blocked, req.url);
+          pushLog(res.blocked, `${at}${req.url}`);
           void s("Fetch.failRequest", { requestId: id, errorReason: "BlockedByClient" }).catch(() => {});
         }
       }
@@ -825,129 +897,135 @@ export async function checkInBrowser(
       mobile: false,
     });
     // タッチを送る手順があるときは、開く前に指で触れる画面として見せる（ページが読み込みのときに確かめるため）
-    if ((input.steps ?? []).some((st) => "touch" in st))
+    if ((input.steps ?? []).some((st) => "touch" in st && st.who === who))
       await s("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    // 2人とも、手前にある画面として動かす（後ろに回った画面では、入力欄や描画が止まるアプリがあるため）
+    if (who) await s("Emulation.setFocusEmulationEnabled", { enabled: true });
     const waitLoad = async (before: number) => {
       for (let t = 0; t < 150 && loaded <= before; t++) await sleep(100);
-      if (loaded <= before) res.steps.push("読み込みの完了を15秒待ちましたが、届きませんでした");
+      if (loaded <= before) res.steps.push(`${at}読み込みの完了を15秒待ちましたが、届きませんでした`);
     };
-    const rel = relative(realRoot, input.path).split(sep).map(encodeURIComponent).join("/");
-    res.url = `${input.url ?? `http://127.0.0.1:${served?.port}/${rel}`}${input.suffix ?? ""}`;
     const before = loaded;
     const nav = await s<{ errorText?: string }>("Page.navigate", { url: res.url });
-    if (nav.errorText) throw new Error(`開けませんでした：${nav.errorText}`);
+    if (nav.errorText) throw new Error(`${at}開けませんでした：${nav.errorText}`);
     await waitLoad(before);
     res.steps.push(
-      `開いた：${input.url ?? relative(realRoot, input.path)}${input.suffix ?? ""}（${input.width}×${input.height}）`,
+      `${at}開いた：${input.url ?? relative(realRoot, input.path)}${input.suffix ?? ""}（${input.width}×${input.height}）`,
     );
 
-    const held = new Set<string>();
-    for (const [i, st] of (input.steps ?? []).entries()) {
-      const n = `${i + 1}.`;
-      if ("wait" in st) {
-        await sleep(st.wait * 1000);
-        res.steps.push(`${n} ${st.wait}秒待った`);
-      } else if ("key" in st) {
-        const k = keyInfo(st.key) as KeyInfo;
-        const mods = modBits([...(st.modifiers ?? []), ...[...held].filter((h) => h in MOD_BITS)]);
-        const base = {
-          key: k.key,
-          code: k.code,
-          windowsVirtualKeyCode: k.keyCode,
-          nativeVirtualKeyCode: k.keyCode,
-          modifiers: mods,
-        };
-        if (st.action !== "up") {
-          await s("Input.dispatchKeyEvent", { ...base, type: k.text ? "keyDown" : "rawKeyDown", text: k.text });
-          if (st.action === "down") held.add(k.key);
-        }
-        if (st.action !== "down") {
-          await s("Input.dispatchKeyEvent", { ...base, type: "keyUp" });
-          held.delete(k.key);
-        }
-        res.steps.push(
-          `${n} キー ${st.key}${st.action === "press" ? "" : ` を${st.action === "down" ? "押したまま" : "離した"}`}`,
-        );
-      } else if ("click" in st) {
-        const [x, y] = st.click;
-        await s("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
-        await s("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
-        await s("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
-        res.steps.push(`${n} (${x}, ${y}) を押した`);
-      } else if ("drag" in st) {
-        const [[x0, y0]] = st.drag as [[number, number]];
-        const { path, pause } = movePath(st.drag, st.ms);
-        await s("Input.dispatchMouseEvent", { type: "mouseMoved", x: x0, y: y0 });
-        await s("Input.dispatchMouseEvent", {
-          type: "mousePressed",
-          x: x0,
-          y: y0,
-          button: "left",
-          buttons: 1,
-          clickCount: 1,
-        });
-        for (const [x, y] of path) {
-          await sleep(pause);
-          await s("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "left", buttons: 1 });
-        }
-        const [x1, y1] = st.drag[st.drag.length - 1] as [number, number];
-        await s("Input.dispatchMouseEvent", {
-          type: "mouseReleased",
-          x: x1,
-          y: y1,
-          button: "left",
-          buttons: 0,
-          clickCount: 1,
-        });
-        res.steps.push(`${n} (${x0}, ${y0}) から (${x1}, ${y1}) までドラッグした（${st.ms}ミリ秒）`);
-      } else if ("touch" in st) {
-        const [[x0, y0]] = st.touch as [[number, number]];
-        const { path, pause } = movePath(st.touch, st.ms);
-        await s("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y: y0, id: 1 }] });
-        if (!path.length) await sleep(pause);
-        for (const [x, y] of path) {
-          await sleep(pause);
-          await s("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y, id: 1 }] });
-        }
-        await s("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-        const [x1, y1] = st.touch[st.touch.length - 1] as [number, number];
-        res.steps.push(
-          st.touch.length > 1
-            ? `${n} 指で (${x0}, ${y0}) から (${x1}, ${y1}) までなぞった（${st.ms}ミリ秒）`
-            : `${n} 指で (${x0}, ${y0}) を押した${st.ms ? `（${st.ms}ミリ秒）` : ""}`,
-        );
-      } else if ("screenshot" in st) {
-        const { data } = await s<{ data: string }>("Page.captureScreenshot", { format: "png" });
-        const { path, rel } = shotFile(realRoot, SHOT_DIR, st.screenshot);
-        writeFileSync(path, Buffer.from(data, "base64"));
-        res.shots.push(rel);
-        res.steps.push(`${n} スクリーンショットを ${rel} に置いた`);
-      } else if ("text" in st) {
-        const r = await s<{ result: Record<string, unknown> }>("Runtime.evaluate", {
-          expression: `(() => { const e = document.querySelector(${JSON.stringify(st.text)}); return e ? e.innerText : null; })()`,
-          returnByValue: true,
-        });
-        const v = r.result.value;
-        res.steps.push(`${n} ${st.text} の文字：${v === null ? "（見つかりません）" : short(String(v))}`);
-      } else if ("eval" in st) {
-        const r = await s<{
-          result: Record<string, unknown>;
-          exceptionDetails?: { exception?: { description?: string }; text?: string };
-        }>("Runtime.evaluate", { expression: st.eval, returnByValue: true, awaitPromise: true, timeout: 30000 });
-        const out = r.exceptionDetails
-          ? `例外：${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text ?? ""}`
-          : remoteText(r.result);
-        res.steps.push(`${n} 式の結果：${short(out)}`);
-      } else if ("reload" in st) {
+    return {
+      s,
+      held: new Set(),
+      reload: async () => {
         const b = loaded;
         await s("Page.reload");
         await waitLoad(b);
-        res.steps.push(`${n} 読み込み直した`);
+      },
+    };
+  }
+
+  /** 1つの手順を行い、結果を残す。n は結果の行の頭（番号と、2人のときはどちらの画面か。空白かコロンで終わる） */
+  async function act({ s, held, reload }: Page, st: BrowserStep, n: string) {
+    if ("key" in st) {
+      const k = keyInfo(st.key) as KeyInfo;
+      const mods = modBits([...(st.modifiers ?? []), ...[...held].filter((h) => h in MOD_BITS)]);
+      const base = {
+        key: k.key,
+        code: k.code,
+        windowsVirtualKeyCode: k.keyCode,
+        nativeVirtualKeyCode: k.keyCode,
+        modifiers: mods,
+      };
+      if (st.action !== "up") {
+        await s("Input.dispatchKeyEvent", { ...base, type: k.text ? "keyDown" : "rawKeyDown", text: k.text });
+        if (st.action === "down") held.add(k.key);
       }
+      if (st.action !== "down") {
+        await s("Input.dispatchKeyEvent", { ...base, type: "keyUp" });
+        held.delete(k.key);
+      }
+      res.steps.push(
+        `${n}キー ${st.key}${st.action === "press" ? "" : ` を${st.action === "down" ? "押したまま" : "離した"}`}`,
+      );
+    } else if ("click" in st) {
+      const [x, y] = st.click;
+      await s("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+      await s("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+      await s("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+      res.steps.push(`${n}(${x}, ${y}) を押した`);
+    } else if ("drag" in st) {
+      const [[x0, y0]] = st.drag as [[number, number]];
+      const { path, pause } = movePath(st.drag, st.ms);
+      await s("Input.dispatchMouseEvent", { type: "mouseMoved", x: x0, y: y0 });
+      await s("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        x: x0,
+        y: y0,
+        button: "left",
+        buttons: 1,
+        clickCount: 1,
+      });
+      for (const [x, y] of path) {
+        await sleep(pause);
+        await s("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "left", buttons: 1 });
+      }
+      const [x1, y1] = st.drag[st.drag.length - 1] as [number, number];
+      await s("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        x: x1,
+        y: y1,
+        button: "left",
+        buttons: 0,
+        clickCount: 1,
+      });
+      res.steps.push(`${n}(${x0}, ${y0}) から (${x1}, ${y1}) までドラッグした（${st.ms}ミリ秒）`);
+    } else if ("touch" in st) {
+      const [[x0, y0]] = st.touch as [[number, number]];
+      const { path, pause } = movePath(st.touch, st.ms);
+      await s("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y: y0, id: 1 }] });
+      if (!path.length) await sleep(pause);
+      for (const [x, y] of path) {
+        await sleep(pause);
+        await s("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y, id: 1 }] });
+      }
+      await s("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      const [x1, y1] = st.touch[st.touch.length - 1] as [number, number];
+      res.steps.push(
+        st.touch.length > 1
+          ? `${n}指で (${x0}, ${y0}) から (${x1}, ${y1}) までなぞった（${st.ms}ミリ秒）`
+          : `${n}指で (${x0}, ${y0}) を押した${st.ms ? `（${st.ms}ミリ秒）` : ""}`,
+      );
+    } else if ("screenshot" in st) {
+      const { data } = await s<{ data: string }>("Page.captureScreenshot", { format: "png" });
+      const { path, rel } = shotFile(
+        realRoot,
+        SHOT_DIR,
+        // 2人が同じ名前で撮っても、片方が消えないようにする
+        st.who ? `${st.who}-${st.screenshot}` : st.screenshot,
+      );
+      writeFileSync(path, Buffer.from(data, "base64"));
+      res.shots.push(rel);
+      res.steps.push(`${n}スクリーンショットを ${rel} に置いた`);
+    } else if ("text" in st) {
+      const r = await s<{ result: Record<string, unknown> }>("Runtime.evaluate", {
+        expression: `(() => { const e = document.querySelector(${JSON.stringify(st.text)}); return e ? e.innerText : null; })()`,
+        returnByValue: true,
+      });
+      const v = r.result.value;
+      res.steps.push(`${n}${st.text} の文字：${v === null ? "（見つかりません）" : short(String(v))}`);
+    } else if ("eval" in st) {
+      const r = await s<{
+        result: Record<string, unknown>;
+        exceptionDetails?: { exception?: { description?: string }; text?: string };
+      }>("Runtime.evaluate", { expression: st.eval, returnByValue: true, awaitPromise: true, timeout: 30000 });
+      const out = r.exceptionDetails
+        ? `例外：${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text ?? ""}`
+        : remoteText(r.result);
+      res.steps.push(`${n}式の結果：${short(out)}`);
+    } else if ("reload" in st) {
+      await reload();
+      res.steps.push(`${n}読み込み直した`);
     }
-    // 押したままのキーは離しておく（記録を残さないため。閉じる前の後始末）
-    held.clear();
-    await sleep(200);
   }
 }
 

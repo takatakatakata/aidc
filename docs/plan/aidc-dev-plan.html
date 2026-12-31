@@ -1753,7 +1753,7 @@
 
 <section id="m25">
   <h2>M25 2人でつながるアプリを作って試す</h2>
-  <p>状態：2026年12月31日に、チャットや対戦ゲームを AIDC で作りたいという CEO の相談から案（<code>docs/proposals/realtime-app.md</code>）を作り、CEO が2つの判断（サーバーが保存したものは毎回消す、Mac だけでも2人分を試せるようにする）と、段階A〜F の範囲を決めた。要件定義書 v0.139 の <a href="../requirements/aidc-requirements.html#Q109">Q109</a>・<a href="../requirements/aidc-requirements.html#Q119">Q119</a>・<a href="../requirements/aidc-requirements.html#Q122">Q122</a>（(13) を足した）に反映した。段階B〜F はまだ始めていない。</p>
+  <p>状態：2026年12月31日に、チャットや対戦ゲームを AIDC で作りたいという CEO の相談から案（<code>docs/proposals/realtime-app.md</code>）を作り、CEO が2つの判断（サーバーが保存したものは毎回消す、Mac だけでも2人分を試せるようにする）と、段階A〜F の範囲を決めた。要件定義書 v0.139 の <a href="../requirements/aidc-requirements.html#Q109">Q109</a>・<a href="../requirements/aidc-requirements.html#Q119">Q119</a>・<a href="../requirements/aidc-requirements.html#Q122">Q122</a>（(13) を足した）に反映した。同じ日に段階B を作った（下の「段階Bの結果」）。段階C〜F はまだ始めていない。</p>
   <p>ねらい：サーバーを通して2人以上がつながるアプリ（WebSocket）を、社員が2人分の画面で確かめ、CEO が「プレビュー」を押すだけで試せるようにする。ブラウザどうしだけでなく、iPhone・iPad のアプリとブラウザ、アプリどうしもつなぐ。どの組み合わせも同じ1つのサーバーにつなぐ。</p>
   <h3>順番</h3>
   <ul>
@@ -1779,6 +1779,15 @@
     <tr><th scope="row">B4</th><td>指示文に、2人でつながるアプリの確かめ方を足す（両方向に届く、片方が読み込み直しても戻れる）（<code>prompts.ts</code>）</td><td>単体試験</td></tr>
     </tbody>
   </table></div>
+  <h3>段階Bの結果（2026年12月31日。実際のAIなし）</h3>
+  <ul>
+    <li><code>check_in_browser</code> の <code>people</code> を 2 にすると、A と B の2人分の画面を開く。Chrome は1つのままで、保存領域とクッキーを分ける。1人のときの入力・開き方・結果の形は変えていない。</li>
+    <li>2人のときは、待つ手順のほかは <code>who</code>（A か B）を必ず書かせる。省くと片方だけを操作したまま、2人で確かめたことになりうるため。</li>
+    <li>手順の結果・エラー・コンソールの出力の頭に「A：」「B：」を付ける。スクリーンショットは名前の頭に <code>A-</code>・<code>B-</code> を付け、同じ名前で撮っても片方が消えないようにする。</li>
+    <li>通信は2人とも同じ中継で絞る。どちらの画面からも、WebSocket・リダイレクト・通常の通信のどれも、許したポートのほかへ届かないことを、実際の Chrome の試験で確かめた。中継で断った WebSocket だけは、どちらの画面のものかを付けられない。</li>
+    <li>指示文は、メンバーと、サーバーを立てられる部長に足した。サンドボックス「強化」の部長には出さない。</li>
+    <li>まだ確かめていないこと：実際の社員（AI）がこの手順を迷わず使えるか。段階E（E2）で確かめる。</li>
+  </ul>
   <h3>作業リスト（段階C サーバー付きプレビュー（Mac））</h3>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">番号</th><th scope="col">作業</th><th scope="col">完了の条件</th></tr></thead>

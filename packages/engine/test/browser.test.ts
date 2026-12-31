@@ -4,6 +4,7 @@ import { createServer, type Server } from "node:http";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Duplex } from "node:stream";
 import { migrations, openStore } from "@aidc/store";
 import { describe, expect, it } from "vitest";
 import {
@@ -49,6 +50,31 @@ function acceptWebSockets(server: Server, hits: string[]) {
   return server;
 }
 
+/** 届いた文字を、つながっている全員に配るサーバー（短い文字だけ。2人での確認の相手） */
+function chatServer(page: string) {
+  const all = new Set<Duplex>();
+  const cookies: (string | undefined)[] = [];
+  const server = createServer((q, res) => {
+    if (q.url === "/") cookies.push(q.headers.cookie);
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end(page);
+  });
+  acceptWebSockets(server, []);
+  server.on("upgrade", (_q, sock) => {
+    all.add(sock);
+    sock.on("close", () => all.delete(sock));
+    sock.on("error", () => all.delete(sock));
+    sock.on("data", (d: Buffer) => {
+      if (((d[0] ?? 0) & 15) !== 1) return;
+      const n = (d[1] ?? 0) & 127;
+      const mask = d.subarray(2, 6);
+      const text = Buffer.from(d.subarray(6, 6 + n).map((b, i) => b ^ (mask[i % 4] ?? 0)));
+      for (const s of all) s.write(Buffer.concat([Buffer.from([0x81, n]), text]));
+    });
+  });
+  return { server, cookies, end: () => [...all].forEach((s) => void s.destroy()) };
+}
+
 function workspace() {
   const root = mkdtempSync(join(tmpdir(), "aidc-browser-"));
   mkdirSync(join(root, "game"));
@@ -81,6 +107,20 @@ describe("ブラウザでの確認：入力", () => {
     expect(bad({ file: "game/index.html", steps: [{ key: "F13" }] })).toThrow(/1 番目：使えないキー/);
     expect(bad({ file: "game/index.html", steps: [{ screenshot: "a.jpg" }] })).toThrow(/\.png/);
     expect(bad({ file: "game/index.html", steps: [{ jump: 1 }] })).toThrow(/どれか/);
+  });
+
+  it("2人分の画面では、待つ手順のほかは、どちらの画面かを必ず書かせる。1人のときの形は変えない", () => {
+    const root = workspace();
+    const go = (v: Record<string, unknown>) => normalizeInput(root, { file: "game/index.html", ...v });
+    const two = go({ people: 2, steps: [{ who: "A", text: "#out" }, { wait: 1 }, { who: "B", reload: true }] });
+    expect(two.people).toBe(2);
+    expect(two.steps).toEqual([{ text: "#out", who: "A" }, { wait: 1 }, { reload: true, who: "B" }]);
+    expect(go({ people: 1, steps: [{ reload: true }] })).toEqual(go({ steps: [{ reload: true }] }));
+    expect(go({})).not.toHaveProperty("people");
+    expect(() => go({ people: 3 })).toThrow(/people は 1 か 2/);
+    expect(() => go({ people: 2, steps: [{ wait: 1 }, { text: "#out" }] })).toThrow(/2 番目：.*who/);
+    expect(() => go({ people: 2, steps: [{ who: "C", text: "#out" }] })).toThrow(/"A" か "B"/);
+    expect(() => go({ steps: [{ who: "A", text: "#out" }] })).toThrow(/people を 2/);
   });
 
   it("ドラッグは2点以上、タッチは1点以上で、かける時間は既定500ミリ秒（1点のタッチは0）・上限10秒", () => {
@@ -382,6 +422,10 @@ describe("ブラウザでの確認：権限と道具", () => {
       summary: string;
     }[];
     expect(h[0]?.summary).toMatch(/ブラウザで確認した：index.html/);
+    await callToolAsync(s.ctx, s.caller(true), "check_in_browser", { file: "index.html", people: 2 });
+    const last = s.db.prepare("SELECT summary FROM history WHERE kind = 'tool:check_in_browser'").all().at(-1);
+    expect(last?.summary).toMatch(/index.html（2人分の画面、エラー/);
+    s.calls.pop();
     const out = await callToolAsync(s.ctx, s.caller(true), "check_in_browser", { file: "../../x.html" });
     expect(out.isError).toBe(true);
     expect(s.calls).toHaveLength(1);
@@ -640,6 +684,125 @@ add("touch:" + ("ontouchstart" in window));
       expect(ownHits).toEqual(["/hmr"]);
       expect(otherHits).toEqual([]);
       expect(r.blocked).toContain(`中継で断った（WebSocket など）：127.0.0.1:${other.port}`);
+    } finally {
+      own.server.close();
+      other.server.close();
+    }
+  }, 60_000);
+
+  it("2人分の画面を開くと、互いの操作が届き、保存領域とログインは分かれ、結果にどちらの画面かが付く（Q109、v0.139）", async () => {
+    const chat = chatServer(`<!doctype html><body style="margin:0">
+<form><input id="say" style="position:absolute;left:0;top:0;width:200px;height:30px"></form><p id="log" style="margin-top:40px">-</p>
+<script>
+const me = localStorage.me;
+console.log("前の名前", me || "なし");
+localStorage.me = Math.random();
+document.cookie = "who=" + localStorage.me;
+const w = new WebSocket("ws://" + location.host + "/ws");
+w.onmessage = (e) => { log.textContent += e.data + ";"; };
+document.forms[0].onsubmit = (e) => { e.preventDefault(); w.send(say.value); say.value = ""; };
+addEventListener("touchend", () => { throw new Error("さわった"); });
+</script>`);
+    const { port } = await listen(chat.server);
+    try {
+      const root = workspace();
+      const type = (who: "A" | "B", ...keys: string[]) => [
+        { who, click: [50, 15] },
+        ...[...keys, "Enter"].map((key) => ({ who, key })),
+        { wait: 0.3 },
+      ];
+      const input = normalizeInput(
+        root,
+        {
+          url: `http://127.0.0.1:${port}/`,
+          width: 400,
+          height: 300,
+          people: 2,
+          steps: [
+            ...type("A", "h", "i"),
+            ...type("B", "y", "o"),
+            { who: "A", text: "#log" },
+            { who: "B", text: "#log" },
+            { who: "B", reload: true },
+            { wait: 0.3 },
+            ...type("A", "z"),
+            { who: "B", text: "#log" },
+            { who: "A", eval: "document.hasFocus() + ' ' + document.visibilityState" },
+            { who: "B", eval: "document.hasFocus() + ' ' + document.visibilityState" },
+            { who: "B", touch: [[100, 200]] },
+            { who: "A", eval: "'ontouchstart' in window" },
+            { who: "A", screenshot: "end.png" },
+            { who: "B", screenshot: "end.png" },
+          ],
+        },
+        [port],
+      );
+      const r = await checkInBrowser(root, input, { ports: [port] });
+      const steps = r.steps.join("\n");
+      expect(r.steps.slice(0, 2)).toEqual([
+        `A：開いた：http://127.0.0.1:${port}/（400×300）`,
+        `B：開いた：http://127.0.0.1:${port}/（400×300）`,
+      ]);
+      // 両方向に届き、読み込み直したあとも続きが届く
+      expect(steps).toMatch(/\d+\. A：#log の文字：-hi;yo;\n\d+\. B：#log の文字：-hi;yo;/);
+      expect(steps).toMatch(/B：読み込み直した[\s\S]*B：#log の文字：-z;/);
+      // 保存したものとクッキーは、相手に見えない。読み込み直した自分のものは残る
+      expect(r.console.filter((x) => x.startsWith("A："))).toEqual(["A：console.log: 前の名前 なし"]);
+      expect(r.console.filter((x) => x.startsWith("B："))).toEqual([
+        "B：console.log: 前の名前 なし",
+        expect.stringMatching(/^B：console\.log: 前の名前 0\.\d+$/),
+      ]);
+      expect(chat.cookies.map((c) => /who=/.test(c ?? ""))).toEqual([false, false, true]);
+      // どちらも手前の画面として動く
+      expect(steps).toMatch(/A：式の結果：true visible\n\d+\. B：式の結果：true visible/);
+      // エラーは起きた画面のもの。タッチの画面にするのは、タッチの手順がある人だけ
+      expect(r.errors).toEqual([expect.stringMatching(/^B：例外：Error: さわった/)]);
+      expect(steps).toContain("A：式の結果：false");
+      expect(r.shots).toEqual([".aidc-cache/browser-check/A-end.png", ".aidc-cache/browser-check/B-end.png"]);
+      expect(r.blocked).toEqual([]);
+    } finally {
+      chat.end();
+      chat.server.close();
+    }
+  }, 60_000);
+
+  it("2人分のどちらの画面からも、社員のサーバーのポートのほかへはつながらない（WebSocket とリダイレクトも）", async () => {
+    const hits: string[] = [];
+    const count = (q: { url?: string }, res: { end(s: string): void }) => {
+      hits.push(q.url ?? "");
+      res.end("other");
+    };
+    const other = await listen(acceptWebSockets(createServer(count), hits));
+    const own = await listen(
+      createServer((q, res) => {
+        if (q.url === "/redirect") {
+          res.writeHead(302, { location: `http://127.0.0.1:${other.port}/via-redirect` });
+          return res.end();
+        }
+        res.writeHead(200, { "content-type": "text/html" });
+        res.end("<!doctype html><p>own</p>");
+      }),
+    );
+    const at = `127.0.0.1:${other.port}`;
+    const tries = [
+      `new Promise(r => { const w = new WebSocket("ws://${at}/ws"); w.onopen = () => r("leak"); w.onerror = () => r("blocked"); setTimeout(() => r("timeout"), 3000); })`,
+      `fetch("/redirect").then(() => "leak", () => "blocked")`,
+      `fetch("http://${at}/fetch").then(() => "leak", () => "blocked")`,
+      `fetch("https://example.com/").then(() => "leak", () => "blocked")`,
+    ];
+    try {
+      const root = workspace();
+      const steps = (["A", "B"] as const).flatMap((who) => tries.map((e) => ({ who, eval: e })));
+      const url = `http://127.0.0.1:${own.port}/`;
+      const input = normalizeInput(root, { url, people: 2, steps }, [own.port]);
+      const r = await checkInBrowser(root, input, { ports: [own.port] });
+      expect(r.steps.slice(2)).toEqual(steps.map((s, i) => `${i + 1}. ${s.who}：式の結果：blocked`));
+      expect(hits).toEqual([]);
+      for (const who of ["A", "B"])
+        expect(r.blocked).toEqual(
+          expect.arrayContaining([`${who}：http://${at}/fetch`, `${who}：https://example.com/`]),
+        );
+      expect(r.blocked).toContain(`中継で断った（WebSocket など）：${at}`);
     } finally {
       own.server.close();
       other.server.close();
