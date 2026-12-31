@@ -1,50 +1,69 @@
 # 作ったアプリを、用意したサーバーで公開する（案）
 
-- 状態：段階A の案（2026年12月31日）。CEO の確認待ち。6章の3つを決めてもらい、決まったら段階B を始める。
+- 状態：段階A の案、第2版（2026年12月31日）。CEO の確認待ち。6章の3つを決めてもらい、決まったら段階B を始める。
+- 第2版で変えたこと：CEO の方針により、選ぶ基準を「始めやすさ」から「長く運用し続けられること」に変えた。おすすめも Render から AWS に変えた。
 - 対象：要件定義書 Q112（接続）、開発計画 M26。もとになる話は `realtime-app.md`（M25）。
-- 調べ方：各サービスの公式の料金と説明のページを2026年12月31日に読んだ（7章）。契約・登録はしておらず、実際に置いて確かめてはいない。料金は変わることがあるので、登録の前に画面の表示を確かめる。
+- 調べ方：各サービスの公式の料金と説明を2026年12月31日に読んだ（7章）。契約・登録はしておらず、実際に置いて確かめてはいない。
 
 ## 1. 結論
 
-- 最初のサービスは **Render** を勧める。無料で始める。支払い方法を登録しなければ、使いすぎても請求にならず、止まるだけ。
-- 最初に出すのは○×ゲーム。個人の情報を持たず、保存もしないため、失敗しても失うものがない。
-- 公開は今ある GitHub の接続の「リリース」で行う。AIDC に機能は足さない（段階B）。
+- **AWS** を勧める。東京に置き、サーバーの本体は AWS に管理を任せる方式（ECS Express Mode）で動かす。
+- 費用は最初のアプリで月40〜45ドルほど、同じ場所に足す2つ目からは1つ約15ドルの見込み。通信量と記録の分は別。
+- 次の候補は Google Cloud。費用の上限で自動で止められる点は AWS より良いが、WebSocket が最長60分で切れる。
+- 最初に出すのは○×ゲームのまま。個人の情報も保存もないため、公開と運用の流れを確かめるのに向く。
 
 ## 2. サービスの比較
 
-選ぶ条件は、(1) WebSocket をつないだままにできる、(2) AIDC のプレビューで動いたサーバーをほぼそのまま置ける、(3) 使いすぎても思わぬ請求にならない、(4) GitHub から公開でき、渡す鍵でできることが狭い、(5) 記録を見る・前の版に戻すことができる。
+CEO の基準：一般的であること、AI での開発が充実していること、この先の運用が見えること。始めやすさは優先しない。
 
-| | Render | Railway | Fly.io | Cloudflare | Google Cloud Run |
-|---|---|---|---|---|---|
-| 無料で試す | ○ カード不要 | ○ カード不要（月5ドル分） | △ 月5ドル分はカードが必要 | ○ 1日の上限まで | △ 請求先の登録が前提 |
-| 常に動かす月額 | 7ドルから | 5ドルから（5ドル分の利用を含む） | 2.19ドルから（米国東部の料金。東京は異なる） | 5ドルから | 使った分 |
-| 使いすぎたとき | カードなしなら止まる。カードありは通信の超過分（1GB 0.15ドル）が請求になる | 上限を決めて止められる | 上限はない（知らせるだけ） | 無料なら断られるだけ。有料は使った分 | 使った分 |
-| WebSocket | 時間の上限なし | 使える | 使える | 使えるが、専用の書き方が要る | 最長60分で切れる |
-| 作ったサーバーをそのまま置ける | ○ | ○ | ○（設定ファイルが要る） | × 書き直し | ○（設定が多い） |
-| 日本に近い場所 | シンガポール | シンガポール（無料では選べない） | 東京 | 各地 | 東京 |
-| GitHub に置く鍵 | その1つのアプリの公開を始めるだけの住所 | プロジェクトの鍵 | そのアプリだけの鍵 | アカウントの鍵 | 設定が複雑 |
+| | AWS | Google Cloud | Cloudflare |
+|---|---|---|---|
+| 使っている開発者（2026年の調査。記事による） | 41.8% | 24.5% | 24.6% |
+| AI から操作する公式の窓口（MCP） | あり（正式版。Claude Code の利用例を公式が紹介） | あり（Cloud Run 用は正式版） | あり |
+| AI の操作の制限と記録 | AI からの操作と人の操作を、権限の決まりで分けられる。操作の記録が残る | 権限で制限でき、操作の記録が残る | 鍵の権限で制限する（細かさは未確認） |
+| WebSocket | 使える。時間の上限の記載はない | 使える。最長60分で切れ、つなぎ直しが要る | 専用の書き方なら使える。今の Node.js のサーバーを Containers に置く場合は未確認 |
+| 日本の場所 | 東京 | 東京 | 自動で選ばれる |
+| 月の費用の目安 | 40〜45ドル（ほぼ一定） | 使った分。常に動かすと45〜50ドル | 5ドルから、使った分 |
+| 費用の上限 | 予算を超えたときの知らせと、新しく作る操作の禁止まで。動いているアプリは自動では止まらない | Cloud Run を月の上限で自動で止められる（少し超えることはある） | 無料の範囲なら止まる。有料は使った分 |
+| 先に足せるもの | データベース、ログイン、画像の置き場、監視などがそろう | 同じ | そろうが、独自の作り方に合わせる部分が多い |
 
-### Render を勧める理由
-- 無料の範囲がはっきりしていて、支払い方法を登録しない限り請求が起きない。
-- GitHub に置く鍵（公開を始める住所）が漏れても、できるのは「登録したリポジトリの版を公開し直す」ことだけ。サーバーを消したり、設定や秘密の値を読んだりはできない。
-- 記録の閲覧と前の版に戻す操作がそろっていて、段階C で AIDC の接続にしやすい。
+### AWS を勧める理由
+- 使う人が最も多く、情報、対応する道具、頼める人が多い。担当が替わっても引き継ぎやすい。
+- AI からの操作だけに別の決まりをかけられる。「見るだけは社員に任せ、公開や削除は CEO が承認する」という AIDC の考え方と合う。
+- WebSocket をつないだままにでき、チャットや対戦に向く。
+- サーバーは標準的な形（コンテナ）で作るので、アプリの本体は Google Cloud などにも移せる。
 
-### Render の弱い所
-- 無料では、15分だれも使わないと眠り、次に開いたときに約1分待つ。常に動かすには月7ドルに上げる。
-- 一番近い場所がシンガポール。チャットやターン制のゲームには足りると見込むが、格闘ゲームのように一瞬を争うものには向かない。その場合は東京がある Fly.io を検討する。
-- 眠ったとき・公開し直したときに、サーバーの中に保存したファイルは消える。履歴を残すアプリには、有料の保存場所が要る。
-- API の鍵は操作の種類で絞れるが、アプリ1つには絞れない。「前の版に戻す」に要る権限は、アプリの削除もできる強さになる。段階C では AIDC の側で操作を絞る。
+### AWS の弱い所
+- 遊ぶ人がいなくても月40ドルほどかかる。入口になる部品（負荷分散）だけで約18ドルになるため。
+- 予算を超えても、動いているアプリは自動では止まらない。知らせを複数の段階で設定し、台数の上限を1にして増え方を抑える。
+- 設定が多い。手で設定せず、構成をファイルに書いて残し、あとから同じものを作り直せるようにする。
+
+### 費用の内訳（東京、1台、月730時間、税別）
+
+| 項目 | 月額 |
+|---|---|
+| サーバー（0.25 vCPU・メモリ 0.5GB） | 11.2ドル |
+| 入口（負荷分散） | 17.7ドル＋使った分（0〜6ドルほど） |
+| インターネットの住所 3〜4個 | 11.0〜14.6ドル |
+| 計 | 約40〜45ドル（ほかに通信量・記録） |
+
+新しく登録する人は、無料プランで最長6か月、100ドル分（条件を満たすと最大200ドル分）を使え、その間は請求されない。上の費用なら100ドル分で2か月強になる。この方式が無料プランで使えるかは、登録のあとに画面で確かめる。
+
+### 前の案の3つ（Render・Railway・Fly.io）を外した理由
+どれも始めやすいが、使う人が少なく、データベースや監視などを足していくときの選択肢も少ない。長く運用する土台としては優先しない。
 
 ## 3. 公開のしかた（段階B）
 
 1. 社員が直し、GitHub に PR を出す。テストが通ったものを取り込む。
 2. 部長がバージョンタグを付けようとすると、AIDC が CEO に承認を求める。
-3. CEO が承認すると、GitHub Actions がテストをもう一度通し、Render に公開を始めさせる。
+3. CEO が承認すると、GitHub Actions がテストをもう一度通し、AWS に公開する。
 4. 社員が、公開した画面といまの版を確かめて報告する。
 
-Render の自動の公開は切る。取り込んだだけでは公開されず、CEO の承認を通ったタグだけが公開のきっかけになる。
+GitHub に AWS の鍵は置かない。GitHub と AWS を直接信頼させる公式の方式（OIDC）を使い、このリポジトリのバージョンタグからだけ、公開の操作だけをできるようにする。取り込んだだけでは公開されない。
 
-AIDC の GitHub の接続は、公開の仕組みのファイル（`.github/workflows/`）を社員に変えさせない。変えられると、鍵を外に送る仕組みを作れてしまうため。このファイルは、最初に1回だけ CEO が GitHub の画面で貼り付ける。
+AIDC の GitHub の接続は、公開の仕組みのファイル（`.github/workflows/`）を社員に変えさせない。変えられると、承認を通らずに公開する仕組みを作れてしまうため。このファイルは、最初に1回だけ CEO が GitHub の画面で貼り付ける。
+
+段階C では、AWS の公式の MCP を使うか、AIDC の接続として作るかを比べる。まず「見る」だけの権限から始める。
 
 ## 4. ○×ゲームで直すこと
 
@@ -52,11 +71,12 @@ AIDC の GitHub の接続は、公開の仕組みのファイル（`.github/work
 
 | いま | 公開すると困ること | 直し方 |
 |---|---|---|
-| 待ち受けの住所が Mac の中（127.0.0.1）に固定 | 外からつながらず、Render で起動に失敗する | 環境変数で変えられるようにし、何もなければ今のまま（AIDC のプレビューは、外からつながる待ち受けを止めるため） |
+| 待ち受けの住所が Mac の中（127.0.0.1）に固定 | 外からつながらず、サーバーの確認に応えられず、公開に失敗する | 環境変数で変えられるようにし、何もなければ今のまま（AIDC のプレビューは、外からつながる待ち受けを止めるため） |
 | 全体で席が2つだけ | 3人目からは「満員」になり、知らない人と当たる | 部屋を作り、部屋の住所を相手に送って2人で遊ぶ |
 | ほかのサイトのページからもつなげる | よそのページに勝手に使われる | 自分のページからの接続だけを受ける |
-| つなぐ数・送る回数の上限がない | いたずらで重くなり、無料の範囲を使い切る | 5章の上限を入れる |
+| つなぐ数・送る回数の上限がない | いたずらで重くなり、費用も増える | 5章の上限を入れる |
 | いまの版が外から分からない | 公開できたかを確かめられない | 版と動いているかを返すページを足す |
+| 部屋がサーバー1台の中だけにある | 公開し直すと対戦が切れる。台数を増やすと、2人が別の台に分かれて会えない | 最初は1台に固定し、切れたら画面が自動でつなぎ直す。人が増えたら、部屋の置き場所をサーバーの外に出す |
 
 ## 5. 公開するアプリの決まり（案）
 
@@ -67,7 +87,7 @@ AIDC の GitHub の接続は、公開の仕組みのファイル（`.github/work
 | 個人の情報 | 集めない。名前の欄も作らない | 表示する名前だけ。本名やメールアドレスは求めない |
 | 送りすぎの制限 | 1人あたり1秒に10回まで、1通1KB まで、部屋は全体で100まで、1か所からの接続は20まで | 同じ考え方で決める |
 | 記録 | 起動・エラー・数だけ。送られた中身と接続元の住所は書かない | 同じ |
-| やめ方 | CEO が Render の画面で止める。手順を README に書く | 同じ。利用者への知らせ方も決める |
+| やめ方 | CEO が AWS の画面で止める。手順を README に書く | 同じ。利用者への知らせ方も決める |
 
 外の人が送ってきた文を社員（AI）が読むと、その中の指示に流されるおそれがある。このため記録に中身を書かず、読ませるときは指示ではなく資料として扱う。
 
@@ -75,23 +95,23 @@ AIDC の GitHub の接続は、公開の仕組みのファイル（`.github/work
 
 | # | 決めること | 選択肢 | 推奨と理由 |
 |---|---|---|---|
-| 1 | 最初のサービス | ①Render ②Railway ③Fly.io | ①。思わぬ請求が起きにくく、渡す鍵でできることが狭い |
-| 2 | 始め方 | ①無料で始める（支払い方法を登録しない） ②最初から月7ドル | ①。眠ったあとの約1分の待ちが気になったら②に上げる |
+| 1 | 使うサービス | ①AWS ②Google Cloud ③Cloudflare | ①。最も一般的で、AI の操作を分けて制限・記録でき、つないだままにできる |
+| 2 | 始め方 | ①AWS の無料プランで始め、流れが確かめられたら有料に切り替える ②最初から有料 | ①。請求が起きない間に、公開・停止・作り直しを確かめられる。すでに AWS を使っているなら②になる |
 | 3 | ○×ゲームに入れる人 | ①部屋の住所を知っている人 ②合言葉も要る | ①。保存も個人の情報もないため。チャットを公開するときは②以上にする |
 
 ### 段階B で CEO に行ってもらうこと
-決まったあと、画面ごとの手順を渡す。社員や Claude Code は、登録・パスワード・鍵の入力を行わない。
+決まったあと、画面ごとの手順を渡す。社員や Claude Code は、登録・パスワード・鍵・支払い方法の入力を行わない。
 
 1. GitHub に○×ゲーム用のリポジトリを作り、AIDC に接続を登録する（いまは未登録）。
-2. Render に登録し、そのリポジトリだけを読めるようにして、無料のサーバーを1つ作る。自動の公開を切る。
-3. Render の「公開を始める住所」を、GitHub の秘密の値として登録する。
+2. AWS に登録し、二段階の認証と予算の知らせを設定する。
+3. 用意した構成のファイルを AWS の画面で読み込み、GitHub からの公開を許可する。
 4. 公開の仕組みのファイルを GitHub に貼り付ける。
 5. タグの承認を押し、Tailscale を切った iPhone で遊ぶ。
 
 ## 7. 調べたページ（2026年12月31日）
 
-- Render：[料金](https://render.com/pricing)、[無料の範囲](https://render.com/docs/free)、[よくある質問](https://render.com/docs/faq)、[WebSocket](https://render.com/docs/websocket)、[場所](https://render.com/docs/regions)、[公開を始める住所](https://render.com/docs/deploy-hooks)、[前の版に戻す](https://render.com/docs/rollbacks)、[API の鍵](https://render.com/docs/api-keys)、[通信量](https://render.com/docs/outbound-bandwidth)
-- Railway：[料金](https://railway.com/pricing)、[無料の範囲](https://docs.railway.com/pricing/free-plan)、[費用の上限](https://docs.railway.com/pricing/cost-control)、[場所](https://docs.railway.com/deployments/regions)
-- Fly.io：[料金](https://fly.io/pricing/)、[費用の管理](https://fly.io/docs/about/cost-management/)、[鍵](https://fly.io/docs/security/tokens/)、[場所](https://docs.fly.io/reference/regions)
-- Cloudflare：[Durable Objects の料金](https://developers.cloudflare.com/durable-objects/platform/pricing/)、[WebSocket](https://developers.cloudflare.com/durable-objects/best-practices/websockets/)
-- Google Cloud Run：[WebSocket](https://docs.cloud.google.com/run/docs/triggering/websockets)
+- 使っている人：[2026年の調査の記事](https://virtualizationreview.com/articles/2026/10/06/stack-overflow-survey-aws-leads-cloud-usage-azure-and-google-nearly-tied.aspx)（元の調査のページでは数字を確かめられていない）
+- AWS：[公式の MCP](https://aws.amazon.com/blogs/aws/the-aws-mcp-server-is-now-generally-available/)、[AI 向けの道具](https://aws.amazon.com/products/developer-tools/agent-toolkit-for-aws/)、[ECS Express Mode](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-work.html)、[WebSocket](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-listeners.html)、[無料プラン](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html)、[予算の動作](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-controls.html)、[鍵を置かない公開](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)。費用は公式の料金表のデータ（東京）から計算した
+- Google Cloud：[MCP](https://docs.cloud.google.com/mcp/overview)、[Cloud Run の料金](https://cloud.google.com/run/pricing)、[費用の上限](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps)、[WebSocket](https://docs.cloud.google.com/run/docs/triggering/websockets)
+- Cloudflare：[MCP](https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/)、[Containers](https://developers.cloudflare.com/containers/)、[Containers の料金](https://developers.cloudflare.com/containers/pricing/)、[WebSocket](https://developers.cloudflare.com/durable-objects/best-practices/websockets/)
+- 前の案：[Render](https://render.com/pricing)、[Railway](https://railway.com/pricing)、[Fly.io](https://fly.io/pricing/)
