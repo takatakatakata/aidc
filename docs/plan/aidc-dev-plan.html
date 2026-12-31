@@ -201,6 +201,7 @@
   <li><a href="#m24">M24 大きなプロジェクトの見やすさ</a></li>
   <li><a href="#m25">M25 2人でつながるアプリを作って試す</a></li>
   <li><a href="#m26">M26 作ったアプリを、用意したサーバーで公開する</a></li>
+  <li><a href="#m27">M27 外部ツールを Claude Code の標準の機能で使えるようにする</a></li>
   <li><a href="#after">初版の後</a></li>
   <li><a href="#workflow">進め方</a></li>
   <li><a href="#risks">懸念と対策</a></li>
@@ -1983,6 +1984,58 @@
   </ul>
 </section>
 
+<section id="m27">
+  <h2>M27 外部ツールを Claude Code の標準の機能で使えるようにする</h2>
+  <p>状態：段階A を始めた（2027年1月1日）。CEO が方針を決め（下の「方針」）、案（<code>docs/proposals/claude-standard.md</code> 第2版）を確認した。要件定義書 v0.145 の <a href="../requirements/aidc-requirements.html#Q135">Q135</a>・<a href="../requirements/aidc-requirements.html#Q136">Q136</a>・<a href="../requirements/aidc-requirements.html#Q137">Q137</a> と、Q110・Q114・Q123〜Q125 の書き直しに反映した。画面のモック（<code>docs/proposals/claude-standard-mock.html</code>）を CEO が確認したら、段階B に進む。</p>
+  <p>ねらい：普段 Claude Code を使う人が、同じ考え方で AIDC を使えるようにする。AIDC の独自の道具を、標準の機能（コマンド、プラグイン、MCP、許可ルール）で代われるかを CEO が使って確かめ、要らないものを消す。</p>
+  <h3>方針（CEO の決定）</h3>
+  <ul>
+    <li>標準でできるものは、すべて標準で試す。</li>
+    <li>いまの独自の道具は消さずに残す。</li>
+    <li>CEO が使ってみて、要らないと判断したものから消す。残すかどうかは「標準の側にその機能がないか」で決め、制限は標準の「許可・確認・禁止」で足りるとみなす。</li>
+  </ul>
+  <h3>進める順番</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">段階</th><th scope="col">内容</th><th scope="col">完了の条件</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">A 要件</th><td>要件定義書 v0.145、この計画、画面のモック</td><td>CEO の確認</td></tr>
+    <tr><th scope="row">B コマンド</th><td>サンドボックスの外で動かすコマンド、許可ルール（コマンド）、「標準で試す」</td><td>CEO が、GitHub・iOS シミュレーター・Unity・実機を標準のコマンドで試せる</td></tr>
+    <tr><th scope="row">C MCP とプラグイン</th><td>MCP を権限モードに従わせる。MCP の操作ごとの許可ルール。プラグインをまとめて渡す。コネクタの不具合を直す。スキルとプラグインを初めから使えるようにする</td><td>CEO が、ブラウザ（Playwright）などの MCP を試せる</td></tr>
+    <tr><th scope="row">D 試す</th><td>CEO が道具ごとに使い比べ、要るか要らないかを決める</td><td>すべての道具に判断がついている</td></tr>
+    <tr><th scope="row">E 消す</th><td>要らない道具を1つずつ、画面・設定・要件の記述と合わせて消す。最後に「標準で試す」を消す</td><td>単体試験と e2e、CEO の確認</td></tr>
+    </tbody>
+  </table></div>
+  <h3>作業リスト（段階B・C）</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">番号</th><th scope="col">作業</th><th scope="col">完了の条件</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">B1</th><td>技術検証：(a) 外で動かす <code>git</code> から、社員の書いた git のフックや設定が外で動かないか。(b) Unity の書き出しと実機への導入が、外で動かすコマンドでできるか。(c) 会社全体・社員・プロジェクトのルールを合わせて渡したときの動きと、確認の数。(d) 「今後も許可」した操作が、「確認」のルールに負けるか（Claude Code と同じになるか）</td><td>結果を記録する。(a) は標準の設定だけで防ぎ、防げなければ、使うかどうかを CEO が決める</td></tr>
+    <tr><th scope="row">B2</th><td>保存データの新しい版：許可ルール（持たせる所・ルール・許可／確認／禁止）、外で動かすコマンド、プロジェクトの「標準で試す」</td><td>移行の試験</td></tr>
+    <tr><th scope="row">B3</th><td><code>packages/agent</code> の <code>buildArgs</code>：<code>permissions</code> と <code>sandbox.excludedCommands</code> を渡す。外部送信の制限に合わせて外す</td><td>単体試験</td></tr>
+    <tr><th scope="row">B4</th><td>API（広げる変更は PC だけ）と業務履歴</td><td>単体試験</td></tr>
+    <tr><th scope="row">B5</th><td>「標準で試す」：独自の道具を渡さない。社員と部長への指示文</td><td>単体試験</td></tr>
+    <tr><th scope="row">B6</th><td>画面：設定 › 権限、社員の詳細、プロジェクトの設定、送信先の一覧、使い方</td><td>e2e</td></tr>
+    <tr><th scope="row">B7</th><td>実際の AI での確認（GitHub は試験用のリポジトリ）</td><td>CEO の確認</td></tr>
+    <tr><th scope="row">C1</th><td>技術検証：本物のコネクタを名前で止められるか。前に調べたあとで足された MCP を、許可の前に社員に渡さないか。claude.ai から同期したプラグインを一覧に出せるか</td><td>結果を記録する</td></tr>
+    <tr><th scope="row">C2</th><td><code>claude-tools.ts</code>・<code>buildArgs</code>：確認なしをやめる。使わせない MCP を名前で渡す。プラグインをまとめて渡す。許可していない MCP がつながっていたら始めない</td><td>単体試験</td></tr>
+    <tr><th scope="row">C3</th><td>MCP の操作の名前を覚える。操作ごとの許可ルール。「今後も許可」を操作ごとに効かせる。操作の記録</td><td>単体試験</td></tr>
+    <tr><th scope="row">C4</th><td>スキルとプラグインの初めの形の切り替えと、1回だけのお知らせ</td><td>移行の試験</td></tr>
+    <tr><th scope="row">C5</th><td>画面：設定 › ツールの MCP の「開く」、役割・社員の付け外し、確認の画面</td><td>e2e、CEO の確認</td></tr>
+    </tbody>
+  </table></div>
+  <h3>CEOの確認と作業</h3>
+  <ul>
+    <li>段階B の前：画面のモックの確認。</li>
+    <li>試すとき：<code>gh</code> などのログイン、実機の接続、プラグインの導入（AIDC と Claude はログイン情報を扱わない）。</li>
+    <li>段階D：道具ごとの、要る・要らないの判断。</li>
+  </ul>
+  <h3>範囲の外</h3>
+  <ul>
+    <li>M26 の公開の流れは変えない。GitHub の接続を消すと決めるときに、M26 の公開のしかたも見直す。</li>
+    <li>役割と部署に許可ルールを持たせること、Auto の拒否ルールを社員やプロジェクトごとに持たせること。足りなければ、試したあとで足す。</li>
+  </ul>
+</section>
+
 <section id="log">
   <h2>判断記録</h2>
   <div class="table-wrap stack" tabindex="0" role="region" aria-label="判断記録">
@@ -2237,6 +2290,13 @@
     <tr><th scope="row">アプリがつながっている間の自動の終了</th><td>決定（M25 段階F。要件 Q122 (13)、v0.142。2026年12月31日）</td><td>最後の操作から2時間まで動かし続ける。アプリの中で触ったかは AIDC に分からず、30分で切ると遊んでいる途中で切れるため。上限を置くのは、閉じ忘れたアプリのつながりで Mac のサーバーが残り続けないようにするため。</td></tr>
     <tr><th scope="row">ほかの人に使ってもらうサーバー</th><td>決定（M26。要件 Q112、v0.141。2026年12月31日。CEO の方針）</td><td>サーバーと認証情報は CEO が用意し、GitHub などと同じ「接続」として登録して、社員に許可した範囲で使わせる。AIDC はサーバーを持たない。外部との連携は、やりたいことに合わせて1つずつ増やす。</td></tr>
     <tr><th scope="row">公開の最初のやり方</th><td>仮置き（M26。2026年12月31日）</td><td>GitHub の接続のリリースと GitHub Actions を使う。鍵を AIDC にも AI にも渡さずに済み、機能を足さずに試せるため。足りない操作が分かってから、サービスごとの専用の接続を足す。段階B で確かめて決める。</td></tr>
+    <tr><th scope="row">外部ツールを標準の機能で使う</th><td>決定（M27。要件 Q137、v0.145。2027年1月1日。CEO の方針）</td><td>標準でできるものはすべて試し、独自の道具は残したまま、CEO が使って要らないと決めたものから消す。残すかどうかは、標準の側にその機能がないかで決め、制限の強さは理由にしない。独自の形は学ぶことが増え、普段 Claude を使う人になじみにくいため。M18 で GitHub・ブラウザ・iOS の道具を「守りが強い」として残した判断を見直すもの。</td></tr>
+    <tr><th scope="row">許可の範囲を持たせる所</th><td>決定（M27。要件 Q135、v0.145。2027年1月1日）</td><td>会社全体・社員・プロジェクトの3つ。社員は1人ずつ別の Claude Code のため、Claude Code の組織・個人・プロジェクトの設定に当てはまる。強さの順も Claude Code と同じ（禁止、確認、許可）にする。役割と部署には持たせない（持たせる所が増えると、どこで決まったかが分かりにくくなるため）。</td></tr>
+    <tr><th scope="row">サンドボックスの中で動かない道具の使わせ方</th><td>検証済み（M27。要件 Q136、v0.145。2027年1月1日。Claude Code 2.1.358）</td><td><code>sandbox.excludedCommands</code> に入れたコマンドだけを外で動かす。<code>xcrun simctl</code>・<code>xcrun devicectl</code>（一覧の表示だけ）と、手元の仮のリポジトリへの <code>git push</code> が動いた。「確認」を付けると Auto でも CEO に聞いた。<code>&amp;&amp;</code> でつなぐと外では動かない。比べた案：サンドボックスなしにする（すべてのコマンドが外で動き、広すぎる）。</td></tr>
+    <tr><th scope="row">用途から足したコマンドの初めの扱い</th><td>仮置き（M27。要件 Q136。2027年1月1日）</td><td>「確認」にする。外で動くコマンドは CEO と同じ権限で動き、試すと Auto は <code>git push</code> を確認なしで通したため。CEO が同じ行で「許可」か「権限モードに従う」に変えられる。</td></tr>
+    <tr><th scope="row">「確認」のルールと「今後も許可」</th><td>決定（M27。要件 Q135、v0.145。2027年1月1日。CEO の確認済み）</td><td>「確認」にした操作は毎回 CEO に聞き、「今後も許可」では省けない（Claude Code と同じ）。比べた案：一度許したら聞かない（手間は減るが、標準と違う動きになる）。</td></tr>
+    <tr><th scope="row">社員の書いた git のフックなどが外で動くこと</th><td>決定（M27。要件 Q136 (5)、v0.145。2027年1月1日。CEO の確認済み）</td><td>Claude Code の標準の設定だけで防ぎ、足りなければ独自の仕組みは作らずに、画面で示して CEO が決める。</td></tr>
+    <tr><th scope="row">スキル・プラグインと MCP の初めの形</th><td>仮置き（M27 段階C。要件 Q125、v0.145。2027年1月1日）</td><td>スキルとプラグインは初めから全員が使え、使わせないものを外す（Claude Code と同じ）。MCP は、メールなど CEO 個人の情報に届くものがあるため、選んだものだけにする。</td></tr>
   </tbody></table></div>
 </section>
 

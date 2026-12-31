@@ -1,0 +1,8466 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M27「許可ルールと、標準で試す」の見本</title>
+<style>/* 画面の見た目の規則：アクセント色は緑1色。グラデーション・半透明・ガラス風・絵文字は使わない。太字は600まで。余白は4か8の倍数（要件定義書・PCのモック） */
+:root {
+  --bg: #f6f5f2;
+  --surface: #ffffff;
+  --surface-2: #faf9f6;
+  --line: #e4e1da;
+  --line-strong: #cfcac0;
+  --text: #23211d;
+  --text-2: #5c574f;
+  /* 補助の文字。どの地の上でも4.5:1以上（要件 Q132 (7)） */
+  --text-3: #6f6a61;
+  --accent: #1f6f5c;
+  --accent-hover: #185a4b;
+  --accent-weak: #e7f0ec;
+  --danger: #9c4330;
+  --hover: #f1efea;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+body {
+  font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--bg);
+  overflow: hidden;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+svg.i {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.muted {
+  color: var(--text-3);
+}
+.pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.strong {
+  font-weight: 600;
+}
+.sub {
+  display: block;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.handle {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* ---------- 操作 ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  white-space: nowrap;
+}
+a.btn {
+  color: inherit;
+  text-decoration: none;
+}
+.btn:hover {
+  background: var(--hover);
+}
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.btn.primary:hover {
+  background: var(--accent-hover);
+}
+.btn.quiet {
+  border-color: transparent;
+  background: none;
+}
+.btn.quiet:hover {
+  background: var(--hover);
+}
+.btn.danger {
+  color: var(--danger);
+}
+.btn.sm {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.btn.icon {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+.link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.link:hover {
+  color: var(--accent-hover);
+}
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid #d9b3a8;
+  border-left: 3px solid var(--danger);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--danger);
+  font-size: 13px;
+}
+.state {
+  font-size: 12px;
+  line-height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.state.busy {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.state.check {
+  border-style: dashed;
+  border-color: var(--text-2);
+  color: var(--text);
+}
+.state.wait {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-weight: 600;
+}
+.mark {
+  font-size: 12px;
+  line-height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--text-2);
+  margin-left: 8px;
+  white-space: nowrap;
+}
+
+/* ---------- 全体の配置 ---------- */
+.app {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+/* 左上の会社名（オフィスの上に重ねる） */
+.topbar {
+  position: absolute;
+  z-index: 5;
+  left: 24px;
+  top: 16px;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  pointer-events: none;
+}
+.topbar > * {
+  pointer-events: auto;
+}
+.brand-chip {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  line-height: 1.5;
+}
+.brand-chip h1 {
+  margin: 0;
+  font-weight: 600;
+  font-size: 14px;
+}
+.brand-chip span {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.main {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.scope-name {
+  color: var(--text-3);
+  margin-right: 8px;
+}
+/* 下のツールバー */
+.dock {
+  touch-action: none;
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  /* 幅に収まらないとき（タブレットの縦向きなど）は2段に折り返す */
+  flex-wrap: wrap;
+  justify-content: center;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  gap: 4px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+.dock[hidden] {
+  display: none;
+}
+.dock.moving {
+  cursor: grabbing;
+  user-select: none;
+}
+.dock .grip {
+  width: 16px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 4px;
+  border-radius: 6px;
+  color: var(--text-3);
+  cursor: grab;
+  touch-action: none;
+}
+.dock .grip:hover {
+  background: var(--hover);
+  color: var(--text-2);
+}
+.dock .grip .i {
+  stroke-width: 3;
+}
+.dock .sep {
+  width: 1px;
+  height: 24px;
+  background: var(--line);
+  margin: 0 4px;
+}
+.dock .btn.primary {
+  height: 36px;
+  border-radius: 8px;
+}
+.tool {
+  position: relative;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+/* 文字のない道具（使い方）。名前は aria-label と title で示す */
+.tool.icon-only {
+  padding: 0;
+  justify-content: center;
+}
+.tool:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.tool.on {
+  background: var(--accent-weak);
+  color: var(--accent);
+}
+.tool .badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* ---------- 表 ---------- */
+table.t {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  background: var(--surface);
+}
+table.t th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--text-3);
+  padding: 8px;
+  border-bottom: 1px solid var(--line-strong);
+  white-space: nowrap;
+}
+table.t td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+table.t td.num {
+  font-variant-numeric: tabular-nums;
+}
+table.people td:first-child {
+  width: 30%;
+}
+table.people td:nth-child(2) {
+  width: 22%;
+}
+table.people td:nth-child(3) {
+  width: 16%;
+}
+
+.empty {
+  padding: 24px 16px;
+  color: var(--text-3);
+  font-size: 13px;
+  margin: 0;
+}
+
+/* ---------- Message ---------- */
+.msg {
+  position: fixed;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+}
+.msg[hidden] {
+  display: none;
+}
+.msg.moving,
+.msg.moving * {
+  user-select: none;
+}
+.msg-top {
+  height: 44px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 0 16px;
+  border-bottom: 1px solid var(--line);
+  cursor: grab;
+  touch-action: none;
+}
+.msg.moving .msg-top {
+  cursor: grabbing;
+}
+.msg-top > svg {
+  color: var(--text-2);
+}
+/* 端と角をつかんで大きさを変える */
+.rz {
+  position: absolute;
+  z-index: 3;
+  touch-action: none;
+}
+.rz[data-dir="l"] {
+  left: 0;
+  top: 16px;
+  bottom: 16px;
+  width: 8px;
+  cursor: ew-resize;
+}
+.rz[data-dir="r"] {
+  right: 0;
+  top: 16px;
+  bottom: 16px;
+  width: 8px;
+  cursor: ew-resize;
+}
+.rz[data-dir="t"] {
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 8px;
+  cursor: ns-resize;
+}
+.rz[data-dir="b"] {
+  bottom: 0;
+  left: 16px;
+  right: 16px;
+  height: 8px;
+  cursor: ns-resize;
+}
+.rz[data-dir="tl"],
+.rz[data-dir="tr"],
+.rz[data-dir="bl"],
+.rz[data-dir="br"] {
+  width: 16px;
+  height: 16px;
+}
+.rz[data-dir="tl"] {
+  left: 0;
+  top: 0;
+  cursor: nwse-resize;
+}
+.rz[data-dir="tr"] {
+  right: 0;
+  top: 0;
+  cursor: nesw-resize;
+}
+.rz[data-dir="bl"] {
+  left: 0;
+  bottom: 0;
+  cursor: nesw-resize;
+}
+.rz[data-dir="br"] {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+}
+.msg-top b {
+  font-weight: 600;
+}
+.msg-top .tool.push {
+  margin-left: auto;
+}
+.msg-top .tool {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  justify-content: center;
+}
+.msg-inner {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.msg-nav {
+  /* Message を広げると、スレッドの名前が読める幅まで広がる */
+  width: clamp(128px, 32%, 208px);
+  flex: none;
+  border-right: 1px solid var(--line);
+  background: var(--surface-2);
+  overflow: auto;
+  padding: 8px 0;
+}
+.nav-label {
+  font-size: 12px;
+  color: var(--text-3);
+  padding: 16px 12px 4px;
+  white-space: nowrap;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 12px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 24px;
+  white-space: nowrap;
+}
+.nav-item:hover {
+  background: var(--hover);
+}
+.nav-item.active {
+  background: var(--accent-weak);
+  color: var(--text);
+  font-weight: 600;
+}
+/* 相談役の行：右に「新しい相談」を置く */
+.nav-row {
+  display: flex;
+  align-items: center;
+}
+.nav-row .nav-item {
+  flex: 1;
+  min-width: 0;
+}
+.nav-add {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.nav-add:hover {
+  background: var(--hover);
+}
+.nav-add svg.i {
+  width: 16px;
+  height: 16px;
+}
+/* 相談役のスレッド：字下げして並べ、長い名前は末尾を省く */
+.nav-item.sub {
+  padding-left: 24px;
+}
+.nav-item.nav-more {
+  color: var(--text-3);
+}
+.nav-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nav-item .count {
+  flex: none;
+}
+.count {
+  margin-left: auto;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  font-weight: 600;
+}
+.msg-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.room-head {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.room-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.room-head p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.room-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.room-stats > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.room-stats .btn {
+  margin-left: auto;
+}
+.room-stats strong {
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.controls.confirm {
+  display: block;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.confirm-text {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text);
+}
+.controls .btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.ctl-reason {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.ctl-reason input {
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 13px;
+  background: var(--surface);
+}
+.timeline {
+  flex: 1;
+  overflow: auto;
+  padding: 8px 0 16px;
+}
+.m {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 16px;
+}
+.m .av {
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  background: #ebe4d6;
+  color: var(--text-2);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+}
+.m-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: baseline;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.m-head b {
+  font-size: 13px;
+  color: var(--text);
+  font-weight: 600;
+}
+.kind {
+  font-size: 12px;
+  line-height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--text-2);
+}
+.kind.ceo {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.m-text {
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mention {
+  color: var(--accent);
+  background: var(--accent-weak);
+  padding: 0 2px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+.mention.me {
+  background: #f3e7c4;
+  color: #6b4e10;
+}
+.file {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 24px;
+  color: var(--text-2);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.file:hover {
+  border-color: var(--line-strong);
+}
+.ask {
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  font-size: 13px;
+  background: var(--surface);
+}
+.ask.open {
+  border-color: var(--accent);
+}
+.ask + .ask {
+  margin-top: 12px;
+}
+.ask-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.ask-head b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ask-head .kind {
+  flex: none;
+}
+.ask .notice {
+  overflow-wrap: anywhere;
+}
+.ask-body {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+.ask-input,
+.wide-input {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  min-height: 56px;
+  resize: vertical;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.wide-input {
+  min-height: 72px;
+}
+/* 書き足りないときの理由（Q132 (6)）。入力欄のすぐ下 */
+.need-text {
+  margin: 4px 0 0;
+  color: var(--danger);
+}
+.act-slot .need-text {
+  order: -1;
+  flex-basis: 100%;
+  margin: 0;
+}
+.ask-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+.opt {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 8px;
+  align-items: baseline;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.opt.on {
+  border-color: var(--accent);
+}
+.opt .impact {
+  grid-column: 2;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.ask-fields {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+.ask-fields dt {
+  color: var(--text-3);
+}
+.ask-fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ask-docs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ask-docs .file {
+  margin-top: 0;
+}
+html:is(.phone, .tablet) .ask-docs .file {
+  min-height: 44px;
+}
+.ask .btns {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.ask .done,
+.ask .from {
+  color: var(--text-3);
+  font-size: 12px;
+  margin: 8px 0 0;
+}
+.inbox-list {
+  padding: 8px 16px 16px;
+}
+.inbox-entry + .inbox-entry {
+  margin-top: 12px;
+}
+.inbox-entry.focus .ask {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sys {
+  margin: 8px 16px;
+  padding: 8px 12px;
+  border-left: 2px solid var(--line-strong);
+  font-size: 12px;
+  color: var(--text-2);
+  background: var(--surface-2);
+  white-space: pre-wrap;
+}
+.typing {
+  padding: 4px 16px 4px 56px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.composer {
+  flex: none;
+  border-top: 1px solid var(--line);
+  padding: 12px 16px;
+}
+.composer form {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+.composer textarea {
+  flex: 1;
+  resize: none;
+  height: 56px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.composer .hint {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-top: 4px;
+}
+
+/* ---------- シート ---------- */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgba(35, 33, 29, 0.32);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 32px 24px;
+  overflow: auto;
+}
+.sheet {
+  width: min(800px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  /* 題名・タブ・下の操作を止め、内容だけを送る（要件 Q132 (1)） */
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 64px);
+}
+.sheet.wide {
+  width: min(1000px, 100%);
+}
+/* タブで内容を替える画面は、替えても大きさを変えない（要件 Q132 (2)） */
+.sheet.tabbed {
+  height: min(calc(100vh - 64px), 800px);
+}
+.sheet:focus {
+  outline: none;
+}
+.sheet > :is(header, footer, .sheet-banner, .sheet-tabs) {
+  flex: none;
+}
+.sheet > header {
+  /* 「…」のメニューを、下の内容より手前に出す */
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.sheet-tabs > .tabbar {
+  gap: 0;
+  margin: 0;
+  padding: 0 16px;
+}
+.sheet-tabs > .tabbar button {
+  padding: 8px;
+  font-size: 13px;
+  line-height: 24px;
+}
+.sheet > header .btn.icon:first-child {
+  margin-left: -8px;
+}
+.sheet-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sheet > header h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.sheet > header p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.sheet > header .close {
+  margin-left: auto;
+}
+.sheet > .content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px 24px 24px;
+}
+.sheet > footer,
+.sheet-main > footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--line);
+}
+.sheet > footer .note-left,
+.sheet-main > footer .note-left {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.sheet > footer > .notice,
+.sheet-main > footer > .notice {
+  margin: 0 auto 0 0;
+}
+.sheet > footer .note-left-btn,
+.sheet-main > footer .note-left-btn {
+  margin-right: auto;
+}
+.lead {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.section + .section {
+  margin-top: 32px;
+}
+.section h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+/* 設定などの区切りの中の操作の並び */
+.section > .btns {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 16px;
+}
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.section-head h3 {
+  margin: 0;
+}
+.content .section > p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.content .section > p.need-text {
+  margin: 4px 0 0;
+  color: var(--danger);
+}
+.field {
+  display: grid;
+  grid-template-columns: 168px 1fr;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.field:first-child {
+  padding-top: 0;
+}
+.field > label {
+  font-weight: 600;
+  font-size: 13px;
+  padding-top: 8px;
+}
+.field .req {
+  font-weight: 400;
+  color: var(--text-3);
+  font-size: 12px;
+  margin-left: 4px;
+}
+.field .help {
+  grid-column: 2;
+  font-size: 12px;
+  color: var(--text-3);
+  margin-top: -4px;
+}
+.field input[type="text"],
+.field input[type="password"],
+.field textarea {
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 13px;
+  background: var(--surface);
+}
+.field input[type="date"],
+.field input[type="time"] {
+  justify-self: start;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  background: var(--surface);
+}
+.field select {
+  justify-self: start;
+  min-width: 240px;
+}
+.field textarea {
+  resize: vertical;
+  min-height: 72px;
+  line-height: 1.5;
+}
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  padding-top: 4px;
+}
+.switch input {
+  appearance: none;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border-radius: 10px;
+  background: var(--line-strong);
+  position: relative;
+  cursor: pointer;
+  flex: none;
+}
+.switch input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: left 0.15s;
+}
+.switch input:checked {
+  background: var(--accent);
+}
+.switch input:checked::after {
+  left: 18px;
+}
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.seg button {
+  border: 0;
+  background: var(--surface);
+  padding: 0 12px;
+  height: 32px;
+  font-size: 13px;
+  cursor: pointer;
+  border-right: 1px solid var(--line-strong);
+}
+.seg button:last-child {
+  border-right: 0;
+}
+.seg button.active {
+  background: var(--accent-weak);
+  font-weight: 600;
+}
+/* 設定の項目の中の選択は、選ぶものの幅だけにする */
+.field .seg {
+  justify-self: start;
+  align-self: start;
+  margin-bottom: 0;
+}
+.chk {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+}
+.inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.choices {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.choices legend {
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 8px;
+  padding: 0;
+}
+.choice {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.choice input[type="radio"] {
+  margin-top: 4px;
+  accent-color: var(--accent);
+}
+.choice.off {
+  cursor: not-allowed;
+  color: var(--text-3);
+}
+/* 依頼の前に示す、成果物の置き場所 */
+.out-place {
+  margin-top: 24px;
+}
+.out-place h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.out-place p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.kv {
+  display: grid;
+  grid-template-columns: 168px 1fr;
+  gap: 8px 16px;
+  font-size: 13px;
+  margin: 0;
+}
+.kv dt {
+  color: var(--text-3);
+}
+.kv dd {
+  margin: 0;
+}
+
+/* プロジェクト詳細 */
+.pd-sec {
+  margin-top: 32px;
+}
+.pd > .pd-sec:first-child {
+  margin-top: 0;
+}
+.pd-sec h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.pd-sec h3 .muted {
+  font-size: 12px;
+  font-weight: 400;
+}
+.phases {
+  display: flex;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+.phases li {
+  flex: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+  text-align: center;
+}
+.phases li::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: -50%;
+  width: 100%;
+  height: 2px;
+  background: var(--line);
+}
+.phases li:first-child::before {
+  display: none;
+}
+.phases li.done::before,
+.phases li.now::before {
+  background: var(--accent);
+}
+.phases li.now {
+  color: var(--text);
+  font-weight: 600;
+}
+.phases .dot {
+  position: relative;
+  z-index: 1;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}
+.phases .dot svg.i {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+.phases li.done .dot {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.phases li.now .dot {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 3px var(--surface);
+  background: var(--accent);
+}
+/* 計画書のステップのフロー図（Q078・Q045）。札は HTML、矢印は SVG */
+.pflow-sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.pflow-sum li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.pflow-sum-k {
+  color: var(--text-3);
+}
+.pflow-sum-k.strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.pflow-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 48px;
+  overflow-x: auto;
+  padding: 8px 4px 16px;
+}
+.pflow-box.v {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  overflow-x: visible;
+}
+.pflow-col {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pflow-box.v .pflow-col {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.pflow-box.v .pflow-col.multi {
+  padding: 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+}
+/* 上から下に流すときの、段の間の下向きの印 */
+.pflow-down {
+  position: relative;
+  align-self: center;
+  width: 2px;
+  height: 16px;
+  margin-bottom: 6px;
+  background: var(--line-strong);
+}
+.pflow-down::after {
+  content: "";
+  position: absolute;
+  left: -4px;
+  bottom: -6px;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid var(--line-strong);
+}
+.pflow-after {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.pflow-par {
+  width: 100%;
+  font-size: 12px;
+  color: var(--text-3);
+  text-align: center;
+}
+.pflow-lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.pflow-edge {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+}
+.pflow-edge.done {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.pflow-head {
+  fill: var(--line-strong);
+}
+.pflow-head.done {
+  fill: var(--accent);
+}
+.pflow-card {
+  width: 200px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pflow-box.v .pflow-card {
+  width: auto;
+  flex: 1 1 160px;
+  max-width: 320px;
+}
+.pflow-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pflow-card.sel {
+  border-color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+.pflow-head-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.pflow-no {
+  min-width: 16px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.pflow-title {
+  flex: 1;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pflow-head-row svg.i {
+  margin-top: 2px;
+  color: var(--accent);
+  stroke-width: 2.5;
+}
+.pflow-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.pflow-st {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 12px;
+}
+.pflow-badge {
+  line-height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.pflow-note {
+  color: var(--text-2);
+}
+.pflow-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pflow-marks .mark {
+  margin-left: 0;
+}
+/* 作業中・部長が確認中：枠をアクセント色で太く */
+.pflow-card.working,
+.pflow-card.reviewing {
+  border: 2px solid var(--accent);
+  padding: 7px 11px;
+}
+.pflow-card.working .pflow-badge,
+.pflow-card.reviewing .pflow-badge {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.pflow-card.queued .pflow-badge {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+/* 部長の確認待ち・CEOの承認待ち・人員待ち：誰かの対応を待っている */
+.pflow-card.review .pflow-badge,
+.pflow-card.approval .pflow-badge,
+.pflow-card.staffing .pflow-badge {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-weight: 600;
+}
+/* 依頼待ち：点線の枠 */
+.pflow-card.ready {
+  border-style: dashed;
+  border-color: var(--text-2);
+}
+.pflow-card.ready .pflow-badge {
+  border-style: dashed;
+  border-color: var(--text-2);
+  color: var(--text);
+}
+/* 待ち：前のステップを待っている */
+.pflow-card.waiting {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--text-3);
+}
+.pflow-card.waiting .pflow-who,
+.pflow-card.waiting .pflow-note {
+  color: var(--text-3);
+}
+/* 手詰まり・失敗・確認待ち */
+.pflow-card.attention {
+  border-left: 3px solid var(--danger);
+  padding-left: 10px;
+}
+.pflow-card.attention .pflow-badge {
+  border-color: var(--danger);
+  color: var(--danger);
+  font-weight: 600;
+}
+.pflow-card.done .pflow-badge {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pflow-card.stopped {
+  background: var(--surface-2);
+  border-style: dashed;
+  color: var(--text-3);
+}
+.pflow-detail {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.pflow-detail h4 {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.pflow-detail h4 .muted {
+  font-weight: 400;
+  font-size: 12px;
+}
+.pflow-hist {
+  margin: 12px 0;
+  padding-left: 20px;
+  font-size: 13px;
+}
+.pflow-hist li + li {
+  margin-top: 8px;
+}
+html.phone .pflow-detail .kv {
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+html.phone .pflow-detail .kv dd {
+  margin-bottom: 4px;
+}
+
+.docs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.docs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.doc-body {
+  font-size: 14px;
+  line-height: 1.7;
+  max-width: 720px;
+}
+
+/* 状態の行（設定 › Claude Code） */
+.status {
+  border-top: 1px solid var(--line);
+}
+.row {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 4px 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.label {
+  color: var(--text-2);
+}
+.value {
+  font-weight: 600;
+}
+.value.bad {
+  color: var(--danger);
+}
+.note {
+  grid-column: 2;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+/* 利用枠 */
+.usage-tool {
+  padding-left: 8px;
+}
+.usage-fail {
+  color: var(--danger);
+}
+.ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ring-track {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 3;
+}
+.ring-bar {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.ring-bar.high {
+  stroke: var(--accent);
+}
+.ring-text {
+  position: relative;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.ring-text.long {
+  font-size: 8px;
+}
+.windows {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+.windows li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.windows li .ring-text {
+  font-size: 12px;
+}
+.windows li .ring-text.long {
+  font-size: 11px;
+}
+.windows li div {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+.windows .bad {
+  color: var(--danger);
+}
+.limit-banner {
+  margin: 0 0 24px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--danger);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 13px;
+}
+
+/* 設定 */
+.test-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 16px;
+  font-size: 13px;
+}
+.pair {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.field select,
+.filters select {
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  background: var(--surface);
+}
+.with-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.with-unit .unit {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.num-input {
+  width: 96px;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  background: var(--surface);
+}
+
+/* 業務履歴 */
+.filters {
+  display: grid;
+  grid-template-columns: 1fr repeat(3, minmax(136px, auto));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.search-input {
+  width: 100%;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  background: var(--surface);
+}
+table.history td:nth-child(3) {
+  width: 48%;
+}
+.more {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 状態（最後に置き、ほかの指定より優先する） */
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn.primary:disabled:hover {
+  background: var(--accent);
+}
+.btn:disabled:hover {
+  background: var(--surface);
+}
+:is(.btn, .link, .tool, .nav-item, .nav-add, .file, .seg button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+:is(input, textarea, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.switch input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.field ::placeholder,
+.wide-input::placeholder,
+.search-input::placeholder,
+.ask-input::placeholder,
+.composer ::placeholder {
+  color: var(--text-3);
+  opacity: 1;
+}
+
+/* 人事（社員台帳・社員の詳細・雇用・部署の管理・役割管理） */
+.small {
+  font-size: 12px;
+}
+.avatar {
+  display: block;
+  flex: none;
+  border-radius: 4px;
+  image-rendering: pixelated;
+}
+.avname {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  vertical-align: middle;
+}
+.figure {
+  width: 112px;
+  height: 184px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.figure canvas {
+  width: 96px;
+  height: auto;
+  image-rendering: pixelated;
+}
+.figure.big {
+  width: 100%;
+  height: 232px;
+}
+.figure.big canvas {
+  width: 120px;
+}
+.avatar.dimmed,
+.figure.dimmed canvas {
+  filter: grayscale(1);
+  opacity: 0.7;
+}
+.figure span {
+  font-size: 12px;
+  color: var(--text-3);
+  text-align: center;
+  padding: 8px;
+}
+.person {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 24px;
+  align-items: start;
+}
+.kv.detail {
+  row-gap: 12px;
+}
+.skillbox {
+  margin-top: 4px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-size: 13px;
+}
+textarea.mono {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  min-height: 160px;
+}
+textarea.mono.tall {
+  min-height: 320px;
+}
+.hr-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.hr-bar .search-input {
+  width: 224px;
+}
+.hr-bar .push {
+  margin-left: auto;
+}
+table.t th .sorth {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+table.t th .sorth svg.i {
+  width: 12px;
+  height: 12px;
+  opacity: 0.45;
+}
+table.t th .sorth:hover,
+table.t th .sorth.on {
+  color: var(--text);
+}
+table.t th .sorth.on svg.i {
+  opacity: 1;
+  color: var(--accent);
+}
+tr.rowlink {
+  cursor: pointer;
+}
+tr.rowlink:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+table.t.mid td {
+  vertical-align: middle;
+}
+table.t tr.fired td {
+  color: var(--text-3);
+}
+table.hrt tr.grp td {
+  padding: 24px 8px 8px;
+  border-bottom: 1px solid var(--line-strong);
+}
+table.hrt thead + tbody tr.grp td {
+  padding-top: 16px;
+}
+table.t tr.rowlink:hover td,
+table.t tr.rowlink:focus-visible td {
+  background: var(--hover);
+}
+td.end {
+  text-align: right;
+}
+.mhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.mhead h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.madd-wrap {
+  position: relative;
+  flex: none;
+}
+.madd {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 5;
+  width: 320px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  text-align: left;
+}
+.madd-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 12px 16px 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.madd .madd-h .muted {
+  font-size: 12px;
+  font-weight: 400;
+}
+.madd-list {
+  max-height: 280px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+.madd-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 400;
+}
+.madd-row + .madd-row {
+  border-top: 1px solid var(--line);
+}
+.madd-row:hover {
+  background: var(--hover);
+}
+.madd-row.off {
+  cursor: not-allowed;
+  color: var(--text-3);
+}
+.madd-row small {
+  display: block;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.madd .madd-row input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.madd-empty,
+.madd-err {
+  padding: 8px 16px;
+  font-size: 12px;
+  margin: 0;
+}
+.madd-err {
+  color: var(--danger);
+}
+.madd-f {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px 12px;
+  border-top: 1px solid var(--line);
+}
+.split {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.split .list {
+  border-right: 1px solid var(--line);
+  padding-right: 16px;
+  display: grid;
+  gap: 2px;
+}
+.split .list .nav-item {
+  border-radius: 6px;
+}
+.split .list .nav-item.add {
+  margin-top: 8px;
+}
+.nav-n {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.room-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.room-title h3 {
+  margin: 0;
+}
+.room-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.row-end,
+.row-start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.row-end {
+  justify-content: flex-end;
+}
+.sheet .row-end .note-left {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.people-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.link.plain {
+  color: inherit;
+}
+.del-list {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.btn.danger-fill {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+.btn.danger-fill:disabled {
+  opacity: 0.5;
+}
+.confirm-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+.confirm-bar .confirm-text {
+  margin-right: auto;
+  font-size: 13px;
+}
+.field .lab {
+  font-weight: 600;
+  font-size: 13px;
+  padding-top: 8px;
+}
+.field-text {
+  padding-top: 8px;
+  font-size: 13px;
+}
+.plain-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.plain-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sub-h {
+  margin: 24px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+/* 項目名の横の「?」と、押すと開く補足（要件 Q132 (4)） */
+/* 印は文の並びにそろえる（文字の大きさや行の高さが違っても、文の中心に来る） */
+.with-more {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.with-more > p {
+  margin: 0;
+}
+.field > .with-more > label {
+  padding-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.more-q {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  top: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.more-q svg.i {
+  width: 16px;
+  height: 16px;
+}
+/* 押せる範囲は28px、スマホとタブレットは44px */
+.more-q::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+/* 選ぶ箱が付いた1行の項目は、箱に引かれてずれるので中央にそろえる */
+.with-more:has(> label > input) {
+  align-items: center;
+}
+.with-more:has(> label > input) > .more-q {
+  top: 0;
+}
+html:is(.phone, .tablet) .more-q::after {
+  inset: -14px;
+}
+.more-q:hover {
+  color: var(--text);
+}
+.more-q[aria-expanded="true"] {
+  color: var(--accent);
+}
+.more-q:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.tabbar button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* 節の見出しと説明。補足は説明の下に置く */
+.sec-head {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 8px;
+}
+.sec-head h3 {
+  margin: 0;
+}
+.sec-head > p {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.sec-head > .more-text {
+  order: 1;
+  margin: 8px 0 0;
+}
+.more-text {
+  margin: 4px 0 8px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 400;
+}
+.more-text > :is(p, ul) {
+  margin: 0;
+}
+.more-text > * + * {
+  margin-top: 4px;
+}
+.more-text ul {
+  padding-left: 20px;
+}
+/* 読み上げでは「?」の次、見た目では説明の下に置く */
+.field > .more-text {
+  order: 1;
+  grid-column: 2;
+  margin: 0;
+}
+html.phone .field > .more-text {
+  grid-column: 1;
+}
+.help-in {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.help-in.bad {
+  color: var(--danger);
+}
+.help-in.strong-note {
+  color: var(--text);
+}
+/* 雇用・編集：左に見た目、右にそれ以外 */
+.pf-split {
+  display: grid;
+  grid-template-columns: 288px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.look-panel {
+  display: grid;
+  gap: 12px;
+  padding-right: 24px;
+  border-right: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+}
+.look-panel .seg {
+  margin: 0;
+  justify-self: start;
+}
+.lk-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pf-main .field {
+  grid-template-columns: 144px 1fr;
+}
+.pf-main select {
+  width: 100%;
+}
+.pf-main .inline {
+  flex-wrap: wrap;
+}
+.pf-main .inline select {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 140px;
+}
+.pf-h {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pf-h .req {
+  font-weight: 400;
+  color: var(--text-3);
+  font-size: 12px;
+  margin-left: 4px;
+}
+.sws {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.sw-c {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  padding: 0;
+  cursor: pointer;
+}
+.sw-c.on {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sw-c:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.lkhelp {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+/* 見た目を選ぶ：左にできあがり、右にパーツの絵 */
+.sheet.look-sheet {
+  width: min(1080px, 100%);
+  height: 100%;
+  min-height: 480px;
+  display: flex;
+  flex-direction: column;
+}
+.look-sheet > .content {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 288px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.lp-view {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  padding: 24px;
+  border-right: 1px solid var(--line);
+  overflow: auto;
+}
+.lp-view .figure.big {
+  height: 320px;
+}
+.lp-view .figure.big canvas {
+  width: 168px;
+}
+.lp-sizes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.lp-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lp-acts .seg {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.lp-acts .seg button {
+  flex: 1;
+}
+.lp-acts .btn {
+  flex: 1;
+  justify-content: center;
+  padding: 0 8px;
+}
+.lp-parts {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.lp-parts > .tabbar {
+  flex: none;
+  margin: 0;
+  padding: 0 16px;
+}
+.lp-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 24px 24px;
+}
+.lp-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px 0 24px;
+  border-bottom: 1px solid var(--line);
+}
+.lp-section:last-child {
+  border-bottom: 0;
+}
+.lp-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lp-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.lp-now {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.lp-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 28px;
+  margin-left: auto;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lp-lock:hover {
+  background: var(--hover);
+}
+.lp-lock.on {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text);
+}
+.lp-lock svg.i {
+  width: 16px;
+  height: 16px;
+}
+.lp-color {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lp-label {
+  flex: none;
+  width: 64px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+.lp-free {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lp-free.on {
+  color: var(--accent);
+  font-weight: 600;
+}
+.lp-free input {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.lp-why {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.lp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+.lp-part {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 72px;
+  padding: 8px 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.lp-part canvas {
+  image-rendering: pixelated;
+}
+.lp-part:hover {
+  background: var(--hover);
+}
+.lp-part.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  background: var(--accent-weak);
+  color: var(--text);
+  font-weight: 600;
+}
+:is(.lp-part, .lp-lock):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.content .section > p.gap-top {
+  margin-top: 12px;
+}
+.content .section > table + p {
+  margin-top: 8px;
+}
+.draft-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 8px;
+}
+.draft-row .btn.sm {
+  flex: none;
+}
+.draft-row .help-in {
+  margin-top: 0;
+}
+.help-in .bad {
+  color: var(--danger);
+}
+.ask-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+/* Message：メンションの候補・送信者・解体した部署 */
+.composer {
+  position: relative;
+}
+.mention-pop {
+  position: absolute;
+  left: 16px;
+  bottom: calc(100% - 4px);
+  width: min(360px, calc(100% - 32px));
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  padding: 4px;
+  z-index: 5;
+}
+.mp-head {
+  font-size: 12px;
+  color: var(--text-3);
+  padding: 4px 8px;
+}
+.mp-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+  color: var(--text);
+}
+.mp-item b {
+  font-weight: 600;
+}
+.mp-item .mp-role {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.mp-item.sel,
+.mp-item:hover {
+  background: var(--accent-weak);
+}
+.m .av {
+  background: none;
+}
+.gone-tag {
+  margin-left: 8px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.room-head .gone-note {
+  margin-top: 4px;
+}
+.nav-item.gone {
+  color: var(--text-3);
+}
+
+/* 相談役の部屋：スレッドの見出しと操作の案 */
+.thread-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* 名前は最初の相談の書き出しなので、1行に収めて末尾を省く（全文はすぐ下のやり取りにある） */
+.thread-head h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread-head .btn {
+  flex: none;
+}
+.room-head .confirm-bar {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin: 8px 0 0;
+}
+.room-head .confirm-bar .confirm-text {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.ask.proposal .ops {
+  margin: 8px 0 0;
+  padding: 0 0 0 20px;
+  display: grid;
+  gap: 12px;
+}
+.ask.proposal .ops li::marker {
+  color: var(--text-3);
+}
+.ask.proposal .op-t {
+  font-weight: 600;
+}
+.ask.proposal .op-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ask.proposal .op-more {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.ask.proposal .op-more summary {
+  cursor: pointer;
+  color: var(--text-2);
+}
+.ask.proposal .op-more .skillbox {
+  margin-top: 8px;
+}
+/* 編集の案：変更前は薄く打ち消し、長い文章は行ごとの違いを示す */
+.ask.proposal .op-authority {
+  margin: 8px 0 0;
+  padding: 4px 12px;
+  border-left: 3px solid var(--danger);
+  color: var(--danger);
+  font-size: 13px;
+}
+.ask.proposal .op-changes .wide {
+  grid-column: 1 / -1;
+}
+.ask.proposal .op-changes .was {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.ask.proposal .op-changes .arrow {
+  color: var(--text-3);
+}
+.ask.proposal .op-look {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ask.proposal .diff {
+  margin: 0;
+  padding: 8px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 320px;
+  overflow: auto;
+}
+.diff .dl {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  padding-right: 12px;
+}
+.diff .dm {
+  text-align: center;
+  color: var(--text-3);
+}
+.diff .dl.add {
+  background: var(--accent-weak);
+}
+.diff .dl.add .dm {
+  color: var(--accent);
+}
+.diff .dl.del {
+  background: #f6e9e4;
+  color: var(--text-2);
+}
+.diff .dl.del .dm {
+  color: var(--danger);
+}
+.diff .dl.del .tx {
+  text-decoration: line-through;
+}
+.diff .dl.fold {
+  display: block;
+  padding: 0 12px 0 24px;
+  color: var(--text-3);
+}
+
+/* ── 資料室（M5） ─────────────────────────────── */
+.lib-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 8px 0 16px;
+}
+.lib-note {
+  margin: 0;
+}
+.doc-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 8px;
+}
+.muted.small,
+span.small {
+  font-size: 12px;
+}
+.addbox {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 24px;
+  background: var(--surface-2);
+}
+.addbox textarea {
+  min-height: 120px;
+}
+.addbox .btns,
+.pickbox .btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.grow {
+  flex: 1;
+}
+.picked {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.field.inline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.field.inline label {
+  margin: 0;
+}
+table.t tr.rowlink.on td {
+  background: var(--accent-weak);
+}
+.kind.warn {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+ul.plain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+ul.plain li {
+  padding: 4px 0;
+}
+
+/* Markdown の整形 */
+.doc-body.md {
+  white-space: normal;
+  line-height: 1.7;
+  margin-bottom: 24px;
+}
+.md :is(h1, h2, h3, h4) {
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 24px 0 8px;
+}
+.md h1 {
+  font-size: 20px;
+}
+.md h2 {
+  font-size: 16px;
+}
+.md :is(h3, h4) {
+  font-size: 14px;
+}
+.md > :first-child {
+  margin-top: 0;
+}
+.doc-body.md {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.md :is(p, ul, ol, .md-table, pre, blockquote) {
+  margin: 0 0 12px;
+}
+.md .md-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.md :is(ul, ol) {
+  padding-left: 24px;
+}
+.md table {
+  border-collapse: collapse;
+}
+.md :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  text-align: left;
+  vertical-align: top;
+  min-width: 4em;
+}
+.md th {
+  font-weight: 600;
+  background: var(--surface-2);
+}
+.md code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 13px;
+  background: var(--surface-2);
+  padding: 0 4px;
+  border-radius: 4px;
+}
+.md pre {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px;
+  overflow: auto;
+}
+.md pre code {
+  padding: 0;
+}
+.md blockquote {
+  border-left: 3px solid var(--line-strong);
+  padding-left: 12px;
+  color: var(--text-2);
+}
+.md a {
+  color: var(--accent);
+}
+
+/* メッセージと依頼の文（要件 Q130）。文字の大きさは周りに合わせ、詰めて並べる */
+.md.compact {
+  white-space: normal;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.md.compact :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  margin: 16px 0 4px;
+}
+.md.compact :is(p, ul, ol, .md-table, pre, blockquote) {
+  margin: 0 0 8px;
+}
+.md.compact :is(li > ul, li > ol, li > p) {
+  margin: 0;
+}
+.md.compact > :first-child {
+  margin-top: 0;
+}
+.md.compact > :last-child {
+  margin-bottom: 0;
+}
+/* 短い列は中身の幅、長い文の列は16文字ほどで折り返す。入りきらない分は表だけを横に送る */
+.md.compact table {
+  width: max-content;
+}
+.md.compact :is(th, td) {
+  max-width: 16em;
+}
+.md.compact code {
+  font-size: 12px;
+}
+.md.compact hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 12px 0;
+}
+
+/* PDF・画像・動画 */
+.pdf {
+  display: grid;
+  gap: 16px;
+  background: var(--bg);
+  padding: 16px;
+  border-radius: 6px;
+  justify-items: center;
+}
+.pdf .page {
+  position: relative;
+  border: 1px solid var(--line-strong);
+  background: #fff;
+}
+.pdf .page {
+  max-width: 100%;
+}
+.pdf .page canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.pdf .pno {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.doc-image img {
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+/* 図（SVG）は大きさの指定がないことが多いため、幅に合わせて広げる */
+.doc-image.svg img {
+  width: 100%;
+  max-height: 80vh;
+  object-fit: contain;
+  background: #fff;
+}
+/* Markdown の色の番号に添える色見本 */
+.sw {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  vertical-align: -1px;
+}
+.videobox {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 24px;
+  align-items: start;
+}
+.videobox video {
+  width: 100%;
+  max-height: 480px;
+  background: #2b2a27;
+  border-radius: 6px;
+}
+.videobox {
+  margin-bottom: 24px;
+}
+.vinfo {
+  margin: 0;
+}
+.kv-row {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 8px;
+  padding: 4px 0;
+}
+.kv-row dt {
+  color: var(--text-3);
+}
+.kv-row dd {
+  margin: 0;
+}
+
+/* 参考資料の選択 */
+.refpick {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.refpick-open {
+  justify-self: start;
+}
+ul.refs li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pickbox {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 0;
+}
+.pickbox legend {
+  padding: 0 4px;
+  color: var(--text-2);
+}
+.pickbox .checks {
+  max-height: 240px;
+  overflow: auto;
+  margin-bottom: 8px;
+}
+
+/* M5 ゴミ箱 */
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.del-confirm .inline-check {
+  white-space: normal;
+}
+
+/* M5 定期実行の設定 */
+.sc {
+  margin-top: 12px;
+  display: grid;
+  gap: 12px;
+  max-width: 560px;
+}
+.sc-modes,
+.sc-days {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.sc-modes {
+  display: inline-flex;
+  justify-self: start;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.sc-mode-btn {
+  border: 0;
+  border-left: 1px solid var(--line);
+  padding: 4px 16px;
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.sc-mode-btn:first-child {
+  border-left: 0;
+}
+.sc-mode-btn.on {
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-weight: 600;
+}
+.sc-mode,
+.sc-common {
+  display: grid;
+  gap: 8px;
+}
+.sc-common {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.sc-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.sc-lab {
+  width: 112px;
+  flex: none;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.sc-row .sc-lab-in {
+  width: auto;
+  margin-left: 8px;
+}
+.sc .in {
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--text);
+}
+.field .sc input.sc-cron {
+  flex: 1;
+  min-width: 200px;
+  width: auto;
+  padding: 4px 8px;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+.sc-cnt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sc-cnt .in {
+  width: 72px;
+}
+.sc-days {
+  display: inline-flex;
+  gap: 4px;
+  border: 0;
+  padding: 0;
+}
+.sc-day {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.sc-day.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.sc-help {
+  margin: 0;
+  padding-left: 120px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
+.sc-prev {
+  border-left: 2px solid var(--accent);
+  padding: 4px 0 4px 12px;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.sc-sum {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sc-code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.sc-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-size: 12px;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.sc-next {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.sc-next .sc-lab {
+  width: auto;
+}
+.sc-next ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-variant-numeric: tabular-nums;
+}
+.sc-warn {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.sc-warn .sc-link {
+  margin-left: 8px;
+}
+.sc-err {
+  font-size: 13px;
+  color: var(--danger);
+}
+.skips {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.skips-sum {
+  cursor: pointer;
+  color: var(--text-2);
+}
+.skips ul {
+  margin-top: 8px;
+}
+.stack {
+  display: grid;
+  gap: 8px;
+}
+.approvals {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+.approvals legend {
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.approvals .btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* M5 専用フォルダ */
+.folder-pick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 13px;
+}
+.path {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+/* ---------- オフィス ---------- */
+.of-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #e9e7e2;
+  cursor: grab;
+  touch-action: none;
+}
+.of-viewport.panning {
+  cursor: grabbing;
+}
+.of-office {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.of-canvas {
+  display: block;
+  image-rendering: pixelated;
+  border-radius: 4px;
+}
+.of-canvas.smooth {
+  image-rendering: auto;
+}
+.of-ly {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.of-ly-name {
+  z-index: 2;
+}
+.of-ly-bub {
+  z-index: 4;
+}
+.of-back {
+  position: absolute;
+  left: 24px;
+  top: 64px;
+  z-index: 6;
+}
+/* 拡大・縮小と全体を表示（左下。下のツールバーに重ならない高さ） */
+.of-zoom {
+  margin: 0;
+  min-inline-size: 0;
+  position: absolute;
+  left: 16px;
+  /* 下のツールバー（折り返すと高くなる）の上に置く */
+  bottom: calc(var(--dock-h, 54px) + 32px);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  cursor: default;
+}
+.of-zoom .tool {
+  justify-content: center;
+  padding: 0;
+}
+.of-zoom .zoom-sep {
+  height: 1px;
+  margin: 0 4px;
+  background: var(--line);
+}
+/* レイアウトの変更（要件 Q133）：つかめるもの、置ける場所の枠、つかんでいるもの */
+.of-viewport.editing .of-area,
+.of-viewport.editing .of-plaque.static {
+  pointer-events: none;
+}
+.of-viewport.editing .of-hit,
+.of-viewport.editing .of-plaque:not(.static) {
+  cursor: grab;
+}
+.of-viewport.editing .of-plaque:not(.static) {
+  padding-left: 4px;
+  touch-action: none;
+}
+.of-viewport.grabbing,
+.of-viewport.grabbing * {
+  cursor: grabbing;
+  user-select: none;
+}
+.of-viewport.grabbing .of-hit .of-tag {
+  display: none;
+}
+.of-grip {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+  color: var(--text-3);
+  align-self: center;
+  margin-right: -4px;
+}
+.of-edit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+  overflow: visible;
+}
+.of-edit polygon {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.of-edit .can {
+  stroke-dasharray: 4 4;
+}
+.of-edit .from {
+  stroke: var(--text-2);
+  stroke-width: 2;
+}
+.of-edit .to {
+  stroke-width: 4;
+}
+.of-ghost {
+  position: absolute;
+  z-index: 7;
+  display: none;
+  pointer-events: none;
+}
+/* 絵の中の襟首（88ドットのうち左から44・上から40）を、指しているところに合わせる */
+.of-ghost canvas {
+  display: block;
+  transform: translate(-50%, -45.4545%);
+}
+.of-ghost .of-plaque {
+  position: static;
+  transform: translate(-16px, -50%);
+  border-color: var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+.of-tip {
+  position: absolute;
+  z-index: 8;
+  display: none;
+  transform: translateX(-50%);
+  pointer-events: none;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.of-tip.no {
+  background: var(--text);
+}
+.layout-bar {
+  padding: 8px 8px 8px 16px;
+  gap: 8px;
+  font-size: 13px;
+}
+.layout-bar:focus {
+  outline: none;
+}
+.layout-bar .btn {
+  height: 36px;
+  border-radius: 8px;
+}
+.layout-bar p {
+  margin: 0;
+  width: 328px;
+  max-width: 100%;
+}
+.layout-bar p.bad {
+  color: var(--danger);
+}
+.layout-saved span {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--dock-h, 54px) + 32px);
+  transform: translateX(-50%);
+  z-index: 8;
+  padding: 8px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  font-size: 13px;
+}
+/* 名前の札（役職ごとの背景色は描画側で付ける） */
+.of-name {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid;
+  color: var(--text);
+  white-space: nowrap;
+  display: none;
+}
+.of-name.sel {
+  font-weight: 600;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.of-name.attn {
+  border-style: dashed;
+}
+.of-name.dot::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 4px 1px 0;
+  border-radius: 50%;
+  background: #b5afa5;
+  vertical-align: middle;
+}
+.of-name.work::before {
+  background: var(--accent);
+}
+.of-name.off {
+  background: #f4f1ea;
+  border-color: var(--line-strong);
+  border-style: dashed;
+  color: var(--text-3);
+}
+/* 吹き出し：直接話す（白地に濃い茶色の線）、Message（薄い青地に青い線と封筒の印）、状態 */
+.of-bub {
+  --bd: #4a3f3a;
+  --bgc: #fffdf8;
+  position: absolute;
+  transform: translate(-50%, -100%);
+  transform-origin: var(--tail, 50%) 100%;
+  width: max-content;
+  max-width: 240px;
+  background: var(--bgc);
+  border: 2px solid var(--bd);
+  border-radius: 10px;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #2e2925;
+  white-space: nowrap;
+  display: none;
+  box-shadow: 2px 3px 0 #ddd7cc;
+  animation: of-pop 0.22s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+/* 長い文面はここで切る（外側で切ると、しっぽまで切れて見えなくなる） */
+.of-bub .tx {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 上にずらしたときに、話している社員までしっぽを伸ばす線 */
+.of-bub::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--tail, 50%) - 2px);
+  top: 100%;
+  width: 2px;
+  height: var(--lift, 0px);
+  background: var(--bd);
+  transform: translateX(-50%);
+}
+.of-bub::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--tail, 50%) - 2px);
+  bottom: -6px;
+  width: 8px;
+  height: 8px;
+  background: var(--bgc);
+  border-right: 2px solid var(--bd);
+  border-bottom: 2px solid var(--bd);
+  transform: translateX(-50%) rotate(45deg);
+  border-bottom-right-radius: 2px;
+}
+/* 完了の労い：長い文面を折り返して全文を出す */
+.of-bub.wrap {
+  white-space: normal;
+}
+.of-bub .mention {
+  color: var(--accent);
+  font-weight: 600;
+}
+.of-bub.mail {
+  --bd: #5f86b3;
+  --bgc: #f3f8fd;
+}
+.of-bub.mail svg {
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  vertical-align: -2px;
+  fill: none;
+  stroke: #5f86b3;
+  stroke-width: 1.6;
+}
+.of-bub.st {
+  --bd: #b9b3a7;
+  --bgc: #fbfaf7;
+  border-width: 1px;
+  padding: 0 8px;
+  font-size: 11px;
+  color: var(--text-2);
+  box-shadow: none;
+  animation: none;
+}
+.of-bub.st::after {
+  border-width: 0 1px 1px 0;
+  width: 6px;
+  height: 6px;
+  bottom: -4px;
+}
+@keyframes of-pop {
+  from {
+    transform: translate(-50%, -100%) scale(0.6);
+    opacity: 0;
+  }
+  to {
+    transform: translate(-50%, -100%) scale(1);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .of-bub {
+    animation: none;
+  }
+}
+/* 部屋の札 */
+.of-plaque {
+  position: absolute;
+  transform: translateY(-100%);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 8px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  z-index: 3;
+}
+.of-plaque b {
+  font-weight: 600;
+}
+.of-plaque span {
+  color: var(--text-3);
+}
+.of-plaque.static {
+  cursor: default;
+}
+.of-plaque:hover:not(.static) {
+  border-color: var(--accent);
+}
+/* 社員とオフィス上の物の押せる範囲 */
+.of-hit {
+  position: absolute;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  z-index: 1;
+  border-radius: 2px;
+}
+/* 人事の窓口・資料室：部屋の形で切り抜いた範囲。枠も同じ形で描く（線の外側の半分は切り抜きで隠れる） */
+.of-hit.of-area {
+  z-index: 0;
+}
+.of-area-shape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.of-area-shape polygon {
+  fill: none;
+  stroke: none;
+  stroke-width: 4;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.of-hit.of-area:focus-visible {
+  outline: none;
+}
+.of-hit.of-area:focus-visible .of-area-shape polygon {
+  stroke: var(--accent);
+}
+.of-hit .of-tag {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translate(-50%, 4px);
+  padding: 0 6px;
+  background: var(--text);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  border-radius: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* マウスを当てたときの札は、マウスやトラックパッドがある端末でだけ出す（指で押したときに札だけが出て選べないことがないように） */
+@media (hover: hover) {
+  .of-hit:hover .of-tag {
+    display: block;
+  }
+  .of-hit.of-area:hover .of-area-shape polygon {
+    stroke: var(--accent);
+    stroke-dasharray: 8 4;
+  }
+}
+.of-hit:focus-visible .of-tag {
+  display: block;
+}
+/* 人事の窓口・資料室の札は範囲の中央に出す（切り抜きの外に出すと隠れるため） */
+.of-hit.of-area .of-tag {
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+/* 選んだ社員の詳細 */
+.of-pop {
+  position: absolute;
+  width: 280px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  z-index: 6;
+  padding: 16px;
+  font-size: 13px;
+  cursor: default;
+}
+.of-pop .who {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: calc(100% + 8px);
+  padding: 4px;
+  margin: -4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.of-pop .who b {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+.of-pop .who .handle {
+  font-weight: 400;
+}
+.of-pop .who span {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.of-pop dl {
+  margin: 12px 0 0;
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 4px 8px;
+}
+.of-pop dt {
+  color: var(--text-3);
+}
+.of-pop dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.of-pop .pop-asks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.of-pop .btns {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.of-pop .who:hover {
+  background: #f1efea;
+}
+.of-pop .who:hover b {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.of-office.compact .of-plaque span,
+.of-office.compact .of-bub.st {
+  display: none;
+}
+.of-hit:focus-visible,
+.of-plaque:not(.static):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- 全体進捗 ---------- */
+td.ov-ceo {
+  color: var(--accent);
+  font-weight: 600;
+}
+.progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.progress .bar {
+  width: 96px;
+  height: 6px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+.progress .bar i {
+  display: block;
+  height: 100%;
+  background: var(--text-2);
+}
+.progress .num {
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 組織図 ---------- */
+.oc-top {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  padding-bottom: 16px;
+  position: relative;
+}
+.oc-depts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-strong);
+}
+.oc-dept {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--line-strong);
+}
+.oc-name {
+  justify-self: start;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+.oc-name:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.oc-members {
+  display: grid;
+  gap: 4px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
+.oc-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.oc-person:hover {
+  background: var(--hover);
+}
+.oc-person .oc-sub {
+  margin-left: auto;
+  font-size: 12px;
+}
+.oc-top .oc-person {
+  width: auto;
+}
+.oc-unassigned {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+/* 業務履歴：要約から開く詳細 */
+table.history .row-open {
+  font: inherit;
+  white-space: pre-wrap;
+  color: var(--text);
+  text-decoration: none;
+}
+table.history .row-open:hover,
+table.history .row-open[aria-expanded="true"] {
+  color: var(--accent);
+  text-decoration: underline;
+}
+table.history .history-detail-cell {
+  width: auto;
+  padding: 8px 16px 16px;
+  background: var(--surface-2);
+}
+.history-detail .kv {
+  margin-bottom: 8px;
+}
+.history-text {
+  margin-top: 8px;
+}
+.history-text .sub-h {
+  margin: 0;
+}
+.history-text .pre {
+  margin: 4px 0 0;
+  max-height: 320px;
+  overflow: auto;
+}
+.history-detail .btns {
+  margin-top: 8px;
+}
+.section > .confirm-bar {
+  margin-top: 16px;
+}
+
+/* 作成の下書き（Q106） */
+.draft-list {
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.draft-list h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.draft-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.draft-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.draft-open {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.draft-item > :not(.draft-open) {
+  flex: none;
+}
+.draft-when {
+  margin-right: auto;
+}
+html.phone :is(.draft-item, .draft-open) {
+  min-height: 44px;
+}
+.draft-item-current .draft-open {
+  font-weight: 600;
+}
+.draft-list .confirm-bar {
+  margin: 8px 0 0;
+}
+.draft-note {
+  display: block;
+  margin-top: 4px;
+}
+.draft-saved {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.leave-scrim {
+  z-index: 30;
+  background: none;
+  align-items: center;
+}
+.leave-dialog {
+  width: min(480px, 100%);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+}
+.leave-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.leave-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+/* 設定 › スマホからの操作：登録用のQRコード */
+.pair-panel {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  padding: 16px;
+  margin: 8px 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.pair-qr {
+  width: 208px;
+  height: 208px;
+  flex: none;
+}
+.pair-steps ol {
+  margin: 0 0 8px;
+  padding-left: 24px;
+  line-height: 1.7;
+}
+.pair-expired {
+  width: 208px;
+  margin: 0;
+}
+
+/* ---------- スマホの画面（要件「スマホからの操作」、スマホ版の画面モック）。押せる場所は44pt以上 ---------- */
+html.phone body {
+  font-size: 16px;
+  overflow: auto;
+  -webkit-text-size-adjust: 100%;
+}
+.ph-app {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.ph-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.ph-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 32px;
+}
+.ph-main {
+  flex: 1;
+  padding: 16px 16px calc(88px + env(safe-area-inset-bottom));
+}
+.ph-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.ph-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  min-height: 56px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.ph-tab.active {
+  color: var(--accent);
+}
+.ph-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+.ph-tab-icon {
+  position: relative;
+  width: 24px;
+  height: 24px;
+}
+.ph-tab-svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ph-tab-label {
+  font-size: 11px;
+  line-height: 16px;
+}
+.ph-badge {
+  position: absolute;
+  top: -4px;
+  right: -12px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+.ph-count {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.ph-count-num {
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 48px;
+  font-variant-numeric: tabular-nums;
+}
+.ph-count-label {
+  color: var(--text-2);
+}
+.ph-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.ph-item {
+  display: grid;
+  gap: 0;
+  min-height: 56px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ph-item-meta,
+.ph-item-when {
+  font-size: 13px;
+  color: var(--text-3);
+}
+.ph-item-title {
+  font-weight: 600;
+}
+.ph-empty,
+.ph-note {
+  color: var(--text-2);
+}
+.ph-error {
+  color: var(--danger);
+}
+.ph-hint {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.ph-hint-text {
+  margin: 0;
+  flex: 1;
+  font-size: 14px;
+}
+.ph-section {
+  margin-bottom: 24px;
+}
+.ph-h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.ph-h2-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.ph-h2-row .ph-h2 {
+  margin: 0;
+}
+.ph-row.ph-more {
+  color: var(--text-2);
+}
+.ph-dl {
+  display: grid;
+  grid-template-columns: 6em 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+.ph-dl dt {
+  color: var(--text-3);
+}
+.ph-dl dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ph-center {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: calc(32px + env(safe-area-inset-top)) 24px 32px;
+}
+.ph-h1 {
+  margin: 0 0 16px;
+  font-size: 20px;
+  font-weight: 600;
+}
+.ph-steps {
+  margin: 0 0 16px;
+  padding-left: 24px;
+  line-height: 1.7;
+}
+.ph-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--text-2);
+}
+.ph-input {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 16px;
+}
+.btn.ph-btn {
+  justify-content: center;
+  width: 100%;
+  height: 36px;
+  margin-top: 16px;
+}
+/* 見た目はPCと同じ32px。押せる範囲は上下に広げて44pxにする */
+html.phone :where(.btn) {
+  position: relative;
+  min-height: 32px;
+  font-size: 14px;
+}
+html.phone .btn::after {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
+}
+
+/* ---------- プロジェクトの詳細（Q078、v0.131） ---------- */
+.sheet-acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.sheet > header .sheet-acts + .close {
+  margin-left: 0;
+}
+.sheet-banner {
+  max-height: 60vh;
+  overflow: auto;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+}
+.sheet-banner > * {
+  margin: 12px 0;
+}
+.ask-first {
+  font-size: 13px;
+}
+.ask-first .btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.more-ops {
+  position: relative;
+}
+.more-ops svg.i {
+  stroke-width: 3;
+}
+.more-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 5;
+  display: grid;
+  min-width: 192px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+.pd-top {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.pd-top .phases {
+  flex: 1;
+  margin: 0;
+}
+.pd-count {
+  flex: none;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: right;
+}
+.pd-count strong {
+  display: block;
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.pd-desk {
+  margin-top: 16px;
+}
+.pd-desk .ask {
+  margin-top: 0;
+}
+.desk-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.desk-nav span {
+  margin-right: auto;
+}
+.desk-done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--accent-weak);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.desk-done svg.i {
+  color: var(--accent);
+}
+.ask-goal {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+.ask-goal b {
+  font-weight: 600;
+}
+/* 下に止めた、対応の操作 */
+.act-slot {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.sheet > footer:has(> .act-slot:empty) {
+  display: none;
+}
+.act-slot .ask-input {
+  flex: 1 1 240px;
+  width: auto;
+  min-width: 0;
+  min-height: 32px;
+  max-height: 30vh;
+  margin: 0;
+  padding: 5px 8px;
+  field-sizing: content;
+}
+.act-slot .btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+.act-slot .notice {
+  order: -1;
+  flex-basis: 100%;
+  margin: 0;
+}
+.act-slot .note-left {
+  align-self: center;
+}
+.tabbar {
+  display: flex;
+  gap: 4px;
+  margin-top: 20px;
+  border-bottom: 1px solid var(--line-strong);
+  overflow-x: auto;
+}
+.tabbar button {
+  flex: none;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.tabbar button:hover {
+  color: var(--text);
+}
+.tabbar button[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+.pd-panel {
+  padding-top: 16px;
+}
+.pd-panel > .pd-sec:first-child,
+.pd-try > .pd-sec:first-child,
+.pd-try:empty + .pd-sec {
+  margin-top: 0;
+}
+.pd-sec h3 .pd-open {
+  font-size: 12px;
+  font-weight: 400;
+}
+.pd-sec > .ask-docs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.usage-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0;
+  font-size: 13px;
+}
+.usage-line div {
+  display: flex;
+  gap: 8px;
+}
+.usage-line dt {
+  color: var(--text-2);
+}
+.usage-line dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.pd-panel .muted.small {
+  margin: 4px 0 0;
+}
+/* 設定の1行：名前・今の値・変更 */
+.set-row {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.set-line {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  align-items: baseline;
+}
+.set-line h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+.set-value {
+  overflow-wrap: anywhere;
+}
+.set-value .plain {
+  margin: 0;
+}
+.set-edit {
+  margin-top: 12px;
+}
+.set-edit .ask-options {
+  margin-top: 0;
+}
+.set-btns {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.set-row > .set-list,
+.set-row > .op-log,
+.set-row > .muted {
+  margin: 8px 0 0;
+}
+.set-more {
+  margin: 4px 0 0 184px;
+  font-size: 13px;
+}
+html.phone .sheet-banner {
+  padding: 0 16px;
+}
+html.phone .pd-room {
+  display: none;
+}
+html.phone .sheet-acts {
+  gap: 0;
+}
+html.phone .pd-top {
+  display: block;
+}
+html.phone .pd-top .phases li {
+  font-size: 11px;
+}
+html.phone .pd-count {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 8px;
+  text-align: left;
+}
+html.phone .tabbar button {
+  flex: 1 0 auto;
+  min-height: 44px;
+}
+html.phone .act-slot .ask-input {
+  flex-basis: 100%;
+  min-height: 44px;
+  padding: 10px 8px;
+  font-size: 16px;
+}
+html.tablet .act-slot .ask-input {
+  min-height: 44px;
+  padding: 10px 8px;
+}
+html.phone .act-slot .btns {
+  flex: 1;
+  margin: 0;
+}
+html.phone .sheet > footer .btn {
+  min-height: 36px;
+}
+html.phone .act-slot .btns .btn {
+  flex: 1;
+  justify-content: center;
+}
+html.phone .ask-goal,
+html.phone .pd .kv {
+  grid-template-columns: minmax(0, 1fr);
+}
+html.phone .set-line {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+html.phone .set-line h3 {
+  grid-column: 1 / -1;
+  font-size: 12px;
+}
+html.phone .set-more {
+  margin-left: 0;
+}
+
+/* ---------- スマホ：PCと同じ画面（シート）を全画面で開く ---------- */
+html.phone .ph-sheet .scrim {
+  position: fixed;
+  inset: 0 0 calc(var(--ph-tabs) + env(safe-area-inset-bottom));
+  z-index: 3;
+  display: block;
+  padding: 0;
+  background: var(--bg);
+  overflow: hidden;
+}
+html.phone .ph-sheet-root .scrim {
+  position: static;
+  display: block;
+  padding: 0;
+  background: none;
+  overflow: visible;
+}
+html.phone .sheet,
+html.phone .sheet.wide {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+/* 下のタブから直接開く画面は、ページ全体を送る */
+html.phone .ph-sheet-root .sheet {
+  height: auto;
+  background: none;
+}
+html.phone .sheet > header {
+  min-height: 52px;
+  padding: calc(4px + env(safe-area-inset-top)) 8px 4px;
+  background: var(--surface);
+}
+html.phone .ph-sheet-root .sheet > header {
+  display: none;
+}
+html.phone .sheet > header .close {
+  display: none;
+}
+html.phone .sheet .btn.icon {
+  min-width: 44px;
+  min-height: 44px;
+}
+html.phone .sheet > .content {
+  padding: 12px 16px 24px;
+}
+html.phone .ph-sheet-root .sheet > .content {
+  padding: 0;
+  overflow: visible;
+}
+html.phone .sheet > footer {
+  flex-wrap: wrap;
+  padding: 8px 16px;
+  background: var(--surface);
+}
+html.phone .ph-sheet-root .sheet > footer {
+  position: sticky;
+  bottom: calc(var(--ph-tabs) + env(safe-area-inset-bottom));
+  margin: 16px -16px 0;
+}
+/* 枠はボタンに付け、上下の余白で押せる範囲を44pxに広げる */
+html.phone .seg {
+  max-width: 100%;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  overflow-x: auto;
+}
+html.phone .seg button {
+  position: relative;
+  flex: none;
+  min-height: 32px;
+  border: 1px solid var(--line-strong);
+  border-left-width: 0;
+  white-space: nowrap;
+}
+html.phone .seg button:first-child {
+  border-left-width: 1px;
+  border-radius: 6px 0 0 6px;
+}
+html.phone .seg button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+html.phone .seg button::after {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
+}
+html.phone .t {
+  display: block;
+  overflow-x: auto;
+}
+.ph-header > .tabbar {
+  margin: 0 -16px -8px;
+  padding: 0 16px;
+  border-bottom: 0;
+}
+.pickbox > .tabbar {
+  margin: 0 0 12px;
+}
+.ph-seg {
+  margin: 8px 0 0;
+}
+.ph-main .ph-seg {
+  margin: 0 0 16px;
+}
+.ph-main[hidden] {
+  display: none;
+}
+/* 本文の広い表や長いパスで、カードが画面より広がらないよう、列の幅を画面までにする */
+.ph-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.ph-rows {
+  list-style: none;
+  margin: 0 0 24px;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.ph-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.ph-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ph-row.gone {
+  color: var(--text-3);
+}
+.ph-row-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.ph-row-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+/* 補足は折り返して全部見せる（Q132 (5)） */
+.ph-row-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--text-3);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.ph-row .avatar {
+  flex: none;
+}
+/* 社員の状態。待っているものだけを強める */
+.ph-st {
+  flex: none;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.ph-st.on {
+  color: var(--accent);
+  font-weight: 600;
+}
+.ph-group {
+  margin-top: 24px;
+}
+.ph-group .mhead {
+  margin-bottom: 8px;
+}
+.ph-row-count {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  line-height: 24px;
+  text-align: center;
+}
+.ph-row-go {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* 部屋：見出し・やり取り・下の入力欄 */
+.ph-main.ph-room-main {
+  padding: 0 0 calc(var(--ph-tabs) + env(safe-area-inset-bottom));
+}
+.ph-room {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - var(--ph-tabs) - env(safe-area-inset-bottom));
+}
+.ph-room-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: calc(4px + env(safe-area-inset-top)) 16px 4px 4px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.ph-back {
+  min-width: 44px;
+  min-height: 44px;
+}
+.ph-room .room-head {
+  padding: 12px 16px;
+}
+.ph-room .timeline {
+  flex: 1;
+  padding: 16px;
+  overflow: visible;
+}
+.ph-room .composer {
+  position: sticky;
+  bottom: calc(var(--ph-tabs) + env(safe-area-inset-bottom));
+  background: var(--surface);
+}
+/* 横に並べる作りは、スマホでは縦に積む */
+html.phone body {
+  overflow-x: hidden;
+}
+html.phone .split,
+html.phone .pf-split,
+html.phone .field,
+html.phone .pf-main .field,
+html.phone .row {
+  grid-template-columns: minmax(0, 1fr);
+}
+html.phone .split > .list {
+  display: flex;
+  overflow-x: auto;
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+}
+html.phone .ph-sheet-root .sheet > footer {
+  background: var(--bg);
+  border-top: 0;
+}
+html.phone .field .help,
+html.phone .row .note {
+  grid-column: 1;
+}
+/* 見た目を選ぶ：できあがりを上に止め、パーツだけを流す */
+html.phone .look-panel {
+  position: static;
+  padding: 0 0 16px;
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+}
+html.phone .look-sheet > .content,
+html.phone .ph-sheet-root .look-sheet > .content {
+  display: block;
+  padding: 0;
+}
+html.phone .lp-view {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+html.phone .ph-sheet-root .lp-view {
+  top: 0;
+  margin: 0 -16px;
+}
+html.phone .lp-view .figure.big {
+  width: 104px;
+  height: 144px;
+}
+html.phone .lp-view .figure.big canvas {
+  width: 72px;
+}
+html.phone :is(.lp-sizes, .lp-view .lkhelp) {
+  display: none;
+}
+html.phone .lp-acts {
+  flex: 1;
+}
+html.phone .lp-acts .btn {
+  flex: 1 0 100%;
+}
+html.phone .lp-scroll {
+  padding: 0 16px 16px;
+  overflow: visible;
+}
+html.phone .lp-section {
+  gap: 8px;
+  padding: 8px 0 16px;
+}
+html.phone .lp-head {
+  min-height: 44px;
+}
+html.phone .lp-lock {
+  height: 44px;
+}
+/* 色は横に流して、パーツの絵を早く見せる */
+html.phone .lp-color {
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+html.phone .lp-label {
+  width: auto;
+}
+html.phone .lp-color .sws {
+  order: 3;
+  flex: 1 0 100%;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 8px 4px;
+}
+html.phone .lp-color .sws > * {
+  flex: none;
+}
+html.phone .lp-color .sw-c {
+  position: relative;
+  width: 36px;
+  height: 36px;
+}
+/* 押せる範囲は44px */
+html.phone .lp-color .sw-c::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+html.phone .lp-free {
+  height: 44px;
+}
+html.phone .look-sheet > footer > .btn {
+  flex: 1;
+  justify-content: center;
+}
+html.phone .look-sheet > footer > .notice {
+  flex: 1 0 100%;
+}
+
+/* 本人確認の画面（下から出す） */
+.ph-verify-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(35, 33, 29, 0.32);
+}
+.ph-verify {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  padding: 24px 16px calc(16px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-radius: 16px 16px 0 0;
+}
+.ph-verify:focus {
+  outline: none;
+}
+.ph-verify-text {
+  margin: 0 0 8px;
+}
+.ph-card {
+  scroll-margin-top: 64px;
+}
+.ph-card.focus .ask {
+  border-color: var(--accent);
+}
+.field input[type="time"] {
+  width: 160px;
+}
+/* PCに接続できない間の帯（黄はこの警告にだけ使う） */
+.ph-offline {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  gap: 4px;
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+  background: #f6eddb;
+  color: #6b4e10;
+  border-bottom: 1px solid #e6d6b4;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ph-offline-title {
+  font-weight: 600;
+}
+/* 新しい版の知らせ。黄は「PCに接続できません」だけに使う（要件「画面の見た目」） */
+.ph-new {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 16px;
+  background: var(--surface);
+  color: inherit;
+  border-bottom-color: var(--line-strong);
+}
+/* タブレット（PCと同じ構成。要件「タブレットからの操作」）：帯はオフィスの上に重ね、本人確認は中央に出す */
+html.tablet body {
+  -webkit-text-size-adjust: 100%;
+}
+html.tablet .ph-offline {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 45;
+}
+html.tablet .ph-verify-scrim {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+html.tablet .ph-verify {
+  max-width: 440px;
+  padding: 24px;
+  border-radius: 8px;
+}
+.device-tab .btn.ph-btn {
+  width: auto;
+  height: 44px;
+  margin-top: 8px;
+}
+.device-tab .ph-dl {
+  margin-bottom: 8px;
+}
+.device-tab .ph-note {
+  margin: 16px 0 0;
+}
+/* タブレット：押せる場所は44pt以上（要件「タブレットからの操作」の大きさ） */
+html.tablet :where(.btn, .tool, .seg button, .sheet .btn.icon, .nav-item) {
+  min-height: 44px;
+}
+html.tablet :where(.tool, .sheet .btn.icon) {
+  min-width: 44px;
+}
+html.tablet .tool,
+html.tablet .dock .btn.primary {
+  height: 44px;
+}
+html.tablet .layout-bar .btn {
+  height: 44px;
+}
+html.tablet .nav-add {
+  width: 44px;
+  height: 44px;
+  margin-right: 0;
+}
+/* 部署の札：見た目は変えず、つかめる範囲を44ptにする */
+html.tablet .of-viewport.editing .of-plaque:not(.static)::after {
+  content: "";
+  position: absolute;
+  inset: -12px 0;
+}
+html.tablet .dock .grip {
+  width: 28px;
+  height: 44px;
+}
+html.tablet :where(.field input:not([type="checkbox"], [type="radio"]), .field select, .ph-input) {
+  min-height: 44px;
+}
+/* タブレットの Message：端と角をつかむ範囲を44ptにする（外側に30pt、内側に14pt） */
+html.tablet .msg {
+  overflow: visible;
+}
+html.tablet .msg-top {
+  border-radius: 8px 8px 0 0;
+}
+html.tablet .msg-inner {
+  overflow: hidden;
+  border-radius: 0 0 8px 8px;
+}
+html.tablet .msg-top .tool {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+}
+html.tablet .rz[data-dir="l"],
+html.tablet .rz[data-dir="r"] {
+  top: 22px;
+  bottom: 22px;
+  width: 44px;
+}
+html.tablet .rz[data-dir="l"] {
+  left: -30px;
+}
+html.tablet .rz[data-dir="r"] {
+  right: -30px;
+}
+html.tablet .rz[data-dir="t"],
+html.tablet .rz[data-dir="b"] {
+  left: 22px;
+  right: 22px;
+  height: 44px;
+}
+html.tablet .rz[data-dir="t"] {
+  top: -30px;
+}
+html.tablet .rz[data-dir="b"] {
+  bottom: -30px;
+}
+html.tablet .rz[data-dir="tl"],
+html.tablet .rz[data-dir="tr"],
+html.tablet .rz[data-dir="bl"],
+html.tablet .rz[data-dir="br"] {
+  width: 44px;
+  height: 44px;
+}
+html.tablet .rz[data-dir="tl"] {
+  left: -30px;
+  top: -30px;
+}
+html.tablet .rz[data-dir="tr"] {
+  right: -30px;
+  top: -30px;
+}
+html.tablet .rz[data-dir="bl"] {
+  left: -30px;
+  bottom: -30px;
+}
+html.tablet .rz[data-dir="br"] {
+  right: -30px;
+  bottom: -30px;
+}
+.light {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.light-h {
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.light-text {
+  margin: 0;
+  line-height: 1.7;
+}
+.mobile-next {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.mobile-next-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.mobile-next-steps {
+  margin: 0;
+  padding-left: 24px;
+  line-height: 1.7;
+}
+.mobile-next-link {
+  color: var(--accent);
+}
+.mobile-revoked {
+  margin-top: 16px;
+  color: var(--text-2);
+}
+.mobile-revoked-summary {
+  cursor: pointer;
+}
+.mobile-revoked-list {
+  margin: 8px 0 0;
+  padding-left: 24px;
+}
+
+/* 初回の案内（Setup.tsx） */
+.setup-state {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.setup-state-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.setup-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--danger);
+  border: 1px solid currentColor;
+}
+.setup-mark.ok {
+  color: var(--accent);
+}
+.setup-steps {
+  margin: 0 0 16px;
+  padding-left: 24px;
+  line-height: 1.7;
+}
+.setup-steps > li + li {
+  margin-top: 8px;
+}
+.setup-command {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.setup-command-text {
+  flex: 1;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.setup-warn {
+  padding: 12px 16px;
+  border-left: 4px solid var(--danger);
+  background: var(--surface-2);
+}
+.setup-link {
+  color: var(--accent);
+}
+.setup-overview {
+  margin: 0 0 16px;
+  padding-left: 24px;
+  line-height: 1.7;
+}
+.setup-overview > li + li {
+  margin-top: 16px;
+}
+.setup-overview-title,
+.setup-overview-text {
+  display: block;
+}
+
+/* 新しい版のお知らせ（Update.tsx） */
+.update-chip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 4px 4px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+/* アップデートの画面（Update.tsx） */
+.update-changes {
+  margin: 0 0 16px;
+  padding-left: 24px;
+  line-height: 1.7;
+}
+.update-progress {
+  display: flex;
+}
+.update-progress .bar {
+  flex: 1;
+}
+.update-progress .bar i {
+  background: var(--accent);
+}
+
+/* 設定 › アクセス権限：安全装置（Q113） */
+.safety {
+  margin: 0;
+  display: grid;
+  gap: 0;
+  font-size: 13px;
+}
+.safety-item {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 4px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.safety-item:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.safety dt {
+  font-weight: 600;
+}
+.safety dd {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  line-height: 1.6;
+}
+@media (max-width: 720px) {
+  .safety-item {
+    grid-template-columns: 1fr;
+  }
+}
+.own-caps {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+/* 設定 › 接続（Q112） */
+.conn-bad {
+  color: var(--danger);
+}
+.conn-status {
+  margin-bottom: 16px;
+}
+.token-steps {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.token-steps ol {
+  margin: 8px 0 0;
+  padding-left: 24px;
+  line-height: 1.6;
+}
+.level-guide {
+  margin-top: 16px;
+  font-size: 13px;
+}
+.level-guide summary,
+.token-steps summary {
+  cursor: pointer;
+}
+.level-guide .safety {
+  margin-top: 8px;
+}
+.risk-confirm {
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-left: 2px solid var(--danger);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.risk-confirm .risk-h {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+.risk-confirm .risk-list {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+.risk-confirm .row-actions {
+  margin-top: 12px;
+}
+.risk-confirm .level-note {
+  margin-bottom: 12px;
+}
+/* 危なさ・効く安全装置・いまの状態：項目名を左にそろえた短い行 */
+.level-note {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.level-note > div {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 8px;
+}
+.level-note .k {
+  color: var(--text-3);
+}
+.limits {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.limits label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.limits input {
+  width: 72px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* 接続・権限の選択肢と入力を、ほかの入力欄とそろえる */
+.conn-repos select,
+.gh-cap select,
+.repo-add input,
+.limits input {
+  height: 32px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  background: var(--surface);
+}
+table.conn-repos td {
+  vertical-align: middle;
+}
+table.conn-repos td.act {
+  text-align: right;
+  width: 1%;
+}
+.repo-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.repo-add input {
+  width: 240px;
+}
+.danger-zone {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.gh-caps {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.gh-cap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  font-size: 13px;
+}
+.gh-cap .mono {
+  min-width: 160px;
+}
+.gh-cap select {
+  width: auto;
+  min-width: 200px;
+}
+.gh-caps .level-note {
+  margin-top: 8px;
+}
+
+/* 設定 › アクセス権限：アプリ全体で使える操作を縦に並べ、GitHub を選ぶと接続の設定を開く（Q112） */
+.cap-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.cap-list > li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cap-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.cap-name {
+  font-weight: 600;
+}
+.cap-what {
+  margin: 4px 0 0 24px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
+.ask-fields .pre {
+  white-space: pre-wrap;
+}
+@media (pointer: coarse) {
+  .lang-list .cap-row,
+  .lang-list .host-row {
+    min-height: 44px;
+  }
+}
+/* 社員の権限：アクセス権限と同じ縦の並びを、入力欄の中で詰めて使う */
+.cap-list.compact {
+  border-top: 0;
+}
+.cap-list.compact > li {
+  padding: 8px 0;
+}
+.cap-list.compact > li:first-child {
+  padding-top: 4px;
+}
+.cap-list.compact .cap-row {
+  font-size: 13px;
+}
+.cap-list.compact .cap-name {
+  font-weight: 400;
+}
+.cap-list.compact .gh-caps {
+  margin: 8px 0 4px 24px;
+}
+.cap-detail {
+  margin: 16px 0 4px 24px;
+  padding-left: 16px;
+  border-left: 1px solid var(--line-strong);
+}
+.cap-detail > .muted:first-child {
+  margin-top: 0;
+}
+/* iOS での確認に要るもの（Q119） */
+.ios-parts {
+  list-style: none;
+  margin: 8px 0 16px;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.ios-part {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 14px;
+}
+.ios-part .cap-name {
+  min-width: 160px;
+}
+.ios-missing {
+  font-weight: 600;
+  color: var(--text);
+}
+.ios-parts .cap-what {
+  margin: 4px 0 8px;
+}
+/* 「iPhone に入れる」などで足りないものと直し方（設定 › 外部ツール） */
+.iphone-missing {
+  margin: 0 0 16px;
+  padding-left: 24px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.iphone-missing li + li {
+  margin-top: 4px;
+}
+/* 設定 › 外部ツールの Godot：AIDC のスキルの中身（読むだけ） */
+.godot-skill {
+  margin: 0 0 16px;
+}
+.godot-skill summary {
+  cursor: pointer;
+  font-size: 14px;
+}
+.godot-skill pre {
+  margin: 8px 0 0;
+  padding: 16px;
+  max-height: 480px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+/* 設定 › 外部ツール（v0.117）：どの欄も、状態・何に使うか・接続の手順・確かめ直す・接続の設定の順 */
+.tools-intro {
+  margin: 0 0 8px;
+}
+.tool-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+.tool-head h3 {
+  margin-bottom: 0;
+}
+.tool-state {
+  font-size: 14px;
+}
+.tool-state.ok {
+  color: var(--accent);
+  font-weight: 600;
+}
+.tool-state.need {
+  color: var(--text);
+  font-weight: 600;
+}
+.tool-purpose {
+  margin: 8px 0 0;
+}
+.tool-steps {
+  margin: 8px 0 16px;
+  font-size: 14px;
+}
+.tool-steps summary {
+  cursor: pointer;
+}
+.tool-steps ol {
+  margin: 8px 0 0;
+  padding-left: 24px;
+  line-height: 1.6;
+}
+.tool-steps li + li {
+  margin-top: 4px;
+}
+/* 設定 › アクセス権限：選んだ操作の準備ができていないときの案内 */
+.cap-ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+/* 書き込み先の外への書き込みを止めたファイル（ステップの詳細） */
+.pflow-denied {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+/* 使い方 › 動作範囲（Q116）。止めている操作は点線と薄い文字で示す */
+.scope-figure {
+  margin: 16px 0;
+  /* スマホなど狭い幅では、文字が小さくなりすぎないよう横に送って見る */
+  overflow-x: auto;
+}
+.scope-figure figcaption {
+  margin-top: 8px;
+}
+.scope-diagram {
+  display: block;
+  width: 100%;
+  min-width: 640px;
+  max-width: 820px;
+  height: auto;
+}
+.scope-diagram .sd-mac {
+  fill: none;
+  stroke: var(--line-strong);
+}
+.scope-diagram .sd-fence {
+  fill: var(--accent-weak);
+  stroke: var(--accent);
+  stroke-dasharray: 6 4;
+}
+.scope-diagram .sd-label {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--text-2);
+}
+.scope-diagram .sd-label.accent {
+  fill: var(--accent);
+}
+.scope-diagram .sd-node rect {
+  fill: var(--surface);
+  stroke: var(--line-strong);
+}
+.scope-diagram .sd-title {
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--text);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.scope-diagram .sd-sub {
+  font-size: 12px;
+  fill: var(--text-2);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.scope-diagram .sd-node.off rect {
+  fill: var(--surface-2);
+  stroke-dasharray: 4 3;
+}
+.scope-diagram .sd-node.off .sd-title,
+.scope-diagram .sd-node.off .sd-sub {
+  fill: var(--text-3);
+}
+.scope-diagram .sd-arrows line,
+.scope-diagram .sd-arrows path {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.25;
+  marker-end: url(#sd-arrow);
+}
+.scope-diagram .sd-arrows .off {
+  stroke-dasharray: 4 3;
+  opacity: 0.6;
+}
+.scope-diagram .sd-edge {
+  font-size: 12px;
+  fill: var(--text-3);
+  text-anchor: middle;
+}
+.scope-diagram .sd-edge.end {
+  text-anchor: end;
+}
+.scope-diagram .sd-edge.start {
+  text-anchor: start;
+}
+.table-scroll {
+  overflow-x: auto;
+}
+table.scope-table td:first-child {
+  white-space: nowrap;
+  font-weight: 600;
+}
+table.scope-table td:last-child {
+  min-width: 200px;
+}
+table.scope-table tr.scope-group th {
+  padding-top: 16px;
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--surface-2);
+}
+/* 使い方 › AIDC の考え方（Q116）：方針の一文と、Claude Code・AIDC の分け方の表 */
+.guide-policy {
+  margin: 8px 0 16px;
+  padding-left: 12px;
+  border-left: 3px solid var(--accent);
+  font-weight: 600;
+}
+table.policy-table td:first-child {
+  white-space: nowrap;
+  font-weight: 600;
+}
+table.policy-table td:last-child {
+  min-width: 200px;
+}
+.policy-list {
+  margin: 0;
+  padding-left: 16px;
+}
+.policy-list li + li {
+  margin-top: 4px;
+}
+
+/* 社員の権限（Q121）：部署の管理に置く「社員 × 権限」の一覧。スマホでは社員ごとに権限を縦に並べる */
+table.caps-t th,
+table.caps-t td {
+  text-align: center;
+}
+table.caps-t thead th {
+  white-space: normal;
+  word-break: auto-phrase;
+  vertical-align: bottom;
+  line-height: 1.4;
+}
+table.caps-t tr > th:first-child {
+  text-align: left;
+  white-space: nowrap;
+}
+table.caps-t tbody th {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+}
+table.caps-t tr.all th {
+  font-weight: 600;
+}
+table.caps-t tr.all th,
+table.caps-t tr.all td {
+  border-bottom: 1px solid var(--line-strong);
+}
+table.caps-t small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+table.caps-t thead small {
+  overflow-wrap: anywhere;
+}
+table.caps-t tr.changed > th:first-child {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.cap-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 32px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.cap-cell-t {
+  display: none;
+}
+.cap-cell select {
+  height: 32px;
+  max-width: 160px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  background: var(--surface);
+}
+.cap-lack {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 12px;
+  padding: 8px 0 8px 12px;
+  border-left: 2px solid var(--danger);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.cap-lack .btn {
+  flex: none;
+}
+.cap-risk {
+  margin-top: 16px;
+  font-size: 13px;
+}
+.cap-risk .level-note {
+  margin-top: 8px;
+}
+/* 設定 › アクセス権限：持っている人数と、持たせる画面への入口 */
+.cap-hand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 16px 0;
+  font-size: 13px;
+}
+.cap-hand p {
+  margin: 0;
+}
+.cap-hand .btn {
+  flex: none;
+}
+.cap-holders {
+  vertical-align: middle;
+  margin-left: 12px;
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.cap-holders.none {
+  color: var(--danger);
+}
+/* 配属・任命の画面で、その人の権限を確かめて変える */
+.assign-caps {
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.field .assign-caps {
+  margin-top: 12px;
+}
+.assign-caps .k {
+  margin-right: 8px;
+  color: var(--text-3);
+}
+.assign-strong {
+  margin: 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--accent);
+  font-weight: 600;
+}
+.assign-act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.madd-person + .madd-person {
+  border-top: 1px solid var(--line);
+}
+.madd-person .assign-caps {
+  padding: 0 16px 12px 40px;
+}
+@media (pointer: coarse) {
+  .cap-cell {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .cap-cell select {
+    height: 44px;
+  }
+}
+html.phone table.caps-t,
+html.phone table.caps-t tbody,
+html.phone table.caps-t tr,
+html.phone table.caps-t tbody th,
+html.phone table.caps-t td {
+  display: block;
+  text-align: left;
+}
+html.phone table.caps-t thead {
+  display: none;
+}
+html.phone table.caps-t tbody tr {
+  padding: 16px 0 8px;
+  border-bottom: 1px solid var(--line-strong);
+}
+html.phone table.caps-t tbody tr > th:first-child,
+html.phone table.caps-t tbody tr > td {
+  padding: 0 0 0 8px;
+  border-bottom: 0;
+}
+html.phone .cap-cell {
+  display: flex;
+  justify-content: flex-start;
+  min-height: 44px;
+}
+html.phone .cap-cell-t {
+  display: inline;
+}
+html.phone .cap-hand,
+html.phone .cap-lack {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* ── 動かしてみる（Q122） ── */
+.try p {
+  margin: 0 0 12px;
+}
+.try .sub {
+  display: block;
+}
+.try-list {
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+.try-list legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+.try-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+.try-item input {
+  margin: 4px 0 0;
+  accent-color: var(--accent);
+}
+.try-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.try-failed {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+.try-failed p:last-child {
+  margin: 0;
+}
+.try-failed pre {
+  max-height: 200px;
+  margin: 8px 0 0;
+  overflow: auto;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* 窓の帯の高さ（56px）と送る欄の幅（360px）は apps/desktop/src/try-layout.ts と合わせる */
+.tryw {
+  position: relative;
+  height: 100%;
+}
+.tryw-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.tryw-bar .seg {
+  margin: 0 8px 0 0;
+}
+.tryw-bar .btn.on {
+  background: var(--accent-weak);
+}
+.tryw-space {
+  flex: 1;
+}
+.tryw-panel {
+  position: absolute;
+  top: 56px;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  width: 360px;
+  padding: 16px;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  overflow: auto;
+}
+.tryw-panel h2,
+.tryw-panel p {
+  margin: 0;
+}
+.tryw-panel h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.tryw-panel img {
+  max-width: 100%;
+  max-height: 280px;
+  border: 1px solid var(--line);
+}
+.tryw-text {
+  align-self: stretch;
+}
+.tryw-text textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  resize: vertical;
+}
+.tryw-down {
+  max-width: 640px;
+  margin: 24px auto;
+  padding: 0 24px;
+}
+.tryw-down .try-failed,
+.try .try-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.tryw-down p,
+.try .try-failed p {
+  margin: 0;
+}
+.try-failed details {
+  max-width: 100%;
+}
+.tryw-note {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  margin: 0;
+  padding: 0 8px;
+  line-height: 24px;
+}
+
+/* 動かしてみるを、スマホ・タブレットの画面いっぱいに出す */
+.tryr {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--surface);
+}
+.tryr-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.tryr .btn {
+  min-height: 44px;
+}
+.tryr-bar .btn.icon {
+  min-width: 44px;
+}
+.tryr-bar .btn.on {
+  background: var(--accent-weak);
+}
+.tryr-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tryr-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.tryr-main > [role="status"],
+.tryr-error {
+  margin: 0;
+  padding: 24px 16px;
+}
+.tryr-app {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+.tryr-panel {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  width: min(100%, 420px);
+  padding: 16px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+.tryr-panel h2,
+.tryr-panel p,
+.tryr-panel .try-acts {
+  margin: 0;
+}
+.tryr-panel h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.tryr-panel img {
+  max-width: 100%;
+  max-height: 320px;
+  border: 1px solid var(--line);
+}
+
+/* Expo Go に届ける（Q122 (8)） */
+.expo-published,
+.expo-confirm,
+.expo-stop {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.expo-open {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.expo-qr {
+  width: 160px;
+  height: 160px;
+  flex: none;
+  border: 1px solid var(--line);
+}
+.expo-stop {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.expo-stop ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.expo-preview dd {
+  margin-bottom: 4px;
+}
+
+/* 権限プロンプト（Q123）：コマンドやファイルの場所そのものを、折り返して等幅で見せる */
+.op-detail {
+  margin: 8px 0 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-2);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 160px;
+  overflow: auto;
+}
+.op-warn {
+  margin: 8px 0 0;
+  padding: 8px;
+  border-left: 4px solid var(--danger);
+  color: var(--text);
+  background: var(--surface-2);
+}
+.op-rule {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.op-rule .sub,
+.op-log .sub {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.op-log {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.op-log li {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.op-log .when {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.op-log .what {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.op-log b {
+  font-weight: 600;
+}
+.opt input {
+  accent-color: var(--accent);
+}
+
+/* スキル・プラグイン・MCP（Q125）：設定の一覧と、社員・役割に付ける欄 */
+.tool-kind {
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.tool-kind > legend,
+.tool-group > legend {
+  font-weight: 600;
+  font-size: 14px;
+  padding: 0;
+}
+.tool-kind > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 4px;
+}
+.tool-kind > p {
+  clear: both;
+  margin: 0 0 8px;
+}
+.tool-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.tool-list > li {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.tool-list .cap-what.clamp {
+  margin-left: 24px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tool-scan {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.tool-tag {
+  font-size: 12px;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.tool-tag.warn {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.tool-new-note {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 2px solid var(--accent);
+  font-size: 13px;
+}
+.tool-group {
+  margin: 8px 0 0 24px;
+  padding: 0;
+  border: 0;
+}
+.tool-group > legend {
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.tool-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 4px 0 0 24px;
+}
+
+/* 素材棚（Q126） */
+.asset-downloads li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+td .asset-sub {
+  display: block;
+}
+.doc-name .tool-tag,
+.checks .tool-tag,
+ul.plain .tool-tag {
+  margin-left: 8px;
+}
+
+/* ── 資料のフォルダの表示（要件 Q129、v0.128。M24）───────── */
+.fb {
+  display: grid;
+  gap: 12px;
+}
+.fb-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 13px;
+}
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.crumb-sep {
+  color: var(--text-3);
+}
+.fb-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-3);
+}
+.fb-search input {
+  height: 100%;
+  border: 0;
+  outline: 0;
+  width: 184px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: none;
+}
+.fb-search:focus-within {
+  border-color: var(--accent);
+}
+.fb .fb-view {
+  margin-bottom: 0;
+}
+.fb .fb-view button {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+}
+.fb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fb-item {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+.fb-item:hover {
+  background: var(--hover);
+}
+.fb-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.fb-thumb {
+  display: grid;
+  place-items: center;
+  height: 88px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-3);
+  overflow: hidden;
+}
+.fb-thumb.folder {
+  border-color: transparent;
+  background: none;
+}
+.fb-thumb .i {
+  width: 32px;
+  height: 32px;
+}
+.fb-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.fb-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.fb-sub {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--text-3);
+}
+/* CEOが読む資料の印（緑1色。要件 Q129 (3)） */
+.ceo-mark {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--accent);
+  background: var(--accent-weak);
+  vertical-align: middle;
+}
+.doc-name .ceo-mark {
+  margin: 0 0 0 4px;
+}
+.fb-item.ceo .fb-thumb {
+  border-color: var(--accent);
+}
+.fb-item.ceo .fb-thumb.folder {
+  color: var(--accent);
+}
+@media (max-width: 720px) {
+  .fb-grid {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  }
+  .fb-search {
+    flex: 1 1 100%;
+  }
+  .fb-search input {
+    width: 100%;
+  }
+}
+/* メッセージと依頼のカードに添えた資料：CEO向けだけを出し、ほかは畳む（要件 Q129 (4)） */
+.doc-chips {
+  margin-top: 4px;
+}
+.doc-chips .ask-docs {
+  margin-top: 4px;
+}
+.doc-chips .ceo-mark {
+  margin: 0 0 0 4px;
+}
+.doc-chips > .link {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 24px;
+}
+html:is(.phone, .tablet) .doc-chips > .link {
+  min-height: 44px;
+}
+.doc-chips .fb {
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+/* ── 素材の札・検索・絞り込み（要件 Q126 (7)、v0.128。M24）───────── */
+.asset-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.asset-filters select {
+  width: auto;
+  max-width: 100%;
+  height: 32px;
+}
+.asset-filters .check {
+  margin: 0;
+}
+.asset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(224px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.asset-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+}
+button.asset-card {
+  cursor: pointer;
+}
+button.asset-card:hover {
+  border-color: var(--line-strong);
+  background: var(--hover);
+}
+.asset-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.asset-card.on,
+button.asset-card.on:hover {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+}
+.asset-card.fresh {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.asset-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+.asset-card.on .asset-icon {
+  color: var(--accent);
+  background: var(--surface);
+}
+.asset-tick {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+}
+.asset-tick svg {
+  width: 12px;
+  height: 12px;
+}
+.asset-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.asset-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.asset-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.asset-sub .tool-tag {
+  margin: 0;
+}
+.asset-memo {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.asset-pick .asset-grid {
+  max-height: 320px;
+  overflow: auto;
+}
+.asset-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 32px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--accent-weak);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.chip svg {
+  width: 12px;
+  height: 12px;
+  color: var(--text-2);
+}
+.chip:hover svg {
+  color: var(--text);
+}
+.chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.asset-downloads .check {
+  margin: 0;
+}
+.asset-bulk li {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.asset-form .btns {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+/* 横に開く別の画面（登録と編集。押した場所から動かずに書ける） */
+.scrim:has(> .sheet.side) {
+  justify-content: flex-end;
+  padding: 0;
+}
+.sheet.side {
+  width: min(480px, 100%);
+  height: 100%;
+  max-height: none;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+}
+html:is(.phone, .tablet) .chip {
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 22px;
+}
+.field .asset-filters select {
+  width: auto;
+  min-width: 0;
+}
+.field .asset-filters .fb-search input {
+  width: 184px;
+}
+
+/* ---------- 毎日使う画面（段階2） ---------- */
+/* 長い本文を行数で切る。続きはその場に開く */
+.clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.clamp.open {
+  display: block;
+}
+.clamp-more {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+}
+.ask-from {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+.room-head.with-act {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.room-head.with-act .seg,
+.ph-inbox-head .seg {
+  margin: 0;
+}
+/* 依頼のコメントは1行から始め、書くと伸びる */
+.ask .ask-input {
+  min-height: 32px;
+  padding: 5px 8px;
+  field-sizing: content;
+}
+html.phone .ask .ask-input {
+  min-height: 44px;
+  padding: 9px 12px;
+}
+.ask-options.tight {
+  gap: 0;
+}
+.ask-options.tight .opt {
+  padding: 4px 8px;
+  border-color: transparent;
+}
+.ask-options.tight .opt.on {
+  border-color: var(--accent);
+}
+html.phone .ask-options.tight .opt {
+  min-height: 44px;
+  align-content: center;
+}
+.seg.sm button {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+/* 計画書の確認 */
+.plan-result {
+  order: -2;
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+}
+.act-slot.plan-act .btns {
+  flex-wrap: nowrap;
+}
+.ps-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.ps-head .link {
+  font-size: 13px;
+}
+.ps-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.ps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px 208px;
+  align-items: center;
+  gap: 0 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.ps-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.ps-name:hover b {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ps-name b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ps-name svg.i {
+  align-self: center;
+  width: 16px;
+  height: 16px;
+  color: var(--text-2);
+}
+.ps-name[aria-expanded="true"] svg.i {
+  transform: rotate(180deg);
+}
+.ps-out {
+  margin: 0 0 0 24px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ps-more {
+  grid-column: 1 / -1;
+  margin: 8px 0 0 24px;
+  padding: 12px;
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+.ov-idle {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 24px;
+}
+.ov-idle b {
+  margin-right: 8px;
+  font-weight: 600;
+}
+/* スマホ */
+.ph-inbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.ph-inbox-head .ph-count {
+  margin: 0;
+}
+.ph-inbox-head .ph-count-num {
+  font-size: 32px;
+  line-height: 44px;
+}
+html.phone .ph-hint {
+  align-items: center;
+  margin-bottom: 8px;
+  padding: 0 0 0 12px;
+}
+html.phone .ps {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 8px;
+}
+html.phone .ps-main {
+  grid-column: 1 / -1;
+}
+html.phone .ps-name {
+  min-height: 44px;
+  align-items: center;
+}
+html.phone .ps-ask .inline-check,
+html.phone .ps-head .link {
+  min-height: 44px;
+}
+html.phone .ps-who {
+  margin-left: 24px;
+}
+html.phone .clamp-more {
+  min-height: 44px;
+  margin-top: 0;
+}
+html.phone .plan-act .ask-input {
+  flex-basis: 100%;
+  min-height: 44px;
+}
+
+/* プロジェクト一覧の絞り込み */
+.pl-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+.pl-bar .seg {
+  margin: 0;
+}
+.seg-n {
+  margin-left: 4px;
+  color: var(--text-3);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+html.phone .pl-bar .seg button {
+  padding: 0 8px;
+}
+html.phone .pl-bar .fb-search {
+  flex: 1 0 100%;
+}
+/* 札の中で、文字を上下の中央に置く */
+.t .state {
+  display: inline-block;
+}
+.pl-more {
+  margin: 16px auto 0;
+}
+.pd-steps-h {
+  margin-top: 24px;
+}
+/* 全体進捗のボード */
+.board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(144px, 1fr));
+  align-items: start;
+  gap: 12px;
+  overflow-x: auto;
+}
+.lane {
+  min-height: 240px;
+  padding: 12px 8px 8px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.lane h3 {
+  display: flex;
+  gap: 8px;
+  margin: 0 4px 8px;
+  font-size: 13px;
+}
+.lane h3 .num {
+  color: var(--text-3);
+  font-weight: 400;
+}
+.lane.ceo h3,
+.lane.ceo h3 .num {
+  color: var(--accent);
+  font-weight: 600;
+}
+.bd-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bd-card {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+/* 狭い列でも、進み具合の棒が札からはみ出さない */
+.bd-card .progress {
+  display: flex;
+  width: 100%;
+}
+.bd-card .progress .bar {
+  flex: 0 1 96px;
+  width: auto;
+  min-width: 24px;
+}
+.bd-card:hover {
+  border-color: var(--line-strong);
+}
+.bd-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.bd-card b {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.bd-ask {
+  color: var(--accent);
+  font-weight: 600;
+}
+.bd-sub,
+.bd-empty {
+  color: var(--text-3);
+}
+.bd-empty {
+  margin: 4px;
+  font-size: 12px;
+}
+.bd-all {
+  margin: 8px 4px 4px;
+  font-size: 12px;
+}
+.ov-idle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+}
+html.phone .bd-card {
+  font-size: 13px;
+}
+html.phone .bd-card b {
+  font-size: 14px;
+}
+
+/* 送信欄の上の縁。引くと高さが変わる */
+.composer-grip {
+  position: absolute;
+  z-index: 1;
+  top: -6px;
+  right: 0;
+  left: 0;
+  height: 16px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.composer-grip::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  width: 32px;
+  height: 4px;
+  margin-left: -16px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+.composer-grip:hover::before {
+  background: var(--text-3);
+}
+.composer-grip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+html.phone .composer-grip,
+html.tablet .composer-grip {
+  top: -26px;
+  height: 44px;
+}
+html.phone .composer-grip::before,
+html.tablet .composer-grip::before {
+  top: 30px;
+}
+/* 「。」の後ろの空きがあるので、間を詰める */
+.composer .hint .with-more {
+  gap: 0;
+}
+html.phone .pd .tabbar {
+  gap: 0;
+}
+html.phone .pd .tabbar button {
+  padding: 8px;
+}
+html.phone .ov-idle .link {
+  min-height: 44px;
+}
+/* 16pxより小さいと、iPhone が入力のときに画面を拡大する */
+html.phone .composer textarea {
+  font-size: 16px;
+}
+
+/* ---------- 左に止める分類の一覧（設定・使い方。要件 Q132） ---------- */
+.sheet-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.sheet-side {
+  flex: none;
+  width: 240px;
+  border-right: 1px solid var(--line);
+  background: var(--surface-2);
+  overflow: auto;
+}
+.sheet-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.sheet-main > .sheet-tabs {
+  flex: none;
+}
+.sheet-main > .sheet-tabs > .tabbar {
+  margin: 0;
+  padding: 0 12px;
+}
+.sheet-main > .content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px 24px 24px;
+}
+.side-nav {
+  padding: 8px 0 16px;
+}
+.side-group {
+  display: grid;
+}
+.side-group + .side-group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.side-nav svg.i {
+  color: var(--text-3);
+}
+.side-nav button[aria-selected="true"] svg.i {
+  color: var(--accent);
+}
+.side-nav button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 12px 4px 16px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.side-nav button:hover {
+  background: var(--hover);
+}
+.side-nav button[aria-selected="true"] {
+  background: var(--accent-weak);
+  color: var(--text);
+  font-weight: 600;
+}
+.side-nav button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.side-mark {
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.foot-slot {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+}
+.settings .sub-h {
+  margin-top: 24px;
+}
+html.tablet .side-nav button {
+  min-height: 44px;
+}
+html.phone .sheet-body {
+  display: block;
+  flex: 1 1 auto;
+  overflow: auto;
+}
+html.phone .sheet-side {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  width: auto;
+  border: 0;
+  background: var(--surface);
+  overflow: visible;
+}
+html.phone .sheet-side > .tabbar {
+  gap: 0;
+  margin: 0;
+  padding: 0 8px;
+}
+html.phone .sheet-main {
+  display: block;
+}
+html.phone .sheet-main > .sheet-tabs > .tabbar {
+  padding: 0 8px;
+}
+html.phone .sheet-main > .content {
+  padding: 12px 16px 24px;
+  overflow: visible;
+}
+
+/* 押すと開く1行（外部ツールの一覧、使い方の操作の一覧） */
+.line-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.line-list > li {
+  border-bottom: 1px solid var(--line);
+}
+.line {
+  display: grid;
+  grid-template-columns: 192px minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 4px 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.line:hover {
+  background: var(--surface-2);
+  /* 文字の左端は見出しとそろえ、色だけを左右に広げる */
+  box-shadow:
+    -8px 0 0 var(--surface-2),
+    8px 0 0 var(--surface-2);
+}
+.line:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.line-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+.line-sub {
+  color: var(--text-3);
+}
+.line-end {
+  max-width: 240px;
+  color: var(--text-2);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.line-end.ok {
+  color: var(--accent);
+  font-weight: 600;
+}
+.line > svg.i {
+  width: 16px;
+  height: 16px;
+  color: var(--text-3);
+}
+.line[aria-expanded="true"] > svg.i {
+  transform: rotate(90deg);
+}
+.line-body {
+  list-style: disc;
+  margin: 0;
+  padding: 0 0 16px 16px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.line-body > li + li {
+  margin-top: 4px;
+}
+.log-row {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
+  font-size: 13px;
+}
+html.phone .line {
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  min-height: 56px;
+  padding: 8px 0;
+}
+html.phone .line-name {
+  grid-area: 1 / 1;
+}
+html.phone .line-sub {
+  grid-area: 2 / 1;
+}
+html.phone .line-end {
+  grid-area: 1 / 2 / 3 / 3;
+  max-width: 128px;
+}
+html.phone .line > svg.i {
+  grid-area: 1 / 3 / 3 / 4;
+}
+.tools-intro + .tool-group-sec {
+  margin-top: 16px;
+}
+.sheet-main .field select {
+  max-width: 100%;
+}
+.sheet-main > .content > .section > .btns {
+  margin-top: 16px;
+}
+html.tablet .tabbar button {
+  min-height: 44px;
+}
+html.phone .settings > footer {
+  flex-wrap: nowrap;
+}
+html.phone .settings > footer .note-left {
+  flex: 1;
+  min-width: 0;
+}
+html.phone .settings > footer .btn {
+  flex: none;
+}
+.tool-group-sec + .tool-group-sec {
+  margin-top: 24px;
+}
+.tool-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  margin: -4px 0 8px;
+}
+.tool-back svg.i {
+  width: 16px;
+  height: 16px;
+}
+
+/* 使い方 › AIDC の考え方 */
+.policy {
+  margin: 16px 0 0;
+  border-top: 1px solid var(--line);
+}
+.policy > div {
+  display: grid;
+  font-size: 14px;
+  grid-template-columns: 192px minmax(0, 1fr);
+  gap: 4px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.policy dt {
+  font-weight: 600;
+}
+.policy dd {
+  margin: 0;
+}
+.policy dd > p {
+  margin: 8px 0 0;
+}
+html.phone .policy > div {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 設定 › Claude Code の「スキル・プラグイン・MCP」：1件を1行にする */
+.tool-kind-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 32px;
+}
+.tool-kind-head > p {
+  margin: 0;
+}
+.tool-kind-head .tool-scan {
+  margin: 0;
+}
+.tool-list > li > .tool-line {
+  display: flex;
+}
+.tool-list > li > .with-more > .tool-line {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font-weight: 400;
+}
+.tool-line > :is(.chk, .tool-tag) {
+  flex: none;
+}
+/* 説明の左端をそろえる。長い名前は折り返さず、そのまま伸ばす */
+.tool-line .mono {
+  flex: none;
+  min-width: 144px;
+}
+.tool-desc {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.phone .tool-desc {
+  display: none;
+}
+
+/* 設定・使い方：見出しだけを左に出し、その中身を1段下げて、まとまりを形で示す */
+:is(.sheet-main, .grouped) {
+  --step: 24px;
+}
+html.phone :is(.sheet-main, .grouped) {
+  --step: 8px;
+}
+:is(.sheet-main, .grouped) .section:has(> :is(h3, .sec-head, .section-head, .tool-head, .mhead, .sec-bar)) {
+  padding-left: var(--step);
+}
+:is(.sheet-main, .grouped) .section > :is(h3, .sec-head, .section-head, .tool-head, .mhead, .sec-bar) {
+  margin-left: calc(-1 * var(--step));
+}
+:is(.sheet-main, .grouped) .section > :is(h3, .sec-head, .section-head, .tool-head, .mhead, .sec-bar),
+:is(.sheet-main, .grouped) .section > :is(.sec-head, .section-head, .tool-head, .mhead, .sec-bar) h3 {
+  font-size: 16px;
+}
+.sheet-main .section > .with-more:has(> .tool-purpose) {
+  margin-left: calc(-1 * var(--step));
+}
+/* 縦のタブレットは右の幅が足りないため、項目名の下に入力欄を積む */
+@media (max-width: 900px) {
+  html.tablet .sheet-side {
+    width: 200px;
+  }
+  html.tablet .sheet-main :is(.field, .policy > div) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html.tablet .sheet-main .field > :is(.help, .more-text) {
+    grid-column: 1;
+  }
+}
+/*
+ * 線は大きな見出しの境目にだけ引く。項目どうしは余白で分ける。
+ * 列のある表（送信先・変更の記録など）だけは、行を追えるように細い線を残す
+ */
+:is(.sheet-main, .grouped) .section + .section {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line-strong);
+}
+:is(.sheet-main, .grouped)
+  :is(
+    .field,
+    .row,
+    .status,
+    .safety,
+    .safety-item,
+    .cap-list,
+    .cap-list > li,
+    .tool-list > li,
+    .line-list,
+    .line-list > li,
+    .policy,
+    .policy > div,
+    .plain-list,
+    .plain-list li
+  ) {
+  border-top: 0;
+  border-bottom: 0;
+}
+:is(.sheet-main, .grouped) .section > :last-child:is(.field, .status, .line-list, .cap-list, .safety, .policy) {
+  padding-bottom: 0;
+}
+.sheet-main .row {
+  padding: 8px 0;
+}
+html.phone .sheet-main .seg button {
+  padding-inline: 8px;
+}
+
+/* 1つを選ぶ設定（RadioList）。枠のない普通のラジオ。説明つきは縦に、短いものは横に並べる */
+:is(:is(.sheet-main, .grouped) .field, .set-edit) .ask-options {
+  margin: 0;
+  gap: 4px;
+}
+:is(:is(.sheet-main, .grouped) .field, .set-edit) .opt,
+:is(:is(.sheet-main, .grouped) .field, .set-edit) .opt.on {
+  padding: 4px 0;
+  border: 0;
+}
+:is(:is(.sheet-main, .grouped) .field, .set-edit) .opt.off {
+  cursor: not-allowed;
+  color: var(--text-3);
+}
+:is(:is(.sheet-main, .grouped) .field, .set-edit) .opt.off .impact {
+  color: inherit;
+}
+:is(:is(.sheet-main, .grouped) .field, .set-edit) .ask-options.plain {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+html.phone :is(:is(.sheet-main, .grouped) .field, .set-edit) .opt,
+html.tablet :is(:is(.sheet-main, .grouped) .field, .set-edit) .opt {
+  min-height: 44px;
+  align-content: center;
+}
+html.phone :is(:is(.sheet-main, .grouped) .field, .set-edit) .opt {
+  font-size: 14px;
+}
+
+/* ---------- 設定の点検で直したところ（2026-12-30） ---------- */
+.sheet footer .note-left.foot-error,
+.sheet footer .note-left.foot-risk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--danger);
+}
+.need-text {
+  margin: 4px 0 0;
+}
+.tabbar .side-mark {
+  display: inline-block;
+  margin-left: 4px;
+}
+.line.still {
+  cursor: default;
+}
+.line.still:hover {
+  background: none;
+  box-shadow: none;
+}
+.log-row b,
+.setup-overview b {
+  font-weight: 600;
+}
+/* 開閉の見出しも、押せる範囲とフォーカスの形をほかのボタンとそろえる */
+.settings summary {
+  display: list-item;
+  min-height: 24px;
+}
+.settings summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.settings .cap-row {
+  min-height: 24px;
+}
+html.phone .switch,
+html.tablet .switch {
+  min-height: 44px;
+  padding-top: 0;
+}
+html.phone .field input:not([type="checkbox"], [type="radio"]),
+html.phone .field select {
+  min-height: 44px;
+}
+/* 16pxより小さいと、iPhone が入力のときに画面を拡大する */
+html.phone .field input:not([type="checkbox"], [type="radio"]),
+html.phone .field select,
+html.phone .field textarea {
+  font-size: 16px;
+}
+/* 図は幅に合わせて縮むため、縮んだあとに12pxになる大きさで書く */
+.scope-diagram .sd-sub,
+.scope-diagram .sd-edge,
+.scope-diagram .sd-label {
+  font-size: 14.5px;
+}
+.scope-diagram .sd-title {
+  font-size: 16px;
+}
+.cap-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+html:not(.tablet, .phone) .side-nav button {
+  min-height: 36px;
+}
+/* 設定 › ツール：許可、説明、準備の状態、設定を1行に置く。状態とボタンの縦の位置は、許可の有無で変えない */
+.tool-set {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tool-set > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 0;
+}
+.tool-set .tool-main > .cap-name {
+  font-size: 14px;
+}
+.tool-set .tool-main > .cap-name + .cap-what {
+  margin-left: 0;
+}
+.tool-ready {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.tool-ready.ok {
+  color: var(--accent);
+}
+.tool-staff {
+  margin-left: 12px;
+  color: var(--text-2);
+}
+.tool-staff.none {
+  color: var(--danger);
+}
+/* 分類の中から別の画面を開く1行。上の項目の名前と左端をそろえる */
+.open-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 0;
+}
+.open-row .btn {
+  grid-column: 3;
+}
+.open-row .cap-name {
+  font-size: 13px;
+}
+.open-row .cap-what {
+  margin-left: 0;
+}
+html.phone .open-row .btn,
+html.tablet .open-row .btn {
+  min-height: 44px;
+}
+
+/* ---------- 人事（社員・部署・役割。要件 Q132） ---------- */
+/* 左の一覧。目次（SideNav）と同じ幅と行の高さで、右に人数を添える */
+.side-list {
+  padding: 8px 0 16px;
+}
+.side-list > div {
+  display: grid;
+}
+.side-list > div + div {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.side-list .nav-item {
+  min-height: 36px;
+  padding: 4px 16px;
+  border-radius: 0;
+}
+html.tablet .side-list .nav-item {
+  min-height: 44px;
+}
+html.phone .side-list {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+html.phone .side-list > div {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+html.phone .side-list > div + div {
+  margin: 0;
+  padding: 0 0 0 8px;
+  border-top: 0;
+  border-left: 1px solid var(--line);
+}
+html.phone .side-list .nav-item {
+  min-height: 44px;
+  padding: 4px 12px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.sec-n {
+  margin-left: 8px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 400;
+}
+/* 見出しと、その右に置く操作 */
+.sec-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.sec-bar h3 {
+  margin: 0 auto 0 0;
+  font-size: 16px;
+}
+.mhead .sec-head {
+  margin: 0;
+}
+.mhead:has(.sec-head) {
+  align-items: flex-start;
+}
+.mhead-acts {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+.st-on {
+  color: var(--accent);
+  font-weight: 600;
+}
+table.hrt tr.grp td {
+  padding-top: 16px;
+}
+.kv.detail dd.now {
+  font-size: 14px;
+}
+.person-block {
+  margin-top: 16px;
+}
+table.caps-own {
+  max-width: 560px;
+}
+.value-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 36px;
+  font-size: 13px;
+}
+.value-row .btn {
+  margin-left: auto;
+}
+.field textarea.short {
+  min-height: 56px;
+}
+.pf-main .field {
+  padding: 8px 0;
+}
+.pf-main .field .draft-row {
+  margin-top: 4px;
+}
+.more-menu small {
+  display: block;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.more-menu [aria-disabled="true"] {
+  cursor: not-allowed;
+  color: var(--text-3);
+}
+/* 権限の列が多いときは、表だけを横に送る */
+.table-scroll {
+  overflow-x: auto;
+}
+.section.person {
+  margin: 0;
+}
+/* スマホは項目名を値の上に積む（値の列が細くなるため） */
+html.phone .kv.stack {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+html.phone .kv.stack dd {
+  margin-bottom: 12px;
+}
+html.phone .mhead:has(.mhead-acts) {
+  flex-wrap: wrap;
+}
+html.phone .mhead:has(.mhead-acts) .sec-head {
+  flex: 1 0 100%;
+}
+/* まだ見た目がないあいだは枠を低くし、入力欄を最初の画面に入れる */
+html.phone .look-panel .figure:has(> span) {
+  height: 64px;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+/* 選択肢の文が長くても、欄を画面の幅に収める */
+.pf-main .field select {
+  max-width: 100%;
+}
+html.phone .pf-main .field {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---------- 作る・調べる（段階5） ---------- */
+.fb-top .crumbs {
+  font-size: 16px;
+}
+.in-tabs {
+  margin: -8px 0 16px;
+}
+.lib-title {
+  margin-right: auto;
+}
+.lib-title h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.lib-title p {
+  margin: 0;
+}
+.lib-more {
+  margin-top: 24px;
+}
+.ph-row-n {
+  color: var(--text-3);
+  font-size: 13px;
+}
+.asset-filters .push {
+  margin-left: auto;
+}
+.doc-ver {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.doc-ver-row {
+  margin-bottom: 12px;
+}
+html:is(.phone, .tablet) .doc-ver {
+  height: 44px;
+}
+.doc-log > li {
+  padding: 8px 0;
+}
+.doc-log > li > * + .muted {
+  margin-left: 8px;
+}
+.doc-log .kind {
+  margin-left: 8px;
+}
+.doc-log p {
+  margin: 4px 0 0;
+  color: var(--text-2);
+}
+.hist-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.hist-bar select {
+  width: 160px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.hist-bar .check {
+  margin: 0;
+}
+html:is(.phone, .tablet) .hist-bar select {
+  height: 44px;
+}
+html.phone .hist-bar select {
+  flex: 1 1 40%;
+  width: auto;
+  min-width: 0;
+}
+html.phone .hist-bar .fb-search {
+  flex: 1 1 100%;
+}
+html.phone .fb-search {
+  height: 36px;
+}
+table.hist tr.grp th {
+  padding-top: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: left;
+}
+table.hist tbody:first-of-type tr.grp th {
+  padding-top: 8px;
+}
+table.hist .hist-pj {
+  max-width: 240px;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hist-day h3 {
+  margin: 16px 0 0;
+  font-size: 13px;
+}
+.usage-foot {
+  margin: 8px 0 0;
+}
+.pick-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.ref-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ref-group legend {
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ref-group .check {
+  margin: 0;
+  padding: 4px 0 4px 16px;
+}
+.shut-list > li {
+  display: flex;
+  gap: 16px;
+  padding: 4px 0;
+  color: var(--text-3);
+}
+.shut-list > li > span:first-child {
+  flex: 0 0 144px;
+}
+
+.choice-list .ask-options {
+  margin: 0;
+  gap: 8px;
+}
+.choice-list .opt,
+.choice-list .opt.on {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+}
+.ref-group .check {
+  display: flex;
+  align-items: baseline;
+}
+.sheet.pick-sheet {
+  height: min(800px, 100vh - 64px);
+}
+html.phone .sheet.pick-sheet {
+  height: auto;
+}
+.pick-sheet .asset-pick .asset-grid {
+  max-height: none;
+}
+.setup-steps p {
+  margin: 0;
+}
+.asset-filters select {
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.hist-bar .fb-search {
+  flex: 1 1 200px;
+}
+.hist-bar .fb-search input {
+  width: 100%;
+}
+html:not(.phone) .hist-bar select {
+  width: 144px;
+}
+html.phone .hist-bar select {
+  flex: 1 1 0;
+}
+.hist-day .ph-row-sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet.side .kv + .section {
+  margin-top: 24px;
+}
+html.phone .hist-bar select {
+  flex: 1 1 28%;
+}
+html.phone .hist-bar .check {
+  flex: 1 1 100%;
+  min-height: 44px;
+}
+html:not(.phone) .hist-bar select {
+  width: auto;
+  max-width: 176px;
+}
+/* スマホは画面の見出しが場所の名前なので、フォルダの中にいるときだけ出す */
+html.phone .fb-top .crumbs:not(:has(button)) {
+  display: none;
+}
+
+/* 大きく出すアイコンも、線の太さは変えない（16pxで約1.2px、24px以上は1.5px） */
+.fb-thumb .i path,
+.ph-tab-svg path,
+.ph-row-go path {
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+/* フォルダと資料は同じ扱い。枠を付けるのは、中身の絵を見せる画像だけ */
+.fb-thumb {
+  height: 64px;
+}
+.fb-thumb:not(:has(img)) {
+  place-items: end start;
+  border-color: transparent;
+  background: none;
+}
+.fb-item.ceo .fb-thumb:not(:has(img)) {
+  border-color: transparent;
+  color: var(--accent);
+}
+
+/* ---------- スマホの表示サイズ：標準（大きめは、これまでの大きさ） ---------- */
+html {
+  --ph-tabs: 57px;
+}
+.ph-size {
+  margin-bottom: 16px;
+}
+.ph-size .ask-options {
+  margin: 0;
+}
+.ph-size .opt,
+.ph-size .opt.on {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+}
+html.phone .ph-size .opt {
+  min-height: 44px;
+  align-items: center;
+}
+.ph-size .opt input {
+  margin: 0;
+}
+html.phone:not(.large) {
+  --ph-tabs: 49px;
+}
+html.phone:not(.large) body {
+  font-size: 14px;
+}
+html.phone:not(.large) :is(.ph-title, .ph-h1) {
+  font-size: 16px;
+  line-height: 28px;
+}
+html.phone:not(.large) .ph-h2 {
+  font-size: 14px;
+}
+html.phone:not(.large) .ph-main:not(.ph-room-main) {
+  padding-top: 12px;
+}
+html.phone:not(.large) .ph-tab {
+  min-height: 48px;
+  padding: 4px 0 0;
+}
+html.phone:not(.large) :is(.ph-tab-icon, .ph-tab-svg) {
+  width: 20px;
+  height: 20px;
+}
+html.phone:not(.large) :is(.ph-row, .ph-item) {
+  min-height: 48px;
+  padding: 4px 0;
+}
+html.phone:not(.large) :is(.ph-row-sub, .ph-st, .ph-item-meta, .ph-item-when, .ph-row-n) {
+  font-size: 12px;
+}
+html.phone:not(.large) .ph-row-go {
+  width: 16px;
+  height: 16px;
+}
+html.phone:not(.large) .ph-row-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 20px;
+}
+html.phone:not(.large) :is(.ph-count-num, .ph-inbox-head .ph-count-num) {
+  font-size: 20px;
+  line-height: 32px;
+}
+html.phone:not(.large) .ph-section {
+  margin-bottom: 16px;
+}
+html.phone:not(.large) .sheet > header {
+  min-height: 44px;
+}
+html.phone:not(.large) .tabbar button {
+  font-size: 13px;
+}
+html.phone:not(.large)
+  :is(
+    .ph-input,
+    .field select,
+    .field input:not([type="checkbox"], [type="radio"]),
+    .field textarea,
+    .composer textarea,
+    .act-slot .ask-input,
+    .plan-act .ask-input,
+    .hist-bar select,
+    .doc-ver
+  ) {
+  min-height: 40px;
+  font-size: 14px;
+}
+html.phone:not(.large) :is(.hist-bar select, .doc-ver) {
+  height: 36px;
+  min-height: 36px;
+}
+html.phone:not(.large) .md {
+  font-size: 13px;
+}
+html.phone:not(.large) .md h1 {
+  font-size: 16px;
+}
+html.phone:not(.large) :is(.md h2, .sheet .section > h3, .sheet .section .sec-bar h3, .sheet .section .more-q h3) {
+  font-size: 14px;
+}
+html.phone .search-input {
+  flex: 1 1 100%;
+  max-width: none;
+}
+</style>
+<style>
+/* 見本の枠 */
+body{overflow:auto;background:#dedbd3}
+.demo{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--line-strong);font-size:13px}
+.demo b{font-weight:600}
+.demo .seg{margin:0}
+#stage{display:flex;justify-content:center;padding:16px}
+#stage .sheet{max-height:none;height:min(calc(100vh - 88px),800px);min-height:480px}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);padding:8px 16px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);font-size:13px;z-index:60}
+#toast:empty{display:none}
+/* 新しく足す部品 */
+table.rule-t{width:100%;table-layout:fixed}
+table.rule-t th.c,table.rule-t td.c{width:72px;text-align:center;padding-left:4px;padding-right:4px}
+table.rule-t th.c.w{width:112px}
+table.rule-t th.c.o{width:136px}
+table.rule-t th.c{white-space:normal;line-height:1.4;vertical-align:bottom}
+table.rule-t th{vertical-align:bottom}
+table.rule-t td{vertical-align:middle}
+#stage input[type=radio]{accent-color:var(--accent)}
+table.rule-t th.x,table.rule-t td.x{width:64px;text-align:right}
+table.rule-t td.c label{display:flex;align-items:center;justify-content:center;min-height:32px;cursor:pointer}
+table.rule-t input{margin:0;width:16px;height:16px;accent-color:var(--accent)}
+table.rule-t .code{font-family:ui-monospace,Menlo,monospace;font-size:13px;overflow-wrap:anywhere}
+table.rule-t tr.from td{color:var(--text-3);background:var(--surface-2)}
+table.rule-t tr.grp td{padding-top:16px;font-weight:600;background:none}
+table.rule-t .why{display:block;font-size:12px;color:var(--danger)}
+.rule-form{margin:16px 0 0;padding:16px;border:1px solid var(--line-strong);border-radius:6px;display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;font-size:13px}
+.rule-form>.k{padding-top:6px;color:var(--text-2)}
+.rule-form select,.rule-form input[type=text]{width:100%;max-width:440px;min-height:32px;padding:4px 8px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface)}
+.rule-form p{margin:4px 0 0}
+.rule-form .code{font-family:ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.rule-form .ask-options{margin:0;max-width:560px}
+.rule-form .set-btns{grid-column:1/-1;margin:0;justify-content:flex-end}
+.rule-form .chkline{display:flex;gap:8px;align-items:center;min-height:32px;cursor:pointer}
+.add-line{margin:16px 0 0}
+.lead2{margin:0 0 16px;font-size:13px;color:var(--text-2)}
+.warnline{margin:16px 0 0;font-size:13px;color:var(--danger)}
+.ready{font-size:12px;color:var(--text-2)}
+.ready.no{color:var(--danger)}
+.mcp-all{margin:0 0 16px}
+.mcp-all .opts{display:flex;flex-wrap:wrap;gap:0 24px}
+.mcp-all label{display:inline-flex;gap:8px;align-items:center;min-height:32px;font-size:13px;cursor:pointer}
+@media(max-width:700px){
+#stage{padding:0}#stage .sheet{height:calc(100vh - 120px);border-radius:0;border-width:1px 0 0}
+.demo{overflow-x:auto;flex-wrap:nowrap;height:120px;flex-direction:column;align-items:flex-start;gap:4px}.demo .seg{max-width:100%;overflow-x:auto;flex:none}
+.demo .seg button{white-space:nowrap}
+table.rule-t,table.rule-t tbody{display:block}table.rule-t thead{display:none}
+table.rule-t tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:12px 0;border-bottom:1px solid var(--line)}
+table.rule-t td{display:block;padding:0;border:0}
+table.rule-t td:first-child,table.rule-t td.o,table.rule-t td.x,table.rule-t tr.grp td{grid-column:1/-1}
+table.rule-t tr.from{background:var(--surface-2)}
+table.rule-t td.c{width:auto;padding:0}
+table.rule-t td.c label{min-height:44px;flex-direction:column;gap:2px;font-size:11px;line-height:1.3;color:var(--text-2)}
+table.rule-t td.c label::after{content:attr(data-l)}
+table.rule-t td.o label{flex-direction:row;justify-content:flex-start;gap:8px;font-size:13px}
+table.rule-t td.x{text-align:right;width:auto}
+table.rule-t td.two{grid-column:span 2}
+.rule-form{grid-template-columns:minmax(0,1fr);gap:8px}
+}
+</style></head><body>
+<div class="demo"><b>見本</b><div class="seg" id="nav" role="group" aria-label="画面"></div><span class="muted">変更は保存されません。名前と件数は仮のものです。</span></div>
+<div id="stage"></div><div id="toast" role="status"></div>
+<script>
+const P={"close": "M6 6l12 12M18 6L6 18", "back": "M15 5l-7 7 7 7", "lock": "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3", "play": "M8 5l11 7-11 7z", "building": "M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M2 21h20M8 7h4M8 11h4M8 15h4", "wrench": "M14.5 6.5a4 4 0 0 0-5.3 5L4 16.7V20h3.3l5.2-5.2a4 4 0 0 0 5-5.3L15 12l-3-3z", "chip": "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4", "screen": "M3 5h18v12H3zM9 21h6M12 17v4", "bell": "M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4", "phone": "M7 3h10v18H7zM11 18h2", "data": "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3", "window": "M3 5h18v14H3zM3 9h18M6 7h.01", "alert": "M12 4l9 16H3zM12 10v4M12 17h.01"};
+const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ACT={mode:"権限モードに従う",allow:"許可",ask:"確認",deny:"禁止"};
+const SC={company:"会社全体",emp:"社員「開発B」",project:"プロジェクト「タスク管理アプリ」"};
+const USE={
+ github:["GitHub に送る",["git push *","gh *"]],
+ sim:["iOS シミュレーター",["xcrun simctl *","axe *"]],
+ device:["iPhone・iPad の実機",["xcrun devicectl *"]],
+ unity:["Unity",["/Applications/Unity/Hub/Editor/6000.7.1f1/Unity.app/Contents/MacOS/Unity *"]],
+ expo:["Expo に公開",["eas *"]]};
+const st={view:"access",scope:"company",tab:"cmd",mcp:"slack",adding:false,form:{use:"github",cmd:"",act:"ask",out:true},kind:"plugin",edit:"",back:"access",ans:"once",
+ cmds:{company:[{c:"gh repo delete *",out:false,a:"deny"},{c:"xcrun simctl *",out:true,a:"mode"}],
+  emp:[{c:"git push *",out:false,a:"ask"}],
+  project:[{c:"git push *",out:true,a:"allow"},{c:"git push * main",out:false,a:"ask"}]},
+ mcpAll:{company:{},emp:{},project:{}},
+ mcpOp:{company:{"slack/post_message":"ask"},emp:{},project:{"slack/search":"allow"}},
+ tools:{skill:{"ui-structure":1,"ux-writing-ja":1,"workflow-review":0},plugin:{playwright:1,unity:1,expo:1},mcp:{slack:1,playwright:1,"google-calendar":0,notes:1}},
+ rules:["道具「notes の read_note」を使う","コマンド「pnpm dlx create-vite」を実行する"],
+ tryStd:{github:1}};
+const MCP={slack:["Slack",["search","read_channel","post_message","delete_message"],"claude.ai のコネクタ"],playwright:["Playwright",["browser_navigate","browser_click","browser_type","browser_take_screenshot","browser_run_code_unsafe"],"プラグイン playwright の MCP"],notes:["notes",null,"まだ使っていません"]};
+const btn=(t,a,c="btn")=>`<button type="button" class="${c}" ${a}>${t}</button>`;
+const head=(t,sub,back,acts="")=>`<header>${back?`<button type="button" class="btn quiet icon" data-go="${back}" aria-label="戻る">${ic("back")}</button>`:""}<div class="sheet-title"><h2>${t}</h2>${sub?`<p>${sub}</p>`:""}</div>${acts}<button type="button" class="btn quiet icon close" data-toast="見本のため閉じません" aria-label="閉じる">${ic("close")}</button></header>`;
+const tabs=(list,v,attr)=>`<div class="tabbar" role="tablist">${list.map(([k,n])=>`<button type="button" role="tab" aria-selected="${k===v}" ${attr}="${k}">${n}</button>`).join("")}</div>`;
+const sec=(t,n)=>`<div class="sec-head"><h3>${t}</h3>${n?`<p class="muted">${n}</p>`:""}</div>`;
+const radios=(name,opts,v)=>`<fieldset class="ask-options${opts.some(o=>o[2])?"":" plain"}" aria-label="${name}">${opts.map(([k,l,n,d])=>`<label class="opt${k===v?" on":""}${d?" off":""}"><input type="radio" name="${name}" value="${k}" ${k===v?"checked":""} ${d?"disabled":""}><span>${l}</span>${n?`<span class="impact">${n}</span>`:""}</label>`).join("")}</fieldset>`;
+const foot=(n="変更は、次に社員が動くときから反映します")=>`<footer><span class="note-left">${n}</span>${btn("元に戻す",'data-reset="1"')}${btn("保存",'data-toast="保存しました（見本のため、実際には保存されません）"',"btn primary")}</footer>`;
+const SETNAV=[[["stop", "緊急時の制限", "alert"], ["perm", "権限", "lock"], ["tools", "ツール", "wrench"], ["model", "モデル", "chip"], ["run", "実行", "play"]], [["device", "この端末", "phone"], ["company", "会社", "building"], ["look", "表示", "screen"], ["notify", "通知", "bell"], ["mobile", "モバイル", "phone"]], [["data", "データ", "data"], ["app", "アプリ", "window"]]];
+const side=v=>phone()?`<div class="sheet-side">${tabs(SETNAV.flat().map(x=>[x[0],x[1]]),v,"data-set")}</div>`:`<div class="sheet-side"><div class="side-nav" role="tablist" aria-orientation="vertical">${SETNAV.map(g=>`<div class="side-group" role="presentation">${g.map(([k,n,i])=>`<button type="button" role="tab" aria-selected="${k===v}" ${k==="perm"||k==="tools"?`data-go="${k==="perm"?"access":k}"`:'data-toast="この見本では、権限とツールだけを開けます"'}>${ic(i)}${n}</button>`).join("")}</div>`).join("")}</div></div>`;
+const count=s=>{const c=st.cmds[s],m=Object.values(st.mcpOp[s]).filter(x=>x!=="mode").length+Object.values(st.mcpAll[s]).filter(x=>x!=="mode").length,o=c.filter(x=>x.out).length;return `コマンド ${c.length}件${o?`（サンドボックスの外 ${o}件）`:""}、MCP ${m}件`};
+const openRow=(n,note,a,mid="")=>`<div class="open-row"><div class="tool-main"><span class="cap-name">${n}</span>${note?`<div class="cap-what">${note}</div>`:""}</div>${mid}${btn("開く",a,"btn sm")}</div>`;
+
+const STRICT={allow:0,mode:1,ask:2,deny:3};
+const phone=()=>innerWidth<=700;
+/* スマホ：元の値より緩める選択は押せない */
+const loosen=(was,a)=>phone()&&STRICT[a]<STRICT[was];
+const was0=JSON.parse(JSON.stringify(st));
+const wasCmd=(s,c)=>was0.cmds[s].find(x=>x.c===c)||{a:"mode",out:false};
+const phoneNote=()=>phone()?`<p class="lead2">スマホでは、制限を強める変更だけができます。緩める変更はPCで行います。</p>`:"";
+const V={
+access(){return `<section class="sheet wide tabbed" role="dialog" aria-label="設定">${head("設定","","")}<div class="sheet-body">${side("perm")}<div class="sheet-main"><div class="content">
+<section class="section">${sec("権限モード","社員が、許可されていない操作をしようとしたときの扱いです。")}${radios("pm",[["auto","Auto","危険な操作だけを自動で止めます。判断のために使用量が増えます。"],["ask","Manual","許可されていない操作は、すべてCEOに確認します。"]],"auto")}</section>
+<section class="section">${sec("許可ルール","操作を先に「許可・確認・禁止」に分けます。社員とプロジェクトでも決められます。")}${openRow("会社全体の許可ルール",count("company"),'data-rules="company"')}</section>
+<section class="section">${sec("サンドボックス","社員が実行するコマンド（Bash）の、書き込みと通信の範囲です。")}${radios("sb",[["standard","強化","書き込みは作業フォルダに限り、通信とサーバーの起動はできません。"],["wide","標準","通信先に制限がなく、あなたの書類なども書き換えられます。"]],"wide")}<p class="muted small">サンドボックスの外で動かすコマンドは、許可ルールで決めます。</p></section>
+<section class="section">${sec("外部送信の制限")}<p class="muted small">今の画面と同じです（この見本では省いています）。</p></section>
+</div>${foot()}</div></div></section>`},
+
+rules(){const s=st.scope,sub=SC[s];const body=st.tab==="cmd"?cmdTab(s):mcpTab(s);
+return `<section class="sheet wide tabbed" role="dialog" aria-label="許可ルール">${head("許可ルール",sub,st.back)}<div class="sheet-tabs">${tabs([["cmd","コマンド"],["mcp","MCP"]],st.tab,"data-tab")}</div>${body}</section>`},
+
+tools(){const k=st.kind,names={skill:"スキル",plugin:"プラグイン",mcp:"MCP"},list=Object.entries(st.tools[k]);
+const note={skill:"Claude Code に入れたスキルは、初めから全員が使えます。使わせないものを外します。",plugin:"Claude Code に入れたプラグインは、初めから全員が使えます。中の MCP とフックも動きます。",mcp:"選んだ MCP だけを許可します。使うには、役割か社員への付与も必要です。"}[k];
+return `<section class="sheet wide tabbed" role="dialog" aria-label="スキル・プラグイン・MCP">${head("スキル・プラグイン・MCP","設定 › ツール","")}<div class="sheet-body">${side("tools")}<div class="sheet-main"><div class="content"><section class="section">
+<div class="seg" role="group" aria-label="種類">${Object.keys(names).map(x=>`<button type="button" class="${x===k?"active":""}" aria-pressed="${x===k}" data-kind="${x}">${names[x]} <span class="seg-n">${Object.keys(st.tools[x]).length}</span></button>`).join("")}</div>
+<div class="tool-kind-head"><p class="muted small">${note}</p></div>
+${k==="mcp"?list.map(([n,on])=>`<div class="open-row"><label class="cap-row"><input type="checkbox" class="chk" data-tool="${n}" ${on?"checked":""}><span class="mono">${n}</span></label><span class="muted small">${on?mcpSum(n):""}</span>${btn("開く",`data-mcpopen="${n}" ${on&&MCP[n]?"":"disabled"} aria-label="${n}の許可ルールを開く"`,"btn sm")}</div>`).join("")
+:`<ul class="tool-list">${list.map(([n,on])=>`<li><label class="cap-row tool-line"><input type="checkbox" class="chk" data-tool="${n}" ${on?"checked":""}><span class="mono">${n}</span></label></li>`).join("")}</ul>`}
+</section></div>${foot()}</div></div></section>`},
+
+emp(){return `<section class="sheet wide tabbed" role="dialog" aria-label="社員の詳細">${head("開発B","@dev-b","",btn("編集",'data-toast="見本のため動きません"',"btn sm"))}<div class="sheet-tabs">${tabs([["o","概要"],["p","権限"],["s","スキル"],["h","記録"]],"p","data-dead")}</div><div class="content">
+<section class="section">${sec("使える権限")}<table class="t caps-own"><thead><tr><th>権限</th><th>付与元</th></tr></thead><tbody><tr><td>WebSearch・WebFetch</td><td class="muted">社員</td></tr><tr><td>Bash</td><td class="muted">社員</td></tr><tr><td>GitHub「acme/tasks」書き込みまで</td><td class="muted">社員</td></tr><tr><td>MCP「slack」</td><td class="muted">役割「開発」</td></tr></tbody></table></section>
+<section class="section">${sec("許可ルール","この社員だけのルールです。会社全体とプロジェクトのルールも合わせて効きます。")}${openRow("開発B の許可ルール",count("emp"),'data-rules="emp"')}${openRow("会社全体の許可ルール",count("company"),'data-rules="company"')}</section></div></section>`},
+
+project(){const T={github:["GitHub","git と gh のコマンド",st.cmds.project.concat(st.cmds.company).some(x=>x.out&&x.c.startsWith("git push"))?"":"「GitHub に送る」を許可ルールに追加"],browser:["ブラウザでの確認","Playwright のプラグイン",""],ios:["iOS での確認","xcrun simctl と axe のコマンド",""],unity:["Unity とゲームの画面","Unity のコマンド","「Unity」を許可ルールに追加"],device:["実機での確認","xcrun devicectl のコマンド","「iPhone・iPad の実機」を許可ルールに追加"]};
+const on=Object.keys(T).filter(k=>st.tryStd[k]).map(k=>T[k][0]);
+const row=(l,v,b,x="")=>`<section class="set-row" aria-label="${l}"><div class="set-line"><h3>${l}</h3><div class="set-value">${v}</div>${b||""}</div>${x}</section>`;
+return `<section class="sheet wide tabbed" role="dialog" aria-label="プロジェクトの詳細">${head("タスク管理アプリ","開発部・依頼中","")}<div class="sheet-tabs">${tabs([["a","依頼内容"],["b","計画"],["c","ワークフロー"],["d","成果物"],["e","設定"]],"e","data-dead")}</div><div class="content"><div class="set-rows">
+${row("権限モード","会社全体の既定（Auto）",btn("変更",'data-toast="今の画面と同じです"',"btn sm"))}
+${row("サンドボックス","会社全体の既定（標準）",btn("変更",'data-toast="今の画面と同じです"',"btn sm"))}
+${row("許可ルール",count("project"),btn("開く",'data-rules="project"',"btn sm"))}
+${row("「今後も許可」した操作",st.rules.length?`${st.rules.length}件`:"ありません","",st.rules.length?`<ul class="plain-list set-list">${st.rules.map((r,i)=>`<li><span class="op-rule"><span>${r}</span><span class="sub">このプロジェクトでは今後も・通した回数 ${3-i}</span></span>${btn("取り消し",`data-revoke="${i}"`,"btn sm")}</li>`).join("")}</ul>`:"")}
+${row("標準で試す",on.length?on.join("、"):"すべて AIDC の道具",btn(st.edit==="std"?"閉じる":"変更",`data-edit="std" aria-expanded="${st.edit==="std"}"`,"btn sm"),st.edit==="std"?`<div class="set-edit"><p class="muted small">「標準で試す」にすると、このプロジェクトでは AIDC の道具を渡しません。設定は残り、いつでも戻せます。</p>
+<table class="t rule-t"><thead><tr><th>道具</th><th class="c w">AIDC の道具</th><th class="c w">標準で試す</th></tr></thead><tbody>${Object.entries(T).map(([k,[n,how,need]])=>`<tr><td>${n}<span class="sub">標準：${how}</span>${st.tryStd[k]&&need?`<span class="ready no">準備が必要：${need}</span>`:""}</td>${[0,1].map(v=>`<td class="c two"><label data-l="${v?"標準で試す":"AIDC の道具"}"><input type="radio" name="std-${k}" data-std="${k}" value="${v}" ${(st.tryStd[k]?1:0)===v?"checked":""} aria-label="${n}：${v?"標準で試す":"AIDC の道具"}"></label></td>`).join("")}</tr>`).join("")}</tbody></table>
+<div class="row-end set-btns">${btn("キャンセル",'data-edit="std"')}${btn("保存",'data-toast="保存しました（見本のため、実際には保存されません）"',"btn primary")}</div></div>`:"")}
+${row("実機での確認","許可した端末はありません",btn("変更",'data-toast="今の画面と同じです"',"btn sm"))}
+${row("操作の記録","","",`<ul class="op-log"><li>MCP「slack」の search を使用・開発B</li><li>コマンド（サンドボックスの外）：git push origin aidc/login・開発B</li></ul>`)}
+</div></div></section>`},
+
+inbox(){return `<section class="sheet" role="dialog" aria-label="受信箱">${head("受信箱","対応待ち 1件","")}<div class="content"><article class="ask open" aria-label="権限プロンプト"><div class="ask-head"><span class="kind ceo">権限プロンプト</span><b>MCP「slack」の post_message を使う</b></div>
+<dl class="ask-fields"><dt>社員</dt><dd>開発B（メンバー）</dd><dt>プロジェクト</dt><dd>タスク管理アプリ・ステップ4</dd><dt>届いた理由</dt><dd>会社全体の許可ルールが「確認」のため</dd></dl>
+<pre class="op-detail">channel: #dev-news
+text: ログイン画面ができました。確認をお願いします。</pre>
+<p class="from">「確認」のルールがあるため、毎回確認します。省くには、ルールを「許可」に変えます。</p>
+<textarea class="ask-input" aria-label="却下の理由" placeholder="却下するときは理由を書きます（社員に伝わります）"></textarea><div class="row-end">${btn("却下",'data-toast="却下しました（見本）"')}${btn("許可",'data-toast="許可しました（見本）"',"btn primary")}</div></article></div></section>`}
+};
+const opLabel=(s,n)=>{const v=Object.entries(st.mcpOp[s]).filter(([k,a])=>k.startsWith(n+"/")&&a!=="mode").map(x=>x[1]);const w=st.mcpAll[s][n];return [w&&w!=="mode"?`全体：${ACT[w]}`:"",...["allow","ask","deny"].map(a=>{const c=v.filter(x=>x===a).length;return c?`${ACT[a]} ${c}件`:""})].filter(Boolean).join("、")};
+const mcpSum=n=>opLabel("company",n)||"権限モードに従う";
+const RANK={deny:3,ask:2,allow:1,mode:0};
+const base=c=>c.replace(/ \*$/,"");
+const covers=(a,b)=>base(b).startsWith(base(a));
+function cmdTab(s){const mine=st.cmds[s],up=s==="company"?[]:st.cmds.company;
+const others=s==="project"?st.cmds.emp.map(x=>({...x,who:"社員「開発B」"})):[];
+const lose=r=>{const o=[...up.map(x=>({...x,who:"会社全体"})),...others].find(x=>RANK[x.a]>RANK[r.a]&&r.a!=="mode"&&covers(x.c,r.c));return o?`${o.who}の「${ACT[o.a]}」が優先されます`:""};
+const hasOut=s!=="emp",cols=hasOut?7:6;
+const cells=(r,i,dis)=>["mode","allow","ask","deny"].map(a=>`<td class="c"><label data-l="${ACT[a]}"><input type="radio" name="${dis?"u":"r"}-${i}" ${dis?"disabled":`data-row="${i}" ${loosen(wasCmd(s,r.c).a,a)?"disabled":""}`} value="${a}" ${r.a===a?"checked":""} aria-label="${esc(r.c)}：${ACT[a]}"></label></td>`).join("");
+const outCell=(r,i,dis)=>hasOut?`<td class="c o"><label data-l="サンドボックスの外で動かす"><input type="checkbox" ${dis?"disabled":`data-out="${i}" ${r.a==="deny"||(phone()&&!wasCmd(s,r.c).out)?"disabled":""}`} ${r.out?"checked":""} aria-label="${esc(r.c)}をサンドボックスの外で動かす"></label></td>`:"";
+const hd=`<thead><tr><th>コマンド</th>${hasOut?`<th class="c o">サンドボックスの外で動かす</th>`:""}<th class="c w">権限モードに従う</th><th class="c">許可</th><th class="c">確認</th><th class="c">禁止</th><th class="x"><span class="sr-only">操作</span></th></tr></thead>`;
+const f=st.form,u=USE[f.use],out=hasOut&&f.out&&!phone();
+const canDel=r=>!loosen(wasCmd(s,r.c).a,"mode");
+return `<div class="content">${phoneNote()}<p class="lead2">重なったときは、禁止・確認・許可の順に優先します。どこで決めたルールでも同じです。</p>
+<table class="t rule-t">${hd}<tbody>${mine.length?mine.map((r,i)=>{const w=lose(r);return `<tr><td><span class="code">${esc(r.c)}</span>${w?`<span class="why">${w}</span>`:""}</td>${outCell(r,i)}${cells(r,i)}<td class="x">${btn("外す",`data-del="${i}" ${canDel(r)?"":"disabled"} aria-label="${esc(r.c)}のルールを外す"`,"btn sm")}</td></tr>`}).join(""):`<tr><td colspan="${cols}" class="muted">ルールはまだありません。すべて権限モードに従います。</td></tr>`}
+${up.length?`<tr class="grp"><td colspan="${cols}">会社全体のルール（ここでは変更できません）</td></tr>${up.map((r,i)=>`<tr class="from"><td><span class="code">${esc(r.c)}</span></td>${hasOut?outCell(r,i,1):""}${cells(r,i,1)}<td class="x"></td></tr>`).join("")}`:""}</tbody></table>
+${st.adding?`<section class="rule-form" aria-label="コマンドを追加"><label class="k" for="use">用途</label><div><select id="use">${Object.entries(USE).map(([k,[n]])=>`<option value="${k}" ${f.use===k?"selected":""}>${n}</option>`).join("")}<option value="" ${f.use?"":"selected"}>コマンドを自分で書く</option></select>${u?`<p class="muted">追加するコマンド：${u[1].map(c=>`<span class="code">${esc(c)}</span>`).join("、")}</p>`:""}</div>
+${u?"":`<label class="k" for="cmd">コマンド</label><div><input type="text" id="cmd" value="${esc(f.cmd)}" placeholder="例：git push *"><p class="muted">末尾の「 *」は、続きが何でも当てはまるという意味です。</p></div>`}
+${hasOut&&!phone()?`<span class="k">動かす場所</span><div><label class="chkline"><input type="checkbox" class="chk" id="fout" ${f.out?"checked":""}><span>サンドボックスの外で動かす</span></label>${f.out?`<p style="color:var(--danger)">あなたと同じ権限で動きます。ファイル・ログイン情報・通信先の制限は効きません。</p>`:""}</div>`:""}
+<span class="k">扱い</span><div>${radios("fact",[["mode","権限モードに従う",out?"Auto では、確認なしで通ることが多くなります。":"ルールなしと同じです。"],["allow","許可","確認なしで通します。",phone()],["ask","確認","Auto でも、必ずCEOに確認します。"],["deny","禁止","社員は実行できません。"]].filter(o=>out?o[0]!=="deny":o[0]!=="mode"),f.act)}</div>
+<div class="set-btns" style="display:flex;gap:8px">${btn("キャンセル",'data-add="0"')}${btn("追加",'data-addok="1"',"btn primary")}</div></section>`:`<div class="add-line">${btn("コマンドを追加",'data-add="1"')}</div>`}
+<p class="muted small" style="margin:16px 0 0">ルールが見るのは、社員が実行するコマンドの文字だけです。スクリプトの中のコマンドには効きません。</p></div>${foot()}`}
+function mcpTab(s){const n=st.mcp,[name,ops,src]=MCP[n],all=st.mcpAll[s][n]||"mode";
+const eff=k=>st.mcpOp[s][k]||"mode";
+return `<div class="sheet-body"><div class="sheet-side">${phone()?tabs(Object.entries(MCP).map(([k,[x]])=>[k,x]),n,"data-mcp"):`<div class="side-nav" role="tablist" aria-orientation="vertical" aria-label="MCP"><div class="side-group">${Object.entries(MCP).map(([k,[x]])=>`<button type="button" role="tab" aria-selected="${k===n}" data-mcp="${k}">${x}</button>`).join("")}</div></div>`}</div><div class="sheet-main"><div class="content">
+${phoneNote()}<div class="sec-head"><h3>${name}</h3><p class="muted">${src}</p></div>
+<div class="mcp-all"><p class="muted small" style="margin:0">この MCP 全体</p><div class="opts" role="radiogroup" aria-label="${name}全体">${["mode","ask","deny"].map(a=>`<label><input type="radio" name="all" data-all="1" value="${a}" ${all===a?"checked":""} ${loosen(was0.mcpAll[s][n]||"mode",a)?"disabled":""}>${ACT[a]}</label>`).join("")}</div>${all==="ask"?`<p class="muted small">すべての操作で確認します。操作ごとの「許可」は選べません。</p>`:all==="deny"?`<p class="muted small">社員は、この MCP を使えません。</p>`:""}</div>
+${ops?`<table class="t rule-t"><thead><tr><th>操作</th><th class="c w">権限モードに従う</th><th class="c">許可</th><th class="c">確認</th><th class="c">禁止</th></tr></thead><tbody>${ops.map(o=>{const k=n+"/"+o,co=s!=="company"?st.mcpOp.company[k]:null,w=co&&RANK[co]>RANK[eff(k)]?`会社全体の「${ACT[co]}」が優先されます`:"";return `<tr><td><span class="code">${o}</span>${w?`<span class="why">${w}</span>`:""}</td>${["mode","allow","ask","deny"].map(a=>`<td class="c"><label data-l="${ACT[a]}"><input type="radio" name="op-${o}" data-op="${k}" value="${a}" ${eff(k)===a?"checked":""} ${all==="deny"||(all==="ask"&&a==="allow")||loosen(was0.mcpOp[s][k]||"mode",a)?"disabled":""} aria-label="${o}：${ACT[a]}"></label></td>`).join("")}</tr>`}).join("")}</tbody></table>`:`<p class="muted">操作の一覧は、社員がこの MCP を一度使うと表示されます。それまでは、全体だけを決められます。</p>`}
+</div>${foot()}</div></div>`}
+const NAV=[["access","設定 › 権限"],["r-company","許可ルール"],["tools","設定 › ツール"],["emp","社員の詳細"],["project","プロジェクトの設定"],["inbox","受信箱"]];
+let t;const toast=x=>{const e=document.getElementById("toast");e.textContent=x;clearTimeout(t);t=setTimeout(()=>e.textContent="",3500)};
+const init=JSON.stringify(st);
+function draw(keep){const sc=document.querySelector("#stage .content"),y=keep&&sc?sc.scrollTop:0,a=document.activeElement,id=a&&a.dataset?[a.name,a.value,a.id,a.dataset.edit]:null;
+document.getElementById("nav").innerHTML=NAV.map(([k,n])=>{const on=k===st.view||(k==="r-company"&&st.view==="rules");return `<button type="button" class="${on?"active":""}" aria-pressed="${on}" data-nav="${k}">${n}</button>`}).join("");
+document.getElementById("stage").innerHTML=V[st.view]();const c=document.querySelector("#stage .content");if(c)c.scrollTop=y;
+if(keep&&id){const e=[...document.querySelectorAll("#stage input,#stage select,#stage button")].find(e=>id[2]?e.id===id[2]:id[0]?e.name===id[0]&&e.value===id[1]:id[3]&&e.dataset.edit===id[3]);e&&e.focus({preventScroll:true})}}
+const openRules=(s,tab,back)=>{Object.assign(st,{view:"rules",scope:s,tab:tab||"cmd",back,adding:false});draw()};
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+if(d.nav){if(d.nav==="r-company")openRules("company","cmd","access");else{st.view=d.nav;draw()}}
+else if(d.go){st.view=d.go;draw()}else if(d.rules)openRules(d.rules,"cmd",st.view);
+else if(d.mcpopen){st.mcp=d.mcpopen;openRules("company","mcp","tools")}
+else if(d.tab){st.tab=d.tab;draw()}else if(d.mcp){st.mcp=d.mcp;draw()}else if(d.set){if(d.set==="perm"||d.set==="tools"){st.view=d.set==="perm"?"access":"tools";draw()}else toast("この見本では、権限とツールだけを開けます")}else if(d.kind){st.kind=d.kind;draw()}
+else if(d.add){st.adding=d.add==="1";Object.assign(st.form,{use:"github",cmd:"",act:"ask",out:true});draw(1);if(st.adding){const f=document.getElementById("use");f.focus();f.scrollIntoView({block:"nearest"})}}
+else if(d.addok){const f=st.form,l=f.use?USE[f.use][1]:[f.cmd.trim()];if(!l[0]){toast("コマンドを入力してください");document.getElementById("cmd").focus();return}
+ st.cmds[st.scope]=st.cmds[st.scope].filter(x=>!l.includes(x.c)).concat(l.map(c=>({c,out:f.out&&st.scope!=="emp"&&!phone(),a:f.act})));st.adding=false;draw(1)}
+else if(d.del){st.cmds[st.scope].splice(+d.del,1);draw(1)}else if(d.revoke){st.rules.splice(+d.revoke,1);draw(1)}
+else if(d.edit){st.edit=st.edit===d.edit?"":d.edit;draw(1)}
+else if(d.reset){const k={view:st.view,scope:st.scope,tab:st.tab,back:st.back,mcp:st.mcp,kind:st.kind};Object.assign(st,JSON.parse(init),k);draw()}
+else if(d.dead)toast("この見本では、選んでいるタブだけを開けます");else if(d.toast)toast(d.toast)});
+document.addEventListener("change",e=>{const i=e.target,d=i.dataset;
+if(d.row){const x=st.cmds[st.scope][+d.row];x.a=i.value;if(i.value==="deny")x.out=false}else if(d.out)st.cmds[st.scope][+d.out].out=i.checked;
+else if(d.op)st.mcpOp[st.scope][d.op]=i.value;
+else if(d.all){st.mcpAll[st.scope][st.mcp]=i.value;if(i.value==="ask")for(const k in st.mcpOp[st.scope])if(k.startsWith(st.mcp+"/")&&st.mcpOp[st.scope][k]==="allow")st.mcpOp[st.scope][k]="mode"}
+else if(d.tool)st.tools[st.kind][d.tool]=i.checked?1:0;else if(d.std)st.tryStd[d.std]=+i.value;
+else if(i.id==="use")st.form.use=i.value;else if(i.id==="cmd"){st.form.cmd=i.value;return}
+else if(i.id==="fout"){st.form.out=i.checked;if(["deny","mode"].includes(st.form.act))st.form.act="ask"}
+else if(i.name==="fact")st.form.act=i.value;else if(i.name==="ans")st.ans=i.value;else return;draw(1)});
+let ph=phone();document.documentElement.classList.toggle("phone",ph);addEventListener("resize",()=>{if(ph!==phone()){ph=phone();document.documentElement.classList.toggle("phone",ph);draw()}});
+draw();
+</script></body></html>
