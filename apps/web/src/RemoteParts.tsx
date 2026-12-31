@@ -3,16 +3,26 @@ import { useEffect, useState } from "react";
 import { errorText, useLive } from "./api.ts";
 import { useConnection } from "./connection.ts";
 import { when } from "./labels.ts";
+import { useOldScreen } from "./new-screen.ts";
 import { PushControl } from "./Push.tsx";
 import { registerPasskey } from "./Verify.tsx";
 
 // スマホとタブレットの画面で共通に使う部品（要件「スマホ・タブレットからの操作」）：
 // 「PCに接続できません」の帯、通知を押したときの開き先、設定の「この端末」
 
-/** PCに届かない間、画面の上に出す（要件「PCに接続できません」と最後に接続した時刻） */
+/** PCに届かない間と、開いたままの画面が古くなったときに、画面の上に出す（要件「スマホ・タブレットからの操作」） */
 export function OfflineBar() {
   const c = useConnection();
-  if (c.online) return null;
+  const old = useOldScreen();
+  if (c.online)
+    return old ? (
+      <div className="ph-offline ph-new" role="status">
+        <span>AIDC が新しくなりました。書きかけの内容は消えます。</span>
+        <button type="button" className="btn" onClick={() => location.reload()}>
+          再読み込み
+        </button>
+      </div>
+    ) : null;
   return (
     <div className="ph-offline" role="alert">
       <b className="ph-offline-title">PCに接続できません</b>

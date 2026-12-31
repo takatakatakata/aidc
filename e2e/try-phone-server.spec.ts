@@ -137,6 +137,24 @@ test("サーバー付きプレビュー：スマホと PC の画面で互いの�
 
     const tabs = phone.getByRole("navigation", { name: "画面の切り替え" });
     await expect(tabs).toBeVisible({ timeout: 30_000 });
+
+    // PCの AIDC が新しくなると、開いたままの画面に知らせ、押すと読み込み直す（同じ版の間は出さない）
+    const show = () => phone.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
+    const news = phone.getByText("AIDC が新しくなりました");
+    await phone.route("**/index.html", (r) =>
+      r.fulfill({ contentType: "text/html", body: '<script type="module" src="./assets/index-new.js"></script>' }),
+    );
+    await show();
+    await expect(news).toBeVisible();
+    await shot(phone, "srvp-0-new.png");
+    await phone.unroute("**/index.html");
+    await phone.getByRole("button", { name: "再読み込み" }).click();
+    await expect(news).toHaveCount(0);
+    await expect(tabs).toBeVisible({ timeout: 30_000 });
+    const same = phone.waitForResponse("**/index.html");
+    await show();
+    await same;
+    await expect(news).toHaveCount(0);
     await tabs.getByRole("button", { name: "プロジェクト" }).click();
     await phone.getByText("みんなのチャット").first().click();
     const sec = phone.getByRole("region", { name: "プレビュー" });

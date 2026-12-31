@@ -229,6 +229,7 @@ test("スマホ幅：登録して受信箱から始まり、影響の大きい�
       await phone.screenshot({ path: join(shots, "phone-message-md.png") });
       await tabs.getByRole("button", { name: "プロジェクト" }).click();
       await phone.getByText("新人向けに『良い議事録の書き方』を1ページにまとめる").first().click();
+      await phone.getByRole("tab", { name: "成果物" }).click();
       const crumbs = phone.getByRole("navigation", { name: "現在地" });
       await crumbs.scrollIntoViewIfNeeded();
       await phone.screenshot({ path: join(shots, "phone-docs.png") });

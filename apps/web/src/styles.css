@@ -5077,6 +5077,15 @@ html.phone .look-sheet > footer > .notice {
 .ph-offline-title {
   font-weight: 600;
 }
+/* 新しい版の知らせ。黄は「PCに接続できません」だけに使う（要件「画面の見た目」） */
+.ph-new {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 16px;
+  background: var(--surface);
+  color: inherit;
+  border-bottom-color: var(--line-strong);
+}
 /* タブレット（PCと同じ構成。要件「タブレットからの操作」）：帯はオフィスの上に重ね、本人確認は中央に出す */
 html.tablet body {
   -webkit-text-size-adjust: 100%;

@@ -1,6 +1,7 @@
 import type { AidcBridge, ApiResult, ChangeEvent } from "@aidc/shared";
 import { connection, markOffline, markOnline, onConnection } from "./connection.ts";
 import { fetchWithin, REPLY_WAIT_MS } from "./fetch-within.ts";
+import { checkScreen } from "./new-screen.ts";
 
 // スマホ・タブレットの画面の橋渡し（要件「スマホ・タブレットからの操作」）。PCでは Electron のメインが合言葉を付けて中継するが、
 // スマホ・タブレットでは同じ実行サービスに、登録した端末の合言葉（クッキー。画面のスクリプトからは読めない）を付けて直接つなぐ。
@@ -77,6 +78,8 @@ export function webBridge(): AidcBridge {
       markOnline();
       // 切れていた間の変化は分からないので、すべて読み直させる
       if (lost) for (const l of listeners) l(ALL);
+      // PCの AIDC を新しくすると一度切れるので、つながったときに画面が古くなっていないかも確かめる
+      if (lost) void checkScreen();
       lost = false;
     });
     source.addEventListener("error", () => {
@@ -101,6 +104,7 @@ export function webBridge(): AidcBridge {
       lost = true;
       open();
     }
+    void checkScreen();
     for (const l of listeners) l(ALL);
   });
   return {
