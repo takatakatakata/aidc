@@ -219,7 +219,7 @@ export function CompanyTools({
             </li>
             <li>MCP とプラグインは、送信許可が「権限に従う」のときだけ使えます。</li>
             <li>AIDC が読み取るのは名前だけです。MCP の設定や認証情報は読み取りません。</li>
-            <li>あなたの許可ルール・フック・CLAUDE.md は、社員には適用しません。</li>
+            <li>あなたの Claude Code の許可ルール・フック・CLAUDE.md は、社員には適用しません。</li>
           </ul>
         }
       />

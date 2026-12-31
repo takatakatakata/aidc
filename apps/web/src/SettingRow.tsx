@@ -8,12 +8,15 @@ export function SettingRow({
   label,
   value,
   edit,
+  action,
   children,
 }: {
   label: string;
   value: ReactNode;
   edit?: (close: () => void) => ReactNode;
-  /** 値の下にいつも出すもの（許可ルールの一覧など） */
+  /** 別の画面を開くボタンなど。「変更」の代わりに置く */
+  action?: ReactNode;
+  /** 値の下にいつも出すもの（「今後も許可」した操作の一覧など） */
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -27,6 +30,7 @@ export function SettingRow({
       <div className="set-line">
         <h3>{label}</h3>
         <div className="set-value">{value}</div>
+        {action}
         {edit && (
           <button
             type="button"

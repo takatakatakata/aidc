@@ -92,6 +92,12 @@ export function OpConfirmCard({ confirm: c, slot }: { confirm: OpConfirm; slot?:
             </dd>
           </>
         )}
+        {c.byRule && (
+          <>
+            <dt>届いた理由</dt>
+            <dd>許可ルールが「確認」のため</dd>
+          </>
+        )}
         {c.reason && (
           <>
             <dt>理由</dt>
@@ -120,16 +126,22 @@ export function OpConfirmCard({ confirm: c, slot }: { confirm: OpConfirm; slot?:
       )}
       {open && (
         <>
-          <fieldset className="ask-options tight" aria-label="許可の範囲">
-            {SCOPES.map(([k, label, note]) => (
-              <label key={k} className={scope === k ? "opt on" : "opt"}>
-                <input type="radio" name={`scope-${c.id}`} checked={scope === k} onChange={() => setScope(k)} />
-                <span>{label}</span>
-                {/* 範囲を選ぶと、何が通るようになるかをその場に示す */}
-                {scope === k && <span className="impact">{scopeNote(c, k, note)}</span>}
-              </label>
-            ))}
-          </fieldset>
+          {c.byRule ? (
+            <p className="from">
+              「確認」のルールがあるため、毎回確認します。省くには、許可ルールを「許可」に変えます。
+            </p>
+          ) : (
+            <fieldset className="ask-options tight" aria-label="許可の範囲">
+              {SCOPES.map(([k, label, note]) => (
+                <label key={k} className={scope === k ? "opt on" : "opt"}>
+                  <input type="radio" name={`scope-${c.id}`} checked={scope === k} onChange={() => setScope(k)} />
+                  <span>{label}</span>
+                  {/* 範囲を選ぶと、何が通るようになるかをその場に示す */}
+                  {scope === k && <span className="impact">{scopeNote(c, k, note)}</span>}
+                </label>
+              ))}
+            </fieldset>
+          )}
           <ActionPlace slot={slot}>
             <textarea
               className="ask-input"

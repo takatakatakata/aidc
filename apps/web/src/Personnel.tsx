@@ -29,6 +29,7 @@ import { LookPanel, LookPicker } from "./LookPicker.tsx";
 import { capabilitiesLabel, capabilityLabel, EFFORT_LABEL, MODEL_LABEL, modelText, POSITION, when } from "./labels.ts";
 import { OpRecords } from "./OpRecords.tsx";
 import { peopleHead } from "./People.tsx";
+import { RulesRow } from "./PermissionRules.tsx";
 import { Field } from "./Projects.tsx";
 import { currentLayout, isPhone } from "./phone.ts";
 import {
@@ -573,6 +574,16 @@ export function PersonSheet({ id, onBack }: { id: string; onBack?: () => void })
                 onDirty={setDirty}
                 slot={slot}
               />
+              {!editing && !e.dismissed && (
+                <section className="section">
+                  <SectionHead
+                    title="許可ルール"
+                    note="この社員だけのルールです。会社全体とプロジェクトのルールも合わせて効きます。"
+                  />
+                  <RulesRow scope="employee" id={e.id} name={`${e.name}の許可ルール`} />
+                  <RulesRow scope="company" name="会社全体の許可ルール" />
+                </section>
+              )}
             </>
           )}
           {tab === "skill" && <PersonSkills e={e} />}

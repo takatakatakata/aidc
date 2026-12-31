@@ -8,6 +8,7 @@ import {
 } from "@aidc/shared";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
+  CompanyRules,
   capabilitiesText,
   Destinations,
   External,
@@ -457,6 +458,7 @@ export function SettingsSheet({ onBack, tab: initial = "perm" }: { onBack?: () =
           <>
             <External value={value} set={set} onDest={() => openSub("dest")} />
             <PermissionMode value={value} set={set} />
+            <CompanyRules />
             <FenceSetting value={value} set={set} />
           </>
         )}

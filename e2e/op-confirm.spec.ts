@@ -84,14 +84,14 @@ test("権限プロンプトに受信箱から答え、今後も許可した操�
     await win.getByRole("dialog", { name: "プロジェクト" }).getByRole("button", { name: "Go の道具" }).click();
     await win.getByRole("tab", { name: "設定" }).click();
     const row = (name: string) => win.getByRole("region", { name, exact: true });
-    await expect(row("許可ルール")).toContainText("brew install go");
+    await expect(row("許可した操作")).toContainText("brew install go");
     await expect(row("操作の記録")).toContainText("CEOが操作を許可（このプロジェクトでは今後も）");
-    await row("許可ルール").scrollIntoViewIfNeeded();
+    await row("許可した操作").scrollIntoViewIfNeeded();
     await shot(win, "op-2-project.png");
-    await row("許可ルール")
+    await row("許可した操作")
       .getByRole("button", { name: /の許可の取り消し/ })
       .click();
-    await expect(row("許可ルール")).toContainText("許した操作はありません");
+    await expect(row("許可した操作")).toContainText("ありません");
     // 選んだだけでは変わらず、「保存」で反映する
     const mode = () =>
       (db.prepare("SELECT permission_mode FROM projects WHERE id = ?").get(p.id) as { permission_mode: string })

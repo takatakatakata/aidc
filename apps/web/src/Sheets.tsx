@@ -6,6 +6,7 @@ import { GuideSheet } from "./Guide.tsx";
 import { HistorySheet } from "./History.tsx";
 import { DocumentSheet, LibrarySheet } from "./Library.tsx";
 import { OverviewSheet } from "./Overview.tsx";
+import { RulesSheet } from "./PermissionRules.tsx";
 import { HrSheet, PersonForm, PersonSheet } from "./Personnel.tsx";
 import { PlanReview } from "./PlanReview.tsx";
 import { ProjectDetailSheet } from "./ProjectDetail.tsx";
@@ -143,6 +144,8 @@ export function TopSheet({ stack, onBack }: { stack: SheetState[]; onBack?: () =
       return <DissolveSheet key={top.id} id={top.id} onBack={onBack} />;
     case "roles":
       return <RolesSheet key={top.id ?? "roles"} id={top.id} onBack={onBack} />;
+    case "rules":
+      return <RulesSheet key={`${top.scope}-${top.id ?? ""}`} scope={top.scope} id={top.id} onBack={onBack} />;
     case "role-edit":
       return <RoleForm key={top.id ?? "new"} id={top.id} onBack={onBack} />;
   }

@@ -2,6 +2,7 @@ import {
   type ExpoAccountView,
   GITHUB_LEVEL_LABEL,
   type GithubConnectionView,
+  type PermissionRules,
   type SafetyDevice,
   splitGithubCapability,
 } from "@aidc/shared";
@@ -9,6 +10,7 @@ import { useId, useState } from "react";
 import { useLive } from "./api.ts";
 import { toolNamesOf } from "./ClaudeTools.tsx";
 import { capabilityLabel } from "./labels.ts";
+import { RulesRow } from "./PermissionRules.tsx";
 import { Field } from "./Projects.tsx";
 import type { TabProps } from "./Settings.tsx";
 import { Notice, OpenRow, RadioList, SectionHead } from "./ui.tsx";
@@ -142,6 +144,19 @@ export const fenceText = (v: string) => FENCES.find(([k]) => k === v)?.[1] ?? v;
 export const FENCE_KEEPS =
   "どのサンドボックスでも、AIDC の認証情報と保存データ、ほかのプロジェクトのフォルダ、ログイン情報の保存場所（~/.ssh・キーチェーンなど）は、社員のコマンドから読み取れません。サンドボックス「標準」でも、AIDC 本体、Claude Code の設定、シェルの起動ファイルには書き込めません。サンドボックスの外で実行するときは、必ずCEOに確認します。";
 
+/** 会社全体の許可ルール（Q135） */
+export function CompanyRules() {
+  return (
+    <section className="section">
+      <SectionHead
+        title="許可ルール"
+        note="操作を先に「許可・確認・禁止」に分けます。社員とプロジェクトでも決められます。"
+      />
+      <RulesRow scope="company" name="会社全体の許可ルール" />
+    </section>
+  );
+}
+
 export function FenceSetting({ value, set }: TabProps) {
   const id = useId();
   const fence = value("access.fence");
@@ -174,6 +189,7 @@ export function FenceSetting({ value, set }: TabProps) {
           onChange={(v) => set("access.fence", v)}
         />
       </Field>
+      <p className="muted small">サンドボックスの外で動かすコマンドは、許可ルールで決めます。</p>
     </section>
   );
 }
@@ -205,6 +221,7 @@ export function PermissionStop({ value, set }: TabProps) {
           />
         </Field>
       </section>
+      <CompanyRules />
       <section className="section">
         <h3>サンドボックス</h3>
         <Field
@@ -363,6 +380,8 @@ export function Destinations({ value }: Pick<TabProps, "value">) {
   const github = value("access.capabilities").split(",").includes("github");
   const command = value("access.capabilities").split(",").includes("command");
   const wide = value("access.fence") !== "standard";
+  const rules = useLive<PermissionRules>("/api/permission-rules/company", ["settings"]);
+  const outside = rules.data?.rules.filter((r) => r.outside).map((r) => r.pattern) ?? [];
   const ccTools = toolNamesOf(value("access.claudeTools")).filter((n) => !n.startsWith("skill:"));
   const external = value("access.external");
   return (
@@ -371,7 +390,7 @@ export function Destinations({ value }: Pick<TabProps, "value">) {
         title="送信先の一覧"
         note={`送信許可が「${externalText(external)}」のときに、外部へ送る内容です。`}
       />
-      <Notice text={gh.error ?? expo.error} />
+      <Notice text={gh.error ?? expo.error ?? rules.error} />
       <table className="t">
         <thead>
           <tr>
@@ -436,6 +455,17 @@ export function Destinations({ value }: Pick<TabProps, "value">) {
                   : external === "all" && wide
                     ? "Bash を持つ社員。「標準」と「サンドボックスなし」のプロジェクトでは制限なし、「強化」のプロジェクトではCEOが許可した通信先だけ"
                     : "Bash を持つ社員。CEOが許可した通信先だけ"}
+            </td>
+          </tr>
+          <tr>
+            <td>サンドボックスの外で動かすコマンドの通信先（制限なし）</td>
+            <td>GitHub への送信など、コマンドが送信する内容</td>
+            <td>
+              {external !== "all"
+                ? "なし（「権限に従う」のときだけ使用可）"
+                : !command
+                  ? "なし（「ツール」でオフ）"
+                  : `Bash を持つ社員。許可ルールで決めたコマンドだけ（会社全体：${outside.length ? outside.join("、") : "なし"}。ほかにプロジェクトごとに追加したもの）`}
             </td>
           </tr>
           {ccTools.length > 0 && (

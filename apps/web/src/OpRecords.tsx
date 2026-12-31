@@ -7,18 +7,19 @@ import { useApp } from "./context.tsx";
 import { ProjectDevices } from "./IphoneApp.tsx";
 import { personName, when } from "./labels.ts";
 import { SCOPES } from "./OpConfirmCard.tsx";
+import { ProjectRulesRow, ProjectTrials } from "./PermissionRules.tsx";
 import { isPhone } from "./phone.ts";
 import { ChoiceEdit, SettingRow } from "./SettingRow.tsx";
 import { Notice } from "./ui.tsx";
 
-// 権限プロンプト（Q123）：プロジェクトの権限モードと許可ルールの決まり、社員の操作の記録
+// 権限プロンプト（Q123）：プロジェクトの権限モードと「今後も許可」した操作、社員の操作の記録
 
 const SCOPE_LABEL = Object.fromEntries(SCOPES.map(([k, l]) => [k, l]));
 
 /** 設定の変更を送り、断られた理由をその場に出す */
 type Act = (f: () => Promise<unknown>) => Promise<boolean>;
 
-/** プロジェクトの設定（要件 Q078 (4)）：権限モード、サンドボックス、実機での確認、使う素材、許可ルール、操作の記録 */
+/** プロジェクトの設定（要件 Q078 (4)）：権限モード、サンドボックス、許可ルール、標準で試す、実機での確認、使う素材、操作の記録 */
 export function ProjectSettings({ project: p }: { project: ProjectDetail }) {
   const [error, setError] = useState<{ text: string; stale: boolean }>();
   const [busy, setBusy] = useState(false);
@@ -42,9 +43,11 @@ export function ProjectSettings({ project: p }: { project: ProjectDetail }) {
     <div className="set-rows">
       <PermissionMode project={p} busy={busy} act={act} notice={notice} />
       <ProjectFence project={p} busy={busy} act={act} notice={notice} />
+      <ProjectRulesRow projectId={p.id} />
+      <Remembered list={rules.data ?? []} busy={busy} act={act} reload={() => void rules.reload()} />
+      <ProjectTrials project={p} busy={busy} act={act} notice={notice} />
       <ProjectDevices project={p} busy={busy} act={act} notice={notice} />
       <ProjectAssets project={p} />
-      <Rules list={rules.data ?? []} busy={busy} act={act} reload={() => void rules.reload()} />
       <SettingRow label="操作の記録" value={null}>
         <OpRecords projectId={p.id} bare />
       </SettingRow>
@@ -200,11 +203,11 @@ function ProjectFence({ project: p, busy, act, notice }: Part) {
   );
 }
 
-/** 許可ルール：CEOが「この作業の間」「このプロジェクトでは今後も」で許した操作 */
-function Rules({ list, busy, act, reload }: { list: OpRule[]; busy: boolean; act: Act; reload(): void }) {
+/** CEOが権限プロンプトで「この作業の間」「このプロジェクトでは今後も」を選んで許した操作。許可ルールの「確認」と「禁止」には負ける */
+function Remembered({ list, busy, act, reload }: { list: OpRule[]; busy: boolean; act: Act; reload(): void }) {
   const { org } = useApp();
   return (
-    <SettingRow label="許可ルール" value={list.length ? `${list.length}件` : "許した操作はありません"}>
+    <SettingRow label="許可した操作" value={list.length ? `${list.length}件` : "ありません"}>
       {list.length > 0 && (
         <ul className="plain-list set-list">
           {list.map((r) => (

@@ -1,4 +1,4 @@
-import type { CeoRequest, OpConfirm, Org } from "@aidc/shared";
+import type { CeoRequest, OpConfirm, Org, RuleScope } from "@aidc/shared";
 import { createContext, useContext, useEffect, useId, useRef } from "react";
 
 /** 重ねて開くシート */
@@ -41,7 +41,9 @@ export type SheetState =
   | { kind: "overview" }
   | { kind: "dissolve"; id: string }
   | { kind: "roles"; id?: string }
-  | { kind: "role-edit"; id?: string };
+  | { kind: "role-edit"; id?: string }
+  /** 許可ルール（会社全体・社員・プロジェクト） */
+  | { kind: "rules"; scope: RuleScope; id?: string };
 
 /** Message で開くところ：部署の部屋、受信箱、相談役の部屋 */
 export type MessageTarget =
