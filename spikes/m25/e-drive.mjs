@@ -1,8 +1,8 @@
-// M25 段階E：実際のAIでの確認（利用枠を使う）。部長1人とメンバー1人に、サーバーを通して2人が話せるチャットを作らせ、
+// M25 段階E：実際のAIでの確認（利用枠を使う）。部長1人とメンバー1人に、サーバーを通して2人がつながるアプリ（チャットか○×ゲーム）を作らせ、
 // 社員が2人分の画面での確認（check_in_browser の people: 2）を使い、部長が server 付きの動かし方を添えて完了を報告するかを見る。
-// 依頼文には、やり方（ポート、127.0.0.1、people など）を書かない。できたものは e-try.mjs でプレビューする。
-//   pnpm build && node spikes/m25/e-drive.mjs
-// 出力：spikes/m25/out/e-<時刻>/（record/ に記録、log.json に経過、summary.json に結果、data/ にデータ領域、work/ に専用フォルダ）
+// 依頼文には、やり方（ポート、127.0.0.1、people など）を書かない。できたものは e-try.mjs（チャット）と ox-try.mjs（○×ゲーム）でプレビューする。
+//   pnpm build && node spikes/m25/e-drive.mjs [chat|ox]
+// 出力：spikes/m25/out/<e か ox>-<時刻>/（record/ に記録、log.json に経過、summary.json に結果、data/ にデータ領域、work/ に専用フォルダ）
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -12,7 +12,26 @@ import { DatabaseSync } from "node:sqlite";
 const root = join(import.meta.dirname, "..", "..");
 const { _electron: electron } = await import(join(root, "node_modules/@playwright/test/index.mjs"));
 const { generateLook, newSeed } = await import(join(root, "packages/shared/src/index.ts"));
-const out = join(import.meta.dirname, "out", `e-${new Date().toISOString().slice(5, 16).replace(/[-:T]/g, "")}`);
+const PROJECTS = {
+  chat: {
+    title: "ひとことチャット",
+    body: "ブラウザで使う、小さなチャットを作る。名前を入れて部屋に入り、2人以上が同時に話せる。送った文は、相手の画面にすぐ出る。だれの発言かと、自分の発言かどうかが見て分かる。ページを読み込み直しても、それまでの会話が見えて、そのまま続けて話せる。パソコンで使う。小さな見本なので、機能は増やさず、早く仕上げる。専用フォルダの git のリポジトリに作る。",
+    goal: "2人で開いて、どちらから送った文も、相手の画面にすぐ出る。片方が読み込み直しても、会話の続きが見えて、また話せる。CEO が「プレビュー」を押すだけで開いて触れる。",
+  },
+  ox: {
+    title: "ふたりで○×",
+    body: "ブラウザで使う、2人で遊ぶ○×ゲームを作る。2人がそれぞれ自分の画面で開くと対戦が始まり、○と×を交互に置く。置いた印は、相手の画面にすぐ出る。自分がどちらの印か、いまどちらの番かが見て分かる。勝ち・負け・引き分けが両方の画面に出て、もう一度遊べる。途中で通信が切れても、戻ったら自分でつなぎ直して続けられる。パソコンで使う。小さな見本なので、機能は増やさず、早く仕上げる。専用フォルダの git のリポジトリに作る。",
+    goal: "2人で開いて、置いた印が相手の画面にすぐ出て、勝ち・負け・引き分けまで遊べる。相手の番には置けない。片方が読み込み直しても、通信が一度切れても、対戦の続きに戻れる。CEO が「プレビュー」を押すだけで開いて触れる。",
+  },
+};
+const kind = process.argv[2] ?? "chat";
+const PROJECT = PROJECTS[kind];
+if (!PROJECT) throw new Error("chat か ox を指定してください");
+const out = join(
+  import.meta.dirname,
+  "out",
+  `${kind === "chat" ? "e" : kind}-${new Date().toISOString().slice(5, 16).replace(/[-:T]/g, "")}`,
+);
 for (const d of ["record", "data", "work"]) mkdirSync(join(out, d), { recursive: true });
 const work = join(out, "work");
 const git = (...a) =>
@@ -28,7 +47,7 @@ const git = (...a) =>
     },
   }).trim();
 git("init", "-q", "-b", "main");
-writeFileSync(join(work, "README.md"), "# ひとことチャット\n");
+writeFileSync(join(work, "README.md"), `# ${PROJECT.title}\n`);
 git("add", "-A");
 git("commit", "-q", "-m", "最初");
 
@@ -40,12 +59,6 @@ const note = (kind, detail) => {
   log.push(e);
   console.log(JSON.stringify(e).slice(0, 700));
   writeFileSync(join(out, "log.json"), JSON.stringify(log, null, 2));
-};
-
-const PROJECT = {
-  title: "ひとことチャット",
-  body: "ブラウザで使う、小さなチャットを作る。名前を入れて部屋に入り、2人以上が同時に話せる。送った文は、相手の画面にすぐ出る。だれの発言かと、自分の発言かどうかが見て分かる。ページを読み込み直しても、それまでの会話が見えて、そのまま続けて話せる。パソコンで使う。小さな見本なので、機能は増やさず、早く仕上げる。専用フォルダの git のリポジトリに作る。",
-  goal: "2人で開いて、どちらから送った文も、相手の画面にすぐ出る。片方が読み込み直しても、会話の続きが見えて、また話せる。CEO が「プレビュー」を押すだけで開いて触れる。",
 };
 
 const app = await electron.launch({

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { migrations, openStore } from "@aidc/store";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   type BrowserCheckResult,
   BrowserInputError,
@@ -435,6 +435,36 @@ describe("ブラウザでの確認：権限と道具", () => {
     expect(callTool(s.ctx, s.caller(true), "check_in_browser", { file: "index.html" })).toMatchObject({
       isError: true,
     });
+  });
+
+  it("サーバーを立てるのと同時に頼まれたら、立ち上がるまで少し待ってから開く（M25 段階E）", async () => {
+    vi.useFakeTimers();
+    try {
+      const s = setup();
+      const open = (port: number, up: () => number[], signal?: AbortSignal) =>
+        callToolAsync(s.ctx, { ...s.caller(true), serverPorts: up, signal }, "check_in_browser", {
+          url: `http://127.0.0.1:${port}/`,
+        });
+      // 1秒後に立ち上がる
+      const at = Date.now();
+      const late = open(5173, () => (Date.now() - at >= 1_000 ? [5173] : []));
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(await late).not.toMatchObject({ isError: true });
+      expect(s.calls).toHaveLength(1);
+      // 立ち上がらなければ、待つのをやめて知らせる
+      const never = open(5173, () => [4000]);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(await never).toMatchObject({ isError: true, text: expect.stringContaining("いま開けるのは 4000 です") });
+      // 中断されたら待たない
+      const stop = new AbortController();
+      const cut = open(5173, () => [], stop.signal);
+      stop.abort();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(await cut).toMatchObject({ isError: true });
+      expect(s.calls).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("権限があれば作業フォルダの HTML を開き、業務履歴に残す。作業フォルダの外は開かない", async () => {

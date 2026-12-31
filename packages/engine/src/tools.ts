@@ -13,7 +13,7 @@ import {
 import { callAdvisorTool } from "./advisor.ts";
 import { APP_SHOT_DIR, captureApp, captureResultText, normalizeCaptureInput } from "./app-capture.ts";
 import { AssetError, assetForRun, stageUnityPackage, useAsset } from "./assets.ts";
-import { BrowserInputError, checkInBrowser, normalizeInput, resultText, SHOT_DIR } from "./browser.ts";
+import { BrowserInputError, checkInBrowser, normalizeInput, resultText, SHOT_DIR, waitForPort } from "./browser.ts";
 import {
   checkOnDevice,
   DEVICE_DIR,
@@ -866,7 +866,7 @@ export async function callToolAsync(
     };
   try {
     const root = callerDir(ctx, caller);
-    const ports = caller.serverPorts?.() ?? [];
+    const ports = await waitForPort(input?.url, () => caller.serverPorts?.() ?? [], caller.signal);
     const opts = normalizeInput(root, input ?? {}, ports);
     const r = await (ctx.checkInBrowser ?? checkInBrowser)(root, opts, { ports });
     const text = resultText(r);

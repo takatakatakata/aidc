@@ -147,6 +147,21 @@ export function shotFile(root: string, dir: string, name: string): { path: strin
 /** 社員のサーバーとして開ける住所の名前（この Mac の中だけ） */
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
+/**
+ * url のポートでサーバーが待ち受けるまで、5秒まで待ち、いま開けるポートを返す。
+ * 社員は「サーバーを裏で動かす」と「ブラウザで開く」を同時に頼むことがあり、待たないと立ち上がる前に「見つかりません」と返してしまう（M25 段階E）
+ */
+export async function waitForPort(url: unknown, ports: () => number[], signal?: AbortSignal): Promise<number[]> {
+  const port = typeof url === "string" && URL.canParse(url.trim()) ? Number(new URL(url.trim()).port) : 0;
+  const until = Date.now() + 5_000;
+  let now = ports();
+  while (port && !now.includes(port) && Date.now() < until && !signal?.aborted) {
+    await new Promise((ok) => setTimeout(ok, 250));
+    now = ports();
+  }
+  return now;
+}
+
 /** 社員のサーバーの住所を確かめる。ports は、その社員の作業で動いているサーバーが待ち受けているポート */
 function serverUrl(raw: string, ports: number[]): string {
   let u: URL;
