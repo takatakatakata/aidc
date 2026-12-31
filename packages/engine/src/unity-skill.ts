@@ -106,6 +106,15 @@ public static class BuildVillage
 - \`Application.targetFrameRate = 60\` にします（iPhone の既定は30です）。影の距離・解像度・光の数を絞った URP の設定を、iOS の品質に割り当てます。
 - \`build\`（ios）でできる \`Build/ios/Unity-iPhone.xcodeproj\` までが、社員の仕事です。署名・チームの ID・bundle identifier は AIDC が付け直すので、設定しません。
 
+## サーバーを通してつながるアプリ（チャット・対戦など）
+
+- サーバーの住所はアプリに書き込まず、アプリを開いたリンクの # の後ろの \`aidc=\` から受け取ります。起動したときの \`Application.absoluteURL\` と、開いている間の \`Application.deepLinkActivated\` の両方で受け、\`#(?:.*&)?aidc=([^&]+)\` で取り出して \`Uri.UnescapeDataString\` します（例：https://…/aidc-app/<鍵>）。リンクの名前（URL スキーム）は AIDC が付けるので、設定しません。
+- WebSocket は \`System.Net.WebSockets.ClientWebSocket\` を使えば、部品を足さずにつながります。住所の頭の http を ws に替え、その後ろに道のりを足します。証明書の確認は外しません。
+- 新しい住所が届いたら、つなぎ直します。切れたときと、\`OnApplicationPause(false)\` でほかのアプリから戻ったときも、つなぎ直します（つないでいる途中なら重ねない）。
+- 住所には鍵が入っているので、画面・\`Debug.Log\`・ファイルに出しません。つなぐときの例外の文にも住所が入ることがあるため、種類だけを残します。住所がないときは、つなぐ先がないことを画面で伝えます。
+- 画面のキーボードは、開いているときに画面を押すと少し遅れて閉じます。\`TouchScreenKeyboard.Open\` をすぐに呼び直すと、開いたものまで閉じて文字を受け取れません。0.3秒ほど待って開きます。
+- \`capture_game\` で動かす Mac 版は通信できません。通信の中身（文の組み立てと読み取り）は画面に頼らない C# のクラスに分けて値を確かめ、つないだときの動きは「確かめていない」と報告に書きます。
+
 ## してはいけないこと
 
 - **Xcode のビルド（\`xcodebuild\`）をしない。** サンドボックスの中でビルドすると、CEO の Xcode までビルドできなくなります。

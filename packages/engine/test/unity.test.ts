@@ -549,6 +549,10 @@ describe("Unity を社員に使わせる", () => {
       "ぶつかったら",
       "Unity-iPhone.xcodeproj",
       "xcodebuild",
+      // サーバーの住所は、開いたリンクから受け取る（M25 F7）
+      "Application.absoluteURL",
+      "Application.deepLinkActivated",
+      "aidc=([^&]+)",
     ])
       expect(UNITY_SKILL).toContain(w);
   });
