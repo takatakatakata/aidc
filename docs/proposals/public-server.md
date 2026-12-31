@@ -1,98 +1,105 @@
 # 作ったアプリを、用意したサーバーで公開する（案）
 
-- 状態：段階A の案、第3版（2026年12月31日）。CEO の確認待ち。6章の3つを決めてもらい、決まったら段階B を始める。
-- 版の経緯：第1版は Render。第2版は基準を「一般的なクラウド」と受け取り AWS にしたが、CEO の基準は「WebSocket を使うアプリで一般的に使われるもの」で、月40ドルは高いため、第3版で Render に戻した。長く運用できるかと、AI での開発の道具も比べた。
+- 状態：段階A の案、第4版（2026年12月31日）。CEO の確認待ち。6章を決めてもらい、決まったら段階B を始める。
+- 版の経緯：第1版と第3版は Render、第2版は AWS を勧めた。どれも、M25 で作った「自分のサーバー」の形を前提にしていた。M25 では、ほかの作り方があることを CEO に示していなかった。第4版では、その前提を外し、作り方から選び直す。
 - 対象：要件定義書 Q112（接続）、開発計画 M26。もとになる話は `realtime-app.md`（M25）。
-- 調べ方：各サービスの公式の料金と説明のページを2026年12月31日に読んだ（7章）。契約・登録はしておらず、実際に置いて確かめてはいない。料金は変わることがあるので、登録の前に画面の表示を確かめる。
+- 調べ方：各サービスの公式の説明を2026年12月31日に読んだ（7章）。契約・登録はしておらず、実際に置いて確かめてはいない。
 
 ## 1. 結論
 
-- サービスは **Render** を勧める。WebSocket のアプリを置く場所として一般的なサービスの1つ。無料で確かめ、運用に入るときに月7ドルの定額に上げる。
-- 支払い方法を登録しなければ、使いすぎても請求にならず、止まるだけ。
-- 最初に出すのは○×ゲーム。個人の情報を持たず、保存もしないため、失敗しても失うものがない。
-- 公開は今ある GitHub の接続の「リリース」で行う。AIDC に機能は足さない（段階B）。
+- **Cloudflare**（Workers と Durable Objects）を勧める。チャットも対戦も1つの作り方で作れ、無料から始められ、眠らない。
+- いまの○×ゲームのサーバーは作り直す。画面と、WebSocket を使うことは変わらないので、M25 で確かめたブラウザ・iPhone・iPad・Unity のつなぎ方は生かせる見込み。
+- ログインと履歴が中心のアプリを作るときは、Supabase を候補にする。
 
-## 2. サービスの比較
+## 2. 4つの作り方
 
-### WebSocket のアプリは一般にどこに置くか
-決まった1つの定番はなく、次の4つの型に分かれる。
-
-| 型 | 代表 | よく使う場面 |
+| | 仕組み | 例え |
 |---|---|---|
-| 作ったサーバーを預けて動かす | Render、Railway、Fly.io | 個人から中小規模のチャット、対戦、共同編集。今回の形 |
-| リアルタイムの機能を借りる | Firebase、Supabase、Pusher、Ably | チャットや通知。自分のサーバーを持たない |
-| 専用の仕組みで動かす | Cloudflare Durable Objects | 部屋ごとのチャットや対戦。専用の書き方で作る |
-| クラウドの部品を組み合わせる | AWS、Google Cloud | 利用者が多い、または会社の決まりがある |
+| ア 機能を借りる（Firebase、Supabase） | アプリがサービスのデータベースに直接書き、変わった内容がほかの人に届く | 共有の掲示板を借りる |
+| イ 部屋ごとの小さなサーバー（Cloudflare） | 部屋ごとに、進行役のプログラムと保存場所が1つずつできる | 部屋ごとに進行役が付く貸会議室 |
+| ウ 自分のサーバーを預ける（Render、Railway、Fly.io） | 作ったサーバーを1台、そのまま動かす | 店を1軒借りて、自分で切り盛りする |
+| エ 部品を組み合わせる（AWS、Google Cloud） | サーバー・入口・保存場所を選んで組み立てる | 土地を借りて建物から建てる |
 
-- Web 開発の標準的な解説（MDN）は、Node.js のアプリの公開の例に Railway を使っている。
-- 2026年の Node.js・WebSocket 向けの比較記事では、Render・Railway・Fly.io の3つがよく並ぶ。ただし、個人の記事や各社の記事が多い。
-- 「機能を借りる」型は、勝ち負けの判定のようにサーバーが決める処理に別の仕組みが要り、AIDC のプレビューで動いた形とも変わる。今回は選ばない。
+### 得意・苦手・できないこと
 
-### 長く運用できるか
-- Render は2026年2月に1億ドル、Railway は2026年1月に1億ドルの出資を受けたと発表・報道されている。大手のクラウドより会社は小さいため、アプリは標準的な Node.js で作り、ほかへ移せる形を保つ。
-- どちらも AI から操作する公式の窓口（MCP）があり、Claude Code に対応している。
+| | 得意 | 苦手 | できないこと |
+|---|---|---|---|
+| Firebase | チャット、通知、ログイン、電波が切れても使えるアプリ。iPhone・Android・Unity の公式の部品がある | 複雑な検索。ほかへの移し替え | 自分のプログラムを常に動かしておくこと。無料のまま審判役のプログラムを置くこと（有料の登録が要る）。リアルタイム用のデータベースを東京に置くこと（近くはシンガポール） |
+| Supabase | ログイン、履歴、検索のあるチャットや業務アプリ。データは標準的な形（PostgreSQL）で、移しやすい。東京に置ける | 1秒に何度も動くゲームの進行役 | 審判役のプログラムを長く動かし続けること（無料は150秒、有料は400秒まで）。無料のまま放置すること（1週間使わないと止まる） |
+| Cloudflare | 部屋で分かれるチャット、対戦、共同編集。審判役と保存が部屋ごとに付く | 全部の部屋をまたぐ検索や集計（別のデータベースを足す）。ほかへの移し替え | 利用者のログインを標準の機能だけで済ませること（別に足す）。普通の Node.js のサーバーをそのまま Durable Objects で動かすこと。1つの部屋を何台にも分けること |
+| Render など | 作り方が自由。普通の Node.js がそのまま動き、移しやすい | 人が増えたときの台数の追加（部屋の置き場所を自分で作る） | 無料で眠らせずに動かすこと（Render）。ログイン・履歴が始めから付いていること |
+| AWS など | ほぼ何でも作れる。大人数、会社の決まりへの対応 | 設定の多さ、小さなアプリでの費用 | この規模で、安く手軽に続けること（今回の構成で月40ドルから） |
 
-### 比較表
+どれを選んでも難しいもの：格闘や銃撃のように、1秒に何十回も位置を合わせるゲーム。WebSocket は届く順番を守るため、1つ遅れると後ろも待つ。こうしたゲームには専用の仕組み（Photon など）を別に検討する。
 
-選ぶ条件は、(1) WebSocket をつないだままにできる、(2) AIDC のプレビューで動いたサーバーをほぼそのまま置ける、(3) 使いすぎても思わぬ請求にならない、(4) GitHub から公開でき、渡す鍵でできることが狭い、(5) 記録を見る・前の版に戻すことができる。
+### 作りたいもの別
 
-| | Render | Railway | Fly.io | Cloudflare | Google Cloud Run |
-|---|---|---|---|---|---|
-| 無料で試す | ○ カード不要 | ○ カード不要（月5ドル分） | △ 月5ドル分はカードが必要 | ○ 1日の上限まで | △ 請求先の登録が前提 |
-| 常に動かす月額 | 7ドルから | 5ドルから（5ドル分の利用を含む） | 2.19ドルから（米国東部の料金。東京は異なる） | 5ドルから | 使った分 |
-| 使いすぎたとき | カードなしなら止まる。カードありは通信の超過分（1GB 0.15ドル）が請求になる | 上限を決めて止められる | 上限はない（知らせるだけ） | 無料なら断られるだけ。有料は使った分 | 使った分 |
-| WebSocket | 時間の上限なし | 使える | 使える | 使えるが、専用の書き方が要る（Containers に置く形は未確認） | 最長60分で切れる |
-| 作ったサーバーをそのまま置ける | ○ | ○ | ○（設定ファイルが要る） | × 書き直し | ○（設定が多い） |
-| 日本に近い場所 | シンガポール | シンガポール（無料では選べない） | 東京 | 各地 | 東京 |
-| GitHub に置く鍵 | その1つのアプリの公開を始めるだけの住所 | プロジェクトの鍵 | そのアプリだけの鍵 | アカウントの鍵 | 設定が複雑 |
+| 作るもの | Firebase | Supabase | Cloudflare | Render など |
+|---|---|---|---|---|
+| チャット（履歴・ログインあり） | ◎ | ◎ | ○ ログインを足す | △ 両方とも足す |
+| 部屋を作って2人で遊ぶ（○×・カード・将棋） | △ 審判役が有料 | ○ | ◎ | ○ |
+| 動きのある対戦（1秒に10〜20回） | △ | △ | ○ | ○ |
+| 共同編集・ホワイトボード | ○ | ○ | ◎ | ○ |
 
-### Render を勧める理由
-- 無料の範囲がはっきりしていて、支払い方法を登録しない限り請求が起きない。
-- GitHub に置く鍵（公開を始める住所）が漏れても、できるのは「登録したリポジトリの版を公開し直す」ことだけ。サーバーを消したり、設定や秘密の値を読んだりはできない。
-- WebSocket について公式の説明があり、つなぐ時間に上限がない。
-- 月7ドルの定額で、費用の見通しが立つ。通信が月5GB を超えた分だけ加わる。
-- 記録の閲覧と前の版に戻す操作がそろっていて、段階C で AIDC の接続にしやすい。
+◎ 向いている、○ できる、△ 工夫や追加が多い。公式の制限から判断したもので、作って比べた結果ではない。
 
-### Render の弱い所
-- 無料では、15分だれも使わないと眠り、次に開いたときに約1分待つ。常に動かすには月7ドルに上げる。
-- 一番近い場所がシンガポール。チャットやターン制のゲームには足りると見込むが、格闘ゲームのように一瞬を争うものには向かない。その場合は東京がある Fly.io を検討する。
-- 眠ったとき・公開し直したときに、サーバーの中に保存したファイルは消える。履歴を残すアプリには、有料の保存場所が要る。
-- API の鍵は操作の種類で絞れるが、アプリ1つには絞れない。「前の版に戻す」に要る権限は、アプリの削除もできる強さになる。段階C では AIDC の側で操作を絞る。
+### 費用と運用
 
-## 3. 公開のしかた（段階B）
+| | Firebase | Supabase | Cloudflare | Render |
+|---|---|---|---|---|
+| 無料の範囲 | 同時に100人（Realtime Database） | 同時に200人。1週間使わないと止まる | 1日10万回の呼び出し（届いた文は20通で1回） | 15分で眠り、約1分待つ |
+| 有料 | 使った分 | 月25ドルから | 月5ドルから、使った分 | 月7ドルから |
+| 使いすぎたとき | 無料は止まる。有料の上限の機能は、データベースが対象に挙がっていない | 上限の機能が始めから有効 | 無料は止まる。有料を自動で止める機能は見つからなかった | カードなしなら止まる |
+| AI から使う公式の窓口（MCP） | あり | あり（本番は必要なときだけ、見るだけでつなぐよう案内） | あり | あり |
+| Mac の中で試す | できる。Java が要る | できる。Docker が要る | できる。追加の大きな道具は要らない | そのまま動く |
 
-1. 社員が直し、GitHub に PR を出す。テストが通ったものを取り込む。
-2. 部長がバージョンタグを付けようとすると、AIDC が CEO に承認を求める。
-3. CEO が承認すると、GitHub Actions がテストをもう一度通し、Render に公開を始めさせる。
-4. 社員が、公開した画面といまの版を確かめて報告する。
+### Cloudflare を勧める理由
+- AIDC で作りたいもの（チャットと対戦）の両方を、同じ作り方で作れる。
+- サーバーが審判役になれるので、対戦で勝ち負けをごまかされにくい。
+- 部屋ごとに分かれるため、部屋が増えても作り直さずに済む。部屋は、最初に開いた人の近くにできる。
+- 無料の範囲で眠って1分待つことがなく、超えても止まるだけで請求にならない。
+- Durable Objects を Mac の中で動かす公式の道具（wrangler）がある。
 
-Render の自動の公開は切る。取り込んだだけでは公開されず、CEO の承認を通ったタグだけが公開のきっかけになる。
+### Cloudflare の弱い所
+- 作り方が独自で、ほかの会社に移すにはサーバーの部分を書き直す。ゲームの決まりごとのプログラムを分けておき、書き直す量を減らす。
+- ログインは別に足す。
+- 有料にしたあとの費用の上限は、アプリの側の制限（5章）と知らせで守る。
+- AIDC のプレビューで wrangler が動くかは、まだ確かめていない。動かなければ AIDC の直しが要る。
 
-AIDC の GitHub の接続は、公開の仕組みのファイル（`.github/workflows/`）を社員に変えさせない。変えられると、鍵を外に送る仕組みを作れてしまうため。このファイルは、最初に1回だけ CEO が GitHub の画面で貼り付ける。
+## 3. 進め方（段階B）
+
+1. **この Mac だけで試す**：○×ゲームのサーバーを Cloudflare の形で小さく作り、AIDC のプレビュー、ブラウザ、iPhone でつながるかを確かめる。登録は要らない。ここでだめなら、作り方を選び直す。
+2. 社員が、4章の直しを入れて作り直す。
+3. CEO が GitHub と Cloudflare に登録する。
+4. 部長がバージョンタグを付けようとすると、AIDC が CEO に承認を求める。承認すると、GitHub Actions がテストを通して公開する。
+5. 社員が、公開した画面といまの版を確かめて報告する。
+
+GitHub には、Cloudflare の鍵を秘密の値として CEO が登録する。鍵は Workers の公開に要る権限だけにし、AIDC 専用の Cloudflare のアカウントを使う。社員に公開の仕組みのファイル（`.github/workflows/`）は変えさせず、最初に1回だけ CEO が貼り付ける。
+
+前の版に戻す機能はあるが、Durable Objects の種類を足したり消したりした前には戻せない。その変更は、ほかの変更と分けて公開する。
 
 ## 4. ○×ゲームで直すこと
 
-プレビューで動いたものを読んで分かった、公開の前に要る直し。
+サーバーは Cloudflare の形に作り直す（いまは171行）。画面と、WebSocket で送り合う内容は大きく変えない。合わせて次を直す。
 
 | いま | 公開すると困ること | 直し方 |
 |---|---|---|
-| 待ち受けの住所が Mac の中（127.0.0.1）に固定 | 外からつながらず、Render で起動に失敗する | 環境変数で変えられるようにし、何もなければ今のまま（AIDC のプレビューは、外からつながる待ち受けを止めるため） |
-| 全体で席が2つだけ | 3人目からは「満員」になり、知らない人と当たる | 部屋を作り、部屋の住所を相手に送って2人で遊ぶ |
+| 全体で席が2つだけ | 3人目からは「満員」になり、知らない人と当たる | 部屋ごとに Durable Object を1つ使い、部屋の住所を相手に送って2人で遊ぶ |
 | ほかのサイトのページからもつなげる | よそのページに勝手に使われる | 自分のページからの接続だけを受ける |
 | つなぐ数・送る回数の上限がない | いたずらで重くなり、無料の範囲を使い切る | 5章の上限を入れる |
 | いまの版が外から分からない | 公開できたかを確かめられない | 版と動いているかを返すページを足す |
-| 部屋がサーバー1台の中だけにある | 公開し直すと対戦が切れる。台数を増やすと、2人が別の台に分かれて会えない | 最初は1台に固定し、切れたら画面が自動でつなぎ直す。人が増えたら、部屋の置き場所をサーバーの外に出す |
+| 対戦の状態がメモリーだけにある | 公開し直すと対戦が消える | 部屋ごとの保存場所に置き、切れたら画面が自動でつなぎ直す |
 
 ## 5. 公開するアプリの決まり（案）
 
 | 項目 | ○×ゲーム（最初） | チャットなど、文を送り合うアプリ |
 |---|---|---|
 | 入れる人 | 部屋の住所を知っている人。住所は推測できない長さにする | 合言葉かログインを付ける。だれでも書き込める形では公開しない |
-| 保存 | しない。部屋は使い終わって10分で消す | 期間を決めて自動で消す。始めは保存しない |
+| 保存 | 対戦中の盤面だけ。使い終わって10分で消す | 期間を決めて自動で消す。始めは保存しない |
 | 個人の情報 | 集めない。名前の欄も作らない | 表示する名前だけ。本名やメールアドレスは求めない |
 | 送りすぎの制限 | 1人あたり1秒に10回まで、1通1KB まで、部屋は全体で100まで、1か所からの接続は20まで | 同じ考え方で決める |
 | 記録 | 起動・エラー・数だけ。送られた中身と接続元の住所は書かない | 同じ |
-| やめ方 | CEO が Render の画面で止める。手順を README に書く | 同じ。利用者への知らせ方も決める |
+| やめ方 | CEO が Cloudflare の画面で止める。手順を README に書く | 同じ。利用者への知らせ方も決める |
 
 外の人が送ってきた文を社員（AI）が読むと、その中の指示に流されるおそれがある。このため記録に中身を書かず、読ませるときは指示ではなく資料として扱う。
 
@@ -100,26 +107,16 @@ AIDC の GitHub の接続は、公開の仕組みのファイル（`.github/work
 
 | # | 決めること | 選択肢 | 推奨と理由 |
 |---|---|---|---|
-| 1 | 使うサービス | ①Render ②Railway ③Fly.io | ①。この用途で一般的で、定額で見通しが立ち、つなぐ時間に上限がない |
-| 2 | 始め方 | ①無料で確かめ、運用に入るときに月7ドルにする ②最初から月7ドル | ①。眠ったあとの約1分の待ちが気になったら②に上げる |
-| 3 | ○×ゲームに入れる人 | ①部屋の住所を知っている人 ②合言葉も要る | ①。保存も個人の情報もないため。チャットを公開するときは②以上にする |
+| 1 | 作り方 | ①Cloudflare に作り直す ②Supabase ③Render（いまの形のまま） | ①。チャットと対戦の両方に合い、無料で眠らない。ログインと履歴が中心なら② |
+| 2 | 最初にすること | ①この Mac だけの試作で確かめてから登録する ②すぐ登録する | ①。AIDC のプレビューで動くかが未確認のため |
+| 3 | ○×ゲームに入れる人 | ①部屋の住所を知っている人 ②合言葉も要る | ①。個人の情報がないため。チャットを公開するときは②以上にする |
 
-### 段階B で CEO に行ってもらうこと
-決まったあと、画面ごとの手順を渡す。社員や Claude Code は、登録・パスワード・鍵の入力を行わない。
-
-1. GitHub に○×ゲーム用のリポジトリを作り、AIDC に接続を登録する（いまは未登録）。
-2. Render に登録し、そのリポジトリだけを読めるようにして、無料のサーバーを1つ作る。自動の公開を切る。
-3. Render の「公開を始める住所」を、GitHub の秘密の値として登録する。
-4. 公開の仕組みのファイルを GitHub に貼り付ける。
-5. タグの承認を押し、Tailscale を切った iPhone で遊ぶ。
+登録・パスワード・鍵・支払い方法の入力は CEO が行う。画面ごとの手順は、試作のあとに渡す。
 
 ## 7. 調べたページ（2026年12月31日）
 
-- Render：[料金](https://render.com/pricing)、[無料の範囲](https://render.com/docs/free)、[よくある質問](https://render.com/docs/faq)、[WebSocket](https://render.com/docs/websocket)、[場所](https://render.com/docs/regions)、[公開を始める住所](https://render.com/docs/deploy-hooks)、[前の版に戻す](https://render.com/docs/rollbacks)、[API の鍵](https://render.com/docs/api-keys)、[通信量](https://render.com/docs/outbound-bandwidth)
-- Railway：[料金](https://railway.com/pricing)、[無料の範囲](https://docs.railway.com/pricing/free-plan)、[費用の上限](https://docs.railway.com/pricing/cost-control)、[場所](https://docs.railway.com/deployments/regions)
-- Fly.io：[料金](https://fly.io/pricing/)、[費用の管理](https://fly.io/docs/about/cost-management/)、[鍵](https://fly.io/docs/security/tokens/)、[場所](https://docs.fly.io/reference/regions)
-- Cloudflare：[Durable Objects の料金](https://developers.cloudflare.com/durable-objects/platform/pricing/)、[WebSocket](https://developers.cloudflare.com/durable-objects/best-practices/websockets/)
-- Google Cloud Run：[WebSocket](https://docs.cloud.google.com/run/docs/triggering/websockets)
-- 一般に使われている所：[MDN の公開の解説](https://developer.mozilla.org/en-US/docs/Learn_web_development/Extensions/Server-side/Express_Nodejs/deployment)、[比較記事の例](https://dev.to/devtoolpicks/railway-vs-render-vs-flyio-for-solo-developers-in-2026-5ddf)
-- 会社と AI の道具：[Render の出資の発表](https://render.com/funding)、[Railway の出資の報道](https://siliconangle.com/2026/01/22/intelligent-cloud-infrastructure-startup-railway-gets-100m-simplify-application-deployment/)、[Render の MCP](https://render.com/docs/mcp-server)、[Railway の MCP](https://docs.railway.com/ai/mcp-server)
-- AWS を外した理由：東京で ECS Express Mode を使うと、公式の料金表の計算で月40〜45ドル。第2版は Git の履歴（bdd719c）にある
+- Firebase：[Realtime Database](https://firebase.google.com/docs/database)、[2つのデータベースの違い](https://firebase.google.com/docs/database/rtdb-vs-firestore)、[場所](https://firebase.google.com/docs/database/locations)、[制限](https://firebase.google.com/docs/database/usage/limits)、[Functions の条件](https://firebase.google.com/docs/functions/get-started)、[費用の上限](https://firebase.google.com/docs/projects/billing/avoid-surprise-bills)、[Unity](https://firebase.google.com/docs/unity/setup)、[MCP](https://firebase.google.com/docs/cli/mcp-server)
+- Supabase：[料金](https://supabase.com/pricing)、[Realtime の制限](https://supabase.com/docs/guides/realtime/limits)、[Edge Functions の制限](https://supabase.com/docs/guides/functions/limits)、[場所](https://supabase.com/docs/guides/platform/regions)、[Mac の中で試す](https://supabase.com/docs/guides/local-development)、[MCP](https://supabase.com/docs/guides/ai-tools/mcp)
+- Cloudflare：[Durable Objects](https://developers.cloudflare.com/durable-objects/concepts/what-are-durable-objects/)、[料金](https://developers.cloudflare.com/durable-objects/platform/pricing/)、[制限](https://developers.cloudflare.com/durable-objects/platform/limits/)、[場所](https://developers.cloudflare.com/durable-objects/reference/data-location/)、[WebSocket](https://developers.cloudflare.com/durable-objects/best-practices/websockets/)、[Mac の中で試す](https://developers.cloudflare.com/workers/development-testing/)、[前の版に戻す](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)、[MCP](https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/)
+- Render：[料金](https://render.com/pricing)、[無料の範囲](https://render.com/docs/free)、[WebSocket](https://render.com/docs/websocket)、[MCP](https://render.com/docs/mcp-server)
+- AWS：費用は公式の料金表のデータ（東京、ECS Express Mode）から計算した。Railway・Fly.io を含む細かい比較は Git の履歴（d6a1ab0）にある
