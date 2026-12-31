@@ -199,6 +199,7 @@
   <li><a href="#m22">M22 UltraCode</a></li>
   <li><a href="#m23">M23 部署が実機で確かめる</a></li>
   <li><a href="#m24">M24 大きなプロジェクトの見やすさ</a></li>
+  <li><a href="#m25">M25 2人でつながるアプリを作って試す</a></li>
   <li><a href="#after">初版の後</a></li>
   <li><a href="#workflow">進め方</a></li>
   <li><a href="#risks">懸念と対策</a></li>
@@ -1750,6 +1751,106 @@
   </table></div>
 </section>
 
+<section id="m25">
+  <h2>M25 2人でつながるアプリを作って試す</h2>
+  <p>状態：2026年12月31日に、チャットや対戦ゲームを AIDC で作りたいという CEO の相談から案（<code>docs/proposals/realtime-app.md</code>）を作り、CEO が2つの判断（サーバーが保存したものは毎回消す、Mac だけでも2人分を試せるようにする）と、段階A〜F の範囲を決めた。要件定義書 v0.139 の <a href="../requirements/aidc-requirements.html#Q109">Q109</a>・<a href="../requirements/aidc-requirements.html#Q119">Q119</a>・<a href="../requirements/aidc-requirements.html#Q122">Q122</a>（(13) を足した）に反映した。段階B〜F はまだ始めていない。</p>
+  <p>ねらい：サーバーを通して2人以上がつながるアプリ（WebSocket）を、社員が2人分の画面で確かめ、CEO が「プレビュー」を押すだけで試せるようにする。ブラウザどうしだけでなく、iPhone・iPad のアプリとブラウザ、アプリどうしもつなぐ。どの組み合わせも同じ1つのサーバーにつなぐ。</p>
+  <h3>順番</h3>
+  <ul>
+    <li>段階B と C は別々に進められる。段階D は C のあと、段階F は E のあと。</li>
+    <li>ブラウザどうしは、Mac の2つの画面が段階C、Mac とスマホが段階D で使えるようになる。アプリからは段階F。</li>
+    <li>段階D と F は、初めの技術検証（D1・F1）でつながらないと分かったら、次に進まず CEO に相談する。</li>
+  </ul>
+  <h3>作業リスト（段階A 準備）</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">番号</th><th scope="col">作業</th><th scope="col">完了の条件</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">A1</th><td>要件定義書を直して版を上げる（Q109 に2人での確認、Q119 にシミュレーターから社員のサーバーへの接続、Q122 にサーバーが要るアプリとアプリからの接続）</td><td>CEOの確認</td></tr>
+    <tr><th scope="row">A2</th><td>開発計画に M25 を足し、CEOの決定を判断記録に残す</td><td>CEOの確認</td></tr>
+    </tbody>
+  </table></div>
+  <h3>作業リスト（段階B 社員が2人で確かめる）</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">番号</th><th scope="col">作業</th><th scope="col">完了の条件</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">B1</th><td><code>check_in_browser</code> で2人分の画面を開けるようにする。保存領域とログインは人ごとに分け、手順ごとに「どちらの画面か」を選べる（<code>browser.ts</code>・<code>tools.ts</code>）</td><td>単体試験：Aが送った文字がBに出る。Aが保存したものがBに見えない</td></tr>
+    <tr><th scope="row">B2</th><td>手順の結果・エラー・コンソールの出力を、どちらの画面のものか分かる形で返す（<code>browser.ts</code>）</td><td>単体試験</td></tr>
+    <tr><th scope="row">B3</th><td>2人分のどちらからも、許したポートの外へつながらないことを確かめる（<code>browser.test.ts</code>）</td><td>単体試験：WebSocket・リダイレクトも止まる</td></tr>
+    <tr><th scope="row">B4</th><td>指示文に、2人でつながるアプリの確かめ方を足す（両方向に届く、片方が読み込み直しても戻れる）（<code>prompts.ts</code>）</td><td>単体試験</td></tr>
+    </tbody>
+  </table></div>
+  <h3>作業リスト（段階C サーバー付きプレビュー（Mac））</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">番号</th><th scope="col">作業</th><th scope="col">完了の条件</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">C1</th><td>動かし方に「サーバーが要るアプリ」を足す。部長は、ビルドのコマンド（要るときだけ）とサーバーを始めるコマンドを添える（<code>shared</code>・<code>tools.ts</code>・<code>tryout.ts</code>）</td><td>単体試験</td></tr>
+    <tr><th scope="row">C2</th><td>サーバーを AIDC のサンドボックスの中で動かす。待ち受けは決めた1つのポートだけ、外への通信と Mac の中のほかのサーバーへの通信は止める（<code>fence.ts</code>・<code>tryout.ts</code>）</td><td>単体試験：止まることを毎回確かめる</td></tr>
+    <tr><th scope="row">C3</th><td>Mac の外からつながる住所で待ち受けたサーバーを、画面を開く前と動作中に見つけて止める（<code>tryout.ts</code>・<code>devenv.ts</code>）</td><td>単体試験：<code>0.0.0.0</code> で待ち受けると止まり、理由が出る</td></tr>
+    <tr><th scope="row">C4</th><td>AIDC が間に入り、画面と WebSocket の通信を1つの住所にまとめて渡す。ほかのサイトのページからの接続は断る（<code>tryout.ts</code>（新しいファイルに分ける））</td><td>単体試験</td></tr>
+    <tr><th scope="row">C5</th><td>部長が動かし方を添えたとき、AIDC が実際に起動して画面が返るかを確かめ、止める（<code>tryout.ts</code>・<code>prompts.ts</code>）</td><td>単体試験：起動しないときは理由と出力を返す</td></tr>
+    <tr><th scope="row">C6</th><td>プレビューに「もう1人の画面を開く」を付ける。保存領域は1人目と分ける（<code>try-window.ts</code>・<code>TryApp.tsx</code>）</td><td>e2e：2つの画面で互いの発言が見える</td></tr>
+    <tr><th scope="row">C7</th><td>途中でサーバーが落ちたら画面に示し、出力の終わりを添えて部長に送れるようにする（<code>tryout.ts</code>・<code>TryApp.tsx</code>）</td><td>単体試験</td></tr>
+    <tr><th scope="row">C8</th><td>終了・ウィンドウを閉じる・30分触らない・AIDC の終了・異常終了のどれでも、サーバーと写しを残さない（<code>tryout.ts</code>）</td><td>単体試験</td></tr>
+    </tbody>
+  </table></div>
+  <h3>作業リスト（段階D スマホ・タブレットからも入る）</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">番号</th><th scope="col">作業</th><th scope="col">完了の条件</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">D1</th><td>技術検証：いまのスマホの枠と Tailscale の中継を通して、WebSocket がつながるか（<code>spikes/m25/</code>）</td><td>iOS シミュレーターの Safari で確かめる。つながらなければ、D2 に進まずCEOに相談する</td></tr>
+    <tr><th scope="row">D2</th><td>アプリ自身のサーバーへの WebSocket だけを許す。登録した端末かどうかを、接続のときにも確かめる（<code>try-remote.ts</code>）</td><td>単体試験：未登録の端末と、AIDC の口への接続は断る</td></tr>
+    <tr><th scope="row">D3</th><td>端末の登録を解いたら、つながっている WebSocket もその場で切る（<code>try-remote.ts</code>）</td><td>単体試験</td></tr>
+    <tr><th scope="row">D4</th><td>遊んでいる間は「30分触らない」で止まらないようにする。アプリが自動で送り続ける通信は、触ったことに数えない（<code>try-remote.ts</code>・スマホの画面）</td><td>単体試験</td></tr>
+    </tbody>
+  </table></div>
+  <h3>作業リスト（段階E 通しの確認）</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">番号</th><th scope="col">作業</th><th scope="col">完了の条件</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">E1</th><td><code>pnpm check</code> と <code>pnpm test:e2e</code> を通す</td><td>すべて通る</td></tr>
+    <tr><th scope="row">E2</th><td>実際のAIで見本を2つ作る：簡単なチャットと、2人で遊ぶ○×ゲーム（利用枠を使う）</td><td>社員が2人での確認を使い、部長が動かし方を添えて完了を報告する</td></tr>
+    <tr><th scope="row">E3</th><td>CEOが見本を触る</td><td>CEOの確認</td></tr>
+    </tbody>
+  </table></div>
+  <h3>作業リスト（段階F iPhone・iPad のアプリからもつなぐ）</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">番号</th><th scope="col">作業</th><th scope="col">完了の条件</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">F1</th><td>技術検証：Expo Go のアプリと、インストールしたアプリから、Tailscale の中継を通してプレビューのサーバーにつながるか。あわせて、アプリに接続先を渡す方法を決める（<code>spikes/m25/</code>）</td><td>CEOの iPhone で確かめる。つながらなければ、F2 に進まずCEOに相談する</td></tr>
+    <tr><th scope="row">F2</th><td>アプリ用の入り口を作る。アプリには AIDC の画面のクッキーがないため、別の方法で登録した端末かどうかを確かめる。届くのはプレビューのサーバーだけで、AIDC の操作には届かない（<code>try-remote.ts</code>・<code>tailscale.ts</code>）</td><td>単体試験：未登録の端末、終わったプレビュー、AIDC の口への接続は断る</td></tr>
+    <tr><th scope="row">F3</th><td>アプリが接続先を受け取れるようにする。接続先や鍵を、Expo に公開するファイルに残さない（<code>expo-go.ts</code>・<code>iphone.ts</code>・<code>prompts.ts</code>）</td><td>単体試験</td></tr>
+    <tr><th scope="row">F4</th><td>「iOS での確認」で、シミュレーターのアプリを社員自身のサーバーにもつなげるようにする。相手役は、社員が裏で動かす小さなスクリプトにする（<code>ios-guard.ts</code>・<code>ios.ts</code>・<code>tools.ts</code>）</td><td>単体試験：許したサーバーのほかへは、これまでどおりつながらない</td></tr>
+    <tr><th scope="row">F5</th><td>実際のAIで、E のチャットを Expo のアプリにする（利用枠を使う）</td><td>社員がシミュレーターで、相手役とのやり取りを確かめて報告する</td></tr>
+    <tr><th scope="row">F6</th><td>CEOが、アプリ ⇔ ブラウザ、iPhone のアプリ ⇔ iPad のアプリで触る</td><td>互いの操作がすぐに出る</td></tr>
+    <tr><th scope="row">F7</th><td>インストールするアプリ（Unity か Godot）の小さな見本で、同じサーバーにつながることを確かめる</td><td>CEOの iPhone で確かめる</td></tr>
+    </tbody>
+  </table></div>
+  <p>段階F を Expo から始めるのは、社員がシミュレーターで先に確かめられるため。「iPhone にインストール」で入れるアプリは、社員がシミュレーターで確かめる手段がない。</p>
+  <h3>完了の条件</h3>
+  <ul>
+    <li>社員が、2人分の画面で、両方向のやり取りと、読み込み直したあとの復帰を確かめられる。</li>
+    <li>CEO が「プレビュー」を押すだけで、チャットと○×ゲームが動く。</li>
+    <li>Mac の2つの画面、Mac とスマホのブラウザ、アプリとブラウザ、アプリどうしで、互いの操作がすぐに出る。</li>
+    <li>サーバーから外へも、Mac の外からサーバーへも、直接つながらない。入れるのは、登録した端末が AIDC を通すときだけ。</li>
+    <li>終えたあとに、サーバーもコピーも残らない。</li>
+    <li>サーバーのいらないアプリのプレビューと、1人でのブラウザでの確認は、これまでどおり動く。</li>
+    <li>単体試験・e2e と <code>pnpm check</code> が通る。</li>
+  </ul>
+  <h3>CEOの確認と作業</h3>
+  <ul>
+    <li>始める前：2つの判断と範囲（2026年12月31日に決定）。</li>
+    <li>段階E の終わり：チャットと○×ゲームを、Mac の2つの画面と、Mac とスマホの両方で触る。</li>
+    <li>段階F の検証と終わり：iPhone と iPad で Tailscale をつなぎ、アプリを開いて触る。</li>
+  </ul>
+  <h3>先に確かめたこと（2026年12月31日。この Mac の中だけ、実際のAIなし）</h3>
+  <ul>
+    <li>Chrome 1つで、保存領域を分けた2人分の画面を開け、WebSocket で互いの発言が届いた。どちらも毎秒60回描き、スクリーンショットも撮れた。許していないポートへの WebSocket は、2人とも AIDC の中継で止まった。</li>
+    <li>プレビューのサンドボックスで、サーバーの待ち受けを1つのポートに絞れた。別のポートでの待ち受け、外への通信、Mac の中の別のポートへの通信は止まった。</li>
+    <li>サーバーが <code>0.0.0.0</code> で待ち受けると、サンドボックスでは止まらず、この Mac の LAN 側の住所で返事があった（同じ Mac から試した）。段階C の見張り（C3）で止める。</li>
+    <li>まだ確かめていないこと：スマホの枠と Tailscale を通した WebSocket（D1）、アプリからの接続（F1）。</li>
+  </ul>
+</section>
+
 <section id="log">
   <h2>判断記録</h2>
   <div class="table-wrap stack" tabindex="0" role="region" aria-label="判断記録">
@@ -1991,6 +2092,11 @@
     <tr><th scope="row">毎日使う画面</th><td>決定（要件 Q078・Q132・全体進捗ほか、v0.133。2026年12月30日。CEO の確認済み）</td><td>画面の整理の段階2。見本（<code>docs/proposals/daily-screens-mock.html</code>）を2回見直して決めた。プロジェクトの詳細は、概要を折りたたむ案をやめ、「計画」と「ワークフロー」のタブに分けた。全体進捗は、プロジェクト一覧と重なるため、今動いているものの札の一覧（ボード）にし、探すことと過去を見ることは一覧に任せる。札は状態から自動で決まるため、手では動かさない。計画書の確認のメッセージから、AIDC が付けていた概要とステップの写しを外した。入力欄は画面の一番下にあり、右下のつまみでは引く余地がないため、上の縁を引く形にした。</td></tr>
     <tr><th scope="row">オフィスのレイアウトの変更</th><td>決定（要件 Q133、v0.137。2026年12月31日。CEO の確認済み）</td><td>見本（<code>docs/proposals/office-layout-mock.html</code>）で操作を決めた。ふだんのドラッグは表示位置の移動に使い、社員も歩き回るため、専用の状態に切り替えて動かす。部屋と席の番号を保存する（<code>departments.room</code>・<code>employees.seat</code>、移行の版40）。前は並べ直していたので、1人雇うとほかの人の席がずれ、部署を解体するとほかの部署の部屋がずれていた。席の番号は列を先に数え（列×3＋行）、部屋が広がっても今いる人の席が変わらないようにした。別の部署の席へは移せない（異動は仕事の担当と部長への連絡に関わるため、人事で行う）。</td></tr>
     <tr><th scope="row">相談役のスレッドの一覧</th><td>決定（要件 Q134、v0.138。2026年12月31日。CEO の指示）</td><td>スレッドを部屋の中の札から、部屋の一覧の「相談役」の下へ移した。部署の部屋を見ているときも、1回でスレッドを開ける。数が増えると部署の部屋が下へ押し出されるため、5件までにして続きを開く形にした。スレッドの切り替えが早くなる分、書きかけの文が別のスレッドに残って送られるおそれがあるため、書きかけを宛先ごとに分けた。</td></tr>
+    <tr><th scope="row">2人でつながるアプリの方式</th><td>決定（M25。要件 Q122 (13)、v0.139。2026年12月31日。CEO の確認済み）</td><td>全員が1つのサーバーにつなぐ形（WebSocket）にする。チャットやターン制の対戦には十分で、ブラウザでもアプリでも使えるため。端末どうしの直接の通信（P2P・WebRTC）は、それでも仲介のサーバーが要り、Expo Go では使えない。速い対戦で遅れが問題になったら考える。</td></tr>
+    <tr><th scope="row">プレビューのサーバーが保存したもの</th><td>決定（M25。2026年12月31日。CEO の確認済み）</td><td>毎回消す。いつも同じ状態から試せて、仕組みも簡単なため。比べた案：次のプレビューに残す。履歴を長く使って試したくなったら足す。</td></tr>
+    <tr><th scope="row">Mac だけで2人分を試す</th><td>決定（M25。2026年12月31日。CEO の確認済み）</td><td>プレビューのウィンドウに「もう1人の画面を開く」を付ける。スマホが手元になくても対戦を試せるため。比べた案：Mac とスマホの組み合わせだけにする。</td></tr>
+    <tr><th scope="row">アプリからの接続を含める</th><td>決定（M25 段階F。2026年12月31日。CEO の確認済み）</td><td>ブラウザどうしだけでなく、アプリどうしもつなげるのが CEO の目的のため、段階F として足した。Expo のアプリから始める。端末の確かめ方と接続先の渡し方は仮置きで、技術検証（F1）で決める。</td></tr>
+    <tr><th scope="row">プレビューのサーバーを外からつながせない方法</th><td>仮置き（M25 段階C）</td><td>サンドボックスで待ち受けを1つのポートに絞り、<code>0.0.0.0</code> などでの待ち受けは AIDC が見張って止める。サンドボックスだけでは止まらないことを確かめたため（「先に確かめたこと」）。社員のローカルサーバー（Q117）と同じ考え方にする。</td></tr>
   </tbody></table></div>
 </section>
 
