@@ -309,11 +309,52 @@ test("相談役に相談し、操作の案を確認して実行する。スレ�
     expect(after.employees.find((e) => e.handle === "misaki")?.capabilities).toEqual(["web"]);
     expect(kikaku?.domain).toContain("社外向けの提案書");
 
+    // スレッドは、部屋の一覧の「相談役」の下に並ぶ（Q134）。書きかけは、スレッドと部屋ごとに残る
+    const nav = win.getByRole("navigation", { name: "部屋" });
+    const threads = nav.getByRole("group", { name: "相談役のスレッド" });
+    const first = threads.getByRole("button", { name: /^海外向け/ });
+    await expect(first).toHaveAttribute("aria-current", "page");
+    await box.fill("海外の続き");
+    await nav.getByRole("button", { name: "新しい相談", exact: true }).first().click();
+    const second = threads.getByRole("button", { name: "新しい相談" });
+    await expect(second).toHaveAttribute("aria-current", "page");
+    await expect(win.getByRole("heading", { name: "新しい相談" })).toBeVisible();
+    await expect(box).toHaveValue("");
+    await box.fill("別の相談");
+    // 部署の部屋からも、1回でスレッドを開ける
+    await nav.getByRole("button", { name: "企画部", exact: true }).click();
+    await expect(box).toHaveValue("");
+    await expect(first).not.toHaveAttribute("aria-current", "page");
+    await first.click();
+    await expect(win.getByRole("heading", { name: /^海外向け/ })).toBeVisible();
+    await expect(box).toHaveValue("海外の続き");
+    await second.click();
+    await expect(box).toHaveValue("別の相談");
+    await win.getByRole("button", { name: "スレッド「新しい相談」を削除" }).click();
+    await win.getByRole("button", { name: "削除する" }).click();
+    await expect(threads.getByRole("button")).toHaveCount(1);
+    await expect(first).toHaveAttribute("aria-current", "page");
+
+    // 6件目からは「さらに表示」で開く。開いているスレッドは隠さない
+    for (let i = 1; i <= 6; i++) {
+      const t = await api<{ id: string }>(win, "POST", "/api/advisor/threads");
+      await api(win, "POST", `/api/advisor/threads/${t.id}/messages`, { body: `相談その${i}` });
+    }
+    await expect(threads.getByRole("button", { name: "さらに表示" })).toBeVisible();
+    await expect(first).toBeVisible();
+    await expect(threads.getByRole("button", { name: "相談その1" })).toHaveCount(0);
+    await threads.getByRole("button", { name: "さらに表示" }).click();
+    await expect(threads.getByRole("button", { name: "相談その1" })).toBeVisible();
+    await threads.getByRole("button", { name: "たたむ" }).click();
+    for (const t of await api<{ id: string; title: string }[]>(win, "GET", "/api/advisor/threads"))
+      if (t.title.startsWith("相談その")) await api(win, "DELETE", `/api/advisor/threads/${t.id}`);
+    await expect(threads.getByRole("button")).toHaveCount(1);
+
     // スレッドを削除する（実行した操作は残る）。最後のスレッドなら空のスレッドができる
     await win.getByRole("button", { name: /スレッド「海外向け.*」を削除/ }).click();
     await expect(win.getByText(/やり取り（\d+件）を削除します/)).toBeVisible();
     await win.getByRole("button", { name: "削除する" }).click();
-    await expect(win.getByRole("tab", { name: "新しい相談" })).toBeVisible();
+    await expect(threads.getByRole("button", { name: "新しい相談" })).toBeVisible();
     expect((await api<Org>(win, "GET", "/api/org")).departments.map((d) => d.name)).toContain("海外SNS部");
   } finally {
     await done();

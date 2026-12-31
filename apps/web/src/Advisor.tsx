@@ -14,17 +14,52 @@ import { Avatar } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { Composer, Sender, SenderLabel } from "./Chat.tsx";
 import { useApp } from "./context.tsx";
+import { keepText } from "./kept-text.ts";
 import { capabilitiesLabel, modelText, personName, when } from "./labels.ts";
 import { MessageText } from "./Markdown.tsx";
-import { Icon, Notice } from "./ui.tsx";
+import { Notice } from "./ui.tsx";
 
 // Message › 相談役の部屋（要件「相談役」「相談役が行える操作」「相談役のスレッドの削除」）。
-// 相談はスレッドごとに続ける。相談役が用意した操作の案は、CEOが内容を確認して実行する
+// 相談はスレッドごとに続け、スレッドは部屋の一覧で選ぶ（要件 Q134）。相談役が用意した操作の案は、CEOが内容を確認して実行する
 
-export function AdvisorRoom({ threadId, onThread }: { threadId?: string; onThread(id: string): void }) {
+const threadKey = (id: string) => `thread.${id}`;
+
+/** 相談役のスレッドの一覧と、新しい相談の始め方（要件 Q134） */
+export function useThreads() {
+  const live = useLive<AdvisorThread[]>("/api/advisor/threads", ["advisor"]);
+  const [failed, setFailed] = useState<string>();
+  /** まだ何も書いていないスレッドがあれば、それを使う */
+  const create = async (onThread: (id: string) => void) => {
+    setFailed(undefined);
+    try {
+      const r = await call<{ id: string }>("POST", "/api/advisor/threads");
+      await live.reload();
+      onThread(r.id);
+    } catch (e) {
+      setFailed(errorText(e));
+    }
+  };
+  return { ...live, failed, create };
+}
+
+/** 開くスレッド。選んでいないとき、選んだものが削除されたときは、一番新しいもの */
+export const threadOf = (list: AdvisorThread[] | undefined, id: string | undefined) =>
+  list?.find((t) => t.id === id) ?? list?.[0];
+
+export function AdvisorRoom({
+  threads: list,
+  threadId,
+  onThread,
+  onDeleted = onThread,
+}: {
+  threads: ReturnType<typeof useThreads>;
+  threadId?: string;
+  onThread(id: string): void;
+  /** 削除した後に開くもの。ふだんは次のスレッド */
+  onDeleted?(next: string): void;
+}) {
   const { org } = useApp();
-  const list = useLive<AdvisorThread[]>("/api/advisor/threads", ["advisor"]);
-  const current = list.data?.find((t) => t.id === threadId) ?? list.data?.[0];
+  const current = threadOf(list.data, threadId);
   const detail = useLive<AdvisorThreadDetail>(current ? `/api/advisor/threads/${current.id}` : null, [
     "advisor",
     "org",
@@ -42,23 +77,14 @@ export function AdvisorRoom({ threadId, onThread }: { threadId?: string; onThrea
     end.current?.scrollIntoView({ block: "end" });
   }, [count, d?.state]);
 
-  const fresh = async () => {
-    setError(undefined);
-    try {
-      const r = await call<{ id: string }>("POST", "/api/advisor/threads");
-      await list.reload();
-      onThread(r.id);
-    } catch (e) {
-      setError(errorText(e));
-    }
-  };
   const remove = async (t: AdvisorThread) => {
     setError(undefined);
     try {
       const r = await call<{ threadId: string }>("DELETE", `/api/advisor/threads/${t.id}`);
       setAsk(undefined);
+      keepText(threadKey(t.id), "");
       await list.reload();
-      onThread(r.threadId);
+      onDeleted(r.threadId);
     } catch (e) {
       setError(errorText(e));
     }
@@ -75,39 +101,21 @@ export function AdvisorRoom({ threadId, onThread }: { threadId?: string; onThrea
   return (
     <>
       <div className="room-head">
-        <h2>相談役</h2>
-        <p>何でも相談できます。部長やメンバーには指示しません。</p>
-        <div className="threads" role="tablist" aria-label="相談のスレッド">
-          {(list.data ?? []).map((t) => (
-            <span key={t.id} className={t.id === current?.id ? "thread th active" : "thread th"}>
-              <button
-                type="button"
-                role="tab"
-                className="th-name"
-                title={t.title}
-                aria-selected={t.id === current?.id}
-                onClick={() => onThread(t.id)}
-              >
-                {t.title}
-                {t.openProposals > 0 && <span className="th-n">案{t.openProposals}</span>}
-              </button>
-              <button
-                type="button"
-                className="th-del"
-                aria-label={`スレッド「${t.title}」を削除`}
-                title="スレッドを削除"
-                onClick={() => setAsk(t)}
-              >
-                <Icon name="close" />
-              </button>
-            </span>
-          ))}
-          <button type="button" className="thread th-new" onClick={() => void fresh()}>
-            <Icon name="plus" />
-            新しい相談
-          </button>
+        <div className="thread-head">
+          <h2 title={current?.title}>{current?.title ?? "相談役"}</h2>
+          {current && (
+            <button
+              type="button"
+              className="btn sm quiet"
+              aria-label={`スレッド「${current.title}」を削除`}
+              onClick={() => setAsk(current)}
+            >
+              削除
+            </button>
+          )}
         </div>
-        {ask && (
+        <p>相談役は、部長やメンバーに指示しません。</p>
+        {ask && ask.id === current?.id && (
           <div className="confirm-bar" role="alert">
             <span className="confirm-text">
               スレッド「{ask.title}」と、その中のやり取り（{ask.messageCount}
@@ -124,7 +132,7 @@ export function AdvisorRoom({ threadId, onThread }: { threadId?: string; onThrea
         )}
       </div>
       <div className="timeline" aria-live="polite">
-        <Notice text={error ?? list.error ?? detail.error} />
+        <Notice text={error ?? list.failed ?? list.error ?? detail.error} />
         {d && d.messages.length === 0 && (
           <p className="empty">
             相談したいことを下の欄に書いてください。部署の作り方やメンバーの構成、プロジェクトの内容の評価などに答えます。
@@ -181,6 +189,7 @@ export function AdvisorRoom({ threadId, onThread }: { threadId?: string; onThrea
       {current && (
         <Composer
           people={adv ? [adv] : []}
+          keepKey={threadKey(current.id)}
           peopleLabel="相談役の部屋にいる人"
           placeholder="相談役に相談する（例：このプロジェクトを評価して）"
           hint="操作の案は、あなたが確認してから実行します。"

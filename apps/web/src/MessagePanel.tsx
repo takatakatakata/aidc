@@ -1,6 +1,6 @@
-import type { AdvisorThread, Employee, Message, Org, ProjectSummary } from "@aidc/shared";
+import type { Employee, Message, Org, ProjectSummary } from "@aidc/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AdvisorRoom } from "./Advisor.tsx";
+import { AdvisorRoom, threadOf, useThreads } from "./Advisor.tsx";
 import { call, useLive } from "./api.ts";
 import { Composer, Sender, SenderLabel } from "./Chat.tsx";
 import { type MessageTarget, useApp } from "./context.tsx";
@@ -10,6 +10,7 @@ import { MessageText } from "./Markdown.tsx";
 import { isOpenOp, OpConfirmCard } from "./OpConfirmCard.tsx";
 import { isPhone } from "./phone.ts";
 import { bodyLines, RequestCard } from "./RequestCard.tsx";
+import { shownThreads } from "./threads.ts";
 import { Clamp, Icon, Notice } from "./ui.tsx";
 import { useProjectTitles, useShownOpen } from "./useShown.ts";
 
@@ -177,8 +178,12 @@ export function MessagePanel({
   const inInbox = "inbox" in target;
   const inAdvisor = "advisor" in target;
   const roomId = "departmentId" in target ? target.departmentId : undefined;
-  const advThreads = useLive<AdvisorThread[]>("/api/advisor/threads", ["advisor"]);
-  const proposals = (advThreads.data ?? []).reduce((n, t) => n + t.openProposals, 0);
+  const threads = useThreads();
+  const thread = "advisor" in target ? threadOf(threads.data, target.threadId) : undefined;
+  const onThread = (threadId: string) => onTarget({ advisor: true, threadId });
+  const [allThreads, setAllThreads] = useState(false);
+  const short = shownThreads(threads.data ?? [], thread?.id);
+  const more = (threads.data ?? []).length > short.length;
 
   return (
     <section
@@ -230,19 +235,58 @@ export function MessagePanel({
             <span>受信箱</span>
             {openCount > 0 && <span className="count">{openCount}</span>}
           </button>
-          <button
-            type="button"
-            className={inAdvisor ? "nav-item active" : "nav-item"}
-            aria-current={inAdvisor ? "page" : undefined}
-            onClick={() => onTarget({ advisor: true })}
-          >
-            <span>相談役</span>
-            {proposals > 0 && (
-              <span className="count" title="確認待ちの操作の案">
-                {proposals}
-              </span>
+          <div className="nav-row">
+            <button
+              type="button"
+              className={inAdvisor && !thread ? "nav-item active" : "nav-item"}
+              onClick={() => onTarget({ advisor: true, threadId: threads.data?.[0]?.id })}
+            >
+              <span>相談役</span>
+            </button>
+            <button
+              type="button"
+              className="nav-add"
+              aria-label="新しい相談"
+              title="新しい相談"
+              onClick={() => void threads.create(onThread)}
+            >
+              <Icon name="plus" />
+            </button>
+          </div>
+          {/* 相談役のスレッドは、相談役の下に字下げして並べる（要件 Q134） */}
+          {/* biome-ignore lint/a11y/useSemanticElements: 入力欄のまとまりではなく、行き先の並び */}
+          <div role="group" aria-label="相談役のスレッド">
+            {(allThreads ? (threads.data ?? []) : short).map((t) => {
+              const on = t.id === thread?.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={on ? "nav-item sub active" : "nav-item sub"}
+                  aria-current={on ? "page" : undefined}
+                  title={t.title}
+                  onClick={() => onThread(t.id)}
+                >
+                  <span className="nav-text">{t.title}</span>
+                  {t.openProposals > 0 && (
+                    <span className="count" title="確認待ちの操作の案">
+                      {t.openProposals}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+            {more && (
+              <button
+                type="button"
+                className="nav-item sub nav-more"
+                aria-expanded={allThreads}
+                onClick={() => setAllThreads(!allThreads)}
+              >
+                {allThreads ? "たたむ" : "さらに表示"}
+              </button>
             )}
-          </button>
+          </div>
           <div className="nav-label">部署の部屋</div>
           {departments.map((d) => {
             const on = roomId === d.id;
@@ -282,9 +326,7 @@ export function MessagePanel({
         </nav>
         <div className="msg-body">
           {"inbox" in target && <Inbox focusId={target.requestId} />}
-          {"advisor" in target && (
-            <AdvisorRoom threadId={target.threadId} onThread={(threadId) => onTarget({ advisor: true, threadId })} />
-          )}
+          {"advisor" in target && <AdvisorRoom threads={threads} threadId={target.threadId} onThread={onThread} />}
           {"departmentId" in target && <Room departmentId={target.departmentId} />}
         </div>
       </div>
@@ -464,6 +506,7 @@ export function Room({ departmentId }: { departmentId: string }) {
       </div>
       {!dept?.dissolved && (
         <Composer
+          keepKey={`room.${departmentId}`}
           people={roomPeople(org, departmentId, messages.data ?? [])}
           peopleLabel={`${dept?.name ?? ""}の部屋にいる人`}
           placeholder={

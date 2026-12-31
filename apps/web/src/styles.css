@@ -489,7 +489,8 @@ table.people td:nth-child(3) {
   min-height: 0;
 }
 .msg-nav {
-  width: 128px;
+  /* Message を広げると、スレッドの名前が読める幅まで広がる */
+  width: clamp(128px, 32%, 208px);
   flex: none;
   border-right: 1px solid var(--line);
   background: var(--surface-2);
@@ -524,6 +525,50 @@ table.people td:nth-child(3) {
   background: var(--accent-weak);
   color: var(--text);
   font-weight: 600;
+}
+/* 相談役の行：右に「新しい相談」を置く */
+.nav-row {
+  display: flex;
+  align-items: center;
+}
+.nav-row .nav-item {
+  flex: 1;
+  min-width: 0;
+}
+.nav-add {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.nav-add:hover {
+  background: var(--hover);
+}
+.nav-add svg.i {
+  width: 16px;
+  height: 16px;
+}
+/* 相談役のスレッド：字下げして並べ、長い名前は末尾を省く */
+.nav-item.sub {
+  padding-left: 24px;
+}
+.nav-item.nav-more {
+  color: var(--text-3);
+}
+.nav-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nav-item .count {
+  flex: none;
 }
 .count {
   margin-left: auto;
@@ -616,26 +661,6 @@ table.people td:nth-child(3) {
   padding: 8px;
   font-size: 13px;
   background: var(--surface);
-}
-.threads {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  margin-top: 8px;
-}
-.thread {
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  border-radius: 4px;
-  padding: 0 8px;
-  font-size: 12px;
-  line-height: 22px;
-  cursor: pointer;
-  color: var(--text-2);
-}
-.thread.active {
-  border-color: var(--accent);
-  color: var(--accent);
 }
 .timeline {
   flex: 1;
@@ -1822,7 +1847,7 @@ table.history td:nth-child(3) {
 .btn:disabled:hover {
   background: var(--surface);
 }
-:is(.btn, .link, .tool, .nav-item, .thread, .file, .seg button):focus-visible {
+:is(.btn, .link, .tool, .nav-item, .nav-add, .file, .seg button):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -2678,28 +2703,22 @@ html.phone .field > .more-text {
   color: var(--text-3);
 }
 
-/* 相談役の部屋：スレッドと操作の案 */
-.thread.th {
-  display: inline-flex;
+/* 相談役の部屋：スレッドの見出しと操作の案 */
+.thread-head {
+  display: flex;
   align-items: center;
-  padding: 0;
-  cursor: default;
+  justify-content: space-between;
+  gap: 8px;
 }
-.th .th-name {
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  line-height: 22px;
-  padding: 0 4px 0 8px;
-  cursor: pointer;
-  border-radius: 4px;
-}
-.th .th-name {
-  max-width: 200px;
-  white-space: nowrap;
+/* 名前は最初の相談の書き出しなので、1行に収めて末尾を省く（全文はすぐ下のやり取りにある） */
+.thread-head h2 {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread-head .btn {
+  flex: none;
 }
 .room-head .confirm-bar {
   flex-wrap: wrap;
@@ -2709,33 +2728,6 @@ html.phone .field > .more-text {
 .room-head .confirm-bar .confirm-text {
   flex: 1 0 100%;
   margin: 0;
-}
-.th .th-n {
-  margin-left: 4px;
-  color: var(--accent);
-}
-.th .th-del {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-right: 2px;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--text-3);
-  cursor: pointer;
-}
-.th .th-del svg {
-  width: 12px;
-  height: 12px;
-}
-.th .th-del:hover {
-  color: var(--text);
-  background: var(--surface-2);
-}
-.thread.th-new {
-  border-style: dashed;
 }
 .ask.proposal .ops {
   margin: 8px 0 0;
@@ -4271,6 +4263,19 @@ html.phone body {
   font-size: 16px;
   font-weight: 600;
 }
+.ph-h2-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.ph-h2-row .ph-h2 {
+  margin: 0;
+}
+.ph-row.ph-more {
+  color: var(--text-2);
+}
 .ph-dl {
   display: grid;
   grid-template-columns: 6em 1fr;
@@ -5113,6 +5118,11 @@ html.tablet .dock .btn.primary {
 }
 html.tablet .layout-bar .btn {
   height: 44px;
+}
+html.tablet .nav-add {
+  width: 44px;
+  height: 44px;
+  margin-right: 0;
 }
 /* 部署の札：見た目は変えず、つかめる範囲を44ptにする */
 html.tablet .of-viewport.editing .of-plaque:not(.static)::after {
@@ -6822,15 +6832,6 @@ html.phone .ask-options.tight .opt {
   height: 28px;
   padding: 0 8px;
   font-size: 12px;
-}
-.thread.th-new {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.thread.th-new svg.i {
-  width: 12px;
-  height: 12px;
 }
 /* 計画書の確認 */
 .plan-result {

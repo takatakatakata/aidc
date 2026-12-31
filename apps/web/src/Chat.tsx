@@ -2,6 +2,7 @@ import type { Employee, Org } from "@aidc/shared";
 import { type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import { Avatar } from "./Avatar.tsx";
 import { errorText } from "./api.ts";
+import { useKept } from "./kept-text.ts";
 import { POSITION } from "./labels.ts";
 import { isPhone } from "./phone.ts";
 import { Notice, WithMore } from "./ui.tsx";
@@ -48,6 +49,7 @@ export function Composer({
   peopleLabel,
   placeholder,
   hint,
+  keepKey,
   onSend,
 }: {
   /** 候補に出す人（並び順のまま） */
@@ -55,9 +57,11 @@ export function Composer({
   peopleLabel: string;
   placeholder: string;
   hint: string;
+  /** 書きかけを残す印。宛先（部屋・スレッド）ごとに分ける */
+  keepKey: string;
   onSend(body: string): Promise<void>;
 }) {
-  const [body, setBody] = useState("");
+  const [body, setBody] = useKept(keepKey);
   const ta = useRef<HTMLTextAreaElement>(null);
   const [mention, setMention] = useState<{ start: number; items: Employee[]; sel: number }>();
   const update = (value: string, caret: number) => {

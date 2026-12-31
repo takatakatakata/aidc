@@ -1,9 +1,9 @@
-import type { AdvisorThread, CeoRequest, Device, OpConfirm, Org } from "@aidc/shared";
+import type { CeoRequest, Device, OpConfirm, Org } from "@aidc/shared";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { AdvisorRoom } from "./Advisor.tsx";
+import { AdvisorRoom, useThreads } from "./Advisor.tsx";
 import { useLive } from "./api.ts";
 import { AppContext, type AppData, type MessageTarget, type SettingsTab, type SheetState, useApp } from "./context.tsx";
-import { isOpen } from "./labels.ts";
+import { isOpen, when } from "./labels.ts";
 import { Room as MsgRoom } from "./MessagePanel.tsx";
 import { isOpenOp, OpConfirmCard } from "./OpConfirmCard.tsx";
 import { standalone } from "./Push.tsx";
@@ -12,7 +12,8 @@ import { OfflineBar, type OpenLink, PC_ONLY_LIST, PC_ONLY_NOTE, ThisDevice, useO
 import { RequestCard } from "./RequestCard.tsx";
 import { phoneSettings } from "./Settings.tsx";
 import { TopSheet, useSheetStack } from "./Sheets.tsx";
-import { Icon, PhoneRow, RadioList, TabBar, TabPanel, WithMore } from "./ui.tsx";
+import { shownThreads } from "./threads.ts";
+import { Icon, Notice, PhoneRow, RadioList, TabBar, TabPanel, WithMore } from "./ui.tsx";
 import { useProjectTitles, useShownOpen } from "./useShown.ts";
 import { VerifyDialog } from "./Verify.tsx";
 
@@ -266,11 +267,13 @@ function Inbox({ open, error, loaded, focus }: { open: number; error?: string; l
   );
 }
 
-/** Message の部屋の一覧：相談役、部署の部屋、解体した部署 */
+/** Message の部屋の一覧：相談役のスレッド（要件 Q134）、部署の部屋、解体した部署 */
 function Rooms({ onRoom }: { onRoom(r: Room): void }) {
   const { org, inbox } = useApp();
-  const threads = useLive<AdvisorThread[]>("/api/advisor/threads", ["advisor"]);
-  const proposals = (threads.data ?? []).reduce((n, t) => n + t.openProposals, 0);
+  const threads = useThreads();
+  const [all, setAll] = useState(false);
+  const short = shownThreads(threads.data ?? []);
+  const onThread = (threadId: string) => onRoom({ advisor: true, threadId });
   const openIn = (id: string) => (inbox ?? []).filter((r) => isOpen(r) && r.departmentId === id).length;
   const departments = (org?.departments ?? []).filter((d) => !d.dissolved);
   const dissolved = (org?.departments ?? []).filter((d) => d.dissolved);
@@ -286,8 +289,24 @@ function Rooms({ onRoom }: { onRoom(r: Room): void }) {
   );
   return (
     <>
+      <div className="ph-h2-row">
+        <h2 className="ph-h2">相談役</h2>
+        <button type="button" className="btn sm" onClick={() => void threads.create(onThread)}>
+          新しい相談
+        </button>
+      </div>
+      <Notice text={threads.failed ?? threads.error} />
       <ul className="ph-rows">
-        {row("advisor", "相談役", "組織の作り方や操作の案を相談します", proposals, () => onRoom({ advisor: true }))}
+        {(all ? (threads.data ?? []) : short).map((t) =>
+          row(t.id, t.title, when(t.updatedAt), t.openProposals, () => onThread(t.id)),
+        )}
+        {(threads.data ?? []).length > short.length && (
+          <li>
+            <button type="button" className="ph-row ph-more" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? "たたむ" : "さらに表示"}
+            </button>
+          </li>
+        )}
       </ul>
       <h2 className="ph-h2">部署の部屋</h2>
       <ul className="ph-rows">
@@ -307,6 +326,7 @@ function Rooms({ onRoom }: { onRoom(r: Room): void }) {
 
 function RoomView({ room, onRoom }: { room: Room; onRoom(r: Room | null): void }) {
   const { org } = useApp();
+  const threads = useThreads();
   const name =
     "advisor" in room ? "相談役" : (org?.departments.find((d) => d.id === room.departmentId)?.name ?? "部署");
   return (
@@ -325,7 +345,12 @@ function RoomView({ room, onRoom }: { room: Room; onRoom(r: Room | null): void }
         <h1 className="ph-title">{name}</h1>
       </header>
       {"advisor" in room ? (
-        <AdvisorRoom threadId={room.threadId} onThread={(threadId) => onRoom({ advisor: true, threadId })} />
+        <AdvisorRoom
+          threads={threads}
+          threadId={room.threadId}
+          onThread={(threadId) => onRoom({ advisor: true, threadId })}
+          onDeleted={() => onRoom(null)}
+        />
       ) : (
         <MsgRoom departmentId={room.departmentId} />
       )}
