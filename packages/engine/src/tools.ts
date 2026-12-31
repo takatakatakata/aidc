@@ -219,7 +219,7 @@ export const IOS_TOOL: ToolDef = {
   name: "check_on_ios",
   description:
     "あなたがコマンドで立てた Expo の開発用サーバー（Metro）のアプリを、この Mac の iOS シミュレーターの Expo Go で開き、手順どおりに操作して、画面の要素・スクリーンショット・アプリの記録とエラーを受け取る。" +
-    "sandbox の中ではシミュレーターを動かせないため、AIDC が代わりに動かす。端末は毎回新しく作り、終わると消す（保存したデータは次の確認には残らない）。端末からは、あなたの Metro のほかへは通信できない。" +
+    "sandbox の中ではシミュレーターを動かせないため、AIDC が代わりに動かす。端末は毎回新しく作り、終わると消す（保存したデータは次の確認には残らない）。端末からは、あなたの Metro と、server に書いたあなたのサーバーのほかへは通信できない。" +
     `始めるまでに約1分かかるため、確かめたい操作はまとめて steps に書く。同時に動かせるのは1台で、ほかの社員が使っていれば順番を待つ。1回は180秒まで。スクリーンショットは作業フォルダの ${IOS_SHOT_DIR}/ に置かれ、Read で見られる。`,
   inputSchema: {
     type: "object",
@@ -228,6 +228,11 @@ export const IOS_TOOL: ToolDef = {
       orientation: { type: "string", enum: ["portrait", "landscape"], description: "縦（既定）か横" },
       appearance: { type: "string", enum: ["light", "dark"], description: "明るい表示（既定）か暗い表示" },
       port: { type: "integer", description: "Metro のポート。省くと、あなたのサーバーの中から見つける" },
+      server: {
+        type: "integer",
+        description:
+          "サーバーを通してつながるアプリ（チャット・対戦など）だけ：あなたが立てた、アプリの相手のサーバーのポート。アプリには、開くリンクの #aidc= で住所（http://127.0.0.1:<ポート>）が渡る",
+      },
       steps: {
         type: "array",
         description:

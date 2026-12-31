@@ -8,6 +8,7 @@ import {
   addAsset,
   addDocument,
   answerOpConfirm,
+  appLinks,
   applicationsIn,
   approveDevice,
   assetShelf,
@@ -586,13 +587,13 @@ export function createApp(deps: AppDeps) {
     return c.json(await endTry(ctx(c), c.req.param("id")));
   });
   // スマホ・タブレットで開く住所。配る口は、開いた間だけ作り、登録した端末にだけ返す
-  app.post("/api/projects/:id/try/open", async (c) => {
+  const openOnPhone = async (c: Context<Env>, id: string) => {
     const relay = deps.mobile?.tryRelay;
     const client = c.get("client");
     if (client.kind !== "phone" || !relay) throw new OperationError("スマホ・タブレットから開いてください", 404);
     const enabled = (id: string | undefined) => (id && mobileEnabled() && deviceActive(db(), id) ? id : undefined);
     try {
-      const opened = await openTry(ctx(c), c.req.param("id"), {
+      return await openTry(ctx(c), id, {
         relay,
         device: client.deviceId,
         aidc: phoneOrigin(c),
@@ -603,12 +604,22 @@ export function createApp(deps: AppDeps) {
           watch: (fn) => engine().bus.subscribe((e) => (e.topic === "devices" || e.topic === "settings") && fn()),
         },
       });
-      return c.json(opened);
     } catch (e) {
       if (e instanceof OperationError) throw e;
       console.error("[service] プレビューを中継できませんでした", e);
       throw new OperationError(`スマホで開く準備ができませんでした：${(e as Error).message}`, 409);
     }
+  };
+  app.post("/api/projects/:id/try/open", async (c) => {
+    const { url, key } = await openOnPhone(c, c.req.param("id"));
+    return c.json({ url, key });
+  });
+  // 同じサーバーにつなぐ、iPhone・iPad のアプリを開くリンク（その端末の鍵を含む）
+  app.post("/api/projects/:id/try/app", async (c) => {
+    const id = c.req.param("id");
+    const { app: address } = await openOnPhone(c, id);
+    if (!address) throw new OperationError("サーバーが要るアプリのプレビューではありません", 409);
+    return c.json(appLinks(ctx(c), id, address));
   });
   app.post("/api/projects/:id/try/touch", (c) => {
     touchTry(ctx(c), c.req.param("id"));

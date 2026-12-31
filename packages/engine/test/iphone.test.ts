@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5,15 +6,18 @@ import { join } from "node:path";
 import { openStore } from "@aidc/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProject, Engine, queries, requestProject } from "../src/index.ts";
+import { osRun } from "../src/ios-sim.ts";
 import {
   checkIosApp,
   checkIosProject,
   deviceErrorText,
   fakeIphoneTool,
   type IphoneFacts,
+  type IphoneUse,
   installIphone,
   iphoneBundleId,
   iphoneInfo,
+  MacIphone,
   machOProblem,
   maskSigning,
   planIphone,
@@ -569,5 +573,44 @@ describe("iPhone に入れる：プロジェクトから", () => {
     expect(r.isError).toBe(true);
     expect(r.text).toContain("シミュレーター向け");
     expect(iphoneInfo(s.engine.ctx, s.id).apps).toEqual([]);
+  });
+});
+
+describe.runIf(process.platform === "darwin")("署名のときに足す、アプリを開くリンクの名前（Q122 (13) の (g)）", () => {
+  it("アプリの ID と同じ名前を足し、アプリが自分で決めたものは残す", async () => {
+    // 署名そのものは試さない（この Mac の証明書を使わない）
+    const tool = new MacIphone({
+      runner: (c, a, o) => (c.endsWith("plutil") ? osRun(c, a, o) : Promise.resolve({ ok: true, out: "", err: "" })),
+    });
+    const own = [{ CFBundleURLSchemes: ["mygame"] }];
+    for (const [extra, format, rest] of [
+      [{}, "xml1", []],
+      [{ CFBundleURLTypes: own }, "binary1", own],
+      [{ CFBundleURLTypes: [] }, "xml1", []],
+    ] as const) {
+      const dir = mkdtempSync(join(tmpdir(), "aidc-sign-"));
+      const app = join(dir, "Game.app");
+      mkdirSync(app);
+      const info = join(app, "Info.plist");
+      writeFileSync(info, plistXml({ CFBundleIdentifier: "com.example.game", ...structuredClone(extra) } as never));
+      execFileSync("/usr/bin/plutil", ["-convert", format, info]);
+      const path = join(dir, "p.mobileprovision");
+      writeFileSync(path, "x");
+      const use = {
+        team: "T",
+        cert: "C",
+        device: {},
+        profile: { path, entitlements: {} },
+      } as unknown as Required<IphoneUse>;
+      await tool.sign(app, "aidc.app.p1", use, AbortSignal.timeout(20_000));
+      const now = JSON.parse(
+        execFileSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", info], { encoding: "utf8" }),
+      );
+      expect(now.CFBundleIdentifier).toBe("aidc.app.p1");
+      expect(now.CFBundleURLTypes).toEqual([
+        { CFBundleURLName: "aidc.app.p1", CFBundleURLSchemes: ["aidc.app.p1"] },
+        ...rest,
+      ]);
+    }
   });
 });

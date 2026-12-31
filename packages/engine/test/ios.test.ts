@@ -261,6 +261,7 @@ describe("道具の入力", () => {
     for (const [input, message] of [
       [{ device: "watch" }, /device は iphone・ipad/],
       [{ port: 70_000 }, /port/],
+      [{ server: "3000" }, /server/],
       [{ steps: "tap" }, /steps は手順の並び/],
       [{ steps: Array(61).fill({ wait: 0 }) }, /60 個まで/],
       [{ steps: [{ wait: 1 }, { tap: "" }] }, /steps の 2 番目：tap は/],
@@ -292,14 +293,18 @@ describe("道具の入力", () => {
     expect(latestIosRuntime("壊れている")).toBeUndefined();
   });
 
-  it("サンドボックスの決まり：ホームフォルダとデータ領域を閉じ、つながるのは Metro だけ、部品は書き換えられない", () => {
-    const p = guardProfile({ set: "/private/tmp/s", dataDir: "/data/AIDC", port: 8081 });
+  it("サンドボックスの決まり：ホームフォルダとデータ領域を閉じ、つながるのは Metro と指定した相手だけ、部品は書き換えられない", () => {
+    const p = guardProfile({ set: "/private/tmp/s", dataDir: "/data/AIDC", ports: [8081, 4000] });
     expect(p).toContain('(deny file-read* file-write* (subpath "/Users") (subpath "/Volumes") (subpath "/data/AIDC"))');
     expect(p).toContain('(deny file-write* (literal "/private/tmp/s") (subpath "/private/tmp/s/guard"))');
     expect(p.indexOf('(deny network-outbound (remote ip "*:*"))')).toBeLessThan(
       p.indexOf('(allow network-outbound (remote ip "localhost:8081"))'),
     );
-    expect(() => guardProfile({ set: '/tmp/a") (allow default', dataDir: "/d", port: 1 })).toThrow(/使えない文字/);
+    expect(p.match(/\(allow network[^\n]*/g)).toEqual([
+      '(allow network-outbound (remote ip "localhost:8081"))',
+      '(allow network-outbound (remote ip "localhost:4000"))',
+    ]);
+    expect(() => guardProfile({ set: '/tmp/a") (allow default', dataDir: "/d", ports: [1] })).toThrow(/使えない文字/);
   });
 });
 
@@ -488,6 +493,30 @@ describe("シミュレーターでの確認", () => {
     }
     expect(mac.calls.some((c) => c.includes("create"))).toBe(false);
   });
+
+  it("アプリの相手のサーバーは、その社員が立てたものだけを開き、住所をリンクの # の後ろで渡す", async () => {
+    const mac = fakeMac();
+    let profile = "";
+    const s = simulators(mac, {
+      run: async (c, a, o) => {
+        if (String(a[0]).endsWith("guard.sb")) profile = readFileSync(String(a[0]), "utf8");
+        return mac.run(c, a, o);
+      },
+    });
+    const m = await metro();
+    const check = (server: number) =>
+      s.ios.check(s.root, normalizeIosInput({ server }), { ports: [m.port, 4000, 4001] });
+    // ほかの人のサーバーや、Metro そのものは指せない
+    await expect(check(5000)).rejects.toThrow(/server のポート 5000 は、あなたの作業で動いている/);
+    await expect(check(m.port)).rejects.toThrow(/相手のサーバーではありません/);
+    expect(mac.calls.some((c) => c.includes("create"))).toBe(false);
+    expect((await check(4000)).opened).toBe(true);
+    const opened = mac.calls.find((c) => c.includes("openurl"));
+    expect(opened).toMatch(
+      new RegExp(`exp://127\\.0\\.0\\.1:${m.port}\\?[^#]+#aidc=http%3A%2F%2F127\\.0\\.0\\.1%3A4000$`),
+    );
+    expect(profile.match(/localhost:\d+/g)).toEqual([`localhost:${m.port}`, "localhost:4000"]);
+  }, 20_000);
 
   it("要るものや空き容量が足りなければ始めない", async () => {
     const m = await metro();

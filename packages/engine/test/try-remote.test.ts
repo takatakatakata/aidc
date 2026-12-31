@@ -261,6 +261,75 @@ describe("サーバーが要るアプリをスマホ・タブレットから開�
     expect(s.watching.size).toBe(0);
   });
 
+  it("iPhone・iPad のアプリには鍵を含む別の住所を渡し、クッキーなしでそのサーバーにだけ届ける", async () => {
+    const s = await setup();
+    const at = String(s.shelf.app("iphone"));
+    expect(at).toMatch(new RegExp(`^http://${s.own.replaceAll(".", "\\.")}/aidc-app/[\\w-]{32}$`));
+    expect(s.shelf.app("iphone")).toBe(at);
+    expect(s.shelf.app("ipad")).not.toBe(at);
+    // 画面の枠に渡す鍵とは別のもの
+    expect(at).not.toContain(String(s.shelf.key("iphone")));
+    const base = new URL(at).pathname;
+    // アプリの求めには Origin が付かないか（Swift）、つなぐ先と同じものが付く（Expo）
+    const app = { origin: `http://${s.own}`, "x-forwarded-for": "100.1.2.3", "tailscale-user-login": "someone" };
+
+    const r = await s.http(`${base}/data?a=1`, app, "POST");
+    expect(r.status).toBe(200);
+    expect(r.headers["set-cookie"]).toBeUndefined();
+    const g = s.app.got.at(-1);
+    expect(g).toMatchObject({ method: "POST", url: "/data?a=1", headers: { origin: `http://${s.own}` } });
+    expect(JSON.stringify(g)).not.toMatch(/aidc-app|someone|forwarded/);
+    for (const [path, to] of [
+      [base, "/"],
+      [`${base}?x=1`, "/?x=1"],
+    ] as const) {
+      const page = await s.http(path);
+      // アプリが読むので、画面の枠のための仕組みは差し込まない
+      expect(page).toMatchObject({ status: 200, body: "<!doctype html><title>チャット</title>" });
+      expect(s.app.got.at(-1)).toMatchObject({ url: to, headers: { origin: `http://${s.own}` } });
+    }
+    const sent = s.app.got.length;
+    for (const [path, h] of [
+      ["/aidc-app/nise/data", {}],
+      [`${base}x/data`, {}],
+      [`/aidc-app/${s.shelf.key("iphone")}/data`, {}],
+      // ブラウザのページからは、鍵が合っていても使えない
+      [`${base}/data`, { "sec-fetch-site": "cross-site" }],
+      [`${base}/data`, { origin: "https://evil.test" }],
+      [`${base}/data`, { origin: "null" }],
+      [`${base}/data`, { host: "phone.test" }],
+    ] as const)
+      expect((await s.http(path, h)).status).toBe(403);
+    expect(await s.ws(`/aidc-app/nise/ws`, app)).toBe(403);
+    expect(await s.ws(`${base}/ws`)).toBe(403);
+    expect(s.app.got.length).toBe(sent);
+    // アプリの鍵では、画面の入り口は通れない
+    expect((await s.http("/data", app)).status).toBe(403);
+  });
+
+  it("アプリのつながりも、登録を解いた端末のものだけをその場で切る", async () => {
+    const s = await setup();
+    const at = (d: string) => ({
+      path: `${new URL(String(s.shelf.app(d))).pathname}/ws`,
+      h: { origin: `http://${s.own}` },
+    });
+    const open = async (d: string) => (await s.ws(at(d).path, at(d).h)) as { closed(): boolean };
+    const a = await open("iphone");
+    const b = await open("ipad");
+    expect(s.app.got.at(-1)?.url).toBe("/ws");
+    await expect.poll(() => s.shelf.apps()).toBe(2);
+    s.active.delete("iphone");
+    s.change();
+    await expect.poll(() => a.closed()).toBe(true);
+    expect(b.closed()).toBe(false);
+    await expect.poll(() => s.shelf.apps()).toBe(1);
+    expect(await open("iphone")).toBe(403);
+    // プレビューが終わると切れる
+    await s.shelf.close();
+    await expect.poll(() => b.closed()).toBe(true);
+    expect(s.shelf.apps()).toBe(0);
+  });
+
   it("アプリが自動で送る通信は、触ったことに数えない", async () => {
     const s = await setup();
     for (let i = 0; i < 3; i++) await s.http("/data", { cookie: "device=iphone" });

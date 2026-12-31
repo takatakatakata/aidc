@@ -33,6 +33,7 @@ import {
 } from "./ios-sim.ts";
 import { type IosRuntime, latestIosRuntime, userPath, xcodeDeveloperDir } from "./mac-tools.ts";
 import { ownTmpDir } from "./temp.ts";
+import { appAddress } from "./try-address.ts";
 
 export { IosInputError } from "./ios-metro.ts";
 
@@ -87,6 +88,8 @@ export interface IosCheckInput {
   orientation: "portrait" | "landscape";
   /** Metro のポート。省くと、その社員のサーバーの中から探す */
   port?: number;
+  /** アプリがつなぐ相手のサーバー（その社員が立てたもの）のポート。アプリには、開くリンクで住所を渡す */
+  server?: number;
   steps: IosStep[];
 }
 
@@ -121,8 +124,9 @@ export function normalizeIosInput(v: Record<string, unknown>): IosCheckInput {
     if (!list.includes(v[key] as T)) throw new IosInputError(`${key} は ${list.join("・")} のどれかです`);
     return v[key] as T;
   };
-  if (v.port !== undefined && !(Number.isInteger(v.port) && (v.port as number) > 0 && (v.port as number) < 65536))
-    throw new IosInputError("port は、あなたが立てた Metro のポートの番号です");
+  const isPort = (x: unknown) => x === undefined || (Number.isInteger(x) && (x as number) > 0 && (x as number) < 65536);
+  if (!isPort(v.port)) throw new IosInputError("port は、あなたが立てた Metro のポートの番号です");
+  if (!isPort(v.server)) throw new IosInputError("server は、あなたが立てた、アプリの相手のサーバーのポートの番号です");
   const raw = v.steps === undefined ? [] : v.steps;
   if (!Array.isArray(raw)) throw new IosInputError("steps は手順の並びです");
   if (raw.length > MAX_STEPS) throw new IosInputError(`steps は ${MAX_STEPS} 個までです`);
@@ -131,6 +135,7 @@ export function normalizeIosInput(v: Record<string, unknown>): IosCheckInput {
     appearance: pick("appearance", ["light", "dark"] as const, "light"),
     orientation: pick("orientation", ["portrait", "landscape"] as const, "portrait"),
     ...(v.port !== undefined && { port: v.port as number }),
+    ...(v.server !== undefined && { server: v.server as number }),
     steps: raw.map((s, i) => stepOf(s, i + 1)),
   };
 }
@@ -499,6 +504,10 @@ export class IosSimulators implements IosHost {
     const app: { logs?: MetroLogs } = {};
     try {
       const port = await metroPort(input.port, o.ports, signal);
+      if (input.server !== undefined && (input.server === port || !o.ports.includes(input.server)))
+        throw new IosInputError(
+          `server のポート ${input.server} は、あなたの作業で動いているアプリの相手のサーバーではありません（いま動いているもの：${o.ports.join("、")}。Metro は ${port}）`,
+        );
       const problem = await prepareBundle(port, this.release.sdk, signal);
       if (problem) {
         res.errors.push(problem);
@@ -584,7 +593,10 @@ export class IosSimulators implements IosHost {
       copyFileSync(join(parts, "guard.dylib"), join(inner, "guard.dylib"));
       const profile = join(inner, "guard.sb");
       const dataDir = realpathSync(this.o.dataDir);
-      writeFileSync(profile, guardProfile({ set, dataDir, port }));
+      writeFileSync(
+        profile,
+        guardProfile({ set, dataDir, ports: input.server === undefined ? [port] : [port, input.server] }),
+      );
       const bin = join(inner, "guard.bin");
       const c = await this.run(join(parts, "compile"), [profile, bin], { timeoutMs: 20_000, signal });
       if (!c.ok) throw new Error(`シミュレーターのサンドボックスを用意できませんでした：${short(c.err, 300)}`);
@@ -630,7 +642,12 @@ export class IosSimulators implements IosHost {
     await sim.ctl(["ui", sim.udid, "appearance", input.appearance], { signal });
     await sim.verify(signal);
     const flags = ["onboarding", "fab", "auto_launch"].map((x) => `__expo_disable_${x}=1`).join("&");
-    await this.must(sim.ctl(["openurl", sim.udid, `exp://127.0.0.1:${port}?${flags}`], { signal }), "アプリを開く操作");
+    // 相手のサーバーの住所は、実機のプレビューと同じ形で渡す（Q122 (13) の (g)）
+    const to = input.server === undefined ? "" : appAddress(`http://127.0.0.1:${input.server}`);
+    await this.must(
+      sim.ctl(["openurl", sim.udid, `exp://127.0.0.1:${port}?${flags}${to}`], { signal }),
+      "アプリを開く操作",
+    );
     const until = Date.now() + 60_000;
     while (Date.now() < until && !signal.aborted) {
       app.logs ??= await MetroLogs.connect(port);

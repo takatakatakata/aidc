@@ -92,9 +92,9 @@ const quote = (p: string) => {
 /**
  * 端末の中のすべてのプロセスにかけるサンドボックスの決まり。
  * ホームフォルダ・ほかのディスク・AIDC のデータ領域は読み書きできず、書けるのは端末の置き場と一時フォルダだけ、
- * つながるのは port のサーバーだけ。部品そのもの（<set>/guard）は書き換えさせない
+ * つながるのは ports のサーバー（Metro と、指定された相手のサーバー）だけ。部品そのもの（<set>/guard）は書き換えさせない
  */
-export function guardProfile(o: { set: string; dataDir: string; port: number }): string {
+export function guardProfile(o: { set: string; dataDir: string; ports: number[] }): string {
   return `(version 1)
 (allow default)
 (deny file-read* file-write* (subpath "/Users") (subpath "/Volumes") (subpath ${quote(o.dataDir)}))
@@ -103,6 +103,5 @@ export function guardProfile(o: { set: string; dataDir: string; port: number }):
 (allow file-read* file-write* (subpath ${quote(o.set)}))
 (deny file-write* (literal ${quote(o.set)}) (subpath ${quote(`${o.set}/guard`)}))
 (deny network-outbound (remote ip "*:*"))
-(allow network-outbound (remote ip "localhost:${o.port}"))
-`;
+${o.ports.map((p) => `(allow network-outbound (remote ip "localhost:${p}"))\n`).join("")}`;
 }

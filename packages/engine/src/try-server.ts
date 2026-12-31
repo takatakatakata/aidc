@@ -229,10 +229,10 @@ const POLICY = "camera=(), microphone=(), geolocation=(), display-capture=(), us
 
 /** スマホ・タブレットに渡すときの決まり（try-remote.ts） */
 export interface RemoteRules {
-  /** 通してよい求めなら、それを出した端末と、鍵を除いた道のりを返す。socket は WebSocket のとき */
-  allow(req: IncomingMessage, socket: boolean): { device: string; path: string } | undefined;
+  /** 通してよい求めなら、それを出した端末と、鍵を除いた道のりを返す。socket は WebSocket のとき。app は iPhone・iPad のアプリからのもの */
+  allow(req: IncomingMessage, socket: boolean): { device: string; path: string; app?: boolean } | undefined;
   /** サーバーに渡す見出し（AIDC の合言葉や、だれが開いているかを渡さない） */
-  request(h: IncomingHttpHeaders): OutgoingHttpHeaders;
+  request(h: IncomingHttpHeaders, app: boolean): OutgoingHttpHeaders;
   /** 端末に返す見出し */
   response(h: IncomingHttpHeaders, page: boolean): OutgoingHttpHeaders;
   /** ページに差し込む */
@@ -248,6 +248,8 @@ export interface ServerRelay {
   close(): void;
   /** 使えなくなった端末の、つながっているものを切る */
   cut(alive: (device: string) => boolean): void;
+  /** iPhone・iPad のアプリからつながったままの WebSocket の数 */
+  apps(): number;
 }
 
 /** 画面と WebSocket を1つの住所にまとめて、サーバーに渡す。remote があれば、登録した端末にだけ渡す */
@@ -257,10 +259,11 @@ export function relayTo(target: Target, port = 0, remote?: RemoteRules): Promise
     owners.set(s, device);
     s.once("close", () => owners.delete(s));
   };
-  const toServer = (h: IncomingHttpHeaders, keep?: string[]) => {
+  const toServer = (h: IncomingHttpHeaders, app: boolean, keep?: string[]) => {
     const f = forward(h, keep);
-    return remote ? remote.request(f) : f;
+    return remote ? remote.request(f, app) : f;
   };
+  const fromApp = new Set<Duplex>();
   const sockets = new Set<Duplex>();
   const track = (s: Duplex) => {
     sockets.add(s);
@@ -276,10 +279,12 @@ export function relayTo(target: Target, port = 0, remote?: RemoteRules): Promise
     };
     if (!req.url?.startsWith("/")) return fail(403, "使えません");
     let path = req.url;
+    let app = false;
     if (remote) {
       const ok = remote.allow(req, false);
       if (!ok) return fail(403, "使えません");
       path = ok.path;
+      app = Boolean(ok.app);
       ownedBy(res, ok.device);
       const method = req.headers["access-control-request-method"];
       // だれでもない接続元からの書き込みの前に、ブラウザが聞いてくるもの。アプリのサーバーは答え方を知らないので、ここで答える
@@ -293,7 +298,7 @@ export function relayTo(target: Target, port = 0, remote?: RemoteRules): Promise
       }
     } else if (!fromOwnPage(req.headers, own(req.socket), false)) return fail(403, "使えません");
     const up = httpRequest(
-      { ...target, method: req.method, path, headers: toServer(req.headers), agent: false },
+      { ...target, method: req.method, path, headers: toServer(req.headers, app), agent: false },
       (r) => {
         const code = r.statusCode ?? 502;
         r.on("error", () => res.destroy());
@@ -302,7 +307,7 @@ export function relayTo(target: Target, port = 0, remote?: RemoteRules): Promise
           r.pipe(res);
           return;
         }
-        const page = /^text\/html\b/i.test(String(r.headers["content-type"] ?? ""));
+        const page = !app && /^text\/html\b/i.test(String(r.headers["content-type"] ?? ""));
         const headers = remote.response(forward(r.headers), page);
         if (!page || req.method === "HEAD") {
           res.writeHead(code, headers);
@@ -342,17 +347,19 @@ export function relayTo(target: Target, port = 0, remote?: RemoteRules): Promise
     const ws = String(req.headers.upgrade).toLowerCase() === "websocket";
     if (!ws || !req.url?.startsWith("/")) return refuse(403, "Forbidden");
     let path = req.url;
+    let app = false;
     if (remote) {
       const ok = remote.allow(req, true);
       if (!ok) return refuse(403, "Forbidden");
       ownedBy(client, ok.device);
       path = ok.path;
+      app = Boolean(ok.app);
     } else if (!fromOwnPage(req.headers, own(client), true)) return refuse(403, "Forbidden");
     const up = httpRequest({
       ...target,
       method: req.method,
       path,
-      headers: toServer(req.headers, ["connection", "upgrade"]),
+      headers: toServer(req.headers, app, ["connection", "upgrade"]),
       agent: false,
     });
     client.once("close", () => up.destroy());
@@ -363,6 +370,10 @@ export function relayTo(target: Target, port = 0, remote?: RemoteRules): Promise
     });
     up.on("upgrade", (r: IncomingMessage, sock: Duplex, first: Buffer) => {
       track(sock);
+      if (app) {
+        fromApp.add(client);
+        client.once("close", () => fromApp.delete(client));
+      }
       const lines = [`HTTP/1.1 101 Switching Protocols`];
       for (let i = 0; i + 1 < r.rawHeaders.length; i += 2) {
         const name = String(r.rawHeaders[i]);
@@ -387,6 +398,7 @@ export function relayTo(target: Target, port = 0, remote?: RemoteRules): Promise
         cut: (alive) => {
           for (const [s, device] of [...owners]) if (!alive(device)) s.destroy();
         },
+        apps: () => fromApp.size,
         close: () => {
           // つながったままの WebSocket は closeAllConnections では切れない
           for (const s of sockets) s.destroy();

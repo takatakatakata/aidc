@@ -14,6 +14,8 @@ import { type AppServer, type RemoteRules, relayTo } from "./try-server.ts";
 // サーバーが要るアプリ（Q122 (13) の (f)。技術検証 spikes/m25/d1）は、その前に中継を置く。
 // ・WebSocket と書き込みには Origin が「null」としか付かず、同じ端末のほかのページと見分けられない（Chrome は Referer も付けない）。
 //   端末ごとの鍵を AIDC の画面から枠に渡し、鍵のあるものだけを通す。鍵で端末が分かるので、登録を解いたら、その端末のものだけを切れる
+// ・iPhone・iPad のアプリ（Expo Go・インストールしたアプリ。(g)）には AIDC のクッキーがないため、鍵を含む別の住所（/aidc-app/<鍵>）を渡す。
+//   ブラウザのページには使わせない（spikes/m25/f1）
 // ・AIDC と同じ名前で配るため、AIDC の合言葉のクッキーが付いてくる。社員のサーバーには渡さず、サーバーが書くクッキーも端末に返さない
 
 /** スマホに中継する口（Tailscale。packages/service の tailscale.ts） */
@@ -237,6 +239,8 @@ export function remoteAccess(gate: TryGate, relay: Pick<OpenRelay, "addresses">,
 
 /** 鍵を付ける場所（道のりの終わり）。サーバーに渡す前に取り除く */
 const KEY = /[?&]aidc-try=([\w-]+)$/;
+/** アプリに渡す住所の初めの部分。鍵ごと、サーバーに渡す前に取り除く */
+const APP = /^\/aidc-app\/([\w-]+)(?=[/?]|$)/;
 /** サーバーに渡さない見出し：AIDC の合言葉、だれのどの端末か（Tailscale が付ける）、途中を省く求め */
 const PRIVATE = /^(cookie|forwarded|x-forwarded-.*|x-real-ip|tailscale-.*|if-none-match|if-modified-since)$/;
 /**
@@ -250,6 +254,10 @@ export interface RemoteShelf {
   url: string;
   /** その端末が WebSocket と書き込みに付ける鍵（サーバーが要るアプリだけ） */
   key(device: string): string | undefined;
+  /** その端末のアプリに渡す、サーバーの住所（サーバーが要るアプリだけ。道のりを足して使う） */
+  app(device: string): string | undefined;
+  /** アプリからつながったままのものの数 */
+  apps(): number;
   close(): Promise<void>;
 }
 
@@ -281,11 +289,28 @@ export async function openShelf(o: {
     "x-dns-prefetch-control": "off",
   });
   const keys = new Map<string, string>();
+  const appKeys = new Map<string, string>();
+  const keyFor = (all: Map<string, string>, device: string) => {
+    for (const [k, d] of all) if (d === device) return k;
+    const key = randomBytes(24).toString("base64url");
+    all.set(key, device);
+    return key;
+  };
   const rules: RemoteRules = {
     allow: (req, socket) => {
       const h = req.headers;
       const url = req.url ?? "/";
       if (!host() || h.host !== host()) return undefined;
+      const app = APP.exec(url);
+      if (app) {
+        // アプリからの求めには、ブラウザが必ず付ける見出しがない。付いていれば、鍵が合っていてもページからなので断る
+        if (h["sec-fetch-site"] || h["sec-fetch-dest"] || (h.origin && h.origin !== origin)) return undefined;
+        const device = appKeys.get(app[1] ?? "");
+        const path = url.slice(app[0].length);
+        return device && o.gate.active(device)
+          ? { device, path: path.startsWith("/") ? path : `/${path}`, app: true }
+          : undefined;
+      }
       if (!socket && (req.method === "GET" || req.method === "HEAD")) {
         const device = deviceOf(req);
         return device ? { device, path: url } : undefined;
@@ -295,10 +320,10 @@ export async function openShelf(o: {
       const device = keys.get(KEY.exec(url)?.[1] ?? "");
       return device && o.gate.active(device) ? { device, path: url.replace(KEY, "") } : undefined;
     },
-    request: (h) => {
+    request: (h, app) => {
       const out: OutgoingHttpHeaders = Object.fromEntries(Object.entries(h).filter(([k]) => !PRIVATE.test(k)));
       // サーバーが送り元を確かめていても通るよう、自分のページからの求めとして渡す
-      if (h.origin) out.origin = origin;
+      if (h.origin || app) out.origin = origin;
       if (h["sec-fetch-site"]) out["sec-fetch-site"] = "same-origin";
       out["accept-encoding"] = "identity";
       return out;
@@ -310,10 +335,10 @@ export async function openShelf(o: {
     }),
     page: guardPage,
   };
-  const { port, shut, cut } = await (async () => {
+  const { port, shut, cut, apps } = await (async () => {
     if (typeof o.site !== "string") {
       const r = await relayTo(o.site, 0, rules);
-      return { port: r.port, shut: r.close, cut: r.cut };
+      return { port: r.port, shut: r.close, cut: r.cut, apps: r.apps };
     }
     const s = await serveFolder(o.site, {
       app: true,
@@ -332,7 +357,7 @@ export async function openShelf(o: {
       s.server.closeAllConnections();
       s.server.close();
     };
-    return { port: s.port, shut: close, cut: undefined };
+    return { port: s.port, shut: close, cut: undefined, apps: () => 0 };
   })();
   try {
     const relay = await o.relay.open(port);
@@ -347,13 +372,9 @@ export async function openShelf(o: {
     });
     return {
       url: relay.url,
-      key: (device) => {
-        if (!server) return undefined;
-        for (const [k, d] of keys) if (d === device) return k;
-        const key = randomBytes(24).toString("base64url");
-        keys.set(key, device);
-        return key;
-      },
+      key: (device) => (server ? keyFor(keys, device) : undefined),
+      app: (device) => (server ? `${origin}/aidc-app/${keyFor(appKeys, device)}` : undefined),
+      apps,
       close: async () => {
         unwatch?.();
         shut();

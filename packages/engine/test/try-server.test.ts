@@ -58,6 +58,7 @@ server.on("upgrade", (q, s) => {
     crypto.createHash("sha1").update(q.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64") + "\\r\\n\\r\\n");
   all.add(s); s.on("close", () => all.delete(s)); s.on("error", () => {});
   s.on("data", (d) => {
+    if ((d[0] & 15) === 8) return s.end(Buffer.from([0x88, 0]));
     if ((d[0] & 15) !== 1) return;
     const n = d[1] & 127, m = d.subarray(2, 6), t = Buffer.from(d.subarray(6, 6 + n).map((b, i) => b ^ m[i % 4]));
     fs.appendFileSync("log.txt", t);
@@ -88,9 +89,9 @@ const status = (port: number, headers: Record<string, string>, path = "/") =>
   );
 
 /** WebSocket でつなぐ。Node.js の WebSocket は、ブラウザと違って Origin を書ける */
-const socket = (port: number, origin?: string) => {
+const socket = (port: number, origin?: string, path = "/ws") => {
   const Ws = WebSocket as unknown as new (u: string, o: object) => WebSocket;
-  const ws = new Ws(`ws://127.0.0.1:${port}/ws`, { headers: origin ? { origin } : {} });
+  const ws = new Ws(`ws://127.0.0.1:${port}${path}`, { headers: origin ? { origin } : {} });
   const got: string[] = [];
   let closed = false;
   ws.onmessage = (e) => got.push(String(e.data));
@@ -498,6 +499,35 @@ describe("サーバー付きプレビュー：プロジェクトで動かす", (
     expect(left()).toEqual([]);
   }, 60_000);
 
+  it("アプリがつながっている間は、触っていなくても上限まで動かし続け、切れると止める", async () => {
+    const tmp = temp("srv-app");
+    const s = setup();
+    writeFileSync(join(s.root, "app", "server.js"), CHAT);
+    const launch = normalizeLaunch({ title: "x", folder: "app", server: "node server.js" });
+    const begin = async (appMs: number) => {
+      const t = new Tryouts({ tmp, onChange: () => {}, idleMs: 400, appMs });
+      t.start(s.store.db, { projectId: s.id, projectTitle: "x", source: s.root, launch });
+      await until(() => t.session()?.state === "ready", 20_000);
+      const at = await t.openRemote(s.id, phone());
+      const to = new URL(String(at.app));
+      const app = socket(Number(to.port), to.origin, `${to.pathname}/ws`);
+      expect(await app.opened).toBe(true);
+      return { t, app };
+    };
+    const long = await begin(60_000);
+    long.app.ws.send("アプリから");
+    await until(() => long.app.got.includes("アプリから"));
+    await new Promise((ok) => setTimeout(ok, 1_500));
+    expect(long.t.session()?.state).toBe("ready");
+    long.app.ws.close();
+    await until(() => !long.t.session());
+    await long.t.stop();
+    const short = await begin(800);
+    await until(() => !short.t.session() && short.app.closed());
+    await short.t.stop();
+    await until(() => readdirSync(tmp).length === 0);
+  }, 60_000);
+
   it("サーバーが落ちると、スマホに配る口も閉じる", async () => {
     const s = setup();
     await s.add();
@@ -516,5 +546,6 @@ describe("サーバー付きプレビュー：プロジェクトで動かす", (
     const text = managerSystem(s.engine.ctx.db, dept?.managerId ?? "", dept?.id ?? "").text;
     expect(text).toContain("CEOが登録したスマホ・タブレットは、AIDC を通して同じサーバーに入れます");
     expect(text).toContain("スマホ・タブレットのプレビューではクッキーを使えない");
+    expect(text).toContain("開いたリンクの # の後ろの aidc= から受け取る");
   });
 });

@@ -43,6 +43,8 @@ import { all, newId, OperationError, one, run, STALE_MESSAGE } from "./util.ts";
 export const TRYOUT_PREFIX = "aidc-try-";
 /** 触らないときに止めるまで */
 export const TRY_IDLE_MS = 30 * 60_000;
+/** iPhone・iPad のアプリがつながっている間、触っていなくても動かし続ける上限（アプリの中で触ったかは、AIDC に分からない） */
+export const TRY_APP_MS = 2 * 60 * 60_000;
 /** 組み立ての時間の上限（道具の返事を待つ時間の中に収める） */
 export const TRY_BUILD_MS = 4 * 60_000;
 /** 部長が添えた動かし方をまとめて確かめる時間の上限（engine の TOOL_TIMEOUT_MS より短くする） */
@@ -289,6 +291,7 @@ export interface TryoutOptions {
   /** 試験用 */
   node?: () => Promise<string | undefined>;
   idleMs?: number;
+  appMs?: number;
   buildMs?: number;
   readyMs?: number;
 }
@@ -307,6 +310,7 @@ export class Tryouts {
   private live?: Live;
   private readonly root: string;
   private idle?: NodeJS.Timeout;
+  private touched = 0;
   private checking: Promise<unknown> = Promise.resolve();
   private readonly stopper = new AbortController();
 
@@ -562,7 +566,7 @@ export class Tryouts {
    * スマホ・タブレットに配る口を開き、開く住所と、サーバーにつなぐための端末の鍵を返す（動かしている間に何度呼んでもよい）。
    * 中継が切れていれば開き直す
    */
-  async openRemote(projectId: string, o: RemoteOptions): Promise<{ url: string; key?: string }> {
+  async openRemote(projectId: string, o: RemoteOptions): Promise<{ url: string; key?: string; app?: string }> {
     const live = this.live;
     const site = live?.app ?? live?.site;
     if (!live || !site || live.projectId !== projectId || live.state !== "ready")
@@ -585,7 +589,7 @@ export class Tryouts {
     if (this.live !== live || live.state !== "ready")
       throw new OperationError("動かしていたものは終わりました", 409, true);
     this.touch();
-    return { url: shelf.url, key: shelf.key(o.device) };
+    return { url: shelf.url, key: shelf.key(o.device), app: shelf.app(o.device) };
   }
 
   /** スマホ・タブレットに配る口だけを閉じる（つながっているものも切れる。PC の窓では動かし続ける） */
@@ -598,9 +602,24 @@ export class Tryouts {
 
   /** 触ったことを知らせる（触らないまま30分たつと止める） */
   touch() {
+    this.touched = Date.now();
+    this.rest();
+  }
+
+  private rest() {
     if (this.idle) clearTimeout(this.idle);
-    this.idle = setTimeout(() => void this.end(), this.o.idleMs ?? TRY_IDLE_MS);
+    this.idle = setTimeout(() => void this.rested(), this.o.idleMs ?? TRY_IDLE_MS);
     this.idle.unref();
+  }
+
+  private async rested() {
+    const live = this.live;
+    const timer = this.idle;
+    const shelf = await live?.remote?.catch(() => undefined);
+    // 待つ間に触られたか、終わった
+    if (this.live !== live || this.idle !== timer) return;
+    if (shelf?.apps() && Date.now() - this.touched < (this.o.appMs ?? TRY_APP_MS)) this.rest();
+    else await this.end();
   }
 
   /** 終える。組み立て・配る住所・写しを残さない */
@@ -661,8 +680,20 @@ const openApproval = (ctx: Ctx, runId: string) =>
 export function tryInfo(ctx: Ctx, projectId: string): TryInfo {
   const { r } = projectRun(ctx, projectId);
   const s = ctx.tryouts?.session();
+  const given = r
+    ? launchesOf(
+        one<{ launches: string }>(ctx.db, "SELECT launches FROM project_runs WHERE id = ?", r.id)?.launches ?? "",
+      )
+    : [];
   const info: TryInfo = {
     launches: [],
+    apps: {
+      expo: Boolean(
+        one<{ expo_published: string }>(ctx.db, "SELECT expo_published FROM projects WHERE id = ?", projectId)
+          ?.expo_published,
+      ),
+      installed: given.some((l) => l.kind === "ios"),
+    },
     note: null,
     session: s?.projectId === projectId ? s : null,
     other: s && s.projectId !== projectId && s.state !== "failed" ? s.projectTitle : null,
@@ -676,9 +707,6 @@ export function tryInfo(ctx: Ctx, projectId: string): TryInfo {
   } catch {
     return { ...info, note: "作業フォルダが見つからないため、動かせません" };
   }
-  const given = launchesOf(
-    one<{ launches: string }>(ctx.db, "SELECT launches FROM project_runs WHERE id = ?", r.id)?.launches ?? "",
-  );
   // iPhone のアプリ（種類 ios）は「iPhone にインストール」で扱い、ここには出さない
   if (given.length) return { ...info, launches: given.filter((l) => l.kind !== "ios") };
   // 作りかけの成果は見分けない（完了の承認待ちと、終わったものだけ）

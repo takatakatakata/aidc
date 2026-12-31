@@ -876,6 +876,20 @@ export class MacIphone implements IphoneTool {
       "アプリの ID を書き換えられませんでした",
       { signal },
     );
+    // プレビューのサーバーの住所を渡すリンクで開けるようにする（Q122 (13) の (g)）。アプリが自分で決めたリンクの名前は残す
+    const scheme = JSON.stringify({ CFBundleURLName: bundleId, CFBundleURLSchemes: [bundleId] });
+    const own = await this.run("/usr/bin/plutil", ["-extract", "CFBundleURLTypes", "json", "-o", "-", info], {
+      timeoutMs: 20_000,
+      signal,
+    });
+    await this.must(
+      "/usr/bin/plutil",
+      own.ok
+        ? ["-insert", "CFBundleURLTypes.0", "-json", scheme, info]
+        : ["-insert", "CFBundleURLTypes", "-json", `[${scheme}]`, info],
+      "アプリを開くリンクの名前を足せませんでした",
+      { signal },
+    );
     await writeFile(join(app, "embedded.mobileprovision"), await readFile(use.profile.path));
     const ent: Record<string, PlistValue> = {};
     for (const k of ["get-task-allow", "com.apple.developer.team-identifier", "keychain-access-groups"])

@@ -1338,6 +1338,12 @@ export interface IphoneInfo {
   } | null;
 }
 
+/** プレビューのサーバーにつなぐアプリを開くリンク（Q122 (13) の (g)）。サーバーの住所と、その端末の鍵を含む */
+export interface TryAppLinks {
+  expo: string | null;
+  installed: string | null;
+}
+
 export interface TryInfo {
   launches: Launch[];
   /** 動かせない理由 */
@@ -1347,6 +1353,8 @@ export interface TryInfo {
   other: string | null;
   /** 気づいたことを部長に送れるか（進行中のプロジェクトだけ） */
   canSend: boolean;
+  /** プレビューのサーバーにつなげる、iPhone・iPad のアプリがあるか（Expo に公開したもの、部長が添えた iPhone のアプリ） */
+  apps: { expo: boolean; installed: boolean };
   /** CEOの対応を待っている完了の承認。この間に送るときは、差し戻して送る（部長は、差し戻されるまで直せない） */
   approval: { id: string; version: number } | null;
 }

@@ -256,6 +256,7 @@ export {
   trashCheck,
   trashItems,
 } from "./trash.ts";
+export { appLinks } from "./try-app.ts";
 export { guardPage, type OpenRelay, pagePolicy, remoteAccess, type TryGate, type TryRelay } from "./try-remote.ts";
 export {
   endTry,

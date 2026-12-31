@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -109,6 +110,11 @@ test("サーバー付きプレビュー：スマホと PC の画面で互いの�
     });
     const db = new DatabaseSync(join(dataDir, "aidc.sqlite"));
     db.prepare("UPDATE project_runs SET phase = 'completion_review' WHERE project_id = ?").run(p.id);
+    // アプリは Expo に公開済み（公開の流れは expo-go.spec.ts で確かめている）
+    db.prepare("UPDATE projects SET expo_published = ? WHERE id = ?").run(
+      JSON.stringify({ title: "ひろば", link: "exp://u.expo.dev/update/0000", publishedAt: new Date().toISOString() }),
+      p.id,
+    );
     db.close();
 
     // 端末を登録する（流れそのものは phone.spec.ts で確かめている）
@@ -182,6 +188,49 @@ test("サーバー付きプレビュー：スマホと PC の画面で互いの�
     await expect(sec).toContainText("もう1人として入れます");
     await sec.scrollIntoViewIfNeeded();
     await shot(phone, "srvp-3-live.png");
+
+    // アプリを開くリンクで、サーバーの住所と鍵が渡る。その住所だけで、クッキーなしで同じサーバーにつながる
+    await expect(sec.getByRole("link", { name: "Expo Go で開く" })).toHaveCount(0);
+    await sec.getByRole("button", { name: "アプリで開く" }).click();
+    const link = sec.getByRole("link", { name: "Expo Go で開く" });
+    await expect(link).toBeVisible();
+    await expect(sec.getByRole("link", { name: "インストールしたアプリで開く" })).toHaveCount(0);
+    await shot(phone, "srvp-4-links.png");
+    const [to, address] = String(await link.getAttribute("href")).split("#aidc=");
+    expect(to).toBe("exp://u.expo.dev/update/0000/--/");
+    const at = new URL(decodeURIComponent(String(address)));
+    expect(at.pathname).toMatch(/^\/aidc-app\/[\w-]{32}$/);
+    const native = { heard: "", closed: false };
+    await new Promise<void>((ok, ng) => {
+      const q = request({
+        host: "127.0.0.1",
+        port: at.port,
+        path: `${at.pathname}/ws`,
+        headers: {
+          host: at.host,
+          connection: "Upgrade",
+          upgrade: "websocket",
+          "sec-websocket-version": "13",
+          "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+        },
+      });
+      q.on("upgrade", (_r, s) => {
+        s.on("data", (d) => {
+          native.heard += d.subarray(2).toString();
+        });
+        s.on("close", () => {
+          native.closed = true;
+        });
+        s.on("error", () => {});
+        ok();
+      });
+      q.on("response", (r) => ng(new Error(`断られました ${r.statusCode}`)));
+      q.on("error", ng);
+      q.end();
+    });
+    await onPc("say('to-app'); 1");
+    await expect.poll(() => native.heard).toBe("to-app");
+
     await sec.getByRole("button", { name: "この画面で開く" }).click();
     await expect(inApp.locator("#me")).toHaveText("前にいた人", { timeout: 20_000 });
     await onPc("say('again'); 1");
@@ -190,6 +239,7 @@ test("サーバー付きプレビュー：スマホと PC の画面で互いの�
     // 登録を解くと、スマホはその場で切れ、PC は続く
     const d = (await api<Device[]>(win, "GET", "/api/devices")).find((x) => x.id === asked?.id);
     await api(win, "POST", `/api/devices/${d?.id}/revoke`, { version: d?.version });
+    await expect.poll(() => native.closed).toBe(true);
     await onPc("say('gone?'); 1");
     await expect.poll(() => onPc<string>("log.textContent")).toContain("gone?/");
     expect(await onPc<number>("ws.readyState")).toBe(1);

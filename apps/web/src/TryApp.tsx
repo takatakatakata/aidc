@@ -1,4 +1,4 @@
-import type { Launch, LaunchDevice, TryInfo, TrySession } from "@aidc/shared";
+import type { Launch, LaunchDevice, TryAppLinks, TryInfo, TrySession } from "@aidc/shared";
 import { useEffect, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
 import { sendNote, TryRemote } from "./TryRemote.tsx";
@@ -75,6 +75,52 @@ function ServerDown({ info, session }: { info: TryInfo; session: TrySession }) {
   );
 }
 
+/** スマホ・タブレット：動かしているサーバーに、iPhone・iPad のアプリからつなぐ（Q122 (13) の (g)）。リンクは押したときに作る */
+function AppLinks({ projectId }: { projectId: string }) {
+  const [links, setLinks] = useState<TryAppLinks>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const load = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      setLinks(await call<TryAppLinks>("POST", `/api/projects/${projectId}/try/app`));
+    } catch (e) {
+      setError(errorText(e));
+    }
+    setBusy(false);
+  };
+  return (
+    <>
+      <Notice text={error} />
+      <div className="try-acts">
+        {!links && (
+          <button type="button" className="btn" onClick={() => void load()} disabled={busy}>
+            アプリで開く
+          </button>
+        )}
+        {links?.expo && (
+          <a className="btn" href={links.expo}>
+            Expo Go で開く
+          </a>
+        )}
+        {links?.installed && (
+          <a className="btn" href={links.installed}>
+            インストールしたアプリで開く
+          </a>
+        )}
+      </div>
+      {links && (
+        <p className="small">
+          このプレビューのサーバーにつながります。
+          {links.installed &&
+            "インストールしたアプリが開かないときは、PCの「iPhone にインストール」で、この端末に入れ直してください。"}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** プロジェクトの詳細の「プレビュー」。動かせるものがなければ出さない */
 export function TrySection({ projectId }: { projectId: string }) {
   const res = useLive<TryInfo>(`/api/projects/${projectId}/try`, ["tryout", "projects"]);
@@ -117,6 +163,7 @@ export function TrySection({ projectId }: { projectId: string }) {
     return act(() => call("DELETE", `/api/projects/${projectId}/try`));
   };
   const live = session && session.state !== "failed" ? session : null;
+  const linked = info.apps.expo || info.apps.installed;
 
   return (
     <section className="pd-sec try" aria-label="プレビュー">
@@ -209,7 +256,11 @@ export function TrySection({ projectId }: { projectId: string }) {
               {pc
                 ? "登録したスマホ・タブレットでこのプロジェクトを開き、「この画面で開く」を押すと、もう1人として入れます。"
                 : "PCや、登録したほかの端末でもこのプロジェクトを開くと、もう1人として入れます。"}
+              {pc && linked && "iPhone・iPad のアプリからつなぐときは、その端末の AIDC で「アプリで開く」を押します。"}
             </p>
+          )}
+          {!pc && live.state === "ready" && live.launch.server && linked && (
+            <AppLinks key={live.id} projectId={projectId} />
           )}
           {!pc && <p className="small">アプリに、個人情報やパスワードを入力しないでください。</p>}
           {!pc && view === "on" && live.state === "ready" && (

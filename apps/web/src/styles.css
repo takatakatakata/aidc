@@ -90,6 +90,10 @@ svg.i {
   font-size: 13px;
   white-space: nowrap;
 }
+a.btn {
+  color: inherit;
+  text-decoration: none;
+}
 .btn:hover {
   background: var(--hover);
 }
