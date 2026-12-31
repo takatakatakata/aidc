@@ -66,9 +66,27 @@ const front = createServer((q, r) => {
   state.bundle.push(`${q.method} ${q.url.slice(0, 200)}${q.url.includes(key) ? " ★鍵が送られた" : ""}`);
   // Expo に公開したときと同じ形の道のり（/update/<ID>）でも、同じアプリを返す
   q.url = q.url.replace(/^\/update\/[\w-]+/, "/");
-  const up = request({ host: "127.0.0.1", port: metro, method: q.method, path: q.url, headers: q.headers }, (a) => {
-    r.writeHead(a.statusCode, a.headers);
-    a.pipe(r);
+  // 実機の Expo Go は、Mac の Expo が同じアカウントでログインしていることを求めるため、通信ありで動かす。そのとき Expo に
+  // プレビューの住所が知らされるので、住所はこの Mac の中のままにし、アプリへの返事（manifest）だけを中継の住所に書き換える
+  const manifest = q.url.split("?")[0].replace(/\/+$/, "") === "";
+  const headers = { ...q.headers, host: `127.0.0.1:${metro}` };
+  for (const k of Object.keys(headers)) if (/^(x-)?forwarded|^tailscale-|^cookie$/.test(k)) delete headers[k];
+  if (manifest) delete headers["accept-encoding"];
+  const up = request({ host: "127.0.0.1", port: metro, method: q.method, path: q.url, headers }, async (a) => {
+    if (!manifest) {
+      r.writeHead(a.statusCode, a.headers);
+      return void a.pipe(r);
+    }
+    const parts = [];
+    for await (const d of a) parts.push(d);
+    const body = Buffer.concat(parts)
+      .toString("utf8")
+      .replaceAll(`http://127.0.0.1:${metro}`, appUrl)
+      .replaceAll(`127.0.0.1:${metro}`, new URL(appUrl).host);
+    const h = { ...a.headers, "content-length": Buffer.byteLength(body) };
+    delete h["transfer-encoding"];
+    r.writeHead(a.statusCode, h);
+    r.end(body);
   });
   up.on("error", () => r.destroy());
   q.pipe(up);
@@ -105,7 +123,7 @@ metro = await listen(tmp);
 await new Promise((ok) => tmp.close(ok));
 const child = spawn("npx", ["expo", "start", "--localhost", "--port", String(metro)], {
   cwd: app,
-  env: { ...process.env, CI: "1", EXPO_NO_TELEMETRY: "1", EXPO_OFFLINE: "1", EXPO_PACKAGER_PROXY_URL: appUrl },
+  env: { ...process.env, CI: "1", EXPO_NO_TELEMETRY: "1" },
   stdio: ["ignore", "pipe", "pipe"],
   detached: true,
 });
