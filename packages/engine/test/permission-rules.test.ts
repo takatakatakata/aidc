@@ -534,6 +534,7 @@ describe("起動と標準で試す", () => {
     expect(memberPrompt(db, task.id)).toContain('"runtimeExecutable":"npm"');
     const boss = managerSystem(db, who?.m ?? "", who?.d ?? "", ["preview"]).text;
     expect(boss).toContain("開くフォルダ（絶対パス）と launch.json の name");
+    expect(boss).toContain("を起動して、ブラウザの欄で開いて");
     expect(boss).not.toContain("server に始めるコマンドを添えます");
     expect(managerSystem(db, who?.m ?? "", who?.d ?? "").text).toContain("server に始めるコマンドを添えます");
     const chief = { agentRunId: "", employeeId: who?.m ?? "", runId: task.run_id, role: "manager" } as Caller;

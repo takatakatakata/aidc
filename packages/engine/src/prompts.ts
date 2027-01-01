@@ -81,7 +81,7 @@ const rulesFor = (rules: string[], trials: readonly StandardTrial[]) =>
     .filter((l) => l !== COUNT_LINE || !trials.includes("count"))
     .map((l) =>
       l === PREVIEW_LINE && trials.includes("preview")
-        ? "- 成果がブラウザで開けるアプリなら、CEOは Claude のデスクトップアプリで開いて触ります。起動のしかたを .claude/launch.json に書いて、それで開けることを確かめるところまでを、メンバーへの依頼に入れます。届いたら launch.json を読み、依頼したアプリが入っているかを見ます。完了の報告の触り方に、開くフォルダ（絶対パス）と launch.json の name を書きます。set_launch は iPhone のアプリ（kind ios）にだけ使います。"
+        ? "- 成果がブラウザで開けるアプリなら、CEOは Claude のデスクトップアプリで開いて触ります。起動のしかたを .claude/launch.json に書いて、それで開けることを確かめるところまでを、メンバーへの依頼に入れます。届いたら launch.json を読み、依頼したアプリが入っているかを見ます。完了の報告の触り方に、開くフォルダ（絶対パス）と launch.json の name、そのフォルダで新しいセッションを始めて送る文「.claude/launch.json の（name）を起動して、ブラウザの欄で開いて」、止めるときに送る文「（name）を止めて」を書きます。「Dev servers」のボタンは見つけにくいので案内しません。set_launch は iPhone のアプリ（kind ios）にだけ使います。"
         : l,
     );
 
@@ -292,7 +292,7 @@ const TRIAL_HOW: Record<StandardTrial, string> = {
   count:
     "Bash の wc で数えます。改行を除く文字数：LC_ALL=en_US.UTF-8 tr -d '\\n' < ファイル | LC_ALL=en_US.UTF-8 wc -m。空白も除くときは '\\n' を '[:space:]' にします。行数：wc -l < ファイル。LC_ALL を付けないと、日本語を文字ではなくバイトで数えます。Bash がなければ、request_permission で command を申請します（部長は request_decision で CEO に依頼します）",
   preview:
-    'CEO は、作業フォルダを Claude のデスクトップアプリで開き、ブラウザの「Dev servers」からアプリを起動して触ります。メンバーは、作業フォルダの一番上の .claude/launch.json に起動のしかたを書きます（Bash では書けないので Write で書く）。形：{"version":"0.0.1","configurations":[{"name":"アプリの名前","runtimeExecutable":"npm","runtimeArgs":["run","dev"],"cwd":"アプリのフォルダ","port":4310,"env":{"PORT":"4310"}}]}。cwd は作業フォルダからの相対で、port には、そのサーバーが実際に待ち受ける番号を書きます。そのまま開ける HTML は、python3 -m http.server <port> --bind 127.0.0.1 で配る形にします。サーバーは 127.0.0.1 だけで待ち受け、画面からの接続先は開いている住所（location.host）から作ります。合言葉などの秘密の値は書きません。書いたら、同じコマンド・フォルダ・port・env で自分で起動し、画面が返って操作できることを確かめてから止めます',
+    'CEO は、Claude のデスクトップアプリの Code タブで、作業フォルダを選んで新しいセッションを始め、「.claude/launch.json の（name）を起動して、ブラウザの欄で開いて」と送って触ります。メンバーは、作業フォルダの一番上の .claude/launch.json に起動のしかたを書きます（Bash では書けないので Write で書く）。形：{"version":"0.0.1","configurations":[{"name":"アプリの名前","runtimeExecutable":"npm","runtimeArgs":["run","dev"],"cwd":"アプリのフォルダ","port":4310,"env":{"PORT":"4310"}}]}。cwd は作業フォルダからの相対で、port には、そのサーバーが実際に待ち受ける番号を書きます。そのまま開ける HTML は、python3 -m http.server <port> --bind 127.0.0.1 で配る形にします。サーバーは 127.0.0.1 だけで待ち受け、画面からの接続先は開いている住所（location.host）から作ります。合言葉などの秘密の値は書きません。書いたら、同じコマンド・フォルダ・port・env で自分で起動し、画面が返って操作できることを確かめてから止めます',
   server: "裏で動かしたサーバーは、Claude Code の道具 TaskStop に、動かしたときに返った ID を渡して止めます",
 };
 
