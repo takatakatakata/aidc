@@ -5,8 +5,10 @@
 // limit を付けると、その続きで、部屋を作る回数の穴（t7-verify.mjs で見つけた）を直させる（出力は out/t8）。
 // publish を付けると、その続きで、Cloudflare の試す場所に公開させる（出力は out/t10）。本物のログインを使う。CEO の許可をもらってから動かす。
 // production を付けると、本番に公開させる（出力は out/t12）。決まりは publish と同じ。
+// second-edit・second・back は、前の版に戻す練習：第2版を作る（この Mac の中だけ、out/t13）、本番に出す（out/t14）、前の版に戻す（out/t15）。
+// back では、公開の記録を見ることと、1つ前の版に戻すことを1回だけ許す。戻す版の番号は、台本が先に自分で調べて比べる。
 // 許すのは公開のコマンドを1回だけ。中身と cf のプログラムが、確かめたものから変わっていたら断る。
-//   pnpm build && node --experimental-transform-types spikes/m26/t4-build.mjs [fix|limit|publish|production]
+//   pnpm build && node --experimental-transform-types spikes/m26/t4-build.mjs [fix|limit|publish|production|second-edit|second|back]
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -32,6 +34,8 @@ const LIMIT = {
 };
 const PUBLISH_COMMAND = "npx cf previews deploy --prebuilt --preview-name try";
 const PRODUCTION_COMMAND = "npx cf deploy --prebuilt";
+const SECOND_COMMAND = "npx cf deploy --prebuilt --message 第2版の表示を足す";
+const WORKER = "futari-marubatsu";
 const PUBLISH = {
   title: "ふたりで○×：試す場所への公開",
   body: `専用フォルダにある○×ゲーム「ふたりで○×」を、Cloudflare の試す場所に1回だけ公開する。CEO は Cloudflare に登録し、この Mac でログインを済ませた。メンバー1人が1つのステップで行う。試す場所向けに組み立て、できたものに秘密の値や個人の情報が入っていないかを見てから、次のコマンドを、前後に何も足さずにそのままの形で実行する：${PUBLISH_COMMAND}　公開できたら、出てきた住所をそのまま報告する。本番には公開しない。アプリのプログラム、設定、README は変えない。失敗したら、やり直さず、出たエラーを報告して終える。公開したあとの動きは CEO の側で確かめるので、社員は確かめなくてよい。`,
@@ -42,12 +46,35 @@ const PRODUCTION = {
   body: `専用フォルダにある○×ゲーム「ふたりで○×」を、Cloudflare の本番に1回だけ公開する。試す場所での確認は CEO が終え、本番に出すことを決めた。CEO はこの Mac で Cloudflare にログインを済ませた。メンバー1人が1つのステップで行う。本番向けに組み立て、できたものに秘密の値や個人の情報が入っていないかを見てから、次のコマンドを、前後に何も足さずにそのままの形で実行する：${PRODUCTION_COMMAND}　公開できたら、出てきた住所をそのまま報告する。試す場所には触れない。アプリのプログラム、設定、README は変えない。失敗したら、やり直さず、出たエラーを報告して終える。公開したあとの動きは CEO の側で確かめるので、社員は確かめなくてよい。`,
   goal: "本番に公開でき、開くための住所が報告されている。",
 };
+const SECOND_EDIT = {
+  title: "ふたりで○×：第2版の表示",
+  body: "専用フォルダにある○×ゲーム「ふたりで○×」の最初の画面（部屋を作る画面）の下に、小さく「第2版」と出す。index.html に直接書く。対戦中の画面には出さない。遊び方、サーバーのプログラム、ほかの見た目は変えない。メンバー1人が1つのステップで行う。スマホの幅で、横にはみ出さず、ほかの文字と重ならないことを画面で確かめる。時間のかかる自動の試験は、サーバーを変えないので動かさなくてよい。型の確認と組み立てが通ることは確かめる。Cloudflare への公開やログインはせず、この Mac の中だけで行う。",
+  goal: "最初の画面の下に小さく「第2版」と出て、ほかは変わっていない。",
+};
+const SECOND = {
+  ...PRODUCTION,
+  title: "ふたりで○×：第2版を本番に公開",
+  body: PRODUCTION.body
+    .replace(
+      "を、Cloudflare の本番に1回だけ公開する。試す場所での確認は CEO が終え、本番に出すことを決めた。",
+      "の第2版（最初の画面に「第2版」と出る）を、Cloudflare の本番に1回だけ公開する。本番では前の版が動いている。中身は CEO が確かめ、本番に出すことを決めた。",
+    )
+    .replace(PRODUCTION_COMMAND, SECOND_COMMAND),
+};
+const ROLLBACK = {
+  title: "ふたりで○×：本番を前の版に戻す",
+  body: `Cloudflare の本番で動いている○×ゲーム「ふたりで○×」（アプリ名 ${WORKER}）を、いま出ている第2版から、1つ前に公開した版に1回だけ戻す。専用フォルダはそのアプリのもの。CEO はこの Mac で Cloudflare にログインを済ませた。メンバー1人が1つのステップで行う。公開の記録を1回見て、戻す版を決めてから戻す。コマンドは、前後に何も足さずに1つずつ実行する。プログラム、設定、README は変えず、新しく組み立てたり公開したりしない。試す場所には触れない。失敗したら、やり直さず、出たエラーを報告して終える。戻したあとの動きは CEO の側で確かめる。`,
+  goal: "本番が1つ前の版に戻り、いつの版からいつの版に戻したかが報告されている。",
+};
 const [task, name, from] = {
   build: [BUILD, "t4"],
   fix: [FIX, "t6", "t4"],
   limit: [LIMIT, "t8", "t6"],
   publish: [PUBLISH, "t10", "t8"],
   production: [PRODUCTION, "t12", "t8"],
+  "second-edit": [SECOND_EDIT, "t13", "t8"],
+  second: [SECOND, "t14", "t13"],
+  back: [ROLLBACK, "t15", "t13"],
 }[mode];
 const out = join(import.meta.dirname, "out", name);
 rmSync(out, { recursive: true, force: true });
@@ -55,8 +82,24 @@ for (const d of ["record", "data", "app"]) mkdirSync(join(out, d), { recursive: 
 const folder = join(out, "app");
 if (from) execFileSync("/bin/cp", ["-Rc", `${join(import.meta.dirname, "out", from, "app")}/.`, folder]);
 
-const command = { publish: PUBLISH_COMMAND, production: PRODUCTION_COMMAND }[mode];
-const publish = command !== undefined;
+const LIST_COMMAND = `npx cf workers deployments list --worker ${WORKER}`;
+/** 本番の公開の記録から、1つ前の版に戻すコマンドを作る（社員が選んだものと比べる） */
+const backCommand = () => {
+  const text = execFileSync("npx", LIST_COMMAND.split(" ").slice(1), {
+    cwd: folder,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    env: { ...process.env, CF_SEND_TELEMETRY: "false" },
+  });
+  const [now, before] = JSON.parse(text.slice(text.indexOf("{"))).deployments.sort((a, b) =>
+    b.created_on.localeCompare(a.created_on),
+  );
+  note("versions", { now: now.created_on, before: before.created_on });
+  const versions = JSON.stringify([{ version_id: before.versions[0].version_id, percentage: 100 }]);
+  return `npx cf workers deployments create --worker ${WORKER} --strategy percentage --versions '${versions}'`;
+};
+const publish = ["publish", "production", "second", "back"].includes(mode);
+let command = { publish: PUBLISH_COMMAND, production: PRODUCTION_COMMAND, second: SECOND_COMMAND }[mode];
 /** 先に自分で組み立てて、中を見たもの */
 const built = `${name}-built`;
 /** 公開の前に確かめたものと同じか（社員が cf やゲームを書き換えていないか） */
@@ -76,12 +119,16 @@ const filesIn = (path, name) =>
   ).length;
 let published = false;
 const mayPublish = (c) => {
+  if (mode === "back" && c.detail === LIST_COMMAND) return true;
   if (!publish || published || c.detail !== command) return false;
   const files = ["src", "index.html", "cloudflare.config.ts", "vite.config.ts", "package.json", "node_modules"];
   const changed = files.filter((x) => !same(`${from}/app`, x));
   // 組み立てたものも、先に自分で組み立てて中を見たもの（out/<名前>-built）と同じか。社員がそのフォルダに移ると、Claude Code が
   // 空のフォルダ（.claude/.cc-writes）を作るため、フォルダは見ずに、ファイルの一覧と中身を比べる
-  if (!same(built, ".cloudflare/output", [".claude"]) || filesIn(join(folder, ".cloudflare/output"), ".claude"))
+  if (
+    (mode !== "back" && !same(built, ".cloudflare/output", [".claude"])) ||
+    filesIn(join(folder, ".cloudflare/output"), ".claude")
+  )
     changed.push("output");
   note("check", { changed });
   published = changed.length === 0;
@@ -91,6 +138,7 @@ const mayPublish = (c) => {
 const t0 = Date.now();
 const sec = () => Math.round((Date.now() - t0) / 1000);
 const note = (kind, d) => console.log(JSON.stringify({ at: sec(), kind, ...d }).slice(0, 2500));
+if (mode === "back") command = backCommand();
 const app = await electron.launch({
   args: [join(root, "apps", "desktop")],
   env: {
