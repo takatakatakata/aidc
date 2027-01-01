@@ -2,6 +2,7 @@
 // 「AIDC の道具（check_in_browser）」と「標準で試す（Playwright）」の2つのプロジェクトで同時に行い、見つけた不具合・確認の数・時間を比べる。
 // プラグインは入れない。claude の前に薄い台本をはさみ、試験用に入っている Playwright の `playwright mcp` を、公式のプラグインと同じ形で見せる。
 //   pnpm build && node --experimental-transform-types spikes/m27/t6-app.mjs
+// OFFICIAL=1 を付けると、CEO が Claude Code に入れた公式のプラグインをそのまま使い、標準の側だけを動かす。
 import {
   chmodSync,
   existsSync,
@@ -72,6 +73,7 @@ exec '${real}' "$@"
 );
 chmodSync(shim, 0o755);
 
+const official = process.env.OFFICIAL === "1";
 const t0 = Date.now();
 const sec = () => Math.round((Date.now() - t0) / 1000);
 const note = (kind, detail) => console.log(JSON.stringify({ at: sec(), kind, ...detail }).slice(0, 1800));
@@ -79,7 +81,7 @@ const app = await electron.launch({
   args: [join(root, "apps", "desktop")],
   env: {
     ...process.env,
-    AIDC_CLAUDE_PATH: shim,
+    ...(!official && { AIDC_CLAUDE_PATH: shim }),
     AIDC_DATA_DIR: join(out, "data"),
     AIDC_AGENT: "claude-code",
     AIDC_RECORD_DIR: join(out, "record"),
@@ -102,10 +104,11 @@ try {
     version: st.version,
   });
   const sides = {};
-  for (const [side, handles] of [
+  const pairs = [
     ["aidc", ["wataru", "hinata"]],
     ["standard", ["kei", "sora"]],
-  ]) {
+  ];
+  for (const [side, handles] of pairs.slice(official ? 1 : 0)) {
     const dept = await req("POST", "/api/departments", { name: `${side}部`, domain: "画面の確認" });
     for (const [i, handle] of handles.entries())
       await req("POST", "/api/employees", {
