@@ -124,7 +124,9 @@ async function play() {
   };
   const other = async () => {
     const top = await fetch(BASE);
-    ok("検索に出さない設定が付いている", (top.headers.get("x-robots-tag") ?? "").includes("noindex"));
+    // 試す場所にだけ、Cloudflare が自動で付ける
+    const noindex = (top.headers.get("x-robots-tag") ?? "").includes("noindex");
+    console.log(`わかったこと： 検索に出さない設定は${noindex ? "付いている" : "付いていない"}`);
     const r = await create({ origin: "https://example.com" });
     ok(`よそのサイトのページからは部屋を作れない（${r.status}）`, r.status === 403);
   };

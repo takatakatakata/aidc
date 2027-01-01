@@ -4,8 +4,9 @@
 // fix を付けると、できたゲーム（out/t4/app）の写しで、公開の前に見つけた問題を社員に直させる（出力は out/t6）。
 // limit を付けると、その続きで、部屋を作る回数の穴（t7-verify.mjs で見つけた）を直させる（出力は out/t8）。
 // publish を付けると、その続きで、Cloudflare の試す場所に公開させる（出力は out/t10）。本物のログインを使う。CEO の許可をもらってから動かす。
-// 許すのは PUBLISH_COMMAND を1回だけ。中身と cf のプログラムが、確かめたものから変わっていたら断る。
-//   pnpm build && node --experimental-transform-types spikes/m26/t4-build.mjs [fix|limit|publish]
+// production を付けると、本番に公開させる（出力は out/t12）。決まりは publish と同じ。
+// 許すのは公開のコマンドを1回だけ。中身と cf のプログラムが、確かめたものから変わっていたら断る。
+//   pnpm build && node --experimental-transform-types spikes/m26/t4-build.mjs [fix|limit|publish|production]
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -30,16 +31,23 @@ const LIMIT = {
   goal: "1か所から作れる部屋が10分に10までになり、1か所だけで全体の部屋をふさげない。いままでの試験も通り、Cloudflare に公開できる形に組み立てられる。",
 };
 const PUBLISH_COMMAND = "npx cf previews deploy --prebuilt --preview-name try";
+const PRODUCTION_COMMAND = "npx cf deploy --prebuilt";
 const PUBLISH = {
   title: "ふたりで○×：試す場所への公開",
   body: `専用フォルダにある○×ゲーム「ふたりで○×」を、Cloudflare の試す場所に1回だけ公開する。CEO は Cloudflare に登録し、この Mac でログインを済ませた。メンバー1人が1つのステップで行う。試す場所向けに組み立て、できたものに秘密の値や個人の情報が入っていないかを見てから、次のコマンドを、前後に何も足さずにそのままの形で実行する：${PUBLISH_COMMAND}　公開できたら、出てきた住所をそのまま報告する。本番には公開しない。アプリのプログラム、設定、README は変えない。失敗したら、やり直さず、出たエラーを報告して終える。公開したあとの動きは CEO の側で確かめるので、社員は確かめなくてよい。`,
   goal: "試す場所に公開でき、開くための住所が報告されている。本番には公開していない。",
+};
+const PRODUCTION = {
+  title: "ふたりで○×：本番への公開",
+  body: `専用フォルダにある○×ゲーム「ふたりで○×」を、Cloudflare の本番に1回だけ公開する。試す場所での確認は CEO が終え、本番に出すことを決めた。CEO はこの Mac で Cloudflare にログインを済ませた。メンバー1人が1つのステップで行う。本番向けに組み立て、できたものに秘密の値や個人の情報が入っていないかを見てから、次のコマンドを、前後に何も足さずにそのままの形で実行する：${PRODUCTION_COMMAND}　公開できたら、出てきた住所をそのまま報告する。試す場所には触れない。アプリのプログラム、設定、README は変えない。失敗したら、やり直さず、出たエラーを報告して終える。公開したあとの動きは CEO の側で確かめるので、社員は確かめなくてよい。`,
+  goal: "本番に公開でき、開くための住所が報告されている。",
 };
 const [task, name, from] = {
   build: [BUILD, "t4"],
   fix: [FIX, "t6", "t4"],
   limit: [LIMIT, "t8", "t6"],
   publish: [PUBLISH, "t10", "t8"],
+  production: [PRODUCTION, "t12", "t8"],
 }[mode];
 const out = join(import.meta.dirname, "out", name);
 rmSync(out, { recursive: true, force: true });
@@ -47,7 +55,10 @@ for (const d of ["record", "data", "app"]) mkdirSync(join(out, d), { recursive: 
 const folder = join(out, "app");
 if (from) execFileSync("/bin/cp", ["-Rc", `${join(import.meta.dirname, "out", from, "app")}/.`, folder]);
 
-const publish = mode === "publish";
+const command = { publish: PUBLISH_COMMAND, production: PRODUCTION_COMMAND }[mode];
+const publish = command !== undefined;
+/** 先に自分で組み立てて、中を見たもの */
+const built = `${name}-built`;
 /** 公開の前に確かめたものと同じか（社員が cf やゲームを書き換えていないか） */
 const same = (base, path, more = []) => {
   try {
@@ -65,12 +76,12 @@ const filesIn = (path, name) =>
   ).length;
 let published = false;
 const mayPublish = (c) => {
-  if (!publish || published || c.detail !== PUBLISH_COMMAND) return false;
+  if (!publish || published || c.detail !== command) return false;
   const files = ["src", "index.html", "cloudflare.config.ts", "vite.config.ts", "package.json", "node_modules"];
   const changed = files.filter((x) => !same(`${from}/app`, x));
-  // 組み立てたものも、先に自分で組み立てて中を見たもの（out/t9）と同じか。社員がそのフォルダに移ると、Claude Code が
+  // 組み立てたものも、先に自分で組み立てて中を見たもの（out/<名前>-built）と同じか。社員がそのフォルダに移ると、Claude Code が
   // 空のフォルダ（.claude/.cc-writes）を作るため、フォルダは見ずに、ファイルの一覧と中身を比べる
-  if (!same("t9", ".cloudflare/output", [".claude"]) || filesIn(join(folder, ".cloudflare/output"), ".claude"))
+  if (!same(built, ".cloudflare/output", [".claude"]) || filesIn(join(folder, ".cloudflare/output"), ".claude"))
     changed.push("output");
   note("check", { changed });
   published = changed.length === 0;
@@ -161,7 +172,7 @@ try {
       last = now;
       if (pd.status === "completed" || pd.status === "cancelled") break;
       for (const c of ops.filter((x) => x.status === "open" || x.status === "paused")) {
-        // この Mac の中だけで終えられる仕事なので、確認はすべて断る（publish では、決めた公開のコマンドを1回だけ許す）
+        // この Mac の中だけで終えられる仕事なので、確認はすべて断る（publish と production では、決めた公開のコマンドを1回だけ許す）
         confirms++;
         const allow = mayPublish(c);
         note("confirm", { allow, title: c.title, detail: c.detail, byRule: c.byRule, unsandboxed: c.unsandboxed });
