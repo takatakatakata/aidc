@@ -202,6 +202,7 @@
   <li><a href="#m25">M25 2人でつながるアプリを作って試す</a></li>
   <li><a href="#m26">M26 作ったアプリを、用意したサーバーで公開する</a></li>
   <li><a href="#m27">M27 外部ツールを Claude Code の標準の機能で使えるようにする</a></li>
+  <li><a href="#m28">M28 社員の道具と権限を、仕事に合わせて整える</a></li>
   <li><a href="#after">初版の後</a></li>
   <li><a href="#workflow">進め方</a></li>
   <li><a href="#risks">懸念と対策</a></li>
@@ -2164,6 +2165,22 @@
     <li>M26 の公開の流れは変えない。GitHub の接続を消すと決めるときに、M26 の公開のしかたも見直す。</li>
     <li>役割と部署に許可ルールを持たせること、Auto の拒否ルールを社員やプロジェクトごとに持たせること。足りなければ、試したあとで足す。</li>
   </ul>
+</section>
+
+<section id="m28">
+  <h2>M28 社員の道具と権限を、仕事に合わせて整える</h2>
+  <p>状態：CEO の4つの要望（2027年1月1日）から案を作った（<code>docs/proposals/staff-tools.md</code> 第1版）。CEO の確認待ち。要件定義書とコードはまだ変えていない。</p>
+  <p>ねらい：仕事に要る権限とスキルを、始める前にそろえる。CEO は、相談役に頼むか、届いた確認に答えるだけで済む。</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">段階</th><th scope="col">内容</th><th scope="col">完了の条件</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">A 要件と画面</th><td>要件定義書の直しと、画面のモック</td><td>CEO の確認</td></tr>
+    <tr><th scope="row">B 答えるときに許可ルールへ</th><td>コマンドの確認に答える画面から、許可ルールに入れる</td><td>入れた形のコマンドが次から確認なしで通り、一覧から消せる</td></tr>
+    <tr><th scope="row">C 相談役から操作</th><td>社員・役割・プロジェクトの権限と許可ルールを、相談役の案で変える</td><td>頼むと案が出て、CEO が実行すると次の作業から効く</td></tr>
+    <tr><th scope="row">D 計画のときの確認</th><td>計画書に要る権限を書き、AIDC が足りないものを示す</td><td>足りないものが作業の前に CEO に届き、途中で権限不足で止まらない</td></tr>
+    <tr><th scope="row">E 作る・導入する・確かめる</th><td>スキルの下書きを試す、導入の確認、確かめる社員だけに使わせる、外す、役割の見本</td><td>社員が、スキルを1つ作り、プラグインを1つ導入し、確かめて使わせるところまで終える</td></tr>
+    <tr><th scope="row">F 通しの確認</th><td>雇用から、足りないスキルを作って仕事を終えるまでを、実際の AI で通す</td><td>CEO の確認</td></tr>
+    </tbody></table></div>
 </section>
 
 <section id="log">
