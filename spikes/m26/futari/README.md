@@ -43,7 +43,25 @@ npm run build           # cf build。結果は .cloudflare/output/v1/
 npm run deploy:dry-run  # cf deploy --dry-run。何も送らない
 ```
 
-どちらもログインなしで成功する。実際の公開（`cf auth login` と `cf deploy`）は、していない。
+どちらもログインなしで成功する。
+
+## 公開したあとの操作
+
+2027年1月1日に、試す場所と本番に公開した。下の操作は「消す」のほか、すべて本番で試した。AIDC の社員が行うときは、許可ルールに用途「Cloudflare に公開」を足しておく（CEO に毎回確認が届く）。公開の住所は、管理画面の Workers & Pages で見る。
+
+| すること | だれが | 手順 |
+|---|---|---|
+| 試す場所に公開する | 社員 | `CLOUDFLARE_PREVIEW_BUILD=true npx cf build` → `npx cf previews deploy --prebuilt --preview-name try` |
+| 本番に公開する | 社員 | `npx cf build` → `npx cf deploy --prebuilt --message 変更の内容` |
+| 前の版に戻す | 社員 | `npx cf workers deployments list --worker futari-marubatsu` で戻す版の番号（`version_id`）を見る → `npx cf workers deployments create --worker futari-marubatsu --strategy percentage --versions '[{"version_id":"版の番号","percentage":100}]'` |
+| 一時的に閉じる・開く | CEO | 管理画面の Workers & Pages › `futari-marubatsu` › Settings › Domains & Routes で、`workers.dev` を Disable・Enable にする |
+| 使った量を見る | CEO | 管理画面の同じアプリの Requests のグラフ |
+| 消す | CEO が決める | `npx cf workers delete futari-marubatsu`。部屋のデータも消え、元に戻せない。まだ試していない |
+
+- 困ったときは、まず前の版に戻す。戻しても直らない、または前の版がないときは閉じる
+- 戻るのはプログラムだけで、保存したデータは戻らない。`cloudflare.config.ts` の `exports`（部屋の保存の種類）を変えた版をまたぐと戻せない
+- 閉じている間に本番へ公開すると、また開くことがある（公式の説明。試していない）。閉じている間は公開しない
+- 閉じても、試す場所は開いたまま。試す場所も閉じるときは、同じ画面の Preview URLs を切る（試していない）
 
 ## 上限と切断の扱い
 
