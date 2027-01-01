@@ -66,7 +66,7 @@ import {
   postMessage,
   workspaceDir,
 } from "./ops.ts";
-import { matchesPlain, rulesForRun, trialsOfRun, withoutTried } from "./permission-rules.ts";
+import { matchesPlain, outsideBins, rulesForRun, trialsOfRun, withoutTried } from "./permission-rules.ts";
 import { capabilitiesOf, capabilityList, externalMode, toolsFor } from "./permissions.ts";
 import { managerHandover, managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
 import { ACTIVE_PHASES, company, employeeById, limitedUntil } from "./queries.ts";
@@ -1791,6 +1791,7 @@ export class Engine {
                 rootPid: e.pid,
                 cwd: realOf(cwd),
                 onBlocked: (l) => this.serverBlocked(a, me, l),
+                allowed: outsideBins(rules?.outside ?? []),
               }).start();
               // 見張りは1秒おきなので、立てたばかりのサーバーも見つかるよう、聞かれたときに見直す
               caller.serverPorts = () => {

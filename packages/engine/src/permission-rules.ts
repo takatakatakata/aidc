@@ -4,6 +4,7 @@
 // 動きは spikes/m27/t1-rules.mjs で確かめた（Claude Code 2.1.358）。
 
 import { createHash } from "node:crypto";
+import { existsSync, realpathSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { mcpToolName } from "@aidc/agent";
 import {
@@ -350,9 +351,18 @@ export const matchesMcp = (patterns: readonly string[], tool: string) =>
 export const matchesPlain = (patterns: readonly string[], command: string) =>
   !/[;&|`$()<>\n\\]/.test(command) && patterns.some((p) => glob(p).test(command.trim()));
 
+/** 外で動かすコマンドのうち、場所まで書いた本体（「/…/Unity *」なら /…/Unity）の実際の場所 */
+export const outsideBins = (patterns: readonly string[]) =>
+  patterns.flatMap((p) => {
+    const bin = p.replace(/ \*$/, "");
+    if (!bin.startsWith("/") || /[\s*]/.test(bin) || !existsSync(bin)) return [];
+    return [realpathSync(bin)];
+  });
+
 // ── 用途の名前で選ぶコマンド（Q136 (2)） ─────────────────
 
-export function commandUses(unityBin?: string): CommandUse[] {
+/** この Mac で使える Unity と Godot の実行ファイル（なければ、その用途は出さない） */
+export function commandUses(bins: { unity?: string; godot?: string } = {}): CommandUse[] {
   return [
     {
       key: "github",
@@ -364,7 +374,19 @@ export function commandUses(unityBin?: string): CommandUse[] {
     },
     { key: "sim", label: "iOS シミュレーター", commands: ["xcrun simctl *", "axe *"] },
     { key: "device", label: "iPhone・iPad の実機", commands: ["xcrun devicectl *"] },
-    ...(unityBin ? [{ key: "unity", label: "Unity", commands: [`${unityBin} *`] }] : []),
+    ...(bins.unity
+      ? [
+          {
+            key: "unity",
+            label: "Unity",
+            commands: [`${bins.unity} *`],
+            // 閉じる設定がないため、見張りでも止めない（Q136 (7)、技術検証 M27 t9）
+            warning: "Unity は、動いている間、同じ Wi-Fi の端末などからつながる待ち受けを開きます。",
+          },
+        ]
+      : []),
+    // 画面を写すには窓が要り、サンドボックスの中では開けない（技術検証 M27 t9）
+    ...(bins.godot ? [{ key: "godot", label: "Godot", commands: [`${bins.godot} *`] }] : []),
     { key: "expo", label: "Expo に公開", commands: ["eas *"] },
   ];
 }

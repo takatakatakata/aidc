@@ -96,6 +96,29 @@ describe("ローカルサーバーの見張り", () => {
     expect(os.killed).toEqual([103]);
   });
 
+  it("CEO が外で動くと決めたコマンドの本体だけは、外からつながる住所で待ち受けても止めない", () => {
+    const { os, source } = fakeOs();
+    const exe: Record<number, string> = { 101: "/A/Unity", 102: "/w/Unity" };
+    source.exe = (pid) => exe[pid];
+    os.procs = [
+      { pid: 100, ppid: 1, started: T },
+      { pid: 101, ppid: 100, started: T + 5_000 },
+      { pid: 102, ppid: 100, started: T + 5_000 },
+    ];
+    os.listening = [
+      { pid: 101, host: "*", port: 55505 },
+      { pid: 102, host: "*", port: 3000 },
+    ];
+    const o = { rootPid: 100, cwd: "/w", onBlocked: () => {}, source, startedAt: T };
+    const w = new ServerWatch({ ...o, allowed: ["/A/Unity"] });
+    w.tick();
+    expect(os.killed).toEqual([102]);
+    // ブラウザで開けるポートには入れず、実行が終われば残りとして止める
+    expect(w.ports()).toEqual([]);
+    w.stop();
+    expect(os.killed).toEqual([102, 101]);
+  });
+
   it("親から外れたサーバーも、覚えたものと、実行の間に作業フォルダで始まったものは追い、終わったら止める", () => {
     const { os, source } = fakeOs({ 201: "/w/app", 300: "/other" });
     os.procs = [

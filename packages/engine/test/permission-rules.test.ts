@@ -24,6 +24,7 @@ import {
   loosens,
   matchesAny,
   matchesPlain,
+  outsideBins,
   type RuleTarget,
   rulesForRun,
   withoutTried,
@@ -498,6 +499,18 @@ describe("起動と標準で試す", () => {
     expect(ios).toContain("axe init --print");
     expect(ios).toContain("初めからある端末は CEO のもの");
     expect(ios).toContain("expo-go-releases");
+    // Unity とゲームの画面：AIDC のスキルは渡らないので、画面の写し方まで渡す
+    setProjectTrials(ctx, pid, ["unity"]);
+    const game = memberPrompt(db, task.id);
+    expect(game).toContain("EnterPlaymode");
+    expect(game).toContain("--write-movie");
+    // この Mac にあるものだけを用途に出す
+    const keys = (b?: Parameters<typeof commandUses>[0]) => commandUses(b).map((u) => u.key);
+    expect(keys()).not.toContain("unity");
+    expect(keys({ godot: "/A/Godot" })).toContain("godot");
+    // 待ち受けの見張りから外すのは、場所まで書いたコマンドの本体だけ
+    expect(outsideBins(["/bin/ls *", "git push *", "/bin/* *", "/none/Unity *"])).toEqual(["/bin/ls"]);
+    expect(commandUses({ unity: "/A/Unity" }).find((u) => u.key === "unity")?.commands).toEqual(["/A/Unity *"]);
     setProjectTrials(ctx, pid, []);
     expect(memberPrompt(db, task.id)).not.toContain("【標準で試す】");
     expect(withoutTried(["github"], ["github:a/b:read", "command"] as never)).toEqual(["command"]);

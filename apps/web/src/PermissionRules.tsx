@@ -731,15 +731,16 @@ function RuleForm({
 
 // ── 標準で試す（Q137） ──────────────────────────
 
-const TRIALS: Record<StandardTrial, { name: string; how: string; use?: string }> = {
-  github: { name: "GitHub", how: "git と gh のコマンド", use: "github" },
+/** use：要る用途。2つあれば、どちらかがそろえば試せる */
+const TRIALS: Record<StandardTrial, { name: string; how: string; use?: string[] }> = {
+  github: { name: "GitHub", how: "git と gh のコマンド", use: ["github"] },
   browser: {
     name: "ブラウザでの確認",
     how: "Playwright のプラグイン",
   },
-  ios: { name: "iOS での確認", how: "xcrun simctl と axe のコマンド", use: "sim" },
-  unity: { name: "Unity とゲームの画面", how: "Unity のコマンド", use: "unity" },
-  device: { name: "実機での確認", how: "xcrun devicectl のコマンド", use: "device" },
+  ios: { name: "iOS での確認", how: "xcrun simctl と axe のコマンド", use: ["sim"] },
+  unity: { name: "Unity とゲームの画面", how: "Unity か Godot のコマンド", use: ["unity", "godot"] },
+  device: { name: "実機での確認", how: "xcrun devicectl のコマンド", use: ["device"] },
 };
 
 export function ProjectTrials({
@@ -814,9 +815,10 @@ function TrialsEdit({
       return p.fenceEffective === "standard" ? "サンドボックスを「標準」に変更" : undefined;
     }
     if (!rules.data || !uses.data) return;
-    const u = uses.data.find((x) => x.key === t.use);
-    if (!u) return "この Mac で見つかりません";
-    return u.commands.every((c) => outside.has(c)) ? undefined : `「${u.label}」を許可ルールに追加`;
+    const found = uses.data.filter((x) => t.use?.includes(x.key));
+    if (!found.length) return "この Mac で見つかりません";
+    if (found.some((u) => u.commands.every((c) => outside.has(c)))) return;
+    return `${found.map((u) => `「${u.label}」`).join("か")}を許可ルールに追加`;
   };
   const same = STANDARD_TRIALS.every((k) => picked.includes(k) === p.standardTrials.includes(k));
   return (

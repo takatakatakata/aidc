@@ -104,6 +104,8 @@ export interface ProcessSource {
   processes(): ProcessInfo[];
   listeners(): Listener[];
   cwd(pids: number[]): Map<number, string>;
+  /** 実行ファイルの実際の場所（名前は動かす側が偽れるため、OS が読み込んだファイルで見る） */
+  exe?(pid: number): string | undefined;
   kill(pid: number, signal: NodeJS.Signals): void;
 }
 
@@ -165,6 +167,7 @@ export const osProcesses: ProcessSource = {
     }
     return map;
   },
+  exe: (pid) => parseLsof(run("lsof", ["-a", "-d", "txt", "-p", String(pid), "-Fpn"]))[0]?.names[0],
   kill(pid, signal) {
     try {
       process.kill(pid, signal);
@@ -186,12 +189,16 @@ const inside = (dir: string, p: string) => {
  *   このとき、親をたどった先まですべてが実行の間に作業フォルダで始まったものに限る。CEO がターミナルから同じフォルダで
  *   起動したもの（実行より前からあるシェルやターミナルにたどり着く）を、社員のものとして止めないため
  *   同じフォルダで動いているほかの社員の実行と、そこから生まれたプロセスは除く
- * - この Mac の外からつながる住所（0.0.0.0 など）で待ち受けたものは止める（sandbox ではこれを止められないため）
+ * - この Mac の外からつながる住所（0.0.0.0 など）で待ち受けたものは止める（sandbox ではこれを止められないため）。
+ *   ただし、CEO がサンドボックスの外で動くと決めたコマンドの本体は止めない（Q136 (7)。Unity は、起動すると必ず
+ *   こうした待ち受けを開き、閉じる設定がない）
  * - 実行が終わったら、その実行のプロセスをすべて止める
  */
 export class ServerWatch {
   private readonly mine = new Map<number, number>();
   private readonly loopbackPorts = new Set<number>();
+  /** 止めない実行ファイルか（番号と始まった時刻ごと。毎秒調べ直さないため） */
+  private readonly known = new Map<string, boolean>();
   private timer?: NodeJS.Timeout;
   private readonly since: number;
   /** いま見張っているもの（同じフォルダで同時に動くほかの社員のサーバーを、自分のものと取り違えないため） */
@@ -218,6 +225,8 @@ export class ServerWatch {
       source?: ProcessSource;
       /** 実行が始まった時刻（ミリ秒）。ps の時刻は秒単位のため、1秒前からを対象にする */
       startedAt?: number;
+      /** 外からつながる住所で待ち受けても止めない実行ファイル（実際の場所） */
+      allowed?: readonly string[];
       /** rootPid そのものも見張る（社員の実行では、Claude Code 自身の待ち受けを除くため見ない） */
       ownRoot?: boolean;
     },
@@ -314,12 +323,24 @@ export class ServerWatch {
       if (!this.mine.has(l.pid) || (l.pid === this.o.rootPid && !this.o.ownRoot)) continue;
       if (isLoopback(l.host)) {
         this.loopbackPorts.add(l.port);
-      } else {
+      } else if (!this.isAllowed(l.pid)) {
         this.src.kill(l.pid, "SIGKILL");
         this.mine.delete(l.pid);
         this.o.onBlocked(l);
       }
     }
+  }
+
+  private isAllowed(pid: number): boolean {
+    const { allowed } = this.o;
+    if (!allowed?.length) return false;
+    const key = `${pid}:${this.mine.get(pid)}`;
+    let ok = this.known.get(key);
+    if (ok === undefined) {
+      ok = allowed.includes(this.src.exe?.(pid) ?? "");
+      this.known.set(key, ok);
+    }
+    return ok;
   }
 
   /** 見張りをやめ、この実行のプロセスで残っているものを止める（番号が使い回されたものは止めない） */

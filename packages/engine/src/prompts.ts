@@ -263,7 +263,11 @@ const TRIAL_HOW: Record<StandardTrial, string> = {
     "Expo Go は、作業フォルダになければ、Expo の公式の配布（github.com/expo/expo-go-releases）から、アプリの SDK に合う版を作業フォルダの .aidc-cache に取ります。" +
     "日本語は、端末が日本語のキーボードなら、axe type にローマ字を渡して変換します",
   unity:
-    "Unity のコマンド（-batchmode -quit -projectPath … -executeMethod … -logFile …）で組み立てます。Unity は同時に1つだけ動かします",
+    "Unity か Godot の本体のコマンドを使います（場所は【サンドボックスの外で動くコマンド】にあります）。CEO がほかのプロジェクトを開いている Unity・Godot には触れず、自分が起動したものだけを扱います。" +
+    "Unity は -batchmode -projectPath … -executeMethod … -logFile … で動かします（組み立てと書き出しは -quit と -nographics を付ける。初めの取り込みと書き出しは数分かかるので、Bash の timeout を 600000 にする）。同時に動かすのは1つだけです。場面・プレハブ・素材は文字で直接書かず、Assets/Editor の C# で組み立てて保存します。" +
+    "Unity のゲームの画面は、-nographics と -quit を付けずに起動し、EditorApplication.EnterPlaymode() で再生して写し、写したら EditorApplication.Exit(0) で終えます。窓のない起動では WaitForEndOfFrame と ScreenCapture は使えないので、秒数で待ってから、カメラを RenderTexture に描かせて PNG に保存します（uGUI の Canvas は、写すときだけ Screen Space - Camera にすると入る）。写すための部品は、引数があるときだけ動くようにします。" +
+    "Godot のゲームの画面は、公式の --write-movie <場所>/f.png に --fixed-fps 10 --quit-after <コマ数> --audio-driver Dummy --position -20000,-20000 を付けて写します（1コマに約1秒かかるので、コマ数は少なくする）。取り込みと書き出しは --headless を付けます。" +
+    "写した絵は .aidc-cache に置き、Read で見て直します。Xcode のビルド（xcodebuild）はしません",
   device:
     "xcrun devicectl のコマンドで、CEO の iPhone・iPad にアプリを入れ、起動します。アプリや記録を消す操作は、依頼に書かれているときだけ行います",
 };

@@ -1139,7 +1139,10 @@ export function createApp(deps: AppDeps) {
       ),
     );
   });
-  app.get("/api/command-uses", (c) => c.json(commandUses(ctx(c).unity?.check().use?.bin)));
+  app.get("/api/command-uses", async (c) => {
+    const { unity, godot } = ctx(c);
+    return c.json(commandUses({ unity: unity?.check().use?.bin, godot: (await godot?.check())?.use?.bin }));
+  });
   // 標準で試す（Q137）
   app.put("/api/projects/:id/trials", async (c) => {
     pcOnlyRoute(c, "標準で試す道具の変更");
