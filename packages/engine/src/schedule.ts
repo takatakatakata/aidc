@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { nextRuns, parseCron, type Schedule, startAt, untilAt, upcomingRuns } from "@aidc/shared";
 import { addHistory, addManagerEvent, type Ctx, ceoId, postMessage } from "./ops.ts";
+import { carryPlanGrants } from "./plan-needs.ts";
 import { ACTIVE_PHASES, activeRun, employeeById, projectRow, scheduleOf } from "./queries.ts";
 import { all, newId, now, one, run } from "./util.ts";
 
@@ -159,9 +160,10 @@ function copyPlan(ctx: Ctx, planId: string, runId: string, approvalSteps: string
     needs_approval: number;
     depends_on: string;
     area: string;
+    needs: string;
   }>(
     ctx.db,
-    "SELECT seq, title, detail, assignee_id, deliverable, check_method, refs, needs_approval, depends_on, area FROM plan_steps WHERE plan_id = ? ORDER BY seq",
+    "SELECT seq, title, detail, assignee_id, deliverable, check_method, refs, needs_approval, depends_on, area, needs FROM plan_steps WHERE plan_id = ? ORDER BY seq",
     planId,
   );
   const override = approvalSteps ? new Set(JSON.parse(approvalSteps) as number[]) : undefined;
@@ -191,8 +193,8 @@ function copyPlan(ctx: Ctx, planId: string, runId: string, approvalSteps: string
     if (needs) approvals.push(`ステップ${s.seq}「${s.title}」`);
     run(
       ctx.db,
-      `INSERT INTO plan_steps (id, plan_id, seq, title, detail, assignee_id, deliverable, check_method, refs, needs_approval, depends_on, area)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO plan_steps (id, plan_id, seq, title, detail, assignee_id, deliverable, check_method, refs, needs_approval, depends_on, area, needs)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       newId("step"),
       newPlan,
       s.seq,
@@ -205,8 +207,10 @@ function copyPlan(ctx: Ctx, planId: string, runId: string, approvalSteps: string
       needs ? 1 : 0,
       s.depends_on,
       s.area,
+      s.needs,
     );
   }
+  carryPlanGrants(ctx, planId, runId);
   return approvals.length
     ? `CEOの承認が必要なステップ：${approvals.join("、")}`
     : "CEOの承認が必要なステップはありません";

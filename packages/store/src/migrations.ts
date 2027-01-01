@@ -1418,6 +1418,18 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE op_confirms ADD COLUMN rule_text TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    version: 44,
+    description: "計画書のステップに、担当が使う権限を残す（Q138、M28 段階D）",
+    sql: `
+      -- JSON の配列。空は、書かれていない（前の版の計画書）
+      ALTER TABLE plan_steps ADD COLUMN needs TEXT NOT NULL DEFAULT '';
+      CREATE TRIGGER mask_plan_steps_needs_insert AFTER INSERT ON plan_steps WHEN aidc_mask(NEW.needs) IS NOT NEW.needs
+      BEGIN UPDATE plan_steps SET needs = aidc_mask(needs) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_plan_steps_needs_update AFTER UPDATE OF needs ON plan_steps WHEN aidc_mask(NEW.needs) IS NOT NEW.needs
+      BEGIN UPDATE plan_steps SET needs = aidc_mask(needs) WHERE rowid = NEW.rowid; END;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

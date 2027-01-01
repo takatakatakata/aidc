@@ -19,7 +19,7 @@ import type { IosHost } from "./ios.ts";
 import type { IphoneInstalls } from "./iphone.ts";
 import type { ToolCheck } from "./mac-tools.ts";
 import { tokenize } from "./names.ts";
-import { capabilityLabel, folderAllowed, ownCapabilities } from "./permissions.ts";
+import { capabilityLabel, folderAllowed, isDefaultTool, ownCapabilities } from "./permissions.ts";
 import { company, currentPlan, employeeRows, latestRun } from "./queries.ts";
 import { afterRunEnded } from "./schedule.ts";
 import { maskText, textOf } from "./secrets.ts";
@@ -585,6 +585,13 @@ export function grantCapability(
             g.departmentId,
           ).map((x) => x.id);
     for (const id of new Set([...people, g.employeeId])) {
+      // 社員ごとに外していた道具なら、外した印を消す（残すと、持たせても使えない）
+      const off = one<{ tools_off: string }>(ctx.db, "SELECT tools_off FROM employees WHERE id = ?", id)?.tools_off;
+      const rest = (JSON.parse(off || "[]") as string[]).filter((c) => c !== g.capability);
+      if (off && rest.length !== (JSON.parse(off) as string[]).length)
+        run(ctx.db, "UPDATE employees SET tools_off = ?, version = version + 1 WHERE id = ?", JSON.stringify(rest), id);
+      // スキルとプラグインは初めから使えるもので、外した印だけを覚える
+      if (isDefaultTool(g.capability)) continue;
       const own = ownCapabilities(ctx.db, id);
       const next = addCapability(own, g.capability);
       if (JSON.stringify(next) !== JSON.stringify(own))

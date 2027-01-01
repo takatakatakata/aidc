@@ -1,7 +1,8 @@
 import { type ApplicationData, applicationType, type DecisionInput } from "@aidc/shared";
+import { MessageText } from "./Markdown.tsx";
 import { ActionButtons, ActionPlace, useNeedText } from "./ui.tsx";
 
-// この Mac への導入の依頼（Q118）。前の版の置き場の追加の申請（v0.108 で除いた）は、記録として内容だけを示す。
+// この Mac への導入の依頼（Q118）と、CEOの準備の依頼（Q138 (5)）。前の版の置き場の追加の申請（v0.108 で除いた）は、記録として内容だけを示す。
 // 外部サービスの閲覧の申請（同じく除いた）は RequestCard が描く
 
 /** 申請の内容 */
@@ -25,6 +26,17 @@ export function ToolApplicationFields({ a }: { a: ApplicationData }) {
         )}
       </dl>
     );
+  if (applicationType(a) === "prepare")
+    return (
+      <dl className="ask-fields">
+        <dt>理由</dt>
+        <dd>{a.purpose}</dd>
+        <dt>すること</dt>
+        <dd>
+          <MessageText text={a.prepare?.how ?? ""} />
+        </dd>
+      </dl>
+    );
   return (
     <dl className="ask-fields">
       <dt>追加する入手先</dt>
@@ -43,7 +55,7 @@ export function ToolApplicationFields({ a }: { a: ApplicationData }) {
   );
 }
 
-/** 対応のボタン：導入は「入れた」（AIDC が確かめる）。置き場の追加（除いた申請）には対応できない */
+/** 対応のボタン：導入は「入れた」（AIDC が確かめる）、準備は「済ませた」。置き場の追加（除いた申請）には対応できない */
 export function ToolApplicationActions({
   a,
   busy,
@@ -60,7 +72,8 @@ export function ToolApplicationActions({
   slot?: HTMLElement | null;
 }) {
   const back = useNeedText(comment, "直してほしい点を、コメントに書いてください。");
-  if (applicationType(a) !== "install")
+  const prepare = applicationType(a) === "prepare";
+  if (!prepare && applicationType(a) !== "install")
     return (
       <p className="ask-body">
         置き場の追加の申請は、AIDC
@@ -70,8 +83,9 @@ export function ToolApplicationActions({
   return (
     <>
       <p className="ask-body">
-        AIDC と社員は、この Mac に何も入れません。あなたが入れてから「入れた」を押すと、AIDC
-        が確認して、作業を続きから進めます。
+        {prepare
+          ? "あなたにしかできない準備です。済んだら「済ませた」を押すと、部長が続きを進めます。"
+          : "AIDC と社員は、この Mac に何も入れません。あなたが入れてから「入れた」を押すと、AIDC が確認して、作業を続きから進めます。"}
       </p>
       <ActionPlace slot={slot}>
         <textarea
@@ -90,7 +104,7 @@ export function ToolApplicationActions({
             disabled={busy}
             onClick={() => void decide({ decision: "approve", comment })}
           >
-            {busy ? "確認中…" : "入れた"}
+            {prepare ? "済ませた" : busy ? "確認中…" : "入れた"}
           </button>
           <button
             type="button"

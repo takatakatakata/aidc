@@ -185,7 +185,7 @@ export const MASKED_COLUMNS: Record<string, string[]> = {
   departments: ["domain", "policy"],
   projects: ["title", "body", "goal", "refs", "notes"],
   plans: ["summary", "comment"],
-  plan_steps: ["title", "detail", "deliverable", "check_method", "refs"],
+  plan_steps: ["title", "detail", "deliverable", "check_method", "refs", "needs"],
   tasks: ["instruction", "report", "review", "blocker", "resume_note"],
   manager_events: ["body", "error"],
   agent_runs: ["result", "error"],

@@ -323,7 +323,9 @@ export function applicationsIn(db: DatabaseSync, departmentId: string): Applicat
       ORDER BY q.decided_at DESC`,
     departmentId,
   );
-  return rows.map((q) => {
+  // CEOの準備（ログインなど。Q138 (5)）は、社員が使えるようになった道具ではないため、ここには並べない
+  const used = rows.filter((q) => applicationType(JSON.parse(q.data) as ApplicationData) !== "prepare");
+  return used.map((q) => {
     const a = JSON.parse(q.data) as ApplicationData;
     const used = one<{ n: number }>(
       db,

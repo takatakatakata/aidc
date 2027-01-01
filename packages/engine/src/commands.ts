@@ -39,6 +39,7 @@ import {
 } from "./ops.ts";
 import { capabilityLabel, folderAllowed } from "./permissions.ts";
 import { pcOnly } from "./personnel.ts";
+import { applyPlanNeeds } from "./plan-needs.ts";
 import { ACTIVE_PHASES, activeRun, currentPlan, employeeById, projectRow, requests } from "./queries.ts";
 import { nextSlot, startRound, startWaiting, stopSchedule } from "./schedule.ts";
 import { settingValue } from "./setting-values.ts";
@@ -397,6 +398,9 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput, checke
           for (const id of stepIds) {
             if (!steps.some((s) => s.id === id)) throw new OperationError("計画書にないステップが選ばれています");
           }
+          // 足りない権限への答え（Q138）。許可しないものがあれば、ここで断って何も変えない
+          const granted = applyPlanNeeds(ctx, req.planId ?? "", input.needs, ceo);
+          const grantText = granted.length ? `あわせて使えるようにした権限：${granted.join("、")}。` : "";
           for (const s of steps) {
             run(ctx.db, "UPDATE plan_steps SET needs_approval = ? WHERE id = ?", stepIds.has(s.id) ? 1 : 0, s.id);
           }
@@ -413,12 +417,12 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput, checke
           const stageText = stages.length
             ? `CEOの承認が必要なステップ：${stages.join("、")}`
             : "CEOの承認が必要なステップはありません";
-          say(`${at} ${change ? "計画の変更" : "計画書"}を承認しました。${stageText}。${comment}`.trim());
+          say(`${at} ${change ? "計画の変更" : "計画書"}を承認しました。${stageText}。${grantText}${comment}`.trim());
           addManagerEvent(
             ctx,
             r.id,
             "plan_approved",
-            `CEOが${change ? "計画の変更" : "計画書"}を承認しました。${stageText}。${comment ? `CEOのコメント：${comment}。` : ""}${change ? "完了していない最初のステップ" : "ステップ1"}から request_work でメンバーに依頼してください。`,
+            `CEOが${change ? "計画の変更" : "計画書"}を承認しました。${stageText}。${grantText}${comment ? `CEOのコメント：${comment}。` : ""}${change ? "完了していない最初のステップ" : "ステップ1"}から request_work でメンバーに依頼してください。`,
           );
         } else if (input.decision === "return") {
           needComment();
@@ -609,8 +613,19 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput, checke
         const app = req.application;
         if (!app) throw new OperationError("申請の内容が見つかりません", 404);
         const type = applicationType(app);
+        if (type === "prepare" && input.decision === "approve") {
+          close("approved");
+          say(`${at} 「${app.service}」を済ませました。${comment}`.trim());
+          addManagerEvent(
+            ctx,
+            r.id,
+            "application_approved",
+            `CEOが準備「${app.service}」を済ませました。${comment ? `コメント：${comment}。` : ""}待っていた作業があれば、request_work で依頼してください。うまく動かなければ、試したこととエラーを添えて message_ceo で相談してください。`,
+          );
+          break;
+        }
         // 外部サービスの閲覧と置き場の追加は v0.108 で除いた（保存データの版34で、開いていたものを取り下げた）
-        if (type !== "install")
+        if (type !== "install" && type !== "prepare")
           throw new OperationError("この種類の申請は除いたため、対応できません（AIDC の更新で取り下げました）", 409);
         if (input.decision === "return") {
           needComment();

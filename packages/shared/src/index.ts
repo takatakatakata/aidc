@@ -783,6 +783,47 @@ export interface PlanStep {
   workdir: string;
   /** 書き込み先の外への書き込みを止めたファイル（作業フォルダからの相対。古い順） */
   deniedWrites: string[];
+  /** 担当が使う権限（Q138）。null は書かれていない（前の版の計画書） */
+  needs: PlanNeed[] | null;
+}
+
+/** 計画書のステップに書かれた、要る権限（Q138） */
+export interface PlanNeed {
+  label: string;
+  /** サンドボックスの外で動かすコマンド */
+  command: boolean;
+  why: string;
+  /** 担当がまだ使えない */
+  missing: boolean;
+}
+
+/** 足りない権限への答え。project・always は権限、ask・allow はコマンド（プロジェクトの許可ルールに足す） */
+export type NeedAnswer = "project" | "always" | "ask" | "allow" | "no";
+export const NEED_ANSWER_LABEL: Record<NeedAnswer, string> = {
+  project: "このプロジェクトの間だけ",
+  always: "この社員に常に",
+  ask: "毎回確認",
+  allow: "許可",
+  no: "許可しない",
+};
+
+/** 計画に要り、担当がまだ使えないもの（Q138 (2)・(3)）。計画書の承認と一緒に答える */
+export interface PlanShortage {
+  key: string;
+  kind: "capability" | "command";
+  label: string;
+  employeeIds: string[];
+  steps: number[];
+  /** 何に使うか（部長の説明） */
+  why: string[];
+  /** 選べる答え。先頭が初めの選択 */
+  options: NeedAnswer[];
+  /** PC でだけ選べる答え */
+  pcOnly: NeedAnswer[];
+  /** 部長の勧めと、その理由 */
+  recommend?: NeedAnswer;
+  recommendWhy: string;
+  notes: string[];
 }
 
 export interface Plan {
@@ -792,6 +833,8 @@ export interface Plan {
   status: "submitted" | "approved" | "returned";
   comment: string;
   steps: PlanStep[];
+  /** 足りない権限（CEOの確認待ちの計画書だけ。決めたあとは空） */
+  shortages: PlanShortage[];
 }
 
 export type TaskStatus = "queued" | "running" | "reported" | "accepted" | "returned" | "failed" | "cancelled";
@@ -1095,6 +1138,11 @@ export const PERMISSION_ACTION_LABEL: Record<PermissionAction, string> = {
 export const PERMISSION_STRICTNESS: Record<PermissionAction, number> = { allow: 0, mode: 1, ask: 2, deny: 3 };
 /** 許可ルールを持たせる所 */
 export type RuleScope = "company" | "employee" | "project";
+export const RULE_SCOPE_LABEL: Record<RuleScope, string> = {
+  company: "会社全体",
+  employee: "社員",
+  project: "プロジェクト",
+};
 export interface PermissionRule {
   /** コマンドの書き方（Claude Code の Bash(…) の中。例：git push *） */
   pattern: string;
@@ -1591,13 +1639,14 @@ export interface SafetyDevice {
 }
 
 /**
- * 利用申請の種類：この Mac への導入（Q118）。外部サービスの閲覧（service）と置き場の追加（registry）は v0.108 で除き、
+ * 利用申請の種類：この Mac への導入（Q118）と、ログインや契約などの CEOの準備（Q138 (5)）。外部サービスの閲覧（service）と置き場の追加（registry）は v0.108 で除き、
  * 前の版の申請書を示すためだけに残す
  */
-export type ApplicationType = "service" | "install" | "registry";
+export type ApplicationType = "service" | "install" | "prepare" | "registry";
 export const APPLICATION_TYPE_LABEL: Record<ApplicationType, string> = {
   service: "利用申請",
   install: "この Mac への導入",
+  prepare: "CEOの準備",
   registry: "置き場の追加",
 };
 export const applicationType = (a: { type?: ApplicationType }): ApplicationType => a.type ?? "service";
@@ -1608,6 +1657,8 @@ export interface ApplicationData {
   type?: ApplicationType;
   /** この Mac への導入：確かめるコマンドの名前、入れ方の案内、AIDC が確かめた場所と版 */
   install?: { command: string; how: string; path?: string; version?: string };
+  /** CEOの準備：何をどこで行うか */
+  prepare?: { how: string };
   /** 前の版の置き場の追加：言語で足したとき（言語の id） */
   language?: string;
   /** 使うツール・サービス */
@@ -1679,6 +1730,8 @@ export interface DecisionInput {
   version: number;
   /** 計画の確認で、CEOの承認を必要とするステップの id */
   approvalStepIds?: string[];
+  /** 計画の確認で、足りない権限への答え（PlanShortage の key ごと。Q138） */
+  needs?: Record<string, NeedAnswer>;
 }
 
 export type MessageKind = "text" | "request" | "report" | "review" | "ceo_request" | "decision" | "system";

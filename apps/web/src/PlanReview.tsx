@@ -3,6 +3,7 @@ import {
   type ApprovalOrigin,
   afterLabel,
   initialApprovals,
+  type NeedAnswer,
   type ProjectDetail,
   type SettingsResponse,
 } from "@aidc/shared";
@@ -13,6 +14,7 @@ import { useKept } from "./kept-text.ts";
 import { personName, REQUEST_STATUS } from "./labels.ts";
 import { MessageText } from "./Markdown.tsx";
 import { PlanFlow } from "./PlanFlow.tsx";
+import { firstAnswer, PlanPreparations, PlanShortages } from "./PlanNeeds.tsx";
 import { useDecide } from "./RequestCard.tsx";
 import { Icon, Notice, Sheet, useNeedText } from "./ui.tsx";
 
@@ -35,6 +37,8 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
   const [origins, setOrigins] = useState<Map<string, ApprovalOrigin>>(new Map());
   /** 詳細を開いているステップ */
   const [shown, setShown] = useState<Set<string>>(new Set());
+  /** 足りない権限への答え（選ぶ前のものは、初めの選択） */
+  const [picked, setPicked] = useState<Record<string, NeedAnswer>>({});
   const [comment, setComment] = useKept(`request:${requestId}`);
   const planId = plan?.id;
   const open = request?.status === "open" && plan?.id === request.planId;
@@ -57,6 +61,16 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
     setOrigins(first);
   }, [planId, open, ready]);
 
+  const shortages = open ? (plan?.shortages ?? []) : [];
+  const answers: Record<string, NeedAnswer> = {};
+  for (const s of shortages) {
+    const had = picked[s.key];
+    const a = had && s.options.includes(had) ? had : firstAnswer(s);
+    if (a) answers[s.key] = a;
+  }
+  const refused = shortages.some((s) => answers[s.key] === "no");
+  // スマホでは選べない許し方だけが残るとき
+  const unanswered = shortages.some((s) => !answers[s.key]);
   const decision = useDecide(request, () => {
     setComment("");
     if (onBack) onBack();
@@ -69,7 +83,16 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
     <div className="act-slot plan-act">
       {/* 途中でどこで止まるかを、選んだ印に合わせて示す */}
       <p className="plan-result" role="status">
-        CEOの承認を待つステップ：{waits.length ? waits.join("、") : "なし"}
+        {refused ? (
+          "許可しない権限があるため、承認できません。差し戻して、別のやり方を頼みます。"
+        ) : unanswered ? (
+          "会社全体の許可が要る権限があるため、承認は PC で行います。"
+        ) : (
+          <>
+            CEOの承認を待つステップ：{waits.length ? waits.join("、") : "なし"}
+            {shortages.length > 0 && "。承認すると、選んだ権限を付与して作業を始めます。"}
+          </>
+        )}
       </p>
       {back.note}
       <Notice text={decision.error?.text} />
@@ -93,8 +116,10 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
         <button
           type="button"
           className="btn primary"
-          disabled={decision.busy}
-          onClick={() => void decision.decide({ decision: "approve", comment, approvalStepIds: [...approval] })}
+          disabled={decision.busy || refused || unanswered}
+          onClick={() =>
+            void decision.decide({ decision: "approve", comment, approvalStepIds: [...approval], needs: answers })
+          }
         >
           承認
         </button>
@@ -126,6 +151,14 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
             <h3>{change ? "変更の理由と概要" : "計画の概要"}</h3>
             <MessageText text={plan.summary} />
           </div>
+          {shortages.length > 0 && (
+            <PlanShortages
+              list={shortages}
+              answers={answers}
+              onChange={(k, a) => setPicked((p) => ({ ...p, [k]: a }))}
+            />
+          )}
+          {open && project.data && <PlanPreparations project={project.data} />}
           <div className="section">
             <h3>ワークフロー</h3>
             <p className="muted small">
@@ -206,6 +239,22 @@ export function PlanReview({ requestId, onBack }: { requestId: string; onBack?: 
                       <dd>{afterLabel(s.after)}</dd>
                       <dt>書き込み先</dt>
                       <dd>{s.area ? <span className="path">{s.area}</span> : "指定なし"}</dd>
+                      {s.needs && (
+                        <>
+                          <dt>要る権限</dt>
+                          <dd>
+                            {s.needs.length
+                              ? s.needs.map((n, i) => (
+                                  <span key={n.label}>
+                                    {i > 0 && "、"}
+                                    {n.command ? <code>{n.label}</code> : n.label}
+                                    {n.missing && "（足りない）"}
+                                  </span>
+                                ))
+                              : "なし"}
+                          </dd>
+                        </>
+                      )}
                     </dl>
                   )}
                 </li>

@@ -255,6 +255,12 @@ export function setCompanyTools(ctx: Ctx, input: { allowed: unknown; off?: unkno
   ctx.bus.emit({ topic: "settings" });
 }
 
+/** この Mac の Claude Code にある MCP の名前 */
+export const mcpServerNames = (db: DatabaseSync) =>
+  rowsOf(db)
+    .filter((r) => r.kind === "mcp" && r.present === 1)
+    .map((r) => r.name);
+
 /** MCP を1つ、社員に付けられるように会社全体で許可する（相談役の案。ほかの「新規」の印は残す） */
 export function allowCompanyMcp(ctx: Ctx, name: string) {
   const c = toolCapability("mcp", name);

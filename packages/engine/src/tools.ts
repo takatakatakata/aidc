@@ -60,6 +60,7 @@ import {
   judgeText,
   parseCapability,
 } from "./permissions.ts";
+import { NeedError, planShortages, readNeeds } from "./plan-needs.ts";
 import { currentPlan, employeeByHandle, employeeById, employeeRows, projectRow } from "./queries.ts";
 import { settingValue } from "./settings.ts";
 import { describeSteps, nextStepsAdvice, readySteps, syncApprovalPhase } from "./steps.ts";
@@ -492,13 +493,42 @@ export const MANAGER_TOOLS: ToolDef[] = [
                 description:
                   "計画の変更のときだけ使う。いまの計画書で完了したステップの番号を書くと、その成果を引き継ぎ、完了として扱う",
               },
+              needs: {
+                type: "array",
+                description:
+                  "担当がこのステップで使う権限。【権限】で持っているものも書き、どれも要らなければ []。AIDC が担当の権限と許可ルールに比べ、足りないものだけを計画書の確認でCEOに聞く",
+                items: {
+                  type: "object",
+                  properties: {
+                    capability: {
+                      ...str,
+                      description:
+                        "権限の名前（web・command・browser・ios・ultracode・github:<owner/repo>:<read・branch・main・release>・skill:<名前>・plugin:<名前>・mcp:<名前>）。run とどちらか1つ",
+                    },
+                    run: {
+                      ...str,
+                      description:
+                        "サンドボックスの外で動かさないとできないコマンドだけ（例：git push *、gh pr create *、npx cf deploy *、brew install *）。続きが変わる所は * で書き、道具と操作まで書く。作業フォルダの中で済むビルド・試験・npm install などは書かない（capability の command で足りる）",
+                    },
+                    why: { ...str, description: "何に使うか（CEOが読む。1文）" },
+                    recommend: {
+                      type: "string",
+                      enum: ["project", "always", "ask", "allow"],
+                      description:
+                        "勧める答え。capability は project（このプロジェクトの間だけ。省いたとき）か always（この社員に常に）、run は ask（毎回確認。省いたとき）か allow（確認なし）。省いたときと違うものを勧めるときだけ書く",
+                    },
+                    recommend_why: { ...str, description: "勧める理由（recommend を書くとき）" },
+                  },
+                  required: ["why"],
+                },
+              },
               ceo_approval: {
                 type: "boolean",
                 description:
                   "CEOの承認を勧めるステップなら true（回の終わりの承認や、CEOが遊んで・使って確かめるステップなど）。承認が要るかはCEOが計画書の確認で決め、勧めたステップにははじめから印が付く",
               },
             },
-            required: ["title", "detail", "assignee", "deliverable", "check_method"],
+            required: ["title", "detail", "assignee", "deliverable", "check_method", "needs"],
           },
         },
       },
@@ -661,18 +691,21 @@ export const MANAGER_TOOLS: ToolDef[] = [
   {
     name: "submit_application",
     description:
-      "この Mac への導入をCEOに依頼する。作業に要る言語や道具がこの Mac に無く、メンバーがサンドボックスの外での実行（CEOの確認つき）でも入れられないもの（パスワードの要るもの、Xcode、ログインやライセンスの要るもの、画面で進めるインストーラ）に使う。CEOが入れて「入れた」を押すと、AIDC が入ったことを確かめる。計画の時点でも、作業の途中でも出せる。",
+      "この Mac への導入か、CEOにしかできない準備をCEOに依頼する。type=prepare は、ログイン・契約・サービスの登録・鍵の入力などの準備に使い（社員は代わりに行えない）、service に何を準備するか、purpose にどのステップで要るか、how にどこで何をするかを書く。CEOが「済ませた」を押すと出来事が届く。type=install（省いたとき）は、作業に要る言語や道具がこの Mac に無く、メンバーがサンドボックスの外での実行（CEOの確認つき）でも入れられないもの（パスワードの要るもの、Xcode、ログインやライセンスの要るもの、画面で進めるインストーラ）に使う。CEOが入れて「入れた」を押すと、AIDC が入ったことを確かめる。計画の時点でも、作業の途中でも出せる。",
     inputSchema: {
       type: "object",
       properties: {
-        type: { type: "string", enum: ["install"], description: "依頼の種類（省くと install）" },
-        service: { ...str, description: "入れてほしいものと版（例：Go 1.23 以上）" },
+        type: { type: "string", enum: ["install", "prepare"], description: "依頼の種類（省くと install）" },
+        service: {
+          ...str,
+          description: "入れてほしいものと版（例：Go 1.23 以上）。prepare では準備の名前（例：GitHub へのログイン）",
+        },
         purpose: { ...str, description: "なぜ要るか（どのステップで、何のために使うか）" },
-        command: { ...str, description: "入ったかを確かめるコマンドの名前だけ（例：go）" },
-        how: { ...str, description: "CEOが入れる手順の案内（公式の入手先、Homebrew のコマンドなど）" },
+        command: { ...str, description: "install のとき必須。入ったかを確かめるコマンドの名前だけ（例：go）" },
+        how: { ...str, description: "CEOが行う手順の案内（公式の入手先、コマンド、画面の場所など）" },
         upgrade: { type: "boolean", description: "入っている版が古いために入れ直しを頼むときだけ true" },
       },
-      required: ["service", "purpose", "command", "how"],
+      required: ["service", "purpose", "how"],
     },
   },
   {
@@ -1306,6 +1339,25 @@ function installApplication(input: Record<string, unknown>): ApplicationData {
   };
 }
 
+/** CEOの準備の依頼（ログイン・契約・鍵の入力など。Q138 (5)）。済んだかは CEO が答える */
+function prepareApplication(input: Record<string, unknown>): ApplicationData {
+  requireAll([
+    [input.service, "service（準備の名前）"],
+    [input.purpose, "purpose（なぜ要るか）"],
+    [input.how, "how（どこで何をするか）"],
+  ]);
+  return {
+    type: "prepare",
+    service: text(input.service, "service（準備の名前）"),
+    purpose: text(input.purpose, "purpose（なぜ要るか）"),
+    usage: "",
+    period: "",
+    paid: false,
+    domains: [],
+    prepare: { how: text(input.how, "how（どこで何をするか）") },
+  };
+}
+
 function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, unknown>): string {
   const r = one<{ id: string; project_id: string; department_id: string; phase: string }>(
     ctx.db,
@@ -1436,8 +1488,18 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           area: areaOf(s.area, i),
           carried: carriedStep(s.carry_over, i),
           hint: s.ceo_approval === true,
+          needs: needsOf(s.needs, i, m?.id ?? null),
         };
       });
+      function needsOf(v: unknown, i: number, employeeId: string | null) {
+        // 引き継ぐステップは、もう作業をしない
+        if (steps[i]?.carry_over !== undefined && steps[i]?.carry_over !== null) return null;
+        try {
+          return readNeeds({ db: ctx.db, runId: r?.id ?? "", projectId: r?.project_id ?? "", employeeId }, v, i + 1);
+        } catch (e) {
+          throw e instanceof NeedError ? new ToolError(e.message) : e;
+        }
+      }
       function areaOf(v: unknown, i: number) {
         if (v === undefined || v === null) return [];
         if (typeof v !== "string") throw new ToolError(`ステップ${i + 1}の area は文字で書いてください（例：src/ui/）`);
@@ -1489,8 +1551,8 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         const stepId = newId("step");
         run(
           ctx.db,
-          `INSERT INTO plan_steps (id, plan_id, seq, title, detail, assignee_id, deliverable, check_method, status, return_count, depends_on, area, approval_hint)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO plan_steps (id, plan_id, seq, title, detail, assignee_id, deliverable, check_method, status, return_count, depends_on, area, approval_hint, needs)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           stepId,
           planId,
           i + 1,
@@ -1505,6 +1567,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           // 読み取った形（「、」でつなぐ）で残す。メンバーの実行に渡すときに同じ決まりで読み直す
           s.area.join("、"),
           s.hint && !s.carried ? 1 : 0,
+          s.needs ? JSON.stringify(s.needs) : "",
         );
         // 引き継いだステップは、作業用ブランチと作業場所も引き継ぐ（統合のステップが取り込めるように。M13 段階C）
         if (s.carried) {
@@ -1517,6 +1580,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         }
       });
       const title = projectRow(ctx.db, r.project_id)?.title ?? "";
+      const short = planShortages(ctx.db, planId);
       const reqId = createCeoRequest(ctx, {
         runId: r.id,
         departmentId: r.department_id,
@@ -1530,7 +1594,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       say(
         "ceo_request",
         // 概要とステップは計画書で読めるので、メッセージに書き写さない（要件 v0.133）
-        `@${ceoHandle} ${change ? "計画を変更したいので、" : ""}計画書${revision > 1 ? `（第${revision}版）` : ""}を${change ? "出し直しました" : "作りました"}。確認をお願いします。`,
+        `@${ceoHandle} ${change ? "計画を変更したいので、" : ""}計画書${revision > 1 ? `（第${revision}版）` : ""}を${change ? "出し直しました" : "作りました"}。${short.length ? `足りない権限が${short.length}件あるので、あわせて` : ""}確認をお願いします。`,
         { requestId: reqId },
       );
       return `計画書（第${revision}版、${resolved.length}ステップ${carriedSeqs.length ? `、うち${carriedSeqs.length}ステップは完了済みとして引き継ぎ` : ""}）をCEOに提出しました。CEOの確認を待ってください。承認されるまで、いまの計画書のまま止まります。今回の作業はここで終えてください。`;
@@ -2158,13 +2222,13 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
     case "submit_application": {
       // この Mac への導入の依頼だけ（Q118）。外部サービスの閲覧と置き場の追加は v0.108 で除いた
       const type = input.type ?? "install";
-      if (type !== "install")
+      if (type !== "install" && type !== "prepare")
         throw new ToolError(
           type === "registry"
             ? "置き場の追加の申請は無くなりました。サンドボックス「強化」で通信が要るときは、メンバーが Bash の allowed_domains を付けてCEOの確認を受けます"
             : "外部サービスの閲覧の申請は無くなりました。Web で読むものは権限「WebSearch・WebFetch」で読みます（無ければ権限の依頼で足します）",
         );
-      const data = installApplication(input);
+      const data = type === "prepare" ? prepareApplication(input) : installApplication(input);
       const dup = all<{ data: string }>(
         ctx.db,
         "SELECT data FROM ceo_requests WHERE run_id = ? AND kind = 'application' AND status = 'open'",
@@ -2185,7 +2249,9 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       });
       say(
         "ceo_request",
-        `@${ceoHandle} この Mac への導入をお願いします：${data.service}\n理由：${data.purpose}\n入れ方：${data.install?.how ?? ""}\n入れたら、依頼の「入れた」を押してください。AIDC が「${data.install?.command ?? ""}」を確かめます。`,
+        type === "prepare"
+          ? `@${ceoHandle} 準備をお願いします：${data.service}\n理由：${data.purpose}\nすること：${data.prepare?.how ?? ""}\n済んだら、依頼の「済ませた」を押してください。`
+          : `@${ceoHandle} この Mac への導入をお願いします：${data.service}\n理由：${data.purpose}\n入れ方：${data.install?.how ?? ""}\n入れたら、依頼の「入れた」を押してください。AIDC が「${data.install?.command ?? ""}」を確かめます。`,
         { requestId: reqId },
       );
       ctx.bus.emit({ topic: "projects", projectId: r.project_id });

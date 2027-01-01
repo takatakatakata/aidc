@@ -6967,6 +6967,55 @@ html.phone .ask-options.tight .opt {
 .act-slot.plan-act .btns {
   flex-wrap: nowrap;
 }
+/* 計画書の確認の、足りない権限と CEOの準備（Q138） */
+.need-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.need-item {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.need-item:first-child {
+  border-top: 0;
+}
+.need-item p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+/* 選択肢は、設定と同じく枠を付けずに横に並べる */
+.need-item .ask-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin-top: 8px;
+}
+.need-item .opt,
+.need-item .opt.on {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+}
+.need-item .opt.off {
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+html:is(.phone, .tablet) .need-item .opt {
+  min-height: 44px;
+  align-content: center;
+}
+.need-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+}
+.need-head b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
 .ps-head {
   display: flex;
   align-items: baseline;

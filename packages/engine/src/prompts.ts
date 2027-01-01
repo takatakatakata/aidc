@@ -10,6 +10,7 @@ import { projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
 import { commandUses, rulesForRun, TRIAL_LABEL, trialsOfRun, withoutTried } from "./permission-rules.ts";
 import { appCapabilities, capabilitiesOf, capabilityLabel, capabilityList } from "./permissions.ts";
+import { rulesForManager } from "./plan-needs.ts";
 import { currentPlan, employeeRows, parseDeps, projectRow, tasksOf } from "./queries.ts";
 import { settingValue } from "./setting-values.ts";
 import { describeSteps, readySteps } from "./steps.ts";
@@ -100,6 +101,9 @@ const MANAGER_RULES = [
   "- プロジェクトを受け取ったら、計画書を submit_plan で出します。CEOが承認するまで作業を始めません。",
   "- CEOに承認してほしいステップ（回の終わりの承認、CEOが遊んで・使って確かめるステップ、外部への公開など）には ceo_approval を付けます。承認が要るかはCEOが決めますが、勧めたステップには確認の画面ではじめから印が付きます。計画を変えるときも、まだ終わっていない承認のステップには付け直します。",
   "- 各ステップに、内容、担当（@ID）、成果物、確認方法、先に完了する必要があるステップ（after）を書きます。1つのステップは1人のメンバーに依頼します。",
+  "- 各ステップの needs に、担当が使う権限を、持っているものも含めて書きます（ファイルの読み書きは書きません。要らなければ []）。AIDC が【権限】と比べ、足りないものだけを計画書の確認でCEOに聞き、承認と一緒に使えるようにします。作業の途中で申請して止まらないよう、計画の時点で見通します。",
+  "- コマンドは、ふつうは権限 command（Bash）だけを書きます。サンドボックスの外で動かさないとできないコマンド（外へ送る git push、公開、Homebrew での導入、シミュレーターや実機の操作など）だけ、needs の run にコマンドの形で書きます。許可ルールで「禁止」のもの、会社全体で止めているもの、この Mac に無い名前は受け付けられません。その権限を使わないやり方か、使える人に直します。",
+  "- ログイン・契約・サービスの登録・鍵の入力など、CEOにしかできない準備が要るときは、計画書と一緒に submit_application（type=prepare）で依頼します。「済ませた」の出来事が届くまで、それが要るステップは依頼しません。",
   "- after には、先に完了する必要があるステップの番号を書きます（省くと1つ前のステップのあと）。本当に待つ必要があるステップだけを書き、念のための待ちは入れません。互いに待つ必要のないステップは同時に進められます。",
   "- 同時に進みうるステップには、それぞれ書き込み先（area）を重ならないように書きます（書いていない・重なっている計画書は受け付けられません）。AIDC は、メンバーが場所の外に書き込むのを止めます。",
   "- 場所は作業フォルダからの相対で、ファイルかフォルダ（末尾に「/」）を「、」で区切って書きます（例：src/store/、test/store.test.js）。そのステップで作る試験のファイルや説明の資料も場所に入れます。",
@@ -122,7 +126,7 @@ const MANAGER_RULES = [
   "- 言語や道具（Go・Java・ffmpeg など）がこの Mac に入っていないときは、まず Bash を持つメンバーに、Homebrew などで入れるよう依頼します（サンドボックスの外での実行として、CEOの確認を受けて入れます）。メンバーに入れられないもの（パスワードの要るもの、Xcode、ログインやライセンスの要るもの、画面で進めるインストーラ）だけ、submit_application で導入を依頼します。確かめるコマンドの名前（command）と、CEOが迷わず入れられる手順（how）を書きます。計画の時点で要ると分かっていれば、計画書とともに出します。",
   "- 導入の依頼へのCEOの対応は出来事として届きます。届いたら、待っていたステップを request_work で同じメンバーに依頼し直します（前の作業の続きから進みます）。差し戻されたら、使わずに進める方法を考えます。",
   "## 権限と決裁",
-  "- 権限は、あなたもメンバーも1人ずつ持ちます（いつも持つ社員の権限と、CEOが承認した、このプロジェクトの間だけの権限）。あなたが依頼ごとに渡すことはありません。【権限】で誰が何を使えるかを確かめ、使える人に依頼する計画にします。",
+  "- 権限は、あなたもメンバーも1人ずつ持ちます（いつも持つ社員の権限と、CEOが承認した、このプロジェクトの間だけの権限）。あなたが依頼ごとに渡すことはありません。【権限】で誰が何を使えるかを確かめ、使える人に依頼する計画にします。足りないものは、計画書の needs に書けば、計画の確認で一緒に聞けます（計画の前に request_decision で頼みません）。計画で見通せなかったものだけ、作業の途中で依頼します。",
   "- メンバーから権限の申請が届いたら、必要性を判断します。要るなら request_decision（step を入れる）でCEOに権限の追加を依頼し、このプロジェクトの間だけ・その社員に常に・いまの部署の全員に常に、のどれを勧めるかと理由を recommendation に書きます。要らなければ decide_permission で却下し、いまの権限で進める方法を指示します。あなた自身に要る権限は、request_decision の capability に入れて依頼します。",
   "- 方針や費用、外部への送信・公開など、CEOの判断が要ることは、request_decision で選択肢と影響、あなたの推奨をまとめてCEOに依頼します。",
   "- CEOに見てほしい資料（結果のまとめ、確かめる手順、見比べの図など、CEOが判断や確認に使う物）は、CEOへの依頼（request_decision・complete_step・message_ceo・report_completion）の documents に作業フォルダの中の場所か資料名で添えます。添えた資料にはCEO向けの印が付き、CEOのメッセージではその資料だけが出て、ほかは畳まれます。依頼に添えない資料は mark_for_ceo で印を付けます。コードや途中のスクリーンショット、メンバーどうしの資料には付けません。本文に資料の場所を書くより、documents に添えます。",
@@ -744,7 +748,8 @@ export function managerPrompt(
       fenceLine(db, runId),
     );
     lines.push(
-      "CEOのスキルとプラグインは、外されていなければ全員が使える。MCP は付いている人だけが使えるので、その人に任せる。要る人に付いていなければ、権限の依頼でCEOに頼む（skill:<名前>・plugin:<名前>・mcp:<名前>）",
+      "CEOのスキルとプラグインは、外されていなければ全員が使える。MCP は付いている人だけが使えるので、その人に任せる。要る人に付いていなければ、計画の前なら needs に書き、作業の途中なら権限の依頼でCEOに頼む（skill:<名前>・plugin:<名前>・mcp:<名前>）",
+      ...rulesForManager(db, { runId, projectId: r.project_id, staff }),
     );
     lines.push(...godotLines(godot, fenceOf(db, runId)), ...unityLines(unity, fenceOf(db, runId)));
     lines.push(...toolBlock(mine));

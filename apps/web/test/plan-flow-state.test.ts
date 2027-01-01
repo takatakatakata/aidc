@@ -21,6 +21,7 @@ const step = (seq: number, after: number[], status: Step["status"], assigneeId: 
   branch: "",
   workdir: "",
   deniedWrites: [],
+  needs: null,
 });
 const task = (stepId: string, over: Partial<Task>): Task => ({
   id: `t-${stepId}`,

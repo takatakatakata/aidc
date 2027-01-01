@@ -41,6 +41,7 @@ import {
   roleDeleteBlock,
   staffingOpen,
 } from "./personnel.ts";
+import { needsView, planShortages } from "./plan-needs.ts";
 import { settingValue } from "./setting-values.ts";
 import { all, now, one } from "./util.ts";
 
@@ -571,7 +572,13 @@ function withSteps(db: DatabaseSync, p: PlanRow): Plan {
     area: string;
     branch: string;
     workdir: string;
+    needs: string;
   }>(db, "SELECT * FROM plan_steps WHERE plan_id = ? ORDER BY seq", p.id);
+  const place = one<{ run_id: string; project_id: string }>(
+    db,
+    "SELECT r.id AS run_id, r.project_id FROM plans p JOIN project_runs r ON r.id = p.run_id WHERE p.id = ?",
+    p.id,
+  );
   // 書き込み先の外への書き込みを止めた記録（業務履歴。M13 段階C）
   const denied = new Map<string, string[]>();
   for (const h of all<{ step_id: string; paths: string }>(
@@ -604,7 +611,18 @@ function withSteps(db: DatabaseSync, p: PlanRow): Plan {
       branch: s.branch,
       workdir: s.workdir,
       deniedWrites: denied.get(s.id) ?? [],
+      needs: needsView(
+        {
+          db,
+          runId: place?.run_id ?? "",
+          projectId: place?.project_id ?? "",
+          // 足りないかは、確認待ちの間だけ調べる（終わったものに、いまの権限を当てはめない）
+          employeeId: p.status === "submitted" && s.status !== "done" ? s.assignee_id : null,
+        },
+        s.needs,
+      ),
     })),
+    shortages: p.status === "submitted" ? planShortages(db, p.id) : [],
   };
 }
 
