@@ -746,7 +746,7 @@ export class Engine {
     }
     // 会話が実際に始まっていれば再開する（最初の実行がログイン前などで始まらなかった場合は新しく始める）
     const fresh = !one<{ id: string }>(db, "SELECT id FROM agent_runs WHERE session_id = ? LIMIT 1", session);
-    const system = managerSystem(db, dept.manager_id, r.department_id);
+    const system = managerSystem(db, dept.manager_id, r.department_id, trialsOfRun(db, job.runId));
     // 標準で試す道具は、AIDC の道具・権限・説明を渡さない（Q137）
     await this.refreshTools();
     const trials = trialsOfRun(db, job.runId);
@@ -1102,7 +1102,7 @@ export class Engine {
       t.assignee_id,
       restoredAt(db) ?? "",
     );
-    const system = memberSystem(db, t.assignee_id, r.department_id);
+    const system = memberSystem(db, t.assignee_id, r.department_id, trialsOfRun(db, job.runId));
     const say = (body: string) =>
       postMessage(this.ctx, {
         departmentId: r.department_id,
@@ -1507,6 +1507,7 @@ export class Engine {
     const external = settingValue(db, "access.external");
     // ローカルサーバー：サンドボックス「標準」とサンドボックスなしのコマンド（「強化」は待ち受けない。Q117・Q124。見張りはどのサンドボックスでも続ける）
     const servers = perm.sandbox && fence !== "standard";
+    const tried = a.runId ? trialsOfRun(db, a.runId) : [];
     const github = a.runId && a.role !== "advisor" ? githubLevels(a.capabilities) : {};
     const githubTools = githubToolDefs(github).map((t) => `mcp__aidc__${t.name}`);
     // UltraCode（Q127）：権限のある部長・メンバーの起動だけで渡す（相談役と案づくりには渡さない）。規模は設定 › 実行
@@ -1552,6 +1553,7 @@ export class Engine {
       browser: perm.browser && a.role !== "advisor",
       // ローカルサーバーを許した社員（部長もメンバーも）が使う道具（サーバーを止める、iOS での確認。Q117・Q119）
       servers: servers && a.role !== "advisor",
+      tried,
       ios: perm.ios && servers && a.role !== "advisor",
       signal: a.ac.signal,
       // GitHub の接続の権限（リポジトリごとの段階）。道具は AIDC が sandbox の外で動かす（Q112）
@@ -1704,7 +1706,8 @@ export class Engine {
           ...(workflow && { workflow }),
           model: model ?? undefined,
           effort: (effort ?? undefined) as Effort | undefined,
-          tools: [...a.builtinTools, ...perm.tools],
+          // 「サーバーを止める」を標準で試すときは、裏で動かした Bash を止める Claude Code の道具を渡す（Q137。技術検証 M27 t10）
+          tools: [...a.builtinTools, ...perm.tools, ...(servers && tried.includes("server") ? ["TaskStop"] : [])],
           allowedTools: [...a.toolNames.map((x) => `mcp__aidc__${x}`), ...githubTools, ...perm.allowed],
           sandbox: (perm.sandbox && plan.sandbox) || undefined,
           appendSystemPrompt: a.system,

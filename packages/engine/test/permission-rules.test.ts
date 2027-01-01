@@ -29,8 +29,8 @@ import {
   rulesForRun,
   withoutTried,
 } from "../src/permission-rules.ts";
-import { managerPrompt, memberPrompt } from "../src/prompts.ts";
-import type { Caller } from "../src/tools.ts";
+import { managerPrompt, managerSystem, memberPrompt, memberSystem } from "../src/prompts.ts";
+import { type Caller, toolsOf } from "../src/tools.ts";
 import { one, run } from "../src/util.ts";
 import { TurnConnector } from "./turns.ts";
 
@@ -504,6 +504,31 @@ describe("起動と標準で試す", () => {
     const game = memberPrompt(db, task.id);
     expect(game).toContain("EnterPlaymode");
     expect(game).toContain("--write-movie");
+    // 文字数を数える・サーバーを止める：AIDC の道具を渡さず、案内も標準のやり方に替える
+    const who = one<{ id: string; d: string; m: string }>(
+      db,
+      "SELECT t.assignee_id AS id, r.department_id AS d, p.manager_id AS m FROM tasks t JOIN project_runs r ON r.id = t.run_id JOIN departments p ON p.id = r.department_id WHERE t.id = ?",
+      task.id,
+    );
+    setProjectTrials(ctx, pid, ["count", "server"]);
+    const small = memberPrompt(db, task.id);
+    expect(small).toContain("LC_ALL=en_US.UTF-8 wc -m");
+    expect(small).toContain("tr -d '\\n'");
+    expect(small).toContain("TaskStop に、裏で動かしたときに返った ID");
+    expect(small).not.toContain("AIDC の道具 stop_server でポートを指定");
+    for (const [f, id] of [
+      [memberSystem, who?.id],
+      [managerSystem, who?.m],
+    ] as const) {
+      expect(f(db, id ?? "", who?.d ?? "").text).toContain("count_text");
+      expect(f(db, id ?? "", who?.d ?? "", ["count"]).text).not.toContain("count_text");
+    }
+    const names = (c: Partial<Caller>) =>
+      toolsOf({ agentRunId: "", employeeId: "", runId: "", role: "member", servers: true, ...c }).map((x) => x.name);
+    expect(names({})).toEqual(expect.arrayContaining(["count_text", "stop_server"]));
+    expect(names({ tried: ["count"] })).not.toContain("count_text");
+    expect(names({ tried: ["count"] })).toContain("stop_server");
+    expect(names({ tried: ["server"] })).not.toContain("stop_server");
     // この Mac にあるものだけを用途に出す
     const keys = (b?: Parameters<typeof commandUses>[0]) => commandUses(b).map((u) => u.key);
     expect(keys()).not.toContain("unity");

@@ -162,6 +162,24 @@ describe("サンドボックスとローカルサーバー（Q117・Q124）", ()
     expect(await prompt(["command"])).not.toContain("people: 2");
   });
 
+  it("「サーバーを止める」を標準で試すときだけ、Claude Code の TaskStop を、サーバーを立てられる社員に渡す（Q137）", async () => {
+    const tools = async (caps: string[], trials: string, fence = "wide") => {
+      const t = await setup(
+        { "misaki-01": { actions: [PLAN] }, "misaki-02": { actions: [req()] }, "ren-01": { actions: REPORT } },
+        { caps },
+      );
+      setCaps(t.db, "web,command", { "access.fence": fence });
+      t.db.prepare("UPDATE projects SET standard_trials = ?").run(trials);
+      await t.engine.step();
+      await t.engine.step();
+      return t.last("ren-01")?.tools ?? [];
+    };
+    expect(await tools(["command"], "server")).toContain("TaskStop");
+    expect(await tools(["command"], "count")).not.toContain("TaskStop");
+    expect(await tools([], "server")).not.toContain("TaskStop");
+    expect(await tools(["command"], "server", "standard")).not.toContain("TaskStop");
+  });
+
   it("iOS での確認（Q119）は、作り方と確認方法を、ローカルサーバーを立てられる社員（サンドボックス「標準」かサンドボックスなし）にだけ伝える", async () => {
     const turns = () => ({
       "misaki-01": { actions: [PLAN] },

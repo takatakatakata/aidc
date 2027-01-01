@@ -1,6 +1,13 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import type { ApplicationData, Capability, GithubLevel, PermissionAsk, StaffingData } from "@aidc/shared";
+import type {
+  ApplicationData,
+  Capability,
+  GithubLevel,
+  PermissionAsk,
+  StaffingData,
+  StandardTrial,
+} from "@aidc/shared";
 import {
   APPLICATION_TYPE_LABEL,
   applicationType,
@@ -92,6 +99,8 @@ export type Caller = {
   serverPorts?: () => number[];
   /** ローカルサーバーを許しているか（サーバーを止める道具を渡す。Q117） */
   servers?: boolean;
+  /** 標準で試している道具（Q137）。文字数を数える・サーバーを止める道具を渡さない */
+  tried?: readonly StandardTrial[];
   /** その作業で動いている社員のサーバーを止める（止めたら true） */
   stopServer?: (port: number) => boolean;
   /** iOS での確認（check_on_ios）を渡しているか。権限「iOS での確認」があり、ローカルサーバーを許すときだけ（Q119） */
@@ -810,7 +819,8 @@ export function toolsOf(caller: Caller): ToolDef[] {
   const list = caller.role === "manager" ? MANAGER_TOOLS : MEMBER_TOOLS;
   const hidden = new Set([
     ...(caller.browser ? [] : [BROWSER_TOOL]),
-    ...(caller.servers ? [] : [STOP_SERVER_TOOL]),
+    ...(caller.servers && !caller.tried?.includes("server") ? [] : [STOP_SERVER_TOOL]),
+    ...(caller.tried?.includes("count") ? [COUNT_TOOL] : []),
     ...(caller.ios ? [] : [IOS_TOOL]),
     ...(caller.unity ? [] : [UNITY_TOOL]),
     ...(caller.capture ? [] : [CAPTURE_TOOL]),
