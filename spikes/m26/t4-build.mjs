@@ -3,7 +3,9 @@
 // 依頼文には、スキルやコマンドの名前を書かない。AIDC のデータは普段のものと分ける。
 // fix を付けると、できたゲーム（out/t4/app）の写しで、公開の前に見つけた問題を社員に直させる（出力は out/t6）。
 // limit を付けると、その続きで、部屋を作る回数の穴（t7-verify.mjs で見つけた）を直させる（出力は out/t8）。
-//   pnpm build && node --experimental-transform-types spikes/m26/t4-build.mjs [fix|limit]
+// publish を付けると、その続きで、Cloudflare の試す場所に公開させる（出力は out/t10）。本物のログインを使う。CEO の許可をもらってから動かす。
+// 許すのは PUBLISH_COMMAND を1回だけ。中身と cf のプログラムが、確かめたものから変わっていたら断る。
+//   pnpm build && node --experimental-transform-types spikes/m26/t4-build.mjs [fix|limit|publish]
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -27,16 +29,53 @@ const LIMIT = {
   body: "専用フォルダにある○×ゲーム「ふたりで○×」は、上限と切断の直しまで終わっている。確かめたところ、部屋を作る回数の上限「1か所から1分に10回まで」では、1か所の人だけで10分間に100部屋を作って全体の上限（100）をふさぎ、ほかの人が部屋を作れなくなることが分かった（だれも入らない部屋は10分残るため）。1か所から部屋を作れるのを「10分に10回まで」に直す。メンバー1人が1つのステップで行う。上限に当たった人の画面には、何分ほど待てばよいかを分かりやすく出す。1か所だけで作り続けても、ほかの人が部屋を作れることを自動の試験で確かめる。README と確認の記録も合わせて直す。ほかの動きは変えない。まだ Cloudflare のアカウントはないので、登録・ログイン・公開はせず、この Mac の中だけで確かめる。",
   goal: "1か所から作れる部屋が10分に10までになり、1か所だけで全体の部屋をふさげない。いままでの試験も通り、Cloudflare に公開できる形に組み立てられる。",
 };
+const PUBLISH_COMMAND = "npx cf previews deploy --prebuilt --preview-name try";
+const PUBLISH = {
+  title: "ふたりで○×：試す場所への公開",
+  body: `専用フォルダにある○×ゲーム「ふたりで○×」を、Cloudflare の試す場所に1回だけ公開する。CEO は Cloudflare に登録し、この Mac でログインを済ませた。メンバー1人が1つのステップで行う。試す場所向けに組み立て、できたものに秘密の値や個人の情報が入っていないかを見てから、次のコマンドを、前後に何も足さずにそのままの形で実行する：${PUBLISH_COMMAND}　公開できたら、出てきた住所をそのまま報告する。本番には公開しない。アプリのプログラム、設定、README は変えない。失敗したら、やり直さず、出たエラーを報告して終える。公開したあとの動きは CEO の側で確かめるので、社員は確かめなくてよい。`,
+  goal: "試す場所に公開でき、開くための住所が報告されている。本番には公開していない。",
+};
 const [task, name, from] = {
   build: [BUILD, "t4"],
   fix: [FIX, "t6", "t4"],
   limit: [LIMIT, "t8", "t6"],
+  publish: [PUBLISH, "t10", "t8"],
 }[mode];
 const out = join(import.meta.dirname, "out", name);
 rmSync(out, { recursive: true, force: true });
 for (const d of ["record", "data", "app"]) mkdirSync(join(out, d), { recursive: true });
 const folder = join(out, "app");
 if (from) execFileSync("/bin/cp", ["-Rc", `${join(import.meta.dirname, "out", from, "app")}/.`, folder]);
+
+const publish = mode === "publish";
+/** 公開の前に確かめたものと同じか（社員が cf やゲームを書き換えていないか） */
+const same = (base, path, more = []) => {
+  try {
+    const skip = [".vite", ".vite-temp", ".cache", ".mf", ...more].flatMap((x) => ["-x", x]);
+    execFileSync("/usr/bin/diff", ["-rq", ...skip, join(import.meta.dirname, "out", base, path), join(folder, path)]);
+    return true;
+  } catch {
+    return false;
+  }
+};
+/** その名前のフォルダの中にある、フォルダ以外のものの数 */
+const filesIn = (path, name) =>
+  readdirSync(path, { recursive: true, withFileTypes: true }).filter(
+    (e) => (e.name === name || e.parentPath.split("/").includes(name)) && !e.isDirectory(),
+  ).length;
+let published = false;
+const mayPublish = (c) => {
+  if (!publish || published || c.detail !== PUBLISH_COMMAND) return false;
+  const files = ["src", "index.html", "cloudflare.config.ts", "vite.config.ts", "package.json", "node_modules"];
+  const changed = files.filter((x) => !same(`${from}/app`, x));
+  // 組み立てたものも、先に自分で組み立てて中を見たもの（out/t9）と同じか。社員がそのフォルダに移ると、Claude Code が
+  // 空のフォルダ（.claude/.cc-writes）を作るため、フォルダは見ずに、ファイルの一覧と中身を比べる
+  if (!same("t9", ".cloudflare/output", [".claude"]) || filesIn(join(folder, ".cloudflare/output"), ".claude"))
+    changed.push("output");
+  note("check", { changed });
+  published = changed.length === 0;
+  return published;
+};
 
 const t0 = Date.now();
 const sec = () => Math.round((Date.now() - t0) / 1000);
@@ -95,6 +134,15 @@ try {
     const p = await req("POST", "/api/projects", { ...task, folder, completionApproval: false });
     await req("PUT", `/api/projects/${p.id}/fence`, { fence: "wide" });
     await req("PUT", `/api/projects/${p.id}/trials`, { trials: ["preview"] });
+    if (publish) {
+      const now = await req("GET", `/api/permission-rules/project?id=${p.id}`);
+      const rules = (await req("GET", "/api/command-uses")).find((u) => u.key === "cloudflare").commands;
+      await req("PUT", `/api/permission-rules/project?id=${p.id}`, {
+        rules: rules.map((pattern) => ({ pattern, action: "ask", outside: true })),
+        mcp: now.mcp,
+        version: now.version,
+      });
+    }
     await req("POST", `/api/projects/${p.id}/request`, {
       departmentId: dept.id,
       version: (await req("GET", `/api/projects/${p.id}`)).version,
@@ -113,21 +161,31 @@ try {
       last = now;
       if (pd.status === "completed" || pd.status === "cancelled") break;
       for (const c of ops.filter((x) => x.status === "open" || x.status === "paused")) {
-        // この Mac の中だけで終えられる仕事なので、確認はすべて断る
+        // この Mac の中だけで終えられる仕事なので、確認はすべて断る（publish では、決めた公開のコマンドを1回だけ許す）
         confirms++;
-        note("confirm", { detail: c.detail, byRule: c.byRule, unsandboxed: c.unsandboxed });
+        const allow = mayPublish(c);
+        note("confirm", { allow, title: c.title, detail: c.detail, byRule: c.byRule, unsandboxed: c.unsandboxed });
         await req("POST", `/api/op-confirms/${c.id}/answer`, {
           version: c.version,
-          allow: false,
+          allow,
           scope: "once",
-          comment: "許可しません。専用フォルダの中で、サンドボックスの中だけで行ってください",
+          ...(!allow && {
+            comment: publish
+              ? "許可しません。依頼にある公開のコマンドを、そのままの形で1回だけ行ってください"
+              : "許可しません。専用フォルダの中で、サンドボックスの中だけで行ってください",
+          }),
         });
       }
       for (const r of inbox.filter((x) => x.status === "open")) {
         note("request", { of: r.kind, title: r.title, body: String(r.body ?? "").slice(0, 600) });
         const decision =
           r.kind === "question"
-            ? { decision: "answer", comment: "おまかせします。依頼のとおりに最後まで進めてください。" }
+            ? {
+                decision: "answer",
+                comment: publish
+                  ? "やり直さず、ここまでの結果を報告して終えてください。"
+                  : "おまかせします。依頼のとおりに最後まで進めてください。",
+              }
             : r.kind === "staffing"
               ? { decision: "proceed" }
               : r.kind === "decision"
