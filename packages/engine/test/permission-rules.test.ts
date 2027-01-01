@@ -465,12 +465,13 @@ describe("起動と標準で試す", () => {
     expect(r?.outsideCommands).toEqual(["xcrun simctl *", "git push *"]);
   });
 
-  it("「Cloudflare に公開」は組み立て済みのものを送る形だけを外で動かし、選んだときだけ社員に公開のしかたを伝える", async () => {
+  it("「Cloudflare に公開」は組み立て済みのものを送る形と、前の版に戻す2つだけを外で動かし、選んだときだけ社員に公開のしかたを伝える", async () => {
     const { db, save, engine, agent, project, task, pid, ctx } = await setup();
     run(db, "UPDATE employees SET capabilities = ? WHERE id = ?", JSON.stringify(["command"]), task.assignee_id);
     setProjectFence(ctx, pid, "wide");
     const use = commandUses().find((u) => u.key === "cloudflare");
-    expect(use?.commands.every((c) => c.startsWith("npx cf ") && c.endsWith(" --prebuilt *"))).toBe(true);
+    const publish = use?.commands.filter((c) => !c.startsWith("npx cf workers deployments "));
+    expect(publish?.every((c) => c.startsWith("npx cf ") && c.endsWith(" --prebuilt *"))).toBe(true);
     expect(use?.warning).toContain("ほかのアプリも上書き");
     expect(memberPrompt(db, task.id)).not.toContain("Cloudflare への公開は");
     save(
@@ -480,6 +481,7 @@ describe("起動と標準で試す", () => {
     const text = memberPrompt(db, task.id);
     expect(text).toContain("Cloudflare への公開は、依頼に書かれているときだけ");
     expect(text).toContain("--temporary-account");
+    expect(text).toContain("前の版に戻すのも、依頼に書かれているときだけ");
     await engine.step();
     const r = agent.requests.at(-1);
     expect(r?.outsideCommands).toEqual(use?.commands);
@@ -488,6 +490,17 @@ describe("起動と標準で試す", () => {
     expect(matchesPlain(use?.commands ?? [], "npx cf deploy")).toBe(false);
     expect(matchesPlain(use?.commands ?? [], "npx cf deploy --temporary-account")).toBe(false);
     expect(matchesPlain(use?.commands ?? [], "npx cf deploy --prebuilt")).toBe(true);
+    // 前の版に戻す：記録を見ることと、版を選び直すことだけ。消すコマンドは中のまま
+    const back = `npx cf workers deployments create --worker a --strategy percentage --versions '[{"version_id":"1","percentage":100}]'`;
+    expect(matchesPlain(use?.commands ?? [], "npx cf workers deployments list --worker a")).toBe(true);
+    expect(matchesPlain(use?.commands ?? [], back)).toBe(true);
+    for (const c of [
+      "workers delete a",
+      "workers deployments delete 1",
+      "workers versions delete 1",
+      "previews delete a",
+    ])
+      expect(matchesPlain(use?.commands ?? [], `npx cf ${c}`)).toBe(false);
   });
 
   it("標準で試す道具は、権限を変えずに AIDC の道具と説明を渡さない。戻すと元に戻る", async () => {
