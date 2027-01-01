@@ -1986,8 +1986,9 @@
 
 <section id="m27">
   <h2>M27 外部ツールを Claude Code の標準の機能で使えるようにする</h2>
-  <p>状態：段階A を終え、段階B を実装した（2027年1月1日。CEO の確認が残る）。CEO が方針を決め（下の「方針」）、案（<code>docs/proposals/claude-standard.md</code> 第2版）を確認した。要件定義書 v0.145 の <a href="../requirements/aidc-requirements.html#Q135">Q135</a>・<a href="../requirements/aidc-requirements.html#Q136">Q136</a>・<a href="../requirements/aidc-requirements.html#Q137">Q137</a> と、Q110・Q114・Q123〜Q125 の書き直しに反映した。画面のモック（<code>docs/proposals/claude-standard-mock.html</code>）を CEO が確認したら、段階B に進む。</p>
+  <p>状態：段階A を終え、段階B と段階C を実装した（2027年1月1日。どちらも CEO の確認が残る）。CEO が方針を決め（下の「方針」）、案（<code>docs/proposals/claude-standard.md</code> 第2版）を確認した。要件定義書 v0.145 の <a href="../requirements/aidc-requirements.html#Q135">Q135</a>・<a href="../requirements/aidc-requirements.html#Q136">Q136</a>・<a href="../requirements/aidc-requirements.html#Q137">Q137</a> と、Q110・Q114・Q123〜Q125 の書き直しに反映した。画面のモック（<code>docs/proposals/claude-standard-mock.html</code>）を CEO が確認したら、段階B に進む。</p>
   <p>段階B の結果（2027年1月1日）：許可ルール（コマンド）、サンドボックスの外で動かすコマンド、「標準で試す」と画面を入れた。CEO が道具ごとに試す段階D の前に、CEO の確認（B7）が残っている。技術検証は Claude Code 2.1.358、sonnet、各1回（<code>spikes/m27/</code>）。</p>
+  <p>段階C の結果（2027年1月1日）：スキルとプラグインを初めから全員が使える形にし、MCP の操作ごとの許可ルール、「今後も許可」、操作の記録、受信箱のお知らせを入れた。技術検証（<code>spikes/m27/t4-mcp.mjs</code>）は Claude Code 2.1.358、各1回。実際の AI の通し（<code>spikes/m27/t5-app.mjs</code>、sonnet、Manual、最後の形で1回）では、試験用のプラグインの MCP と、CEO の MCP に見立てた試験用の MCP を社員が確認を経て使い、許していない本物のコネクタは外して始め直した。この通しで、始め直したあと部長の次の対応が始まらない不具合と、遅れてつながる MCP を見逃す不具合が見つかり、直した。確かめていないもの：claude.ai から同期したプラグインの実物、本物のコネクタの操作、5秒より遅れてつながった本物の MCP を断るところ（単体試験だけ）。</p>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">確かめたこと</th><th scope="col">結果</th></tr></thead>
     <tbody>
@@ -2311,7 +2312,10 @@
     <tr><th scope="row">社員の書いた git のフックなどが外で動くこと</th><td>決定（M27。要件 Q136 (5)、v0.145。2027年1月1日。CEO の確認済み）</td><td>Claude Code の標準の設定だけで防ぎ、足りなければ独自の仕組みは作らずに、画面で示して CEO が決める。</td></tr>
     <tr><th scope="row">外で動かすだけのコマンドの、Manual での確認</th><td>検証済み（M27 段階B。要件 Q136 (3)。2027年1月1日）</td><td>AIDC はサンドボックスの中のコマンドのために Bash をまとめて許すため、外で動かすだけのコマンドは Manual でも確認なしで通る。Manual のときは、それを「確認」のルールとして Claude Code に渡し、CEO に聞く。CEO が決めた「確認」とは違い、「今後も許可」で省ける。</td></tr>
     <tr><th scope="row"><code>.git</code> のフックと設定への書き込み</th><td>検証済み（M27 段階B。要件 Q136 (5)、v0.146。2027年1月1日）</td><td>外で動かすコマンドがあるときは、Claude Code の標準の拒否ルール（<code>Edit(…/.git/hooks/**)</code>・<code>Edit(…/.git/config)</code>）で断る。Auto ではファイルの道具で書けたため。husky などのフックは標準の設定では防げず、「GitHub に送る」を足す画面で示す。</td></tr>
-    <tr><th scope="row">スキル・プラグインと MCP の初めの形</th><td>仮置き（M27 段階C。要件 Q125、v0.145。2027年1月1日）</td><td>スキルとプラグインは初めから全員が使え、使わせないものを外す（Claude Code と同じ）。MCP は、メールなど CEO 個人の情報に届くものがあるため、選んだものだけにする。</td></tr>
+    <tr><th scope="row">スキル・プラグインと MCP の初めの形</th><td>仮置き（M27 段階C。要件 Q125、v0.145。2027年1月1日）</td><td>スキルとプラグインは初めから全員が使え、使わせないものを外す（Claude Code と同じ）。MCP は、メールなど CEO 個人の情報に届くものがあるため、選んだものだけにする。CEO の確認で決まりにする。</td></tr>
+    <tr><th scope="row">使わせない MCP の止め方</th><td>検証済み（M27 段階C。要件 Q125、v0.147。2027年1月1日。Claude Code 2.1.358）</td><td><code>deniedMcpServers</code> に名前を渡す。<code>allowedMcpServers</code> は、URL を1つ挙げると AIDC の道具を含む http の MCP がすべて消えるため使わない。プラグインの中の MCP は <code>plugin:&lt;名前&gt;:&lt;MCP&gt;</code> の形のときだけ止まる。</td></tr>
+    <tr><th scope="row">AIDC がまだ知らない MCP</th><td>決定（M27 段階C。要件 Q125、v0.147。2027年1月1日）</td><td>始まりの知らせ（init の <code>mcp_servers</code>）で見つけたら、社員が動く前に止め、外して1回だけ始め直す。作業を止めたままにする案は、CEO が MCP を足すたびに仕事が止まるため採らない。claude.ai のコネクタは、何も指定しないと始まりの知らせに出ないまま、あとからつながった（11回のうち10回は出ず、1回は接続中）。公式の変数 <code>MCP_CONNECTION_NONBLOCKING=0</code> を付けると6回とも出たため、これを付ける。待つのは最長5秒なので、遅れたものはフックで、使おうとした時点に断る。</td></tr>
+    <tr><th scope="row">MCP の「今後も許可」の範囲</th><td>決定（M27 段階C。要件 Q123・Q135。2027年1月1日）</td><td>渡す内容が違っても、同じ操作なら効かせる。「この1回」だけは内容まで同じものに限る。「確認」のルールには負ける。</td></tr>
   </tbody></table></div>
 </section>
 
