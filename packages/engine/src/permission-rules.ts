@@ -25,6 +25,7 @@ import {
   toolCapability,
 } from "@aidc/shared";
 import { toolAllowed } from "./claude-tools.ts";
+import { harmless, splitCommand } from "./command-parts.ts";
 import { addHistory, type Ctx } from "./ops.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
 
@@ -294,6 +295,8 @@ export interface RunRules {
   mcp: { allow: string[]; ask: string[]; deny: string[] };
   /** Manual のとき、CEOへの確認に回すために「確認」として渡すコマンド（CEOが「確認」にしたものではない） */
   promptOnly: string[];
+  /** サンドボックスなしのプロジェクト（すべてのコマンドが外で動くため、outside を見ない） */
+  unfenced: boolean;
 }
 
 /**
@@ -324,7 +327,15 @@ export function rulesForRun(
   const ask = of("ask");
   const promptOnly = o.manual ? outside.filter((c) => !allow.includes(c) && !ask.includes(c)) : [];
   const mcp = { allow: mcpOf("allow"), ask: mcpOf("ask"), deny: mcpOf("deny") };
-  return { allow, ask, deny: of("deny"), outside, promptOnly, mcp };
+  return {
+    allow,
+    ask,
+    deny: of("deny"),
+    outside,
+    promptOnly,
+    mcp,
+    unfenced: o.external === "all" && o.fence === "none",
+  };
 }
 
 const glob = (pattern: string) => {
@@ -342,6 +353,43 @@ const parts = (command: string) => [command.trim(), ...command.split(/&&|\|\||[;
 /** コマンドがルールに当たるか。つないだコマンドは、どれか1つでも当たれば当たるとみなす */
 export const matchesAny = (patterns: readonly string[], command: string) =>
   patterns.some((p) => parts(command).some((c) => glob(p).test(c)));
+
+/** つないでいない1つのコマンドが、ルールに当たるか */
+export const matchesOne = (pattern: string, command: string) => glob(pattern).test(command);
+
+/**
+ * CEOが「許可」にしたコマンドか（通す側）。つないだコマンドは、1つずつすべてが当たるときだけ通す。
+ * サンドボックスの外で動くもの（outside）は、外で動かすルールにも当たるときだけ（Q135 (7)）
+ */
+export function allowedByRules(r: RunRules, command: string, o: { outside: boolean; cwd?: string }): boolean {
+  if (!r.allow.length || matchesAny([...r.deny, ...r.ask], command)) return false;
+  const list = splitCommand(command)?.filter((p) => !harmless(p, o.cwd));
+  return (
+    !!list?.length &&
+    list.every(
+      (p) =>
+        r.allow.some((x) => matchesOne(x, p)) && (!o.outside || r.unfenced || r.outside.some((x) => matchesOne(x, p))),
+    )
+  );
+}
+
+/** このコマンドに当たる「確認」のルールと、それを決めた所 */
+export const askRulesFor = (
+  db: DatabaseSync,
+  o: { employeeId: string; projectId: string },
+  command: string,
+): { scope: RuleScope; pattern: string }[] =>
+  (
+    [
+      { scope: "company", id: "" },
+      { scope: "employee", id: o.employeeId },
+      { scope: "project", id: o.projectId },
+    ] satisfies RuleTarget[]
+  ).flatMap((t) =>
+    rows(db, t)
+      .filter((r) => r.action === "ask" && matchesAny([r.pattern], command))
+      .map((r) => ({ scope: t.scope, pattern: r.pattern })),
+  );
 
 /** MCP の操作が、ルール（その操作か、その MCP 全体）に当たるか */
 export const matchesMcp = (patterns: readonly string[], tool: string) =>

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -129,6 +130,164 @@ test("権限プロンプトに受信箱から答え、今後も許可した操�
     await expect(fence).toContainText("強化");
     await expect(fence.getByRole("radio")).toHaveCount(0);
     expect(fenceOf()).toBe("standard");
+    db.close();
+  } finally {
+    await app.close();
+  }
+});
+
+test("コマンドの確認に答えながら許可ルールに追加し、「確認」のルールを「許可」に変える。スマホでは広い形を選べない", async () => {
+  test.setTimeout(90_000);
+  const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-op-rule-"));
+  const app = await electron.launch({
+    args: [appDir],
+    env: {
+      ...process.env,
+      AIDC_DATA_DIR: dataDir,
+      AIDC_AGENT: "replay",
+      AIDC_SEED: "sample",
+      AIDC_VAULT: "memory",
+      AIDC_TAILSCALE: "fake",
+    },
+  });
+  const shot = async (page: Page, name: string) => {
+    if (process.env.AIDC_SHOTS) await page.screenshot({ path: join(process.env.AIDC_SHOTS, name) });
+  };
+  try {
+    const win = await app.firstWindow();
+    await expect(win.getByRole("button", { name: "高橋 美咲（部長）" })).toBeVisible();
+    const org = await api<{ departments: { id: string; managerId: string | null }[] }>(win, "GET", "/api/org");
+    const dept = org.departments[0];
+    const p = await api<{ id: string; version: number }>(win, "POST", "/api/projects", {
+      title: "タスク管理アプリ",
+      body: "作る",
+      goal: "動く",
+      completionApproval: false,
+    });
+    await api(win, "POST", `/api/projects/${p.id}/request`, { departmentId: dept?.id, version: p.version });
+    const db = new DatabaseSync(join(dataDir, "aidc.sqlite"));
+    db.function("aidc_mask", (v: unknown) => v as string);
+    const run = db.prepare("SELECT id FROM project_runs WHERE project_id = ?").get(p.id) as { id: string };
+    db.prepare("UPDATE project_runs SET phase = 'completed' WHERE id = ?").run(run.id);
+    // 届いたときの印（opOf）と同じ作り方。印が合わないコマンドは、伏せられたものとして扱う
+    const put = (id: string, command: string, o: { outside: boolean; byRule?: boolean }) =>
+      db
+        .prepare(
+          `INSERT INTO op_confirms (id, run_id, agent_run_id, employee_id, role, tool, op_key, label, detail, reason, unsandboxed, by_rule, status)
+           VALUES (?, ?, 'ar-e2e', ?, 'manager', 'Bash', ?, ?, ?, 'ログイン画面の変更を送るため', ?, ?, 'paused')`,
+        )
+        .run(
+          id,
+          run.id,
+          dept?.managerId ?? "",
+          createHash("sha256")
+            .update(`Bash\0${command}${o.outside ? "\n[unsandboxed]" : ""}`)
+            .digest("hex"),
+          o.outside ? "サンドボックスの外でコマンドを実行する" : "コマンドを実行する",
+          command,
+          o.outside ? 1 : 0,
+          o.byRule ? 1 : 0,
+        );
+    const rules = async () =>
+      (
+        await api<{ rules: { pattern: string; action: string; outside: boolean }[] }>(
+          win,
+          "GET",
+          `/api/permission-rules/project?id=${p.id}`,
+        )
+      ).rules;
+    put("op-push", "git push origin aidc/login", { outside: true });
+    await win.reload();
+
+    // 取り消せない操作は「このコマンドだけ」から始まる。広い形を選ぶと、足すルールをその場に示す
+    await openInbox(win);
+    const card = win.getByRole("article", { name: "権限プロンプト：サンドボックスの外でコマンドを実行する" });
+    await expect(card.getByRole("radio", { name: /このプロジェクトでは今後も/ })).toHaveCount(0);
+    await card.getByRole("radio", { name: /^許可ルールに追加/ }).check();
+    const form = card.getByRole("group", { name: "許可する形" });
+    await expect(form.getByRole("radio", { name: /^git push origin aidc\/login/ })).toBeChecked();
+    await expect(card).toContainText("取り消せないことがあります");
+    await expect(card.getByRole("radio", { name: /だけ（ほかのプロジェクトでも）/ })).toBeDisabled();
+    await form.getByRole("radio", { name: /^git push \*/ }).check();
+    await expect(card).toContainText("追加するルール：git push * を「許可」、サンドボックスの外で動かす");
+    await card.scrollIntoViewIfNeeded();
+    await shot(win, "op-rule-1-add.png");
+    // 直した形が空なら押せず、当たらない形は断る
+    await form.getByRole("button", { name: "文字を直す" }).click();
+    const text = form.getByRole("textbox", { name: /^直した形/ });
+    const go = card.getByRole("button", { name: "許可して追加" });
+    await text.fill("");
+    await expect(go).toBeDisabled();
+    await text.fill("git pull *");
+    await go.click();
+    await expect(card).toContainText("今回のコマンドに当たる形で入力してください");
+    expect(await rules()).toEqual([]);
+    await text.fill("git push origin *");
+    await shot(win, "op-rule-2-edit.png");
+    await go.click();
+    await expect(card).toBeHidden();
+    await win.getByRole("region", { name: "Message" }).getByRole("button", { name: "すべて" }).click();
+    await expect(card).toContainText("許可しました（git push origin * を許可ルールに追加）");
+    expect(await rules()).toEqual([{ pattern: "git push origin *", action: "allow", outside: true }]);
+
+    // 「確認」のルールで届いたものは、この1回か、次から確認しないか
+    const now = await api<{ version: string }>(win, "GET", `/api/permission-rules/project?id=${p.id}`);
+    await api(win, "PUT", `/api/permission-rules/project?id=${p.id}`, {
+      rules: [{ pattern: "npx cf deploy --prebuilt *", action: "ask", outside: true }],
+      version: now.version,
+    });
+    put("op-ask", "npx cf deploy --prebuilt --message a", { outside: false, byRule: true });
+    db.prepare("UPDATE op_confirms SET unsandboxed = 1 WHERE id = 'op-ask'").run();
+    await win.reload();
+    await openInbox(win);
+    const ask = win.getByRole("article", { name: "権限プロンプト：コマンドを実行する" });
+    await expect(ask).toContainText("プロジェクトの許可ルールが「確認」のため");
+    await expect(ask.getByRole("radio")).toHaveCount(2);
+    await ask.getByRole("radio", { name: /^次から確認しない/ }).check();
+    await expect(ask).toContainText("npx cf deploy --prebuilt * を「確認」から「許可」に変えます");
+    await ask.scrollIntoViewIfNeeded();
+    await shot(win, "op-rule-3-ask.png");
+    await ask.getByRole("button", { name: "許可", exact: true }).click();
+    await expect(ask).toBeHidden();
+    expect(await rules()).toEqual([{ pattern: "npx cf deploy --prebuilt *", action: "allow", outside: true }]);
+
+    // つないだコマンドは1つずつ選ぶ
+    put("op-chain", "npm run build && npm test", { outside: true });
+    await win.reload();
+    await openInbox(win);
+    await card.getByRole("radio", { name: /^許可ルールに追加/ }).check();
+    await expect(card.getByRole("group", { name: /^許可する形（/ })).toHaveCount(2);
+    await card.getByRole("group", { name: "許可する形（2つ目）" }).getByRole("radio", { name: "追加しない" }).check();
+    await expect(card).toContainText("追加するルール：npm run * を「許可」");
+    await card.scrollIntoViewIfNeeded();
+    await shot(win, "op-rule-4-chain.png");
+
+    // スマホ：広い形は選べず、同じコマンドだけを今後も許可できる
+    const pairing = await api<{ url: string }>(win, "POST", "/api/devices/pairings");
+    const opened = app.waitForEvent("window");
+    await app.evaluate(({ BrowserWindow }, url) => {
+      const w = new BrowserWindow({ width: 393, height: 852, webPreferences: { partition: "phone" } });
+      w.webContents.setUserAgent(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Mobile/15E148 Safari/604.1",
+      );
+      void w.loadURL(url);
+    }, pairing.url);
+    const phone = await opened;
+    await phone.waitForLoadState();
+    await phone.getByRole("button", { name: "登録を申し込む" }).click();
+    await expect(phone.getByText("PCの許可を待っています")).toBeVisible();
+    const waiting = (await api<{ id: string; version: number }[]>(win, "GET", "/api/devices")).at(-1);
+    await api(win, "POST", `/api/devices/${waiting?.id}/approve`, { version: waiting?.version });
+    const small = phone.getByRole("article", { name: "権限プロンプト：サンドボックスの外でコマンドを実行する" });
+    await phone
+      .getByRole("navigation", { name: "画面の切り替え" })
+      .getByRole("button", { name: /受信箱/ })
+      .click({ timeout: 30_000 });
+    await expect(small.getByRole("radio")).toHaveCount(3);
+    await small.getByRole("radio", { name: /このプロジェクトでは今後も/ }).check();
+    await expect(small).toContainText("広く許すのは、PC で行います");
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await shot(phone, "op-rule-5-phone.png");
     db.close();
   } finally {
     await app.close();

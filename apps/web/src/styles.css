@@ -6286,6 +6286,78 @@ html.phone .cap-lack {
   color: var(--text);
   background: var(--surface-2);
 }
+/* 答えながら許可ルールに足す欄（Q135 (7)）。「許可ルールに追加」の選択肢に続く入れ子として下げる */
+.op-add {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 8px 0 8px 32px;
+  font-size: 13px;
+}
+.op-add fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.op-add legend {
+  margin: 0 0 4px;
+  padding: 0;
+  font-weight: 600;
+}
+.op-add label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.op-add label > span {
+  min-width: 0;
+}
+.op-add label.off {
+  cursor: default;
+  color: var(--text-3);
+}
+.op-add label input {
+  flex: none;
+  margin: 4px 0 0;
+  accent-color: var(--accent);
+}
+.op-add .sub {
+  display: block;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.op-add .from {
+  margin: 0;
+}
+.op-add code,
+.opt .impact code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+.op-add .pat-l {
+  margin-left: 24px;
+  padding: 8px 0 0;
+  color: var(--text-2);
+}
+.op-add .pat {
+  width: calc(100% - 24px);
+  max-width: 440px;
+  min-height: 32px;
+  margin: 4px 0 0 24px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 13px;
+}
+.op-add .link {
+  display: block;
+  margin: 0 0 4px 24px;
+}
 .op-rule {
   display: grid;
   gap: 4px;

@@ -9,10 +9,11 @@ import { isAbsolute, relative, resolve } from "node:path";
 import type { OpConfirm, OpRule, OpScope, PermissionMode } from "@aidc/shared";
 import { foundLateMcp, mcpToolLabel, unexpectedMcpTool } from "./claude-tools.ts";
 import { addHistory, addManagerEvent, type Ctx } from "./ops.ts";
-import { matchesAny, matchesMcp, matchesPlain } from "./permission-rules.ts";
+import { allowedByRules, matchesAny, matchesMcp, matchesPlain } from "./permission-rules.ts";
+import { applyRuleAnswer, type Grant, type OfferInput, type RuleAnswer, ruleOffer } from "./rule-offer.ts";
 import { settingValue } from "./setting-values.ts";
 import type { Caller } from "./tools.ts";
-import { all, newId, now, OperationError, one, run, STALE_MESSAGE } from "./util.ts";
+import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
 
 /** 確認の道具の名前（AIDC の道具の口に出す。Claude Code が確認の道具に使うものは社員には見えない） */
 export const PROMPT_TOOL = "permission_prompt";
@@ -286,6 +287,28 @@ function useRule(ctx: Ctx, rule: RuleRow) {
   );
 }
 
+/** CEOが許可ルールで「許可」にしたコマンドか。サンドボックスの外で動くものは、外で動かすルールにも当たるときだけ */
+const ruleAllows = (caller: Caller, op: Op): boolean => {
+  const command = commandOf(op);
+  if (command === undefined || !caller.rules || (widens(op) && !op.unsandboxed)) return false;
+  return allowedByRules(caller.rules, command, { outside: op.unsandboxed, cwd: caller.cwd });
+};
+
+/** 確認の答えで変えた許可ルールを、動いている社員にもその場で効かせる（Claude Code には次の起動から渡る） */
+function applyGrant(caller: Caller, g: Grant) {
+  const r = caller.rules;
+  if (!r) return;
+  const all = [...g.added, ...g.changed];
+  const changed = g.changed.map((x) => x.pattern);
+  caller.rules = {
+    ...r,
+    allow: [...r.allow, ...all.map((x) => x.pattern)],
+    ask: r.ask.filter((x) => !changed.includes(x)),
+    outside: [...r.outside, ...all.filter((x) => x.outside).map((x) => x.pattern)],
+  };
+  caller.granted = [...(caller.granted ?? []), ...g.added.map((x) => x.pattern)];
+}
+
 const allowRule = (ctx: Ctx, caller: Caller, op: Op): boolean => {
   const rule = matchRule(ctx, caller, op);
   if (!rule) return false;
@@ -371,7 +394,12 @@ export async function hookDecision(
     }
     return out("allow", "CEOが許した操作です");
   }
-  if (!widens(op) && !goesToPrompt(caller, op) && allowRule(ctx, caller, op)) {
+  // この起動の間に許可ルールへ足したコマンドは、まだ Claude Code に渡っていないので、ここで通す
+  const justAdded =
+    !!caller.granted?.length &&
+    !!caller.rules &&
+    ruleAllows({ ...caller, rules: { ...caller.rules, allow: caller.granted } }, op);
+  if (!widens(op) && !goesToPrompt(caller, op) && (justAdded || allowRule(ctx, caller, op))) {
     if (isMcpOp(tool) ? caller.rules?.mcp.ask.length : caller.rules?.ask.length) {
       caller.hookAllowed ??= new Set();
       caller.hookAllowed.add(op.key);
@@ -381,7 +409,7 @@ export async function hookDecision(
   return {};
 }
 
-type Answer = { allow: boolean; comment: string };
+type Answer = { allow: boolean; comment: string; grant?: Grant };
 const waiters = new Map<string, (a: Answer) => void>();
 
 const json = (v: unknown) => JSON.stringify(v);
@@ -411,8 +439,8 @@ export async function permissionPrompt(
   const byRule = askedByRule(caller, op);
   const command = commandOf(op);
   // 権限モードに従うはずの操作を「確認」として渡したもの（Manual）のうち、CEOが「許可」にしたものは通す
-  if (command !== undefined && !byRule && !widens(op) && caller.rules && matchesPlain(caller.rules.allow, command))
-    return allow();
+  // サンドボックスの外で動かす指定も、CEOが「許可」と「外で動かす」の両方を決めたコマンドなら通す（Q135 (7)）
+  if (!byRule && ruleAllows(caller, op)) return allow();
   if (allowRule(ctx, caller, op)) return allow();
   // サンドボックスの外で動かすコマンド（Q136）は、外で動くことを確認に示し、スマホでは本人確認を求める
   const outside = op.unsandboxed || (command !== undefined && matchesAny(caller.rules?.outside ?? [], command));
@@ -506,6 +534,7 @@ export async function permissionPrompt(
     changed(ctx, r.project_id);
     return deny(PAUSE_MESSAGE);
   }
+  if (answer.grant) applyGrant(caller, answer.grant);
   return answer.allow ? allow() : deny(deniedText(answer.comment));
 }
 
@@ -552,7 +581,7 @@ const SCOPES: OpScope[] = ["once", "task", "project"];
 export function answerOpConfirm(
   ctx: Ctx,
   id: string,
-  input: { version: number; allow: boolean; scope?: OpScope; comment?: string },
+  input: { version: number; allow: boolean; scope?: OpScope; comment?: string; rule?: RuleAnswer },
 ): OpConfirm {
   const row = one<{
     status: string;
@@ -578,23 +607,31 @@ export function answerOpConfirm(
     throw new OperationError(STALE_MESSAGE, 409, true);
   const scope: OpScope = input.allow ? (input.scope ?? "once") : "once";
   if (!SCOPES.includes(scope)) throw new OperationError("許可の範囲を選んでください");
+  if (input.rule && scope !== "once") throw new OperationError("許可の範囲を選んでください");
   if (row.by_rule === 1 && scope !== "once")
     throw new OperationError("許可ルールで「確認」にした操作は、毎回確認します。許可できるのは「この1回」だけです");
   const comment = (input.comment ?? "").trim().slice(0, 1000);
   const r = one<{ project_id: string }>(ctx.db, "SELECT project_id FROM project_runs WHERE id = ?", row.run_id);
   const live = row.status === "open" && waiters.has(id);
-  const res = run(
-    ctx.db,
-    "UPDATE op_confirms SET status = ?, scope = ?, comment = ?, version = version + 1, decided_at = ?, decided_device = ? WHERE id = ? AND version = ?",
-    input.allow ? "allowed" : "denied",
-    input.allow ? scope : "",
-    comment,
-    now(),
-    ctx.device ?? null,
-    id,
-    input.version,
-  );
-  if (Number(res.changes) === 0) throw new OperationError(STALE_MESSAGE, 409, true);
+  // 許可ルールを変えて許すときは、ルールが変えられなければ答えも残さない
+  const grant = tx(ctx.db, () => {
+    const g =
+      input.allow && input.rule && r ? applyRuleAnswer(ctx, offerInput(row, r.project_id), input.rule) : undefined;
+    const res = run(
+      ctx.db,
+      "UPDATE op_confirms SET status = ?, scope = ?, rule_text = ?, comment = ?, version = version + 1, decided_at = ?, decided_device = ? WHERE id = ? AND version = ?",
+      input.allow ? "allowed" : "denied",
+      input.allow ? scope : "",
+      g?.text ?? "",
+      comment,
+      now(),
+      ctx.device ?? null,
+      id,
+      input.version,
+    );
+    if (Number(res.changes) === 0) throw new OperationError(STALE_MESSAGE, 409, true);
+    return g;
+  });
   // 決まりを残す：今後も・この作業の間は常に、この1回は待っている社員がもういないとき（再開して同じ操作をしたら通す）
   // サンドボックスの中のコマンドに許可するドメインを足す操作は、この作業の間・今後もでは、ドメインごとの決まりにする（v0.112）
   const domains = row.domains ? row.domains.split(",").filter(Boolean) : [];
@@ -628,7 +665,7 @@ export function answerOpConfirm(
   addHistory(ctx, {
     kind: input.allow ? "op:allowed" : "op:denied",
     summary: input.allow
-      ? `CEOが操作を許可（${SCOPE_LABEL[scope]}）：${row.label}（${row.detail.slice(0, 120)}）`
+      ? `CEOが操作を許可（${grant?.text ?? SCOPE_LABEL[scope]}）：${row.label}（${row.detail.slice(0, 120)}）`
       : `CEOが操作を却下：${row.label}（${row.detail.slice(0, 120)}）${comment ? `。理由：${comment}` : ""}`,
     actorId: row.employee_id,
     runId: row.run_id,
@@ -636,7 +673,7 @@ export function answerOpConfirm(
     device: ctx.device ?? null,
     data: { confirmId: id, scope },
   });
-  if (live) waiters.get(id)?.({ allow: input.allow, comment });
+  if (live) waiters.get(id)?.({ allow: input.allow, comment, grant });
   else resumeAfter(ctx, row, input.allow, comment);
   changed(ctx, r?.project_id);
   ctx.kick();
@@ -713,8 +750,10 @@ interface ConfirmRow {
   unsandboxed: number;
   domains: string;
   by_rule: number;
+  op_key: string;
   status: OpConfirm["status"];
   scope: OpScope | "";
+  rule_text: string;
   comment: string;
   version: number;
   created_at: string;
@@ -723,7 +762,7 @@ interface ConfirmRow {
 
 const CONFIRM_SELECT = `
   SELECT c.id, c.run_id, r.project_id, p.title AS project_title, r.department_id, c.employee_id, c.role, c.task_id,
-         s.seq AS step_seq, c.tool, c.label, c.detail, c.reason, c.unsandboxed, c.domains, c.by_rule, c.status, c.scope, c.comment, c.version,
+         s.seq AS step_seq, c.tool, c.label, c.detail, c.reason, c.unsandboxed, c.domains, c.by_rule, c.op_key, c.status, c.scope, c.rule_text, c.comment, c.version,
          c.created_at, c.decided_at
     FROM op_confirms c
     JOIN project_runs r ON r.id = c.run_id
@@ -731,7 +770,33 @@ const CONFIRM_SELECT = `
     LEFT JOIN tasks t ON t.id = c.task_id
     LEFT JOIN plan_steps s ON s.id = t.step_id`;
 
-function toView(r: ConfirmRow, waitMs = OP_WAIT_MS): OpConfirm {
+/** 保存した確認から、許可ルールを決めるのに使うものを取り出す */
+const offerInput = (
+  r: Pick<ConfirmRow, "tool" | "op_key" | "detail" | "unsandboxed" | "domains" | "by_rule" | "employee_id" | "run_id">,
+  projectId: string,
+): OfferInput => ({
+  // 秘密の値を伏せて保存したコマンドは、元の文字が分からないため、ルールにしない
+  tool: isWhole(r) ? r.tool : "",
+  detail: r.detail,
+  unsandboxed: r.unsandboxed === 1,
+  domains: r.domains ? r.domains.split(",") : [],
+  byRule: r.by_rule === 1,
+  employeeId: r.employee_id,
+  runId: r.run_id,
+  projectId,
+});
+/** 保存したコマンドが、届いたときのままか（印を作り直して比べる） */
+const isWhole = (r: Pick<ConfirmRow, "tool" | "op_key" | "detail" | "domains">) =>
+  [true, false].some(
+    (dangerouslyDisableSandbox) =>
+      opOf(r.tool, {
+        command: r.detail,
+        dangerouslyDisableSandbox,
+        allowed_domains: r.domains ? r.domains.split(",") : [],
+      }).key === r.op_key,
+  );
+
+function toView(db: Ctx["db"], r: ConfirmRow, waitMs = OP_WAIT_MS): OpConfirm {
   return {
     id: r.id,
     runId: r.run_id,
@@ -756,12 +821,14 @@ function toView(r: ConfirmRow, waitMs = OP_WAIT_MS): OpConfirm {
     decidedAt: r.decided_at,
     waitUntil: r.status === "open" ? new Date(Date.parse(r.created_at) + waitMs).toISOString() : null,
     byRule: r.by_rule === 1,
+    ruleText: r.rule_text,
+    offer: r.status === "open" || r.status === "paused" ? ruleOffer(db, offerInput(r, r.project_id)) : null,
   };
 }
 
 export function opConfirmView(db: Ctx["db"], id: string): OpConfirm | undefined {
   const r = one<ConfirmRow>(db, `${CONFIRM_SELECT} WHERE c.id = ?`, id);
-  return r && toView(r);
+  return r && toView(db, r);
 }
 
 /** 受信箱に出す確認：答えを待っているものと、最近答えたもの（新しい順） */
@@ -774,7 +841,7 @@ export function opConfirms(db: Ctx["db"], opts: { projectId?: string; limit?: nu
     opts.projectId ?? null,
     opts.limit ?? 50,
   );
-  return rows.map((r) => toView(r));
+  return rows.map((r) => toView(db, r));
 }
 
 /** プロジェクトの許可ルールなどの決まり（取り消していないもの） */

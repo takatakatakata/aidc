@@ -1410,6 +1410,14 @@ export const migrations: readonly Migration[] = [
        WHERE json_valid(capabilities) AND (capabilities LIKE '%"skill:%' OR capabilities LIKE '%"plugin:%');
     `,
   },
+  {
+    version: 43,
+    description: "権限プロンプトに答えるときに、一緒に変えた許可ルールを残す（Q135、M28 段階B）",
+    sql: `
+      -- 画面に示す文（「git push * を許可ルールに追加」など）。ルールそのものは permission_rules に入る
+      ALTER TABLE op_confirms ADD COLUMN rule_text TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

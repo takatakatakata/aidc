@@ -226,6 +226,7 @@ export {
   restoredAt,
   restoreMessage,
 } from "./restore.ts";
+export type { RuleAnswer } from "./rule-offer.ts";
 export { SAFETY_LIMITS, type SafetyConnection, safetyDevices } from "./safety.ts";
 export { SLOT_GRACE_MS, startWaiting, tickSchedules } from "./schedule.ts";
 export {

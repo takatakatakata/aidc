@@ -90,6 +90,7 @@ import {
   proposalOf,
   publishExpo,
   queries,
+  type RuleAnswer,
   recordMcp,
   registerSecret,
   registerTokenSecret,
@@ -1049,6 +1050,17 @@ export function createApp(deps: AppDeps) {
 
   // 権限プロンプトと権限モード（Q123）
   app.get("/api/op-confirms", (c) => c.json(opConfirms(db(), { projectId: c.req.query("projectId") || undefined })));
+  const ruleAnswer = (v: unknown): RuleAnswer | undefined => {
+    if (v === undefined || v === null) return undefined;
+    const r = v as { kind?: unknown; to?: unknown; rules?: unknown };
+    if (r.kind === "allow") return { kind: "allow" };
+    if (r.kind !== "add" || !Array.isArray(r.rules)) throw new OperationError("許可ルールの形が正しくありません");
+    return {
+      kind: "add",
+      to: r.to === "employee" ? "employee" : "project",
+      rules: r.rules.map((x) => ({ command: String(x?.command ?? ""), pattern: String(x?.pattern ?? "") })),
+    };
+  };
   const answerOp = async (c: Context<Env>, outside: boolean) => {
     const b = await json(c);
     const id = c.req.param("id") ?? "";
@@ -1061,8 +1073,12 @@ export function createApp(deps: AppDeps) {
         "サンドボックスの外で動く操作と、通信先を足す操作の許可は、本人確認をしてから行います",
         403,
       );
+    // 許可ルールを一緒に変えるのは、制限を緩める変更なので PC だけで行う（Q135 (6)）
+    const rule = allow ? ruleAnswer(b.rule) : undefined;
+    if (rule) pcOnlyRoute(c, "許可ルールへの追加");
     return c.json(
       answerOpConfirm(ctx(c), id, {
+        rule,
         version: Number(b.version),
         allow,
         scope: typeof b.scope === "string" ? (b.scope as OpScope) : undefined,

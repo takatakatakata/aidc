@@ -143,6 +143,7 @@ describe("許可ルールの保存", () => {
       deny: ["gh repo delete *"],
       outside: ["git push *"],
       promptOnly: [],
+      unfenced: false,
       mcp: { allow: [], ask: [], deny: [] },
     });
     expect(permissionRules(db, project).others.map((o) => [o.scope, o.rules.length])).toEqual([

@@ -131,6 +131,8 @@ export type Caller = {
   hookAllowed?: Set<string>;
   /** フックの中でCEOが許した操作の印（すぐあとに同じ操作の確認が届いても、2回聞かない） */
   answered?: Set<string>;
+  /** 起動のあとに、確認の答えで許可ルールに足したコマンド。Claude Code には次の起動から渡るため、それまではフックで通す（Q135 (7)） */
+  granted?: string[];
 };
 
 export interface ToolDef {

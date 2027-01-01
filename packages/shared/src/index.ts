@@ -1203,6 +1203,30 @@ export interface OpConfirm {
   waitUntil: string | null;
   /** 許可ルールの「確認」で届いた（毎回聞くため、答えは「この1回」だけ。Q135 (4)） */
   byRule: boolean;
+  /** 一緒に変えた許可ルール（「git push * を許可ルールに追加」など。変えていなければ空） */
+  ruleText: string;
+  /** 許可ルールに足す・「確認」を「許可」に変えるときに選べるもの（答えを待つコマンドだけ。Q135 (7)） */
+  offer: RuleOffer | null;
+}
+
+/** 権限プロンプトに答えるときに、許可ルールをどう変えられるか（Q135 (7)） */
+export interface RuleOffer {
+  /** まだ許可していないコマンド。つないだコマンドは1つずつ */
+  parts: {
+    command: string;
+    /** 「ここまで同じコマンド」の形（git push * など）。出せなければ null */
+    wide: string | null;
+    /** wide を出さない理由。runs は中で何でも実行できる、deletes は消す操作 */
+    why: "" | "runs" | "deletes";
+    /** あとから取り消せないことがある（公開・送信・削除） */
+    irreversible: boolean;
+  }[];
+  /** 「サンドボックスの外で動かす」も一緒に足す（社員ごとには決められない） */
+  outside: boolean;
+  /** 当たっている「確認」のルール */
+  asks: { scope: RuleScope; pattern: string }[];
+  /** asks をここで「許可」に変えられる（会社全体のルールは設定で変える） */
+  canAllow: boolean;
 }
 
 /** CEOが許した操作の決まり（このプロジェクトでは今後も、など） */

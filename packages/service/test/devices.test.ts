@@ -11,6 +11,7 @@ import type {
   Device,
   DevicePairing,
   MobileStatus,
+  OpConfirm,
   Org,
   PermissionRules,
   ProjectDetail,
@@ -159,6 +160,36 @@ describe("端末の登録", () => {
     expect(((await (await t.pc("GET", "/api/command-uses")).json()) as CommandUse[])[0]?.commands).toContain(
       "git push *",
     );
+  });
+
+  it("確認に答えながら許可ルールに足せるのはPCだけ（Q135 (7)）", async () => {
+    const t = setup();
+    await t.approve((await t.pair("確認の試験")).device);
+    const { id } = t.project("running");
+    t.store.db.prepare("UPDATE projects SET fence = 'none' WHERE id = ?").run(id);
+    const run = queries.project(t.store.db, id)?.run;
+    const who = queries.org(t.store.db).departments[0]?.managerId ?? "";
+    t.store.db
+      .prepare(
+        `INSERT INTO op_confirms (id, run_id, agent_run_id, employee_id, role, tool, op_key, label, detail, status)
+         VALUES ('op-1', ?, 'ar-1', ?, 'manager', 'Bash', ?, 'コマンドを実行する', 'npm run build', 'paused')`,
+      )
+      .run(run?.id ?? "", who, createHash("sha256").update("Bash\0npm run build").digest("hex"));
+    const body = {
+      version: 1,
+      allow: true,
+      rule: { kind: "add", to: "employee", rules: [{ command: "npm run build", pattern: "npm run *" }] },
+    };
+    const path = "/api/op-confirms/op-1/answer";
+    const no = await t.phone("POST", path, body);
+    expect(no.status).toBe(403);
+    expect(((await no.json()) as { error: string }).error).toBe("許可ルールへの追加はPCで行います");
+    expect((await t.pc("POST", path, { ...body, rule: { kind: "x" } })).status).toBe(400);
+    const ok = (await (await t.pc("POST", path, body)).json()) as OpConfirm;
+    expect(ok).toMatchObject({ status: "allowed", ruleText: "npm run * を許可ルールに追加" });
+    const rules = (await (await t.pc("GET", `/api/permission-rules/employee?id=${who}`)).json()) as PermissionRules;
+    expect(rules.rules).toEqual([{ pattern: "npm run *", action: "allow", outside: false }]);
+    t.done();
   });
 
   it("QRコードで申し込み、PCで許可すると操作できる。QRコードは1回しか使えない", async () => {
