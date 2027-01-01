@@ -9,7 +9,7 @@ import {
   type Page,
   test,
 } from "@playwright/test";
-import { officeRoom, officeSeat, officeState } from "./ui.ts";
+import { officeRoom, officeSeat, officeState, officeStill } from "./ui.ts";
 
 // タブレット（M11②）：iPad の大きさで、iPad の Safari と同じく Mac と名乗り、タッチできる点を5つにしたブラウザーで
 // PCに出したQRコードの URL を開き、登録するとPCと同じ構成（オフィス・ツールバー）が出ることを確かめる。
@@ -265,7 +265,7 @@ test("タブレット：指で社員を選び、2本指で拡大・縮小し、M
     await expect(tablet.getByRole("button", { name: "全体に戻る" })).toHaveCount(0);
 
     // 2本指で拡大・縮小する（ページ全体は拡大しない）
-    await tablet.waitForTimeout(800);
+    await officeStill(tablet);
     const before = await viewOf(tablet);
     await touch.pinch([560, 330], 100, 200);
     const zoomed = await viewOf(tablet);
@@ -285,7 +285,6 @@ test("タブレット：指で社員を選び、2本指で拡大・縮小し、M
 
     // レイアウトの変更：社員は指でつかんで席を入れ替え、部署は札を押して行き先を押す。変更中も2本指で拡大できる
     await touch.tap(...(await center(tablet, "全体を表示")));
-    await tablet.waitForTimeout(800);
     await touch.tap(...(await center(tablet, "レイアウトを変更")));
     const bar = tablet.getByRole("region", { name: "レイアウトの変更" });
     await expect(bar).toBeVisible();
@@ -301,7 +300,7 @@ test("タブレット：指で社員を選び、2本指で拡大・縮小し、M
     await touch.pinch([ax, ay], 80, 120);
     expect((await viewOf(tablet)).scale).toBeGreaterThan(still.scale * 1.2);
     await touch.tap(...(await center(tablet, "全体を表示")));
-    await tablet.waitForTimeout(800);
+    await expect.poll(() => viewOf(tablet)).toEqual(still);
     await touch.tap(...(await center(tablet, "企画部の部屋")));
     await expect(bar.getByText("企画部の移動先を選びます")).toBeVisible();
     await touch.tap(...(await officeRoom(tablet, 1)));

@@ -36,22 +36,43 @@ export const officeState = (win: Page) =>
     } as { rooms: Record<string, number>; seats: Record<string, number> };
   });
 
-/** 席にいる社員の、画面の位置と、オフィスの拡大率 */
-export const officeSeat = (win: Page, name: string) =>
-  win.evaluate((name) => {
+/**
+ * オフィスの表示が止まるのを待つ。name を渡すと、その社員が描かれた位置も止まるのを待ち、その位置を返す。
+ * 表示位置も社員の位置も1コマごとに動くため、続く2コマで同じになったことで見分ける。Mac が混んでいるとコマの間が
+ * 空くので、決まった時間だけ待つと、動いている途中や描き直す前の古い位置を読むことがある
+ */
+export const officeStill = (win: Page, name?: string) =>
+  win.evaluate(async (name) => {
     const e = (window as unknown as { __aidcOffice: OfficeView }).__aidcOffice;
-    const h = [...e.actors.values()].find((a) => a.p.name === name)?.screen?.hit;
-    if (!h) throw new Error(`${name}がオフィスにいません`);
-    return [(h.x + h.w / 2) * e.scale + e.panX, (h.y + h.h / 2) * e.scale + e.panY, e.scale] as [
-      number,
-      number,
-      number,
-    ];
+    // オフィスは先に次のコマを頼んでいるので、ここに来たときには、そのコマを描き終えている
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    const read = () => {
+      const hit = name ? [...e.actors.values()].find((a) => a.p.name === name)?.screen?.hit : undefined;
+      return { scale: e.scale, panX: e.panX, panY: e.panY, hit: hit ?? null };
+    };
+    const end = performance.now() + 20_000;
+    await frame();
+    let last = read();
+    while (performance.now() < end) {
+      await frame();
+      const now = read();
+      if (JSON.stringify(now) === JSON.stringify(last)) return now;
+      last = now;
+    }
+    throw new Error(`オフィスの表示が止まりません：${JSON.stringify(last)}`);
   }, name);
 
+/** 席にいる社員の、画面の位置と、オフィスの拡大率（社員を座らせて止める、レイアウトの変更中に使う） */
+export const officeSeat = async (win: Page, name: string): Promise<[number, number, number]> => {
+  const { scale, panX, panY, hit } = await officeStill(win, name);
+  if (!hit) throw new Error(`${name}がオフィスにいません`);
+  return [(hit.x + hit.w / 2) * scale + panX, (hit.y + hit.h / 2) * scale + panY, scale];
+};
+
 /** 部屋（左から0）の中ほどの、画面の位置 */
-export const officeRoom = (win: Page, index: number) =>
-  win.evaluate((i) => {
+export const officeRoom = async (win: Page, index: number) => {
+  await officeStill(win);
+  return win.evaluate((i) => {
     const e = (window as unknown as { __aidcOffice: OfficeView }).__aidcOffice;
     const r = e.L.deptRooms[i];
     if (!r) throw new Error("部屋がありません");
@@ -59,3 +80,4 @@ export const officeRoom = (win: Page, index: number) =>
     const y = 6;
     return [(e.L.OX + (x - y) * 20) * e.scale + e.panX, (e.L.OY + (x + y) * 10) * e.scale + e.panY] as [number, number];
   }, index);
+};
