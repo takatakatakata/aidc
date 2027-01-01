@@ -668,6 +668,31 @@ add("touch:" + ("ontouchstart" in window));
     expect(r.steps.join("\n")).toContain("#out の文字：module ok");
   }, 60_000);
 
+  it("矢印キーを押し続けても、1人分の画面の描画が止まらない", async () => {
+    const root = workspace();
+    writeFileSync(
+      join(root, "loop.html"),
+      "<!doctype html><p>loop</p><script>window.n = 0; (function f() { n++; requestAnimationFrame(f); })();</script>",
+    );
+    const r = await checkInBrowser(
+      root,
+      normalizeInput(root, {
+        file: "loop.html",
+        width: 1280,
+        steps: [
+          { wait: 0.3 },
+          { key: "ArrowRight", action: "down" },
+          { wait: 0.3 },
+          { eval: "window.at = n" },
+          { wait: 1 },
+          { eval: "n - at > 10" },
+          { key: "ArrowRight", action: "up" },
+        ],
+      }),
+    );
+    expect(r.steps.join("\n")).toContain("式の結果：true");
+  }, 60_000);
+
   it("社員のサーバーを開け、ほかのポートとこの Mac の外への通信は止める", async () => {
     const other = createServer((_q, res) => res.end("other")).listen(0, "127.0.0.1");
     await new Promise((r) => other.once("listening", r));

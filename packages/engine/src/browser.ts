@@ -930,8 +930,9 @@ export async function checkInBrowser(
     // タッチを送る手順があるときは、開く前に指で触れる画面として見せる（ページが読み込みのときに確かめるため）
     if ((input.steps ?? []).some((st) => "touch" in st && st.who === who))
       await s("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
-    // 2人とも、手前にある画面として動かす（後ろに回った画面では、入力欄や描画が止まるアプリがあるため）
-    if (who) await s("Emulation.setFocusEmulationEnabled", { enabled: true });
+    // 手前にある画面として動かす。後ろに回った画面では入力欄や描画が止まるアプリがあり、
+    // 1人分の画面でも、矢印キーを押し続けると描画が止まるため（技術検証 M27 t6）
+    await s("Emulation.setFocusEmulationEnabled", { enabled: true });
     const waitLoad = async (before: number) => {
       for (let t = 0; t < 150 && loaded <= before; t++) await sleep(100);
       if (loaded <= before) res.steps.push(`${at}読み込みの完了を15秒待ちましたが、届きませんでした`);

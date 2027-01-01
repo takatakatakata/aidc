@@ -1,0 +1,45 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>コインひろい</title>
+<style>body{margin:16px;font-family:sans-serif}canvas{border:1px solid #888;display:block}</style>
+<h1>コインひろい</h1>
+<p>→ と ← を押している間、動きます。スペースでジャンプ。黄色いコインは1枚1点。赤いトゲに当たるとゲームオーバー。R で最初から（0点）。緑の旗でクリア。</p>
+<canvas id="c" width="640" height="240"></canvas>
+<script>
+(() => {
+  const g = document.getElementById("c").getContext("2d");
+  const keys = new Set();
+  let s, score = 0;
+  const reset = () => { s = { x: 40, y: 0, v: 0, coins: [180, 260], over: "", }; };
+  reset();
+  addEventListener("keydown", (e) => {
+    if (e.key === " ") { e.preventDefault(); if (s.y === 0 && !s.over) s.v = 460; }
+    if (e.key.toLowerCase() === "r") reset();
+    keys.add(e.key);
+  });
+  addEventListener("keyup", (e) => keys.delete(e.key));
+  let last = performance.now();
+  const step = (t) => {
+    const d = Math.min(0.05, (t - last) / 1000);
+    last = t;
+    if (!s.over) {
+      if (keys.has("ArrowRight")) s.x += 220 * d;
+      if (keys.has("ArrowLeft")) s.x = Math.max(0, s.x - 220 * d);
+      s.v -= 1200 * d;
+      s.y = Math.max(0, s.y + s.v * d);
+      if (s.y === 0) s.v = Math.max(0, s.v);
+      s.coins = s.coins.filter((c) => { const hit = Math.abs(c - s.x) < 20 && s.y < 30; if (hit) score += 2; return !hit; });
+      if (Math.abs(400 - s.x) < 18 && s.y < 22) s.over = "ゲームオーバー（R で最初から）";
+      if (Math.abs(560 - s.x) < 10 && s.y < 60 && keys.has("ArrowUp")) s.over = "クリア";
+    }
+    g.fillStyle = "#eef"; g.fillRect(0, 0, 640, 240);
+    g.fillStyle = "#774"; g.fillRect(0, 200, 640, 40);
+    g.fillStyle = "#fc0"; for (const c of s.coins) { g.beginPath(); g.arc(c + 10, 185, 8, 0, 7); g.fill(); }
+    g.fillStyle = "#d22"; g.beginPath(); g.moveTo(400, 200); g.lineTo(410, 178); g.lineTo(420, 200); g.fill();
+    g.fillStyle = "#2a5"; g.fillRect(560, 140, 4, 60); g.fillRect(564, 140, 22, 14);
+    g.fillStyle = "#25c"; g.fillRect(s.x, 180 - s.y, 20, 20);
+    g.fillStyle = "#000"; g.font = "16px sans-serif"; g.fillText(`得点：${score}`, 10, 22); g.fillText(s.over, 220, 90);
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+})();
+</script></html>

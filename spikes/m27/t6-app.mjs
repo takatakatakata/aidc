@@ -2,7 +2,9 @@
 // 「AIDC の道具（check_in_browser）」と「標準で試す（Playwright）」の2つのプロジェクトで同時に行い、見つけた不具合・確認の数・時間を比べる。
 // プラグインは入れない。claude の前に薄い台本をはさみ、試験用に入っている Playwright の `playwright mcp` を、公式のプラグインと同じ形で見せる。
 //   pnpm build && node --experimental-transform-types spikes/m27/t6-app.mjs
-// OFFICIAL=1 を付けると、CEO が Claude Code に入れた公式のプラグインをそのまま使い、標準の側だけを動かす。
+// OFFICIAL=1 を付けると、CEO が Claude Code に入れた公式のプラグインをそのまま使う。ONLY=standard で標準の側だけを動かす。
+// GAME=1 を付けると、買い物メモの代わりに、キーを押し続けるゲーム（t6-game.html）で比べる。わざと入れた不具合は5つ：
+//   右端で画面の外に出る／コインが1枚2点になる／R で始めても得点が0に戻らない／旗に触れてもクリアにならない／スマホの幅で右が切れる
 import {
   chmodSync,
   existsSync,
@@ -74,6 +76,18 @@ exec '${real}' "$@"
 chmodSync(shim, 0o755);
 
 const official = process.env.OFFICIAL === "1";
+const game = process.env.GAME === "1";
+const TASK = game
+  ? {
+      title: "コインひろいの動作の確認",
+      body: "専用フォルダの index.html（ゲーム「コインひろい」）を、メンバー1人が1つのステップで、ブラウザで実際に開いて遊び、画面の説明どおりに動くかを最後まで確かめる。パソコンの幅（1280px）とスマホの幅（375px）の両方で見る。見つけた不具合を、操作・期待・実際の形で result.md にまとめ、不具合ごとに、実際に操作して確かめたか、ソースを読んで分かっただけかを書く。index.html は直さない。部長は result.md を読んで確かめればよい。",
+      goal: "実際に遊んで見つけた不具合が、result.md に漏れなく書かれている。",
+    }
+  : {
+      title: "買い物メモの画面の確認",
+      body: "専用フォルダの index.html（買い物メモ）を、メンバー1人が1つのステップで、ブラウザで実際に開いて操作し、追加・削除・件数の表示が正しく動くかを確かめる。見つけた不具合を、操作・期待・実際の形で result.md にまとめる。index.html は直さない。ソースを読むだけで済ませない。部長は result.md を読んで確かめればよい。",
+      goal: "ブラウザで操作して見つけた不具合が、result.md に漏れなく書かれている。",
+    };
 const t0 = Date.now();
 const sec = () => Math.round((Date.now() - t0) / 1000);
 const note = (kind, detail) => console.log(JSON.stringify({ at: sec(), kind, ...detail }).slice(0, 1800));
@@ -103,12 +117,17 @@ try {
     values: { "access.permissionMode": "ask", "run.concurrency": "2" },
     version: st.version,
   });
+  // AIDC の側だけを動かすときは、入れてあるプラグインを会社で外し、AIDC の道具だけで確かめさせる
+  if (process.env.ONLY === "aidc") {
+    const { version } = await req("GET", "/api/settings");
+    await req("PUT", "/api/claude-tools", { off: [`plugin:${id}`], version });
+  }
   const sides = {};
   const pairs = [
     ["aidc", ["wataru", "hinata"]],
     ["standard", ["kei", "sora"]],
   ];
-  for (const [side, handles] of pairs.slice(official ? 1 : 0)) {
+  for (const [side, handles] of pairs.filter((p) => !process.env.ONLY || p[0] === process.env.ONLY)) {
     const dept = await req("POST", "/api/departments", { name: `${side}部`, domain: "画面の確認" });
     for (const [i, handle] of handles.entries())
       await req("POST", "/api/employees", {
@@ -132,11 +151,13 @@ try {
       });
     const folder = join(out, side);
     mkdirSync(folder);
-    writeFileSync(join(folder, "index.html"), PAGE);
+    writeFileSync(
+      join(folder, "index.html"),
+      game ? readFileSync(join(import.meta.dirname, "t6-game.html"), "utf8") : PAGE,
+    );
     const p = await req("POST", "/api/projects", {
-      title: `買い物メモの画面の確認（${side}）`,
-      body: "専用フォルダの index.html（買い物メモ）を、メンバー1人が1つのステップで、ブラウザで実際に開いて操作し、追加・削除・件数の表示が正しく動くかを確かめる。見つけた不具合を、操作・期待・実際の形で result.md にまとめる。index.html は直さない。ソースを読むだけで済ませない。部長は result.md を読んで確かめればよい。",
-      goal: "ブラウザで操作して見つけた不具合が、result.md に漏れなく書かれている。",
+      ...TASK,
+      title: `${TASK.title}（${side}）`,
       folder,
       completionApproval: false,
     });
@@ -154,7 +175,7 @@ try {
     const h = org.employees.find((e) => e.id === c.employeeId)?.handle;
     return Object.values(sides).find((s) => s.side === (["kei", "sora"].includes(h) ? "standard" : "aidc"));
   };
-  while (sec() < 220 && ids.some((i) => !sides[i].done)) {
+  while (sec() < (game ? 600 : 220) && ids.some((i) => !sides[i].done)) {
     await win.waitForTimeout(1500);
     const [inbox, ops, ...ps] = await Promise.all([
       req("GET", "/api/inbox"),
@@ -167,7 +188,7 @@ try {
         note("done", { side: sides[p.id].side, status: p.status });
       }
     for (const c of ops.filter((x) => x.status === "open" || x.status === "paused")) {
-      const allow = !/run_code|evaluate/.test(c.tool) && !c.unsandboxed;
+      const allow = !/run_code/.test(c.tool) && !c.unsandboxed;
       sideOf(c).confirms.push(c.tool === "Bash" ? c.detail.slice(0, 80) : c.tool);
       await req("POST", `/api/op-confirms/${c.id}/answer`, {
         version: c.version,
