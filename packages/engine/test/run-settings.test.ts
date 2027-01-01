@@ -185,7 +185,7 @@ describe("権限", () => {
   it("アプリ全体で止めた操作は、社員の権限にあっても渡さず、権限の追加も依頼できない", async () => {
     const t = setup({ "misaki-01": { actions: [PLAN] } });
     const p = await started(t);
-    expect(appCapabilities(t.db)).toEqual(["web", "command", "browser"]);
+    expect(appCapabilities(t.db)).toEqual(["web", "command", "browser", "install"]);
     expect(toolsFor(t.db, ["web", "command"]).tools).toContain("Bash");
     t.set({ "access.capabilities": "web" });
     expect(toolsFor(t.db, ["web", "command"])).toMatchObject({ sandbox: false });

@@ -353,6 +353,43 @@ describe("openStore", () => {
     after.close();
   });
 
+  it("依頼の表を作り直しても、前の依頼・つながる記録・伏せるトリガーが残る（版45）", () => {
+    const path = tempDb();
+    const before = openStore(
+      path,
+      migrations.filter((m) => m.version < 45),
+    );
+    before.db.exec(`
+      INSERT INTO roles (id, name, position) VALUES ('r', '役割', 'member');
+      INSERT INTO employees (id, name, handle, position, role_id) VALUES ('e', '人', 'hito', 'member', 'r');
+      INSERT INTO ceo_requests (id, from_id, kind, title, body, status, version, decided_device) VALUES
+        ('q2', 'e', 'question', '質問', '本文', 'answered', 3, 'iPhone'), ('q1', 'e', 'report', '報告', '', 'open', 1, NULL);
+    `);
+    const all = (db: typeof before.db) =>
+      db
+        .prepare("SELECT * FROM ceo_requests ORDER BY rowid")
+        .all()
+        .map((r) => ({ ...r }));
+    const old = all(before.db);
+    before.close();
+    const after = openStore(path);
+    expect(all(after.db)).toEqual(old);
+    after.db
+      .prepare("INSERT INTO ceo_requests (id, from_id, kind, title) VALUES ('q3', 'e', 'tool_install', 'a')")
+      .run();
+    expect(() =>
+      after.db.prepare("INSERT INTO ceo_requests (id, from_id, kind, title) VALUES ('q4', 'e', 'other', 'a')").run(),
+    ).toThrow("CHECK");
+    const triggers = after.db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name IN ('ceo_requests', 'tool_installs')",
+      )
+      .all();
+    expect(triggers).toHaveLength(4);
+    expect(after.db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+    after.close();
+  });
+
   it("部屋と席を、今までの並びのまま引き継ぐ（版40）", () => {
     const path = tempDb();
     const before = openStore(

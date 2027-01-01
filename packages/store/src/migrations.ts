@@ -1430,6 +1430,83 @@ export const migrations: readonly Migration[] = [
       BEGIN UPDATE plan_steps SET needs = aidc_mask(needs) WHERE rowid = NEW.rowid; END;
     `,
   },
+  {
+    version: 45,
+    description: "社員が足したスキル・プラグイン・MCP と、依頼で渡すスキルの下書き（Q139、M28 段階E）",
+    rebuild: true,
+    sql: `
+      -- CEOへの依頼に、導入の確認と、使う人の決定を足す
+      CREATE TABLE ceo_requests_new (
+        id            TEXT PRIMARY KEY,
+        run_id        TEXT REFERENCES project_runs(id),
+        department_id TEXT REFERENCES departments(id),
+        from_id       TEXT NOT NULL REFERENCES employees(id),
+        kind          TEXT NOT NULL CHECK (kind IN ('plan_review', 'stage_approval', 'completion_approval', 'question', 'report', 'decision', 'application', 'staffing', 'tool_install', 'tool_use')),
+        title         TEXT NOT NULL,
+        body          TEXT NOT NULL DEFAULT '',
+        plan_id       TEXT REFERENCES plans(id),
+        step_id       TEXT REFERENCES plan_steps(id),
+        status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'approved', 'returned', 'answered', 'acknowledged', 'withdrawn', 'decided', 'expired')),
+        comment       TEXT NOT NULL DEFAULT '',
+        options       TEXT NOT NULL DEFAULT '[]',
+        choice        INTEGER,
+        data          TEXT NOT NULL DEFAULT '{}',
+        version       INTEGER NOT NULL DEFAULT 1,
+        created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        decided_at    TEXT,
+        tokens        INTEGER NOT NULL DEFAULT 0,
+        decided_device TEXT
+      ) STRICT;
+      INSERT INTO ceo_requests_new (id, run_id, department_id, from_id, kind, title, body, plan_id, step_id, status, comment, options, choice, data, version, created_at, decided_at, tokens, decided_device)
+        SELECT id, run_id, department_id, from_id, kind, title, body, plan_id, step_id, status, comment, options, choice, data, version, created_at, decided_at, tokens, decided_device FROM ceo_requests ORDER BY rowid;
+      DROP TABLE ceo_requests;
+      ALTER TABLE ceo_requests_new RENAME TO ceo_requests;
+      -- 表を作り直すと、伏せるトリガーも消えるので作り直す（版12 と同じもの）
+      CREATE TRIGGER mask_ceo_requests_insert AFTER INSERT ON ceo_requests WHEN aidc_mask(NEW.title) IS NOT NEW.title OR aidc_mask(NEW.body) IS NOT NEW.body OR aidc_mask(NEW.comment) IS NOT NEW.comment OR aidc_mask(NEW.options) IS NOT NEW.options OR aidc_mask(NEW.data) IS NOT NEW.data
+      BEGIN UPDATE ceo_requests SET title = aidc_mask(title), body = aidc_mask(body), comment = aidc_mask(comment), options = aidc_mask(options), data = aidc_mask(data) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_ceo_requests_update AFTER UPDATE OF title, body, comment, options, data ON ceo_requests WHEN aidc_mask(NEW.title) IS NOT NEW.title OR aidc_mask(NEW.body) IS NOT NEW.body OR aidc_mask(NEW.comment) IS NOT NEW.comment OR aidc_mask(NEW.options) IS NOT NEW.options OR aidc_mask(NEW.data) IS NOT NEW.data
+      BEGIN UPDATE ceo_requests SET title = aidc_mask(title), body = aidc_mask(body), comment = aidc_mask(comment), options = aidc_mask(options), data = aidc_mask(data) WHERE rowid = NEW.rowid; END;
+
+      CREATE TABLE tool_installs (
+        id            TEXT PRIMARY KEY,
+        kind          TEXT NOT NULL CHECK (kind IN ('skill', 'plugin', 'mcp')),
+        -- 入れたあとの権限の名前（plugin:<名前>@<置き場>・mcp:<名前>）
+        capability    TEXT NOT NULL,
+        name          TEXT NOT NULL,
+        version       TEXT NOT NULL DEFAULT '',
+        source        TEXT NOT NULL DEFAULT '',
+        -- MCP のつなぎ方（JSON。合言葉は入れない）
+        spec          TEXT NOT NULL DEFAULT '{}',
+        -- CEO が許可した中身のしるしと、ファイルごとのしるし（JSON）
+        digest        TEXT NOT NULL DEFAULT '',
+        files         TEXT NOT NULL DEFAULT '{}',
+        parts         TEXT NOT NULL DEFAULT '{}',
+        -- 入っている場所（プラグイン。替わったことに気づくため）
+        dir           TEXT NOT NULL DEFAULT '',
+        research      TEXT,
+        report        TEXT,
+        status        TEXT NOT NULL,
+        audience      TEXT NOT NULL DEFAULT '{}',
+        run_id        TEXT REFERENCES project_runs (id),
+        requested_by  TEXT NOT NULL,
+        tester_id     TEXT,
+        -- 版を替えるときの、前の記録
+        previous_id   TEXT,
+        note          TEXT NOT NULL DEFAULT '',
+        revision      INTEGER NOT NULL DEFAULT 1,
+        created_at    TEXT NOT NULL,
+        installed_at  TEXT,
+        removed_at    TEXT
+      ) STRICT;
+      CREATE INDEX tool_installs_capability ON tool_installs (capability, status);
+      CREATE TRIGGER mask_tool_installs_insert AFTER INSERT ON tool_installs WHEN aidc_mask(NEW.research) IS NOT NEW.research OR aidc_mask(NEW.report) IS NOT NEW.report OR aidc_mask(NEW.note) IS NOT NEW.note
+      BEGIN UPDATE tool_installs SET research = aidc_mask(research), report = aidc_mask(report), note = aidc_mask(note) WHERE rowid = NEW.rowid; END;
+      CREATE TRIGGER mask_tool_installs_update AFTER UPDATE OF research, report, note ON tool_installs WHEN aidc_mask(NEW.research) IS NOT NEW.research OR aidc_mask(NEW.report) IS NOT NEW.report OR aidc_mask(NEW.note) IS NOT NEW.note
+      BEGIN UPDATE tool_installs SET research = aidc_mask(research), report = aidc_mask(report), note = aidc_mask(note) WHERE rowid = NEW.rowid; END;
+      -- 依頼で渡すスキルの下書き（作業フォルダの中のフォルダ。JSON の配列）
+      ALTER TABLE tasks ADD COLUMN try_skills TEXT NOT NULL DEFAULT '[]';
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

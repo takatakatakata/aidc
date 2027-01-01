@@ -121,6 +121,7 @@ export function capabilityLabel(c: string) {
   if (c === "packages") return "ライブラリの取得（除いた権限）";
   if (c === "ios") return "iOS での確認";
   if (c === "ultracode") return "UltraCode";
+  if (c === "install") return "スキル・道具の導入";
   if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」の閲覧（除いた権限）`;
   const t = splitToolCapability(c);
   if (t) return t.name === "*" ? `${TOOL_KIND_LABEL[t.kind]}（すべて）` : `${TOOL_KIND_LABEL[t.kind]}「${t.name}」`;

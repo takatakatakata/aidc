@@ -68,7 +68,7 @@ import {
 } from "./ops.ts";
 import { matchesPlain, outsideBins, rulesForRun, trialsOfRun, withoutTried } from "./permission-rules.ts";
 import { capabilitiesOf, capabilityList, externalMode, toolsFor } from "./permissions.ts";
-import { managerHandover, managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
+import { draftBlock, managerHandover, managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
 import { ACTIVE_PHASES, company, employeeById, limitedUntil } from "./queries.ts";
 import { restoredAt } from "./restore.ts";
 import { tickSchedules } from "./schedule.ts";
@@ -77,6 +77,7 @@ import { backfillAppearance, seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
 import { workflowSize } from "./setting-values.ts";
 import { settingsVersion, settingValue } from "./settings.ts";
 import { macTempDir, ownTmpDir } from "./temp.ts";
+import { stageDrafts, toolsToCheck, watchInstalls } from "./tool-install.ts";
 import { type Caller, callTool, callToolAsync, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
 import { purgeExpiredTrash } from "./trash.ts";
 import { copyTree, Tryouts } from "./tryout.ts";
@@ -120,6 +121,8 @@ export interface EngineOptions {
   captureApp?: Ctx["captureApp"];
   /** 道具が入っているかの確かめ（試験用） */
   checkTool?: Ctx["checkTool"];
+  /** スキル・プラグイン・MCP を入れる・外す（なければ接続先のもの。Q139） */
+  toolInstaller?: Ctx["toolInstaller"];
   /** 接続の認証情報の保存庫（Mac のキーチェーン。Q112） */
   vault?: Ctx["vault"];
   /** GitHub の API と git（試験用） */
@@ -288,6 +291,7 @@ export class Engine {
       },
       checkInBrowser: opts.checkInBrowser,
       checkTool: opts.checkTool,
+      toolInstaller: opts.toolInstaller ?? opts.agent.installer,
       ios: opts.ios ?? this.simulators(),
       vault: opts.vault,
       github: opts.github,
@@ -366,6 +370,7 @@ export class Engine {
   /** CEOのスキルとプラグインを探し直す。初めから全員が使えるため、社員を動かす前に、後から入れたものも見つける（Q125） */
   private async refreshTools() {
     this.plugins = scanLocalTools(this.ctx, { plugins: await this.opts.agent.listPlugins?.().catch(() => undefined) });
+    watchInstalls(this.ctx, this.plugins);
   }
 
   /** 実行サービスの MCP の受け口（http://127.0.0.1:<port>/mcp） */
@@ -1071,9 +1076,10 @@ export class Engine {
       interrupted: number;
       grants: string;
       resume_note: string;
+      try_skills: string;
     }>(
       db,
-      "SELECT assignee_id, step_id, attempt, tries, interrupted, grants, resume_note FROM tasks WHERE id = ?",
+      "SELECT assignee_id, step_id, attempt, tries, interrupted, grants, resume_note, try_skills FROM tasks WHERE id = ?",
       job.taskId,
     );
     const r = one<{ department_id: string; project_id: string }>(
@@ -1119,10 +1125,14 @@ export class Engine {
     const trials = trialsOfRun(db, job.runId);
     const godot = trials.includes("unity") ? undefined : (await this.ctx.godot?.check())?.use;
     const unity = trials.includes("unity") ? undefined : this.ctx.unity?.check().use;
+    // 試すスキルの下書き（Q139 (3)）：この作業の間だけ、写しを渡す
+    const draftsDir = join(this.opts.dataDir, "run", `${job.taskId}.drafts`);
+    const tried = stageDrafts(this.ctx, job.runId, JSON.parse(t.try_skills) as string[], draftsDir);
     const result = await this.invoke({
       employeeId: t.assignee_id,
       runId: job.runId,
       role: "member",
+      drafts: tried.drafts,
       taskId: job.taskId,
       cwd: place?.cwd,
       gitAs: employeeById(db, t.assignee_id) ?? undefined,
@@ -1130,6 +1140,7 @@ export class Engine {
         (t.interrupted ? INTERRUPTED_MEMBER : "") +
         (t.resume_note ? `${t.resume_note}\n\n` : "") +
         memberPrompt(db, job.taskId, godot, unity, deviceCheckAllowed(this.ctx, job.runId)) +
+        draftBlock(tried.drafts, tried.problems) +
         (place?.note ? `\n\n${place.note}` : ""),
       godot,
       unity,
@@ -1147,7 +1158,7 @@ export class Engine {
       permissionMode: "acceptEdits",
       area: stepArea(db, t.step_id),
       ac,
-    });
+    }).finally(() => rmSync(draftsDir, { recursive: true, force: true }));
     if (result.denied.length) this.recordDenied(job, t.assignee_id, r.department_id, t.step_id, result.denied);
     this.collectWorkspace(job.runId, job.taskId, t.step_id, t.assignee_id, place?.cwd, say);
     // 報告の道具を使わずに終えた場合は、最後の返答を報告として扱う
@@ -1451,6 +1462,8 @@ export class Engine {
     taskId?: string;
     /** 動かす場所（省くとプロジェクトの作業フォルダ） */
     cwd?: string;
+    /** この作業でだけ試すスキルの下書きの写し（Q139 (3)） */
+    drafts?: { name: string; dir: string }[];
     /** git のリポジトリで動かすメンバーの commit の作者 */
     gitAs?: { name: string; handle: string };
     prompt: string;
@@ -1558,6 +1571,9 @@ export class Engine {
       signal: a.ac.signal,
       // GitHub の接続の権限（リポジトリごとの段階）。道具は AIDC が sandbox の外で動かす（Q112）
       github: Object.keys(github).length ? github : undefined,
+      // スキル・道具の導入の申請と、導入したあとの確認の報告（Q139）
+      install: a.role !== "advisor" && a.capabilities.includes("install") && external === "all",
+      checking: a.role !== "advisor" && !!a.runId && toolsToCheck(db, a.employeeId, a.runId).length > 0,
       // 範囲外の操作はCEOに確認する（部長・メンバーのプロジェクトの実行。相談役は断るまま。Q123）
       confirm: a.role !== "advisor" && !!a.runId,
     };
@@ -1685,6 +1701,7 @@ export class Engine {
               plugins: this.plugins,
               dir: toolsDir,
               external: externalMode(db),
+              drafts: a.drafts,
               own: [
                 ...(godot ? [{ name: GODOT_SKILL_NAME, content: GODOT_SKILL }] : []),
                 ...(unity ? [{ name: UNITY_SKILL_NAME, content: UNITY_SKILL }] : []),

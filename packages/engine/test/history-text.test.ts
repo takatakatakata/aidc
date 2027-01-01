@@ -167,6 +167,13 @@ describe("業務履歴の内容", () => {
     expect(text("agent_run", "高橋 美咲（@misaki）の実行：失敗（時間の上限を超えました）")).toBe(
       "AIの実行が失敗：時間の上限を超えました",
     );
+    expect(text("tool:inspect_tool", "調べました", { kind: "skill", path: "skills/a" })).toBe(
+      "「skills/a」を導入の前に調査",
+    );
+    expect(text("tool:request_tool_install", "申請しました", { name: "a" })).toBe("「a」の導入をCEOに申請");
+    expect(text("tool:report_tool_check", "届けました", { name: "a", result: "ng" })).toBe(
+      "「a」の確認の結果をCEOに提出：問題あり",
+    );
     expect(text("ceo_decision", "計画書の確認：手引き（第2版）：差し戻し")).toBe("計画書（第2版）を差し戻し");
     expect(text("ceo_decision", "ステップ2「レビュー」の承認：承認")).toBe("ステップ「レビュー」を承認");
     expect(text("ceo_decision", "質問：色は何色ですか：回答")).toBe("質問に回答：色は何色ですか");
@@ -189,6 +196,11 @@ describe("業務履歴の内容", () => {
       area_denied: "run",
       "op:command": "operation",
       role_updated: "personnel",
+      "tool:inspect_tool": "run",
+      "tool:request_tool_install": "approval",
+      "tool:report_tool_check": "report",
+      tool_installed: "settings",
+      tool_removed: "settings",
     };
     for (const [kind, category] of Object.entries(kinds))
       expect([kind, historyCategory(kind)]).toEqual([kind, category]);

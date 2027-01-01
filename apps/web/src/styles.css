@@ -6967,6 +6967,39 @@ html.phone .ask-options.tight .opt {
 .act-slot.plan-act .btns {
   flex-wrap: nowrap;
 }
+/* 使う人の決定と、社員が導入したもの（Q139）。選択肢は、設定と同じく枠を付けない */
+.audience {
+  margin: 12px 0;
+}
+.audience .ask-options {
+  display: grid;
+  gap: 0;
+}
+.audience .opt,
+.audience .opt.on {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+}
+.audience .opt.off {
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+.audience-pick {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 4px 16px;
+  margin: 4px 0 0 24px;
+  padding: 0;
+  border: 0;
+}
+.installs-t td {
+  vertical-align: middle;
+}
+.installs-t td:last-child {
+  text-align: right;
+}
+
 /* 計画書の確認の、足りない権限と CEOの準備（Q138） */
 .need-list {
   list-style: none;

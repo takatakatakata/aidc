@@ -145,7 +145,8 @@ test("部長とメンバーの権限を、部署の一覧からまとめて変�
     await dock(win).getByRole("button", { name: "設定", exact: true }).click();
     await win.getByRole("tab", { name: "ツール", exact: true }).click();
     await win.getByRole("checkbox", { name: "iOS での確認" }).check();
-    await expect(win.getByText("付与した社員がいません")).toHaveCount(1);
+    // iOS での確認と、スキル・道具の導入（初めは誰にも付いていない。Q139）
+    await expect(win.getByText("付与した社員がいません")).toHaveCount(2);
     await expect(win.getByText(/名に付与/).first()).toBeVisible();
     await shot("caps-settings");
     await win.getByRole("button", { name: "保存", exact: true }).click();

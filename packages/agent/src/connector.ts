@@ -1,6 +1,7 @@
 import type { AgentMode, AgentStatus } from "@aidc/shared";
 import type { FoundPlugin } from "./claude-tools.ts";
 import type { AgentEvent } from "./events.ts";
+import type { ToolInstaller } from "./tool-installer.ts";
 
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
@@ -120,6 +121,8 @@ export interface AgentConnector {
   listMcp?(): Promise<{ name: string; url?: string }[] | undefined>;
   /** CEOが Claude Code に入れたプラグイン（Q125）。分からなければ undefined */
   listPlugins?(): Promise<FoundPlugin[] | undefined>;
+  /** スキル・プラグイン・MCP を入れる・外す（Q139） */
+  readonly installer?: ToolInstaller;
   run(request: AgentRunRequest): AsyncIterable<AgentEvent>;
   /**
    * AIDCが落ちたあとに残った実行（プロセスのグループ）を止める。再起動時の復旧で使う（T3）。

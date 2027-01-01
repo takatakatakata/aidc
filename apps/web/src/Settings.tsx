@@ -30,6 +30,7 @@ import { Field } from "./Projects.tsx";
 import { currentLayout, isPhone } from "./phone.ts";
 import { PC_ONLY_LIST, PC_ONLY_NOTE, ThisDevice } from "./RemoteParts.tsx";
 import { useHealth } from "./Status.tsx";
+import { InstalledTools } from "./ToolInstalls.tsx";
 import { type ToolId, ToolsTab, ToolView } from "./ToolsTab.tsx";
 import { useUpdate } from "./Update.tsx";
 import { authText, useUsage } from "./Usage.tsx";
@@ -67,7 +68,7 @@ const GROUPS: SideGroup<Tab>[] = [
 const PC_TABS: Tab[] = ["perm", "tools", "model", "mobile", "data"];
 
 /** 分類の中の「開く」で開く画面。長い一覧や、ときどきしか使わない操作を置く */
-type Sub = ToolId | ToolKind | "dest" | "export" | "delete" | "secrets" | "backup" | "log";
+type Sub = ToolId | ToolKind | "installs" | "dest" | "export" | "delete" | "secrets" | "backup" | "log";
 const isKind = (v: Sub | undefined): v is ToolKind => v === "skill" || v === "plugin" || v === "mcp";
 
 /** 項目を置いた分類。左の一覧に、保存していない印を付ける */
@@ -458,7 +459,7 @@ export function SettingsSheet({
             <PermissionStop value={value} set={set} />
           </>
         )}
-        {sub && (
+        {sub && sub !== "installs" && (
           <button type="button" className="link tool-back" onClick={() => openSub(undefined)}>
             <Icon name="back" />
             {tabName(tab)}に戻る
@@ -475,7 +476,8 @@ export function SettingsSheet({
         {s && sub === "dest" && <Destinations value={value} />}
         {s && !sub && tab === "tools" && <ToolsTab value={value} set={set} skills={skills} onOpen={openSub} />}
         {isKind(sub) && <CompanyTools key={sub} initial={sub} draft={skills} setDraft={setSkills} slot={slot} />}
-        {tab === "tools" && sub && !isKind(sub) && <ToolView tool={sub as ToolId} />}
+        {sub === "installs" && <InstalledTools onBack={() => openSub(undefined)} />}
+        {tab === "tools" && sub && !isKind(sub) && sub !== "installs" && <ToolView tool={sub as ToolId} />}
         {s && tab === "model" && <ModelTab value={value} set={set} />}
         {s && tab === "run" && <RunTab value={value} set={set} />}
         {tab === "company" && <CompanyTab form={company} setForm={setCompany} />}

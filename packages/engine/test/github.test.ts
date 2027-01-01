@@ -304,7 +304,7 @@ describe("設定 › 接続", () => {
     const caps = () => settingValue(t.db, "access.capabilities");
     expect(caps()).not.toContain("github");
     t.save({ token: TOKEN, repos: [{ repo: REPO, max: "branch", release: "approve" }] });
-    expect(caps()).toBe("web,command,browser,github");
+    expect(caps()).toBe("web,command,browser,install,github");
     const version = () =>
       (t.db.prepare("SELECT max(version) AS v FROM settings_history").get() as { v: number | null }).v ?? 0;
     expect(version()).toBe(1);

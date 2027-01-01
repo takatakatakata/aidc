@@ -64,6 +64,7 @@ import { NeedError, planShortages, readNeeds } from "./plan-needs.ts";
 import { currentPlan, employeeByHandle, employeeById, employeeRows, projectRow } from "./queries.ts";
 import { settingValue } from "./settings.ts";
 import { describeSteps, nextStepsAdvice, readySteps, syncApprovalPhase } from "./steps.ts";
+import { draftSkills, inspectTool, reportToolCheck, requestToolInstall, ToolInputError } from "./tool-install.ts";
 import { launchCheckText, setLaunches, TryError } from "./tryout.ts";
 import type { UnityUse } from "./unity.ts";
 import {
@@ -78,7 +79,7 @@ import { all, newId, now, one, run, tx } from "./util.ts";
 import { callerDir, tidyAfterDone } from "./workspaces.ts";
 
 const CAPABILITY_HELP =
-  "web、command、browser、ios、ultracode、github:<owner/repo>:<read・branch・main・release>、skill:<名前>・plugin:<名前>・mcp:<名前> のいずれか";
+  "web、command、browser、ios、ultracode、install、github:<owner/repo>:<read・branch・main・release>、skill:<名前>・plugin:<名前>・mcp:<名前> のいずれか";
 
 // AIDC が部長とメンバーに渡す道具（MCP）。AIの操作はすべてここを通し、AIDC が状態と権限を確かめる。
 // 道具の入力には AIDC が作った識別子を使わず、ステップの番号で指す（記録した応答を再生しても同じ結果になる）。
@@ -114,6 +115,10 @@ export type Caller = {
   device?: boolean;
   /** 素材を使う（use_asset）を渡しているか。プロジェクトで使う素材が選ばれているメンバーの実行（Q126） */
   assets?: boolean;
+  /** スキル・道具の導入を申請できるか（権限「スキル・道具の導入」。Q139） */
+  install?: boolean;
+  /** 導入したものの確認を任されているか（Q139 (6)） */
+  checking?: boolean;
   /** その実行の中止の知らせ（時間のかかる道具を止める） */
   signal?: AbortSignal;
   /** 作業フォルダ（権限プロンプトで、相対パスを直し、書き込み先の外を見分ける。Q123） */
@@ -400,6 +405,76 @@ export const DEVICE_TOOL: ToolDef = {
 /** 担当がまだいないステップの assignee に書く言葉 */
 const STAFF_WAIT = new Set(["人員待ち", "未定"]);
 
+/** スキル・プラグイン・MCP を、入れずに調べる（Q139） */
+const INSPECT_TOOL: ToolDef = {
+  name: "inspect_tool",
+  description:
+    "スキル・プラグイン・MCP を、導入する前に AIDC が調べる（まだ導入しない）。社員が作ったスキルは kind skill とフォルダ（path）と版（version）、置き場のプラグインは kind plugin と名前（name）と置き場（source）、MCP は kind mcp と名前と、url か command・args。中身（スキル・MCP・フック・プログラムの数、サンドボックスの外で動くもの）を返す。プラグインは、読むための写しを作業フォルダに置く。",
+  inputSchema: {
+    type: "object",
+    properties: {
+      kind: { type: "string", enum: ["skill", "plugin", "mcp"] },
+      path: { ...str, description: "skill：SKILL.md が入っているフォルダ（作業フォルダからの相対）" },
+      version: { ...str, description: "skill：版（例：0.1.0。直して出し直すときは上げる）" },
+      name: { ...str, description: "plugin・mcp：名前" },
+      source: {
+        ...str,
+        description:
+          "plugin：置き場。GitHub の owner/repo か https の住所（公式は anthropics/claude-plugins-official）",
+      },
+      url: { ...str, description: "mcp：つなぐ先の住所（https。鍵や合言葉を含めない）" },
+      command: { type: "string", enum: ["npx", "uvx"], description: "mcp：この Mac で動かすもの" },
+      args: {
+        type: "array",
+        items: str,
+        description: "mcp：引数。パッケージは版を決めて書く（例：-y、@scope/server@1.2.3）",
+      },
+    },
+    required: ["kind"],
+  },
+};
+
+/** 調べたものの導入を CEO に申請する（Q139） */
+const REQUEST_INSTALL_TOOL: ToolDef = {
+  name: "request_tool_install",
+  description:
+    "inspect_tool で調べたものの導入を、CEOに申請する。中のプログラムと公式の説明を自分で読んでから使う。CEOが許可すると AIDC が入れ、tester だけが使えるようになる。自分では入れない（claude plugin install・claude mcp add を実行しない）。",
+  inputSchema: {
+    type: "object",
+    properties: {
+      name: { ...str, description: "inspect_tool で調べたものの名前（スキルは SKILL.md の name）" },
+      tester: { ...str, description: "導入したあとに確かめる社員の@ID（できるだけ自分とは別の社員）" },
+      purpose: { ...str, description: "何に使うか。いまあるものでは足りない理由" },
+      author: { ...str, description: "作った人・配っている人と、信頼できると考えた根拠" },
+      network: { ...str, description: "通信先と、送るもの（プログラムや説明を読んで確かめたこと）" },
+      login: { ...str, description: "要るログインや鍵と、CEOが行う手順。要らなければ「不要」" },
+      cost: { ...str, description: "費用。なければ「無料」" },
+      alternatives: { ...str, description: "ほかの候補と、これを選んだ理由" },
+      risks: { ...str, description: "読んで分かった危ない所。なければ、何を読んで確かめたか" },
+    },
+    required: ["name", "tester", "purpose", "author", "network", "login", "cost", "alternatives", "risks"],
+  },
+};
+
+/** 導入したものの確認の結果を出す（Q139 (7)） */
+const CHECK_TOOL: ToolDef = {
+  name: "report_tool_check",
+  description:
+    "導入したスキル・道具を、実際の仕事に近いことで試した結果をCEOに出す。CEOはこれを読んで、使う人を決めるか削除する。",
+  inputSchema: {
+    type: "object",
+    properties: {
+      name: { ...str, description: "確かめるものの名前（【確かめる道具】）" },
+      result: { type: "string", enum: ["ok", "ng"], description: "ok=問題なし、ng=問題あり（使う人を広げない）" },
+      tried: { ...str, description: "試した仕事" },
+      outcome: { ...str, description: "結果。使わないときとの違いを、数や具体例で書く" },
+      problems: { ...str, description: "困った点・危ない動き。なければ「なし」" },
+    },
+    required: ["name", "result", "tried", "outcome", "problems"],
+  },
+};
+const INSTALL_TOOLS = [INSPECT_TOOL, REQUEST_INSTALL_TOOL, CHECK_TOOL];
+
 /** プレビュー（Q122）の動かし方を添える。AIDC が実際に組み立てて確かめるため、時間がかかる */
 const LAUNCH_TOOL: ToolDef = {
   name: "set_launch",
@@ -503,7 +578,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
                     capability: {
                       ...str,
                       description:
-                        "権限の名前（web・command・browser・ios・ultracode・github:<owner/repo>:<read・branch・main・release>・skill:<名前>・plugin:<名前>・mcp:<名前>）。run とどちらか1つ",
+                        "権限の名前（web・command・browser・ios・ultracode・install・github:<owner/repo>:<read・branch・main・release>・skill:<名前>・plugin:<名前>・mcp:<名前>）。run とどちらか1つ",
                     },
                     run: {
                       ...str,
@@ -552,6 +627,12 @@ export const MANAGER_TOOLS: ToolDef[] = [
           type: "array",
           items: str,
           description: "メンバーに読ませる資料室の資料名（list_documents で確かめる）。メンバーは read_document で読む",
+        },
+        try_skills: {
+          type: "array",
+          items: str,
+          description:
+            "この作業だけで試させるスキルの下書き（作業フォルダの中の、SKILL.md が入ったフォルダ）。導入はされず、この担当のこの作業でだけ使える",
         },
       },
       required: ["step", "instruction"],
@@ -837,7 +918,16 @@ export const MEMBER_TOOLS: ToolDef[] = [
 ];
 
 // 資料室を読む道具は部長とメンバーの両方に渡す
-MANAGER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL, STOP_SERVER_TOOL, IOS_TOOL, CAPTURE_TOOL, DEVICE_TOOL);
+MANAGER_TOOLS.push(
+  ...LIBRARY_TOOLS,
+  BROWSER_TOOL,
+  STOP_SERVER_TOOL,
+  IOS_TOOL,
+  CAPTURE_TOOL,
+  DEVICE_TOOL,
+  INSPECT_TOOL,
+  REQUEST_INSTALL_TOOL,
+);
 MEMBER_TOOLS.push(
   ...LIBRARY_TOOLS,
   BROWSER_TOOL,
@@ -847,6 +937,7 @@ MEMBER_TOOLS.push(
   CAPTURE_TOOL,
   DEVICE_TOOL,
   USE_ASSET_TOOL,
+  ...INSTALL_TOOLS,
 );
 
 const LAUNCH_IOS_TOOL: ToolDef = {
@@ -867,6 +958,8 @@ export function toolsOf(caller: Caller): ToolDef[] {
     ...(caller.capture ? [] : [CAPTURE_TOOL]),
     ...(caller.device ? [] : [DEVICE_TOOL]),
     ...(caller.assets ? [] : [USE_ASSET_TOOL]),
+    ...(caller.install ? [] : [INSPECT_TOOL, REQUEST_INSTALL_TOOL]),
+    ...(caller.checking ? [] : [CHECK_TOOL]),
   ]);
   // ブラウザのアプリはプレビュー、iPhone のアプリは実機の切り替えで分け、両方を標準で試すときだけ渡さない（Q137）
   const base = list
@@ -935,6 +1028,8 @@ export async function callToolAsync(
   if (name === UNITY_TOOL.name && caller.role === "member") return runUnity(ctx, caller, input ?? {});
   if (name === CAPTURE_TOOL.name && caller.role !== "advisor") return captureGame(ctx, caller, input ?? {});
   if (name === DEVICE_TOOL.name && caller.role !== "advisor") return checkDevice(ctx, caller, input ?? {});
+  if (INSTALL_TOOLS.some((t) => t.name === name) && caller.role !== "advisor")
+    return installTool(ctx, caller, name, input ?? {});
   if (name === USE_ASSET_TOOL.name && caller.role === "member") return useAssetTool(ctx, caller, input ?? {});
   if (name !== BROWSER_TOOL.name || caller.role === "advisor") return callTool(ctx, caller, name, input);
   if (!caller.browser)
@@ -1071,6 +1166,43 @@ async function runUnity(ctx: Ctx, caller: Caller, input: Record<string, unknown>
     return { text: unityResultText(o, r), ...(r.code !== 0 && { isError: true }) };
   } catch (e) {
     if (e instanceof UnityInputError || e instanceof AssetError) return { text: e.message, isError: true };
+    throw e;
+  }
+}
+
+/** スキルと道具を足す（Q139） */
+async function installTool(
+  ctx: Ctx,
+  caller: Caller,
+  name: string,
+  input: Record<string, unknown>,
+): Promise<ToolResult> {
+  if (!toolsOf(caller).some((t) => t.name === name))
+    return {
+      text:
+        name === CHECK_TOOL.name
+          ? "この作業で確かめる導入はありません"
+          : `この作業では、スキルや道具の導入を申請できません。${askFor(caller, "install")}`,
+      isError: true,
+    };
+  try {
+    const text =
+      name === INSPECT_TOOL.name
+        ? await inspectTool(ctx, caller, input)
+        : name === CHECK_TOOL.name
+          ? reportToolCheck(ctx, caller, input)
+          : requestToolInstall(ctx, caller, input);
+    addHistory(ctx, {
+      kind: `tool:${name}`,
+      summary: text.split("\n")[0] ?? "",
+      actorId: caller.employeeId,
+      runId: caller.runId,
+      taskId: caller.taskId,
+      data: { input },
+    });
+    return { text };
+  } catch (e) {
+    if (e instanceof ToolInputError) return { text: e.message, isError: true };
     throw e;
   }
 }
@@ -1657,6 +1789,14 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       ]
         .filter(Boolean)
         .join("\n");
+      // スキルの下書きは、導入せずにこの作業でだけ渡す（Q139 (3)）。始まるときに、もう一度中身を確かめて写しを渡す
+      let tries: string[];
+      try {
+        tries = draftSkills(callerDir(ctx, caller), input.try_skills).paths;
+      } catch (e) {
+        if (e instanceof ToolInputError) throw new ToolError(e.message);
+        throw e;
+      }
       // 同じメンバーへの2件目の依頼は受け付け、前の作業が終わってから始める（実行管理が1人1件ずつ動かす）
       const earlier = one<{ seq: number }>(
         ctx.db,
@@ -1669,7 +1809,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       const attempt = (last?.attempt ?? 0) + 1;
       run(
         ctx.db,
-        "INSERT INTO tasks (id, run_id, step_id, assignee_id, requester_id, attempt, instruction, grants, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO tasks (id, run_id, step_id, assignee_id, requester_id, attempt, instruction, grants, try_skills, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         taskId,
         r.id,
         step.id,
@@ -1678,6 +1818,7 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         attempt,
         instructionWithDocs || ask,
         "[]",
+        JSON.stringify(tries),
         now(),
         now(),
       );

@@ -43,6 +43,7 @@ import {
 } from "./personnel.ts";
 import { needsView, planShortages } from "./plan-needs.ts";
 import { settingValue } from "./setting-values.ts";
+import { requestInstall } from "./tool-install.ts";
 import { all, now, one } from "./util.ts";
 
 /** 時刻を「15:04」の形にする（実行サービスは利用者のPCで動くため、PCの時刻帯で表す） */
@@ -975,6 +976,7 @@ const toRequest =
     choice: r.choice,
     application: r.kind === "application" ? (JSON.parse(r.data) as CeoRequest["application"]) : null,
     staffing: r.kind === "staffing" ? (JSON.parse(r.data) as CeoRequest["staffing"]) : null,
+    toolInstall: r.kind === "tool_install" || r.kind === "tool_use" ? requestInstall(db, r.data) : null,
     documents: requestDocuments(db, r).map((d) => ({ ...d, title: show(d.title) })),
     version: r.version,
     createdAt: r.created_at,

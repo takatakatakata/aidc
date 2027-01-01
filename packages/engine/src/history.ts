@@ -23,6 +23,7 @@ const RULES: [HistoryCategory, (k: string) => boolean][] = [
         "tool:request_decision",
         "tool:submit_application",
         "tool:request_permission",
+        "tool:request_tool_install",
       ].includes(k),
   ],
   [
@@ -41,6 +42,7 @@ const RULES: [HistoryCategory, (k: string) => boolean][] = [
         "tool:stop_server",
         "tool:list_documents",
         "tool:read_document",
+        "tool:inspect_tool",
       ].includes(k),
   ],
   [
@@ -63,7 +65,11 @@ const RULES: [HistoryCategory, (k: string) => boolean][] = [
   ],
   ["settings", (k) => k.startsWith("settings_")],
   ["data", (k) => k.startsWith("data_")],
-  ["settings", (k) => k === "agent_version_changed"],
+  // 社員が足したスキル・プラグイン・MCP（Q139）：入れた、使う人を決めた、削除した、替わった版を認めた
+  [
+    "settings",
+    (k) => ["agent_version_changed", "tool_installed", "tool_audience", "tool_removed", "tool_accepted"].includes(k),
+  ],
   ["personnel", (k) => k.startsWith("employee_") || k.startsWith("department_") || k.startsWith("role_")],
   ["report", (k) => k.startsWith("tool:")],
 ];

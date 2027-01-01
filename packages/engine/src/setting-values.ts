@@ -42,11 +42,11 @@ function folderList(v: string) {
   return undefined;
 }
 
-/** アプリ全体で実行できる操作：web・command・browser・ios・ultracode・github のカンマ区切り（空ならどれも使わない） */
+/** アプリ全体で実行できる操作：web・command・browser・ios・ultracode・install・github のカンマ区切り（空ならどれも使わない） */
 const capabilitySet = (v: string) =>
   v === "" || v.split(",").every((c) => isBasicCapability(c) || c === "github")
     ? undefined
-    : "WebSearch・WebFetch（web）・Bash（command）・ブラウザでの確認（browser）・iOS での確認（ios）・UltraCode（ultracode）・GitHub（github）から選んでください";
+    : "WebSearch・WebFetch（web）・Bash（command）・ブラウザでの確認（browser）・iOS での確認（ios）・UltraCode（ultracode）・スキル・道具の導入（install）・GitHub（github）から選んでください";
 
 /** 使わせてよいスキル・プラグイン・MCP（Q125）：skill:<名前> などの JSON の配列。300個まで */
 function toolList(v: string) {
@@ -121,7 +121,11 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
     label: "プロジェクト一覧の初期表示",
   },
   "access.folders": { default: "[]", check: folderList, label: "専用フォルダの範囲" },
-  "access.capabilities": { default: "web,command,browser", check: capabilitySet, label: "社員に許可するツール" },
+  "access.capabilities": {
+    default: "web,command,browser,install",
+    check: capabilitySet,
+    label: "社員に許可するツール",
+  },
   "access.external": { default: "all", check: oneOf(["all", "read", "none"]), label: "外部送信の制限" },
   "access.permissionMode": { default: "auto", check: oneOf(["ask", "auto"]), label: "権限モード" },
   "access.policy": { default: "", check: policyText, label: "Auto の拒否ルール" },

@@ -5,6 +5,7 @@ import { basename, extname, join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import type { AgentConnector } from "@aidc/agent";
 import {
+  acceptHeldTool,
   addAsset,
   addDocument,
   answerOpConfirm,
@@ -18,6 +19,7 @@ import {
   cancelPairing,
   cancelProject,
   changeProjectAssets,
+  changeToolAudience,
   checkExpoAccount,
   checkGithub,
   checkHandle,
@@ -95,6 +97,7 @@ import {
   registerSecret,
   registerTokenSecret,
   removeAsset,
+  removeTool,
   requestProject,
   restoreFailed,
   restoreFromTrash,
@@ -132,6 +135,7 @@ import {
   type TryRelay,
   threadDetail,
   threads,
+  toolInstalls,
   touchTry,
   trashCheck,
   trashItems,
@@ -154,6 +158,7 @@ import {
   type BackupsResponse,
   type ChangeEvent,
   DEVICE_KIND_LABEL,
+  type DecisionInput,
   type DeviceKind,
   type HealthResponse,
   type MobileStatus,
@@ -1117,6 +1122,21 @@ export function createApp(deps: AppDeps) {
     const b = await json(c);
     setCompanyTools(ctx(c), { allowed: b.allowed, off: b.off, version: Number(b.version) });
     return c.json(claudeToolsView(db()));
+  });
+  // 社員が導入したもの（Q139）。使う人の変更・削除・新しい版を使う決定は PC で行う
+  app.get("/api/tool-installs", (c) => c.json(toolInstalls(db())));
+  app.put("/api/tool-installs/:id/audience", async (c) => {
+    const b = await json(c);
+    changeToolAudience(ctx(c), c.req.param("id"), b.audience as DecisionInput["audience"], b.revision);
+    return c.json(toolInstalls(db()));
+  });
+  app.post("/api/tool-installs/:id/remove", async (c) => {
+    await removeTool(ctx(c), c.req.param("id"), (await json(c)).revision);
+    return c.json(toolInstalls(db()));
+  });
+  app.post("/api/tool-installs/:id/accept", async (c) => {
+    acceptHeldTool(ctx(c), c.req.param("id"), (await json(c)).revision);
+    return c.json(toolInstalls(db()));
   });
   // CEOへの1回だけのお知らせ
   app.get("/api/notices", (c) => c.json(notices(db())));

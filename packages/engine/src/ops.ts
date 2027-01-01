@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import type { ToolInstaller } from "@aidc/agent";
 import {
   addCapability,
   type Capability,
@@ -23,6 +24,7 @@ import { capabilityLabel, folderAllowed, isDefaultTool, ownCapabilities } from "
 import { company, currentPlan, employeeRows, latestRun } from "./queries.ts";
 import { afterRunEnded } from "./schedule.ts";
 import { maskText, textOf } from "./secrets.ts";
+import { audienceOf, gateOf } from "./tool-gate.ts";
 import type { Tryouts } from "./tryout.ts";
 import type { UnityChecks } from "./unity.ts";
 import type { UnityHost } from "./unity-run.ts";
@@ -60,6 +62,8 @@ export interface Ctx {
   captureApp?: typeof captureApp;
   /** 道具がこの Mac に入っているかの確かめ（試験では差し替える。Q118） */
   checkTool?: (command: string) => Promise<ToolCheck>;
+  /** スキル・プラグイン・MCP を、Claude Code の標準のコマンドで入れる・外す（試験では差し替える。Q139） */
+  toolInstaller?: ToolInstaller;
   /** 接続の認証情報の保存庫（Mac のキーチェーン。なければ接続を登録できない。Q112） */
   vault?: SecretVault;
   /** GitHub の API と git（試験用。なければ実際の GitHub を使う） */
@@ -590,6 +594,19 @@ export function grantCapability(
       const rest = (JSON.parse(off || "[]") as string[]).filter((c) => c !== g.capability);
       if (off && rest.length !== (JSON.parse(off) as string[]).length)
         run(ctx.db, "UPDATE employees SET tools_off = ?, version = version + 1 WHERE id = ?", JSON.stringify(rest), id);
+      // 社員が足したもの（Q139）は、使う人にこの社員を加える
+      const gate = gateOf(ctx.db, g.capability);
+      if (gate) {
+        const a = audienceOf(gate.audience);
+        if (!a.all && !a.employees.includes(id))
+          run(
+            ctx.db,
+            "UPDATE tool_installs SET audience = ?, revision = revision + 1 WHERE id = ?",
+            JSON.stringify({ ...a, employees: [...a.employees, id] }),
+            gate.id,
+          );
+        continue;
+      }
       // スキルとプラグインは初めから使えるもので、外した印だけを覚える
       if (isDefaultTool(g.capability)) continue;
       const own = ownCapabilities(ctx.db, id);

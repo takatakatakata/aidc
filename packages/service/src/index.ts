@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import type { AgentConnector } from "@aidc/agent";
+import type { AgentConnector, ToolInstaller } from "@aidc/agent";
 import {
   afterRestore,
   ChangeBus,
@@ -93,6 +93,8 @@ export interface StartOptions {
   godot?: GodotChecks | false;
   /** Unity の確かめ（試験では偽物。false なら使わない） */
   unity?: UnityChecks | false;
+  /** スキル・プラグイン・MCP を入れる・外す（試験では偽物。なければ接続先のもの。Q139） */
+  toolInstaller?: ToolInstaller;
   /** GitHub の API と git の差し替え（試験用） */
   github?: GithubDeps;
 }
@@ -174,6 +176,7 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       iphone: opts.iphone,
       godot: opts.godot,
       unity: opts.unity,
+      toolInstaller: opts.toolInstaller,
     });
   let engine = newEngine(store);
   if (updateBackup) {

@@ -248,6 +248,7 @@ export {
 export { seedIfEmpty } from "./seed.ts";
 export { SETTINGS, settingsOf, settingValue, updateSettings } from "./settings.ts";
 export { macTempDir, ownTmp, ownTmpDir } from "./temp.ts";
+export { acceptHeldTool, changeToolAudience, removeTool, toolInstalls } from "./tool-install.ts";
 export { type Caller, callTool, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
 export {
   deleteForever,

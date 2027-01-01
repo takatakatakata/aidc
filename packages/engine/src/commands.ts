@@ -44,6 +44,7 @@ import { ACTIVE_PHASES, activeRun, currentPlan, employeeById, projectRow, reques
 import { nextSlot, startRound, startWaiting, stopSchedule } from "./schedule.ts";
 import { settingValue } from "./setting-values.ts";
 import { nextStepsAdvice, syncApprovalPhase } from "./steps.ts";
+import { beforeToolDecision, settleTool } from "./tool-install.ts";
 import { moveToTrash, projectDocuments } from "./trash.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
 import { tidyAfterDone } from "./workspaces.ts";
@@ -331,6 +332,14 @@ export async function decideRequest(ctx: Ctx, requestId: string, input: Decision
     req?.status === "open" && req.application && applicationType(req.application) === "install"
       ? req.application.install?.command
       : undefined;
+  // 導入と削除は、記録の前に済ませる（Q139。失敗したら依頼は開いたまま）
+  if (req?.status === "open" && (req.kind === "tool_install" || req.kind === "tool_use")) {
+    checkVersion(req.version, input?.version);
+    const problem = await beforeToolDecision(ctx, req, input);
+    if (!problem) return decide(ctx, requestId, input);
+    decide(ctx, requestId, { ...input, decision: "return", comment: problem });
+    throw new OperationError(problem, 409);
+  }
   if (!command || input?.decision !== "approve") return decide(ctx, requestId, input);
   return decide(ctx, requestId, input, await (ctx.checkTool ?? checkTool)(command));
 }
@@ -686,6 +695,14 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput, checke
         });
         break;
       }
+      case "tool_install":
+      case "tool_use": {
+        const done = settleTool(ctx, req, input, comment);
+        close(done.status);
+        say(`${at} ${done.said}`);
+        addManagerEvent(ctx, r.id, "tool_decided", done.event);
+        break;
+      }
       case "staffing": {
         // 人員の追加依頼：CEOは雇用・配置してから「追加を終える」か、雇用せずに進めるよう指示する
         const data = req.staffing;
@@ -749,7 +766,7 @@ export function decide(ctx: Ctx, requestId: string, input: DecisionInput, checke
           choose: `「${req.options[input.choice ?? -1]?.label ?? ""}」`,
           adopt_alternative: "代案を採用",
           change_project: "プロジェクトを変更",
-          discard: "破棄",
+          discard: req.kind === "tool_use" ? "削除" : "破棄",
           proceed: "雇用せずに進める",
         }[input.decision] ?? input.decision
       }`,

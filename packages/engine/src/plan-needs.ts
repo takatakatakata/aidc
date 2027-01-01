@@ -165,7 +165,7 @@ export function readNeeds(
       let c: Capability | undefined = parseCapability(cap);
       if (!c)
         throw new NeedError(
-          `${at}の capability「${cap}」は、権限の名前ではありません（web・command・browser・ios・ultracode・github:<owner/repo>:<段階>・skill:<名前>・plugin:<名前>・mcp:<名前>）`,
+          `${at}の capability「${cap}」は、権限の名前ではありません（web・command・browser・ios・ultracode・install・github:<owner/repo>:<段階>・skill:<名前>・plugin:<名前>・mcp:<名前>）`,
         );
       if (isToolCapability(c)) {
         try {

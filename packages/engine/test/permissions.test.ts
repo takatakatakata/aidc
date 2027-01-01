@@ -476,7 +476,7 @@ describe("UltraCode の権限（Q127）", () => {
     const t = await setup({ "misaki-01": { actions: [PLAN] } });
     expect(capabilityLabel("ultracode")).toBe("UltraCode");
     expect(parseCapability(" ultracode ")).toBe("ultracode");
-    expect(settingValue(t.db, "access.capabilities")).toBe("web,command,browser");
+    expect(settingValue(t.db, "access.capabilities")).toBe("web,command,browser,install");
     expect(defaultCapabilities(t.db)).not.toContain("ultracode");
     setApp(t.db, "web,command,browser,ultracode");
     expect(defaultCapabilities(t.db)).toEqual(["web", "command", "browser"]);

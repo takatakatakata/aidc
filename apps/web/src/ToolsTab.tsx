@@ -21,6 +21,7 @@ import { IosSetup } from "./IosSetup.tsx";
 import { IphoneSettings, Row } from "./IphoneApp.tsx";
 import { capabilityLabel } from "./labels.ts";
 import type { TabProps } from "./Settings.tsx";
+import { InstallsRow } from "./ToolInstalls.tsx";
 import { ToolSection } from "./ToolSection.tsx";
 import { UnitySettings } from "./UnityApp.tsx";
 import { Notice, OpenRow, SectionHead, WithMore } from "./ui.tsx";
@@ -84,7 +85,7 @@ export function ToolsTab({
   set,
   skills,
   onOpen,
-}: TabProps & { skills: ToolsDraft | undefined; onOpen(v: ToolId | ToolKind): void }) {
+}: TabProps & { skills: ToolsDraft | undefined; onOpen(v: ToolId | ToolKind | "installs"): void }) {
   const claude = useClaudeTools();
   const picked = skills ?? claude.data;
   const id = useId();
@@ -198,6 +199,7 @@ export function ToolsTab({
               </OpenRow>
             );
           })}
+        <InstallsRow onOpen={() => onOpen("installs")} />
       </section>
       <section className="section">
         <SectionHead

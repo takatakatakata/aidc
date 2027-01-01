@@ -2169,7 +2169,7 @@
 
 <section id="m28">
   <h2>M28 社員の道具と権限を、仕事に合わせて整える</h2>
-  <p>状態：CEO の4つの要望（2027年1月1日）から案を作り（<code>docs/proposals/staff-tools.md</code>）、CEO が確認した。段階A の要件定義書 v0.160（<a href="../requirements/aidc-requirements.html#Q138">Q138</a>・<a href="../requirements/aidc-requirements.html#Q139">Q139</a> と、Q045・Q069・Q110・Q111・Q123・Q125・Q135 の直し）と、画面の見本（<code>docs/proposals/staff-tools-mock.html</code>）を作った。CEO が確認した。段階B（要件 v0.161）、段階C（要件 v0.162）、段階D（要件 v0.163）を作った。段階E はこれから。</p>
+  <p>状態：CEO の4つの要望（2027年1月1日）から案を作り（<code>docs/proposals/staff-tools.md</code>）、CEO が確認した。段階A の要件定義書 v0.160（<a href="../requirements/aidc-requirements.html#Q138">Q138</a>・<a href="../requirements/aidc-requirements.html#Q139">Q139</a> と、Q045・Q069・Q110・Q111・Q123・Q125・Q135 の直し）と、画面の見本（<code>docs/proposals/staff-tools-mock.html</code>）を作った。CEO が確認した。段階B（要件 v0.161）、段階C（要件 v0.162）、段階D（要件 v0.163）、段階E（要件 v0.164）を作った。段階F はこれから。</p>
   <p>ねらい：仕事に要る権限とスキルを、始める前にそろえる。CEO は、相談役に頼むか、届いた確認に答えるだけで済む。</p>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">段階</th><th scope="col">内容</th><th scope="col">完了の条件</th></tr></thead>
@@ -2204,6 +2204,19 @@
     <li>決定：足りないものは保存せず、計画書を開いたときと承認したときに計算する。計画書が届いたあとに別の所で足した権限を、もう一度聞かないため。</li>
     <li>決定：部長が要る権限を書かなかった計画書も受け付ける。書き漏れで計画が止まるより、これまでどおり途中の申請で補うほうがよいため。</li>
     <li>限界：確かめられるのは、部長が計画に書いたものだけ。計画で言い当てられなかった権限は、作業の途中の申請になる。</li>
+  </ul>
+  <h3>段階E の結果（2027年1月1日）</h3>
+  <ul>
+    <li>社員の道具に <code>inspect_tool</code>（入れずに調べる）、<code>request_tool_install</code>（CEO に申請する）、<code>report_tool_check</code>（試した結果を出す）を足し、部長の依頼に <code>try_skills</code>（下書きを渡す）を足した（<code>packages/engine/src/tool-install.ts</code>）。記録は <code>tool_installs</code> に残す。CEO の画面は、受信箱の「導入の確認」「使う人の決定」と、設定 › ツールの「社員が導入したもの」。</li>
+    <li>実際の AI（sonnet、サンドボックス「標準」、<code>spikes/m28/t4-install.mjs</code>）で、3人の社員が、スキル <code>release-notes</code> を作って下書きのまま試し、導入し、プラグイン <code>design-tokens</code> を調べて導入し、2つとも確かめ、CEO が使う人を決めたあと、別の社員が両方を使ってページを作るところまで、214秒で完了した。途中の権限の確認は0回、CEO の対応は5回（計画書1、導入2、使う人2）だった。確認した社員は、スキルが一覧にない文を1か所足したことを「困った点」に書いた。</li>
+    <li><strong>まだ確かめていないこと：本物の導入のコマンド。</strong>上の確認では、入れる・外すところだけ試験用の代わり（<code>AIDC_TOOLS=fake</code>）を使い、<code>design-tokens</code> も試験用に作ったものを使った。<code>claude plugin install</code> などの呼び方は単体試験で確かめたが、段階E では実行していない。コマンドそのものが使えることは、計画の前に仮の設定フォルダで確かめてある（<code>docs/proposals/staff-tools.md</code> の3章）。通しでの確認は段階F で行う。</li>
+    <li>1回目の確認は途中で止めた。試験用の起動なのに、この Mac の本物のプラグインの一覧を読んでいて、代わりが入れたものが確認する社員に渡らなかったため。試験用の起動では本物の一覧を読まないようにした。あわせて、渡せていないものは試させず、部長に知らせさせるようにした（社員は、呼べないスキルを「問題あり」と3回報告し、やり直しが続いていた）。</li>
+    <li>決定：導入のコマンドは、社員ではなく、CEO の許可のあとに AIDC が実行する。許可したものと入るものが同じかを確かめ、違えば外すため。プラグインは、CEO の設定と別の仮の場所（<code>CLAUDE_CONFIG_DIR</code>）に取り寄せて調べる。</li>
+    <li>決定：社員が作ったスキルは、1つずつプラグインにまとめ、AIDC のデータの場所の <code>skill-market</code>（標準の marketplace の形。名前は <code>aidc-skills</code>）から入れる。CEO の普段の Claude Code でも同じものが使える。</li>
+    <li>決定：確認した版のフォルダを、社員に渡し続ける。公式の置き場のものが自動で替わっても、確かめていない版は使わせない。フォルダがなくなったら「停止中」にし、CEO が変わった所を見て決める。</li>
+    <li>決定：権限「スキル・道具の導入」は、アプリ全体では初めから使えるようにし、社員には付けたときだけ使わせる。導入のたびに CEO が確認するので、アプリ全体で止めておく意味が薄いため。</li>
+    <li>決定：下書きに <code>allowed-tools</code>・<code>hooks</code>・<code>shell</code> と、読み込むだけでコマンドを動かす書き方があれば、渡さず、導入もさせない。確認なしの許可や、サンドボックスの外での実行になるため。</li>
+    <li>限界：https の MCP は、中身が提供元にあり、あとから変わっても AIDC には分からない。プラグインの中の MCP とフックは、導入のあと CEO と同じ権限で動く。守りは、CEO が導入の前に確認することと、確認する社員だけに使わせることになる。</li>
   </ul>
 </section>
 

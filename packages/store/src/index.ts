@@ -97,12 +97,14 @@ export function migrate(db: DatabaseSync, list: readonly Migration[]): void {
     if (m.version <= current) continue;
     // 表を作り直すときは、外部キーの確認を止める（トランザクションの外でしか切り替えられない）
     if (m.rebuild) db.exec("PRAGMA foreign_keys = OFF;");
+    // 前からある食い違いでは止めない（この移行で増えたときだけ取り消す）
+    const before = m.rebuild ? db.prepare("PRAGMA foreign_key_check").all().length : 0;
     db.exec("BEGIN");
     try {
       db.exec(m.sql);
       if (m.rebuild) {
-        const broken = db.prepare("PRAGMA foreign_key_check").all();
-        if (broken.length) throw new Error(`外部キーの整合が取れません（${broken.length}件）`);
+        const broken = db.prepare("PRAGMA foreign_key_check").all().length - before;
+        if (broken > 0) throw new Error(`外部キーの整合が取れません（${broken}件）`);
       }
       db.exec(`PRAGMA user_version = ${m.version}`);
       db.exec("COMMIT");

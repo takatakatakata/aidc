@@ -1,4 +1,5 @@
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -160,7 +161,7 @@ export const SKILL_PLUGIN = "aidc-tools";
 export function writeSkillPlugin(
   dir: string,
   skills: FoundSkill[],
-  own: { name: string; content: string }[] = [],
+  own: ({ name: string } & ({ content: string } | { dir: string }))[] = [],
 ): string {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
@@ -173,6 +174,11 @@ export function writeSkillPlugin(
   for (const s of skills) if (!mine.has(s.name)) symlinkSync(s.dir, join(dir, "skills", s.name));
   // AIDC が持つスキル（Godot など。Q122 (10)）は、中身をそのまま書く
   for (const s of own) {
+    // 試すスキルの下書きは、作業の途中で書き換わらないよう写しを置く（要件 Q139 (3)）
+    if ("dir" in s) {
+      cpSync(s.dir, join(dir, "skills", s.name), { recursive: true });
+      continue;
+    }
     mkdirSync(join(dir, "skills", s.name));
     writeFileSync(join(dir, "skills", s.name, "SKILL.md"), s.content);
   }

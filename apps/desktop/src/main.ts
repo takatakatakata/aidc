@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { ClaudeCodeConnector, ReplayConnector } from "@aidc/agent";
+import { ClaudeCodeConnector, fakeToolInstaller, ReplayConnector } from "@aidc/agent";
 import {
   fakeExpoTool,
   fakeGodot,
@@ -144,6 +144,10 @@ async function boot() {
       ...(process.env.AIDC_IOS === "fake" ? { ios: fakeIos() } : {}),
       // 画面の試験では、Expo に送らずに流れだけをたどる（Q122 (8)）
       ...(process.env.AIDC_EXPO === "fake" ? { expo: fakeExpoTool() } : {}),
+      // スキル・プラグイン・MCP を入れる・外す代わり（試験のホームフォルダ AIDC_CLAUDE_HOME の中だけに置く。Q139）
+      ...(process.env.AIDC_TOOLS === "fake" && process.env.AIDC_CLAUDE_HOME
+        ? { toolInstaller: fakeToolInstaller(process.env.AIDC_CLAUDE_HOME) }
+        : {}),
       // 画面の試験では、iPhone に入れずに流れだけをたどる（Q122 (9)）
       ...(process.env.AIDC_IPHONE === "fake" ? { iphone: fakeIphoneTool({ needsPrepare: true }) } : {}),
       // この Mac の「アプリケーション」フォルダの Godot を確かめる。画面の試験では、見ずに使える状態の偽物を使う（Q122 (10)）

@@ -102,7 +102,7 @@ test("設定の目次から実行・表示・ツール・権限・データを�
     await openLog();
     await expect(
       sheet.getByRole("cell", {
-        name: "WebSearch・WebFetch、Bash、ブラウザでの確認 → WebSearch・WebFetch、ブラウザでの確認",
+        name: "WebSearch・WebFetch、Bash、ブラウザでの確認、スキル・道具の導入 → WebSearch・WebFetch、ブラウザでの確認、スキル・道具の導入",
       }),
     ).toBeVisible();
     await expect(sheet.getByRole("cell", { name: new RegExp(`→ ${pickDir}$`) })).toBeVisible();

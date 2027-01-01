@@ -34,6 +34,8 @@ const CAP_TEXT: Record<BasicCapability, string> = {
   ios: "iOS での確認（Expo で作ったアプリを iOS シミュレーターで開いて確認する。Bash と合わせて使う）",
   ultracode:
     "UltraCode（Workflow の道具でサブエージェントを並列・段階的に動かし、網羅的な調査やレビューを確かめ合いながら進める。使用量が増える）",
+  install:
+    "スキル・道具の導入（スキル・プラグイン・MCP を調べ、導入を CEO に申請する。導入は CEO が許可するたびに AIDC が行う）",
 };
 
 /** 雇用の案を頼む指示文 */

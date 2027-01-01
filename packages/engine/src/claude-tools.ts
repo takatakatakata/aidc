@@ -27,6 +27,7 @@ import { addHistory, type Ctx } from "./ops.ts";
 import type { ExternalMode } from "./permissions.ts";
 import { settingValue } from "./setting-values.ts";
 import { settingsOf, updateSettings } from "./settings.ts";
+import { confirmedDirs } from "./tool-gate.ts";
 import { all, newId, now, OperationError, one, run, tx } from "./util.ts";
 
 // スキル・プラグイン・MCP（要件 Q125、技術検証 M18 t4・M27 t4）：CEOが Claude Code に入れたものを社員に使わせる。
@@ -305,11 +306,13 @@ export function claudeToolsFor(
     external: ExternalMode;
     home?: string;
     own?: { name: string; content: string }[];
+    /** この作業でだけ試すスキルの下書き（Q139 (3)） */
+    drafts?: { name: string; dir: string }[];
     plugins?: FoundPlugin[];
   },
 ): RunTools | undefined {
   // AIDC が持つスキル（Godot など。Q122 (10)）は、CEOの道具の選び方とは別に、条件に合うときに必ず渡す
-  const own = o.own ?? [];
+  const own = [...(o.own ?? []), ...(o.drafts ?? [])];
   if (!caps.some((c) => isToolCapability(c)) && !own.length) return undefined;
   const skills = findSkills(o.home);
   const plugins = o.plugins ?? findPlugins(o.home);
@@ -324,7 +327,8 @@ export function claudeToolsFor(
     mcp: open ? mcpRows.filter((m) => m.present === 1).map((m) => m.name) : [],
   });
   const chosen = plugins.filter((p) => picked.plugin.includes(p.id));
-  const pluginDirs = chosen.map((p) => p.dir);
+  const confirmed = confirmedDirs(db);
+  const pluginDirs = chosen.map((p) => confirmed.get(p.id) ?? p.dir);
   if (picked.skill.length || own.length)
     pluginDirs.unshift(
       writeSkillPlugin(

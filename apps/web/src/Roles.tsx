@@ -1,4 +1,12 @@
-import { ROLE_SKILL_GUIDE, ROLE_SKILL_TEMPLATE, type Role, type RoleDetail, type ToolCapability } from "@aidc/shared";
+import {
+  ROLE_SAMPLES,
+  ROLE_SKILL_GUIDE,
+  ROLE_SKILL_TEMPLATE,
+  type Role,
+  type RoleDetail,
+  type RoleSample,
+  type ToolCapability,
+} from "@aidc/shared";
 import { useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { OffChecks, onlyTools, ToolChecks } from "./ClaudeTools.tsx";
@@ -208,6 +216,7 @@ export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
   const [error, setError] = useState<string>();
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sample, setSample] = useState<RoleSample>();
   const role = r.data;
   const v =
     form ??
@@ -293,6 +302,35 @@ export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
       <div className="grouped">
         {v && (
           <>
+            {!id && (
+              <Field
+                label="見本"
+                id="ro-sample"
+                help={
+                  sample
+                    ? `${sample.note}。役に立つ権限は、${sample.capabilities.map(capabilityLabel).join("、")}です。`
+                    : "選ぶと、役割名と共通スキルに見本の文が入ります。"
+                }
+                more="入った文は、保存の前に書き換えられます。権限は、社員ごとに付与します。"
+              >
+                <select
+                  id="ro-sample"
+                  value={sample?.name ?? ""}
+                  onChange={(e) => {
+                    const x = ROLE_SAMPLES.find((y) => y.name === e.target.value);
+                    setSample(x);
+                    setForm({ ...v, name: x?.name ?? "", skill: x?.skill ?? ROLE_SKILL_TEMPLATE });
+                  }}
+                >
+                  <option value="">使わない</option>
+                  {ROLE_SAMPLES.map((x) => (
+                    <option key={x.name} value={x.name}>
+                      {x.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
             <Field label="役割名" id="ro-name" required>
               <input
                 id="ro-name"

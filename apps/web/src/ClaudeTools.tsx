@@ -9,6 +9,7 @@ import {
   TOOL_KIND_LABEL,
   TOOL_KINDS,
   type ToolCapability,
+  type ToolInstall,
   type ToolKind,
   toolCapability,
 } from "@aidc/shared";
@@ -17,6 +18,7 @@ import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { capabilityLabel, when } from "./labels.ts";
 import { mcpSummary, useRules } from "./PermissionRules.tsx";
+import { useToolInstalls } from "./ToolInstalls.tsx";
 import { ActionPlace, Notice, SectionHead, WithMore } from "./ui.tsx";
 
 // スキル・プラグイン・MCP（要件 Q125）：CEOが Claude Code に入れたものを社員に使わせる。スキルとプラグインは初めから全員が使え、
@@ -39,6 +41,13 @@ export function toolOn(t: ToolsDraft, kind: ToolKind, name: string) {
 }
 
 export const useClaudeTools = () => useLive<ClaudeToolsView>("/api/claude-tools", ["settings"]);
+
+/** 社員が導入したもので、まだ全員には使わせていないものの印（Q139 (6)） */
+function staffTag(list: ToolInstall[] | undefined, c: ToolCapability) {
+  const t = list?.find((x) => x.capability === c && x.status !== "removed");
+  if (!t || (t.status === "using" && t.audience.all)) return undefined;
+  return t.status === "using" ? "使う人を限定" : t.status === "held" ? "停止中" : "確認中";
+}
 
 /** 設定の変更の記録に出す文 */
 export function toolsText(v: string) {
@@ -174,6 +183,7 @@ export function CompanyTools({
   const { nav } = useApp();
   const view = useClaudeTools();
   const rules = useRules("company");
+  const installs = useToolInstalls();
   const [kind, setKind] = useState<ToolKind>(initial);
   const [confirmAll, setConfirmAll] = useState(false);
   const [busy, setBusy] = useState<"save" | "scan">();
@@ -341,6 +351,7 @@ export function CompanyTools({
                 key={t.name}
                 t={t}
                 checked={toolOn(now, kind, t.name)}
+                staff={staffTag(installs.data, toolCapability(kind, t.name))}
                 disabled={kind === "mcp" && (allOn || (!t.present && !toolOn(now, kind, t.name)))}
                 onChange={(on) => toggle(toolCapability(kind, t.name), on)}
                 {...(kind === "mcp" && {
@@ -386,8 +397,11 @@ function ToolRow({
   rule,
   rulesOff,
   onRules,
+  staff,
 }: {
   t: ClaudeTool;
+  /** 社員が導入したもの：使う人を絞っている間の印 */
+  staff?: string;
   checked: boolean;
   disabled: boolean;
   onChange(on: boolean): void;
@@ -415,6 +429,7 @@ function ToolRow({
           />
           <span className="mono">{t.name}</span>
           {t.isNew && <span className="tool-tag">新規</span>}
+          {staff && <span className="tool-tag">{staff}</span>}
           {!t.present && <span className="tool-tag warn">利用不可</span>}
           {(note || !t.present) && (
             <span className="tool-desc">{t.present ? note : "Claude Code で削除または無効にされています"}</span>

@@ -25,6 +25,8 @@ const lines = readFileSync(from, "utf8")
     if (m.type === "system" && m.subtype === "init") {
       for (const k of ["slash_commands", "terminal_slash_commands", "skills", "plugins"]) if (k in m) m[k] = [];
       delete m.memory_paths;
+      // 利用者の claude.ai のコネクタの名前（再生では、許可していない MCP として作業を止めてしまう）
+      if (Array.isArray(m.mcp_servers)) m.mcp_servers = m.mcp_servers.filter((x) => !x.name?.startsWith("claude.ai "));
       delete m.messaging_socket_path;
     }
     if (m.type === "system" && m.subtype === "commands_changed") m.commands = [];

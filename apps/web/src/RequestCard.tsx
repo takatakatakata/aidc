@@ -7,6 +7,7 @@ import { DocChips } from "./FileBrowser.tsx";
 import { useKept } from "./kept-text.ts";
 import { personName, REQUEST_KIND, REQUEST_STATUS, when } from "./labels.ts";
 import { MessageText } from "./Markdown.tsx";
+import { InstallCard, UseCard } from "./ToolInstalls.tsx";
 import { ActionButtons, ActionPlace, Clamp, Notice, useNeedText } from "./ui.tsx";
 
 /** CEOへの依頼を判断する。stale のときは最新の状態を読み直す */
@@ -105,7 +106,7 @@ export function RequestCard({
       )}
       <DocChips docs={request.documents} label="確認する資料" />
 
-      {!compact && !toolApp && request.body && (
+      {!compact && !toolApp && !request.toolInstall && request.body && (
         <Clamp lines={bodyLines(request.kind)} more={request.kind !== "plan_review"}>
           <MessageText className="ask-body" text={request.body} />
         </Clamp>
@@ -262,6 +263,29 @@ export function RequestCard({
         </>
       )}
 
+      {request.toolInstall && request.kind === "tool_install" && (
+        <InstallCard
+          request={request}
+          t={request.toolInstall}
+          compact={compact}
+          busy={busy}
+          comment={comment}
+          setComment={setComment}
+          decide={decide}
+          slot={slot}
+        />
+      )}
+      {request.toolInstall && request.kind === "tool_use" && (
+        <UseCard
+          request={request}
+          t={request.toolInstall}
+          busy={busy}
+          comment={comment}
+          setComment={setComment}
+          decide={decide}
+          slot={slot}
+        />
+      )}
       {toolApp && <ToolApplicationFields a={toolApp} />}
       {open && toolApp && (
         <ToolApplicationActions

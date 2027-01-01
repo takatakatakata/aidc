@@ -1,5 +1,6 @@
 import {
   Children,
+  Fragment,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type Ref,
@@ -668,6 +669,8 @@ export type RadioOption<T extends string = string> = {
   disabled?: boolean;
   /** 選べない理由 */
   title?: string;
+  /** 選んだときだけ、すぐ下に出す続きの選択 */
+  more?: ReactNode;
 };
 
 /**
@@ -689,21 +692,23 @@ export function RadioList<T extends string>({
   return (
     <fieldset className={options.some((o) => o.note) ? "ask-options" : "ask-options plain"} aria-label={label}>
       {options.map((o) => (
-        <label
-          key={o.value}
-          className={["opt", value === o.value && "on", o.disabled && "off"].filter(Boolean).join(" ")}
-          title={o.title}
-        >
-          <input
-            type="radio"
-            name={name}
-            checked={value === o.value}
-            disabled={o.disabled}
-            onChange={() => onChange(o.value)}
-          />
-          <span>{o.label}</span>
-          {o.note && <span className="impact">{o.note}</span>}
-        </label>
+        <Fragment key={o.value}>
+          <label
+            className={["opt", value === o.value && "on", o.disabled && "off"].filter(Boolean).join(" ")}
+            title={o.title}
+          >
+            <input
+              type="radio"
+              name={name}
+              checked={value === o.value}
+              disabled={o.disabled}
+              onChange={() => onChange(o.value)}
+            />
+            <span>{o.label}</span>
+            {o.note && <span className="impact">{o.note}</span>}
+          </label>
+          {value === o.value && o.more}
+        </Fragment>
       ))}
     </fieldset>
   );

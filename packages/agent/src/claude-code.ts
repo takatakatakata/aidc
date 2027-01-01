@@ -3,10 +3,11 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname } from "node:path";
 import type { AgentStatus } from "@aidc/shared";
-import { parseMcpList, parsePluginList } from "./claude-tools.ts";
+import { findPlugins, parseMcpList, parsePluginList } from "./claude-tools.ts";
 import type { AgentConnector, AgentRunRequest } from "./connector.ts";
 import { type AgentEvent, createLineParser, NOT_LOGGED_IN_MESSAGE, toEvents } from "./events.ts";
 import { locateClaude } from "./locate.ts";
+import { ClaudeToolInstaller } from "./tool-installer.ts";
 
 /** 道具を指定しないときに渡すもの。Bash は渡さない（作業フォルダの外に書けてしまうため。T2） */
 export const DEFAULT_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep"];
@@ -294,6 +295,7 @@ export function isClaudeProcess(pid: number) {
  */
 export class ClaudeCodeConnector implements AgentConnector {
   readonly mode = "claude-code" as const;
+  readonly installer = new ClaudeToolInstaller();
   /** command を省略すると、起動のたびに Claude Code の場所を探す（あとから入れても見つけられる） */
   constructor(private readonly command?: string) {}
 
@@ -317,6 +319,8 @@ export class ClaudeCodeConnector implements AgentConnector {
 
   /** `claude mcp list` で、CEOが足した MCP とコネクタの名前を調べる（つながるかも確かめるため数秒かかる。Q125） */
   async listMcp() {
+    // 試験用のホームフォルダで動かしているときは、CEO の本物の一覧を見ない
+    if (process.env.AIDC_CLAUDE_HOME) return undefined;
     const command = this.resolve();
     if (!command) return undefined;
     // 作業フォルダの .mcp.json を拾わないよう、一時フォルダで動かす
@@ -330,6 +334,7 @@ export class ClaudeCodeConnector implements AgentConnector {
 
   /** `claude plugin list --json` で、CEOが入れたプラグイン（claude.ai から同期したものも）を調べる（1秒ほど。Q125） */
   async listPlugins() {
+    if (process.env.AIDC_CLAUDE_HOME) return findPlugins();
     const command = this.resolve();
     if (!command) return undefined;
     const r = await new Promise<{ ok: boolean; stdout: string }>((resolve) => {

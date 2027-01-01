@@ -14,10 +14,12 @@ import {
   splitToolCapability,
   stopsWithExternal,
   type ToolCapability,
+  toolCapability,
 } from "@aidc/shared";
 import { defaultTools, toolAllowed, toolLabel, toolList } from "./claude-tools.ts";
 import { capGithub, githubEnabled, repoSetting } from "./connections.ts";
 import { settingValue } from "./setting-values.ts";
+import { gateAllows, gatedTools, gateOf, roleIdOf } from "./tool-gate.ts";
 import { all, one } from "./util.ts";
 
 // 権限（要件 Q110「権限の持ち方」・Q111「権限が足りないとき」・Q114「外部への送信」、T2）。
@@ -54,6 +56,7 @@ export function capabilityLabel(c: string) {
   if (c === "browser") return "ブラウザでの確認";
   if (c === "ios") return "iOS での確認";
   if (c === "ultracode") return "UltraCode";
+  if (c === "install") return "スキル・道具の導入";
   // 前の版の権限（v0.108 で除いた）。記録を示すためだけに名前を残す
   if (c === "packages") return "ライブラリの取得（除いた権限）";
   if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」の閲覧（除いた権限）`;
@@ -184,11 +187,32 @@ export function effectiveCapabilities(
     from?.delete("employee");
     if (from?.size === 0) found.delete(c);
   }
-  add(defaultTools(db, [...role.roleOff, ...role.off]), "company");
-  if (o.runId) {
-    add(runGrants(db, o.runId, o.employeeId), "project");
-  }
+  // 社員が足したもの（Q139）は、使う人に入っている人だけが使える。CEO がこのプロジェクトで認めたものも使える
+  const grants = o.runId ? runGrants(db, o.runId, o.employeeId) : [];
+  const who = { employeeId: o.employeeId, roleId: roleIdOf(db, o.employeeId), runId: o.runId };
+  const gates = gatedTools(db).map((g) => ({
+    c: g.capability,
+    ok: gateAllows(g, who, grants.includes(g.capability)),
+    trial: g.status !== "using",
+  }));
+  const shut = gates.filter((g) => !g.ok).map((g) => g.c);
+  add(defaultTools(db, [...role.roleOff, ...role.off, ...shut]), "company");
+  add(grants, "project");
   add(o.extra ?? [], "project");
+  // MCP は付いた人だけが使えるものなので、使う人に入っていれば付いたものとして扱う
+  for (const g of gates)
+    if (g.ok && g.c.startsWith("mcp:") && !role.off.includes(g.c)) add([g.c], g.trial ? "project" : "company");
+  // 「すべて」の MCP を持つ人にも、使う人に入っていないものは渡さない
+  const wide = found.get("mcp:*");
+  if (wide && shut.some((c) => c.startsWith("mcp:"))) {
+    found.delete("mcp:*");
+    for (const r of all<{ name: string }>(
+      db,
+      "SELECT name FROM claude_tools WHERE kind = 'mcp' AND present = 1 ORDER BY name",
+    ))
+      for (const from of wide) add([toolCapability("mcp", r.name)], from);
+  }
+  for (const c of shut) found.delete(c);
   const app = appCapabilities(db);
   const mode = externalMode(db);
   const order: CapabilitySource[] = ["company", "role", "employee", "project"];
@@ -236,6 +260,8 @@ export function judge(
   if (isToolCapability(c)) {
     if (!toolAllowed(db, c)) return { ok: false, reason: "tools" };
     if (!c.startsWith("skill:") && externalMode(db) !== "all") return { ok: false, reason: "external" };
+    const gate = gateOf(db, c);
+    if (gate && gate.status !== "using") return { ok: false, reason: "checking" };
     return { ok: true };
   }
   if (!appCapabilities(db).includes(c)) return { ok: false, reason: "app" };
@@ -243,7 +269,7 @@ export function judge(
   return { ok: true };
 }
 
-export type JudgeReason = "app" | "external" | "connection" | "tools";
+export type JudgeReason = "app" | "external" | "connection" | "tools" | "checking";
 const GITHUB_LEVELS_ORDER = ["read", "branch", "main", "release"];
 
 export function judgeText(r: JudgeReason) {
@@ -252,6 +278,8 @@ export function judgeText(r: JudgeReason) {
       "設定 › ツールの GitHub で、このリポジトリを登録していないか、段階の上限を超えています（CEOが設定を変えない限り使えません）",
     app: "設定 › ツールで、アプリ全体で止めている操作です（CEOが設定を変えない限り使えません）",
     tools: "設定 › ツールの「スキル・プラグイン・MCP」で、社員に使わせていません（CEOが設定を変えない限り使えません）",
+    checking:
+      "社員が導入したもので、確認が済んでいないか、止まっています（確認のあとに、CEOが使う人を決めるまで使えません）",
     external: "設定 › 権限で、外部への送信を止めています（CEOが設定を変えない限り使えません）",
   }[r];
 }

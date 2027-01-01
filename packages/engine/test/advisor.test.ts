@@ -613,6 +613,41 @@ describe("相談役の編集の案", () => {
     expect(now.body).toBe(after.trim());
   });
 
+  it("役割の見本の名前から役割を作り、「スキル・道具の導入」を付けて雇う（Q139 (1)）", async () => {
+    const hire = (name: string, handle: string, role: string, capabilities: string[]) => ({
+      kind: "hire",
+      name,
+      kana: "もり",
+      handle,
+      position: "member",
+      role,
+      department: "企画部",
+      profile: "スキルを作る",
+      capabilities,
+    });
+    const { db, ctx, engine, agent } = setup({
+      "advisor-01": {
+        actions: [
+          propose([{ kind: "create_role", name: "作る人", sample: "ない見本" }]),
+          propose([
+            { kind: "create_role", name: "スキルの作成", sample: "スキルの作成" },
+            hire("森 ゆい", "mori", "スキルの作成", ["web", "command", "install"]),
+          ]),
+        ],
+      },
+    });
+    const th = firstThread(db);
+    postToAdvisor(ctx, th, "スキルを作る人を雇いたい");
+    await engine.step();
+    expect(agent.results["advisor-01"]?.[0]).toMatch(/^NG .*見本：スキルの作成、道具の調査と導入、導入の確認/);
+    const p = detail(db, th).proposals[0];
+    if (!p) throw new Error(agent.results["advisor-01"]?.[1]);
+    executeProposal(ctx, p.id, p.version);
+    const role = queries.roles(db).find((r) => r.name === "スキルの作成");
+    expect(role?.employeeIds).toHaveLength(1);
+    expect(queries.org(db).employees.find((e) => e.handle === "mori")?.capabilities).toContain("install");
+  });
+
   it("案を出した後に対象が変わっていれば、古い内容で上書きしないよう何も実行しない", async () => {
     const { db, ctx, engine } = setup({
       "advisor-01": {

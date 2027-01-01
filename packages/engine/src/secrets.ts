@@ -198,6 +198,7 @@ export const MASKED_COLUMNS: Record<string, string[]> = {
   proposals: ["ops", "result"],
   schedule_slots: ["reason"],
   form_drafts: ["title", "data"],
+  tool_installs: ["research", "report", "note"],
 };
 
 /** すでに保存した記録を伏せる。伏せた行の数を返す */

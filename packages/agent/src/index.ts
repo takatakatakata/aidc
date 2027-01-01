@@ -35,3 +35,12 @@ export {
 } from "./events.ts";
 export { type LocateInputs, locateClaude } from "./locate.ts";
 export { ReplayConnector } from "./replay.ts";
+export {
+  ClaudeToolInstaller,
+  fetchDir,
+  type McpSpec,
+  type RunClaude,
+  ToolInstallError,
+  type ToolInstaller,
+} from "./tool-installer.ts";
+export { type FakeToolInstaller, fakeToolInstaller } from "./tool-installer-fake.ts";

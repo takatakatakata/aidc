@@ -86,6 +86,18 @@ const TEXTS: Record<string, (f: Facts) => string> = {
     const service = short(input.service);
     return service ? `CEOに導入を依頼：${service}` : "";
   },
+  "tool:inspect_tool": ({ input }) => {
+    const name = short(input.name) || short(input.path);
+    return name ? `「${name}」を導入の前に調査` : "";
+  },
+  "tool:request_tool_install": ({ input }) => {
+    const name = short(input.name);
+    return name ? `「${name}」の導入をCEOに申請` : "";
+  },
+  "tool:report_tool_check": ({ input }) => {
+    const name = short(input.name);
+    return name ? `「${name}」の確認の結果をCEOに提出：${input.result === "ok" ? "問題なし" : "問題あり"}` : "";
+  },
   agent_run: ({ summary }) => {
     const m = /の(実行|相談への回答)：(完了$|失敗（([\s\S]*)）$)/.exec(summary);
     if (!m) return "";

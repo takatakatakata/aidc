@@ -381,9 +381,10 @@ export interface RoleInput {
  * ios = iOS での確認（その社員が立てた Expo のサーバーを、サンドボックスをかけたシミュレーターの Expo Go で開く。command と合わせ、
  * 待ち受けを許すサンドボックス（「標準」・サンドボックスなし）で使う。Q119）、github:<owner/repo>:<段階> = GitHub の接続の権限（Q112）、
  * ultracode = UltraCode（Workflow の道具でサブエージェントを並列・段階的に動かす。Q127）。
+ * install = スキル・道具の導入（導入を CEO に申請できる。導入そのものは、CEO が許可するたびに AIDC が行う。Q139）。
  * ライブラリの取得（packages）と外部サービスの閲覧（service:）は v0.108 で除いた（サンドボックスと WebSearch・WebFetch で足りるため。保存データの版34で外した）
  */
-export type Capability = "web" | "command" | "browser" | "ios" | "ultracode" | `github:${string}` | ToolCapability;
+export type Capability = BasicCapability | `github:${string}` | ToolCapability;
 
 /**
  * スキル・プラグイン・MCP の権限（Q125）：skill:<名前>・plugin:<名前@マーケットプレイス>・mcp:<名前>。
@@ -527,7 +528,7 @@ export interface EffectiveCapability {
 }
 
 /** 社員の権限で選べる基本の権限（部長もメンバーも同じ） */
-export const BASIC_CAPABILITIES = ["web", "command", "browser", "ios", "ultracode"] as const;
+export const BASIC_CAPABILITIES = ["web", "command", "browser", "ios", "ultracode", "install"] as const;
 /** Claude Code のツールを渡す基本の権限（設定 › ツール）。ほかの基本の権限は AIDC の道具を渡す（設定 › ツール） */
 export type BasicCapability = (typeof BASIC_CAPABILITIES)[number];
 export const CLAUDE_CODE_CAPABILITIES: readonly BasicCapability[] = ["web", "command", "ultracode"];
@@ -1571,7 +1572,9 @@ export type CeoRequestKind =
   | "report"
   | "decision"
   | "application"
-  | "staffing";
+  | "staffing"
+  | "tool_install"
+  | "tool_use";
 
 /** CEOへの依頼の状態の名前 */
 export const REQUEST_STATUS_LABEL: Record<CeoRequestStatus, string> = {
@@ -1595,6 +1598,8 @@ export const REQUEST_KIND_LABEL: Record<CeoRequestKind, string> = {
   decision: "決裁依頼",
   application: "利用申請",
   staffing: "人員の追加",
+  tool_install: "導入の確認",
+  tool_use: "使う人の決定",
 };
 export type CeoRequestStatus =
   | "open"
@@ -1695,6 +1700,8 @@ export interface CeoRequest {
   application: ApplicationData | null;
   /** 人員の追加依頼の内容 */
   staffing: StaffingData | null;
+  /** 導入の確認と、使う人の決定の内容（Q139） */
+  toolInstall: ToolInstall | null;
   /**
    * 確認の対象の資料（要件定義書 Q060・Q047）。部長が依頼に添えた資料（CEO向け。Q129）を先に、
    * 承認段階はそのステップで提出された資料と提出した版、完了承認はその回の成果物。version は添えた版
@@ -1705,6 +1712,107 @@ export interface CeoRequest {
   decidedAt: string | null;
   /** CEOが対応した端末（PC・スマホ（端末名））。AIの道具や中止で閉じたときは null */
   decidedDevice: string | null;
+}
+
+/** 導入したスキル・道具の中身（AIDC が自分で調べたもの。Q139 (5)） */
+export interface ToolParts {
+  skills: number;
+  /** 呼び出しの型（commands）とサブエージェントの型（agents） */
+  commands: number;
+  agents: number;
+  mcp: number;
+  hooks: number;
+  /** ほかに、サンドボックスの外で動きうるもの（LSP・監視・画面の表示など）の名前 */
+  others: string[];
+  /** プログラムのファイルの数 */
+  programs: number;
+  files: number;
+}
+
+/**
+ * inspected 調べただけ／requested 導入の確認待ち／checking 導入して確認中／checked 確認の報告が届き、使う人の決定待ち／
+ * using 使用中／held 中身が変わったため停止中／rejected 却下／removed 削除済み
+ */
+export type ToolInstallStatus =
+  | "inspected"
+  | "requested"
+  | "checking"
+  | "checked"
+  | "using"
+  | "held"
+  | "rejected"
+  | "removed";
+export const TOOL_INSTALL_STATUS_LABEL: Record<ToolInstallStatus, string> = {
+  inspected: "調査のみ",
+  requested: "導入の確認待ち",
+  checking: "確認中",
+  checked: "使う人の決定待ち",
+  using: "使用中",
+  held: "停止中",
+  rejected: "却下",
+  removed: "削除済み",
+};
+
+/** 使う人。どれかに当てはまる社員が使える */
+export interface ToolAudience {
+  all: boolean;
+  /** その回の間だけ使えるプロジェクトの回 */
+  runs: string[];
+  employees: string[];
+  roles: string[];
+}
+
+/** 社員が書いた、導入の前に調べたこと（Q139 (4)） */
+export interface ToolResearch {
+  purpose: string;
+  author: string;
+  network: string;
+  login: string;
+  cost: string;
+  alternatives: string;
+  risks: string;
+}
+
+/** 確認した社員の報告（Q139 (7)） */
+export interface ToolCheckReport {
+  result: "ok" | "ng";
+  tried: string;
+  outcome: string;
+  problems: string;
+  at: string;
+}
+
+/** 社員が作った・見つけたスキル・プラグイン・MCP（Q139） */
+export interface ToolInstall {
+  id: string;
+  /** skill は社員が作ったスキル（会社のスキル置き場からプラグインとして入れる） */
+  kind: ToolKind;
+  /** 入れたあとの権限の名前（plugin:<名前>@<置き場>・mcp:<名前>） */
+  capability: ToolCapability;
+  name: string;
+  version: string;
+  /** 入手元（置き場、MCP のコマンドか URL、作った社員の作業フォルダの場所） */
+  source: string;
+  parts: ToolParts;
+  /** サンドボックスの外で、CEO と同じ権限で動くもの。なければ空 */
+  outside: string[];
+  /** 前の版から変わったファイル（版を替えるときだけ） */
+  changes: { added: string[]; changed: string[]; removed: string[] } | null;
+  previousVersion: string | null;
+  research: ToolResearch | null;
+  report: ToolCheckReport | null;
+  status: ToolInstallStatus;
+  audience: ToolAudience;
+  projectId: string | null;
+  projectTitle: string;
+  requestedBy: string;
+  testerId: string | null;
+  createdAt: string;
+  installedAt: string | null;
+  removedAt: string | null;
+  note: string;
+  /** 状態の版（古い画面からの操作を受け付けない） */
+  revision: number;
 }
 
 /** CEOの判断。計画の確認では、承認するステップ（承認段階）も選ぶ */
@@ -1732,6 +1840,8 @@ export interface DecisionInput {
   approvalStepIds?: string[];
   /** 計画の確認で、足りない権限への答え（PlanShortage の key ごと。Q138） */
   needs?: Record<string, NeedAnswer>;
+  /** 使う人の決定：使わせる人（project はこのプロジェクトの社員）。削除は decision を discard にする（Q139 (7)） */
+  audience?: { to: "project" | "pick" | "all"; employees?: string[]; roles?: string[] };
 }
 
 export type MessageKind = "text" | "request" | "report" | "review" | "ceo_request" | "decision" | "system";
