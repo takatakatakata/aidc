@@ -2034,13 +2034,22 @@
     <tr><th scope="row">D4</th><td>実機で確かめる（<code>check_on_device</code>）、iPhone にインストール</td><td><code>devicectl</code> のコマンド（入れる操作は「確認」）</td><td>選べる。一覧を読むところまで確認。入れる操作はまだ</td></tr>
     <tr><th scope="row">D5</th><td>ブラウザでの確認（<code>check_in_browser</code>）</td><td>Playwright のプラグイン、または公式のコマンド版</td><td>選べる。プラグインで通しを終えた。コマンド版は AI なしで、キーの押し続けと HTML を直接開くことができた</td></tr>
     <tr><th scope="row">D6</th><td>文字数を数える（<code>count_text</code>）、サーバーを止める（<code>stop_server</code>）</td><td><code>wc</code> などのコマンド、Claude Code の裏で動く作業の停止</td><td>まだ。調べてから切り替える</td></tr>
-    <tr><th scope="row">D7</th><td>GitHub（<code>github_*</code> の6つ）</td><td><code>git</code> と <code>gh</code> のコマンド</td><td>選べる。手元の仮のリポジトリへの push だけ確認。6つの操作は、すべて標準のコマンドに当たるものがある（読む：<code>gh issue</code>・<code>gh pr</code>・<code>gh run</code>、送る：<code>git push</code>、PR・書き込み・マージ：<code>gh pr create</code>・<code>gh issue comment</code>・<code>gh pr merge</code>、タグ：<code>git tag</code> と <code>git push</code>）。<code>gh</code> がこの Mac にないため、通しは導入とログインのあと</td></tr>
+    <tr><th scope="row">D7</th><td>GitHub（<code>github_*</code> の6つ）</td><td><code>git</code> と <code>gh</code> のコマンド</td><td>選べる。手元の仮のリポジトリへの push だけ確認。6つの操作は、すべて標準のコマンドに当たるものがある（読む：<code>gh issue</code>・<code>gh pr</code>・<code>gh run</code>、送る：<code>git push</code>、PR・書き込み・マージ：<code>gh pr create</code>・<code>gh issue comment</code>・<code>gh pr merge</code>、タグ：<code>git tag</code> と <code>git push</code>）。<strong>切り替わった</strong>（2027年1月1日。本物の GitHub で、社員が6つすべてを標準のコマンドだけで終えた。下の結果）</td></tr>
     <tr><th scope="row">D8</th><td>Expo に公開</td><td>公式の <code>eas</code> コマンド（「確認」）</td><td>まだ。<code>eas</code> がこの Mac にない</td></tr>
     <tr><th scope="row">D9</th><td>素材棚の取り込み（<code>use_asset</code>）</td><td>素材のフォルダを読めるようにし、コマンドで写す</td><td>まだ。調べてから切り替える</td></tr>
     <tr><th scope="row">D10</th><td>プレビュー（<code>set_launch</code> と CEO のボタン）</td><td>既にある標準の形を探し、なければ AIDC から切り離してプラグインにする</td><td>まだ。「代わりがないので残す」としていたのを改めた</td></tr>
     </tbody>
   </table></div>
   <p>順番：ブラウザの次は GitHub（D7）。CEO と決めていた順番のまま進める。番号は順番を表さない。D7・D8 は CEO のログイン、D4 は端末の接続が要る。D9・D10 は、標準の形を調べて案を作ってから進める。</p>
+  <h4>D7 GitHub の結果（2027年1月1日）</h4>
+  <p>CEO が <code>gh</code> 2.108.0 を入れてログインし、試験用の非公開リポジトリ <code>aidc-m27-try</code> で確かめた（<code>spikes/m27/t7-github.mjs</code>。実際の AI の部長1人とメンバー1人、sonnet、Manual、サンドボックス「標準」）。AIDC の GitHub の道具は渡さず、許可ルールは作業する社員だけに付けた。</p>
+  <ul>
+    <li>1回目：課題を読む、push、PR、テストの確認、書き込み、マージまで通り、タグで止まった。マージした内容を手元に取り込む <code>git fetch</code>・<code>git pull</code> が、サンドボックスの中では GitHub への鍵を読めずに失敗したため。用途「GitHub に送る」に、この2つを足した（要件 Q136 (2)、v0.150）。</li>
+    <li>2回目：タグまで含めて最後まで終わった。138秒、確認17件（台本が却下した <code>gh api</code> の1件を含む）、全員の費用の目安0.60ドル。GitHub の側で、PR がマージ済み・テスト合格、課題への書き込みあり、タグがマージ後の main に付いていることを確かめた。</li>
+    <li>確認17件のうち、GitHub を変える操作は5件（push、PR、書き込み、マージ、タグ）で、残りは読むか取り込む操作。読む操作をその社員の許可ルールで「許可」にすれば減らせる。</li>
+    <li>前にすでに「GitHub に送る」を選んだプロジェクトでは、<code>git fetch</code>・<code>git pull</code> がまだ入っていないため、「準備が必要」と出る。もう一度選ぶと足される。</li>
+    <li>まだ確かめていないこと：Auto での動き、サンドボックス「強化」での通し、<code>gh</code> のログインの期限が切れたときの動き。</li>
+  </ul>
   <h3>作業リスト（段階B・C）</h3>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">番号</th><th scope="col">作業</th><th scope="col">完了の条件</th></tr></thead>

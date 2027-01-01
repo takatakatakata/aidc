@@ -253,7 +253,7 @@ const serverLines = [
 /** 標準で試す道具の、標準のやり方（Q137） */
 const TRIAL_HOW: Record<StandardTrial, string> = {
   github:
-    "git と gh のコマンドで操作します（送る：git push、PR・マージ・リリースの確認：gh）。GitHub のログイン情報は CEO の Mac のものを使います。force push と main への直接の push は、依頼に書かれているときだけ行います",
+    "git と gh のコマンドで操作します（送る：git push、取り込む：git fetch と git pull、課題・PR・テストの結果・マージ：gh）。GitHub につなぐコマンドは、&& などでほかとつながず、1つだけで実行します。GitHub のログイン情報は CEO の Mac のものを使います。force push と main への直接の push は、依頼に書かれているときだけ行います",
   browser:
     "Playwright など、CEO が使えるようにしたプラグインか MCP の道具を使います。file:// は開けないので、HTML だけの成果も、作業フォルダでサーバーを立てて http://127.0.0.1:$PORT/ を開きます（例：python3 -m http.server $PORT --bind 127.0.0.1 を Bash の run_in_background で）。操作は browser_click など用途の決まった道具で行い、プログラムを動かす browser_run_code_unsafe は使いません。道具がないときや、サーバーを立てられないとき（サンドボックス「強化」）は、確かめていないことを報告に書きます",
   ios: "xcrun simctl（起動・インストール・スクリーンショット）と axe（画面の操作）のコマンドを使います",

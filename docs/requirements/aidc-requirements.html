@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="AIDCの要件定義案。判断が必要な方針、追加機能、懸念と技術選択をQ番号付きの一覧に集約。">
-<title>AIDC 要件定義書｜検討版 v0.149</title>
+<title>AIDC 要件定義書｜検討版 v0.150</title>
 <style>
   :root {
     color-scheme: light;
@@ -166,7 +166,7 @@
 <body>
 <a class="skip" href="#main">本文へ移動</a>
 <header class="hero"><div class="wrap">
-  <div class="line"><span class="brand">AI駆動カンパニー（AIDC）</span><span class="version">要件検討版 v0.149</span></div>
+  <div class="line"><span class="brand">AI駆動カンパニー（AIDC）</span><span class="version">要件検討版 v0.150</span></div>
   <h1>AIDC 要件定義書</h1>
   <p>人間のCEOがプロジェクトを部署に渡し、AIの部長とメンバーが組織として仕事を進める。ドット絵のオフィスから、進捗、判断が必要なこと、実際の成果物を確認できる。</p>
 </div></header>
@@ -264,7 +264,7 @@
 (6) 広げる変更（許可を足す、確認と禁止を外す）はPCでだけ行い、狭める変更（確認と禁止を足す、許可を外す）はスマホ・タブレットからも行える。変更は次に社員が動くときから効き、業務履歴に残す。AIDC の中の決まり（AIDC の保存データを読ませない、書き込み先を分けるなど）は、許可ルールで緩められない。</p>
   <p id="Q136"><strong>サンドボックスの外で動かすコマンド</strong> サンドボックスの中では動かない道具（iOS シミュレーター、実機、Unity、<code>git push</code> など）を、社員が Claude Code の標準のコマンドとして使えるように、CEO が決めたコマンドだけをサンドボックスの外で動かす（v0.145。Claude Code の <code>sandbox.excludedCommands</code>。開発計画の M27）。
 (1) 決める所：会社全体（設定 › 権限）と、プロジェクト（プロジェクトの詳細の「設定」）。プロジェクトでは会社全体の一覧に足す。初めは空とする。画面では、許可ルールのコマンドの一覧に「サンドボックスの外で動かす」の列を置き、1つの行で一緒に決める。
-(2) 選び方：用途の名前（GitHub に送る、iOS シミュレーター、iPhone・iPad の実機、Unity、Expo に公開）で選ぶか、コマンドを書いて足す。用途を選ぶと、入るコマンドを示す。
+(2) 選び方：用途の名前（GitHub に送る、iOS シミュレーター、iPhone・iPad の実機、Unity、Expo に公開）で選ぶか、コマンドを書いて足す。用途を選ぶと、入るコマンドを示す。「GitHub に送る」には、送る <code>git push</code> と <code>gh</code> のほか、取り込む <code>git fetch</code>・<code>git pull</code> も入れる（v0.150。マージした内容を手元に取り込めず、タグを付けられなかったため）。
 (3) 確認：一覧に入れたコマンドも<a href="#Q135">許可ルール</a>と<a href="#Q123">権限モード</a>に従う。一覧に入れるだけでは確認は届かず、Auto では分類器が通すことが多いため、同じ行で「権限モードに従う・許可・確認」を選べるようにする。用途から足すときの初期値は「確認」とする。
 (4) 示すこと：一覧のコマンドは CEO と同じ権限で動き、ファイル・ログイン情報・通信先の制限が効かないことを、足す前に示す。社員には、一覧のコマンドはほかのコマンドとつながずに1つだけで実行することを伝える（<code>&amp;&amp;</code> でつなぐと外で動かないため）。
 (5) 社員が書いた git のフックなどが、一覧のコマンドにつられて外で動くことがある。防ぐのは Claude Code の標準の設定だけとし、AIDC 独自の仕組みは作らない。防げないものは、足す前に画面で示し、使うかどうかは CEO が決める。<code>.git</code> の中のフックと設定への書き込みは、サンドボックスと標準の拒否ルールで断る。初めから作業フォルダのフックを使うリポジトリ（husky など）では、社員の書いたフックが外で動くことを防げないため、「GitHub に送る」を足す画面で示す（v0.146）。

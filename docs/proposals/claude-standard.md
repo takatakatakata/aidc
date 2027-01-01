@@ -35,7 +35,7 @@
 
 | 選ぶ名前 | 入るコマンド |
 |---|---|
-| GitHub に送る | `git push *`、`gh *` |
+| GitHub に送る | `git push *`、`git fetch *`、`git pull *`、`gh *` |
 | iOS シミュレーター | `xcrun simctl *`、`axe *` |
 | iPhone・iPad の実機 | `xcrun devicectl *` |
 | Unity | 入っている版の Unity のコマンド |

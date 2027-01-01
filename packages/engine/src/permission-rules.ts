@@ -357,7 +357,8 @@ export function commandUses(unityBin?: string): CommandUse[] {
     {
       key: "github",
       label: "GitHub に送る",
-      commands: ["git push *", "gh *"],
+      // 取り込み（fetch・pull）も、GitHub への鍵をサンドボックスの中から読めないため、外で動かす（技術検証 M27 t7）
+      commands: ["git push *", "git fetch *", "git pull *", "gh *"],
       // 標準の設定では防げない（t1 husky）
       warning: "husky などでフックを使うリポジトリでは、社員が書いたフックも、サンドボックスの外で動きます。",
     },

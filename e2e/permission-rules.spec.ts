@@ -93,6 +93,8 @@ test("許可ルールを会社全体・社員・プロジェクトで決め、�
     await shot(win, "rules-3-company.png");
     expect((await api<Rules>(win, "GET", "/api/permission-rules/company")).rules).toEqual([
       { pattern: "git push *", action: "ask", outside: true },
+      { pattern: "git fetch *", action: "ask", outside: true },
+      { pattern: "git pull *", action: "ask", outside: true },
       { pattern: "gh *", action: "ask", outside: true },
       { pattern: "gh repo delete *", action: "deny", outside: false },
     ]);
@@ -100,7 +102,7 @@ test("許可ルールを会社全体・社員・プロジェクトで決め、�
     await sheet.getByRole("radio", { name: "gh *：許可" }).check();
     await sheet.getByRole("button", { name: "戻る" }).click();
     await win.getByRole("button", { name: "保存せずに移る" }).click();
-    await expect(win.getByRole("dialog", { name: "設定" })).toContainText("コマンド 3件（サンドボックスの外 2件）");
+    await expect(win.getByRole("dialog", { name: "設定" })).toContainText("コマンド 5件（サンドボックスの外 4件）");
     await win.keyboard.press("Escape");
 
     // 受信箱：「確認」のルールで届いたものは、範囲を選ばずに答える
