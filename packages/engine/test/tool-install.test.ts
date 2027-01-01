@@ -281,6 +281,27 @@ describe("調べて申請する", () => {
     expect(t.list()).toEqual([]);
   });
 
+  it("確かめる社員の候補に、調べた本人のほかのメンバーを示す（部長は選べない）", async () => {
+    const t = await setup();
+    await t.ask(1);
+    const [seen, no] = await t.act(
+      t.maker.handle,
+      {
+        tool: "inspect_tool",
+        input: { kind: "plugin", name: "design-tokens", source: "anthropics/claude-plugins-official" },
+      },
+      { tool: "request_tool_install", input: { name: "design-tokens", tester: t.boss.handle, ...RESEARCH } },
+    );
+    for (const text of [seen, no]) {
+      expect(text).toContain(`@${t.tester.handle}（`);
+      expect(text).toContain(`@${t.other.handle}（`);
+      expect(text).not.toContain(`@${t.maker.handle}（`);
+      expect(text).not.toContain(`@${t.boss.handle}（`);
+    }
+    expect(no).toContain("いません");
+    expect(t.open("tool_install")).toBeUndefined();
+  });
+
   it("鍵の入りうる住所と、版を決めていないコマンド・取得先を変える指定を断る", async () => {
     const t = await setup();
     await t.ask(1);
@@ -487,6 +508,10 @@ describe("社員が作ったスキル", () => {
       ["0.2.0", "checking"],
       ["0.1.0", "removed"],
     ]);
+
+    // 最後の1つを削除したら、置き場の登録も CEO の Claude Code に残さない
+    await removeTool(t.ctx, t.list()[0]?.id ?? "", t.list()[0]?.revision);
+    expect(t.installer.log.slice(-2)).toEqual([`外す ${SKILL_CAP.slice(7)}`, "置き場を外す aidc-skills"]);
   });
 });
 

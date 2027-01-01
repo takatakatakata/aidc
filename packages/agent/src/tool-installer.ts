@@ -18,6 +18,8 @@ export interface ToolInstaller {
   /** CEO の Claude Code に入れる。もう入っていれば新しい版に替える */
   installPlugin(p: { name: string; source: string; replace?: string }): Promise<FoundPlugin>;
   removePlugin(id: string): Promise<void>;
+  /** 置き場の登録を外す（AIDC が足した会社のスキル置き場が空になったとき） */
+  removeMarket(name: string): Promise<void>;
   addMcp(name: string, spec: McpSpec): Promise<void>;
   removeMcp(name: string): Promise<void>;
 }
@@ -98,6 +100,10 @@ export class ClaudeToolInstaller implements ToolInstaller {
     // CEO が先に外していれば、もう一覧にない
     if (!r.ok && (await this.list()).some((x) => x.id === id))
       throw new ToolInstallError(`プラグイン「${id}」を削除できませんでした：${(r.err || r.out).trim().slice(-400)}`);
+  }
+
+  async removeMarket(name: string) {
+    await this.must(["plugin", "marketplace", "remove", name], `置き場「${name}」の登録を削除`);
   }
 
   async addMcp(name: string, spec: McpSpec) {

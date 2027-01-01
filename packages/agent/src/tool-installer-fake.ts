@@ -115,6 +115,9 @@ export function fakeToolInstaller(home: string): FakeToolInstaller {
       save(findPlugins(home).filter((x) => x.id !== id));
       if (hit && existsSync(hit.dir) && hit.dir.startsWith(root)) rmSync(hit.dir, { recursive: true });
     },
+    async removeMarket(name) {
+      me.log.push(`置き場を外す ${name}`);
+    },
     async addMcp(name) {
       if (me.fail) throw new ToolInstallError("登録できません");
       me.log.push(`入れる ${name}`);

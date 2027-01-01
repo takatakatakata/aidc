@@ -438,12 +438,15 @@ const INSPECT_TOOL: ToolDef = {
 const REQUEST_INSTALL_TOOL: ToolDef = {
   name: "request_tool_install",
   description:
-    "inspect_tool で調べたものの導入を、CEOに申請する。中のプログラムと公式の説明を自分で読んでから使う。CEOが許可すると AIDC が入れ、tester だけが使えるようになる。自分では入れない（claude plugin install・claude mcp add を実行しない）。",
+    "inspect_tool で調べたものの導入を、CEOに申請する。中のプログラムと公式の説明を自分で読んでから使う。CEOが許可すると AIDC が入れ、tester だけが使えるようになる。ほかに使う人は、確認の結果を見てからCEOが決めるので、申請には書かない。自分では入れない（claude plugin install・claude mcp add を実行しない）。",
   inputSchema: {
     type: "object",
     properties: {
       name: { ...str, description: "inspect_tool で調べたものの名前（スキルは SKILL.md の name）" },
-      tester: { ...str, description: "導入したあとに確かめる社員の@ID（できるだけ自分とは別の社員）" },
+      tester: {
+        ...str,
+        description: "導入したあとに確かめる社員の@ID（自分とは別の社員。候補は inspect_tool の結果に出る）",
+      },
       purpose: { ...str, description: "何に使うか。いまあるものでは足りない理由" },
       author: { ...str, description: "作った人・配っている人と、信頼できると考えた根拠" },
       network: { ...str, description: "通信先と、送るもの（プログラムや説明を読んで確かめたこと）" },

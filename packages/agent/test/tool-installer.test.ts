@@ -34,6 +34,7 @@ describe("標準のコマンドで入れる・外す", () => {
     await t.tool.installPlugin({ name: "a", source: "o/r" });
     await t.tool.installPlugin({ name: "a", source: "o/r", replace: "a@y" });
     await t.tool.removePlugin("a@y");
+    await t.tool.removeMarket("y");
     await t.tool.addMcp("docs", { transport: "http", url: "https://a.example/mcp" });
     await t.tool.addMcp("local", { transport: "stdio", command: "npx", args: ["-y", "s@1.0.0"] });
     await t.tool.removeMcp("docs");
@@ -42,6 +43,7 @@ describe("標準のコマンドで入れる・外す", () => {
       { args: "plugin marketplace update y" },
       { args: "plugin update a@y --scope user" },
       { args: "plugin uninstall a@y --scope user" },
+      { args: "plugin marketplace remove y" },
       { args: "mcp add --scope user --transport http docs https://a.example/mcp" },
       { args: "mcp add --scope user local -- npx -y s@1.0.0" },
       { args: "mcp remove --scope user docs" },

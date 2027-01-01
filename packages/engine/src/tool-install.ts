@@ -329,6 +329,7 @@ export async function inspectTool(ctx: Ctx, caller: Caller, input: Record<string
       view.changes
         ? `- 前の版（${view.previousVersion || "版なし"}）からの変更：追加 ${view.changes.added.length}、変更 ${view.changes.changed.length}、削除 ${view.changes.removed.length}`
         : "",
+      `- 導入したあとに確かめる社員（tester）：${testersFor(ctx, caller)}`,
     ]
       .filter(Boolean)
       .join("\n");
@@ -501,6 +502,21 @@ const sayAs = (ctx: Ctx, senderId: string, runId: string, requestId: string, bod
 };
 const ceoHandle = (ctx: Ctx) => employeeById(ctx.db, company(ctx.db).ceoId)?.handle ?? "ceo";
 
+/** 導入したあとに確かめる社員の候補（調べた本人のほかの、同じ部署のメンバー）。社員は、ほかの社員の@IDを知る手段がないため、ここで示す */
+function testersFor(ctx: Ctx, caller: Caller): string {
+  const list = all<{ handle: string; name: string; role: string | null }>(
+    ctx.db,
+    `SELECT e.handle, e.name, r.name AS role FROM employees e LEFT JOIN roles r ON r.id = e.role_id
+      WHERE e.department_id = (SELECT department_id FROM project_runs WHERE id = ?)
+        AND e.status = 'active' AND e.position = 'member' AND e.id <> ? ORDER BY e.created_at`,
+    caller.runId,
+    caller.employeeId,
+  );
+  return list.length
+    ? `部長の依頼に書いてある社員か、次から選びます（自分にはしません）：${list.map((x) => `@${x.handle}（${x.name}${x.role ? `・${x.role}` : ""}）`).join("、")}`
+    : "ほかにメンバーがいないので、自分（申請する人）にし、そのことを報告に書きます";
+}
+
 export function requestToolInstall(ctx: Ctx, caller: Caller, input: Record<string, unknown>): string {
   needOpen(ctx);
   return tx(ctx.db, () => {
@@ -533,7 +549,9 @@ export function requestToolInstall(ctx: Ctx, caller: Caller, input: Record<strin
       dept ?? "",
     );
     if (!tester)
-      throw new ToolInputError(`tester（導入したあとに確かめる社員）@${handle} が、この部署のメンバーにいません`);
+      throw new ToolInputError(
+        `tester（導入したあとに確かめる社員）@${handle} が、この部署のメンバーにいません。${testersFor(ctx, caller)}`,
+      );
     if (
       one(
         ctx.db,
@@ -584,7 +602,8 @@ function placeSkill(ctx: Ctx, r: Row) {
   writeMarket(market);
   return market;
 }
-function writeMarket(market: string) {
+/** 一覧を作り直し、残っているスキルの名前を返す */
+function writeMarket(market: string): string[] {
   const plugins = join(market, "plugins");
   mkdirSync(join(market, ".claude-plugin"), { recursive: true });
   const names = existsSync(plugins) ? readdirSync(plugins).filter((n) => statSync(join(plugins, n)).isDirectory()) : [];
@@ -600,6 +619,17 @@ function writeMarket(market: string) {
       2,
     )}\n`,
   );
+  return names;
+}
+
+/** 会社のスキル置き場からスキルを取り除く。空になったら、CEO の Claude Code に置き場の登録も残さない */
+async function unplaceSkill(ctx: Ctx, r: Row) {
+  rmSync(join(marketDir(ctx), "plugins", r.name), { recursive: true, force: true });
+  if (writeMarket(marketDir(ctx)).length) return;
+  // 登録が残っても空の置き場で、次に入れるときにまた使う。スキルの削除は済んでいるので、失敗にしない
+  await installerOf(ctx)
+    .removeMarket(SKILL_MARKET)
+    .catch(() => undefined);
 }
 
 const busy = new Set<string>();
@@ -655,7 +685,10 @@ export async function installApproved(ctx: Ctx, req: CeoRequest): Promise<{ mism
         const files = fileMap(got.dir);
         if (toolCapability("plugin", got.id) !== r.capability || digestOf(files) !== r.digest) {
           // 替えるときは前の版のフォルダが残っているので、社員はそれを使い続ける
-          if (!live) await installer.removePlugin(got.id);
+          if (!live) {
+            await installer.removePlugin(got.id);
+            if (r.kind === "skill") await unplaceSkill(ctx, r);
+          }
           return {
             mismatch: `許可した中身と、導入されるものが違いました（版 ${r.version || "なし"} → ${pluginVersion(got.dir) || "なし"}）。導入をやめました。調べ直してから、申請し直してください。`,
           };
@@ -715,10 +748,7 @@ async function uninstall(ctx: Ctx, r: Row, note: string) {
     } catch (e) {
       asOperation(e);
     }
-    if (r.kind === "skill") {
-      rmSync(join(marketDir(ctx), "plugins", r.name), { recursive: true, force: true });
-      writeMarket(marketDir(ctx));
-    }
+    if (r.kind === "skill") await unplaceSkill(ctx, r);
     tx(ctx.db, () => {
       run(
         ctx.db,
