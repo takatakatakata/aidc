@@ -1,8 +1,8 @@
 # Cloudflare を、Claude Code の標準の機能で使えるようにする（調査と計画の案）
 
-- 状態：第1版（2027年1月1日）。CEO の確認待ち。まだ何も入れておらず、登録もしていない。
+- 状態：第2版（2027年1月1日）。CEO が、アカウントなしでできる所まで進めることを認め、4章の1を終えた（結果は8章）。公開のしかた（5章の1）は、4 に入る前に決める。プラグインは入れておらず、登録もしていない。
 - 対象：開発計画 M26（公開）。サービスの選び方と、公開するアプリの決まりは [public-server.md](public-server.md)、標準の機能を使う方針は [claude-standard.md](claude-standard.md)。
-- 調べ方：公式の説明と、公開されているプログラムを読んだ（7章）。動かして確かめてはいない。
+- 調べ方：公式の説明と、公開されているプログラムを読んだ（7章）。この Mac の中で動かした分だけ、8章に結果がある。
 
 ## 1. 結論
 
@@ -57,7 +57,7 @@
 | # | 決めること | 選択肢 | 推奨と理由 |
 |---|---|---|---|
 | 1 | 本番への公開のしかた | ①社員が `cf deploy` を使い、CEO がそのつど承認する ②GitHub にタグを送ると GitHub Actions が公開する | ①。普段の Claude Code と同じ形で、GitHub の契約に左右されない。公開の前に人の承認で止める GitHub の設定は、非公開のリポジトリでは企業向けの契約が要る。テストを必ず通す、複数人で直すなどが要るようになったら②に移す |
-| 2 | 1 の試作を始めるか | 始める／待つ | 始める。登録も費用も要らず、合わなければここで分かる |
+| 2 | 4章の1の試作を始めるか | 始める／待つ | 決定：始める（2027年1月1日、CEO）。終えた |
 
 ## 6. 前の案から直したこと
 
@@ -71,3 +71,28 @@
 - `cf`：[AI から使うとき](https://developers.cloudflare.com/cf/agents/)、[ログイン](https://developers.cloudflare.com/cf/get-started/)、[作る・公開する](https://developers.cloudflare.com/cf/projects/)、[プログラム](https://github.com/cloudflare/cf)（1.4.0。Node.js 22.19 以上が要る。この Mac は 24.20）
 - [権限](https://developers.cloudflare.com/workers/authorization/)、[費用の上限](https://developers.cloudflare.com/billing/manage/spend-management/)、[Durable Objects の上限](https://developers.cloudflare.com/durable-objects/platform/spend-management/)、[試す場所](https://developers.cloudflare.com/workers/previews/)
 - GitHub：[公開の前の承認の条件](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
+
+## 8. この Mac での試作の結果（2027年1月1日）
+
+○×ゲームを、部屋ごとのサーバー（Durable Objects）に作り直した（`spikes/m26/ox`。サーバーは約220行、ゲームの決まりは別のファイルに分けた）。登録もログインもしていない。
+
+| 確かめたこと | 結果 | 台本 |
+|---|---|---|
+| ブラウザ2つ（スマホの幅とパソコンの幅）で、部屋を作り、番号で入って対戦する | できた | `t1-local.mjs` |
+| 3人目は満員、別の部屋は別の対戦、ほかのサイトからはつながらない、送りすぎと大きすぎる文は切る | できた | 同上 |
+| サーバーを止めて起動し直すと、自動でつなぎ直し、盤面の続きを遊べる | できた | 同上 |
+| 何も言わずに切れた相手に気づく | 約20秒で気づいた | 同上 |
+| 社員と同じ設定の Claude（サンドボックス「標準」）が、組み立て・公開の予行・起動をする | できた（実際の AI、sonnet、1回） | `t3-staff.mjs` |
+| 同じく、サンドボックス「強化」 | 組み立てと予行はできた。**起動はできない**（待ち受けが禁止のため） | 同上 |
+| 標準のプレビュー（`.claude/launch.json`）で開き、タブ2つで対戦する | できた | Claude のデスクトップアプリ |
+| AIDC のプレビュー | **起動できない** | `t2-preview.mjs` |
+
+- **AIDC のプレビューで動かない理由：** 待ち受けを1つの番号に絞っているが、`cf dev` は Mac の中で6つほどの番号を使う。どれも Mac の外からはつながらない。プレビューは標準の形への切り替えの対象（M27）なので、AIDC は直さず、標準のプレビューを使う。
+- **仮に置いたこと：** 部屋の番号は16文字で、住所の `#` の後ろに置く。呼び出しごとの自動の記録は、番号が残るため切った。
+- **部品の版：** `cf init` が入れた部品（vite-plus 1.10.0 と、手元で動かすための ws）に既知の弱点の警告があり、直った版に上げた（警告は0件）。社員に作らせるときも `npm audit` を見させる。
+
+まだ確かめていないこと：
+- iPhone からの対戦（手元のサーバーを iPhone に見せる必要がある。スキル `phone-preview` で試せる見込み）。
+- だれもいなくなって10分たった部屋が消えること。
+- 部屋の数の上限と、1か所からの接続の上限（まだ作っていない）。
+- Cloudflare に実際に置いたときの速さと、眠っている間の動き。手元では、部屋は眠らないことがある。

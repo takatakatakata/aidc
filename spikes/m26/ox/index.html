@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ふたりで○×</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --o: #1f63c6; --x: #cf3a2b; --ink: #26303c; --muted: #5d6875; --line: #c9d1da; }
+  :root { --cell: min(136px, calc((100vw - 64px) / 3)); }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  button:focus-visible, input:focus-visible { outline: 4px solid #f2b705; outline-offset: 2px; }
+  body {
+    margin: 0; min-height: 100vh; padding: 20px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    background: #f3f5f8; color: var(--ink);
+    font-family: "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+  }
+  svg { display: block; width: 100%; height: 100%; fill: none; stroke-width: 13; stroke-linecap: round; }
+  .O { stroke: var(--o); }
+  .X { stroke: var(--x); }
+
+  #game { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  #head { width: calc(var(--cell) * 3 + 24px); display: flex; gap: 12px; }
+  #me, #status { background: #fff; border: 3px solid var(--line); border-radius: 14px; height: 104px; }
+  #me { width: 116px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 600; }
+  #mark { width: 54px; height: 54px; }
+  #status { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 36px; font-weight: 700; color: var(--muted); }
+  #status.long { font-size: 24px; }
+  #status.turn-O { background: var(--o); border-color: var(--o); color: #fff; }
+  #status.turn-X { background: var(--x); border-color: var(--x); color: #fff; }
+  #status.win { background: #17803d; border-color: #17803d; color: #fff; }
+  #status.lose { background: #4a5563; border-color: #4a5563; color: #fff; }
+  #status.draw { background: #fff; border-color: var(--ink); color: var(--ink); }
+
+  #note { height: 36px; line-height: 36px; padding: 0 18px; border-radius: 18px; background: #ffe9a8; color: #5b4300; font-weight: 600; font-size: 16px; }
+  #note:empty { visibility: hidden; }
+
+  #board { display: grid; grid-template-columns: repeat(3, var(--cell)); gap: 12px; }
+  .cell { width: var(--cell); height: var(--cell); padding: calc(var(--cell) * 0.19); border: 2px solid var(--line); border-radius: 14px; background: #fff; }
+  .cell:disabled { background: #e9edf1; cursor: not-allowed; }
+  .cell:disabled.filled { background: #fff; }
+  .cell:enabled { cursor: pointer; border-color: #8593a3; }
+  .cell:enabled:hover { background: #fff8df; }
+  .cell.hit:disabled { background: #ffe9a8; border-color: #d9a400; }
+
+  #again { height: 52px; padding: 0 32px; border: 0; border-radius: 26px; background: var(--ink); color: #fff; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; }
+  #again:hover { background: #3c4a5a; }
+  #again:disabled { visibility: hidden; }
+  #lobby { width: min(100%, 400px); display: grid; gap: 16px; padding: 24px; background: #fff; border: 2px solid var(--line); border-radius: 14px; }
+  #lobby h1 { margin: 0; font-size: 24px; }
+  #lobby form { display: grid; gap: 8px; }
+  #lobby label { font-size: 14px; font-weight: 600; }
+  #lobby input { height: 48px; padding: 0 12px; border: 2px solid #8593a3; border-radius: 8px; font: inherit; font-size: 16px; }
+  #lobby button, #invite button { height: 48px; padding: 0 20px; border: 0; border-radius: 8px; background: var(--ink); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  #lobby p { margin: 0; color: #b3261e; font-size: 14px; }
+  #invite { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; font-size: 14px; }
+  #code { font: 600 16px ui-monospace, monospace; user-select: all; }
+</style>
+</head>
+<body>
+  <main id="lobby" hidden>
+    <h1>ふたりで○×</h1>
+    <button id="make" type="button">部屋を作る</button>
+    <form id="enter">
+      <label for="room">部屋の番号</label>
+      <input id="room" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button type="submit">入る</button>
+      <p id="wrong" role="alert"></p>
+    </form>
+  </main>
+  <main id="game" hidden>
+  <div id="head">
+    <div id="me"><span>あなたの印</span><div id="mark"></div></div>
+    <div id="status" role="status"></div>
+  </div>
+  <div id="note" role="status"></div>
+  <div id="board"></div>
+  <button id="again" type="button" disabled>もう一度遊ぶ</button>
+  <div id="invite"><span>部屋の番号 <span id="code"></span></span><button id="copy" type="button">招待の住所をコピー</button></div>
+  </main>
+
+<script>
+  const RETRY_MS = 1000;
+  const SILENT_MS = 12000; // 5秒ごとに ping を送り、サーバーが pong を返す。これだけ何も来なければ切れたとみなす
+  const SVG = {
+    O: '<svg viewBox="0 0 100 100" class="O" aria-hidden="true"><circle cx="50" cy="50" r="40"/></svg>',
+    X: '<svg viewBox="0 0 100 100" class="X" aria-hidden="true"><path d="M14 14 86 86M86 14 14 86"/></svg>',
+  };
+  const NAME = { O: '○', X: '×' };
+  const $ = (id) => document.getElementById(id);
+
+  let id = sessionStorage.getItem('ox-id');
+  if (!id) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+    sessionStorage.setItem('ox-id', id);
+  }
+
+  // 部屋の番号は # の後ろに置く（ページを取りに行くときに、住所の一部として送られない）
+  const room = /^#([0-9a-z]{16})$/.exec(location.hash)?.[1];
+  const open = (code) => { location.hash = code; location.reload(); };
+  const LETTERS = '0123456789abcdefghijkmnpqrstuvwx'; // 32種類。1文字5ビットで、16文字なら推測できない
+  $('make').addEventListener('click', () =>
+    open(Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => LETTERS[b % 32]).join('')));
+  $('enter').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const code = $('room').value.trim().replace(/^.*#/, '').toLowerCase();
+    if (/^[0-9a-z]{16}$/.test(code)) open(code);
+    else $('wrong').textContent = '部屋の番号は、16文字の英数字です';
+  });
+  addEventListener('hashchange', () => location.reload());
+  $('copy').addEventListener('click', async () => {
+    await navigator.clipboard.writeText(location.href);
+    $('copy').textContent = 'コピーしました';
+  });
+
+  let ws = null;
+  let lastSeen = 0;
+  let game = null;       // サーバーから届いた最新の状態
+  let link = 'opening';  // opening | online | retrying | full | replaced
+
+  const cells = Array.from({ length: 9 }, (_, index) => {
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.addEventListener('click', () => send({ type: 'move', index }));
+    $('board').append(cell);
+    return cell;
+  });
+  $('again').addEventListener('click', () => send({ type: 'restart' }));
+
+  function send(message) {
+    if (link === 'online' && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+  }
+
+  function connect() {
+    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/${room}`);
+    ws = socket;
+    lastSeen = Date.now();
+    socket.onopen = () => socket.send(JSON.stringify({ type: 'join', id }));
+    socket.onmessage = (event) => {
+      if (socket !== ws) return;
+      lastSeen = Date.now();
+      if (event.data === 'pong') return;
+      const message = JSON.parse(event.data);
+      if (message.type === 'state') { game = message; link = 'online'; render(); }
+      if (message.type === 'full' || message.type === 'replaced') { link = message.type; game = null; render(); }
+    };
+    socket.onclose = () => { if (socket === ws) lost(); };
+  }
+
+  function lost() {
+    ws = null; // これより後に古い接続から届くものは無視する
+    if (link === 'full' || link === 'replaced') return;
+    link = 'retrying';
+    render();
+    setTimeout(connect, RETRY_MS);
+  }
+
+  setInterval(() => {
+    if (ws && Date.now() - lastSeen > SILENT_MS) {
+      const dead = ws;
+      lost();
+      dead.close();
+    }
+  }, 1000);
+
+  setInterval(() => { if (ws?.readyState === WebSocket.OPEN) ws.send('ping'); }, 5000);
+
+  function status() {
+    if (link === 'full') return ['満員です', ''];
+    if (link === 'replaced') return ['別の画面で開いています', 'long'];
+    if (!game) return ['接続しています', 'long'];
+    if (game.opponent === 'none') return ['相手を待っています', 'long'];
+    if (game.result === 'draw') return ['引き分け', 'draw'];
+    if (game.result) return game.result === game.you ? ['あなたの勝ち', 'win'] : ['あなたの負け', 'lose'];
+    return game.turn === game.you ? ['あなたの番', `turn-${game.you}`] : ['相手の番', ''];
+  }
+
+  function note() {
+    if (link === 'full') return '時間をおいて、開き直してください';
+    if (link === 'replaced') return 'この画面での対戦は止めました';
+    if (link === 'retrying') return 'つなぎ直しています';
+    if (game?.opponent === 'offline') return '相手の接続を待っています';
+    return '';
+  }
+
+  function render() {
+    const [text, className] = status();
+    $('status').textContent = text;
+    $('status').className = className;
+    $('note').textContent = note();
+    $('mark').innerHTML = game ? SVG[game.you] : '';
+
+    const online = link === 'online';
+    const canMove = online && game.opponent === 'online' && !game.result && game.turn === game.you;
+    cells.forEach((cell, i) => {
+      const mark = game?.board[i];
+      cell.innerHTML = mark ? SVG[mark] : '';
+      cell.className = `cell${mark ? ' filled' : ''}${game?.line?.includes(i) ? ' hit' : ''}`;
+      cell.disabled = !canMove || Boolean(mark);
+      cell.setAttribute('aria-label', `${Math.floor(i / 3) + 1}行${i % 3 + 1}列 ${mark ? NAME[mark] : '空き'}`);
+    });
+    $('again').disabled = !(online && game.result);
+  }
+
+  $(room ? 'game' : 'lobby').hidden = false;
+  if (room) {
+    $('code').textContent = room;
+    render();
+    connect();
+  }
+</script>
+</body>
+</html>
