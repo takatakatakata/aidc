@@ -2036,7 +2036,7 @@
     <tr><th scope="row">D6</th><td>文字数を数える（<code>count_text</code>）、サーバーを止める（<code>stop_server</code>）</td><td><code>wc</code> のコマンド、Claude Code の <code>TaskStop</code></td><td>選べる。<strong>切り替わった</strong>（2027年1月1日。下の「D6 文字数とサーバーの停止の結果」）</td></tr>
     <tr><th scope="row">D7</th><td>GitHub（<code>github_*</code> の6つ）</td><td><code>git</code> と <code>gh</code> のコマンド</td><td>選べる。手元の仮のリポジトリへの push だけ確認。6つの操作は、すべて標準のコマンドに当たるものがある（読む：<code>gh issue</code>・<code>gh pr</code>・<code>gh run</code>、送る：<code>git push</code>、PR・書き込み・マージ：<code>gh pr create</code>・<code>gh issue comment</code>・<code>gh pr merge</code>、タグ：<code>git tag</code> と <code>git push</code>）。<strong>切り替わった</strong>（2027年1月1日。本物の GitHub で、社員が6つすべてを標準のコマンドだけで終えた。下の結果）</td></tr>
     <tr><th scope="row">D8</th><td>Expo に公開</td><td>公式の <code>eas</code> コマンド（「確認」）</td><td>まだ。<code>eas</code> がこの Mac にない</td></tr>
-    <tr><th scope="row">D9</th><td>素材棚の取り込み（<code>use_asset</code>）</td><td>素材のフォルダを読めるようにし、コマンドで写す</td><td>まだ。調べてから切り替える</td></tr>
+    <tr><th scope="row">D9</th><td>素材棚の取り込み（<code>use_asset</code>）</td><td>素材の一覧と取り込み方を書いた普通のスキル（<code>asset-list</code>）と、コマンド</td><td><strong>素材棚なしで通った</strong>（2027年1月1日。下の「D9 素材棚の結果」）。CEO の <code>~/.claude/skills/</code> に入れるかは CEO が決める</td></tr>
     <tr><th scope="row">D10</th><td>プレビュー（<code>set_launch</code> と CEO のボタン）</td><td>既にある標準の形を探し、なければ AIDC から切り離してプラグインにする</td><td>まだ。「代わりがないので残す」としていたのを改めた</td></tr>
     </tbody>
   </table></div>
@@ -2079,6 +2079,16 @@
     <li>直した点：「標準で試す」で2つを選べるようにし、選ぶと AIDC の道具と案内を渡さず、標準のやり方を伝える。サーバーを止めるほうを選ぶと、サーバーを立てられる社員に <code>TaskStop</code> を渡す。</li>
     <li>AIDC の道具との違い：文字数を数えるには、社員に権限「Bash」が要る（<code>count_text</code> は要らない）。<code>TaskStop</code> は、その社員が今の作業で裏で動かしたものだけを、ポートではなく ID で止める。段落の数は出ない。</li>
     <li>まだ確かめていないこと：権限「Bash」を持たない社員が、数えられずに権限を申請するところ。Expo の Metro を止めて立て直すところ。Auto での動き。</li>
+  </ul>
+  <h4>D9 素材棚の結果（2027年1月1日）</h4>
+  <p>素材棚と道具（<code>use_asset</code>・<code>run_unity</code>）を渡さず、素材の一覧を書いた普通のスキル <code>asset-list</code>（<code>spikes/m27/asset-list/SKILL.md</code>）だけで、社員に素材を選ばせて使わせた（<code>spikes/m27/t11-assets.mjs</code>。実際の AI の部長1人とメンバー1人、sonnet、Manual、サンドボックス「標準」、Unity のコマンドは社員に「確認」。要件 <a href="../requirements/aidc-requirements.html#Q137">Q137</a>、v0.154）。一覧は、普段の AIDC の素材棚の50件を読んで作った。CEO の Mac の場所が入るため Git に含めない。</p>
+  <ul>
+    <li>AI なしの確認：Unity の <code>-importPackage</code> は、1件を1つのコマンドで取り込める（宝箱14秒、剣5秒。C# が入った素材も入った）。ファイルがなければ終わりの値が 1 になる。<code>.unitypackage</code> は、Unity を使わずに <code>tar</code> で中の一覧と見本の絵を見られる。</li>
+    <li>通し：宝箱1つと剣3本を台に並べ、題名を丸みのある書体で出す場面を作った。社員は初めにスキルを開き、候補の見本の絵を並べて見比べ、3つの素材と1つの書体を選んで取り込み、使わない702ファイルを消した。523秒、確認19件（すべて Unity のコマンド）、全員の費用の目安1.86ドル。写した画面は私も見て確かめた。元の49件は、大きさも更新日時も登録したときのまま。</li>
+    <li>ライセンス：一覧の50件のうち48件は「未記入」だったが、社員は素材に埋め込まれた番号からストアのページを開き、確かめて記録した。この調べ方をスキルに足した。</li>
+    <li>普段の Claude Code（AIDC の外）でも、同じスキルで素材を探せた。作業フォルダの外を読むときは、Claude Code の確認か <code>--add-dir</code> が要る。</li>
+    <li>素材棚との違い：CEO が画面で素材を探して選ぶ所と、元のファイルの変化の知らせがない。プロジェクトごとに使う素材を絞る仕組みもない（依頼文で指定する）。</li>
+    <li>まだ確かめていないこと：音・動き・効果・UI の素材、URP や HDRP のプロジェクト、数百MBの素材、Godot、同時に進む2人、一覧に素材を足す操作。</li>
   </ul>
   <h3>作業リスト（段階B・C）</h3>
   <div class="table-wrap"><table>
