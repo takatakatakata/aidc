@@ -35,11 +35,15 @@ const lines = readFileSync(from, "utf8")
       }
     }
     if (m.tool_use_result?.file?.base64) m.tool_use_result.file.base64 = "";
-    return JSON.stringify(m)
-      .replaceAll(home, "/Users/user")
-      .replace(new RegExp(`\\b${user}\\b`, "g"), "user")
-      .replace(new RegExp(`\\b${host}\\b`, "g"), "host")
-      .replace(/\/(private\/)?var\/folders\/[^/"]+\/[^/"]+\/T/g, "/tmp");
+    return (
+      JSON.stringify(m)
+        .replaceAll(home, "/Users/user")
+        .replace(new RegExp(`\\b${user}\\b`, "g"), "user")
+        .replace(new RegExp(`\\b${host}\\b`, "g"), "host")
+        // 相談役の get_permissions が返す、利用者の Claude Code にあるスキル・プラグイン・MCP の名前
+        .replace(/(スキル|プラグイン|MCP)：(?:skill|plugin|mcp):.*?(?=\\n|")/g, "$1：なし")
+        .replace(/\/(private\/)?var\/folders\/[^/"]+\/[^/"]+\/T/g, "/tmp")
+    );
   });
 const text = `${lines.join("\n")}\n`;
 // 個人を指さないアドレス（社員の commit の作者 <ID>@aidc.invalid など、.invalid は使われないことが決まっている名前）は通す

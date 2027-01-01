@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { _electron as electron, expect, type Page, test } from "@playwright/test";
 
 // スマホ幅の画面（M9）：PCで出したQRコードの URL をスマホに見立てたブラウザーで開き、登録・受信箱・下のタブ・
@@ -205,6 +206,58 @@ test("スマホ幅：登録して受信箱から始まり、影響の大きい�
     await expect(form.getByText("ほかの端末でこの下書きが保存されています")).toBeVisible();
     await form.getByRole("button", { name: "最新の内容を読み込む" }).click();
     await expect(form.getByLabel("プロジェクト名")).toHaveValue("スマホで直した下書き");
+
+    // 権限を広げる相談役の案は、スマホでは確認とキャンセルだけ（M28）
+    const th = await api<{ id: string }>(win, "POST", "/api/advisor/threads");
+    const db = new DatabaseSync(join(dataDir, "aidc.sqlite"));
+    // 保存のときに機密値を伏せる関数（アプリの中で用意しているもの）。ここでは何も伏せない
+    db.function("aidc_mask", (v) => v);
+    db.prepare("UPDATE advisor_threads SET title = '公開の許可' WHERE id = ?").run(th.id);
+    const adv = db.prepare("SELECT id FROM employees WHERE position = 'advisor'").get() as { id: string };
+    db.prepare("INSERT INTO proposals (id, thread_id, title, ops, created_at) VALUES ('prop_m', ?, ?, ?, ?)").run(
+      th.id,
+      "Cloudflare に公開できるようにする",
+      JSON.stringify([
+        {
+          kind: "edit_rules",
+          scope: "project",
+          id: p.id,
+          name: "新人向けに『良い議事録の書き方』を1ページにまとめる",
+          version: "x",
+          changes: [
+            {
+              label: "npx cf workers deployments create *",
+              before: "なし",
+              after: "許可・サンドボックスの外で動かす",
+              code: true,
+            },
+          ],
+          keeps: ["npx cf deploy --prebuilt *（確認）"],
+          patch: { rules: [], mcp: [] },
+          widens: true,
+          notes: ["このプロジェクトの社員全員に効きます。"],
+        },
+      ]),
+      new Date().toISOString(),
+    );
+    db.prepare(
+      "INSERT INTO advisor_messages (id, thread_id, sender_id, kind, body, proposal_id, created_at, handled_at) VALUES ('am_m', ?, ?, 'proposal', '案です', 'prop_m', ?, '')",
+    ).run(th.id, adv.id, new Date().toISOString());
+    db.close();
+    await phone.reload();
+    await tabs.getByRole("button", { name: "Message" }).click();
+    await phone
+      .getByRole("button", { name: /^公開の許可/ })
+      .first()
+      .click();
+    const proposal = phone.getByRole("article", { name: /^操作の案/ });
+    await expect(proposal.getByText("権限を広げる案は、PC で実行します。")).toBeVisible();
+    await expect(proposal.getByRole("button", { name: "確認して実行" })).toBeDisabled();
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    if (process.env.AIDC_SHOTS)
+      await phone.screenshot({ path: join(process.env.AIDC_SHOTS, "phone-advisor-rule.png") });
+    await proposal.getByRole("button", { name: "キャンセル" }).click();
+    await expect(proposal.getByText(/に取り下げました/)).toBeVisible();
 
     // 写しを撮るときだけ：スマホ幅で、報告に添えた資料（CEO向けだけ出し、ほかを畳む）と、プロジェクトの資料のフォルダの表示
     const shots = process.env.AIDC_SHOTS;

@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { SettingsChange, SettingsResponse, SettingsValues } from "@aidc/shared";
 import { addHistory, type Ctx, ceoId } from "./ops.ts";
 import { KEYS, SETTINGS, settingsVersion, settingValue } from "./setting-values.ts";
-import { all, now, OperationError, run } from "./util.ts";
+import { all, now, OperationError, run, tx } from "./util.ts";
 
 export { SETTINGS, settingsVersion, settingValue } from "./setting-values.ts";
 
@@ -131,18 +131,13 @@ export function updateSettings(
       .find((c) => PC_ONLY.some((p) => c.key.startsWith(p)));
     if (what) throw new OperationError(`「${SETTINGS[what.key].label}」の変更はPCで行います`, 403);
   }
-  db.exec("BEGIN IMMEDIATE");
-  try {
+  tx(db, () => {
     const current = settingsVersion(db);
     if (input.version !== current) {
       throw new OperationError("設定がほかの画面で変更されています。最新の状態に更新してください", 409, true);
     }
     if (changes.length > 0) writeChanges(ctx, changes, { actorId, device: who.device ?? ctx.device ?? null });
-    db.exec("COMMIT");
-  } catch (e) {
-    db.exec("ROLLBACK");
-    throw e;
-  }
+  });
   if (changes.length > 0) {
     ctx.bus.emit({ topic: "settings" });
     ctx.kick();

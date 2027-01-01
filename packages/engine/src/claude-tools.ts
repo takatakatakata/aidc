@@ -255,6 +255,19 @@ export function setCompanyTools(ctx: Ctx, input: { allowed: unknown; off?: unkno
   ctx.bus.emit({ topic: "settings" });
 }
 
+/** MCP を1つ、社員に付けられるように会社全体で許可する（相談役の案。ほかの「新規」の印は残す） */
+export function allowCompanyMcp(ctx: Ctx, name: string) {
+  const c = toolCapability("mcp", name);
+  if (toolAllowed(ctx.db, c)) return;
+  if (!one(ctx.db, "SELECT name FROM claude_tools WHERE kind = 'mcp' AND name = ? AND present = 1", name))
+    throw new OperationError(`MCP「${mcpServerLabel(name)}」が見つかりません`, 404);
+  updateSettings(ctx, {
+    values: { "access.claudeTools": JSON.stringify([...companyTools(ctx.db), c].sort()) },
+    version: settingsOf(ctx.db).version,
+  });
+  run(ctx.db, "UPDATE claude_tools SET reviewed = 1 WHERE kind = 'mcp' AND name = ?", name);
+}
+
 /** 社員が使える道具（権限から取り出したもの）を、起動の時点でいまある道具の名前に直す */
 export function pickTools(
   db: DatabaseSync,

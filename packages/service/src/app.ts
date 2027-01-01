@@ -1195,10 +1195,10 @@ export function createApp(deps: AppDeps) {
   });
   app.post("/api/proposals/:id/execute", async (c) => {
     const id = c.req.param("id");
-    const version = (await json(c)).version;
+    const { version, confirmed } = await json(c);
     const detail = proposalOf(db(), id);
     const op = detail && restoreOpOf(detail);
-    if (!op) return c.json(executeProposal(ctx(c), id, version));
+    if (!op) return c.json(executeProposal(ctx(c), id, version, { confirmed: confirmed === true }));
     // バックアップからの復元（PCでだけ行う）。案を実行したことにしてから、保存データを置き換える
     if (c.get("client").kind !== "desktop") throw new OperationError("復元はPCで行います", 403);
     const host = data();

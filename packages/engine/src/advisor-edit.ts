@@ -7,16 +7,20 @@ import {
   generateLook,
   githubCapability,
   isBasicCapability,
+  isToolCapability,
   type LookKey,
   lookSummary,
   parseLookSpec,
+  type RightsOp,
   readAppearance,
   splitGithubCapability,
   withPart,
 } from "@aidc/shared";
+import { AdvisorToolError, checkRights, isRightsKind, toolEdits } from "./advisor-rights.ts";
+import { toolList } from "./claude-tools.ts";
 import { updateProject } from "./commands.ts";
 import type { Ctx } from "./ops.ts";
-import { capabilityLabel } from "./permissions.ts";
+import { capabilityLabel, roleTools } from "./permissions.ts";
 import { editEmployee, updateDepartment, updateRole } from "./personnel.ts";
 import { employeeDetail, org, project, projects } from "./queries.ts";
 import { OperationError, one } from "./util.ts";
@@ -24,9 +28,6 @@ import { OperationError, one } from "./util.ts";
 // 相談役の編集の案（要件「相談役が行える操作」）。すでにある部署・役割・プロジェクト・社員を、
 // CEOが画面から編集するときと同じ処理で直す。案には対象の識別子と、案を出した時点の版を残し、
 // 実行するときに版が変わっていれば何も行わない（CEOがその間に直した内容を古い案で上書きしない）。
-
-/** 道具の使い方の誤り（相談役に直してもらう） */
-export class AdvisorToolError extends Error {}
 
 type Raw = Record<string, unknown>;
 
@@ -55,11 +56,16 @@ const capsText = (c: readonly string[]) => c.map(capabilityLabel).join("、") ||
 const modelText = (v: string | null) => (v ? (MODEL[v] ?? v) : "既定");
 const effortText = (v: string | null) => (v ? (EFFORT[v] ?? v) : "既定");
 
-/** 権限の指定を直す（web・command・browser と github:<owner/repo>:<段階>。外部サービスは利用申請で別に持つ） */
+/** 権限の指定を直す（web・command・browser などと github:<owner/repo>:<段階>。MCP は tools_add と tools_remove で変える） */
 function readCaps(v: unknown, key: string, label: string): Capability[] {
   if (!Array.isArray(v))
     throw new AdvisorToolError(
       `${label}の ${key} は配列（web・command・browser・github:<owner/repo>:<read・branch・main・release> から）で書いてください`,
+    );
+  const tool = v.find((c) => typeof c === "string" && isToolCapability(c));
+  if (tool)
+    throw new AdvisorToolError(
+      `${label}の ${key} に「${tool}」は書けません。スキル・プラグイン・MCP は、tools_add と tools_remove で書いてください（${key} に書かなくても、いまの MCP はそのまま残ります）`,
     );
   return [
     ...new Set(
@@ -73,7 +79,7 @@ function readCaps(v: unknown, key: string, label: string): Capability[] {
 }
 
 /** AIが書いた編集を、AIDC の操作の形に直す。変わる項目だけを残し、変更前と変更後を記録する */
-export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
+export function normalizeEdit(db: DatabaseSync, o: Raw, i: number, allowing: ReadonlySet<string> = new Set()): EditOp {
   const kind = o.kind as EditOp["kind"];
   const label = `${i + 1}番目の操作（${kind}）`;
   const str = (k: string, max: number, name: string, required = false): string | undefined => {
@@ -142,6 +148,9 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
   };
   const changes: EditChange[] = [];
   const patch: Record<string, unknown> = {};
+  /** 社員ができることが増えるか */
+  let widens = false;
+  const notes: string[] = [];
   const put = (key: string, value: unknown, change: EditChange) => {
     // 保存するときに前後の空白は除くため、それだけの違いは変更にしない
     if (change.before.trim() === change.after.trim()) return;
@@ -153,7 +162,7 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
       throw new AdvisorToolError(
         `${label}に、いまと違う値がありません。変える項目だけを、変えた後の値で書いてください`,
       );
-    return { kind, ...op, changes, patch };
+    return { kind, ...op, changes, patch, widens, ...(notes.length && { notes }) };
   };
 
   switch (kind) {
@@ -165,7 +174,7 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
       const drafts = all.filter((p) => p.status === "draft");
       if (!drafts.length)
         throw new AdvisorToolError(
-          `プロジェクト「${title}」は依頼済みのため編集できません。編集できるのは未依頼のプロジェクトだけです`,
+          `プロジェクト「${title}」は依頼済みのため、内容を編集できません（未依頼のものだけ）。権限モード・サンドボックス・標準で試すは edit_project_settings、許可ルールは edit_rules で変えられます`,
         );
       if (drafts.length > 1)
         throw new AdvisorToolError(`未依頼のプロジェクト「${title}」が${drafts.length}件あり、どれか決められません`);
@@ -215,6 +224,8 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
         effort: string | null;
         skill_version: number;
         version: number;
+        tools: string;
+        tools_off: string;
       }>(db, "SELECT * FROM roles WHERE name = ? AND deleted_at IS NULL", name);
       if (!r)
         throw new AdvisorToolError(`役割「${name}」はありません。get_organization で役割の一覧を確かめてください`);
@@ -243,6 +254,21 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
       }
       const sk = long("skill", 20_000, "共通スキル", skill, true);
       if (sk !== undefined) put("skill", sk, { label: "共通スキル", before: skill, after: sk, long: true });
+      const tools = toolEdits(db, o, { own: toolList(r.tools), off: toolList(r.tools_off) }, label, allowing);
+      if (tools && r.position !== "manager" && r.position !== "member")
+        throw new AdvisorToolError(`${label}：役割「${r.name}」には、スキル・プラグイン・MCP を決められません`);
+      if (tools?.changes.length) {
+        patch.tools = tools.own;
+        patch.toolsOff = tools.off;
+        changes.push(...tools.changes);
+        widens = tools.widens;
+        const n = one<{ n: number }>(
+          db,
+          "SELECT count(*) AS n FROM employees WHERE role_id = ? AND status = 'active'",
+          r.id,
+        )?.n;
+        notes.push(`この役割の社員${n ?? 0}人に効きます。`);
+      }
       return done({ id: r.id, version: r.version, name: r.name });
     }
     case "edit_employee": {
@@ -281,6 +307,20 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
             `${label}：役割「${rn}」はメンバーの役割にありません。「人事 › 役割」の一覧から選んでください`,
           );
         put("roleId", role.id, { label: "役割", before: e.roleName, after: role.name });
+        // 役割を移すと、付く MCP と外れているスキル・プラグインも変わる
+        const of = (id: string) => {
+          const x = one<{ tools: string; tools_off: string }>(
+            db,
+            "SELECT tools, tools_off FROM roles WHERE id = ?",
+            id,
+          );
+          return { tools: toolList(x?.tools), off: toolList(x?.tools_off) };
+        };
+        const [was, next] = [of(e.roleId), of(role.id)];
+        if (next.tools.some((c) => !was.tools.includes(c)) || was.off.some((c) => !next.off.includes(c))) {
+          widens = true;
+          notes.push(`役割「${role.name}」の MCP とスキル・プラグインを使えるようになります。`);
+        }
       }
       if (only("model") && typeof o.model === "string" && MODELS.includes(o.model))
         put("model", o.model, { label: "モデル", before: modelText(e.model), after: modelText(o.model) });
@@ -297,13 +337,38 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number): EditOp {
       // 社員の権限（Q110）。前の名前 decision_range も受け付ける
       const capKey = o.capabilities !== undefined ? "capabilities" : "decision_range";
       if (only(capKey) && o[capKey] !== undefined) {
+        const basic = e.capabilities.filter((c) => !isToolCapability(c));
         const range = readCaps(o[capKey], capKey, label);
-        put("capabilities", range, {
+        // MCP は、ここに書かなくても残す
+        put("capabilities", [...range, ...e.capabilities.filter(isToolCapability)], {
           label: "社員の権限",
-          before: capsText(e.capabilities),
+          before: capsText(basic),
           after: capsText(range),
           authority: true,
         });
+        if (range.some((c) => !basic.includes(c))) widens = true;
+      }
+      if (only("tools_add") && only("tools_remove")) {
+        const role = roleTools(db, e.id);
+        const tools = toolEdits(
+          db,
+          o,
+          {
+            own: e.capabilities.filter(isToolCapability),
+            off: role.off,
+            role: { tools: role.tools, off: role.roleOff },
+          },
+          label,
+          allowing,
+        );
+        if (tools?.changes.length) {
+          const base = (patch.capabilities as Capability[] | undefined) ?? e.capabilities;
+          const own = [...base.filter((c) => !isToolCapability(c)), ...tools.own];
+          if (own.join() !== e.capabilities.join()) patch.capabilities = own;
+          if (tools.off.join() !== [...role.off].sort().join()) patch.toolsOff = tools.off;
+          changes.push(...tools.changes);
+          widens ||= tools.widens;
+        }
       }
       let look: EditOp["look"];
       if (o.look !== undefined) {
@@ -336,6 +401,7 @@ function editLook(cur: Appearance | null, spec: ReturnType<typeof parseLookSpec>
 /** 案を出した後に対象が変わっていないかを確かめる（実行の前に、まとめて） */
 export function checkEditVersions(db: DatabaseSync, ops: readonly { kind: string }[]) {
   for (const x of ops) {
+    if (isRightsKind(x.kind)) checkRights(db, x as RightsOp);
     if (!isEditKind(x.kind)) continue;
     const op = x as EditOp;
     const table = {

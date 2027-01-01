@@ -7,8 +7,9 @@ import type {
   Proposal,
   ProposalOp,
   RestoreReport,
+  RightsOp,
 } from "@aidc/shared";
-import { type DiffLine, lineDiff, readAppearance } from "@aidc/shared";
+import { type DiffLine, lineDiff, mcpServerLabel, readAppearance } from "@aidc/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
@@ -17,6 +18,8 @@ import { useApp } from "./context.tsx";
 import { keepText } from "./kept-text.ts";
 import { capabilitiesLabel, modelText, personName, when } from "./labels.ts";
 import { MessageText } from "./Markdown.tsx";
+import { NoFenceRisk } from "./OpRecords.tsx";
+import { isPhone } from "./phone.ts";
 import { Notice } from "./ui.tsx";
 
 // Message › 相談役の部屋（要件「相談役」「相談役が行える操作」「相談役のスレッドの削除」）。
@@ -218,7 +221,11 @@ function ProposalCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [confirming, setConfirming] = useState(false);
+  const [checked, setChecked] = useState(false);
   const open = p.status === "open";
+  /** 範囲を広げる案は、スマホ・タブレットでは確認とキャンセルだけ */
+  const wait = p.pcOnly && isPhone();
+  const noFence = p.ops.find((o) => o.kind === "edit_project_settings" && o.patch.fence === "none");
   const restore = p.ops.length === 1 && p.ops[0]?.kind === "restore_backup";
   const act = async (what: "execute" | "withdraw") => {
     // 復元は今のデータを置き換えるため、もう一度確かめる
@@ -231,6 +238,7 @@ function ProposalCard({
     try {
       const r = await call<Proposal & { restore?: RestoreReport }>("POST", `/api/proposals/${p.id}/${what}`, {
         version: p.version,
+        ...(noFence && { confirmed: checked }),
       });
       if (r?.restore) onRestored(r.restore);
     } catch (e) {
@@ -242,6 +250,9 @@ function ProposalCard({
     }
   };
   const openResult = (r: Proposal["results"][number]) => {
+    if (r.kind === "allow_mcp") return nav.open({ kind: "settings", tab: "tools", tool: "mcp" });
+    if (r.kind === "edit_rules")
+      return nav.open({ kind: p.ops.some((o) => isEmployeeRules(o, r.id)) ? "person" : "project", id: r.id });
     if (r.kind === "hire" || r.kind === "assign" || r.kind === "edit_employee") nav.open({ kind: "person", id: r.id });
     else if (r.kind === "create_department" || r.kind === "edit_department") nav.open({ kind: "dept", id: r.id });
     else if (r.kind === "create_role" || r.kind === "edit_role") nav.open({ kind: "roles", id: r.id });
@@ -263,6 +274,9 @@ function ProposalCard({
       </ol>
       {open && (
         <>
+          {noFence && !wait && "name" in noFence && (
+            <NoFenceRisk what={`プロジェクト「${noFence.name}」`} checked={checked} onCheck={setChecked} />
+          )}
           <Notice text={error} />
           {confirming ? (
             <div className="confirm-bar" role="alert">
@@ -280,7 +294,12 @@ function ProposalCard({
             </div>
           ) : (
             <div className="btns">
-              <button type="button" className="btn primary" disabled={busy} onClick={() => void act("execute")}>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={busy || wait || (!!noFence && !checked)}
+                onClick={() => void act("execute")}
+              >
                 確認して実行
               </button>
               <button type="button" className="btn" disabled={busy} onClick={() => void act("withdraw")}>
@@ -289,9 +308,11 @@ function ProposalCard({
             </div>
           )}
           <p className="from">
-            {restore
-              ? "置き換える前の状態は「復元の直前」のバックアップに残します。"
-              : "上から順に実行します。どれかができないときは、何も実行しません。"}
+            {wait
+              ? `${p.ops.some((o) => "widens" in o && o.widens) ? "権限を広げる案" : "この案"}は、PC で実行します。ここでは内容の確認とキャンセルができます。`
+              : restore
+                ? "置き換える前の状態は「復元の直前」のバックアップに残します。"
+                : "上から順に実行します。どれかができないときは、何も実行しません。"}
           </p>
         </>
       )}
@@ -409,6 +430,10 @@ function OpView({ op }: { op: ProposalOp }) {
       );
     case "restore_backup":
       return <RestoreView b={op.backup} />;
+    case "edit_rules":
+    case "edit_project_settings":
+    case "allow_mcp":
+      return <RightsView op={op} />;
     default:
       return <EditView op={op} />;
   }
@@ -437,32 +462,30 @@ function EditView({ op }: { op: EditOp }) {
         </b>
       )}
       {authority.length > 0 && (
-        <p className="op-authority">権限（{authority.join("・")}）が変わります。次の実行から新しい範囲を使います。</p>
+        <p className="op-authority">
+          権限（{authority.join("・")}）が{op.widens ? "広がります" : "変わります"}。次の実行から新しい範囲を使います。
+        </p>
       )}
-      <dl className="ask-fields op-changes">
-        {op.changes.map((c) => (
-          <ChangeRow key={c.label} c={c} op={op} />
-        ))}
-      </dl>
+      <Changes op={op} />
     </>
   );
 }
 
-function ChangeRow({ c, op }: { c: EditChange; op: EditOp }) {
+function ChangeRow({ c, look }: { c: EditChange; look?: EditOp["look"] }) {
   return (
     <>
       {/* 長い文章は、行ごとの違いを横幅いっぱいに示す */}
-      <dt className={c.long ? "wide" : undefined}>{c.label}</dt>
+      <dt className={c.long ? "wide" : undefined}>{c.code ? <code>{c.label}</code> : c.label}</dt>
       <dd className={c.long ? "wide" : undefined}>
-        {c.label === "見た目" && op.look ? (
+        {c.label === "見た目" && look ? (
           <span className="op-look">
-            <Avatar look={readAppearance(op.look.before)} position={op.look.position} size={32} />
+            <Avatar look={readAppearance(look.before)} position={look.position} size={32} />
             <span className="was">{c.before}</span>
             <span className="arrow" aria-hidden="true">
               →
             </span>
             <span className="sr-only">から</span>
-            <Avatar look={readAppearance(op.look.after)} position={op.look.position} size={32} />
+            <Avatar look={readAppearance(look.after)} position={look.position} size={32} />
             <span>{c.after}</span>
           </span>
         ) : c.long ? (
@@ -484,6 +507,56 @@ function ChangeRow({ c, op }: { c: EditChange; op: EditOp }) {
 
 /** 変わらない行が続くときは、前後の2行だけを残して畳む */
 const KEEP = 2;
+
+const isEmployeeRules = (o: ProposalOp, id: string) => o.kind === "edit_rules" && o.scope === "employee" && o.id === id;
+
+/** 権限に関わる設定の案（許可ルール、プロジェクトの設定、MCP の会社全体での許可） */
+function RightsView({ op }: { op: RightsOp }) {
+  const keeps = op.kind === "edit_rules" ? op.keeps : [];
+  return (
+    <>
+      <b className="op-t">
+        {op.kind === "allow_mcp"
+          ? `会社全体で MCP「${mcpServerLabel(op.name)}」を許可`
+          : `${op.kind === "edit_rules" && op.scope === "employee" ? op.name : `プロジェクト「${op.name}」`}の${op.kind === "edit_rules" ? "許可ルール" : "設定"}を変更`}
+      </b>
+      {op.widens && (
+        <p className="op-authority">
+          権限が広がります。{op.kind !== "allow_mcp" && "次に社員が動くときから効きます。"}
+        </p>
+      )}
+      <Changes op={op} />
+      {!op.widens && <p className="from">次に社員が動くときから効きます。</p>}
+      {keeps.length > 0 && (
+        <p className="from">
+          変えないもの：{keeps.slice(0, KEEPS).join("、")}
+          {keeps.length > KEEPS && `、ほか${keeps.length - KEEPS}件`}
+        </p>
+      )}
+    </>
+  );
+}
+/** 変えないルールを示す数 */
+const KEEPS = 5;
+
+function Changes({ op }: { op: EditOp | RightsOp }) {
+  return (
+    <>
+      <dl className="ask-fields op-changes">
+        {op.changes.map((c) => (
+          <ChangeRow key={c.label} c={c} look={op.kind === "edit_employee" ? op.look : undefined} />
+        ))}
+      </dl>
+      {!!op.notes?.length && (
+        <ul className="op-notes">
+          {op.notes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
 
 /** 長い文章の違い。消した行と足した行に印を付け、変わらない行は畳む */
 function Diff({ lines }: { lines: DiffLine[] }) {

@@ -868,6 +868,38 @@ describe("PCとスマホからの同時の操作", () => {
     expect(body).toMatchObject({ stale: true, error: `すでに対応済みです（${row.decided_device}で確認済み）` });
   });
 
+  it("権限を広げる相談役の案は、本人確認を済ませたスマホからでも実行できず、キャンセルはできる（M28）", async () => {
+    await phoneReady();
+    const db = t.engine.ctx.db;
+    const read = async <T>(res: Response | Promise<Response>) => (await (await res).json()) as T;
+    type Rules = { rules: unknown[]; version: string };
+    const pid = (
+      await read<{ id: string }>(t.pc("POST", "/api/projects", { title: "権限", body: "内容", goal: "目標" }))
+    ).id;
+    const path = `/api/permission-rules/project?id=${pid}`;
+    const { version } = await read<Rules>(t.pc("GET", path));
+    const op = {
+      kind: "edit_rules",
+      scope: "project",
+      id: pid,
+      name: "権限",
+      version,
+      changes: [],
+      keeps: [],
+      patch: { rules: [{ pattern: "git push *", action: "allow", outside: true }], mcp: [] },
+      widens: true,
+    };
+    const add = db.prepare("INSERT INTO proposals (id, title, ops, created_at) VALUES (?, '案', ?, '2027-01-01')");
+    for (const id of ["prop_a", "prop_b"]) add.run(id, JSON.stringify([op]));
+    const res = await t.phone("POST", "/api/proposals/prop_a/execute", { version: 1 }, await verified());
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: "権限を広げる案の実行はPCで行います" });
+    expect((await t.phone("POST", "/api/proposals/prop_b/withdraw", { version: 1 })).status).toBe(200);
+    expect((await read<Rules>(t.pc("GET", path))).rules).toEqual([]);
+    expect((await t.pc("POST", "/api/proposals/prop_a/execute", { version: 1 })).status).toBe(200);
+    expect((await read<Rules>(t.pc("GET", path))).rules).toHaveLength(1);
+  });
+
   it("PCで先に承認した依頼を、スマホで後から操作すると「PCで確認済み」と示す", async () => {
     await phoneReady();
     const id = await openRequest("req_later");

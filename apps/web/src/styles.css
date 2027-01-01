@@ -2769,6 +2769,20 @@ html.phone .field > .more-text {
   color: var(--danger);
   font-size: 13px;
 }
+.ask.proposal .op-notes {
+  margin: 8px 0 0;
+  padding: 0 0 0 16px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.ask.proposal .op-changes {
+  grid-template-columns: fit-content(60%) 1fr;
+}
+.ask.proposal .op-changes dt code {
+  overflow-wrap: anywhere;
+}
 .ask.proposal .op-changes .wide {
   grid-column: 1 / -1;
 }

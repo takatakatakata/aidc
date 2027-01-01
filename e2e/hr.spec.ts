@@ -1,7 +1,15 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type ElectronApplication, _electron as electron, expect, type Page, test } from "@playwright/test";
+import { DatabaseSync } from "node:sqlite";
+import {
+  type ElectronApplication,
+  _electron as electron,
+  expect,
+  type Locator,
+  type Page,
+  test,
+} from "@playwright/test";
 
 // 組織と人事（M4）：雇用と配属、解雇とIDの再利用、部署の解体と読み取り専用の部屋、相談役の操作の案
 
@@ -38,7 +46,9 @@ const api = <T>(win: Page, method: string, path: string, body?: unknown) =>
     [method, path, body] as const,
   ) as Promise<T>;
 
-async function launch(name: string): Promise<{ app: ElectronApplication; win: Page; done(): Promise<void> }> {
+async function launch(
+  name: string,
+): Promise<{ app: ElectronApplication; win: Page; dataDir: string; done(): Promise<void> }> {
   const dataDir = mkdtempSync(join(tmpdir(), `aidc-e2e-${name}-`));
   const app = await electron.launch({
     args: [appDir],
@@ -49,6 +59,7 @@ async function launch(name: string): Promise<{ app: ElectronApplication; win: Pa
   return {
     app,
     win,
+    dataDir,
     done: async () => {
       await app.close();
       rmSync(dataDir, { recursive: true, force: true });
@@ -257,8 +268,8 @@ test("部署を解体すると、部屋は「解体した部署」に移って�
 });
 
 test("相談役に相談し、操作の案を確認して実行する。スレッドを削除しても実行した操作は残る", async () => {
-  test.setTimeout(90_000);
-  const { win, done } = await launch("advisor");
+  test.setTimeout(120_000);
+  const { win, done, dataDir } = await launch("advisor");
   try {
     await dock(win).getByRole("button", { name: "Message", exact: true }).click();
     await win
@@ -308,6 +319,54 @@ test("相談役に相談し、操作の案を確認して実行する。スレ�
     const kikaku = after.departments.find((d) => d.name === "企画部");
     expect(after.employees.find((e) => e.handle === "misaki")?.capabilities).toEqual(["web"]);
     expect(kikaku?.domain).toContain("社外向けの提案書");
+
+    // コマンドの許可と MCP の付与を頼む（M28）。いまのルールを読み、変えるものだけを変更前と変更後で示す
+    const db = new DatabaseSync(join(dataDir, "aidc.sqlite"));
+    db.prepare("INSERT INTO claude_tools (kind, name, present, last_seen) VALUES ('mcp', 'Playwright', 1, '')").run();
+    db.close();
+    const prj = await api<{ id: string }>(win, "POST", "/api/projects", {
+      title: "タスク管理アプリ",
+      body: "作る",
+      goal: "動く",
+    });
+    const rulesPath = `/api/permission-rules/project?id=${prj.id}`;
+    type Rules = { rules: { pattern: string; action: string; outside: boolean }[]; version: string };
+    const cf = { pattern: "npx cf deploy --prebuilt *", action: "ask", outside: true };
+    await api(win, "PUT", rulesPath, {
+      rules: [cf],
+      version: (await api<Rules>(win, "GET", rulesPath)).version,
+    });
+    const shoot = async (card: Locator, name: string) => {
+      if (!process.env.AIDC_SHOTS) return;
+      await win.getByRole("button", { name: "Message を大きくする" }).click();
+      await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await win.screenshot({ path: join(process.env.AIDC_SHOTS, name) });
+      await win.getByRole("button", { name: "Message を元の大きさに戻す" }).click();
+    };
+    await box.fill("中村 葵に GitHub へ送るのを許して。公開（npx cf deploy）は、今までどおり毎回確認したい。");
+    await win.getByRole("button", { name: "送信" }).click();
+    const rule = win.getByRole("article", { name: "操作の案：タスク管理アプリで git push を許可" });
+    await expect(rule.getByText("プロジェクト「タスク管理アプリ」の許可ルールを変更")).toBeVisible({ timeout: 20_000 });
+    await expect(rule.getByText("権限が広がります。次に社員が動くときから効きます。")).toBeVisible();
+    await expect(rule.locator("dd")).toContainText("許可・サンドボックスの外で動かす");
+    await expect(rule.getByText("変えないもの：npx cf deploy --prebuilt *（確認）")).toBeVisible();
+    await shoot(rule, "advisor-rule.png");
+    await rule.getByRole("button", { name: "確認して実行" }).click();
+    await expect(rule.getByText(/に実行しました/)).toBeVisible();
+    expect((await api<Rules>(win, "GET", rulesPath)).rules).toEqual([
+      cf,
+      { pattern: "git push *", action: "allow", outside: true },
+    ]);
+    await box.fill("葵が、どのプロジェクトでも MCP の Playwright を使えるようにして。");
+    await win.getByRole("button", { name: "送信" }).click();
+    const tool = win.getByRole("article", { name: /操作の案：中村 葵に MCP/ });
+    await expect(tool.getByText("会社全体で MCP「Playwright」を許可")).toBeVisible({ timeout: 20_000 });
+    await expect(tool.getByText(/^権限（MCP）が広がります/)).toBeVisible();
+    await shoot(tool, "advisor-mcp.png");
+    await tool.getByRole("button", { name: "確認して実行" }).click();
+    await expect(tool.getByText(/に実行しました/)).toBeVisible();
+    const aoi = (await api<Org>(win, "GET", "/api/org")).employees.find((e) => e.handle === "aoi");
+    expect(aoi?.capabilities).toContain("mcp:Playwright");
 
     // スレッドは、部屋の一覧の「相談役」の下に並ぶ（Q134）。書きかけは、スレッドと部屋ごとに残る
     const nav = win.getByRole("navigation", { name: "部屋" });

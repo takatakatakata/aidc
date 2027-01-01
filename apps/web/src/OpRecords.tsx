@@ -110,18 +110,22 @@ const NONE_RISKS = [
   "外部への送信（コマンドからどこへでも送れる）",
 ];
 
-/** サンドボックス（会社全体の既定を上書きする。サンドボックスなしは守られなくなるものを確かめてから選ぶ。Q124） */
-function ProjectFence({ project: p, busy, act, notice }: Part) {
+/** サンドボックスなしを選ぶ前の確認（相談役の案の実行でも使う） */
+export function NoFenceRisk({
+  what,
+  checked,
+  onCheck,
+}: {
+  /** 対象の呼び方（例：プロジェクト「…」） */
+  what: string;
+  checked: boolean;
+  onCheck(v: boolean): void;
+}) {
   const id = useId();
-  const phone = isPhone();
-  const [checked, setChecked] = useState(false);
-  const name = (k: string) => FENCES.find(([v]) => v === k)?.[1] ?? k;
-  // 外部への送信を止めているときは、サンドボックスなしを「標準」として動かす
-  const narrowed = p.fence === "none" && p.fenceEffective !== "none";
-  const risk = (
+  return (
     <section className="risk-confirm" aria-labelledby={`${id}-risk`}>
       <p className="risk-h" id={`${id}-risk`}>
-        このプロジェクトをサンドボックスなしにします
+        {what}をサンドボックスなしにします
       </p>
       <p>社員のコマンドをサンドボックスの外で動かします。次のものが守られなくなります。</p>
       <ul className="risk-list">
@@ -134,11 +138,21 @@ function ProjectFence({ project: p, busy, act, notice }: Part) {
         が判断します）。ファイルを読み書きするツールの範囲は変わりません。
       </p>
       <label className="inline-check">
-        <input type="checkbox" className="chk" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+        <input type="checkbox" className="chk" checked={checked} onChange={(e) => onCheck(e.target.checked)} />
         守られなくなるものを確認しました
       </label>
     </section>
   );
+}
+
+/** サンドボックス（会社全体の既定を上書きする。サンドボックスなしは守られなくなるものを確かめてから選ぶ。Q124） */
+function ProjectFence({ project: p, busy, act, notice }: Part) {
+  const phone = isPhone();
+  const [checked, setChecked] = useState(false);
+  const name = (k: string) => FENCES.find(([v]) => v === k)?.[1] ?? k;
+  // 外部への送信を止めているときは、サンドボックスなしを「標準」として動かす
+  const narrowed = p.fence === "none" && p.fenceEffective !== "none";
+  const risk = <NoFenceRisk checked={checked} onCheck={setChecked} what="このプロジェクト" />;
   return (
     <SettingRow
       label="サンドボックス"

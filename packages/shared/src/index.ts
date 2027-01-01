@@ -1736,7 +1736,8 @@ export type ProposalOp =
     }
   /** バックアップからの復元（1つの案に1件だけ。実行すると今のデータを置き換える） */
   | { kind: "restore_backup"; backup: BackupInfo }
-  | EditOp;
+  | EditOp
+  | RightsOp;
 
 /** 編集の案で変わる項目。変更前と変更後を文字で示す */
 export interface EditChange {
@@ -1748,10 +1749,22 @@ export interface EditChange {
   long?: boolean;
   /** 権限（社員の権限）が変わる */
   authority?: boolean;
+  /** 項目名がコマンドそのもの（等幅で示す） */
+  code?: boolean;
+}
+
+/** 操作が範囲を広げるか（広げる操作を含む案は、PCでだけ実行する。要件「相談役が行える操作」） */
+interface OpReach {
+  /** 社員ができることが増える */
+  widens?: boolean;
+  /** 増えるとは限らないが、画面と同じくPCでだけ変えるもの（会社全体の既定に戻す、標準で試す） */
+  pcOnly?: boolean;
+  /** 確かめてほしいこと（ほかの所の強いルールが残る、取り消せない操作を含むなど） */
+  notes?: string[];
 }
 
 /** すでにある部署・役割・プロジェクト・社員の編集（要件「相談役が行える操作」） */
-export interface EditOp {
+export interface EditOp extends OpReach {
   kind: "edit_project" | "edit_department" | "edit_role" | "edit_employee";
   /** 対象の内部の識別子 */
   id: string;
@@ -1764,6 +1777,38 @@ export interface EditOp {
   patch: Record<string, unknown>;
   /** 社員の見た目を変えるときの変更前と変更後、役職（絵の背景色） */
   look?: { before: Appearance; after: Appearance; position: Position };
+}
+
+/** 権限に関わる設定の変更（要件「相談役が行える操作」(1)(3) と、MCP の会社全体での許可。M28） */
+export type RightsOp =
+  | (OpReach & {
+      kind: "edit_rules";
+      scope: "employee" | "project";
+      id: string;
+      name: string;
+      /** 案を出した時点の許可ルールの版 */
+      version: string;
+      changes: EditChange[];
+      /** 変えないルールのうち、「確認」と「禁止」のもの（例：「npx cf deploy *」は「確認」のまま） */
+      keeps: string[];
+      /** 変えたあとの一覧の全部 */
+      patch: { rules: PermissionRule[]; mcp: McpRule[] };
+    })
+  | (OpReach & {
+      kind: "edit_project_settings";
+      id: string;
+      name: string;
+      changes: EditChange[];
+      patch: ProjectRights;
+      /** 案を出した時点の値。実行するときに変わっていれば、何も実行しない */
+      base: ProjectRights;
+    })
+  | (OpReach & { kind: "allow_mcp"; name: string; changes: EditChange[] });
+
+export interface ProjectRights {
+  permissionMode?: PermissionMode | "";
+  fence?: Fence | "";
+  trials?: StandardTrial[];
 }
 
 export type ProposalStatus = "open" | "executed" | "withdrawn";
@@ -1780,6 +1825,8 @@ export interface Proposal {
   threadId: string | null;
   title: string;
   ops: ProposalOp[];
+  /** 範囲を広げる操作を含むため、PCでだけ実行できる */
+  pcOnly: boolean;
   status: ProposalStatus;
   results: ProposalResult[];
   version: number;
