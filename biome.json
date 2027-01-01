@@ -2,7 +2,7 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
-    "includes": ["**", "!docs", "!**/dist", "!**/release", "!**/*.jsonl", "!**/*.md"]
+    "includes": ["**", "!docs", "!**/dist", "!**/release", "!**/*.jsonl", "!**/*.md", "!spikes/m26/futari"]
   },
   "formatter": {
     "enabled": true,

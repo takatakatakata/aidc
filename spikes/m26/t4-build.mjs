@@ -1,22 +1,42 @@
 // M26 段階B の2：Cloudflare の公式プラグインのスキルが社員に届き、社員がそれだけで○×ゲームを作れるか（実際の AI、sonnet、Manual、
 // サンドボックス「標準」）。CEO の Claude Code に入っている本物のプラグインを使う。登録・ログイン・公開はしない。
 // 依頼文には、スキルやコマンドの名前を書かない。AIDC のデータは普段のものと分ける。
-//   pnpm build && node --experimental-transform-types spikes/m26/t4-build.mjs
+// fix を付けると、できたゲーム（out/t4/app）の写しで、公開の前に見つけた問題を社員に直させる（出力は out/t6）。
+// limit を付けると、その続きで、部屋を作る回数の穴（t7-verify.mjs で見つけた）を直させる（出力は out/t8）。
+//   pnpm build && node --experimental-transform-types spikes/m26/t4-build.mjs [fix|limit]
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(import.meta.dirname, "..", "..");
 const { _electron: electron } = await import(join(root, "node_modules/@playwright/test/index.mjs"));
 const { generateLook, newSeed } = await import(join(root, "packages/shared/src/index.ts"));
-const task = {
+const mode = process.argv[2] ?? "build";
+const BUILD = {
   title: "ふたりで○×",
   body: "離れた2人がブラウザで遊べる○×ゲームを、Cloudflare に置ける形（Workers と Durable Objects）で専用フォルダに作る。メンバー1人が1つのステップで行う。部屋を作ると部屋の番号が出て、もう1人が番号を入れるか招待の住所を開くと対戦が始まる。番号は推測できない長さにする。3人目は入れない。勝ち・負け・引き分けをサーバーが決め、もう一度遊べる。盤面は部屋ごとに保存し、サーバーが起動し直しても続きを遊べる。切れたら画面が自動でつなぎ直す。だれもいなくなって10分たった部屋は消す。ほかのサイトのページからはつながせない。1つの接続が送れるのは1秒に10回、1通1KBまで。記録に、部屋の番号や送られた中身を残さない。名前などの個人の情報は集めない。スマホの幅でも遊べる。まだ Cloudflare のアカウントはないので、登録・ログイン・公開はせず、この Mac の中だけで動かして、2人分の画面で対戦できることを確かめる。CEO が自分の Mac で開いて触れるようにする。",
   goal: "この Mac で開いた2つの画面で、最後まで対戦できる。Cloudflare に公開できる形に組み立てられる。",
 };
-const out = join(import.meta.dirname, "out", "t4");
+const FIX = {
+  title: "ふたりで○×：公開の前の直し",
+  body: "専用フォルダにある○×ゲーム「ふたりで○×」は、2人で対戦できるところまでできている。インターネットに公開する前に、次の3つを直す。メンバー1人が1つのステップで行う。(1) 相手の端末の電波が切れるなど、切断の知らせがないままつながらなくなったとき、残った人の画面に30秒以内に「相手の接続が切れています」と出す。その人が戻れば続きを遊べる。2人とも知らせなしにいなくなった部屋も、10分たったら消える。(2) いたずらで大量に使われないように上限を付ける。部屋は全体で100まで、1か所（同じ接続元）から同時につなげるのは20まで、1か所から部屋を作れるのは1分に10回まで。上限に当たった人の画面に、何が起きたかと次にどうすればよいかを出す。消えた部屋や切れた接続は数から外れ、上限のまま詰まらない。サーバーが起動し直しても数が狂わない。接続元の情報は数えるためだけに使い、そのままの形で保存したり記録に残したりしない。(3) npm audit の警告を0件にする。いまできている対戦、保存、つなぎ直し、1秒に10回・1通1KBの制限、記録に番号や中身を残さないことは、変えずに保つ。直したところは自動の試験を足し、README と確認の記録も合わせて直す。まだ Cloudflare のアカウントはないので、登録・ログイン・公開はせず、この Mac の中だけで確かめる。",
+  goal: "3つの問題が直り、直したことを自動の試験と2つの画面で確かめている。いままでの試験も通り、Cloudflare に公開できる形に組み立てられる。",
+};
+const LIMIT = {
+  title: "ふたりで○×：部屋を作る回数の直し",
+  body: "専用フォルダにある○×ゲーム「ふたりで○×」は、上限と切断の直しまで終わっている。確かめたところ、部屋を作る回数の上限「1か所から1分に10回まで」では、1か所の人だけで10分間に100部屋を作って全体の上限（100）をふさぎ、ほかの人が部屋を作れなくなることが分かった（だれも入らない部屋は10分残るため）。1か所から部屋を作れるのを「10分に10回まで」に直す。メンバー1人が1つのステップで行う。上限に当たった人の画面には、何分ほど待てばよいかを分かりやすく出す。1か所だけで作り続けても、ほかの人が部屋を作れることを自動の試験で確かめる。README と確認の記録も合わせて直す。ほかの動きは変えない。まだ Cloudflare のアカウントはないので、登録・ログイン・公開はせず、この Mac の中だけで確かめる。",
+  goal: "1か所から作れる部屋が10分に10までになり、1か所だけで全体の部屋をふさげない。いままでの試験も通り、Cloudflare に公開できる形に組み立てられる。",
+};
+const [task, name, from] = {
+  build: [BUILD, "t4"],
+  fix: [FIX, "t6", "t4"],
+  limit: [LIMIT, "t8", "t6"],
+}[mode];
+const out = join(import.meta.dirname, "out", name);
 rmSync(out, { recursive: true, force: true });
 for (const d of ["record", "data", "app"]) mkdirSync(join(out, d), { recursive: true });
 const folder = join(out, "app");
+if (from) execFileSync("/bin/cp", ["-Rc", `${join(import.meta.dirname, "out", from, "app")}/.`, folder]);
 
 const t0 = Date.now();
 const sec = () => Math.round((Date.now() - t0) / 1000);
@@ -81,7 +101,7 @@ try {
     });
     let last = "";
     let confirms = 0;
-    while (sec() < 1500) {
+    while (sec() < 2400) {
       await win.waitForTimeout(1000);
       const [pd, inbox, ops] = await Promise.all([
         req("GET", `/api/projects/${p.id}`),

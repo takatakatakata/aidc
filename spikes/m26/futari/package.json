@@ -1,0 +1,25 @@
+{
+  "name": "futari-marubatsu",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "cf": "^1.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^4.1.12",
+    "ws": "^8.23.4"
+  },
+  "scripts": {
+    "dev": "CF_SEND_TELEMETRY=false cf dev",
+    "build": "CF_SEND_TELEMETRY=false cf build",
+    "deploy:dry-run": "CF_SEND_TELEMETRY=false cf deploy --dry-run",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit",
+    "test": "vitest run"
+  },
+  "overrides": {
+    "ws": "$ws"
+  }
+}

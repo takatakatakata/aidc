@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>ふたりで○×</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/client/style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>ふたりで○×</h1>
+
+      <section id="home" hidden>
+        <button id="create" class="primary">部屋を作る</button>
+        <form id="join-form" novalidate>
+          <label for="code-input">部屋の番号</label>
+          <div class="row">
+            <input id="code-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
+              maxlength="40" placeholder="例：ABCD-EFGH-JKMN-PQRS" />
+            <button type="submit">参加</button>
+          </div>
+        </form>
+        <p id="home-error" class="error" role="alert"></p>
+      </section>
+
+      <section id="room" hidden>
+        <p id="status" class="status" role="status"></p>
+        <p id="sub" class="sub"></p>
+        <div id="board" class="board" aria-label="盤面"></div>
+        <button id="rematch" class="primary" hidden>もう一度</button>
+        <div id="invite" class="invite" hidden>
+          <p class="label">部屋の番号</p>
+          <p id="code" class="code"></p>
+          <label for="invite-url">招待の住所</label>
+          <div class="row">
+            <input id="invite-url" type="text" readonly />
+            <button id="copy">コピー</button>
+          </div>
+          <p id="copied" class="sub" role="status"></p>
+        </div>
+        <button id="leave" class="link">部屋を出る</button>
+      </section>
+
+      <section id="notice" hidden>
+        <h2 id="notice-title"></h2>
+        <p id="notice-text"></p>
+        <button id="notice-primary" class="primary"></button>
+        <button id="notice-home" class="link">最初の画面へ戻る</button>
+      </section>
+    </main>
+    <script type="module" src="/src/client/main.ts"></script>
+  </body>
+</html>
