@@ -833,9 +833,10 @@ export function toolsOf(caller: Caller): ToolDef[] {
     ...(caller.device ? [] : [DEVICE_TOOL]),
     ...(caller.assets ? [] : [USE_ASSET_TOOL]),
   ]);
-  // プレビューを標準で試すときも、iPhone のアプリを添える口は残す（実機のほうで切り替える。Q137）
+  // ブラウザのアプリはプレビュー、iPhone のアプリは実機の切り替えで分け、両方を標準で試すときだけ渡さない（Q137）
   const base = list
     .filter((t) => !hidden.has(t))
+    .filter((t) => t !== LAUNCH_TOOL || !["preview", "device"].every((x) => caller.tried?.includes(x as StandardTrial)))
     .map((t) => (t === LAUNCH_TOOL && caller.tried?.includes("preview") ? LAUNCH_IOS_TOOL : t));
   const withGithub = caller.github ? [...base, ...githubToolDefs(caller.github)] : base;
   // 確認の道具は Claude Code が使う（--permission-prompt-tool に指定した道具は社員には見えない。技術検証 M18 t2）
@@ -935,6 +936,16 @@ const askFor = (caller: Caller, c: string) =>
 
 /** 動かし方を添える（Q122） */
 async function attachLaunch(ctx: Ctx, caller: Caller, input: Record<string, unknown>): Promise<ToolResult> {
+  // iPhone のアプリは、社員が標準のコマンドで端末に入れて試している（Q137）
+  if (
+    caller.tried?.includes("device") &&
+    Array.isArray(input.items) &&
+    input.items.some((i) => (i as { kind?: unknown } | null)?.kind === "ios")
+  )
+    return {
+      text: "このプロジェクトでは、iPhone・iPad のアプリは、メンバーが xcodebuild と xcrun devicectl で端末に入れます（CEO が標準で試しています）。kind ios は添えません",
+      isError: true,
+    };
   // ブラウザで開くアプリは、標準の .claude/launch.json で試している（Q137）
   if (
     caller.tried?.includes("preview") &&

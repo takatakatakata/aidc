@@ -1,0 +1,14 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 56; objects = {
+ A1 = {isa = PBXBuildFile; fileRef = F1;};
+ F1 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>";};
+ F2 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Hitokoto.app; sourceTree = BUILT_PRODUCTS_DIR;};
+ G1 = {isa = PBXGroup; children = (F1, F2); sourceTree = "<group>";};
+ S1 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A1); runOnlyForDeploymentPostprocessing = 0;};
+ C1 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0;};};
+ C2 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_NAME = Hitokoto; PRODUCT_BUNDLE_IDENTIFIER = local.example.hitokoto; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; CODE_SIGN_STYLE = Automatic; MARKETING_VERSION = 1.0; CURRENT_PROJECT_VERSION = 1;};};
+ L1 = {isa = XCConfigurationList; buildConfigurations = (C1); defaultConfigurationName = Debug;};
+ L2 = {isa = XCConfigurationList; buildConfigurations = (C2); defaultConfigurationName = Debug;};
+ T1 = {isa = PBXNativeTarget; buildConfigurationList = L2; buildPhases = (S1); buildRules = (); dependencies = (); name = Hitokoto; productName = Hitokoto; productReference = F2; productType = "com.apple.product-type.application";};
+ P1 = {isa = PBXProject; buildConfigurationList = L1; compatibilityVersion = "Xcode 14.0"; mainGroup = G1; productRefGroup = G1; projectDirPath = ""; projectRoot = ""; targets = (T1);};
+}; rootObject = P1; }

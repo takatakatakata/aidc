@@ -740,7 +740,7 @@ const TRIALS: Record<StandardTrial, { name: string; how: string; use?: string[] 
   },
   ios: { name: "iOS での確認", how: "xcrun simctl と axe のコマンド", use: ["sim"] },
   unity: { name: "Unity とゲームの画面", how: "Unity か Godot のコマンド", use: ["unity", "godot"] },
-  device: { name: "実機での確認", how: "xcrun devicectl のコマンド", use: ["device"] },
+  device: { name: "実機での確認", how: "xcodebuild と xcrun devicectl のコマンド", use: ["device"] },
   count: { name: "文字数を数える", how: "wc のコマンド。権限「Bash」が必要" },
   server: { name: "サーバーを止める", how: "Claude Code の TaskStop" },
   preview: { name: "プレビュー", how: "launch.json のファイルと Claude のデスクトップアプリ" },

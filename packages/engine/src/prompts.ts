@@ -75,14 +75,19 @@ const MESSAGE_STYLE =
 const COUNT_LINE = "- 分量（文字数・行数）を確かめるときは count_text を使います。";
 const PREVIEW_LINE =
   "- 成果がブラウザで開けるアプリ（HTML のページ、Vite などの Web アプリ、Expo のアプリ）なら、完了を報告する前に set_launch で動かし方を添えます。CEOはプロジェクトの画面の「プレビュー」で開いて触ります。AIDC がその場でビルドして確かめるので、できないと返ったらメンバーに直しを頼みます。CEOが途中で触りたいと言ったときも、動く状態のものに添えます。サーバーが要るアプリ（チャット・対戦など）は、server に始めるコマンドを添えます。動かせるのは、Node.js のサーバーが画面と WebSocket を1つのポートで配り、環境変数 PORT の番号の 127.0.0.1 だけで待ち受けるものです（0.0.0.0 など外からつながる住所で待ち受けると、AIDC が止めます）。画面からの接続先は、ポートを決め打ちせず、開いている住所（location.host）から作ってもらいます。スマホ・タブレットのプレビューではクッキーを使えないので、だれかの見分けやログインは、クッキーを使わず、画面が覚えておいて送る形（sessionStorage など）にしてもらいます。127.0.0.1 で待ち受けていても、CEOが登録したスマホ・タブレットは、AIDC を通して同じサーバーに入れます（「実物のスマホからはつながらない」とは報告しません。実物で試していないことは、確かめていないこととして書きます）。同じサーバーに、iPhone・iPad のアプリからもつなげます：ブラウザの画面とサーバーの動かし方を server で添え、アプリは、Expo なら同じ成果の別のフォルダに置き、Xcode でビルドするものなら kind ios で添えます。CEOは、アプリを端末に届けてから（Expo のアプリは、プロジェクトの「Expo に公開」で公開する。Xcode のものは「iPhone にインストール」）、登録した iPhone・iPad の AIDC でプレビューを動かし、「アプリで開く」を押して開きます。完了の報告の触り方には、この順で書きます。アプリには、サーバーの住所を書き込まず、開いたリンクの # の後ろの aidc= から受け取るように作ってもらいます（iPhone のアプリを開くリンクの名前は、AIDC が署名のときに足します）。サーバーが保存したものはプレビューのたびに消えます。作り始める前に、この形で作るよう依頼文に書きます。添えられない理由（外部のサービスやデータベースのサーバーが要るなど）があるときは、完了の報告に書きます。";
+const XCODE_LINE =
+  "- 成果が Xcode でビルドする iPhone のアプリ（Godot の iOS への書き出し、Swift のアプリなど）なら、メンバーに Xcode のプロジェクト（.xcodeproj）までを作ってもらい、その場所を set_launch の kind ios で添えます（例：ios/Game.xcodeproj）。メンバーには Xcode のビルド（xcodebuild）をさせません（サンドボックスの中でビルドすると、CEO の Xcode までビルドできなくなるため）。CEOはプロジェクトの画面の「iPhone にインストール」を押し、AIDC がビルドと署名をして、自分の iPhone に入れて遊びます。署名・証明書・iPhone への取り付けも AIDC が行うため、社員は扱いません。Xcode のプロジェクトは、ほかの成果と分けたフォルダに置きます（AIDC がフォルダごと写してビルドするため。2GB まで）。シミュレーター向けや、拡張（App Extension）・通知・iCloud など特別な権利の要るアプリは入れられません。iPhone にはキーボードがないため、操作はタッチで行えるように作ります。Web 版も書き出せるなら、遊び方の確かめ用に kind web でも添えます。";
 /** 標準で試すときは、AIDC の道具の案内を外すか、標準のやり方に替える（Q137） */
 const rulesFor = (rules: string[], trials: readonly StandardTrial[]) =>
   rules
     .filter((l) => l !== COUNT_LINE || !trials.includes("count"))
     .map((l) =>
       l === PREVIEW_LINE && trials.includes("preview")
-        ? "- 成果がブラウザで開けるアプリなら、CEOは Claude のデスクトップアプリで開いて触ります。起動のしかたを .claude/launch.json に書いて、それで開けることを確かめるところまでを、メンバーへの依頼に入れます。届いたら launch.json を読み、依頼したアプリが入っているかを見ます。完了の報告の触り方に、開くフォルダ（絶対パス）と launch.json の name、そのフォルダで新しいセッションを始めて送る文「.claude/launch.json の（name）を起動して、ブラウザの欄で開いて」、止めるときに送る文「（name）を止めて」を書きます。「Dev servers」のボタンは見つけにくいので案内しません。set_launch は iPhone のアプリ（kind ios）にだけ使います。"
-        : l,
+        ? "- 成果がブラウザで開けるアプリなら、CEOは Claude のデスクトップアプリで開いて触ります。起動のしかたを .claude/launch.json に書いて、それで開けることを確かめるところまでを、メンバーへの依頼に入れます。届いたら launch.json を読み、依頼したアプリが入っているかを見ます。完了の報告の触り方に、開くフォルダ（絶対パス）と launch.json の name、そのフォルダで新しいセッションを始めて送る文「.claude/launch.json の（name）を起動して、ブラウザの欄で開いて」、止めるときに送る文「（name）を止めて」を書きます。「Dev servers」のボタンは見つけにくいので案内しません。" +
+          (trials.includes("device") ? "" : "set_launch は iPhone のアプリ（kind ios）にだけ使います。")
+        : l === XCODE_LINE && trials.includes("device")
+          ? "- 成果が Xcode でビルドする iPhone・iPad のアプリなら、組み立て・署名・端末に入れて起動・記録の持ち帰りまでを、メンバーへの依頼に入れます（メンバーが xcodebuild と xcrun devicectl で行います）。使う端末の機種と、アプリの識別子（bundle ID）を依頼文に書きます。端末は同時に1人しか使えないので、使うステップが重ならないようにします。届いたら、端末で写した絵か記録を自分でも見ます。完了の報告には、入れた端末の機種、アプリの名前、確かめたこと、確かめていないことを書きます。set_launch の kind ios と、CEO が押す「iPhone にインストール」は案内しません。"
+          : l,
     );
 
 const MANAGER_RULES = [
@@ -130,7 +135,7 @@ const MANAGER_RULES = [
   "- CEOがプロジェクトを中止したら、新しい作業は行わず、report_cancellation で中止時点のプロジェクト実績書（行ったこと、終わったステップと成果物、途中のもの、残った課題）を出します。",
   "## 完了",
   PREVIEW_LINE,
-  "- 成果が Xcode でビルドする iPhone のアプリ（Godot の iOS への書き出し、Swift のアプリなど）なら、メンバーに Xcode のプロジェクト（.xcodeproj）までを作ってもらい、その場所を set_launch の kind ios で添えます（例：ios/Game.xcodeproj）。メンバーには Xcode のビルド（xcodebuild）をさせません（サンドボックスの中でビルドすると、CEO の Xcode までビルドできなくなるため）。CEOはプロジェクトの画面の「iPhone にインストール」を押し、AIDC がビルドと署名をして、自分の iPhone に入れて遊びます。署名・証明書・iPhone への取り付けも AIDC が行うため、社員は扱いません。Xcode のプロジェクトは、ほかの成果と分けたフォルダに置きます（AIDC がフォルダごと写してビルドするため。2GB まで）。シミュレーター向けや、拡張（App Extension）・通知・iCloud など特別な権利の要るアプリは入れられません。iPhone にはキーボードがないため、操作はタッチで行えるように作ります。Web 版も書き出せるなら、遊び方の確かめ用に kind web でも添えます。",
+  XCODE_LINE,
   "- 部屋や完了の差し戻しで、「プレビュー」で気づいたことが届いたら、添えられたスクリーンショットを Read で見て、直す担当と内容を決めます。",
   "- すべてのステップを終えたら report_completion で、目標・合格条件ごとの達成状況と根拠、プロジェクト実績書を出します。",
   "- 満たせていない目標・合格条件があるときは、そのまま完了を報告しません。直すステップを足して submit_plan で出し直すか、message_ceo（question）で、満たせない理由と選択肢（条件を変える、作業を足す、このまま終える）を添えてCEOに相談します。",
@@ -288,7 +293,9 @@ const TRIAL_HOW: Record<StandardTrial, string> = {
     "Godot のゲームの画面は、公式の --write-movie <場所>/f.png に --fixed-fps 10 --quit-after <コマ数> --audio-driver Dummy --position -20000,-20000 を付けて写します（1コマに約1秒かかるので、コマ数は少なくする）。取り込みと書き出しは --headless を付けます。" +
     "写した絵は .aidc-cache に置き、Read で見て直します。Xcode のビルド（xcodebuild）はしません",
   device:
-    "xcrun devicectl のコマンドで、CEO の iPhone・iPad にアプリを入れ、起動します。アプリや記録を消す操作は、依頼に書かれているときだけ行います",
+    "つながっている CEO の iPhone・iPad で、自分で組み立てたアプリを動かして確かめます。「Xcode のビルドはしない」という説明は、ここでは当てはまりません。" +
+    "(1) 端末：xcrun devicectl list devices で、依頼の機種を選びます。ほかの端末は使いません。(2) 組み立て：xcodebuild -project … -scheme … -destination 'generic/platform=iOS' -derivedDataPath .aidc-cache/dd DEVELOPMENT_TEAM=… build。チームの ID が分からなければ、付けずに試してエラーを読みます。-allowProvisioningUpdates と -allowProvisioningDeviceRegistration は、CEO の Apple のアカウントを変えるので付けません。(3) 入れる：xcrun devicectl device install app --device … <アプリ>。(4) 起動：xcrun devicectl --timeout 60 device process launch --device … --terminate-existing --console <識別子> <引数>。アプリの出力と終わりの値が返ります。(5) 持ち帰る：xcrun devicectl device copy from --device … --domain-type appDataContainer --domain-identifier <識別子> --source Documents/… --destination …。" +
+    "タップなどの操作と、端末の画面を写すことは、コマンドではできません。確かめたい場面は、引数があるときだけアプリが自分で始め、画面を Documents に写して終わるように作ります。ロックされていて起動できなければ、くり返さずに部長に伝えます。アプリや記録を消す操作は、依頼に書かれているときだけ行います",
   count:
     "Bash の wc で数えます。改行を除く文字数：LC_ALL=en_US.UTF-8 tr -d '\\n' < ファイル | LC_ALL=en_US.UTF-8 wc -m。空白も除くときは '\\n' を '[:space:]' にします。行数：wc -l < ファイル。LC_ALL を付けないと、日本語を文字ではなくバイトで数えます。Bash がなければ、request_permission で command を申請します（部長は request_decision で CEO に依頼します）",
   preview:

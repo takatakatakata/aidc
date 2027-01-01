@@ -2031,7 +2031,7 @@
     <tr><th scope="row">D1</th><td>Unity（<code>run_unity</code>）</td><td>Unity のコマンド</td><td>選べる。<strong>切り替わった</strong>（2027年1月1日。社員が何もない所から小さなゲームを作り、Mac 版と Xcode のプロジェクトまで書き出した。下の「D1・D2 Unity とゲームの画面の結果」）</td></tr>
     <tr><th scope="row">D2</th><td>ゲームの画面を写す（<code>capture_game</code>）</td><td>Unity：ゲーム自身に画面を保存させて読む。Godot：公式の <code>--write-movie</code></td><td>Unity と一緒に選ぶ。<strong>切り替わった</strong>（2027年1月1日）。書き出したアプリそのものを写すには、そのつど CEO の許可が要る</td></tr>
     <tr><th scope="row">D3</th><td>iOS での確認（<code>check_on_ios</code>）</td><td><code>simctl</code> と <code>axe</code> のコマンド</td><td>選べる。<strong>切り替わった</strong>（2027年1月1日。すでにある Expo のアプリを、社員が標準のコマンドだけで開き、操作し、不具合を報告した。下の「D3 iOS の結果」）</td></tr>
-    <tr><th scope="row">D4</th><td>実機で確かめる（<code>check_on_device</code>）、iPhone にインストール</td><td><code>devicectl</code> のコマンド（入れる操作は「確認」）</td><td>選べる。一覧を読むところまで確認。入れる操作はまだ</td></tr>
+    <tr><th scope="row">D4</th><td>実機で確かめる（<code>check_on_device</code>）、iPhone にインストール</td><td><code>xcodebuild</code> と <code>xcrun devicectl</code> のコマンド（「確認」）</td><td>選べる。<strong>切り替わった</strong>（2027年1月1日。下の「D4 実機の結果」）</td></tr>
     <tr><th scope="row">D5</th><td>ブラウザでの確認（<code>check_in_browser</code>）</td><td>Playwright のプラグイン、または公式のコマンド版</td><td>選べる。プラグインで通しを終えた。コマンド版は AI なしで、キーの押し続けと HTML を直接開くことができた</td></tr>
     <tr><th scope="row">D6</th><td>文字数を数える（<code>count_text</code>）、サーバーを止める（<code>stop_server</code>）</td><td><code>wc</code> のコマンド、Claude Code の <code>TaskStop</code></td><td>選べる。<strong>切り替わった</strong>（2027年1月1日。下の「D6 文字数とサーバーの停止の結果」）</td></tr>
     <tr><th scope="row">D7</th><td>GitHub（<code>github_*</code> の6つ）</td><td><code>git</code> と <code>gh</code> のコマンド</td><td>選べる。手元の仮のリポジトリへの push だけ確認。6つの操作は、すべて標準のコマンドに当たるものがある（読む：<code>gh issue</code>・<code>gh pr</code>・<code>gh run</code>、送る：<code>git push</code>、PR・書き込み・マージ：<code>gh pr create</code>・<code>gh issue comment</code>・<code>gh pr merge</code>、タグ：<code>git tag</code> と <code>git push</code>）。<strong>切り替わった</strong>（2027年1月1日。本物の GitHub で、社員が6つすべてを標準のコマンドだけで終えた。下の結果）</td></tr>
@@ -2111,6 +2111,18 @@
     <li><strong>AIDC の社員に頼んだ場合は、CEO が開くまで残らない。</strong>社員はスキルのとおりに住所を作れた（確認を許した後、約35秒だけ開けた）が、社員の作業が終わると AIDC がアプリと中継を止める。作業の終わりに社員のサーバーを止めるのは要件 Q117 のとおりで、不具合ではない。中継のコマンドはサンドボックスの中では動かず、毎回 CEO の確認が要る。123秒、確認10件（同じ内容が2件ずつ）、約0.71ドル（<code>spikes/m27/t14-phone-aidc.mjs</code>）。</li>
     <li>そのため、標準の形での分担は、社員がアプリと <code>launch.json</code> を作り、CEO がスマホの Claude のアプリから開く、とする。AIDC の今のスマホのプレビュー（ボタンで開く）は残し、段階E でまとめて決める。</li>
     <li>まだ確かめていないこと：WebSocket、Vite などの開発用サーバー、Expo Go。</li>
+  </ul>
+  <h4>D4 実機の結果（2027年1月1日）</h4>
+  <p>CEO の承認を得て、CEO の iPad mini（A17 Pro、Wi-Fi 接続）に、押した回数を数えるだけの試験アプリを入れて確かめ、終わりに消した。入れる前からある開発用アプリ2つは残っている。見本は <code>spikes/m27/device-app</code>、社員の通しは <code>spikes/m27/t15-device-aidc.mjs</code>。</p>
+  <ul>
+    <li>Xcode の標準のコマンドだけで、組み立て・署名・入れる・起動・出力の受け取り・記録の持ち帰りができた。プロファイルは手元の開発用のものを使い、Apple のアカウントへの登録や変更を求める指定は付けていない。</li>
+    <li>普段の Claude Code（sonnet）に、スキルも説明もなしで頼むと、39秒、約0.13ドルでできた。そのため、スキルやプラグインは作らない。</li>
+    <li>AIDC の社員（sonnet、Manual、サンドボックス「標準」）は、見出しを直し、組み立てて入れ、画面の絵を持ち帰って確かめた。110秒、確認6件（すべて許可ルールによる確認）、約1.25ドル。終わりに Xcode の常駐の道具は残っていなかった。</li>
+    <li>変えたこと：用途「iPhone・iPad の実機」に <code>xcodebuild</code> を足した。「実機」を標準で試すとき、部長と社員に標準のやり方を案内し、<code>set_launch</code> の <code>kind ios</code> を断る（要件 v0.156）。AIDC の <code>check_on_device</code> と「iPhone にインストール」は消していない。</li>
+    <li>AIDC の道具にあって標準のコマンドにないもの：使ってよい端末を CEO が選ぶ仕組み、ほかの作業との順番待ち、端末の識別子を記録から伏せること、社員のビルドのスクリプトをサンドボックスに入れて組み立てること。今は指示文と確認で補っている。段階E の判断の材料にする。</li>
+    <li>タップなどの操作と、端末の画面を写すことは、<code>devicectl</code> にない（AIDC の道具でもできない）。確かめたい場面は、アプリが自分で始めて写すように作る。</li>
+    <li>Apple の公式プラグイン「xcode」は、シミュレーターと実機の操作も含むと説明されているが、今の Xcode 26.3 には要るコマンド（<code>xcrun agent</code>）がなく、使えない。Mac と Xcode を新しくしたときに調べ直す。</li>
+    <li>まだ確かめていないこと：iPhone、ケーブルでの接続、Unity・Godot が書き出したプロジェクト、プロファイルが新しく要る端末やアプリ、端末がロックされているとき、Auto での動き。</li>
   </ul>
   <h3>作業リスト（段階B・C）</h3>
   <div class="table-wrap"><table>

@@ -373,7 +373,13 @@ export function commandUses(bins: { unity?: string; godot?: string } = {}): Comm
       warning: "husky などでフックを使うリポジトリでは、社員が書いたフックも、サンドボックスの外で動きます。",
     },
     { key: "sim", label: "iOS シミュレーター", commands: ["xcrun simctl *", "axe *"] },
-    { key: "device", label: "iPhone・iPad の実機", commands: ["xcrun devicectl *"] },
+    {
+      key: "device",
+      label: "iPhone・iPad の実機",
+      // サンドボックスの中で組み立てると、Xcode の常駐の道具が制限を引き継いで残る（技術検証 M19 t7）。署名の鍵も読めない
+      commands: ["xcrun devicectl *", "xcodebuild *"],
+      warning: "組み立てのときに、社員が書いたビルドのスクリプトも、サンドボックスの外で動きます。",
+    },
     ...(bins.unity
       ? [
           {

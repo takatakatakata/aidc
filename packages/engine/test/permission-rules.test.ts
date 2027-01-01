@@ -546,6 +546,19 @@ describe("起動と標準で試す", () => {
         items: [{ title: "a", folder: ".", device: "pc" }],
       }),
     ).toMatchObject({ isError: true, text: expect.stringContaining(".claude/launch.json") });
+    // 実機：組み立てと端末のコマンドを社員が使い、iPhone のアプリは添えない
+    setProjectTrials(ctx, pid, ["device"]);
+    expect(memberPrompt(db, task.id)).toContain("xcrun devicectl device install app");
+    const phone = managerSystem(db, who?.m ?? "", who?.d ?? "", ["device"]).text;
+    expect(phone).toContain("メンバーが xcodebuild と xcrun devicectl で行います");
+    expect(phone).not.toContain("その場所を set_launch の kind ios で添えます");
+    expect(launch({ ...chief, tried: ["device"] })).toContain("プレビュー");
+    expect(launch({ ...chief, tried: ["preview", "device"] })).toBeUndefined();
+    expect(
+      await callToolAsync(ctx, { ...chief, tried: ["device"] }, "set_launch", {
+        items: [{ title: "a", folder: "a.xcodeproj", kind: "ios" }],
+      }),
+    ).toMatchObject({ isError: true, text: expect.stringContaining("devicectl") });
     // この Mac にあるものだけを用途に出す
     const keys = (b?: Parameters<typeof commandUses>[0]) => commandUses(b).map((u) => u.key);
     expect(keys()).not.toContain("unity");
