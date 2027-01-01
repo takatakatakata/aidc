@@ -101,11 +101,20 @@ export const CREDENTIAL_DIRS = [
   // Unity Hub のログインと、Unity のライセンス（M20）
   "Library/Application Support/UnityHub",
   "Library/Unity/licenses",
+  // Cloudflare の cf と wrangler のログイン（M26）。Mac では ~/Library/Preferences、XDG_CONFIG_HOME があれば ~/.config。
+  // 同じフォルダに cf dev が動くためのファイル（dev-registry など）も置くので、ログインのファイルだけを隠す
+  "Library/Preferences/cloudflare/config",
+  "Library/Preferences/cloudflare/cloudflare-temporary-account.json",
+  ".config/cloudflare/config",
+  ".config/cloudflare/cloudflare-temporary-account.json",
+  "Library/Preferences/.wrangler/config",
+  ".config/.wrangler/config",
+  ".wrangler/config",
 ];
 
 /**
  * サンドボックス「標準」でコマンドに書かせない場所（ホームフォルダからの相対）。Claude Code 自身とその設定、シェルの起動ファイル、
- * ログイン時に動く項目、git の設定（書き換えるとサンドボックスの外で動くコマンドを仕込める）
+ * ログイン時に動く項目、git の設定など（書き換えるとサンドボックスの外で動くコマンドを仕込める）
  */
 export const WIDE_DENY_WRITE = [
   ".claude",
@@ -122,6 +131,9 @@ export const WIDE_DENY_WRITE = [
   ".gitconfig",
   ".config/git",
   "Library/LaunchAgents",
+  // cf がログインの鍵を扱うために読み込むプログラムの置き場
+  "Library/Preferences/cloudflare/native",
+  ".config/cloudflare/native",
 ];
 
 /** サンドボックス「標準」の通信先：すべての通信先と、この Mac の中での待ち受け */

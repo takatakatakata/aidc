@@ -8,7 +8,7 @@ import { type GodotUse, godotFor } from "./godot.ts";
 import { EXPO_GO } from "./ios.ts";
 import { projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
-import { rulesForRun, TRIAL_LABEL, trialsOfRun, withoutTried } from "./permission-rules.ts";
+import { commandUses, rulesForRun, TRIAL_LABEL, trialsOfRun, withoutTried } from "./permission-rules.ts";
 import { appCapabilities, capabilitiesOf, capabilityLabel, capabilityList } from "./permissions.ts";
 import { currentPlan, employeeRows, parseDeps, projectRow, tasksOf } from "./queries.ts";
 import { settingValue } from "./setting-values.ts";
@@ -334,6 +334,9 @@ function standardBlock(db: DatabaseSync, runId: string, employeeId: string, caps
           "【サンドボックスの外で動くコマンド】",
           `- 次のコマンドは、CEO がサンドボックスの外で動くようにしています：${rules.outside.map((c) => `\`${c}\``).join("、")}`,
           "- 使うときは、dangerouslyDisableSandbox を付けず、そのコマンドだけを1回の Bash で実行します。&& や ; や | でほかのコマンドとつなぐと、サンドボックスの中で動いて失敗します。フォルダの移動や準備は、前の Bash で行います。",
+          ...commandUses()
+            .filter((u) => u.how && u.commands.some((c) => rules.outside.includes(c)))
+            .map((u) => `- ${u.how}。`),
         ]
       : []),
   ];

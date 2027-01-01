@@ -1149,6 +1149,8 @@ export interface CommandUse {
   label: string;
   commands: string[];
   warning?: string;
+  /** 社員への伝え方（この用途のコマンドが外で動くとき、指示文に足す） */
+  how?: string;
 }
 /** 標準で試せる AIDC の道具 */
 export const STANDARD_TRIALS = [

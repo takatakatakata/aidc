@@ -80,6 +80,12 @@ test("許可ルールを会社全体・社員・プロジェクトで決め、�
     await form.getByRole("button", { name: "追加", exact: true }).click();
     // 自分で書く：空のままでは足せない
     await sheet.getByRole("button", { name: "コマンドを追加" }).click();
+    // Cloudflare に公開：組み立て済みのものを送る形だけを足し、ほかのアプリにも及ぶことを示す
+    await form.getByRole("combobox", { name: "用途" }).selectOption({ label: "Cloudflare に公開" });
+    await expect(form).toContainText("npx cf deploy --prebuilt *");
+    await expect(form).toContainText("ほかのアプリも上書きできます");
+    await expect(form.getByRole("radio", { name: /^確認/ })).toBeChecked();
+    await shot(win, "rules-2-cloudflare.png");
     await form.getByRole("combobox", { name: "用途" }).selectOption({ label: "コマンドを自分で書く" });
     await form.getByRole("checkbox", { name: "サンドボックスの外で動かす" }).uncheck();
     await form.getByRole("button", { name: "追加", exact: true }).click();

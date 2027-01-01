@@ -76,6 +76,18 @@ describe("サンドボックスごとの渡し方", () => {
     expect(p.denyRead).toEqual(expect.arrayContaining([dataDir, other, join(home, ".ssh")]));
   });
 
+  it("Cloudflare のログインは読み書きさせず、cf dev が書くファイルは同じフォルダでも止めない", () => {
+    const { dataDir, cwd } = dataArea();
+    const p = fencePlan({ fence: "wide", external: "all", home, dataDir, cwd, otherFolders: [] });
+    const cf = join(home, "Library/Preferences/cloudflare");
+    for (const f of ["config", "cloudflare-temporary-account.json"]) {
+      expect(p.denyRead).toContain(join(cf, f));
+      expect(p.denyWrite).toContain(join(cf, f));
+    }
+    expect(p.denyWrite).toContain(join(cf, "native"));
+    expect([...p.denyRead, ...p.denyWrite]).not.toContain(cf);
+  });
+
   it("サンドボックス「標準」だけ、Mac の一時フォルダに書け、AIDC 自身の一時ファイルのフォルダには書けない（v0.113）", () => {
     const { dataDir, cwd } = dataArea();
     const macTmp = "/private/var/folders/xx/T";

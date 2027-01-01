@@ -465,6 +465,31 @@ describe("起動と標準で試す", () => {
     expect(r?.outsideCommands).toEqual(["xcrun simctl *", "git push *"]);
   });
 
+  it("「Cloudflare に公開」は組み立て済みのものを送る形だけを外で動かし、選んだときだけ社員に公開のしかたを伝える", async () => {
+    const { db, save, engine, agent, project, task, pid, ctx } = await setup();
+    run(db, "UPDATE employees SET capabilities = ? WHERE id = ?", JSON.stringify(["command"]), task.assignee_id);
+    setProjectFence(ctx, pid, "wide");
+    const use = commandUses().find((u) => u.key === "cloudflare");
+    expect(use?.commands.every((c) => c.startsWith("npx cf ") && c.endsWith(" --prebuilt *"))).toBe(true);
+    expect(use?.warning).toContain("ほかのアプリも上書き");
+    expect(memberPrompt(db, task.id)).not.toContain("Cloudflare への公開は");
+    save(
+      project,
+      use?.commands.map((pattern) => ({ pattern, action: "ask", outside: true })),
+    );
+    const text = memberPrompt(db, task.id);
+    expect(text).toContain("Cloudflare への公開は、依頼に書かれているときだけ");
+    expect(text).toContain("--temporary-account");
+    await engine.step();
+    const r = agent.requests.at(-1);
+    expect(r?.outsideCommands).toEqual(use?.commands);
+    expect(r?.permissionRules?.ask).toEqual(expect.arrayContaining(use?.commands.map((c) => `Bash(${c})`) ?? []));
+    // 組み立てから行う形と、続きのない形
+    expect(matchesPlain(use?.commands ?? [], "npx cf deploy")).toBe(false);
+    expect(matchesPlain(use?.commands ?? [], "npx cf deploy --temporary-account")).toBe(false);
+    expect(matchesPlain(use?.commands ?? [], "npx cf deploy --prebuilt")).toBe(true);
+  });
+
   it("標準で試す道具は、権限を変えずに AIDC の道具と説明を渡さない。戻すと元に戻る", async () => {
     const { ctx, db, pid, task, save } = await setup();
     run(

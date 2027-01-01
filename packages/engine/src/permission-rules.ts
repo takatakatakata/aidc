@@ -401,6 +401,19 @@ export function commandUses(bins: { unity?: string; godot?: string } = {}): Comm
       warning:
         "この Mac の Expo のログインで動くため、ほかのプロジェクトの公開や削除もできます。アプリの設定のプログラムも、サンドボックスの外で動きます。",
     },
+    {
+      key: "cloudflare",
+      label: "Cloudflare に公開",
+      // --prebuilt を付けないと、社員が書いた設定のプログラムでの組み立ても外で動く（M26、docs/proposals/cloudflare-standard.md）
+      commands: ["npx cf deploy --prebuilt *", "npx cf previews deploy --prebuilt *"],
+      warning:
+        "この Mac の Cloudflare のログインで動くため、同じアカウントのほかのアプリも上書きできます。作業フォルダの中の cf（社員が書き換えられるプログラム）が、サンドボックスの外で動きます。",
+      how:
+        "Cloudflare への公開は、依頼に書かれているときだけ、上の形のコマンドで行います（npm のスクリプトを通すと、サンドボックスの中で動いて失敗します）。" +
+        "先に、アプリのフォルダで組み立てをサンドボックスの中で済ませ（本番は npx cf build、試す場所は CLOUDFLARE_PREVIEW_BUILD=true npx cf build）、できたものに鍵や秘密の値が入っていないかを見ます。" +
+        "Bash の description に、何を、本番と試す場所のどちらに公開するかを、CEO が分かる日本語で書きます。断られたら、別の方法で公開しません。" +
+        "ログインは CEO の Mac のものを使い、cf auth の操作、API トークン、--temporary-account（登録なしで一時的に公開する機能）は使いません。依頼にないアプリには触れません",
+    },
   ];
 }
 
