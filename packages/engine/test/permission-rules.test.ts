@@ -492,6 +492,12 @@ describe("起動と標準で試す", () => {
     expect(text.split("【使える権限】")[1]?.split("\n")[1] ?? "").not.toContain("ブラウザ");
     expect(managerPrompt(db, task.run_id, "")).toContain("【標準で試す】");
     expect(() => setProjectTrials(ctx, pid, ["x"])).toThrow("試す道具");
+    // iOS：AIDC の iOS の説明は渡らないので、標準のやり方だけで始められる説明を渡す
+    setProjectTrials(ctx, pid, ["ios"]);
+    const ios = memberPrompt(db, task.id);
+    expect(ios).toContain("axe init --print");
+    expect(ios).toContain("初めからある端末は CEO のもの");
+    expect(ios).toContain("expo-go-releases");
     setProjectTrials(ctx, pid, []);
     expect(memberPrompt(db, task.id)).not.toContain("【標準で試す】");
     expect(withoutTried(["github"], ["github:a/b:read", "command"] as never)).toEqual(["command"]);

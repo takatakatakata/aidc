@@ -256,7 +256,12 @@ const TRIAL_HOW: Record<StandardTrial, string> = {
     "git と gh のコマンドで操作します（送る：git push、取り込む：git fetch と git pull、課題・PR・テストの結果・マージ：gh）。GitHub につなぐコマンドは、&& などでほかとつながず、1つだけで実行します。GitHub のログイン情報は CEO の Mac のものを使います。force push と main への直接の push は、依頼に書かれているときだけ行います",
   browser:
     "Playwright など、CEO が使えるようにしたプラグインか MCP の道具を使います。file:// は開けないので、HTML だけの成果も、作業フォルダでサーバーを立てて http://127.0.0.1:$PORT/ を開きます（例：python3 -m http.server $PORT --bind 127.0.0.1 を Bash の run_in_background で）。操作は browser_click など用途の決まった道具で行い、プログラムを動かす browser_run_code_unsafe は使いません。道具がないときや、サーバーを立てられないとき（サンドボックス「強化」）は、確かめていないことを報告に書きます",
-  ios: "xcrun simctl（起動・インストール・スクリーンショット）と axe（画面の操作）のコマンドを使います",
+  ios:
+    "xcrun simctl（端末を作る・起動・インストール・スクリーンショット）と axe（画面の要素・操作）のコマンドを使います。axe の使い方は axe init --print で読めます（要素は --agent --view navigation を付けると短く返ります）。" +
+    "端末は simctl create で自分用に新しく作り、確かめ終わったら自分で作ったものだけを shutdown と delete で消します（初めからある端末は CEO のものなので、使わず、消しません）。" +
+    "Expo のアプリは、開発用サーバーを CI=1 npx expo start --localhost --port $PORT で裏で立て、Expo Go を端末に入れて、simctl openurl で exp://127.0.0.1:<ポート> を開きます（expo start --ios はサンドボックスの中では動きません）。" +
+    "Expo Go は、作業フォルダになければ、Expo の公式の配布（github.com/expo/expo-go-releases）から、アプリの SDK に合う版を作業フォルダの .aidc-cache に取ります。" +
+    "日本語は、端末が日本語のキーボードなら、axe type にローマ字を渡して変換します",
   unity:
     "Unity のコマンド（-batchmode -quit -projectPath … -executeMethod … -logFile …）で組み立てます。Unity は同時に1つだけ動かします",
   device:

@@ -2030,7 +2030,7 @@
     <tbody>
     <tr><th scope="row">D1</th><td>Unity（<code>run_unity</code>）</td><td>Unity のコマンド</td><td>選べる。コマンドでの書き出しは成功。社員の通しはまだ</td></tr>
     <tr><th scope="row">D2</th><td>ゲームの画面を写す（<code>capture_game</code>）</td><td>ゲーム自身に画面を保存させて読む</td><td>Unity と一緒に切り替わる。通しはまだ</td></tr>
-    <tr><th scope="row">D3</th><td>iOS での確認（<code>check_on_ios</code>）</td><td><code>simctl</code> と <code>axe</code> のコマンド</td><td>選べる。社員の通しはまだ</td></tr>
+    <tr><th scope="row">D3</th><td>iOS での確認（<code>check_on_ios</code>）</td><td><code>simctl</code> と <code>axe</code> のコマンド</td><td>選べる。<strong>切り替わった</strong>（2027年1月1日。すでにある Expo のアプリを、社員が標準のコマンドだけで開き、操作し、不具合を報告した。下の「D3 iOS の結果」）</td></tr>
     <tr><th scope="row">D4</th><td>実機で確かめる（<code>check_on_device</code>）、iPhone にインストール</td><td><code>devicectl</code> のコマンド（入れる操作は「確認」）</td><td>選べる。一覧を読むところまで確認。入れる操作はまだ</td></tr>
     <tr><th scope="row">D5</th><td>ブラウザでの確認（<code>check_in_browser</code>）</td><td>Playwright のプラグイン、または公式のコマンド版</td><td>選べる。プラグインで通しを終えた。コマンド版は AI なしで、キーの押し続けと HTML を直接開くことができた</td></tr>
     <tr><th scope="row">D6</th><td>文字数を数える（<code>count_text</code>）、サーバーを止める（<code>stop_server</code>）</td><td><code>wc</code> などのコマンド、Claude Code の裏で動く作業の停止</td><td>まだ。調べてから切り替える</td></tr>
@@ -2049,6 +2049,16 @@
     <li>確認17件のうち、GitHub を変える操作は5件（push、PR、書き込み、マージ、タグ）で、残りは読むか取り込む操作。読む操作をその社員の許可ルールで「許可」にすれば減らせる。</li>
     <li>前にすでに「GitHub に送る」を選んだプロジェクトでは、<code>git fetch</code>・<code>git pull</code> がまだ入っていないため、「準備が必要」と出る。もう一度選ぶと足される。</li>
     <li>まだ確かめていないこと：Auto での動き、サンドボックス「強化」での通し、<code>gh</code> のログインの期限が切れたときの動き。</li>
+  </ul>
+  <h4>D3 iOS の結果（2027年1月1日）</h4>
+  <p>不具合を3つ入れた Expo のアプリ「買い物メモ」を用意し、社員に確かめてもらった（<code>spikes/m27/t8-ios.mjs</code>。実際の AI の部長1人とメンバー1人、sonnet、Manual、サンドボックス「標準」）。AIDC の iOS の道具は渡さず、許可ルールは作業する社員だけに付けた（<code>axe</code> は「許可」、<code>simctl</code> は「確認」）。</p>
+  <ul>
+    <li>AI なしの確認：端末を作る、起動、Expo Go の導入、アプリを開く、文字の入力と「追加」、撮影、端末を消すまで、<code>simctl</code> と <code>axe</code> だけでできた。<code>axe rotate</code> は、画面が横になっても「回らなかった」と返すことがある。</li>
+    <li>1回目：最後まで終わった。588秒、確認46件、全員の費用の目安1.99ドル。ただし、見本のコードのコメントに不具合の一覧が書いてあり、社員が読めたため、見つける力の証拠にはしない。</li>
+    <li>直した点：「標準で試す」の iOS の説明が1行しかなかった。<code>axe</code> に付いている公式の使い方（<code>axe init --print</code>）を読むこと、端末を自分用に作って消すこと、Metro の立て方、Expo Go の入手先、日本語の入れ方を足した（要件 Q137 (4)、v0.151）。</li>
+    <li>2回目（コメントを消し、説明を直したあと）：入れた3つをすべて見つけ、ほかに3つ見つけた。399秒、確認22件、全員の費用の目安1.79ドル。自分で作った端末は消し、初めからある端末には触れなかった。</li>
+    <li>AIDC の道具との違い：端末は CEO のシミュレーターと同じ場所に作られる。端末の通信先は制限されない。同時に使うときの順番待ちがない。制限は標準の許可ルールで足りるとみなす方針のとおり、仕組みは足さない。</li>
+    <li>まだ確かめていないこと：アプリを新しく作るところからの通し、Expo Go を社員がダウンロードするところ（公式の配布の場所に、約157MB のファイルがあることは確かめた）、iPad、サーバーにつながるアプリ、2人が同時に使うとき、明暗の切り替え、画面に出るキーボードを使う操作（1回目は出せ、2回目は出せなかった）、Auto での動き。</li>
   </ul>
   <h3>作業リスト（段階B・C）</h3>
   <div class="table-wrap"><table>
