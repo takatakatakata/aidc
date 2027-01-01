@@ -743,6 +743,7 @@ const TRIALS: Record<StandardTrial, { name: string; how: string; use?: string[] 
   device: { name: "実機での確認", how: "xcrun devicectl のコマンド", use: ["device"] },
   count: { name: "文字数を数える", how: "wc のコマンド。権限「Bash」が必要" },
   server: { name: "サーバーを止める", how: "Claude Code の TaskStop" },
+  preview: { name: "プレビュー", how: "launch.json のファイルと Claude のデスクトップアプリ" },
 };
 
 export function ProjectTrials({

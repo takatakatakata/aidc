@@ -814,6 +814,12 @@ MEMBER_TOOLS.push(
   USE_ASSET_TOOL,
 );
 
+const LAUNCH_IOS_TOOL: ToolDef = {
+  ...LAUNCH_TOOL,
+  description:
+    "Xcode でビルドする iPhone のアプリ（Godot の iOS への書き出しなど）の場所を成果に添える。kind を ios にして、Xcode のプロジェクト（.xcodeproj）の場所を書く（社員はビルドしない）。CEO は「iPhone にインストール」で、AIDC がビルドと署名をして自分の iPhone に入れる。ブラウザで開くアプリは、このプロジェクトでは .claude/launch.json に書くため、ここには添えない。",
+};
+
 /** その実行に見せる道具（ブラウザでの確認・サーバーを止める・iOS での確認は、権限があるときだけ） */
 export function toolsOf(caller: Caller): ToolDef[] {
   const list = caller.role === "manager" ? MANAGER_TOOLS : MEMBER_TOOLS;
@@ -827,7 +833,10 @@ export function toolsOf(caller: Caller): ToolDef[] {
     ...(caller.device ? [] : [DEVICE_TOOL]),
     ...(caller.assets ? [] : [USE_ASSET_TOOL]),
   ]);
-  const base = list.filter((t) => !hidden.has(t));
+  // プレビューを標準で試すときも、iPhone のアプリを添える口は残す（実機のほうで切り替える。Q137）
+  const base = list
+    .filter((t) => !hidden.has(t))
+    .map((t) => (t === LAUNCH_TOOL && caller.tried?.includes("preview") ? LAUNCH_IOS_TOOL : t));
   const withGithub = caller.github ? [...base, ...githubToolDefs(caller.github)] : base;
   // 確認の道具は Claude Code が使う（--permission-prompt-tool に指定した道具は社員には見えない。技術検証 M18 t2）
   return caller.confirm ? [...withGithub, PROMPT_TOOL_DEF] : withGithub;
@@ -926,6 +935,16 @@ const askFor = (caller: Caller, c: string) =>
 
 /** 動かし方を添える（Q122） */
 async function attachLaunch(ctx: Ctx, caller: Caller, input: Record<string, unknown>): Promise<ToolResult> {
+  // ブラウザで開くアプリは、標準の .claude/launch.json で試している（Q137）
+  if (
+    caller.tried?.includes("preview") &&
+    Array.isArray(input.items) &&
+    input.items.some((i) => (i as { kind?: unknown } | null)?.kind !== "ios")
+  )
+    return {
+      text: "このプロジェクトでは、ブラウザで開くアプリの起動のしかたは .claude/launch.json に書きます（CEO が標準で試しています）。ここに添えられるのは iPhone のアプリ（kind ios）だけです",
+      isError: true,
+    };
   try {
     const list = await setLaunches(ctx, caller.runId, input.items, caller.signal);
     const titles = list.map((l) => `「${l.title}」`).join("、");
@@ -1125,7 +1144,8 @@ export function callTool(ctx: Ctx, caller: Caller, name: string, input: Record<s
   if (caller.role === "advisor") return callAdvisorTool(ctx, caller, name, input);
   const allowed = toolsOf(caller).some(
     (t) =>
-      t.name === name && ![BROWSER_TOOL, IOS_TOOL, LAUNCH_TOOL, UNITY_TOOL, CAPTURE_TOOL, USE_ASSET_TOOL].includes(t),
+      t.name === name &&
+      ![BROWSER_TOOL, IOS_TOOL, LAUNCH_TOOL, LAUNCH_IOS_TOOL, UNITY_TOOL, CAPTURE_TOOL, USE_ASSET_TOOL].includes(t),
   );
   if (!allowed) return { text: `この道具は使えません：${name}`, isError: true };
   try {

@@ -437,6 +437,7 @@ export const TRIAL_LABEL: Record<StandardTrial, string> = {
   device: "実機での確認",
   count: "文字数を数える",
   server: "サーバーを止める",
+  preview: "プレビュー",
 };
 
 /** その権限が、標準で試している AIDC の道具のものか */

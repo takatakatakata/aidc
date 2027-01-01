@@ -30,7 +30,7 @@ import {
   withoutTried,
 } from "../src/permission-rules.ts";
 import { managerPrompt, managerSystem, memberPrompt, memberSystem } from "../src/prompts.ts";
-import { type Caller, toolsOf } from "../src/tools.ts";
+import { type Caller, callToolAsync, toolsOf } from "../src/tools.ts";
 import { one, run } from "../src/util.ts";
 import { TurnConnector } from "./turns.ts";
 
@@ -529,6 +529,22 @@ describe("起動と標準で試す", () => {
     expect(names({ tried: ["count"] })).not.toContain("count_text");
     expect(names({ tried: ["count"] })).toContain("stop_server");
     expect(names({ tried: ["server"] })).not.toContain("stop_server");
+    // プレビュー：ブラウザで開くアプリは launch.json に書き、iPhone のアプリを添える口だけを残す
+    setProjectTrials(ctx, pid, ["preview"]);
+    expect(memberPrompt(db, task.id)).toContain('"runtimeExecutable":"npm"');
+    const boss = managerSystem(db, who?.m ?? "", who?.d ?? "", ["preview"]).text;
+    expect(boss).toContain("開くフォルダ（絶対パス）と launch.json の name");
+    expect(boss).not.toContain("server に始めるコマンドを添えます");
+    expect(managerSystem(db, who?.m ?? "", who?.d ?? "").text).toContain("server に始めるコマンドを添えます");
+    const chief = { agentRunId: "", employeeId: who?.m ?? "", runId: task.run_id, role: "manager" } as Caller;
+    const launch = (c: Caller) => toolsOf(c).find((x) => x.name === "set_launch")?.description;
+    expect(launch(chief)).toContain("プレビュー");
+    expect(launch({ ...chief, tried: ["preview"] })).toContain(".claude/launch.json");
+    expect(
+      await callToolAsync(ctx, { ...chief, tried: ["preview"] }, "set_launch", {
+        items: [{ title: "a", folder: ".", device: "pc" }],
+      }),
+    ).toMatchObject({ isError: true, text: expect.stringContaining(".claude/launch.json") });
     // この Mac にあるものだけを用途に出す
     const keys = (b?: Parameters<typeof commandUses>[0]) => commandUses(b).map((u) => u.key);
     expect(keys()).not.toContain("unity");
