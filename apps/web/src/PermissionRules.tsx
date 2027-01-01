@@ -1,5 +1,8 @@
 import {
   type CommandUse,
+  type McpRule,
+  type McpServerView,
+  mcpServerLabel,
   PERMISSION_ACTION_LABEL,
   PERMISSION_STRICTNESS,
   type PermissionAction,
@@ -15,7 +18,7 @@ import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp, usePlainGuard } from "./context.tsx";
 import { isPhone } from "./phone.ts";
 import { EditButtons, SettingRow } from "./SettingRow.tsx";
-import { Notice, OpenRow, RadioList, Sheet } from "./ui.tsx";
+import { Notice, OpenRow, RadioList, SectionHead, Sheet, SideNav, TabBar } from "./ui.tsx";
 
 // 許可ルール（Q135）、サンドボックスの外で動かすコマンド（Q136）、標準で試す（Q137）
 
@@ -24,13 +27,16 @@ const SCOPE_NAME: Record<RuleScope, string> = { company: "会社全体", employe
 
 const pathOf = (scope: RuleScope, id = "") =>
   `/api/permission-rules/${scope}${id ? `?id=${encodeURIComponent(id)}` : ""}`;
-const useRules = (scope: RuleScope, id?: string) =>
+export const useRules = (scope: RuleScope, id?: string) =>
   useLive<PermissionRules>(pathOf(scope, id), ["settings", "org", "projects"]);
 
-const countText = (rules: PermissionRule[]) => {
+const countText = ({ rules, mcp }: Pick<PermissionRules, "rules" | "mcp">) => {
   const outside = rules.filter((r) => r.outside).length;
-  if (!rules.length) return "ルールはありません";
-  return `コマンド ${rules.length}件${outside ? `（サンドボックスの外 ${outside}件）` : ""}`;
+  const parts = [
+    rules.length && `コマンド ${rules.length}件${outside ? `（サンドボックスの外 ${outside}件）` : ""}`,
+    mcp.length && `MCP ${mcp.length}件`,
+  ].filter(Boolean);
+  return parts.length ? parts.join("、") : "ルールはありません";
 };
 
 /** 許可ルールの画面を開く1行（設定 › 権限、社員の詳細） */
@@ -40,7 +46,7 @@ export function RulesRow({ scope, id = "", name }: { scope: RuleScope; id?: stri
   return (
     <OpenRow
       name={name}
-      note={r.error ?? (r.data && countText(r.data.rules))}
+      note={r.error ?? (r.data && countText(r.data))}
       label={`${name}を開く`}
       k={`rules-${scope}`}
       onOpen={() => nav.open({ kind: "rules", scope, id })}
@@ -55,7 +61,7 @@ export function ProjectRulesRow({ projectId }: { projectId: string }) {
   return (
     <SettingRow
       label="許可ルール"
-      value={r.error ?? (r.data ? countText(r.data.rules) : "")}
+      value={r.error ?? (r.data ? countText(r.data) : "")}
       action={
         <button
           type="button"
@@ -84,11 +90,32 @@ function beatenBy(r: PermissionRule, others: PermissionRules["others"]): string 
         return `${o.scope === "company" ? "会社全体" : `社員「${o.name}」`}の「${PERMISSION_ACTION_LABEL[x.action]}」が優先されます`;
 }
 
-export function RulesSheet({ scope, id = "", onBack }: { scope: RuleScope; id?: string; onBack?: () => void }) {
+type RulesTab = "command" | "mcp";
+const RULES_TABS: [RulesTab, string][] = [
+  ["command", "コマンド"],
+  ["mcp", "MCP"],
+];
+
+export function RulesSheet({
+  scope,
+  id = "",
+  mcp: openMcp,
+  onBack,
+}: {
+  scope: RuleScope;
+  id?: string;
+  /** 初めに開く MCP */
+  mcp?: string;
+  onBack?: () => void;
+}) {
   const { nav } = useApp();
   const res = useRules(scope, id);
   const uses = useLive<CommandUse[]>("/api/command-uses", ["settings"]);
+  const tabsId = useId();
+  const [tab, setTab] = useState<RulesTab>(openMcp === undefined ? "command" : "mcp");
+  const [server, setServer] = useState(openMcp);
   const [draft, setDraft] = useState<PermissionRule[]>();
+  const [mcpDraft, setMcpDraft] = useState<McpRule[]>();
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -98,7 +125,11 @@ export function RulesSheet({ scope, id = "", onBack }: { scope: RuleScope; id?: 
   const data = res.data;
   const was = data?.rules ?? [];
   const rules = draft ?? was;
-  const dirty = draft !== undefined && JSON.stringify(draft) !== JSON.stringify(was);
+  const mcpWas = data?.mcp ?? [];
+  const mcp = mcpDraft ?? mcpWas;
+  const cmdDirty = draft !== undefined && JSON.stringify(draft) !== JSON.stringify(was);
+  const mcpDirty = mcpDraft !== undefined && mcpKey(mcpDraft) !== mcpKey(mcpWas);
+  const dirty = cmdDirty || mcpDirty;
   usePlainGuard(dirty || adding);
   const hasOutside = scope !== "employee";
   const cols = hasOutside ? 7 : 6;
@@ -114,6 +145,7 @@ export function RulesSheet({ scope, id = "", onBack }: { scope: RuleScope; id?: 
   const change = (i: number, v: Partial<PermissionRule>) => edit(rules.map((r, n) => (n === i ? { ...r, ...v } : r)));
   const reset = () => {
     setDraft(undefined);
+    setMcpDraft(undefined);
     setError(undefined);
   };
   const save = async () => {
@@ -121,9 +153,10 @@ export function RulesSheet({ scope, id = "", onBack }: { scope: RuleScope; id?: 
     setBusy(true);
     setError(undefined);
     try {
-      await call("PUT", pathOf(scope, id), { rules, version: data.version });
+      await call("PUT", pathOf(scope, id), { rules, mcp, version: data.version });
       await res.reload();
       setDraft(undefined);
+      setMcpDraft(undefined);
       setSaved(true);
     } catch (e) {
       setError({ text: errorText(e), stale: e instanceof ApiError && e.stale });
@@ -153,6 +186,11 @@ export function RulesSheet({ scope, id = "", onBack }: { scope: RuleScope; id?: 
     </thead>
   );
   const others = data?.others.filter((o) => o.rules.length) ?? [];
+  const servers = data?.servers ?? [];
+  const now = servers.find((s) => s.name === server) ?? servers[0];
+  const phoneLead = phone && (
+    <p className="rule-lead">ここでは、制限を強める変更だけができます。緩める変更はPCで行います。</p>
+  );
 
   return (
     <Sheet
@@ -162,6 +200,34 @@ export function RulesSheet({ scope, id = "", onBack }: { scope: RuleScope; id?: 
       onBack={onBack}
       wide
       className="rules"
+      tabs={
+        <TabBar<RulesTab>
+          id={tabsId}
+          label="許可ルールの種類"
+          tabs={RULES_TABS}
+          value={tab}
+          marked={new Set([...(cmdDirty ? ["command" as const] : []), ...(mcpDirty ? ["mcp" as const] : [])])}
+          onChange={setTab}
+        />
+      }
+      side={
+        tab === "mcp" && now
+          ? {
+              id: `${tabsId}-mcp`,
+              value: `${servers.indexOf(now)}`,
+              nav: (
+                <SideNav
+                  id={`${tabsId}-mcp`}
+                  label="MCP"
+                  // 名前には空きが入りうるため、番号で見分ける（id に使う）
+                  groups={[servers.map((s, i) => [`${i}`, mcpServerLabel(s.name)] as const)]}
+                  value={`${servers.indexOf(now)}`}
+                  onChange={(i) => setServer(servers[Number(i)]?.name)}
+                />
+              ),
+            }
+          : undefined
+      }
       footer={
         data && (
           <>
@@ -199,9 +265,31 @@ export function RulesSheet({ scope, id = "", onBack }: { scope: RuleScope; id?: 
       }
     >
       <Notice text={res.error ?? uses.error} />
-      {data && (
+      {data && tab === "mcp" && !now && (
+        <p className="muted">
+          社員に許可している MCP はありません。設定 › ツールで許可すると、ここで操作ごとに決められます。
+        </p>
+      )}
+      {data && tab === "mcp" && now && (
         <>
-          {phone && <p className="rule-lead">ここでは、制限を強める変更だけができます。緩める変更はPCで行います。</p>}
+          {phoneLead}
+          <McpRules
+            key={now.name}
+            server={now}
+            rules={mcp}
+            was={phone ? mcpWas : undefined}
+            others={data.others}
+            onChange={(next) => {
+              setSaved(false);
+              setError(undefined);
+              setMcpDraft(next);
+            }}
+          />
+        </>
+      )}
+      {data && tab === "command" && (
+        <>
+          {phoneLead}
           <p className="rule-lead">
             重なったときは、禁止・確認・許可の順に優先します。どこで決めたルールでも同じです。
           </p>
@@ -258,6 +346,148 @@ export function RulesSheet({ scope, id = "", onBack }: { scope: RuleScope; id?: 
       )}
     </Sheet>
   );
+}
+
+// ── MCP の操作（Q135 (3)） ───────────────────────
+
+const mcpKey = (list: McpRule[]) => JSON.stringify(list.map((r) => [r.server, r.tool, r.action]).sort());
+const actionOf = (list: McpRule[], server: string, tool: string): PermissionAction =>
+  list.find((r) => r.server === server && r.tool === tool)?.action ?? "mode";
+
+/** 1つの MCP の全体と、操作ごとの扱い。was はスマホ・タブレットで、緩める選択を押せなくするための保存済みの値 */
+function McpRules({
+  server: s,
+  rules,
+  was,
+  others,
+  onChange,
+}: {
+  server: McpServerView;
+  rules: McpRule[];
+  was?: McpRule[];
+  others: PermissionRules["others"];
+  onChange(next: McpRule[]): void;
+}) {
+  const name = useId();
+  const label = mcpServerLabel(s.name);
+  const whole = actionOf(rules, s.name, "");
+  const set = (tool: string, action: PermissionAction) =>
+    onChange([
+      ...rules.filter(
+        (r) =>
+          r.server !== s.name ||
+          (r.tool !== tool &&
+            // 全体を「確認」か「禁止」にすると、操作ごとの「許可」は効かないため外す
+            !(tool === "" && action !== "mode" && r.action === "allow")),
+      ),
+      ...(action === "mode" ? [] : [{ server: s.name, tool, action }]),
+    ]);
+  const off = (tool: string, a: PermissionAction) =>
+    was !== undefined && PERMISSION_STRICTNESS[a] < PERMISSION_STRICTNESS[actionOf(was, s.name, tool)];
+  /** ほかの所の、より強いルール（その操作か、この MCP 全体） */
+  const beaten = (tool: string, mine: PermissionAction) => {
+    for (const o of others)
+      for (const r of o.mcp)
+        if (
+          r.server === s.name &&
+          (r.tool === "" || r.tool === tool) &&
+          PERMISSION_STRICTNESS[r.action] > PERMISSION_STRICTNESS[mine]
+        )
+          return `${o.scope === "company" ? "会社全体" : `社員「${o.name}」`}の「${PERMISSION_ACTION_LABEL[r.action]}」が優先されます`;
+  };
+  const wholeWhy = beaten("", whole);
+  return (
+    <section className="section">
+      <SectionHead
+        title={label}
+        note={
+          s.plugin
+            ? `プラグイン「${s.plugin}」の MCP です。`
+            : s.connector
+              ? "claude.ai のコネクタです。"
+              : "Claude Code に追加した MCP です。"
+        }
+      />
+      <div className="mcp-all">
+        <p className="muted small">この MCP 全体</p>
+        <div className="opts" role="radiogroup" aria-label={`${label}全体`}>
+          {(["mode", "ask", "deny"] as const).map((a) => (
+            <label key={a}>
+              <input
+                type="radio"
+                name={`${name}-all`}
+                checked={whole === a}
+                disabled={off("", a)}
+                onChange={() => set("", a)}
+              />
+              {PERMISSION_ACTION_LABEL[a]}
+            </label>
+          ))}
+        </div>
+        {wholeWhy && <p className="why">{wholeWhy}</p>}
+        {whole === "ask" && <p className="muted small">すべての操作で確認します。操作ごとの「許可」は選べません。</p>}
+        {whole === "deny" && <p className="muted small">社員は、この MCP を使えません。</p>}
+      </div>
+      {s.tools.length === 0 ? (
+        <p className="muted">
+          操作の一覧は、社員がこの MCP を一度使うと表示されます。それまでは、全体だけを決められます。
+        </p>
+      ) : (
+        <table className="t rule-t">
+          <thead>
+            <tr>
+              <th>操作</th>
+              {ACTIONS.map((a) => (
+                <th key={a} className={a === "mode" ? "c w" : "c"}>
+                  {PERMISSION_ACTION_LABEL[a]}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {s.tools.map((t) => {
+              const mine = actionOf(rules, s.name, t);
+              const why = wholeWhy ? undefined : beaten(t, mine);
+              return (
+                <tr key={t}>
+                  <td>
+                    <span className="code">{t}</span>
+                    {why && <span className="why">{why}</span>}
+                  </td>
+                  {ACTIONS.map((a) => (
+                    <td key={a} className="c">
+                      <label data-l={PERMISSION_ACTION_LABEL[a]}>
+                        <input
+                          type="radio"
+                          name={`${name}-${t}`}
+                          checked={mine === a}
+                          disabled={whole === "deny" || (whole === "ask" && a === "allow") || off(t, a)}
+                          aria-label={`${t}：${PERMISSION_ACTION_LABEL[a]}`}
+                          onChange={() => set(t, a)}
+                        />
+                      </label>
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+/** 会社全体のルールのまとめ（設定 › ツールの MCP の行） */
+export function mcpSummary(rules: McpRule[], server: string): string {
+  const mine = rules.filter((r) => r.server === server);
+  const whole = mine.find((r) => !r.tool);
+  if (whole) return `全体を${PERMISSION_ACTION_LABEL[whole.action]}`;
+  const n = (["allow", "ask", "deny"] as const).flatMap((a) => {
+    const c = mine.filter((r) => r.action === a).length;
+    return c ? [`${PERMISSION_ACTION_LABEL[a]} ${c}件`] : [];
+  });
+  return n.length ? n.join("、") : "権限モードに従う";
 }
 
 function RuleRow({
@@ -504,7 +734,7 @@ const TRIALS: Record<StandardTrial, { name: string; how: string; use?: string; n
   browser: {
     name: "ブラウザでの確認",
     how: "Playwright などのプラグインか MCP",
-    need: "設定 › ツールで許可し、社員に付与",
+    need: "Claude Code に Playwright などを追加（プラグインは全員が使えます。MCP は設定 › ツールで許可し、社員に付与）",
   },
   ios: { name: "iOS での確認", how: "xcrun simctl と axe のコマンド", use: "sim" },
   unity: { name: "Unity とゲームの画面", how: "Unity のコマンド", use: "unity" },

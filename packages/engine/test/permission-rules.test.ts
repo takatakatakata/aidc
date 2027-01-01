@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore } from "@aidc/store";
 import { describe, expect, it } from "vitest";
+import { learnMcpTools, notices, recordMcp, setCompanyTools } from "../src/claude-tools.ts";
+import { searchHistory } from "../src/history.ts";
 import {
   createProject,
   decide,
@@ -16,7 +18,7 @@ import {
   settingsOf,
   updateSettings,
 } from "../src/index.ts";
-import { answerOpConfirm, hookDecision, opConfirms, permissionPrompt } from "../src/op-confirm.ts";
+import { answerOpConfirm, hookDecision, opConfirms, opRules, permissionPrompt } from "../src/op-confirm.ts";
 import {
   commandUses,
   loosens,
@@ -140,6 +142,7 @@ describe("許可ルールの保存", () => {
       deny: ["gh repo delete *"],
       outside: ["git push *"],
       promptOnly: [],
+      mcp: { allow: [], ask: [], deny: [] },
     });
     expect(permissionRules(db, project).others.map((o) => [o.scope, o.rules.length])).toEqual([
       ["company", 1],
@@ -297,6 +300,156 @@ describe("「確認」のルールと「今後も許可」", () => {
     expect(await hookDecision(ctx, caller(true), hook("git push origin x"))).toEqual({});
     expect(parse(await permissionPrompt(ctx, caller(true), bash("git push origin x"))).behavior).toBe("allow");
     expect(opConfirms(db)).toHaveLength(1);
+  });
+});
+
+describe("MCP の操作の許可ルール（M27 段階C）", () => {
+  const mail = (tool: string, input: Record<string, unknown> = { to: "a" }) => ({
+    tool_name: `mcp__claude_ai_Mail__${tool}`,
+    input,
+  });
+  async function mcpSetup() {
+    const t = await setup();
+    recordMcp(t.ctx, [{ name: "claude.ai Mail", url: "https://mail.example.com" }, { name: "other" }]);
+    setCompanyTools(t.ctx, { allowed: ["mcp:claude.ai Mail"], version: settingsOf(t.db).version });
+    learnMcpTools(
+      t.db,
+      [{ name: "claude.ai Mail", status: "connected" }],
+      ["mcp__claude_ai_Mail__send", "mcp__claude_ai_Mail__read"],
+      [],
+    );
+    const saveMcp = (target: RuleTarget, mcp: unknown, o = PC) => {
+      const now = permissionRules(t.db, target);
+      savePermissionRules(t.ctx, target, { rules: now.rules, mcp, version: now.version }, o);
+    };
+    return { ...t, saveMcp };
+  }
+  const rule = (tool: string, action: string, server = "claude.ai Mail") => ({ server, tool, action });
+
+  it("3つの所のルールを合わせて、Claude Code の書き方で渡す", async () => {
+    const { db, saveMcp, save, project, employee, rules } = await mcpSetup();
+    saveMcp(company, [rule("", "ask")]);
+    saveMcp(employee, [rule("read", "allow")]);
+    saveMcp(project, [rule("send", "deny")]);
+    expect(rules().mcp).toEqual({
+      allow: ["mcp__claude_ai_Mail__read"],
+      ask: ["mcp__claude_ai_Mail"],
+      deny: ["mcp__claude_ai_Mail__send"],
+    });
+    const view = permissionRules(db, project);
+    expect(view.mcp).toEqual([rule("send", "deny")]);
+    expect(view.others.map((o) => [o.scope, o.mcp])).toEqual([
+      ["company", [rule("", "ask")]],
+      ["employee", [rule("read", "allow")]],
+    ]);
+    // 会社全体で使わせている MCP だけを、覚えた操作の名前と一緒に並べる
+    expect(view.servers).toEqual([{ name: "claude.ai Mail", connector: true, tools: ["read", "send"] }]);
+    // コマンドだけを保存しても、MCP のルールは残る
+    save(project, [{ pattern: "git push *", action: "ask", outside: false }]);
+    expect(permissionRules(db, project).mcp).toEqual([rule("send", "deny")]);
+    const h = searchHistory(db, { limit: 20 }).items.map((x) => x.summary);
+    expect(h.join("\n")).toContain("MCP「claude.ai Mail」の send（禁止）");
+  });
+
+  it("全体の「許可」と、AIDC の道具のルールは受け付けない。スマホからは強める変更だけ", async () => {
+    const { saveMcp } = await mcpSetup();
+    expect(() => saveMcp(company, [rule("", "allow")])).toThrow("操作ごと");
+    expect(() => saveMcp(company, [rule("x", "deny", "aidc")])).toThrow("AIDC");
+    expect(() => saveMcp(company, [rule("a b", "deny")])).toThrow("操作を選んで");
+    expect(() => saveMcp(company, [rule("send", "ask"), rule("send", "deny")])).toThrow("2つ");
+    const phone = { desktop: false };
+    saveMcp(company, [rule("send", "deny")], phone);
+    expect(() => saveMcp(company, [rule("send", "ask")], phone)).toThrow("PC");
+    expect(() => saveMcp(company, [], phone)).toThrow("PC");
+    expect(() => saveMcp(company, [rule("send", "deny"), rule("read", "allow")], phone)).toThrow("PC");
+  });
+
+  it("「今後も許可」は操作ごとに効き、「この1回」は同じ内容だけに効く", async () => {
+    const { ctx, db, caller, pid } = await mcpSetup();
+    const p = permissionPrompt(ctx, caller(true), mail("send", { to: "a", body: "こんにちは" }));
+    await until(() => opConfirms(db).length === 1);
+    const c = opConfirms(db)[0];
+    if (!c) throw new Error();
+    expect(c).toMatchObject({
+      label: "MCP「claude.ai Mail」の send を使う",
+      detail: "to: a\nbody: こんにちは",
+      byRule: false,
+      unsandboxed: false,
+    });
+    answerOpConfirm(ctx, c.id, { version: c.version, allow: true, scope: "project" });
+    expect(parse(await p).behavior).toBe("allow");
+    expect(opRules(db, pid)[0]).toMatchObject({ label: "MCP「claude.ai Mail」の send", scope: "project" });
+    // 渡す内容が違っても通る（フックでも確認でも）。ほかの操作は通らない
+    const h = (tool: string) => hookDecision(ctx, caller(true), { ...mail(tool), tool_input: { to: "b" } });
+    expect(await h("send")).toMatchObject({ hookSpecificOutput: { permissionDecision: "allow" } });
+    expect(parse(await permissionPrompt(ctx, caller(true), mail("send", { to: "c" }))).behavior).toBe("allow");
+    expect(await h("read")).toEqual({});
+    expect(opConfirms(db)).toHaveLength(1);
+
+    // 待つ時間を過ぎてから許した「この1回」は、続きの同じ内容だけで通る
+    expect(parse(await permissionPrompt(ctx, caller(true), mail("read", { id: "1" }))).behavior).toBe("deny");
+    const late = opConfirms(db).find((x) => x.status === "paused");
+    if (!late) throw new Error();
+    answerOpConfirm(ctx, late.id, { version: late.version, allow: true, scope: "once" });
+    expect(parse(await permissionPrompt(ctx, caller(true), mail("read", { id: "2" }))).behavior).toBe("deny");
+    expect(parse(await permissionPrompt(ctx, caller(true), mail("read", { id: "1" }))).behavior).toBe("allow");
+  });
+
+  it("「確認」のルールがあれば「今後も許可」より優先し、毎回聞く", async () => {
+    const { ctx, db, caller, saveMcp } = await mcpSetup();
+    const first = permissionPrompt(ctx, caller(true), mail("send"));
+    await until(() => opConfirms(db).length === 1);
+    const c = opConfirms(db)[0];
+    if (!c) throw new Error();
+    answerOpConfirm(ctx, c.id, { version: c.version, allow: true, scope: "project" });
+    await first;
+    saveMcp(company, [rule("", "ask")]);
+    void permissionPrompt(ctx, caller(), mail("send"));
+    await until(() => opConfirms(db).some((x) => x.status === "open"));
+    const open = opConfirms(db).find((x) => x.status === "open");
+    if (!open) throw new Error();
+    expect(open.byRule).toBe(true);
+    expect(() => answerOpConfirm(ctx, open.id, { version: open.version, allow: true, scope: "task" })).toThrow(
+      "毎回確認",
+    );
+  });
+
+  it("始まったあとで遅れてつながった許していない MCP は、使おうとした時点で断り、1回だけ知らせる", async () => {
+    const { ctx, db, caller } = await mcpSetup();
+    const me = { ...caller(), mcpExpected: ["claude.ai Mail", "plugin:demo:"] };
+    const ask = (tool_name: string, extra = {}) => hookDecision(ctx, me, { tool_name, tool_input: {}, ...extra });
+    const denied = { hookSpecificOutput: { permissionDecision: "deny" } };
+    expect(await ask("mcp__claude_ai_Late__send")).toMatchObject(denied);
+    expect(await ask("mcp__claude_ai_Late__send", { agent_type: "workflow-subagent" })).toMatchObject(denied);
+    expect(JSON.parse(await permissionPrompt(ctx, me, { tool_name: "mcp__claude_ai_Late__send", input: {} }))).toEqual(
+      expect.objectContaining({ behavior: "deny" }),
+    );
+    expect(opConfirms(db)).toEqual([]);
+    expect(notices(db).filter((n) => n.kind === "mcp-new")).toHaveLength(1);
+    // 許したものと、許したプラグインの中のものは、今までどおり権限モードに従う
+    expect(await ask("mcp__claude_ai_Mail__read")).toEqual({});
+    expect(await ask("mcp__plugin_demo_board__read")).toEqual({});
+    // すべて許可なら、どれでも通す
+    expect(await hookDecision(ctx, caller(), { tool_name: "mcp__claude_ai_Late__send", tool_input: {} })).toEqual({});
+  });
+
+  it("起動に渡し、使った操作を名前だけ記録する", async () => {
+    const { db, engine, agent, saveMcp, project } = await mcpSetup();
+    saveMcp(project, [rule("send", "ask"), rule("read", "allow")]);
+    const real = agent.run.bind(agent);
+    agent.run = async function* (req) {
+      yield { kind: "tool", name: "mcp__claude_ai_Mail__search", input: { q: "SECRET" }, id: "x" } as never;
+      yield* real(req);
+    };
+    await engine.step();
+    const r = agent.requests.at(-1);
+    expect(r?.permissionRules?.ask).toContain("mcp__claude_ai_Mail__send");
+    expect(r?.permissionRules?.allow).toContain("mcp__claude_ai_Mail__read");
+    const ops = searchHistory(db, { category: "operation", limit: 20 }).items;
+    expect(ops.map((x) => x.summary)).toContain("MCP「claude.ai Mail」の search を使用");
+    // 起動の知らせになかった操作も、使ったら覚える
+    expect(permissionRules(db, project).servers.find((x) => x.name === "claude.ai Mail")?.tools).toContain("search");
+    expect(JSON.stringify(db.prepare("SELECT * FROM history").all())).not.toContain("SECRET");
   });
 });
 

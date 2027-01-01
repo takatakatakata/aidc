@@ -109,7 +109,9 @@ export function TopSheet({ stack, onBack }: { stack: SheetState[]; onBack?: () =
     case "usage":
       return <UsageSheet onBack={onBack} />;
     case "settings":
-      return <SettingsSheet key={top.tab ?? "ai"} tab={top.tab} onBack={onBack} />;
+      return (
+        <SettingsSheet key={`${top.tab ?? "ai"}-${top.tool ?? ""}`} tab={top.tab} tool={top.tool} onBack={onBack} />
+      );
     case "setup":
       return <SetupSheet />;
     case "update":
@@ -145,7 +147,9 @@ export function TopSheet({ stack, onBack }: { stack: SheetState[]; onBack?: () =
     case "roles":
       return <RolesSheet key={top.id ?? "roles"} id={top.id} onBack={onBack} />;
     case "rules":
-      return <RulesSheet key={`${top.scope}-${top.id ?? ""}`} scope={top.scope} id={top.id} onBack={onBack} />;
+      return (
+        <RulesSheet key={`${top.scope}-${top.id ?? ""}`} scope={top.scope} id={top.id} mcp={top.mcp} onBack={onBack} />
+      );
     case "role-edit":
       return <RoleForm key={top.id ?? "new"} id={top.id} onBack={onBack} />;
   }

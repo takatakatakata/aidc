@@ -7,8 +7,9 @@ import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import type { OpConfirm, OpRule, OpScope, PermissionMode } from "@aidc/shared";
+import { foundLateMcp, mcpToolLabel, unexpectedMcpTool } from "./claude-tools.ts";
 import { addHistory, addManagerEvent, type Ctx } from "./ops.ts";
-import { matchesAny, matchesPlain } from "./permission-rules.ts";
+import { matchesAny, matchesMcp, matchesPlain } from "./permission-rules.ts";
 import { settingValue } from "./setting-values.ts";
 import type { Caller } from "./tools.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE } from "./util.ts";
@@ -21,6 +22,16 @@ export const OP_WAIT_MS = 30 * 60_000;
 /** 社員に返す、区切るときの文 */
 export const PAUSE_MESSAGE =
   "CEOの返事を待っています。作業はここで止め、ほかの方法を試さずに終了してください。返事が来たら、AIDC が続きから再開します。";
+
+/** 許していない MCP の操作を断るときの文（Q125） */
+const MCP_OFF_MESSAGE = "CEOが許可していない MCP です。使わずに進め、要るときは報告に書いてください";
+
+/** 許していない MCP の操作なら、CEOに知らせて true を返す */
+function blockedMcp(ctx: Ctx, caller: Caller, tool: string): boolean {
+  if (!isMcpOp(tool) || !unexpectedMcpTool(caller.mcpExpected, tool)) return false;
+  foundLateMcp(ctx, tool, { actorId: caller.employeeId, runId: caller.runId, taskId: caller.taskId });
+  return true;
+}
 
 /** フックの入力の agent_type で、ワークフローのサブエージェントを表す値（技術検証 UltraCode t1） */
 export const WORKFLOW_SUBAGENT = "workflow-subagent";
@@ -60,6 +71,16 @@ export interface Op {
   /** ファイルの道具の対象（絶対パス） */
   path?: string;
 }
+
+/** CEOの MCP の操作か（AIDC の道具は除く） */
+export const isMcpOp = (tool: string) => tool.startsWith("mcp__") && !tool.startsWith("mcp__aidc__");
+/** MCP の操作の「今後も許可」の印。渡す内容によらず、操作ごとに効かせる（Q123 (6)・Q135） */
+const mcpKey = (tool: string) => createHash("sha256").update(`mcp:op\0${tool}`).digest("hex");
+/** 渡す内容を、1行に1つの「名前: 値」で示す */
+const fieldLines = (input: Record<string, unknown>) =>
+  Object.entries(input)
+    .map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
+    .join("\n");
 
 const s = (v: unknown) => (typeof v === "string" ? v : "");
 
@@ -110,6 +131,10 @@ export function opOf(tool: string, input: Record<string, unknown>, cwd?: string)
     detail = meta.name ? `${meta.name}${meta.description ? `：${meta.description}` : ""}` : script.slice(0, 2000);
     label = "ワークフローを起動する";
     target = meta.name || script;
+  } else if (isMcpOp(tool)) {
+    detail = fieldLines(input ?? {}).slice(0, 4000);
+    label = `${tool} を使う`;
+    target = JSON.stringify(input ?? {});
   } else {
     detail = JSON.stringify(input ?? {}).slice(0, 2000);
     label = `道具「${tool}」を使う`;
@@ -117,6 +142,12 @@ export function opOf(tool: string, input: Record<string, unknown>, cwd?: string)
   }
   const key = createHash("sha256").update(`${tool}\0${target}`).digest("hex");
   return { tool, key, label, detail, reason, unsandboxed, domains, path };
+}
+
+/** 確認に示す操作。MCP の操作には、CEOが見分けられる名前を付ける */
+function namedOp(ctx: { db: Ctx["db"] }, tool: string, input: Record<string, unknown>, cwd?: string): Op {
+  const op = opOf(tool, input, cwd);
+  return isMcpOp(tool) ? { ...op, label: `${mcpToolLabel(ctx.db, tool)} を使う` } : op;
 }
 
 /** ワークフローのスクリプトの meta（名前・説明・段階の題）。正規表現で抜き出し、見つからない項目は空にする（Q127） */
@@ -200,6 +231,8 @@ const commandOf = (op: Op) => (op.tool === "Bash" ? op.detail : undefined);
  * 当てたものとみなす（Claude Code の見分け方のほうが細かいため。技術検証 M27 t1 autoAskRemembered）
  */
 function askedByRule(caller: Caller, op: Op): boolean {
+  if (isMcpOp(op.tool))
+    return matchesMcp(caller.rules?.mcp.ask ?? [], op.tool) || caller.hookAllowed?.has(op.key) === true;
   const command = commandOf(op);
   if (command === undefined || !caller.rules?.ask.length) return false;
   return matchesAny(caller.rules.ask, command) || caller.hookAllowed?.has(op.key) === true;
@@ -207,6 +240,7 @@ function askedByRule(caller: Caller, op: Op): boolean {
 
 /** フックの許可では通らず、必ず確認の道具に届く操作か（「確認」のルールは、フックの許可より強い） */
 function goesToPrompt(caller: Caller, op: Op): boolean {
+  if (isMcpOp(op.tool)) return matchesMcp(caller.rules?.mcp.ask ?? [], op.tool);
   const command = commandOf(op);
   const r = caller.rules;
   return command !== undefined && !!r && matchesAny([...r.ask, ...r.promptOnly], command);
@@ -216,6 +250,9 @@ function goesToPrompt(caller: Caller, op: Op): boolean {
 function matchRule(ctx: Ctx, caller: Caller, op: Op): RuleRow | undefined {
   // 許可ルールの「確認」は毎回聞く。「この1回」（区切ったあとに答えて、もう一度行うもの）だけを通す（Q135 (4)）
   if (askedByRule(caller, op)) return matchKey(ctx, caller, op.key, "onlyOnce");
+  // MCP は「この1回」だけ内容まで同じものを通し、「この作業の間」「今後も」は操作ごとに通す
+  if (isMcpOp(op.tool))
+    return matchKey(ctx, caller, op.key, "onlyOnce") ?? matchKey(ctx, caller, mcpKey(op.tool), "noOnce");
   const exact = matchKey(ctx, caller, op.key);
   if (exact || !byDomain(op)) return exact;
   // 足すドメインがすべて、ドメインの許可ルール（この作業の間・このプロジェクトでは今後も）で許されていれば通す
@@ -283,6 +320,7 @@ export async function hookDecision(
   const subagent = event.agent_type === WORKFLOW_SUBAGENT;
   // AIDC の道具（報告・依頼・申請など）は社員本人だけが呼ぶ。サブエージェントが呼ぶと、ワークフローの完了の前に報告が出うる
   if (tool.startsWith("mcp__aidc__")) return subagent ? out("deny", SUBAGENT_AIDC_MESSAGE) : {};
+  if (blockedMcp(ctx, caller, tool)) return out("deny", MCP_OFF_MESSAGE);
   if (subagent) {
     // isolation: 'worktree' などで作業フォルダの外の写しに移ったサブエージェントは止める（写しと枝が作業フォルダの git に残るため）
     if (s(event.cwd) && !samePlace(s(event.cwd), caller.cwd)) return out("deny", SUBAGENT_CWD_MESSAGE);
@@ -299,8 +337,17 @@ export async function hookDecision(
         data: { unsandboxed: outside, subagent: s(event.agent_id) },
       });
     }
+    if (isMcpOp(tool))
+      addHistory(ctx, {
+        kind: "op:mcp",
+        summary: `サブエージェントが${mcpToolLabel(ctx.db, tool)} を使用`,
+        actorId: caller.employeeId,
+        runId: caller.runId,
+        taskId: caller.taskId,
+        data: { tool, subagent: s(event.agent_id) },
+      });
   }
-  const op = opOf(tool, input, caller.cwd);
+  const op = namedOp(ctx, tool, input, caller.cwd);
   if (outsideArea(caller, op)) return out("deny", AREA_MESSAGE);
   // 「禁止」のルールは、CEOに聞く前に断る（聞いて許しても、Claude Code が断るため）
   const command = commandOf(op);
@@ -325,7 +372,7 @@ export async function hookDecision(
     return out("allow", "CEOが許した操作です");
   }
   if (!widens(op) && !goesToPrompt(caller, op) && allowRule(ctx, caller, op)) {
-    if (caller.rules?.ask.length) {
+    if (isMcpOp(tool) ? caller.rules?.mcp.ask.length : caller.rules?.ask.length) {
       caller.hookAllowed ??= new Set();
       caller.hookAllowed.add(op.key);
     }
@@ -355,7 +402,8 @@ export async function permissionPrompt(
   if (caller.role === "advisor" || !caller.runId) return deny("この操作はできません");
   // 確認の道具そのものを社員が呼ぶことはない（見えない）。呼ばれても通さない
   if (tool.endsWith(PROMPT_TOOL)) return deny("この操作はできません");
-  const op = opOf(tool, input, caller.cwd);
+  if (blockedMcp(ctx, caller, tool)) return deny(MCP_OFF_MESSAGE);
+  const op = namedOp(ctx, tool, input, caller.cwd);
   if (outsideArea(caller, op)) return deny(AREA_MESSAGE);
   // 外部送信の制限を「すべて禁止」にしているときは、外へ届きうる操作を確認に回さずに断る（Q114 が優先）
   if (widens(op) && settingValue(ctx.db, "access.external") === "none") return deny(EXTERNAL_OFF);
@@ -551,6 +599,8 @@ export function answerOpConfirm(
   // サンドボックスの中のコマンドに許可するドメインを足す操作は、この作業の間・今後もでは、ドメインごとの決まりにする（v0.112）
   const domains = row.domains ? row.domains.split(",").filter(Boolean) : [];
   const perDomain = scope !== "once" && byDomain({ unsandboxed: row.unsandboxed === 1, domains });
+  // MCP の操作は、この作業の間・今後もでは、渡す内容によらず操作ごとの決まりにする（M27 段階C）
+  const perMcp = scope !== "once" && isMcpOp(row.tool);
   const addRule = (projectId: string, tool: string, key: string, label: string) =>
     run(
       ctx.db,
@@ -572,7 +622,8 @@ export function answerOpConfirm(
     for (const d of domains)
       if (!matchDomainRule(ctx.db, r.project_id, scope, row, d))
         addRule(r.project_id, DOMAIN_TOOL, domainKey(d), `${d} への通信（サンドボックスの中のコマンド）`);
-  if (input.allow && r && !perDomain && (scope !== "once" || !live))
+  if (input.allow && r && perMcp) addRule(r.project_id, row.tool, mcpKey(row.tool), row.label.replace(/ を使う$/, ""));
+  if (input.allow && r && !perDomain && !perMcp && (scope !== "once" || !live))
     addRule(r.project_id, row.tool, row.op_key, `${row.label}：${row.detail.slice(0, 300)}`);
   addHistory(ctx, {
     kind: input.allow ? "op:allowed" : "op:denied",

@@ -1407,22 +1407,22 @@ export function PersonForm({
   );
 }
 
-const SOURCE_LABEL = { role: "役割", employee: "社員", project: "プロジェクト" } as const;
+const SOURCE_LABEL = { company: "会社全体", role: "役割", employee: "社員", project: "プロジェクト" } as const;
 
-/** 役割から付いたスキル・プラグイン・MCP。この社員だけ外せる（Q125） */
+/** 初めから使えるスキルとプラグイン、役割から付いた MCP。この社員だけ外せる（Q125） */
 function RoleTools({
   e,
   ...edit
-}: { e: EmployeeDetail } & Omit<Parameters<typeof RoleToolsOff>[0], "e" | "roleTools">) {
+}: { e: EmployeeDetail } & Omit<Parameters<typeof RoleToolsOff>[0], "e" | "roleTools" | "roleOff">) {
   const roles = useRoles();
-  const tools = roles.data?.find((r) => r.id === e.roleId)?.tools ?? [];
+  const role = roles.data?.find((r) => r.id === e.roleId);
   return (
     <section className="section">
       <SectionHead
         title="スキル・プラグイン・MCP"
-        note={`役割「${e.roleName}」に設定したものです。社員ごとに外せます。`}
+        note="初めから使えるスキルとプラグイン、役割に設定した MCP です。この社員だけ外せます。"
       />
-      <RoleToolsOff e={e} roleTools={tools} {...edit} />
+      <RoleToolsOff e={e} roleTools={role?.tools ?? []} roleOff={role?.toolsOff ?? []} {...edit} />
     </section>
   );
 }

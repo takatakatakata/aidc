@@ -420,10 +420,11 @@ export function roles(db: DatabaseSync): Role[] {
     builtin: number;
     version: number;
     tools: string;
+    tools_off: string;
     updated: string | null;
   }>(
     db,
-    `SELECT r.id, r.name, r.position, r.model, r.effort, r.skill_version, r.builtin, r.version, r.tools,
+    `SELECT r.id, r.name, r.position, r.model, r.effort, r.skill_version, r.builtin, r.version, r.tools, r.tools_off,
             (SELECT created_at FROM role_skills s WHERE s.role_id = r.id AND s.version = r.skill_version) AS updated
        FROM roles r WHERE r.deleted_at IS NULL
       ORDER BY CASE r.position WHEN 'ceo' THEN 0 WHEN 'advisor' THEN 1 WHEN 'manager' THEN 2 ELSE 3 END, r.sort`,
@@ -440,6 +441,7 @@ export function roles(db: DatabaseSync): Role[] {
       fixed: FIXED_ROLES.includes(r.id),
       employeeIds: people.filter((p) => p.role_id === r.id).map((p) => p.id),
       tools: r.position === "manager" || r.position === "member" ? toolList(r.tools) : [],
+      toolsOff: r.position === "manager" || r.position === "member" ? toolList(r.tools_off) : [],
       ...(block && { deleteBlock: block }),
       version: r.version,
       updatedAt: r.updated ?? "",

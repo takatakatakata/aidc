@@ -20,7 +20,10 @@ export const SCOPES: [OpScope, string, string][] = [
 const SCOPE_LABEL = Object.fromEntries(SCOPES.map(([k, l]) => [k, l])) as Record<OpScope, string>;
 
 /** 範囲の説明。サンドボックスの中のコマンドに許可するドメインを足す操作は、ドメインごとに効く（Q123 (6)、v0.112） */
-function scopeNote(c: { unsandboxed: boolean; domains: string[] }, k: OpScope, note: string): string {
+function scopeNote(c: { tool: string; unsandboxed: boolean; domains: string[] }, k: OpScope, note: string): string {
+  // MCP の操作は、渡す内容によらず操作ごとに効く（M27 段階C）
+  if (c.tool.startsWith("mcp__") && k !== "once")
+    return note.replace("同じ操作をしたら通します", "この操作をしたら、渡す内容が違っても通します");
   if (c.unsandboxed || c.domains.length === 0 || k === "once") return note;
   const d = c.domains.join("、");
   return k === "task"

@@ -388,7 +388,7 @@ const UnsavedMark = () => (
 );
 
 /** 目次のひとまとまり。まとまりの間には線だけを引き、見出しは付けない */
-export type SideGroup<T extends string> = readonly (readonly [T, string, IconName])[];
+export type SideGroup<T extends string> = readonly (readonly [T, string, IconName?])[];
 
 /**
  * 左に止める目次（設定、使い方）。項目名は短い1語にし、内容の説明は右の見出しに任せる。分類が多く、横のタブでは折れるときに使う。上下の矢印で移る。
@@ -451,7 +451,7 @@ export function SideNav<T extends string>({
                 move(to);
               }}
             >
-              <Icon name={icon} />
+              {icon && <Icon name={icon} />}
               {name}
               {marked?.has(k) && <UnsavedMark />}
             </button>

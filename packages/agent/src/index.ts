@@ -18,6 +18,7 @@ export {
   findSkills,
   mcpToolName,
   parseMcpList,
+  parsePluginList,
   SKILL_PLUGIN,
   writeSkillPlugin,
 } from "./claude-tools.ts";

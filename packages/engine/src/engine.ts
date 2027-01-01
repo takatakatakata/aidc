@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { AgentConnector, AgentRunRequest, Effort, FinishReason } from "@aidc/agent";
+import type { AgentConnector, AgentRunRequest, Effort, FinishReason, FoundPlugin } from "@aidc/agent";
 import {
   type AuthorityDraft,
   type AuthorityDraftInput,
@@ -19,7 +19,16 @@ import { areaWithCache, outsideEntries, resultEntries, stepArea } from "./areas.
 import { runHasAssets } from "./assets.ts";
 import { BROWSER_LIMIT_SECONDS } from "./browser.ts";
 import { ChangeBus } from "./bus.ts";
-import { claudeToolsFor } from "./claude-tools.ts";
+import {
+  claudeToolsFor,
+  foundNewMcp,
+  learnMcpTools,
+  learnUsedMcpTool,
+  mcpToolLabel,
+  scanLocalTools,
+  unexpectedMcpTool,
+  unexpectedServers,
+} from "./claude-tools.ts";
 import { type FenceInput, fenceOf, fencePlan, otherProjectFolders } from "./command-fence.ts";
 import { holdRun, pauseForBudget, usedMinutes } from "./commands.ts";
 import { githubLevels } from "./connections.ts";
@@ -39,6 +48,7 @@ import { tokenizeLegacy } from "./names.ts";
 import { settleOffice } from "./office.ts";
 import {
   hookDecision,
+  isMcpOp,
   OP_WAIT_MS,
   PROMPT_TOOL,
   permissionModeOf,
@@ -229,6 +239,8 @@ export class Engine {
   readonly bus: ChangeBus;
   readonly ctx: Ctx;
   private mcpUrl?: string;
+  /** いま入っているプラグイン（社員を動かす前に調べる。Q125） */
+  private plugins?: FoundPlugin[];
   private readonly callers = new Map<string, Caller>();
   private scheduled = false;
   private stopped = false;
@@ -349,6 +361,11 @@ export class Engine {
       data,
     });
     this.bus.emit({ topic: "data" });
+  }
+
+  /** CEOのスキルとプラグインを探し直す。初めから全員が使えるため、社員を動かす前に、後から入れたものも見つける（Q125） */
+  private async refreshTools() {
+    this.plugins = scanLocalTools(this.ctx, { plugins: await this.opts.agent.listPlugins?.().catch(() => undefined) });
   }
 
   /** 実行サービスの MCP の受け口（http://127.0.0.1:<port>/mcp） */
@@ -731,6 +748,7 @@ export class Engine {
     const fresh = !one<{ id: string }>(db, "SELECT id FROM agent_runs WHERE session_id = ? LIMIT 1", session);
     const system = managerSystem(db, dept.manager_id, r.department_id);
     // 標準で試す道具は、AIDC の道具・権限・説明を渡さない（Q137）
+    await this.refreshTools();
     const trials = trialsOfRun(db, job.runId);
     const godot = trials.includes("unity") ? undefined : (await this.ctx.godot?.check())?.use;
     const unity = trials.includes("unity") ? undefined : this.ctx.unity?.check().use;
@@ -1097,6 +1115,7 @@ export class Engine {
     // コードの仕事で同時に進むステップは、写しの作業用ブランチで作業し、先に終えたステップのブランチを取り込む（M13 段階C）
     const place = this.prepareWorkspace(job.runId, job.taskId, t.step_id, t.assignee_id, say);
     // 標準で試す道具は、AIDC の道具・権限・説明を渡さない（Q137）
+    await this.refreshTools();
     const trials = trialsOfRun(db, job.runId);
     const godot = trials.includes("unity") ? undefined : (await this.ctx.godot?.check())?.use;
     const unity = trials.includes("unity") ? undefined : this.ctx.unity?.check().use;
@@ -1661,6 +1680,7 @@ export class Engine {
         a.role === "advisor"
           ? undefined
           : claudeToolsFor(db, a.capabilities, {
+              plugins: this.plugins,
               dir: toolsDir,
               external: externalMode(db),
               own: [
@@ -1668,114 +1688,159 @@ export class Engine {
                 ...(unity ? [{ name: UNITY_SKILL_NAME, content: UNITY_SKILL }] : []),
               ],
             });
-      for await (const e of this.opts.agent.run({
-        prompt: a.prompt,
-        cwd,
-        ...(claudeTools && { claudeTools }),
-        ...(workflow && { workflow }),
-        model: model ?? undefined,
-        effort: (effort ?? undefined) as Effort | undefined,
-        tools: [...a.builtinTools, ...perm.tools],
-        allowedTools: [...a.toolNames.map((x) => `mcp__aidc__${x}`), ...githubTools, ...perm.allowed],
-        sandbox: (perm.sandbox && plan.sandbox) || undefined,
-        appendSystemPrompt: a.system,
-        mcpConfig: mcpFile,
-        permissionMode: mode === "auto" ? "auto" : a.permissionMode,
-        ...(rules && {
-          permissionRules: {
-            allow: bash(rules.allow),
-            ask: bash([...rules.ask, ...rules.promptOnly]),
-            deny: bash(rules.deny),
-          },
-          outsideCommands: rules.outside,
-        }),
-        ...(caller.confirm && {
-          permissionPromptTool: `mcp__aidc__${PROMPT_TOOL}`,
-          askUnsandboxed: true,
-          askDomains: plan.askDomains,
-          // サンドボックスの外の実行などは、フックの中でCEOの返事を30分まで待つ
-          hookCommand: hookCommand(
-            hookFile,
-            (this.mcpUrl ?? "http://127.0.0.1:0/mcp").replace(/\/mcp$/, "/hook"),
-            HOOK_WAIT_SEC,
-          ),
-          hookTimeout: HOOK_WAIT_SEC + 60,
-          ...(mode === "auto" && { autoModeRules: policyRules(db) }),
-        }),
-        writeArea,
-        allowWrite: plan.allowWrite.length ? plan.allowWrite : undefined,
-        denyWrite: denyWrite.length ? denyWrite : undefined,
-        denyReadFiles: [...secret, expoHome],
-        ...(perm.sandbox && plan.sandbox && { denyRead: plan.denyRead, allowRead: plan.allowRead }),
-        network: plan.sandbox ? plan.network : undefined,
-        ...(Object.keys(env).length && { env }),
-        ...a.session,
-        replayKey: replayKey || undefined,
-        recordPath: this.opts.recordDir ? join(this.opts.recordDir, `${turnKey}.jsonl`) : undefined,
-        toolHandler: async (name, input) => callToolAsync(this.ctx, caller, name, input),
-        signal: ac.signal,
-      })) {
-        if (e.kind === "process") {
-          run(db, "UPDATE agent_runs SET pid = ? WHERE id = ?", e.pid, agentRunId);
-          // 同じフォルダで動くほかの社員の見張りに、この実行を止めさせない（見張りの付かない実行も知らせる）
-          runEnded?.();
-          runEnded = ServerWatch.running(e.pid);
-          // ローカルサーバーの見張り：外からつながる住所で待ち受けたものは止め、終わったら残りを止める（Q117）
-          if (servers) {
-            watch?.stop();
-            watch = new ServerWatch({
-              rootPid: e.pid,
-              cwd: realOf(cwd),
-              onBlocked: (l) => this.serverBlocked(a, me, l),
-            }).start();
-            // 見張りは1秒おきなので、立てたばかりのサーバーも見つかるよう、聞かれたときに見直す
-            caller.serverPorts = () => {
-              watch?.tick();
-              return watch?.ports() ?? [];
-            };
-            caller.stopServer = (port) => watch?.stopPort(port) ?? false;
+      // 許していない MCP がつながっていたら、社員が動く前に止め、使わせないものに足してもう一度だけ始める（Q125）
+      let blocked: string[] = [];
+      const start = (session: typeof a.session) =>
+        this.opts.agent.run({
+          prompt: a.prompt,
+          cwd,
+          ...(claudeTools && {
+            claudeTools: {
+              pluginDirs: claudeTools.pluginDirs,
+              skills: claudeTools.skills,
+              ...(claudeTools.mcp && { mcp: { denied: [...claudeTools.mcp.denied, ...blocked] } }),
+            },
+          }),
+          ...(workflow && { workflow }),
+          model: model ?? undefined,
+          effort: (effort ?? undefined) as Effort | undefined,
+          tools: [...a.builtinTools, ...perm.tools],
+          allowedTools: [...a.toolNames.map((x) => `mcp__aidc__${x}`), ...githubTools, ...perm.allowed],
+          sandbox: (perm.sandbox && plan.sandbox) || undefined,
+          appendSystemPrompt: a.system,
+          mcpConfig: mcpFile,
+          permissionMode: mode === "auto" ? "auto" : a.permissionMode,
+          ...(rules && {
+            permissionRules: {
+              allow: [...bash(rules.allow), ...rules.mcp.allow],
+              ask: [...bash([...rules.ask, ...rules.promptOnly]), ...rules.mcp.ask],
+              deny: [...bash(rules.deny), ...rules.mcp.deny],
+            },
+            outsideCommands: rules.outside,
+          }),
+          ...(caller.confirm && {
+            permissionPromptTool: `mcp__aidc__${PROMPT_TOOL}`,
+            askUnsandboxed: true,
+            askDomains: plan.askDomains,
+            // サンドボックスの外の実行などは、フックの中でCEOの返事を30分まで待つ
+            hookCommand: hookCommand(
+              hookFile,
+              (this.mcpUrl ?? "http://127.0.0.1:0/mcp").replace(/\/mcp$/, "/hook"),
+              HOOK_WAIT_SEC,
+            ),
+            hookTimeout: HOOK_WAIT_SEC + 60,
+            ...(mode === "auto" && { autoModeRules: policyRules(db) }),
+          }),
+          writeArea,
+          allowWrite: plan.allowWrite.length ? plan.allowWrite : undefined,
+          denyWrite: denyWrite.length ? denyWrite : undefined,
+          denyReadFiles: [...secret, expoHome],
+          ...(perm.sandbox && plan.sandbox && { denyRead: plan.denyRead, allowRead: plan.allowRead }),
+          network: plan.sandbox ? plan.network : undefined,
+          ...(Object.keys(env).length && { env }),
+          ...session,
+          replayKey: replayKey || undefined,
+          recordPath: this.opts.recordDir ? join(this.opts.recordDir, `${turnKey}.jsonl`) : undefined,
+          toolHandler: async (name, input) => callToolAsync(this.ctx, caller, name, input),
+          signal: ac.signal,
+        });
+      // 5秒を過ぎて遅れてつながったものは始まりの知らせに出ないので、使おうとした時点で断る（Q125）
+      if (claudeTools?.mcp) caller.mcpExpected = claudeTools.expected;
+      let stream = start(a.session);
+      let again = true;
+      while (again) {
+        again = false;
+        for await (const e of stream) {
+          if (e.kind === "started" && e.mcpServers) {
+            const extra = unexpectedServers(claudeTools, e.mcpServers);
+            if (extra.length) {
+              if (blocked.length)
+                throw new Error(
+                  `許可していない MCP（${extra.join("、")}）がつながったため、作業を始めませんでした。設定 › ツールで確認してください`,
+                );
+              blocked = extra;
+              foundNewMcp(this.ctx, extra, { actorId: a.employeeId, runId: a.runId, taskId: a.taskId });
+              // 新しく始める会話は、始めかけた番号をもう使えない
+              const old = a.session.newSessionId;
+              const session = old ? { newSessionId: randomUUID() } : a.session;
+              // 部長の次の対応が、始め直した会話を再開できるようにする
+              if (old)
+                run(
+                  db,
+                  "UPDATE project_runs SET manager_session = ? WHERE manager_session = ?",
+                  session.newSessionId ?? null,
+                  old,
+                );
+              stream = start(session);
+              again = true;
+              break;
+            }
+            learnMcpTools(db, e.mcpServers, e.tools ?? [], rules?.mcp.deny ?? []);
           }
-        }
-        if (e.kind === "started" && e.sessionId) {
-          run(db, "UPDATE agent_runs SET session_id = ? WHERE id = ?", e.sessionId, agentRunId);
-        }
-        if (e.kind === "text" && !e.parentToolUseId) text = e.text;
-        // 操作の記録：実行しようとしたコマンド（Q123 (7)）
-        if (e.kind === "tool" && e.name === "Bash" && caller.confirm) recordCommand(this.ctx, caller, e.input);
-        // 操作の記録：起動したワークフロー（確認なしで許すため、名前・説明・段階を残す。Q127）
-        if (e.kind === "tool" && e.name === "Workflow" && !e.parentToolUseId) recordWorkflow(this.ctx, caller, e.input);
-        if (e.kind === "background") {
-          if (e.state === "started") background.add(e.taskId);
-          if (e.state === "done") {
-            // 始まりを見ていないタスク（ワークフローでない裏のコマンドなど）の知らせでは、切り上げの判断を変えない
-            if (background.delete(e.taskId)) backgroundDone++;
-            if (e.tokens !== undefined) subagentTokens = (subagentTokens ?? 0) + e.tokens;
+          if (e.kind === "process") {
+            run(db, "UPDATE agent_runs SET pid = ? WHERE id = ?", e.pid, agentRunId);
+            // 同じフォルダで動くほかの社員の見張りに、この実行を止めさせない（見張りの付かない実行も知らせる）
+            runEnded?.();
+            runEnded = ServerWatch.running(e.pid);
+            // ローカルサーバーの見張り：外からつながる住所で待ち受けたものは止め、終わったら残りを止める（Q117）
+            if (servers) {
+              watch?.stop();
+              watch = new ServerWatch({
+                rootPid: e.pid,
+                cwd: realOf(cwd),
+                onBlocked: (l) => this.serverBlocked(a, me, l),
+              }).start();
+              // 見張りは1秒おきなので、立てたばかりのサーバーも見つかるよう、聞かれたときに見直す
+              caller.serverPorts = () => {
+                watch?.tick();
+                return watch?.ports() ?? [];
+              };
+              caller.stopServer = (port) => watch?.stopPort(port) ?? false;
+            }
           }
-        }
-        if (e.kind === "limit") {
-          recordLimit(db, e.status, e.windows);
-          run(db, "UPDATE agent_runs SET usage = ? WHERE id = ?", JSON.stringify(e.windows), agentRunId);
-          this.bus.emit({ topic: "usage" });
-        }
-        if (e.kind === "finished") {
-          finishedCount++;
-          // ワークフローを使った回では result が2回以上来る（起動した回と、完了の知らせを受けた回）。結果の文・成否・料金は
-          // 最後のものを使う（料金は会話の通算で、どの result も同じ値。前の回の分は最後に1回だけ引く）
-          ok = e.ok;
-          reason = e.reason ?? (e.ok ? "completed" : "error");
-          error = e.error ?? "";
-          cost = e.costUsd;
-          if (e.result) text = e.result;
-          for (const d of e.denied ?? []) if (FILE_TOOLS.has(d.tool) && d.target) deniedPaths.push(d.target);
-          if (caller.confirm) recordDenied(this.ctx, caller, e.denied ?? []);
-          // Claude Code は、裏で動かしたコマンド（ローカルサーバーなど）が残っていると、最後の返答のあとも終わるのを
-          // 10分ほど待つ。報告を出し終えた作業では待たずに切り上げる（読むのをやめると接続がグループごと止め、
-          // 残ったサーバーは下の見張りが止める）。まだ報告していないときは、裏の試験などの続きがありうるので待つ
-          // ワークフローが裏で動いている間と、完了の知らせを受けた回の result がまだ来ていない間は切り上げない（Q127）
-          const settled = background.size === 0 && finishedCount > backgroundDone;
-          if (settled && e.ok && a.taskId && !this.taskRunning(a.taskId)) break;
-          // 部長は、自分で立てたサーバーだけが残っていれば待たずに切り上げる（ほかの報告を待たせないため。Q120）
-          if (settled && e.ok && a.role === "manager" && watch?.ports().length) break;
+          if (e.kind === "started" && e.sessionId) {
+            run(db, "UPDATE agent_runs SET session_id = ? WHERE id = ?", e.sessionId, agentRunId);
+          }
+          if (e.kind === "text" && !e.parentToolUseId) text = e.text;
+          // 操作の記録：実行しようとしたコマンド（Q123 (7)）
+          if (e.kind === "tool" && e.name === "Bash" && caller.confirm) recordCommand(this.ctx, caller, e.input);
+          if (e.kind === "tool" && isMcpOp(e.name) && caller.confirm) recordMcpUse(this.ctx, caller, e.name);
+          // 操作の記録：起動したワークフロー（確認なしで許すため、名前・説明・段階を残す。Q127）
+          if (e.kind === "tool" && e.name === "Workflow" && !e.parentToolUseId)
+            recordWorkflow(this.ctx, caller, e.input);
+          if (e.kind === "background") {
+            if (e.state === "started") background.add(e.taskId);
+            if (e.state === "done") {
+              // 始まりを見ていないタスク（ワークフローでない裏のコマンドなど）の知らせでは、切り上げの判断を変えない
+              if (background.delete(e.taskId)) backgroundDone++;
+              if (e.tokens !== undefined) subagentTokens = (subagentTokens ?? 0) + e.tokens;
+            }
+          }
+          if (e.kind === "limit") {
+            recordLimit(db, e.status, e.windows);
+            run(db, "UPDATE agent_runs SET usage = ? WHERE id = ?", JSON.stringify(e.windows), agentRunId);
+            this.bus.emit({ topic: "usage" });
+          }
+          if (e.kind === "finished") {
+            finishedCount++;
+            // ワークフローを使った回では result が2回以上来る（起動した回と、完了の知らせを受けた回）。結果の文・成否・料金は
+            // 最後のものを使う（料金は会話の通算で、どの result も同じ値。前の回の分は最後に1回だけ引く）
+            ok = e.ok;
+            reason = e.reason ?? (e.ok ? "completed" : "error");
+            error = e.error ?? "";
+            cost = e.costUsd;
+            if (e.result) text = e.result;
+            for (const d of e.denied ?? []) if (FILE_TOOLS.has(d.tool) && d.target) deniedPaths.push(d.target);
+            if (caller.confirm) recordDenied(this.ctx, caller, e.denied ?? []);
+            // Claude Code は、裏で動かしたコマンド（ローカルサーバーなど）が残っていると、最後の返答のあとも終わるのを
+            // 10分ほど待つ。報告を出し終えた作業では待たずに切り上げる（読むのをやめると接続がグループごと止め、
+            // 残ったサーバーは下の見張りが止める）。まだ報告していないときは、裏の試験などの続きがありうるので待つ
+            // ワークフローが裏で動いている間と、完了の知らせを受けた回の result がまだ来ていない間は切り上げない（Q127）
+            const settled = background.size === 0 && finishedCount > backgroundDone;
+            if (settled && e.ok && a.taskId && !this.taskRunning(a.taskId)) break;
+            // 部長は、自分で立てたサーバーだけが残っていれば待たずに切り上げる（ほかの報告を待たせないため。Q120）
+            if (settled && e.ok && a.role === "manager" && watch?.ports().length) break;
+          }
         }
       }
     } catch (e) {
@@ -1866,6 +1931,21 @@ function recordCommand(ctx: Ctx, caller: Caller, input: unknown) {
   });
 }
 
+/** 操作の記録：社員が使った MCP の操作（名前だけ。渡した内容は残さない） */
+function recordMcpUse(ctx: Ctx, caller: Caller, tool: string) {
+  // 許していない MCP の操作は、断ったことだけを残す（op-confirm.ts）
+  if (unexpectedMcpTool(caller.mcpExpected, tool)) return;
+  learnUsedMcpTool(ctx.db, tool);
+  addHistory(ctx, {
+    kind: "op:mcp",
+    summary: `${mcpToolLabel(ctx.db, tool)} を使用`,
+    actorId: caller.employeeId,
+    runId: caller.runId,
+    taskId: caller.taskId,
+    data: { tool },
+  });
+}
+
 /** 操作の記録：社員が起動したワークフロー（Q127）。スクリプトの meta の名前・説明・段階を残す */
 function recordWorkflow(ctx: Ctx, caller: Caller, input: unknown) {
   // 保存したスクリプトのファイル（scriptPath）や名前（name）での起動も、確認なしで許すため記録から漏らさない
@@ -1890,7 +1970,7 @@ function recordDenied(ctx: Ctx, caller: Caller, denied: { tool: string; target: 
   for (const d of denied)
     addHistory(ctx, {
       kind: "op:blocked",
-      summary: `実行されなかった操作：${d.tool}${d.target ? `（${d.target.slice(0, 200)}）` : ""}`,
+      summary: `実行されなかった操作：${isMcpOp(d.tool) ? mcpToolLabel(ctx.db, d.tool) : d.tool}${d.target ? `（${d.target.slice(0, 200)}）` : ""}`,
       actorId: caller.employeeId,
       runId: caller.runId,
       taskId: caller.taskId,

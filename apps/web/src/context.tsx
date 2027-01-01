@@ -1,4 +1,4 @@
-import type { CeoRequest, OpConfirm, Org, RuleScope } from "@aidc/shared";
+import type { CeoRequest, OpConfirm, Org, RuleScope, ToolKind } from "@aidc/shared";
 import { createContext, useContext, useEffect, useId, useRef } from "react";
 
 /** 重ねて開くシート */
@@ -17,6 +17,8 @@ export type SheetState =
       kind: "settings";
       /** 開く分類。なければ最初の分類 */
       tab?: SettingsTab;
+      /** ツールの分類の中で、初めから開いておく一覧（許可ルールから戻ったとき） */
+      tool?: ToolKind;
     }
   /** page は目次の項目（設定から戻ったときに同じ項目を開く） */
   | { kind: "guide"; page?: string }
@@ -42,8 +44,8 @@ export type SheetState =
   | { kind: "dissolve"; id: string }
   | { kind: "roles"; id?: string }
   | { kind: "role-edit"; id?: string }
-  /** 許可ルール（会社全体・社員・プロジェクト） */
-  | { kind: "rules"; scope: RuleScope; id?: string };
+  /** 許可ルール（会社全体・社員・プロジェクト）。mcp は初めに開く MCP の名前 */
+  | { kind: "rules"; scope: RuleScope; id?: string; mcp?: string };
 
 /** Message で開くところ：部署の部屋、受信箱、相談役の部屋 */
 export type MessageTarget =

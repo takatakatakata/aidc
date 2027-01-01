@@ -126,7 +126,8 @@ export const SETTINGS: Record<Key, { default: string; check(v: string): string |
   "access.permissionMode": { default: "auto", check: oneOf(["ask", "auto"]), label: "権限モード" },
   "access.policy": { default: "", check: policyText, label: "Auto の拒否ルール" },
   "access.fence": { default: "wide", check: oneOf(["standard", "wide"]), label: "サンドボックス" },
-  "access.claudeTools": { default: "[]", check: toolList, label: "社員に許可するスキル・プラグイン・MCP" },
+  "access.claudeTools": { default: "[]", check: toolList, label: "社員に許可する MCP" },
+  "access.claudeToolsOff": { default: "[]", check: toolList, label: "社員に使わせないスキル・プラグイン" },
   "data.historyDays": {
     default: "0",
     check: oneOf(["0", "30", "90", "180", "365"]),

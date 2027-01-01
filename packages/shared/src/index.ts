@@ -299,7 +299,7 @@ export interface EmployeeEditInput {
   appearance?: Appearance;
   profile?: string;
   capabilities?: Capability[];
-  /** 役割から付いたスキル・プラグイン・MCP のうち、この社員だけ外すもの（Q125） */
+  /** スキル・プラグインと、役割から付いた MCP のうち、この社員だけ外すもの（Q125） */
   toolsOff?: ToolCapability[];
   authorityNote?: string;
   version: number;
@@ -351,8 +351,10 @@ export interface Role {
   fixed: boolean;
   /** 使っている在籍中の社員 */
   employeeIds: string[];
-  /** この役割の社員に付くスキル・プラグイン・MCP（Q125） */
+  /** この役割の社員に付く MCP（Q125） */
   tools: ToolCapability[];
+  /** この役割の社員に使わせないスキルとプラグイン */
+  toolsOff: ToolCapability[];
   deleteBlock?: string;
   version: number;
   updatedAt: string;
@@ -370,6 +372,7 @@ export interface RoleInput {
   skill: string;
   /** 省略すると変えない */
   tools?: ToolCapability[];
+  toolsOff?: ToolCapability[];
 }
 
 /**
@@ -384,7 +387,8 @@ export type Capability = "web" | "command" | "browser" | "ios" | "ultracode" | `
 
 /**
  * スキル・プラグイン・MCP の権限（Q125）：skill:<名前>・plugin:<名前@マーケットプレイス>・mcp:<名前>。
- * <種類>:* は、その種類で会社全体が使わせてよいものすべて
+ * <種類>:* は、その種類で会社全体が使わせてよいものすべて。スキルとプラグインは初めから全員が使え、使わせないものを外す。
+ * MCP は選んだものだけを使わせる
  */
 export type ToolKind = "skill" | "plugin" | "mcp";
 export type ToolCapability = `skill:${string}` | `plugin:${string}` | `mcp:${string}`;
@@ -412,11 +416,15 @@ export interface ClaudeTool {
   /** CEOがまだ見ていない（新しく見つかったもの） */
   isNew: boolean;
 }
+/** 外して使わせなくする種類（初めから全員が使える） */
+export const isOffKind = (k: ToolKind) => k !== "mcp";
 /** GET /api/claude-tools */
 export interface ClaudeToolsView {
   tools: ClaudeTool[];
-  /** 会社全体で使わせてよいもの（<種類>:* はすべて） */
+  /** 会社全体で使わせてよい MCP（mcp:* はすべて） */
   allowed: ToolCapability[];
+  /** 会社全体で使わせないスキルとプラグイン（<種類>:* はすべて） */
+  off: ToolCapability[];
   /** 最後に MCP を探した時刻（探していなければ null） */
   mcpScannedAt: string | null;
   /** 設定の版（会社全体の選択の保存に使う） */
@@ -514,7 +522,8 @@ export type PermissionScope = "run" | "employee" | "department";
 /** 社員が実際に使える権限と出どころ（employee 社員・project プロジェクト） */
 export interface EffectiveCapability {
   capability: Capability;
-  from: ("role" | "employee" | "project")[];
+  /** company は初めから全員が使えるもの（スキルとプラグイン） */
+  from: ("company" | "role" | "employee" | "project")[];
 }
 
 /** 社員の権限で選べる基本の権限（部長もメンバーも同じ） */
@@ -1093,14 +1102,46 @@ export interface PermissionRule {
   /** サンドボックスの外で動かす（会社全体とプロジェクトだけ） */
   outside: boolean;
 }
+/** MCP の操作のルール。tool が空なら、その MCP 全体（「確認」か「禁止」だけ） */
+export interface McpRule {
+  server: string;
+  tool: string;
+  action: Exclude<PermissionAction, "mode">;
+}
+/** MCP の表示の名前。プラグインの中の MCP（plugin:<プラグイン>:<名前>）は、どのプラグインのものかを添える */
+export function mcpServerLabel(name: string): string {
+  const m = /^plugin:([^:]+):(.+)$/.exec(name);
+  return m ? `${m[2]}（プラグイン ${m[1]}）` : name;
+}
+/** 許可ルールの画面に並べる MCP */
+export interface McpServerView {
+  /** Claude Code での名前 */
+  name: string;
+  /** プラグインの中の MCP なら、そのプラグインの名前 */
+  plugin?: string;
+  /** claude.ai のコネクタか */
+  connector: boolean;
+  /** 覚えた操作の名前（一度も使っていなければ空） */
+  tools: string[];
+}
 export interface PermissionRules {
   scope: RuleScope;
   name: string;
   rules: PermissionRule[];
+  mcp: McpRule[];
+  /** ルールを決められる MCP（会社全体で使わせているものと、ルールが残っているもの） */
+  servers: McpServerView[];
   /** 保存のときに送り返す版 */
   version: string;
   /** 合わせて効く、ほかの所のルール */
-  others: { scope: RuleScope; name: string; rules: PermissionRule[] }[];
+  others: { scope: RuleScope; name: string; rules: PermissionRule[]; mcp: McpRule[] }[];
+}
+/** CEOへの1回だけのお知らせ（閉じたら出さない） */
+export interface CeoNotice {
+  id: string;
+  kind: string;
+  body: string;
+  createdAt: string;
 }
 /** 用途の名前で選べるコマンド */
 export interface CommandUse {
@@ -1849,6 +1890,7 @@ export interface SettingsValues {
   "access.fence": string;
   /** 社員に使わせてよいスキル・プラグイン・MCP（JSON の配列。Q125） */
   "access.claudeTools": string;
+  "access.claudeToolsOff": string;
   /** 業務履歴の保存期間（日）。0 なら消さない */
   "data.historyDays": string;
   /** APIキーなどの決まった形の値も伏せる */

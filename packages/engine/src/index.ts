@@ -29,7 +29,9 @@ export { ChangeBus } from "./bus.ts";
 export {
   claudeToolsFor,
   claudeToolsView,
+  closeNotice,
   companyTools,
+  notices,
   pickTools,
   recordMcp,
   scanLocalTools,

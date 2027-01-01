@@ -25,7 +25,7 @@ import { toolList } from "./claude-tools.ts";
 import { handleProblem, reassignedHandle, who } from "./names.ts";
 import { settleOffice } from "./office.ts";
 import { addHistory, addManagerEvent, type Ctx, ceoId, postMessage } from "./ops.ts";
-import { capabilityLabel, capabilityList, defaultCapabilities, parseCapability } from "./permissions.ts";
+import { capabilityLabel, capabilityList, defaultCapabilities, isDefaultTool, parseCapability } from "./permissions.ts";
 import { activeRun, employeeById } from "./queries.ts";
 import { moveToTrash } from "./trash.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
@@ -69,10 +69,16 @@ function effort(v: unknown): string | null {
 /** 社員に持たせられる権限：基本の権限、接続の権限、スキル・プラグイン・MCP */
 function capsOf(v: unknown): Capability[] {
   if (!Array.isArray(v)) return [];
-  return v
-    .flatMap((x) => parseCapability(x) ?? [])
-    .filter((c) => isBasicCapability(c) || splitGithubCapability(c) !== undefined || isToolCapability(c))
-    .reduce<Capability[]>((list, c) => addCapability(list, c), []);
+  return (
+    v
+      .flatMap((x) => parseCapability(x) ?? [])
+      // スキルとプラグインは初めから全員が使えるので、社員の権限としては持たない（外したものだけを覚える。Q125）
+      .filter(
+        (c) =>
+          isBasicCapability(c) || splitGithubCapability(c) !== undefined || (isToolCapability(c) && !isDefaultTool(c)),
+      )
+      .reduce<Capability[]>((list, c) => addCapability(list, c), [])
+  );
 }
 
 /** 権限の変更を、足したものと外したもので示す（業務履歴） */
@@ -469,7 +475,7 @@ export function editEmployee(ctx: Ctx, id: string, input: EmployeeEditInput) {
             changes.push(`社員の権限（${change}）`);
           }
         }
-        // 役割から付いた道具を、この社員だけ外す（Q125）
+        // スキル・プラグインと、役割から付いた MCP を、この社員だけ外す（Q125）
         if (input.toolsOff !== undefined) {
           const list = Array.isArray(input.toolsOff) ? input.toolsOff : [];
           const after = toolList(JSON.stringify(list)).sort();
@@ -481,7 +487,7 @@ export function editEmployee(ctx: Ctx, id: string, input: EmployeeEditInput) {
             const off = after.filter((c) => !before.includes(c));
             const back = before.filter((c) => !after.includes(c));
             changes.push(
-              `役割の道具（${[off.length && `外す ${names(off)}`, back.length && `戻す ${names(back)}`].filter(Boolean).join("／")}）`,
+              `スキル・プラグイン・MCP（${[off.length && `外す ${names(off)}`, back.length && `戻す ${names(back)}`].filter(Boolean).join("／")}）`,
             );
           }
         }
@@ -814,6 +820,15 @@ function uniqueRoleName(ctx: Ctx, name: string, selfId?: string) {
   if (same) throw new OperationError(`「${name}」という役割がすでにあります`, 409);
 }
 
+/** 役割に付ける MCP（off が false）か、役割で外すスキルとプラグイン（true） */
+function roleToolList(v: unknown, off: boolean) {
+  const list = Array.isArray(v) ? v : [];
+  const out = toolList(JSON.stringify(list)).sort();
+  if (out.length !== list.length || out.some((c) => isDefaultTool(c) !== off))
+    throw new OperationError("道具を一覧から選んでください");
+  return out;
+}
+
 /** 役割の作成（メンバー向け）。共通スキルは版1から */
 export function createRole(ctx: Ctx, input: RoleInput): string {
   return tx(ctx.db, () => {
@@ -824,13 +839,14 @@ export function createRole(ctx: Ctx, input: RoleInput): string {
     const sort = one<{ n: number }>(ctx.db, "SELECT coalesce(max(sort), 0) + 1 AS n FROM roles")?.n ?? 0;
     run(
       ctx.db,
-      "INSERT INTO roles (id, name, position, model, effort, skill_version, builtin, sort, tools) VALUES (?, ?, 'member', ?, ?, 1, 0, ?, ?)",
+      "INSERT INTO roles (id, name, position, model, effort, skill_version, builtin, sort, tools, tools_off) VALUES (?, ?, 'member', ?, ?, 1, 0, ?, ?, ?)",
       id,
       name,
       model(input.model),
       effort(input.effort),
       sort,
-      JSON.stringify(toolList(JSON.stringify(Array.isArray(input.tools) ? input.tools : [])).sort()),
+      JSON.stringify(roleToolList(input.tools ?? [], false)),
+      JSON.stringify(roleToolList(input.toolsOff ?? [], true)),
     );
     run(
       ctx.db,
@@ -857,9 +873,10 @@ export function updateRole(ctx: Ctx, id: string, input: RoleInput & { version: n
       version: number;
       deleted_at: string | null;
       tools: string;
+      tools_off: string;
     }>(
       ctx.db,
-      "SELECT name, position, model, effort, skill_version, version, deleted_at, tools FROM roles WHERE id = ?",
+      "SELECT name, position, model, effort, skill_version, version, deleted_at, tools, tools_off FROM roles WHERE id = ?",
       id,
     );
     if (!r || r.deleted_at) throw new OperationError("役割が見つかりません", 404);
@@ -895,24 +912,37 @@ export function updateRole(ctx: Ctx, id: string, input: RoleInput & { version: n
     // スキル・プラグイン・MCP（Q125）：部長とメンバーの役割だけ。役割の社員全員に、次の実行から効く
     let tools = r.tools;
     if (input.tools !== undefined && (r.position === "manager" || r.position === "member")) {
-      const list = Array.isArray(input.tools) ? input.tools : [];
-      const after = toolList(JSON.stringify(list)).sort();
-      if (after.length !== list.length) throw new OperationError("道具を一覧から選んでください");
+      const after = roleToolList(input.tools, false);
       const change = capsChange(toolList(r.tools), after);
       if (change) {
         tools = JSON.stringify(after);
-        changes.push(`スキル・プラグイン・MCP（${change}）`);
+        changes.push(`MCP（${change}）`);
+      }
+    }
+    let toolsOff = r.tools_off;
+    if (input.toolsOff !== undefined && (r.position === "manager" || r.position === "member")) {
+      const after = roleToolList(input.toolsOff, true);
+      const before = toolList(r.tools_off);
+      // 外したものの一覧なので、足したものが「外す」、消えたものが「戻す」になる
+      const off = after.filter((c) => !before.includes(c)).map(capabilityLabel);
+      const back = before.filter((c) => !after.includes(c)).map(capabilityLabel);
+      if (off.length || back.length) {
+        toolsOff = JSON.stringify(after);
+        changes.push(
+          `スキル・プラグイン（${[off.length && `外す ${off.join("、")}`, back.length && `戻す ${back.join("、")}`].filter(Boolean).join("／")}）`,
+        );
       }
     }
     if (changes.length === 0) return;
     run(
       ctx.db,
-      "UPDATE roles SET name = ?, model = ?, effort = ?, skill_version = ?, tools = ?, version = version + 1 WHERE id = ?",
+      "UPDATE roles SET name = ?, model = ?, effort = ?, skill_version = ?, tools = ?, tools_off = ?, version = version + 1 WHERE id = ?",
       name,
       m,
       ef,
       skillVersion,
       tools,
+      toolsOff,
       id,
     );
     addHistory(ctx, {

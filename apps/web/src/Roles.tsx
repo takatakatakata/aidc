@@ -1,7 +1,7 @@
 import { ROLE_SKILL_GUIDE, ROLE_SKILL_TEMPLATE, type Role, type RoleDetail, type ToolCapability } from "@aidc/shared";
 import { useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
-import { onlyTools, ToolChecks } from "./ClaudeTools.tsx";
+import { OffChecks, onlyTools, ToolChecks } from "./ClaudeTools.tsx";
 import { useApp } from "./context.tsx";
 import { capabilityLabel, EFFORT_LABEL, MODEL_LABEL, modelText, POSITION, when } from "./labels.ts";
 import { peopleHead, SideItem, SideList } from "./People.tsx";
@@ -140,10 +140,16 @@ function RoleDetailView({ id }: { id: string }) {
           )}
           {(role.position === "manager" || role.position === "member") && (
             <>
-              <dt>スキル・プラグイン・MCP</dt>
+              <dt>MCP</dt>
               <dd>
                 {role.tools.length ? role.tools.map(capabilityLabel).join("、") : <span className="muted">なし</span>}
               </dd>
+              {role.toolsOff.length > 0 && (
+                <>
+                  <dt>使わせないもの</dt>
+                  <dd>{role.toolsOff.map(capabilityLabel).join("、")}</dd>
+                </>
+              )}
             </>
           )}
           <dt>社員</dt>
@@ -197,6 +203,7 @@ export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
     effort: string;
     skill: string;
     tools: ToolCapability[];
+    toolsOff: ToolCapability[];
   }>();
   const [error, setError] = useState<string>();
   const [stale, setStale] = useState(false);
@@ -211,15 +218,23 @@ export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
           effort: role.effort ?? "",
           skill: role.skill,
           tools: role.tools,
+          toolsOff: role.toolsOff,
         }
-      : { name: "", model: "sonnet", effort: "medium", skill: ROLE_SKILL_TEMPLATE, tools: [] });
+      : { name: "", model: "sonnet", effort: "medium", skill: ROLE_SKILL_TEMPLATE, tools: [], toolsOff: [] });
   const set = (k: "name" | "model" | "effort" | "skill", val: string) => v && setForm({ ...v, [k]: val });
   const save = async () => {
     if (!v) return;
     setBusy(true);
     setError(undefined);
     setStale(false);
-    const body = { name: v.name, model: v.model || null, effort: v.effort || null, skill: v.skill, tools: v.tools };
+    const body = {
+      name: v.name,
+      model: v.model || null,
+      effort: v.effort || null,
+      skill: v.skill,
+      tools: v.tools,
+      toolsOff: v.toolsOff,
+    };
     try {
       if (role) {
         await call("PATCH", `/api/roles/${role.id}`, { ...body, version: role.version });
@@ -321,21 +336,30 @@ export function RoleForm({ id, onBack }: { id?: string; onBack?: () => void }) {
               </div>
             </div>
             {(role?.position ?? "member") !== "ceo" && role?.position !== "advisor" && (
-              <div className="field">
-                <span className="lab">スキル・プラグイン・MCP</span>
-                <div>
-                  <ul className="cap-list compact">
-                    <ToolChecks
-                      title="この役割の社員に付与するもの"
-                      value={v.tools}
-                      onChange={(next) => setForm({ ...v, tools: onlyTools(next) })}
-                    />
-                  </ul>
-                  <WithMore more="社員ごとに外すことも、足すこともできます（社員の詳細）。">
-                    <div className="help-in">この役割の社員全員が、次の仕事から使えます。</div>
-                  </WithMore>
+              <>
+                <div className="field">
+                  <span className="lab">スキル・プラグイン</span>
+                  <div>
+                    <OffChecks value={v.toolsOff} onChange={(toolsOff) => setForm({ ...v, toolsOff })} />
+                    <div className="help-in">初めから全員が使えます。この役割に使わせないものを外します。</div>
+                  </div>
                 </div>
-              </div>
+                <div className="field">
+                  <span className="lab">MCP</span>
+                  <div>
+                    <ul className="cap-list compact">
+                      <ToolChecks
+                        title="この役割の社員に付与するもの"
+                        value={v.tools}
+                        onChange={(next) => setForm({ ...v, tools: onlyTools(next) })}
+                      />
+                    </ul>
+                    <WithMore more="社員ごとに外すことも、足すこともできます（社員の詳細）。">
+                      <div className="help-in">この役割の社員全員が、次の仕事から使えます。</div>
+                    </WithMore>
+                  </div>
+                </div>
+              </>
             )}
             <Field
               label="共通スキル"

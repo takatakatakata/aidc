@@ -5,10 +5,14 @@
 
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { mcpToolName } from "@aidc/agent";
 import {
   type Capability,
   type CommandUse,
   type Fence,
+  type McpRule,
+  type McpServerView,
+  mcpServerLabel,
   PERMISSION_ACTION_LABEL,
   PERMISSION_STRICTNESS,
   type PermissionAction,
@@ -17,7 +21,9 @@ import {
   type RuleScope,
   STANDARD_TRIALS,
   type StandardTrial,
+  toolCapability,
 } from "@aidc/shared";
+import { toolAllowed } from "./claude-tools.ts";
 import { addHistory, type Ctx } from "./ops.ts";
 import { all, newId, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
 
@@ -29,6 +35,7 @@ export interface RuleTarget {
 
 const ACTIONS: readonly string[] = ["mode", "allow", "ask", "deny"] satisfies PermissionAction[];
 const MAX_RULES = 100;
+const MAX_MCP_RULES = 500;
 
 interface Row {
   pattern: string;
@@ -45,9 +52,58 @@ function rows(db: DatabaseSync, t: RuleTarget): PermissionRule[] {
   ).map((r) => ({ pattern: r.pattern, action: r.action, outside: r.outside === 1 }));
 }
 
+/** MCP のルールは「<MCPの名前>/<操作>」で持つ（全体のルールは「<MCPの名前>/」。操作の名前に / は入らない） */
+const mcpPattern = (r: Pick<McpRule, "server" | "tool">) => `${r.server}/${r.tool}`;
+function mcpRows(db: DatabaseSync, t: RuleTarget): McpRule[] {
+  return all<Row>(
+    db,
+    "SELECT pattern, action, outside FROM permission_rules WHERE kind = 'mcp' AND scope = ? AND target_id = ? ORDER BY pattern",
+    t.scope,
+    t.id,
+  ).flatMap((r): McpRule[] => {
+    const i = r.pattern.lastIndexOf("/");
+    return r.action === "mode"
+      ? []
+      : [{ server: r.pattern.slice(0, i), tool: r.pattern.slice(i + 1), action: r.action }];
+  });
+}
+/** Claude Code の書き方（mcp__<MCP>、mcp__<MCP>__<操作>） */
+const mcpRuleText = (r: Pick<McpRule, "server" | "tool">) =>
+  `mcp__${mcpToolName(r.server)}${r.tool ? `__${r.tool}` : ""}`;
+
 /** 一覧の版。ほかの画面で先に変えられたことを見分ける */
-const versionOf = (rules: PermissionRule[]) =>
-  createHash("sha256").update(JSON.stringify(rules)).digest("hex").slice(0, 16);
+const versionOf = (rules: PermissionRule[], mcp: McpRule[]) =>
+  createHash("sha256")
+    .update(JSON.stringify([rules, mcp]))
+    .digest("hex")
+    .slice(0, 16);
+
+/** ルールを決められる MCP：会社全体で使わせているもの、使わせているプラグインの中のもの、ルールが残っているもの */
+function mcpServers(db: DatabaseSync, ruled: McpRule[]): McpServerView[] {
+  const found = all<{ kind: "mcp" | "plugin"; name: string; source: string; servers: string }>(
+    db,
+    "SELECT kind, name, source, servers FROM claude_tools WHERE kind IN ('mcp', 'plugin') AND present = 1 ORDER BY kind, name",
+  ).filter((r) => toolAllowed(db, toolCapability(r.kind, r.name)));
+  const names = new Set<string>();
+  for (const r of found) {
+    if (r.kind === "mcp") names.add(r.name);
+    else for (const s of JSON.parse(r.servers) as string[]) names.add(s);
+  }
+  for (const r of ruled) names.add(r.server);
+  return [...names].map((name) => {
+    const plugin = /^plugin:([^:]+):/.exec(name)?.[1];
+    const tools = new Set([
+      ...all<{ tool: string }>(db, "SELECT tool FROM mcp_tools WHERE server = ?", name).map((r) => r.tool),
+      ...ruled.filter((r) => r.server === name && r.tool).map((r) => r.tool),
+    ]);
+    return {
+      name,
+      ...(plugin && { plugin }),
+      connector: found.some((r) => r.kind === "mcp" && r.name === name && r.source === "connector"),
+      tools: [...tools].sort(),
+    };
+  });
+}
 
 function targetName(db: DatabaseSync, t: RuleTarget): string {
   if (t.scope === "company") return "会社全体";
@@ -64,9 +120,10 @@ function targetName(db: DatabaseSync, t: RuleTarget): string {
 export function permissionRules(db: DatabaseSync, t: RuleTarget): PermissionRules {
   const name = targetName(db, t);
   const rules = rows(db, t);
+  const mcp = mcpRows(db, t);
   const others: PermissionRules["others"] = [];
-  if (t.scope !== "company")
-    others.push({ scope: "company", name: "会社全体", rules: rows(db, { scope: "company", id: "" }) });
+  const both = (o: RuleTarget) => ({ rules: rows(db, o), mcp: mcpRows(db, o) });
+  if (t.scope !== "company") others.push({ scope: "company", name: "会社全体", ...both({ scope: "company", id: "" }) });
   if (t.scope === "project") {
     // その部署の社員のルール（依頼の前で部署が決まっていなければ、いる社員すべて）
     const p = one<{ department_id: string | null }>(db, "SELECT department_id FROM projects WHERE id = ?", t.id);
@@ -77,9 +134,17 @@ export function permissionRules(db: DatabaseSync, t: RuleTarget): PermissionRule
       p?.department_id ?? null,
       p?.department_id ?? null,
     ))
-      others.push({ scope: "employee", name: e.name, rules: rows(db, { scope: "employee", id: e.id }) });
+      others.push({ scope: "employee", name: e.name, ...both({ scope: "employee", id: e.id }) });
   }
-  return { scope: t.scope, name, rules, version: versionOf(rules), others };
+  return {
+    scope: t.scope,
+    name,
+    rules,
+    mcp,
+    servers: mcpServers(db, [...mcp, ...others.flatMap((o) => o.mcp)]),
+    version: versionOf(rules, mcp),
+    others,
+  };
 }
 
 function clean(input: unknown, scope: RuleScope): PermissionRule[] {
@@ -109,7 +174,36 @@ function clean(input: unknown, scope: RuleScope): PermissionRule[] {
   });
 }
 
+function cleanMcp(input: unknown): McpRule[] {
+  if (!Array.isArray(input)) throw new OperationError("許可ルールの形が正しくありません");
+  if (input.length > MAX_MCP_RULES) throw new OperationError(`MCP の許可ルールは${MAX_MCP_RULES}件までです`);
+  const seen = new Set<string>();
+  return input
+    .map((x: Record<string, unknown>): McpRule => {
+      const server = typeof x?.server === "string" ? x.server.trim() : "";
+      const tool = typeof x?.tool === "string" ? x.tool.trim() : "";
+      const action = String(x?.action ?? "");
+      if (!server || server.length > 200 || /[\r\n\0]/.test(server)) throw new OperationError("MCP を選んでください");
+      if (server === "aidc") throw new OperationError("AIDC の道具には、許可ルールを決められません");
+      if (tool && !/^[A-Za-z0-9_.-]{1,128}$/.test(tool)) throw new OperationError("MCP の操作を選んでください");
+      if (!["allow", "ask", "deny"].includes(action))
+        throw new OperationError("「許可・確認・禁止」から選んでください");
+      // 全体の「許可」は、あとから増えた操作まで確認なしで通すため、操作ごとに決める（Q135 (3)）
+      if (!tool && action === "allow") throw new OperationError("「許可」は、MCP の操作ごとに選んでください");
+      const rule = { server, tool, action: action as McpRule["action"] };
+      if (seen.has(mcpPattern(rule))) throw new OperationError("同じ操作のルールが2つあります");
+      seen.add(mcpPattern(rule));
+      return rule;
+    })
+    .sort((a, b) => (mcpPattern(a) < mcpPattern(b) ? -1 : 1));
+}
+
 /** 制限を緩める変更か（緩める変更はPCでだけ行う。Q135 (6)・Q136 (6)） */
+export function loosensMcp(before: McpRule[], after: McpRule[]): boolean {
+  const strict = (list: McpRule[], key: string) =>
+    PERMISSION_STRICTNESS[list.find((r) => mcpPattern(r) === key)?.action ?? "mode"];
+  return [...new Set([...before, ...after].map(mcpPattern))].some((k) => strict(after, k) < strict(before, k));
+}
 export function loosens(before: PermissionRule[], after: PermissionRule[]): boolean {
   const strict = (list: PermissionRule[], pattern: string) =>
     PERMISSION_STRICTNESS[list.find((r) => r.pattern === pattern)?.action ?? "mode"];
@@ -124,37 +218,49 @@ export function loosens(before: PermissionRule[], after: PermissionRule[]): bool
 export function savePermissionRules(
   ctx: Ctx,
   t: RuleTarget,
-  input: { rules: unknown; version: unknown },
+  input: { rules: unknown; mcp?: unknown; version: unknown },
   o: { desktop: boolean },
 ): PermissionRules {
   const name = targetName(ctx.db, t);
   const after = clean(input.rules, t.scope);
+  const wanted = input.mcp === undefined ? undefined : cleanMcp(input.mcp);
   tx(ctx.db, () => {
     const before = rows(ctx.db, t);
-    if (input.version !== versionOf(before)) throw new OperationError(STALE_MESSAGE, 409, true);
-    if (!o.desktop && loosens(before, after)) throw new OperationError("制限を緩める変更はPCで行います", 403);
-    if (versionOf(after) === versionOf(before)) return;
-    run(ctx.db, "DELETE FROM permission_rules WHERE kind = 'command' AND scope = ? AND target_id = ?", t.scope, t.id);
-    after.forEach((r, i) => {
+    const mcpBefore = mcpRows(ctx.db, t);
+    const mcpAfter = wanted ?? mcpBefore;
+    if (input.version !== versionOf(before, mcpBefore)) throw new OperationError(STALE_MESSAGE, 409, true);
+    if (!o.desktop && (loosens(before, after) || loosensMcp(mcpBefore, mcpAfter)))
+      throw new OperationError("制限を緩める変更はPCで行います", 403);
+    if (versionOf(after, mcpAfter) === versionOf(before, mcpBefore)) return;
+    run(ctx.db, "DELETE FROM permission_rules WHERE scope = ? AND target_id = ?", t.scope, t.id);
+    const put = (kind: "command" | "mcp", pattern: string, action: PermissionAction, outside: boolean, sort: number) =>
       run(
         ctx.db,
-        "INSERT INTO permission_rules (id, scope, target_id, kind, pattern, action, outside, sort, created_at) VALUES (?, ?, ?, 'command', ?, ?, ?, ?, ?)",
+        "INSERT INTO permission_rules (id, scope, target_id, kind, pattern, action, outside, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         newId("rule"),
         t.scope,
         t.id,
-        r.pattern,
-        r.action,
-        r.outside ? 1 : 0,
-        i,
+        kind,
+        pattern,
+        action,
+        outside ? 1 : 0,
+        sort,
         now(),
       );
+    after.forEach((r, i) => {
+      put("command", r.pattern, r.action, r.outside, i);
+    });
+    mcpAfter.forEach((r, i) => {
+      put("mcp", mcpPattern(r), r.action, false, i);
     });
     const text = (r: PermissionRule) =>
       `${r.pattern}（${PERMISSION_ACTION_LABEL[r.action]}${r.outside ? "・サンドボックスの外" : ""}）`;
-    const had = new Set(before.map(text));
-    const has = new Set(after.map(text));
-    const added = after.map(text).filter((x) => !had.has(x));
-    const removed = before.map(text).filter((x) => !has.has(x));
+    const mcpText = (r: McpRule) =>
+      `MCP「${mcpServerLabel(r.server)}」${r.tool ? `の ${r.tool}` : "全体"}（${PERMISSION_ACTION_LABEL[r.action]}）`;
+    const had = [...before.map(text), ...mcpBefore.map(mcpText)];
+    const has = [...after.map(text), ...mcpAfter.map(mcpText)];
+    const added = has.filter((x) => !had.includes(x));
+    const removed = had.filter((x) => !has.includes(x));
     addHistory(ctx, {
       kind: "permission_rules",
       summary: `許可ルールを変更（${t.scope === "company" ? name : `「${name}」`}）：${[
@@ -183,6 +289,8 @@ export interface RunRules {
   deny: string[];
   /** サンドボックスの外で動かすコマンド */
   outside: string[];
+  /** MCP の操作（Claude Code の書き方。mcp__<MCP> か mcp__<MCP>__<操作>） */
+  mcp: { allow: string[]; ask: string[]; deny: string[] };
   /** Manual のとき、CEOへの確認に回すために「確認」として渡すコマンド（CEOが「確認」にしたものではない） */
   promptOnly: string[];
 }
@@ -197,10 +305,15 @@ export function rulesForRun(
   o: { employeeId: string; runId: string; manual: boolean; fence: Fence; external: string },
 ): RunRules {
   const p = one<{ project_id: string }>(db, "SELECT project_id FROM project_runs WHERE id = ?", o.runId);
-  const list = [
-    ...rows(db, { scope: "company", id: "" }),
-    ...rows(db, { scope: "employee", id: o.employeeId }),
-    ...(p ? rows(db, { scope: "project", id: p.project_id }) : []),
+  const targets: RuleTarget[] = [
+    { scope: "company", id: "" },
+    { scope: "employee", id: o.employeeId },
+    ...(p ? [{ scope: "project" as const, id: p.project_id }] : []),
+  ];
+  const list = targets.flatMap((t) => rows(db, t));
+  const mcpList = targets.flatMap((t) => mcpRows(db, t));
+  const mcpOf = (a: McpRule["action"]) => [
+    ...new Set(mcpList.filter((r) => r.action === a).map((r) => mcpRuleText(r))),
   ];
   const of = (a: PermissionAction) => [...new Set(list.filter((r) => r.action === a).map((r) => r.pattern))];
   // 外部送信の制限があるときと、サンドボックスなしのときは、外で動かすコマンドの一覧を使わない（Q136 (6)）
@@ -209,7 +322,8 @@ export function rulesForRun(
   const allow = of("allow");
   const ask = of("ask");
   const promptOnly = o.manual ? outside.filter((c) => !allow.includes(c) && !ask.includes(c)) : [];
-  return { allow, ask, deny: of("deny"), outside, promptOnly };
+  const mcp = { allow: mcpOf("allow"), ask: mcpOf("ask"), deny: mcpOf("deny") };
+  return { allow, ask, deny: of("deny"), outside, promptOnly, mcp };
 }
 
 const glob = (pattern: string) => {
@@ -227,6 +341,10 @@ const parts = (command: string) => [command.trim(), ...command.split(/&&|\|\||[;
 /** コマンドがルールに当たるか。つないだコマンドは、どれか1つでも当たれば当たるとみなす */
 export const matchesAny = (patterns: readonly string[], command: string) =>
   patterns.some((p) => parts(command).some((c) => glob(p).test(c)));
+
+/** MCP の操作が、ルール（その操作か、その MCP 全体）に当たるか */
+export const matchesMcp = (patterns: readonly string[], tool: string) =>
+  patterns.some((p) => tool === p || tool.startsWith(`${p}__`));
 
 /** つなぎや置き換えのない1つのコマンドが、ルールに当たるか（通す側に使う） */
 export const matchesPlain = (patterns: readonly string[], command: string) =>

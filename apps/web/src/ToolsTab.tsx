@@ -5,7 +5,6 @@ import type {
   GodotSetupView,
   IosStatus,
   IphoneSetupView,
-  ToolCapability,
   ToolKind,
   UnitySetupView,
 } from "@aidc/shared";
@@ -13,7 +12,7 @@ import { splitGithubCapability, TOOL_KIND_LABEL, TOOL_KINDS, toolCapability } fr
 import { type ReactNode, useId, useState } from "react";
 import { CAPS } from "./AccessTab.tsx";
 import { call, errorText, useLive } from "./api.ts";
-import { useClaudeTools } from "./ClaudeTools.tsx";
+import { type ToolsDraft, toolOn, useClaudeTools } from "./ClaudeTools.tsx";
 import { useApp } from "./context.tsx";
 import { ExpoSettings } from "./ExpoGo.tsx";
 import { GithubSettings } from "./GithubSettings.tsx";
@@ -85,9 +84,9 @@ export function ToolsTab({
   set,
   skills,
   onOpen,
-}: TabProps & { skills: ToolCapability[] | undefined; onOpen(v: ToolId | ToolKind): void }) {
+}: TabProps & { skills: ToolsDraft | undefined; onOpen(v: ToolId | ToolKind): void }) {
   const claude = useClaudeTools();
-  const allowed = skills ?? claude.data?.allowed ?? [];
+  const picked = skills ?? claude.data;
   const id = useId();
   const ready = useReady();
   const { org, nav } = useApp();
@@ -176,14 +175,15 @@ export function ToolsTab({
         </ul>
       </section>
       <section className="section">
-        <SectionHead title="スキル・プラグイン・MCP" note="あなたの Claude Code にあるものから選びます。" />
+        <SectionHead
+          title="スキル・プラグイン・MCP"
+          note="あなたの Claude Code にあるスキルとプラグインは、初めから全員が使えます。MCP は選んだものだけを許可します。"
+        />
         <Notice text={claude.error} />
         {claude.data &&
           TOOL_KINDS.map((k) => {
             const all = claude.data?.tools.filter((x) => x.kind === k) ?? [];
-            const ok = all.filter(
-              (x) => allowed.includes(toolCapability(k, "*")) || allowed.includes(toolCapability(k, x.name)),
-            ).length;
+            const ok = all.filter((x) => picked && toolOn(picked, k, x.name)).length;
             const fresh = all.filter((x) => x.isNew).length;
             return (
               <OpenRow

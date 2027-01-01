@@ -8,12 +8,14 @@ import {
   GITHUB_LEVEL_LABEL,
   githubCapability,
   isBasicCapability,
+  isOffKind,
   isToolCapability,
   splitGithubCapability,
+  splitToolCapability,
   stopsWithExternal,
   type ToolCapability,
 } from "@aidc/shared";
-import { companyTools, toolAllowed, toolLabel, toolList } from "./claude-tools.ts";
+import { defaultTools, toolAllowed, toolLabel, toolList } from "./claude-tools.ts";
 import { capGithub, githubEnabled, repoSetting } from "./connections.ts";
 import { settingValue } from "./setting-values.ts";
 import { all, one } from "./util.ts";
@@ -113,15 +115,28 @@ export function ownCapabilities(db: DatabaseSync, employeeId: string): Capabilit
   return capabilityList(e?.capabilities);
 }
 
-/** 役割に付くスキル・プラグイン・MCP と、社員ごとに外した道具（Q125） */
-export function roleTools(db: DatabaseSync, employeeId: string): { tools: ToolCapability[]; off: ToolCapability[] } {
-  const r = one<{ tools: string | null; off: string }>(
+/** 役割に付く MCP、役割で外したスキルとプラグイン、社員ごとに外した道具（Q125） */
+export function roleTools(
+  db: DatabaseSync,
+  employeeId: string,
+): { tools: ToolCapability[]; roleOff: ToolCapability[]; off: ToolCapability[] } {
+  const r = one<{ tools: string | null; role_off: string | null; off: string }>(
     db,
-    "SELECT r.tools, e.tools_off AS off FROM employees e LEFT JOIN roles r ON r.id = e.role_id AND r.deleted_at IS NULL WHERE e.id = ?",
+    "SELECT r.tools, r.tools_off AS role_off, e.tools_off AS off FROM employees e LEFT JOIN roles r ON r.id = e.role_id AND r.deleted_at IS NULL WHERE e.id = ?",
     employeeId,
   );
-  return { tools: toolList(r?.tools), off: toolList(r?.off) };
+  return {
+    tools: toolList(r?.tools).filter((c) => !isDefaultTool(c)),
+    roleOff: toolList(r?.role_off),
+    off: toolList(r?.off),
+  };
 }
+
+/** 初めから全員が使える種類（スキルとプラグイン）の権限か。役割と社員には持たせず、外したものだけを覚える */
+export const isDefaultTool = (c: string) => {
+  const t = splitToolCapability(c);
+  return t !== undefined && isOffKind(t.kind);
+};
 
 /** プロジェクトの権限（申請で足した、その回の間だけその社員が持つ権限） */
 export function runGrants(db: DatabaseSync, runId: string, employeeId: string): Capability[] {
@@ -158,7 +173,10 @@ export function effectiveCapabilities(
   };
   const role = roleTools(db, o.employeeId);
   add(role.tools, "role");
-  add(ownCapabilities(db, o.employeeId), "employee");
+  add(
+    ownCapabilities(db, o.employeeId).filter((c) => !isDefaultTool(c)),
+    "employee",
+  );
   // 社員ごとに外した道具は、役割から付いたものと社員に足したものから外す（プロジェクトで足したものは外さない）
   for (const c of role.off) {
     const from = found.get(c);
@@ -166,14 +184,14 @@ export function effectiveCapabilities(
     from?.delete("employee");
     if (from?.size === 0) found.delete(c);
   }
+  add(defaultTools(db, [...role.roleOff, ...role.off]), "company");
   if (o.runId) {
     add(runGrants(db, o.runId, o.employeeId), "project");
   }
   add(o.extra ?? [], "project");
   const app = appCapabilities(db);
   const mode = externalMode(db);
-  const company = companyTools(db);
-  const order: CapabilitySource[] = ["role", "employee", "project"];
+  const order: CapabilitySource[] = ["company", "role", "employee", "project"];
   // 接続の権限は、設定 › ツールの GitHub の設定と外部への送信のスイッチで抑える（読み取りのみなら「読む」に下げる）
   const capped = new Map<Capability, Set<CapabilitySource>>();
   for (const [c, from] of found) {
@@ -182,7 +200,7 @@ export function effectiveCapabilities(
     // スキル・プラグイン・MCP は、会社全体で使わせてよいものだけ。MCP とプラグインは外へ送りうるため、外部への送信を
     // 「権限に従う」にしているときだけ使える（Q125）
     else if (isToolCapability(c))
-      use = toolAllowed(company, c) && (c.startsWith("skill:") || mode === "all") ? c : undefined;
+      use = toolAllowed(db, c) && (c.startsWith("skill:") || mode === "all") ? c : undefined;
     else if (!app.includes(c) || (stopsWithExternal(c) && mode === "none")) use = undefined;
     if (!use) continue;
     const set = capped.get(use) ?? new Set();
@@ -216,7 +234,7 @@ export function judge(
   }
   // スキル・プラグイン・MCP：会社全体で使わせてよいものだけ。MCP とプラグインは外部送信の制限が「権限に従う」のときだけ（Q125）
   if (isToolCapability(c)) {
-    if (!toolAllowed(companyTools(db), c)) return { ok: false, reason: "tools" };
+    if (!toolAllowed(db, c)) return { ok: false, reason: "tools" };
     if (!c.startsWith("skill:") && externalMode(db) !== "all") return { ok: false, reason: "external" };
     return { ok: true };
   }
@@ -233,8 +251,7 @@ export function judgeText(r: JudgeReason) {
     connection:
       "設定 › ツールの GitHub で、このリポジトリを登録していないか、段階の上限を超えています（CEOが設定を変えない限り使えません）",
     app: "設定 › ツールで、アプリ全体で止めている操作です（CEOが設定を変えない限り使えません）",
-    tools:
-      "設定 › ツールの「スキル・プラグイン・MCP」で、許可するものに入っていません（CEOが設定を変えない限り使えません）",
+    tools: "設定 › ツールの「スキル・プラグイン・MCP」で、社員に使わせていません（CEOが設定を変えない限り使えません）",
     external: "設定 › 権限で、外部への送信を止めています（CEOが設定を変えない限り使えません）",
   }[r];
 }

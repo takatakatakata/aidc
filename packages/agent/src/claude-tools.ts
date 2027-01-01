@@ -22,9 +22,11 @@ export interface FoundSkill {
   dir: string;
 }
 export interface FoundPlugin {
-  /** <名前>@<マーケットプレイス> */
+  /** <名前>@<マーケットプレイス>（claude.ai から同期したものは <名前>@synced） */
   id: string;
   dir: string;
+  /** 中の MCP の、Claude Code での名前（plugin:<プラグイン>:<名前>）。分からなければ undefined */
+  servers?: string[];
 }
 export interface FoundMcp {
   name: string;
@@ -101,6 +103,30 @@ export function findPlugins(home = claudeHome()): FoundPlugin[] {
       .sort((a, b) => a.id.localeCompare(b.id));
   } catch {
     return [];
+  }
+}
+
+/**
+ * `claude plugin list --json` の出力から、使えるプラグインの名前・置き場・中の MCP の名前を取り出す（claude.ai から同期したものも
+ * 出る。技術検証 M27 t4）。MCP の中身（住所・合言葉の入りうる所）は読まない。組み込みのもの、プロジェクトの範囲のもの、
+ * 無効にしたものは除く。形が違えば undefined
+ */
+export function parsePluginList(json: string): FoundPlugin[] | undefined {
+  try {
+    const list = JSON.parse(json) as unknown;
+    if (!Array.isArray(list)) return undefined;
+    return list
+      .flatMap((x): FoundPlugin[] => {
+        const p = (x ?? {}) as Record<string, unknown>;
+        if (typeof p.id !== "string" || typeof p.installPath !== "string" || p.enabled !== true) return [];
+        if (p.id.endsWith("@builtin") || p.scope === "project" || p.scope === "local") return [];
+        const ns = typeof p.mcpServerNamespace === "string" ? p.mcpServerNamespace : p.id.replace(/@.*$/, "");
+        const servers = p.mcpServers && typeof p.mcpServers === "object" ? Object.keys(p.mcpServers) : [];
+        return [{ id: p.id, dir: p.installPath, servers: servers.map((n) => `plugin:${ns}:${n}`) }];
+      })
+      .sort((a, b) => a.id.localeCompare(b.id));
+  } catch {
+    return undefined;
   }
 }
 

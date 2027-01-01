@@ -692,7 +692,7 @@ export function managerPrompt(
       fenceLine(db, runId),
     );
     lines.push(
-      "メンバーに CEOのスキル・プラグイン・MCPが要るときは、付いている人に任せる。誰にも付いていなければ、権限の依頼でCEOに頼む（skill:<名前>・plugin:<名前>・mcp:<名前>）",
+      "CEOのスキルとプラグインは、外されていなければ全員が使える。MCP は付いている人だけが使えるので、その人に任せる。要る人に付いていなければ、権限の依頼でCEOに頼む（skill:<名前>・plugin:<名前>・mcp:<名前>）",
     );
     lines.push(...godotLines(godot, fenceOf(db, runId)), ...unityLines(unity, fenceOf(db, runId)));
     lines.push(...toolBlock(mine));

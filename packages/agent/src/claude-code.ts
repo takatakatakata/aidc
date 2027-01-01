@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname } from "node:path";
 import type { AgentStatus } from "@aidc/shared";
-import { parseMcpList } from "./claude-tools.ts";
+import { parseMcpList, parsePluginList } from "./claude-tools.ts";
 import type { AgentConnector, AgentRunRequest } from "./connector.ts";
 import { type AgentEvent, createLineParser, NOT_LOGGED_IN_MESSAGE, toEvents } from "./events.ts";
 import { locateClaude } from "./locate.ts";
@@ -37,6 +37,9 @@ export const ASK_UNSANDBOXED_HOOK = askHook(true);
 /** AIDC に問い合わせるフックを掛ける道具 */
 export const HOOK_TOOLS = "Bash|Write|Edit|MultiEdit|NotebookEdit|WebFetch|Read|Glob|Grep";
 
+/** CEOの MCP を渡すときに、フックを掛け足す道具（「今後も許可」した操作を通す。AIDC の道具は除く。技術検証 M27 t4） */
+export const MCP_HOOK_TOOLS = "|mcp__(?!aidc__).*";
+
 /** UltraCode で渡す道具（Q127） */
 export const WORKFLOW_TOOL = "Workflow";
 
@@ -48,13 +51,18 @@ export const WORKFLOW_HOOK_TOOLS = "|mcp__aidc__.*";
 
 /**
  * Claude Code に足す環境変数を組み立てる。UltraCode のときは、1つのワークフローで同時に動くサブエージェントの数を抑える
- * （既定は min(16, CPU数−2)。技術検証 UltraCode t1）。足すものがなければ undefined（親の環境をそのまま使う）
+ * （既定は min(16, CPU数−2)。技術検証 UltraCode t1）。MCP を渡すときは、つながるのを待ってから始めさせる（公式の変数。最長5秒。
+ * 待たないと、遅れてつながるコネクタの名前が始まりの知らせに出ない。技術検証 M27 t4）。足すものがなければ undefined（親の環境をそのまま使う）
  */
 export function buildEnv(request: AgentRunRequest): Record<string, string | undefined> | undefined {
-  if (!request.workflow) return request.env;
+  const mcp = request.claudeTools?.mcp;
+  if (!request.workflow && !mcp) return request.env;
   return {
     ...request.env,
-    CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS: String(request.workflow.maxConcurrentAgents),
+    ...(mcp && { MCP_CONNECTION_NONBLOCKING: "0" }),
+    ...(request.workflow && {
+      CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS: String(request.workflow.maxConcurrentAgents),
+    }),
   };
 }
 
@@ -72,7 +80,8 @@ export function buildArgs(request: AgentRunRequest): string[] {
   args.push("--setting-sources", "");
   // スキルを渡さないときは、スキルとコマンドをすべて消す（渡すときは組み込みのスキルだけを設定で消す）
   if (!cc?.skills) args.push("--disable-slash-commands");
-  // MCP を渡さないときは、AIDC の道具だけにする。渡すときは許すものの一覧で絞る（コネクタも止まる。t4）
+  // MCP を渡さないときは、AIDC の道具だけにする（プラグインの中の MCP も読まれない）。渡すときは、使わせないものを名前で止める。
+  // 使ってよいものを挙げる形（allowedMcpServers）は、URL を1つ挙げると AIDC の道具が止まるため使わない（技術検証 M27 t4）
   if (!cc?.mcp) args.push("--strict-mcp-config");
   for (const dir of cc?.pluginDirs ?? []) args.push("--plugin-dir", dir);
   if (request.partial) args.push("--include-partial-messages");
@@ -96,7 +105,6 @@ export function buildArgs(request: AgentRunRequest): string[] {
     ...(request.sandbox ? ["Bash"] : []),
     ...area,
     ...(cc?.skills ? ["Skill"] : []),
-    ...(cc?.allow ?? []),
     // ワークフローの起動は、権限を付けたことを承認とみなして確認なしで許す（Q127。起動したことは操作の記録に残す）
     ...(request.workflow && !request.allowedTools?.includes(WORKFLOW_TOOL) ? [WORKFLOW_TOOL] : []),
   ];
@@ -134,12 +142,7 @@ export function buildArgs(request: AgentRunRequest): string[] {
       enableWorkflows: true,
       workflowSizeGuideline: request.workflow.sizeGuideline,
     });
-  if (cc?.mcp && !("all" in cc.mcp))
-    settings.allowedMcpServers = [
-      { serverName: "aidc" },
-      ...cc.mcp.names.map((serverName) => ({ serverName })),
-      ...cc.mcp.urls.map((serverUrl) => ({ serverUrl })),
-    ];
+  if (cc?.mcp?.denied.length) settings.deniedMcpServers = cc.mcp.denied.map((serverName) => ({ serverName }));
   const hooks: { matcher: string; hooks: { type: "command"; command: string; timeout?: number }[] }[] = [];
   // サンドボックスの外で実行する指定は必ず確認に回す。AIDC に問い合わせるフックが失敗しても効くよう、node を使わずに見分ける（技術検証 M18 t2 H3）
   const unsandboxed = request.sandbox && request.askUnsandboxed && request.permissionPromptTool;
@@ -149,7 +152,7 @@ export function buildArgs(request: AgentRunRequest): string[] {
   // ないときは grep のフックで確認に回す
   if (request.hookCommand)
     hooks.push({
-      matcher: request.workflow ? HOOK_TOOLS + WORKFLOW_HOOK_TOOLS : HOOK_TOOLS,
+      matcher: HOOK_TOOLS + (cc?.mcp ? MCP_HOOK_TOOLS : "") + (request.workflow ? WORKFLOW_HOOK_TOOLS : ""),
       hooks: [
         {
           type: "command",
@@ -323,6 +326,18 @@ export class ClaudeCodeConnector implements AgentConnector {
       );
     });
     return r.ok ? parseMcpList(r.stdout) : undefined;
+  }
+
+  /** `claude plugin list --json` で、CEOが入れたプラグイン（claude.ai から同期したものも）を調べる（1秒ほど。Q125） */
+  async listPlugins() {
+    const command = this.resolve();
+    if (!command) return undefined;
+    const r = await new Promise<{ ok: boolean; stdout: string }>((resolve) => {
+      execFile(command, ["plugin", "list", "--json"], { timeout: 20_000, cwd: tmpdir() }, (err, stdout) =>
+        resolve({ ok: !err, stdout: String(stdout) }),
+      );
+    });
+    return r.ok ? parsePluginList(r.stdout) : undefined;
   }
 
   stopLeftover(pid: number) {

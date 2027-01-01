@@ -1368,6 +1368,48 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE op_confirms ADD COLUMN by_rule INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    version: 42,
+    description:
+      "スキルとプラグインは初めから全員が使え、使わせないものを外す。MCP の操作の名前を覚える（Q125・Q135、M27 段階C）",
+    sql: `
+      -- MCP の操作の名前（社員が使ったときに Claude Code が返す一覧から覚える。設定や合言葉は持たない）。
+      -- server は Claude Code での MCP の名前（プラグインの中のものは plugin:<プラグイン>:<名前>）
+      CREATE TABLE mcp_tools (
+        server    TEXT NOT NULL,
+        tool      TEXT NOT NULL,
+        last_seen TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        PRIMARY KEY (server, tool)
+      ) STRICT;
+      -- プラグインの中の MCP の名前（JSON の配列）
+      ALTER TABLE claude_tools ADD COLUMN servers TEXT NOT NULL DEFAULT '[]';
+      -- 役割で外したスキルとプラグイン（skill:<名前>・plugin:<id>）。tools には MCP だけを入れる
+      ALTER TABLE roles ADD COLUMN tools_off TEXT NOT NULL DEFAULT '[]';
+      -- CEOへの1回だけのお知らせ（閉じたら出さない）
+      CREATE TABLE notices (
+        id         TEXT PRIMARY KEY,
+        kind       TEXT NOT NULL,
+        body       TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        closed_at  TEXT
+      ) STRICT;
+
+      -- 使い始めている会社だけに、切り替えたことを知らせる
+      INSERT INTO notices (id, kind, body)
+        SELECT 'tools-default', 'tools-default',
+               'Claude Code に入れたスキルとプラグインは、社員の全員が使える形に変わりました。社員ごとに外していたものは、外したままです。使わせないものは、設定 › ツールで外せます。'
+         WHERE EXISTS (SELECT 1 FROM employees WHERE position IN ('manager', 'member'));
+      -- スキルとプラグインは「許可」を持たない（社員ごとに外したもの＝tools_off はそのまま残す）
+      UPDATE settings SET value = (SELECT coalesce(json_group_array(j.value), '[]') FROM json_each(settings.value) j WHERE j.value LIKE 'mcp:%')
+       WHERE key = 'access.claudeTools' AND json_valid(value);
+      UPDATE roles SET tools = (SELECT coalesce(json_group_array(j.value), '[]') FROM json_each(roles.tools) j WHERE j.value LIKE 'mcp:%')
+       WHERE json_valid(tools);
+      UPDATE employees SET capabilities = (
+          SELECT coalesce(json_group_array(j.value), '[]') FROM json_each(employees.capabilities) j
+           WHERE j.value NOT LIKE 'skill:%' AND j.value NOT LIKE 'plugin:%')
+       WHERE json_valid(capabilities) AND (capabilities LIKE '%"skill:%' OR capabilities LIKE '%"plugin:%');
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

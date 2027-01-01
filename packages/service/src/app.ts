@@ -24,6 +24,7 @@ import {
   chromeSetupView,
   claimPairing,
   claudeToolsView,
+  closeNotice,
   commandUses,
   createDepartment,
   createFromDraft,
@@ -71,6 +72,7 @@ import {
   listFormDrafts,
   maskEverywhere,
   moveToTrash,
+  notices,
   OperationError,
   opConfirms,
   opConfirmView,
@@ -1084,21 +1086,27 @@ export function createApp(deps: AppDeps) {
     return c.json(queries.project(db(), c.req.param("id")));
   });
   // 設定 › ツール › スキル・プラグイン・MCP（Q125）。スキルとプラグインは開くたびに探し直す。MCP は CEO が探すときだけ
-  app.get("/api/claude-tools", (c) => {
-    scanLocalTools(ctx(c));
+  app.get("/api/claude-tools", async (c) => {
+    scanLocalTools(ctx(c), { plugins: await deps.agent.listPlugins?.() });
     return c.json(claudeToolsView(db()));
   });
   app.post("/api/claude-tools/scan", async (c) => {
     pcOnlyRoute(c, "スキル・プラグイン・MCP を探す操作");
-    scanLocalTools(ctx(c));
+    scanLocalTools(ctx(c), { plugins: await deps.agent.listPlugins?.() });
     recordMcp(ctx(c), await deps.agent.listMcp?.());
     return c.json(claudeToolsView(db()));
   });
   app.put("/api/claude-tools", async (c) => {
     pcOnlyRoute(c, "社員に許可する道具の変更");
     const b = await json(c);
-    setCompanyTools(ctx(c), { allowed: b.allowed, version: Number(b.version) });
+    setCompanyTools(ctx(c), { allowed: b.allowed, off: b.off, version: Number(b.version) });
     return c.json(claudeToolsView(db()));
+  });
+  // CEOへの1回だけのお知らせ
+  app.get("/api/notices", (c) => c.json(notices(db())));
+  app.post("/api/notices/:id/close", (c) => {
+    closeNotice(ctx(c), c.req.param("id"));
+    return c.json({ ok: true });
   });
   app.put("/api/projects/:id/fence", async (c) => {
     const b = await json(c);
@@ -1126,7 +1134,7 @@ export function createApp(deps: AppDeps) {
       savePermissionRules(
         ctx(c),
         ruleTarget(c),
-        { rules: b.rules, version: b.version },
+        { rules: b.rules, mcp: b.mcp, version: b.version },
         { desktop: c.get("client").kind === "desktop" },
       ),
     );

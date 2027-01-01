@@ -1,4 +1,5 @@
 import type { AgentMode, AgentStatus } from "@aidc/shared";
+import type { FoundPlugin } from "./claude-tools.ts";
 import type { AgentEvent } from "./events.ts";
 
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
@@ -104,10 +105,12 @@ export interface ClaudeToolsRequest {
   pluginDirs: string[];
   /** スキルを使わせるか（Skill の道具を渡す） */
   skills: boolean;
-  /** MCP とコネクタ：all すべて／選んだものだけ（名前と、コネクタの URL）。省略すると渡さない */
-  mcp?: { all: true } | { names: string[]; urls: string[] };
-  /** 確認なしで使わせる道具の決まり（mcp__<名前> など） */
-  allow: string[];
+  /**
+   * CEOの MCP・コネクタと、プラグインの中の MCP を使わせるか。省略すると AIDC の道具だけにする。
+   * denied は使わせない MCP の名前（Claude Code の deniedMcpServers。技術検証 M27 t4）。ここに無い新しい MCP がつながったことは、
+   * 始まりの知らせ（started の mcpServers）で見分ける
+   */
+  mcp?: { denied: string[] };
 }
 
 export interface AgentConnector {
@@ -115,6 +118,8 @@ export interface AgentConnector {
   status(): Promise<AgentStatus>;
   /** CEOが Claude Code に足した MCP とコネクタの名前（Q125）。分からなければ undefined */
   listMcp?(): Promise<{ name: string; url?: string }[] | undefined>;
+  /** CEOが Claude Code に入れたプラグイン（Q125）。分からなければ undefined */
+  listPlugins?(): Promise<FoundPlugin[] | undefined>;
   run(request: AgentRunRequest): AsyncIterable<AgentEvent>;
   /**
    * AIDCが落ちたあとに残った実行（プロセスのグループ）を止める。再起動時の復旧で使う（T3）。

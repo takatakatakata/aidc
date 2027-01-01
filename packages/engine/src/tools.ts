@@ -116,6 +116,8 @@ export type Caller = {
   askDomains?: boolean;
   /** 今回の起動に効く許可ルールと、サンドボックスの外で動かすコマンド（Q135・Q136） */
   rules?: RunRules;
+  /** つながってよい MCP（RunTools.expected）。undefined なら、どれでもよいか、MCP を渡していない（Q125） */
+  mcpExpected?: string[];
   /** フックで許した操作の印（それでも確認が届いたら「確認」のルールに当たっている。Q135 (4)） */
   hookAllowed?: Set<string>;
   /** フックの中でCEOが許した操作の印（すぐあとに同じ操作の確認が届いても、2回聞かない） */

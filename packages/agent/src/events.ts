@@ -24,7 +24,14 @@ export interface LimitWindow {
 export type FinishReason = "completed" | "aborted" | "not-logged-in" | "limit" | "error";
 
 export type AgentEvent =
-  | { kind: "started"; sessionId?: string; model?: string; tools?: string[] }
+  | {
+      kind: "started";
+      sessionId?: string;
+      model?: string;
+      tools?: string[];
+      /** つながった MCP（AIDC の道具・プラグインの中のものも含む） */
+      mcpServers?: { name: string; status: string }[];
+    }
   /** 起動したプロセス（グループの番号）。AIDCが落ちたときに、再起動後に探して止めるために記録する */
   | { kind: "process"; pid: number }
   /** 文章の途中経過（--include-partial-messages のときだけ届く） */
@@ -107,6 +114,11 @@ export function toEvents(m: StreamMessage): AgentEvent[] {
         sessionId: str(m.session_id),
         model: str(m.model),
         tools: Array.isArray(m.tools) ? (m.tools as string[]) : undefined,
+        ...(Array.isArray(m.mcp_servers) && {
+          mcpServers: (m.mcp_servers as { name?: unknown; status?: unknown }[]).flatMap((s) =>
+            typeof s?.name === "string" ? [{ name: s.name, status: str(s.status) ?? "" }] : [],
+          ),
+        }),
       },
     ];
   }

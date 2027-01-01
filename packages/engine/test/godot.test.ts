@@ -138,7 +138,7 @@ describe("Godot を社員に使わせる", () => {
     const dir = temp("godot-run");
     const own = [{ name: "godot", content: GODOT_SKILL }];
     const req = claudeToolsFor(store.db, ["command"], { dir, external: "all", home, own });
-    expect(req).toMatchObject({ skills: true, allow: [] });
+    expect(req).toMatchObject({ skills: true });
     expect(req?.pluginDirs).toEqual([join(dir, "aidc-tools")]);
     expect(readFileSync(join(dir, "aidc-tools", "skills", "godot", "SKILL.md"), "utf8")).toBe(GODOT_SKILL);
     expect(claudeToolsFor(store.db, ["command"], { dir, external: "all", home })).toBeUndefined();

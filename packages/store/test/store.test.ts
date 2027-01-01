@@ -424,6 +424,38 @@ describe("openStore", () => {
     s.close();
   });
 
+  it("スキルとプラグインを全員が使える形に変え、社員ごとに外したものと MCP の選択は残す（版42）", () => {
+    const path = tempDb();
+    const before = openStore(
+      path,
+      migrations.filter((m) => m.version < 42),
+    );
+    before.db.exec(`
+      INSERT OR REPLACE INTO settings (key, value) VALUES ('access.claudeTools', '["mcp:notes","plugin:*","skill:pdf"]');
+      INSERT INTO roles (id, name, position, tools) VALUES ('r', '役割', 'member', '["mcp:notes","skill:pdf"]');
+      INSERT INTO employees (id, handle, name, position, role_id, capabilities, tools_off) VALUES
+        ('a', 'a', 'a', 'member', 'r', '["web","skill:*","mcp:notes","plugin:x@m"]', '["skill:pdf","mcp:notes"]'),
+        ('b', 'b', 'b', 'member', 'r', '["web"]', '[]');
+    `);
+    before.close();
+    const after = openStore(path);
+    const get = (sql: string) =>
+      after.db
+        .prepare(sql)
+        .all()
+        .map((r) => Object.values(r)[0]);
+    expect(get("SELECT value FROM settings WHERE key = 'access.claudeTools'")).toEqual(['["mcp:notes"]']);
+    expect(get("SELECT tools FROM roles WHERE id = 'r'")).toEqual(['["mcp:notes"]']);
+    expect(get("SELECT capabilities FROM employees ORDER BY id")).toEqual(['["web","mcp:notes"]', '["web"]']);
+    expect(get("SELECT tools_off FROM employees ORDER BY id")).toEqual(['["skill:pdf","mcp:notes"]', "[]"]);
+    expect(get("SELECT kind FROM notices WHERE closed_at IS NULL")).toEqual(["tools-default"]);
+    after.close();
+    // 使い始めていない会社には知らせない
+    const fresh = openStore(":memory:");
+    expect(fresh.db.prepare("SELECT id FROM notices").all()).toEqual([]);
+    fresh.close();
+  });
+
   it("アプリより新しい版のデータは開かない", () => {
     const path = tempDb();
     openStore(path, [

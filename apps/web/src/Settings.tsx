@@ -2,7 +2,6 @@ import {
   type AgentStatus,
   type SettingsResponse,
   type SettingsValues,
-  type ToolCapability,
   type ToolKind,
   WORKFLOW_MAX_CONCURRENT,
 } from "@aidc/shared";
@@ -22,7 +21,7 @@ import {
   permissionModeText,
 } from "./AccessTab.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
-import { CompanyTools, toolsText } from "./ClaudeTools.tsx";
+import { CompanyTools, type ToolsDraft, toolsText } from "./ClaudeTools.tsx";
 import { type SettingsTab, UnsavedContext, useApp } from "./context.tsx";
 import { Backups, DataTab, Diagnostics, HistoryDelete, HistoryExport, historyDaysText, Secrets } from "./DataTab.tsx";
 import { when } from "./labels.ts";
@@ -79,6 +78,7 @@ const PLACE: Record<Key, Tab> = {
   "access.fence": "perm",
   "access.capabilities": "tools",
   "access.claudeTools": "tools",
+  "access.claudeToolsOff": "tools",
   "ai.manager.model": "model",
   "ai.manager.effort": "model",
   "ai.member.model": "model",
@@ -175,7 +175,8 @@ export const SETTING_LABELS: Record<Key, string> = {
   "access.external": "外部送信の制限",
   "access.permissionMode": "権限モード",
   "access.fence": "サンドボックス",
-  "access.claudeTools": "社員に許可するスキル・プラグイン・MCP",
+  "access.claudeTools": "社員に許可する MCP",
+  "access.claudeToolsOff": "社員に使わせないスキル・プラグイン",
   "access.policy": "Auto の拒否ルール",
   "data.historyDays": "業務履歴の保存期間",
   "data.maskPatterns": "APIキーなどの自動検出",
@@ -233,20 +234,29 @@ async function risksOf(values: Partial<SettingsValues>, now: SettingsValues): Pr
   return out;
 }
 
-export function SettingsSheet({ onBack, tab: initial = "perm" }: { onBack?: () => void; tab?: Tab }) {
+export function SettingsSheet({
+  onBack,
+  tab: initial = "perm",
+  tool,
+}: {
+  onBack?: () => void;
+  tab?: Tab;
+  /** ツールの分類の中で、初めから開いておく一覧 */
+  tool?: ToolKind;
+}) {
   const { nav, org, setGuard, leave } = useApp();
   departmentName = (id) => org?.departments.find((d) => d.id === id)?.name;
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
   const [tab, setTab] = useState<Tab>(
     shownTab(initial) ? initial : currentLayout() === "tablet" ? "device" : isPhone() ? "stop" : "perm",
   );
-  const [sub, setSub] = useState<Sub>();
+  const [sub, setSub] = useState<Sub | undefined>(tool);
   // 「開く」の先から戻ったら、開いたボタンにキーボードの位置を戻す
   const opened = useRef<Sub>(undefined);
   const tabsId = useId();
   const [draft, setDraft] = useState<Partial<SettingsValues>>({});
   // 自分の保存を持つ欄の書きかけ。ほかの分類へ移っても消えないよう、ここで持つ
-  const [skills, setSkills] = useState<ToolCapability[]>();
+  const [skills, setSkills] = useState<ToolsDraft>();
   const [company, setCompany] = useState<CompanyForm>();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   // トークンや機密値など、自分の保存を持つ欄の書きかけ。分類を移ると消えるため、移る前に尋ねる
@@ -589,7 +599,7 @@ function show(k: Key, v: string) {
   if (k === "access.external") return externalText(v);
   if (k === "access.permissionMode") return permissionModeText(v);
   if (k === "access.fence") return fenceText(v);
-  if (k === "access.claudeTools") return toolsText(v);
+  if (k === "access.claudeTools" || k === "access.claudeToolsOff") return toolsText(v);
   if (k === "access.policy") return v ? `${v.split("\n").filter(Boolean).length}行` : "なし";
   return v;
 }

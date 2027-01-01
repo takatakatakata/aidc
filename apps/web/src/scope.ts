@@ -24,7 +24,7 @@ export function scopeState(values: SettingsValues, gh?: GithubConnectionView) {
     // iOS での確認（Q119）は、Bash と合わせて使う（サンドボックス「標準」かサンドボックスなしのプロジェクトで）
     ios: caps.includes("ios") && command,
     github: !!gh?.registered && caps.includes("github") && !sendOff,
-    /** 社員に使わせてよいスキル・プラグイン・MCP の数（Q125。種類ごとの「すべて」も1つと数える） */
+    /** 社員に使わせてよい MCP の数（Q125。「すべて」も1つと数える） */
     claudeTools: (() => {
       try {
         return (JSON.parse(values["access.claudeTools"] ?? "[]") as string[]).length;

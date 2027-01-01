@@ -5,6 +5,7 @@ import { useLive } from "./api.ts";
 import { AppContext, type AppData, type MessageTarget, type SettingsTab, type SheetState, useApp } from "./context.tsx";
 import { isOpen, when } from "./labels.ts";
 import { Room as MsgRoom } from "./MessagePanel.tsx";
+import { CeoNotices } from "./Notices.tsx";
 import { isOpenOp, OpConfirmCard } from "./OpConfirmCard.tsx";
 import { standalone } from "./Push.tsx";
 import { type PhoneSize, phoneSize, setPhoneSize, setSwitchGuard } from "./phone.ts";
@@ -250,6 +251,7 @@ function Inbox({ open, error, loaded, focus }: { open: number; error?: string; l
           {error}
         </p>
       )}
+      <CeoNotices />
       {loaded && list.length === 0 && opList.length === 0 && <p className="ph-empty">対応待ちの依頼はありません。</p>}
       <div className="ph-cards">
         {opList.map((c) => (

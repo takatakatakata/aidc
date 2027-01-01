@@ -5,10 +5,11 @@ import {
   type PermissionRules,
   type SafetyDevice,
   splitGithubCapability,
+  toolCapability,
 } from "@aidc/shared";
 import { useId, useState } from "react";
 import { useLive } from "./api.ts";
-import { toolNamesOf } from "./ClaudeTools.tsx";
+import { toolOn, useClaudeTools } from "./ClaudeTools.tsx";
 import { capabilityLabel } from "./labels.ts";
 import { RulesRow } from "./PermissionRules.tsx";
 import { Field } from "./Projects.tsx";
@@ -382,7 +383,13 @@ export function Destinations({ value }: Pick<TabProps, "value">) {
   const wide = value("access.fence") !== "standard";
   const rules = useLive<PermissionRules>("/api/permission-rules/company", ["settings"]);
   const outside = rules.data?.rules.filter((r) => r.outside).map((r) => r.pattern) ?? [];
-  const ccTools = toolNamesOf(value("access.claudeTools")).filter((n) => !n.startsWith("skill:"));
+  const tools = useClaudeTools();
+  const ccTools =
+    tools.data?.tools.flatMap((t) =>
+      t.kind !== "skill" && t.present && tools.data && toolOn(tools.data, t.kind, t.name)
+        ? [toolCapability(t.kind, t.name)]
+        : [],
+    ) ?? [];
   const external = value("access.external");
   return (
     <section className="section">
@@ -390,7 +397,7 @@ export function Destinations({ value }: Pick<TabProps, "value">) {
         title="送信先の一覧"
         note={`送信許可が「${externalText(external)}」のときに、外部へ送る内容です。`}
       />
-      <Notice text={gh.error ?? expo.error ?? rules.error} />
+      <Notice text={gh.error ?? expo.error ?? rules.error ?? tools.error} />
       <table className="t">
         <thead>
           <tr>
@@ -475,7 +482,11 @@ export function Destinations({ value }: Pick<TabProps, "value">) {
                 <span className="muted">（{ccTools.map(capabilityLabel).join("、")}）</span>
               </td>
               <td>ツールごとに異なる</td>
-              <td>{external === "all" ? "ツールを付与した社員" : "なし（「権限に従う」のときだけ使用可）"}</td>
+              <td>
+                {external === "all"
+                  ? "プラグインは全員、MCP は付与した社員。操作は許可ルールと権限モードに従う"
+                  : "なし（「権限に従う」のときだけ使用可）"}
+              </td>
             </tr>
           )}
           {gh.error && !gh.data && (

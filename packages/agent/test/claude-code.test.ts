@@ -154,6 +154,11 @@ describe("UltraCode（Q127）", () => {
       GIT_AUTHOR_NAME: "美咲",
       CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS: "4",
     });
+    // MCP を渡すときは、つながるのを待ってから始めさせる。渡さなければ何も足さない
+    expect(buildEnv({ ...base, claudeTools: { pluginDirs: [], skills: false, mcp: { denied: [] } } })).toEqual({
+      MCP_CONNECTION_NONBLOCKING: "0",
+    });
+    expect(buildEnv({ ...base, claudeTools: { pluginDirs: [], skills: true } })).toBeUndefined();
   });
 
   it("規模の目安と同時に動く数をそのまま渡し、Workflow を二重に足さない", () => {

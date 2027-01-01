@@ -7,6 +7,7 @@ import { type MessageTarget, useApp } from "./context.tsx";
 import { DocChips } from "./FileBrowser.tsx";
 import { isOpen, MESSAGE_KIND, personName, projectState, when } from "./labels.ts";
 import { MessageText } from "./Markdown.tsx";
+import { CeoNotices } from "./Notices.tsx";
 import { isOpenOp, OpConfirmCard } from "./OpConfirmCard.tsx";
 import { isPhone } from "./phone.ts";
 import { bodyLines, RequestCard } from "./RequestCard.tsx";
@@ -359,6 +360,7 @@ function Inbox({ focusId }: { focusId?: string }) {
         </div>
       </div>
       <div className="timeline inbox-list">
+        <CeoNotices />
         {list.length === 0 && opList.length === 0 && <p className="empty">対応待ちの依頼はありません。</p>}
         {opList.map((c) => (
           <div key={c.id} className={c.id === focusId ? "inbox-entry focus" : "inbox-entry"}>
