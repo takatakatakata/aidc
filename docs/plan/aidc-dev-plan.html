@@ -2023,7 +2023,7 @@
     <tr><th scope="row">E 決めて消す</th><td>残すか外すかを CEO がまとめて決める。要らない道具を1つずつ、画面・設定・要件の記述と合わせて消す。最後に「標準で試す」を消す</td><td>単体試験と e2e、CEO の確認</td></tr>
     </tbody>
   </table></div>
-  <h3>段階D：すべてを標準に切り替える（2027年1月1日に組み直し）</h3>
+  <h3>段階D：すべてを標準に切り替える（対象と状況）</h3>
   <p>対象は、AIDC が社員の作業のために独自に作った道具と、CEO が使う関連のボタン。会社・部署・計画・受信箱など、組織として仕事を進める部分は AIDC の本体なので含めない（仮置き）。切り替えは「AIDC の独自の道具を渡さなくても、社員が標準の形で同じ仕事を最後まで終えられる」ことを、実際の AI の通しで確かめたら終わりとする。独自の道具は消さない。</p>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">番号</th><th scope="col">独自の道具</th><th scope="col">標準の形</th><th scope="col">いまの状況</th></tr></thead>
@@ -2034,13 +2034,13 @@
     <tr><th scope="row">D4</th><td>実機で確かめる（<code>check_on_device</code>）、iPhone にインストール</td><td><code>devicectl</code> のコマンド（入れる操作は「確認」）</td><td>選べる。一覧を読むところまで確認。入れる操作はまだ</td></tr>
     <tr><th scope="row">D5</th><td>ブラウザでの確認（<code>check_in_browser</code>）</td><td>Playwright のプラグイン、または公式のコマンド版</td><td>選べる。プラグインで通しを終えた。コマンド版は AI なしで、キーの押し続けと HTML を直接開くことができた</td></tr>
     <tr><th scope="row">D6</th><td>文字数を数える（<code>count_text</code>）、サーバーを止める（<code>stop_server</code>）</td><td><code>wc</code> などのコマンド、Claude Code の裏で動く作業の停止</td><td>まだ。調べてから切り替える</td></tr>
-    <tr><th scope="row">D7</th><td>GitHub（<code>github_*</code> の6つ）</td><td><code>git</code> と <code>gh</code> のコマンド</td><td>選べる。手元の仮のリポジトリへの push だけ確認。<code>gh</code> がこの Mac にない</td></tr>
+    <tr><th scope="row">D7</th><td>GitHub（<code>github_*</code> の6つ）</td><td><code>git</code> と <code>gh</code> のコマンド</td><td>選べる。手元の仮のリポジトリへの push だけ確認。6つの操作は、すべて標準のコマンドに当たるものがある（読む：<code>gh issue</code>・<code>gh pr</code>・<code>gh run</code>、送る：<code>git push</code>、PR・書き込み・マージ：<code>gh pr create</code>・<code>gh issue comment</code>・<code>gh pr merge</code>、タグ：<code>git tag</code> と <code>git push</code>）。<code>gh</code> がこの Mac にないため、通しは導入とログインのあと</td></tr>
     <tr><th scope="row">D8</th><td>Expo に公開</td><td>公式の <code>eas</code> コマンド（「確認」）</td><td>まだ。<code>eas</code> がこの Mac にない</td></tr>
     <tr><th scope="row">D9</th><td>素材棚の取り込み（<code>use_asset</code>）</td><td>素材のフォルダを読めるようにし、コマンドで写す</td><td>まだ。調べてから切り替える</td></tr>
     <tr><th scope="row">D10</th><td>プレビュー（<code>set_launch</code> と CEO のボタン）</td><td>既にある標準の形を探し、なければ AIDC から切り離してプラグインにする</td><td>まだ。「代わりがないので残す」としていたのを改めた</td></tr>
     </tbody>
   </table></div>
-  <p>順番：D1〜D6 は、いまこの Mac にあるもので進められる（D4 は端末の接続が要る）。D7・D8 は、CEO のログインが要る。D9・D10 は、標準の形を調べて案を作ってから進める。</p>
+  <p>順番：ブラウザの次は GitHub（D7）。CEO と決めていた順番のまま進める。番号は順番を表さない。D7・D8 は CEO のログイン、D4 は端末の接続が要る。D9・D10 は、標準の形を調べて案を作ってから進める。</p>
   <h3>作業リスト（段階B・C）</h3>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">番号</th><th scope="col">作業</th><th scope="col">完了の条件</th></tr></thead>
