@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "公開の確かめ",
+    "slug": "aidc-m27-expo-try",
+    "version": "1.0.0",
+    "orientation": "default",
+    "ios": { "supportsTablet": true }
+  }
+}

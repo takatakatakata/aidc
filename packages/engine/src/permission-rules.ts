@@ -393,7 +393,14 @@ export function commandUses(bins: { unity?: string; godot?: string } = {}): Comm
       : []),
     // 画面を写すには窓が要り、サンドボックスの中では開けない（技術検証 M27 t9）
     ...(bins.godot ? [{ key: "godot", label: "Godot", commands: [`${bins.godot} *`] }] : []),
-    { key: "expo", label: "Expo に公開", commands: ["eas *"] },
+    {
+      key: "expo",
+      label: "Expo に公開",
+      commands: ["eas *"],
+      // eas は、アプリの設定のプログラム（app.config.js など）を読んで動かす
+      warning:
+        "この Mac の Expo のログインで動くため、ほかのプロジェクトの公開や削除もできます。アプリの設定のプログラムも、サンドボックスの外で動きます。",
+    },
   ];
 }
 
@@ -444,6 +451,7 @@ export const TRIAL_LABEL: Record<StandardTrial, string> = {
   count: "文字数を数える",
   server: "サーバーを止める",
   preview: "プレビュー",
+  expo: "Expo に公開",
 };
 
 /** その権限が、標準で試している AIDC の道具のものか */

@@ -300,6 +300,10 @@ const TRIAL_HOW: Record<StandardTrial, string> = {
     "Bash の wc で数えます。改行を除く文字数：LC_ALL=en_US.UTF-8 tr -d '\\n' < ファイル | LC_ALL=en_US.UTF-8 wc -m。空白も除くときは '\\n' を '[:space:]' にします。行数：wc -l < ファイル。LC_ALL を付けないと、日本語を文字ではなくバイトで数えます。Bash がなければ、request_permission で command を申請します（部長は request_decision で CEO に依頼します）",
   preview:
     'CEO は、Claude のデスクトップアプリの Code タブで、作業フォルダを選んで新しいセッションを始め、「.claude/launch.json の（name）を起動して、ブラウザの欄で開いて」と送って触ります。メンバーは、作業フォルダの一番上の .claude/launch.json に起動のしかたを書きます（Bash では書けないので Write で書く）。形：{"version":"0.0.1","configurations":[{"name":"アプリの名前","runtimeExecutable":"npm","runtimeArgs":["run","dev"],"cwd":"アプリのフォルダ","port":4310,"env":{"PORT":"4310"}}]}。cwd は作業フォルダからの相対で、port には、そのサーバーが実際に待ち受ける番号を書きます。そのまま開ける HTML は、python3 -m http.server <port> --bind 127.0.0.1 で配る形にします。サーバーは 127.0.0.1 だけで待ち受け、画面からの接続先は開いている住所（location.host）から作ります。合言葉などの秘密の値は書きません。書いたら、同じコマンド・フォルダ・port・env で自分で起動し、画面が返って操作できることを確かめてから止めます',
+  expo:
+    "依頼に書かれているときだけ、Expo のアプリを CEO の Expo のアカウントに公開します。CEO は iPhone・iPad の Expo Go で開きます（Mac が止まっていても開ける）。「Expo にログインしない」「CEO がプロジェクトの「Expo に公開」を押す」という説明は、ここでは当てはまりません。ログインは CEO の Mac のものを使い、eas login と logout はしません。" +
+    '(1) 準備：npx expo install expo-updates。app.json に "runtimeVersion":{"policy":"sdkVersion"} を書きます（ほかの決め方だと Expo Go で開けない）。(2) Expo の側のプロジェクト：app.json に extra.eas.projectId がなければ、eas init --non-interactive で、依頼に書かれた slug のものを作り、updates.url に https://u.expo.dev/<projectId> を書きます。(3) ビルド：npx expo export --platform ios --output-dir dist をサンドボックスの中で行い、鍵や秘密の値が入っていないかを見ます。(4) 公開：アプリのフォルダで、eas update --skip-bundler --input-dir dist --branch main --platform ios --environment production --message "…" --non-interactive。(5) 報告：返ってきた Update group ID で、開く住所 exp://u.expo.dev/<projectId>/group/<Update group ID> を書き、Expo Go に同じアカウントでログインして開くこと、住所を知っている人はログインなしで中身を取れることを添えます。' +
+    "ほかの Expo のプロジェクト、アカウントの設定には触れません。公開したものやプロジェクトの削除は、依頼に書かれているときだけ行います",
   server: "裏で動かしたサーバーは、Claude Code の道具 TaskStop に、動かしたときに返った ID を渡して止めます",
 };
 

@@ -744,6 +744,7 @@ const TRIALS: Record<StandardTrial, { name: string; how: string; use?: string[] 
   count: { name: "文字数を数える", how: "wc のコマンド。権限「Bash」が必要" },
   server: { name: "サーバーを止める", how: "Claude Code の TaskStop" },
   preview: { name: "プレビュー", how: "launch.json のファイルと Claude のデスクトップアプリ" },
+  expo: { name: "Expo に公開", how: "eas のコマンド", use: ["expo"] },
 };
 
 export function ProjectTrials({

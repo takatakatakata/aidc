@@ -2035,7 +2035,7 @@
     <tr><th scope="row">D5</th><td>ブラウザでの確認（<code>check_in_browser</code>）</td><td>Playwright のプラグイン、または公式のコマンド版</td><td>選べる。プラグインで通しを終えた。コマンド版は AI なしで、キーの押し続けと HTML を直接開くことができた</td></tr>
     <tr><th scope="row">D6</th><td>文字数を数える（<code>count_text</code>）、サーバーを止める（<code>stop_server</code>）</td><td><code>wc</code> のコマンド、Claude Code の <code>TaskStop</code></td><td>選べる。<strong>切り替わった</strong>（2027年1月1日。下の「D6 文字数とサーバーの停止の結果」）</td></tr>
     <tr><th scope="row">D7</th><td>GitHub（<code>github_*</code> の6つ）</td><td><code>git</code> と <code>gh</code> のコマンド</td><td>選べる。手元の仮のリポジトリへの push だけ確認。6つの操作は、すべて標準のコマンドに当たるものがある（読む：<code>gh issue</code>・<code>gh pr</code>・<code>gh run</code>、送る：<code>git push</code>、PR・書き込み・マージ：<code>gh pr create</code>・<code>gh issue comment</code>・<code>gh pr merge</code>、タグ：<code>git tag</code> と <code>git push</code>）。<strong>切り替わった</strong>（2027年1月1日。本物の GitHub で、社員が6つすべてを標準のコマンドだけで終えた。下の結果）</td></tr>
-    <tr><th scope="row">D8</th><td>Expo に公開</td><td>公式の <code>eas</code> コマンド（「確認」）</td><td>まだ。<code>eas</code> がこの Mac にない</td></tr>
+    <tr><th scope="row">D8</th><td>Expo に公開</td><td>公式の <code>eas</code> コマンド（「確認」）</td><td>選べる。<strong>切り替わった</strong>（2027年1月1日。下の「D8 Expo に公開の結果」）</td></tr>
     <tr><th scope="row">D9</th><td>素材棚の取り込み（<code>use_asset</code>）</td><td>素材の一覧と取り込み方を書いた普通のスキル（<code>asset-list</code>）と、コマンド</td><td><strong>素材棚なしで通った</strong>（2027年1月1日。下の「D9 素材棚の結果」）。CEO の <code>~/.claude/skills/</code> に入れるかは CEO が決める</td></tr>
     <tr><th scope="row">D10</th><td>プレビュー（<code>set_launch</code> と CEO のボタン）</td><td>標準の <code>.claude/launch.json</code> と、Claude のデスクトップアプリの「Dev servers」</td><td>選べる。Mac で開く Web アプリは<strong>切り替わった</strong>（2027年1月1日。下の「D10 プレビューの結果」）。スマホからは、普通のスキル <code>phone-preview</code> と Claude のアプリで開けた（下の「D10 スマホから開く形」）。iPhone のアプリは D4</td></tr>
     </tbody>
@@ -2123,6 +2123,16 @@
     <li>タップなどの操作と、端末の画面を写すことは、<code>devicectl</code> にない（AIDC の道具でもできない）。確かめたい場面は、アプリが自分で始めて写すように作る。</li>
     <li>Apple の公式プラグイン「xcode」は、シミュレーターと実機の操作も含むと説明されているが、今の Xcode 26.3 には要るコマンド（<code>xcrun agent</code>）がなく、使えない。Mac と Xcode を新しくしたときに調べ直す。</li>
     <li>まだ確かめていないこと：iPhone、ケーブルでの接続、Unity・Godot が書き出したプロジェクト、プロファイルが新しく要る端末やアプリ、端末がロックされているとき、Auto での動き。</li>
+  </ul>
+  <h4>D8 Expo に公開の結果（2027年1月1日）</h4>
+  <p>CEO の承認を得て、公式の <code>eas-cli</code> 28.5.0 をこの Mac に入れ、CEO の Expo アカウントに試験用のプロジェクト <code>aidc-m27-expo-try</code> を作って公開した。この Mac は Expo にログイン済みだった。見本は <code>spikes/m27/expo-app</code>、社員の通しは <code>spikes/m27/t16-expo-aidc.mjs</code>。</p>
+  <ul>
+    <li>普段の Claude Code（sonnet）は、スキルも説明もなしで、プロジェクトの作成から公開まで行い、開く住所を返した。162秒、約0.21ドル。Expo Go で開く方法は、読んだ範囲の公式の文書とプラグインには見つからなかったが、<code>runtimeVersion</code> を SDK の版に合わせる必要があることを自分で判断した。そのため、スキルは作らない。</li>
+    <li>AIDC の社員（sonnet、Manual、サンドボックス「標準」）は、見出しを直し、サンドボックスの中でビルドして、<code>eas update --skip-bundler</code> で公開した。163秒、確認2件、約0.75ドル。</li>
+    <li>どちらも、シミュレーターの Expo Go（58.0.9）で開けた。社員の分は、ボタンが動くことも確かめた。CEO の iPhone での確認は、これから行う。</li>
+    <li>変えたこと：「標準で試す」に「Expo に公開」を足し、用途「Expo に公開」に注意を出した（要件 v0.157）。AIDC のボタンは消していない。</li>
+    <li>AIDC のボタンにあって標準のコマンドにないもの：送る前に、送るものと送り先を見せて承認を求めること、鍵の形の文字とリンクを調べて止めること、アプリの設定のプログラムを動かさずに公開すること、前に公開したものを消すこと。今は指示文と確認で補っている。段階E の判断の材料にする。</li>
+    <li>まだ確かめていないこと：新しいプロジェクトの作成を社員に任せること、画像などの部品が多いアプリ、サーバーにつなぐアプリへの住所の受け渡し、Auto での動き。</li>
   </ul>
   <h3>作業リスト（段階B・C）</h3>
   <div class="table-wrap"><table>

@@ -1151,7 +1151,17 @@ export interface CommandUse {
   warning?: string;
 }
 /** 標準で試せる AIDC の道具 */
-export const STANDARD_TRIALS = ["github", "browser", "ios", "unity", "device", "count", "server", "preview"] as const;
+export const STANDARD_TRIALS = [
+  "github",
+  "browser",
+  "ios",
+  "unity",
+  "device",
+  "count",
+  "server",
+  "preview",
+  "expo",
+] as const;
 export type StandardTrial = (typeof STANDARD_TRIALS)[number];
 /** 社員のサンドボックス：standard 「強化」／wide サンドボックス「標準」／none サンドボックスなし（Q124） */
 export type Fence = "standard" | "wide" | "none";
