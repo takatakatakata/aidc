@@ -1990,7 +1990,7 @@
   <p>段階B の結果（2027年1月1日）：許可ルール（コマンド）、サンドボックスの外で動かすコマンド、「標準で試す」と画面を入れた。CEO が道具ごとに試す段階D の前に、CEO の確認（B7）が残っている。技術検証は Claude Code 2.1.358、sonnet、各1回（<code>spikes/m27/</code>）。</p>
   <p>段階C の結果（2027年1月1日）：スキルとプラグインを初めから全員が使える形にし、MCP の操作ごとの許可ルール、「今後も許可」、操作の記録、受信箱のお知らせを入れた。技術検証（<code>spikes/m27/t4-mcp.mjs</code>）は Claude Code 2.1.358、各1回。実際の AI の通し（<code>spikes/m27/t5-app.mjs</code>、sonnet、Manual、最後の形で1回）では、試験用のプラグインの MCP と、CEO の MCP に見立てた試験用の MCP を社員が確認を経て使い、許していない本物のコネクタは外して始め直した。この通しで、始め直したあと部長の次の対応が始まらない不具合と、遅れてつながる MCP を見逃す不具合が見つかり、直した。確かめていないもの：claude.ai から同期したプラグインの実物、本物のコネクタの操作、5秒より遅れてつながった本物の MCP を断るところ（単体試験だけ）。</p>
   <p>段階D（ブラウザ）の準備（2027年1月1日）：CEO がプラグインを入れる前に、試験用に入っている Playwright の同系統のサーバーで、困る点と使い勝手を確かめた（<code>spikes/m27/t6-playwright.mjs</code>・<code>t6-app.mjs</code>。実際の AI は sonnet、Manual、サンドボックス「標準」、同じ画面で各1回）。わざと入れた不具合（削除しても件数が減らない、空欄でも追加できる、追加後も入力が残る）は、どちらもすべて気づいた（不具合と見るか、仕様しだいと見るかの分け方は違った）。完了まで AIDC の道具は101秒・確認0件、Playwright は127秒・確認8件（操作の種類ごとに1回）。CEO が公式のプラグイン（<code>playwright@claude-plugins-official</code>、<code>@playwright/mcp</code> 0.0.88）を入れたあと、<code>OFFICIAL=1</code> で標準の側をもう一度動かし、同じように最後まで動いた（128秒、確認12件。うち4件は台本が却下した <code>browser_evaluate</code>）。プログラムは作業フォルダの <code>.aidc-cache</code> に初回だけダウンロードされ、約61MB だった。</p>
-  <p>次に、差が出やすい「キーを押し続けるゲーム」を、パソコンとスマホの幅で確かめさせた（<code>GAME=1</code>、見本は <code>spikes/m27/t6-game.html</code>。わざと入れた不具合は5つ。sonnet、各1回）。初めは AIDC の道具の側が10分で終わらなかった。調べると、AIDC の道具に欠点があった：1人分の画面で矢印キーを押し続けると、Chrome の描画が止まる（AI なしでも毎回再現）。2人分のときだけ入れていた「手前の画面として動かす」設定を1人分にも入れて直し、試験を足した。直したあとは、どちらも5つすべてに気づいた。担当者の作業は、AIDC の道具が147秒・確認0件・費用の目安0.46ドル、公式の Playwright が191秒・確認9件・0.80ドル。Playwright にはキーを押し続ける操作がなく、社員は存在しないキーの名前をつないでわざとエラーにする、正式でないやり方で補った。また、「標準で試す」を選んでいないプロジェクトの社員も、入っている Playwright を自分から使い、<code>browser_run_code_unsafe</code> を呼ぼうとした（台本が却下した）。要るか要らないかは CEO が決める。</p>
+  <p>次に、差が出やすい「キーを押し続けるゲーム」を、パソコンとスマホの幅で確かめさせた（<code>GAME=1</code>、見本は <code>spikes/m27/t6-game.html</code>。わざと入れた不具合は5つ。sonnet、各1回）。初めは AIDC の道具の側が10分で終わらなかった。調べると、AIDC の道具に欠点があった：1人分の画面で矢印キーを押し続けると、Chrome の描画が止まる（AI なしでも毎回再現）。2人分のときだけ入れていた「手前の画面として動かす」設定を1人分にも入れて直し、試験を足した。直したあとは、どちらも5つすべてに気づいた。担当者の作業は、AIDC の道具が147秒・確認0件・費用の目安0.46ドル、公式の Playwright が191秒・確認9件・0.80ドル。Playwright のプラグインにはキーを押し続ける操作がなく、社員は存在しないキーの名前をつないでわざとエラーにする、正式でないやり方で補った。また、「標準で試す」を選んでいないプロジェクトの社員も、入っている Playwright を自分から使い、<code>browser_run_code_unsafe</code> を呼ぼうとした（台本が却下した）。あとで、同じ Playwright の公式のコマンド版（<code>playwright-cli</code>）に <code>keydown</code>・<code>keyup</code> があり、同じゲームでキーを押し続けられることを AI なしで確かめた。キーの押し続けは標準でもできる。</p>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">確かめたこと</th><th scope="col">結果</th></tr></thead>
     <tbody>
@@ -2003,12 +2003,14 @@
     <tr><th scope="row">まだ確かめていないもの</th><td>本物の GitHub への push と <code>gh</code>（この Mac に入っていない）、<code>eas</code>（入っていない。AIDC がコマンドに渡す環境変数のため、CEO の Expo のログインを見つけられないおそれがある）、アプリを実機に入れる操作、シミュレーターと Unity を社員の通しの仕事で使うこと。</td></tr>
     </tbody>
   </table></div>
-  <p>ねらい：普段 Claude Code を使う人が、同じ考え方で AIDC を使えるようにする。AIDC の独自の道具を、標準の機能（コマンド、プラグイン、MCP、許可ルール）で代われるかを CEO が使って確かめ、要らないものを消す。</p>
+  <p>ねらい：普段 Claude Code を使う人が、同じ考え方で AIDC を使えるようにする。AIDC の独自の道具を、標準の機能（コマンド、プラグイン、MCP、許可ルール）に切り替える。足りないものは、普段の Claude Code でも使える形にして、AIDC でもそれを使う。すべて切り替えたあとで、要らないものを消す。</p>
   <h3>方針（CEO の決定）</h3>
   <ul>
     <li>標準でできるものは、すべて標準で試す。</li>
     <li>いまの独自の道具は消さずに残す。</li>
-    <li>CEO が使ってみて、要らないと判断したものから消す。残すかどうかは「標準の側にその機能がないか」で決め、制限は標準の「許可・確認・禁止」で足りるとみなす。</li>
+    <li>残すか外すかは、<strong>すべてを標準に切り替えてから</strong> CEO がまとめて決める。それまでは道具ごとの判断を求めない（2027年1月1日に改めた。前は、要らないと判断したものから消すとしていた）。</li>
+    <li>標準にできないことがあっても、AIDC に独自の道具を残す理由にしない。普段の Claude Code でもできる形を探し、なければ独自の道具を AIDC から切り離して、だれの Claude Code でも使えるプラグインなどにし、AIDC の社員もそれを使う（2027年1月1日）。</li>
+    <li>社員一人ひとりが1つの Claude で、許可の範囲も一人ひとりが持つ。会社全体を1つの Claude のように扱わない。制限は標準の「許可・確認・禁止」で足りるとみなす。</li>
   </ul>
   <h3>進める順番</h3>
   <div class="table-wrap"><table>
@@ -2017,10 +2019,28 @@
     <tr><th scope="row">A 要件</th><td>要件定義書 v0.145、この計画、画面のモック</td><td>CEO の確認</td></tr>
     <tr><th scope="row">B コマンド</th><td>サンドボックスの外で動かすコマンド、許可ルール（コマンド）、「標準で試す」</td><td>CEO が、GitHub・iOS シミュレーター・Unity・実機を標準のコマンドで試せる</td></tr>
     <tr><th scope="row">C MCP とプラグイン</th><td>MCP を権限モードに従わせる。MCP の操作ごとの許可ルール。プラグインをまとめて渡す。コネクタの不具合を直す。スキルとプラグインを初めから使えるようにする</td><td>CEO が、ブラウザ（Playwright）などの MCP を試せる</td></tr>
-    <tr><th scope="row">D 試す</th><td>CEO が道具ごとに使い比べ、要るか要らないかを決める</td><td>すべての道具に判断がついている</td></tr>
-    <tr><th scope="row">E 消す</th><td>要らない道具を1つずつ、画面・設定・要件の記述と合わせて消す。最後に「標準で試す」を消す</td><td>単体試験と e2e、CEO の確認</td></tr>
+    <tr><th scope="row">D 切り替える</th><td>対象をすべて標準の形に切り替える（下の表）</td><td>どの道具も、標準の形で社員が仕事を最後まで終えられる</td></tr>
+    <tr><th scope="row">E 決めて消す</th><td>残すか外すかを CEO がまとめて決める。要らない道具を1つずつ、画面・設定・要件の記述と合わせて消す。最後に「標準で試す」を消す</td><td>単体試験と e2e、CEO の確認</td></tr>
     </tbody>
   </table></div>
+  <h3>段階D：すべてを標準に切り替える（2027年1月1日に組み直し）</h3>
+  <p>対象は、AIDC が社員の作業のために独自に作った道具と、CEO が使う関連のボタン。会社・部署・計画・受信箱など、組織として仕事を進める部分は AIDC の本体なので含めない（仮置き）。切り替えは「AIDC の独自の道具を渡さなくても、社員が標準の形で同じ仕事を最後まで終えられる」ことを、実際の AI の通しで確かめたら終わりとする。独自の道具は消さない。</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">番号</th><th scope="col">独自の道具</th><th scope="col">標準の形</th><th scope="col">いまの状況</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">D1</th><td>Unity（<code>run_unity</code>）</td><td>Unity のコマンド</td><td>選べる。コマンドでの書き出しは成功。社員の通しはまだ</td></tr>
+    <tr><th scope="row">D2</th><td>ゲームの画面を写す（<code>capture_game</code>）</td><td>ゲーム自身に画面を保存させて読む</td><td>Unity と一緒に切り替わる。通しはまだ</td></tr>
+    <tr><th scope="row">D3</th><td>iOS での確認（<code>check_on_ios</code>）</td><td><code>simctl</code> と <code>axe</code> のコマンド</td><td>選べる。社員の通しはまだ</td></tr>
+    <tr><th scope="row">D4</th><td>実機で確かめる（<code>check_on_device</code>）、iPhone にインストール</td><td><code>devicectl</code> のコマンド（入れる操作は「確認」）</td><td>選べる。一覧を読むところまで確認。入れる操作はまだ</td></tr>
+    <tr><th scope="row">D5</th><td>ブラウザでの確認（<code>check_in_browser</code>）</td><td>Playwright のプラグイン、または公式のコマンド版</td><td>選べる。プラグインで通しを終えた。コマンド版は AI なしで、キーの押し続けと HTML を直接開くことができた</td></tr>
+    <tr><th scope="row">D6</th><td>文字数を数える（<code>count_text</code>）、サーバーを止める（<code>stop_server</code>）</td><td><code>wc</code> などのコマンド、Claude Code の裏で動く作業の停止</td><td>まだ。調べてから切り替える</td></tr>
+    <tr><th scope="row">D7</th><td>GitHub（<code>github_*</code> の6つ）</td><td><code>git</code> と <code>gh</code> のコマンド</td><td>選べる。手元の仮のリポジトリへの push だけ確認。<code>gh</code> がこの Mac にない</td></tr>
+    <tr><th scope="row">D8</th><td>Expo に公開</td><td>公式の <code>eas</code> コマンド（「確認」）</td><td>まだ。<code>eas</code> がこの Mac にない</td></tr>
+    <tr><th scope="row">D9</th><td>素材棚の取り込み（<code>use_asset</code>）</td><td>素材のフォルダを読めるようにし、コマンドで写す</td><td>まだ。調べてから切り替える</td></tr>
+    <tr><th scope="row">D10</th><td>プレビュー（<code>set_launch</code> と CEO のボタン）</td><td>既にある標準の形を探し、なければ AIDC から切り離してプラグインにする</td><td>まだ。「代わりがないので残す」としていたのを改めた</td></tr>
+    </tbody>
+  </table></div>
+  <p>順番：D1〜D6 は、いまこの Mac にあるもので進められる（D4 は端末の接続が要る）。D7・D8 は、CEO のログインが要る。D9・D10 は、標準の形を調べて案を作ってから進める。</p>
   <h3>作業リスト（段階B・C）</h3>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">番号</th><th scope="col">作業</th><th scope="col">完了の条件</th></tr></thead>
@@ -2043,7 +2063,7 @@
   <ul>
     <li>段階B の前：画面のモックの確認。</li>
     <li>試すとき：<code>gh</code> などのログイン、実機の接続、プラグインの導入（AIDC と Claude はログイン情報を扱わない）。</li>
-    <li>段階D：道具ごとの、要る・要らないの判断。</li>
+    <li>段階E：すべて切り替えたあとの、要る・要らないの判断。</li>
   </ul>
   <h3>範囲の外</h3>
   <ul>
@@ -2318,7 +2338,7 @@
     <tr><th scope="row">使わせない MCP の止め方</th><td>検証済み（M27 段階C。要件 Q125、v0.147。2027年1月1日。Claude Code 2.1.358）</td><td><code>deniedMcpServers</code> に名前を渡す。<code>allowedMcpServers</code> は、URL を1つ挙げると AIDC の道具を含む http の MCP がすべて消えるため使わない。プラグインの中の MCP は <code>plugin:&lt;名前&gt;:&lt;MCP&gt;</code> の形のときだけ止まる。</td></tr>
     <tr><th scope="row">AIDC がまだ知らない MCP</th><td>決定（M27 段階C。要件 Q125、v0.147。2027年1月1日）</td><td>始まりの知らせ（init の <code>mcp_servers</code>）で見つけたら、社員が動く前に止め、外して1回だけ始め直す。作業を止めたままにする案は、CEO が MCP を足すたびに仕事が止まるため採らない。claude.ai のコネクタは、何も指定しないと始まりの知らせに出ないまま、あとからつながった（11回のうち10回は出ず、1回は接続中）。公式の変数 <code>MCP_CONNECTION_NONBLOCKING=0</code> を付けると6回とも出たため、これを付ける。待つのは最長5秒なので、遅れたものはフックで、使おうとした時点に断る。</td></tr>
     <tr><th scope="row">Playwright の動かし方</th><td>検証済み（M27 段階D。要件 Q137 (4)、v0.148。2027年1月1日。Playwright 1.65.2）</td><td>公式の変数（<code>PLAYWRIGHT_MCP_HEADLESS</code>・<code>_ISOLATED</code>・<code>_OUTPUT_DIR</code>）を渡し、窓を出さず、プロフィールを残さず、画像などは <code>.aidc-cache</code> に出す。同じプロフィールで2人目が使うと失敗した。<code>file://</code> は断られるため、サーバーを立てて開く。</td></tr>
-    <tr><th scope="row">Playwright の <code>browser_run_code_unsafe</code></th><td>未定（M27 段階D。2027年1月1日。CEO の判断待ち）</td><td>MCP のサーバーはサンドボックスの外で動き、この操作で作業フォルダの外にファイルを書けた。使わないよう伝える指示文は「標準で試す」を選んだプロジェクトにだけ入り、選んでいないプロジェクトの社員が実際に呼ぼうとした。許可ルールで「禁止」にすることを勧める。</td></tr>
+    <tr><th scope="row">Playwright の <code>browser_run_code_unsafe</code></th><td>仮置き（M27 段階D。2027年1月1日）</td><td>MCP のサーバーはサンドボックスの外で動き、この操作で作業フォルダの外にファイルを書けた。使わないよう伝える指示文は「標準で試す」を選んだプロジェクトにだけ入り、選んでいないプロジェクトの社員が実際に呼ぼうとした。素の Claude Code でも禁止されておらず、Manual では確認が出て、Auto では確認なしで動くことがある。AIDC の初めの設定や会社全体のルールには禁止を足さず、標準と同じままにする。止めたいときは、その社員の許可ルールに書く。</td></tr>
     <tr><th scope="row">MCP の「今後も許可」の範囲</th><td>決定（M27 段階C。要件 Q123・Q135。2027年1月1日）</td><td>渡す内容が違っても、同じ操作なら効かせる。「この1回」だけは内容まで同じものに限る。「確認」のルールには負ける。</td></tr>
   </tbody></table></div>
 </section>
