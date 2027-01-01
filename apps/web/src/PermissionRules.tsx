@@ -1,4 +1,5 @@
 import {
+  type ClaudeToolsView,
   type CommandUse,
   type McpRule,
   type McpServerView,
@@ -15,6 +16,7 @@ import {
 } from "@aidc/shared";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
+import { toolOn } from "./ClaudeTools.tsx";
 import { useApp, usePlainGuard } from "./context.tsx";
 import { isPhone } from "./phone.ts";
 import { EditButtons, SettingRow } from "./SettingRow.tsx";
@@ -729,12 +731,11 @@ function RuleForm({
 
 // ── 標準で試す（Q137） ──────────────────────────
 
-const TRIALS: Record<StandardTrial, { name: string; how: string; use?: string; need?: string }> = {
+const TRIALS: Record<StandardTrial, { name: string; how: string; use?: string }> = {
   github: { name: "GitHub", how: "git と gh のコマンド", use: "github" },
   browser: {
     name: "ブラウザでの確認",
-    how: "Playwright などのプラグインか MCP",
-    need: "Claude Code に Playwright などを追加（プラグインは全員が使えます。MCP は設定 › ツールで許可し、社員に付与）",
+    how: "Playwright のプラグイン",
   },
   ios: { name: "iOS での確認", how: "xcrun simctl と axe のコマンド", use: "sim" },
   unity: { name: "Unity とゲームの画面", how: "Unity のコマンド", use: "unity" },
@@ -794,6 +795,7 @@ function TrialsEdit({
   const [picked, setPicked] = useState<StandardTrial[]>(p.standardTrials);
   const rules = useRules("project", p.id);
   const uses = useLive<CommandUse[]>("/api/command-uses", ["settings"]);
+  const tools = useLive<ClaudeToolsView>("/api/claude-tools", ["settings"]);
   const outside = new Set(
     [...(rules.data?.rules ?? []), ...(rules.data?.others.flatMap((o) => o.rules) ?? [])]
       .filter((r) => r.outside)
@@ -802,7 +804,15 @@ function TrialsEdit({
   /** まだそろっていない準備（外で動かすコマンド、プラグイン） */
   const needOf = (k: StandardTrial): string | undefined => {
     const t = TRIALS[k];
-    if (t.need) return t.need;
+    if (k === "browser") {
+      if (!tools.data) return;
+      const d = tools.data;
+      const found = d.tools.filter((x) => x.kind !== "skill" && x.present && /playwright/i.test(x.name));
+      if (!found.length) return "Claude Code に Playwright のプラグインを追加";
+      if (!found.some((x) => toolOn(d, x.kind, x.name))) return "設定 › ツールで Playwright を許可";
+      // 作った画面はサーバーを立てて開くため、サーバーを立てられない「強化」では試せない
+      return p.fenceEffective === "standard" ? "サンドボックスを「標準」に変更" : undefined;
+    }
     if (!rules.data || !uses.data) return;
     const u = uses.data.find((x) => x.key === t.use);
     if (!u) return "この Mac で見つかりません";

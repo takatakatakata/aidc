@@ -11,6 +11,17 @@ import { isAbsolute, join, relative } from "node:path";
 export const CACHE_DIR = ".aidc-cache";
 
 /**
+ * CEO が入れた Playwright の MCP を、社員が使うときの設定（Playwright の公式の変数。技術検証 M27 t6）。
+ * 窓を出さない（既定では CEO の画面に窓が開く）。プロフィールを残さない（同じフォルダで2人目が使うと失敗するため）。
+ * 画像などは、Git に入らない置き場に出す
+ */
+export const playwrightEnv = (cwd: string): Record<string, string> => ({
+  PLAYWRIGHT_MCP_HEADLESS: "true",
+  PLAYWRIGHT_MCP_ISOLATED: "true",
+  PLAYWRIGHT_MCP_OUTPUT_DIR: join(cwd, CACHE_DIR, "playwright"),
+});
+
+/**
  * コマンドに渡す環境の値。キャッシュを作業フォルダの中に置かせ、sandbox の中継（HTTPS_PROXY）を通るようにする。
  * - pip：macOS の証明書の確認が sandbox の中で使えないため、Python 同梱の証明書で確かめる（legacy-certs）
  * - Node.js の fetch と corepack：中継の環境の値を読ませる（NODE_USE_ENV_PROXY）

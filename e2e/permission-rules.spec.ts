@@ -122,7 +122,10 @@ test("許可ルールを会社全体・社員・プロジェクトで決め、�
     await expect(row("標準で試す")).not.toContainText("準備が必要");
     await row("標準で試す").getByRole("radio", { name: "iOS での確認：標準で試す" }).check();
     await expect(row("標準で試す")).toContainText("準備が必要：「iOS シミュレーター」を許可ルールに追加");
+    await row("標準で試す").getByRole("radio", { name: "ブラウザでの確認：標準で試す" }).check();
+    await expect(row("標準で試す")).toContainText("準備が必要：Claude Code に Playwright のプラグインを追加");
     await shot(win, "rules-5-trials.png");
+    await row("標準で試す").getByRole("radio", { name: "ブラウザでの確認：AIDC の道具" }).check();
     await row("標準で試す").getByRole("button", { name: "保存" }).click();
     await expect(row("標準で試す")).toContainText("GitHub、iOS での確認");
     await row("許可ルール").getByRole("button", { name: "許可ルールを開く" }).click();

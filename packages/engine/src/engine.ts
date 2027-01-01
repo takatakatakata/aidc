@@ -32,7 +32,7 @@ import {
 import { type FenceInput, fenceOf, fencePlan, otherProjectFolders } from "./command-fence.ts";
 import { holdRun, pauseForBudget, usedMinutes } from "./commands.ts";
 import { githubLevels } from "./connections.ts";
-import { commandEnv, freePort, type Listener, ServerWatch } from "./devenv.ts";
+import { commandEnv, freePort, type Listener, playwrightEnv, ServerWatch } from "./devenv.ts";
 import { DEVICE_LIMIT_SECONDS, DEVICE_WAIT_SECONDS, deviceCheckAllowed } from "./device-check.ts";
 import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
 import { ExpoDeliveries, type ExpoTool, easTool } from "./expo-go.ts";
@@ -1737,7 +1737,9 @@ export class Engine {
           denyReadFiles: [...secret, expoHome],
           ...(perm.sandbox && plan.sandbox && { denyRead: plan.denyRead, allowRead: plan.allowRead }),
           network: plan.sandbox ? plan.network : undefined,
-          ...(Object.keys(env).length && { env }),
+          ...((Object.keys(env).length || claudeTools?.mcp) && {
+            env: { ...env, ...(claudeTools?.mcp && playwrightEnv(cwd)) },
+          }),
           ...session,
           replayKey: replayKey || undefined,
           recordPath: this.opts.recordDir ? join(this.opts.recordDir, `${turnKey}.jsonl`) : undefined,

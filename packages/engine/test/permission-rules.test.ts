@@ -487,6 +487,7 @@ describe("起動と標準で試す", () => {
     const text = memberPrompt(db, task.id);
     expect(text).toContain("【標準で試す】");
     expect(text).toContain("Playwright");
+    expect(text).toContain("file:// は開けない");
     expect(text).toContain("`git push *`");
     expect(text.split("【使える権限】")[1]?.split("\n")[1] ?? "").not.toContain("ブラウザ");
     expect(managerPrompt(db, task.run_id, "")).toContain("【標準で試す】");

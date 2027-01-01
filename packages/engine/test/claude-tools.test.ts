@@ -346,6 +346,8 @@ describe("会社全体・役割・社員・プロジェクトの道具", () => {
       requestProject(engine.ctx, pid, dept?.id ?? "", 1);
       await engine.step();
       expect(seen[0]?.claudeTools?.mcp).toEqual({ denied: [] });
+      // Playwright は窓を出さず、プロフィールを残さずに動かす
+      expect(seen[0]?.env).toMatchObject({ PLAYWRIGHT_MCP_HEADLESS: "true", PLAYWRIGHT_MCP_ISOLATED: "true" });
       expect(seen[1]?.claudeTools?.mcp).toEqual({ denied: ["surprise"] });
       // 始めかけた会話の番号は使い回さない
       expect(seen[1]?.newSessionId).not.toBe(seen[0]?.newSessionId);
