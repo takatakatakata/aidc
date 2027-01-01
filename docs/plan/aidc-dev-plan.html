@@ -2037,7 +2037,7 @@
     <tr><th scope="row">D7</th><td>GitHub（<code>github_*</code> の6つ）</td><td><code>git</code> と <code>gh</code> のコマンド</td><td>選べる。手元の仮のリポジトリへの push だけ確認。6つの操作は、すべて標準のコマンドに当たるものがある（読む：<code>gh issue</code>・<code>gh pr</code>・<code>gh run</code>、送る：<code>git push</code>、PR・書き込み・マージ：<code>gh pr create</code>・<code>gh issue comment</code>・<code>gh pr merge</code>、タグ：<code>git tag</code> と <code>git push</code>）。<strong>切り替わった</strong>（2027年1月1日。本物の GitHub で、社員が6つすべてを標準のコマンドだけで終えた。下の結果）</td></tr>
     <tr><th scope="row">D8</th><td>Expo に公開</td><td>公式の <code>eas</code> コマンド（「確認」）</td><td>まだ。<code>eas</code> がこの Mac にない</td></tr>
     <tr><th scope="row">D9</th><td>素材棚の取り込み（<code>use_asset</code>）</td><td>素材の一覧と取り込み方を書いた普通のスキル（<code>asset-list</code>）と、コマンド</td><td><strong>素材棚なしで通った</strong>（2027年1月1日。下の「D9 素材棚の結果」）。CEO の <code>~/.claude/skills/</code> に入れるかは CEO が決める</td></tr>
-    <tr><th scope="row">D10</th><td>プレビュー（<code>set_launch</code> と CEO のボタン）</td><td>標準の <code>.claude/launch.json</code> と、Claude のデスクトップアプリの「Dev servers」</td><td>選べる。Mac で開く Web アプリは<strong>切り替わった</strong>（2027年1月1日。下の「D10 プレビューの結果」）。スマホから開く形は別に探す。iPhone のアプリは D4</td></tr>
+    <tr><th scope="row">D10</th><td>プレビュー（<code>set_launch</code> と CEO のボタン）</td><td>標準の <code>.claude/launch.json</code> と、Claude のデスクトップアプリの「Dev servers」</td><td>選べる。Mac で開く Web アプリは<strong>切り替わった</strong>（2027年1月1日。下の「D10 プレビューの結果」）。スマホから開く形は、普通のスキルの下書きができた（下の「D10 スマホから開く形の下調べ」）。iPhone のアプリは D4</td></tr>
     </tbody>
   </table></div>
   <p>順番：ブラウザの次は GitHub（D7）。CEO と決めていた順番のまま進める。番号は順番を表さない。D7・D8 は CEO のログイン、D4 は端末の接続が要る。D9・D10 は、標準の形を調べて案を作ってから進める。</p>
@@ -2099,6 +2099,15 @@
     <li>AIDC のプレビューとの違い：隔離した場所のコピーではなく、元のフォルダで、CEO と同じ権限で動く。画面を写して部長に送るボタンがない。スマホ・タブレットから開く形は、公式の説明に見つからない。</li>
     <li>CEO の確認：そのフォルダで新しいセッションを始め、起動を頼む一文を送って、掲示板を開けた。「Dev servers」（日本語の画面では「開発サーバー」）は文字のないアイコンのボタンで、CEO には見つけられなかった。社員の案内を、ボタンではなく、送る文に直した。直した案内で社員に作らせる通しは、まだしていない。</li>
     <li>まだ確かめていないこと：CEO がボタンで止める・起動する所、組み立てが要るアプリ（Vite・Expo の Web 版）、同時に進む2人が <code>launch.json</code> を書く場合、Auto での動き。</li>
+  </ul>
+  <h4>D10 スマホから開く形の下調べ（2027年1月1日）</h4>
+  <p>Claude Code の公式の説明（Remote Control、モバイル、デスクトップの、読めた範囲）には、手元のアプリをスマホから開く形が見つからなかった。そこで、今の AIDC も中で使っている Tailscale の <code>serve</code> を、普通のスキル（下書き <code>spikes/m27/phone-preview/SKILL.md</code>）から使う形を試した。比べる台本は <code>spikes/m27/t13-phone.mjs</code>（AI なし）。</p>
+  <ul>
+    <li><strong>この Mac の名前の住所（<code>--https</code>）では開かない。</strong> AIDC のスマホの画面と同じ名前になり、AIDC の合言葉のクッキーが、社員の作ったサーバーにも送られる（偽のクッキーで確かめた）。</li>
+    <li>番地の住所（<code>--tcp</code>、<code>http://番地:番号/</code>）なら、クッキーは送られず、画面と書き込みが動いた。通信は Tailscale の中を通り、インターネットには公開しない。</li>
+    <li><code>http</code> なので、スマホのブラウザでは、カメラ・マイク・位置情報・センサーなどが使えない（安全な接続とみなされないことを確かめた）。</li>
+    <li>普段の Claude Code（sonnet）に下書きのスキルを渡し、「board をスマホから開けるようにして」と頼むと、起動・中継・確認・停止までできた。27秒、約0.13ドル。もとからある中継（443番）は変わらなかった。</li>
+    <li>まだ確かめていないこと：本物の iPhone・iPad から開く所、スマホの Claude から頼む流れ、WebSocket、Vite などの開発用サーバー、Expo Go。</li>
   </ul>
   <h3>作業リスト（段階B・C）</h3>
   <div class="table-wrap"><table>
