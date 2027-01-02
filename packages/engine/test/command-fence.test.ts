@@ -49,6 +49,19 @@ describe("サンドボックスごとの渡し方", () => {
     expect(p.allowRead).toEqual([cwd]);
   });
 
+  it("渡したスキルの置き場は、コマンドで読めて書けない。ほかの実行のスキルは読めない（M27）", () => {
+    const { dataDir, cwd } = dataArea();
+    const skills = join(dataDir, "run-skills", "a1.tools");
+    mkdirSync(skills, { recursive: true });
+    for (const fence of ["standard", "wide"] as const) {
+      const p = fencePlan({ fence, external: "all", home, dataDir, cwd, workspace: cwd, skills, otherFolders: [] });
+      expect(p.allowRead).toEqual([cwd, skills]);
+      expect(p.denyRead).toContain(dataDir);
+      if (fence === "wide") expect(p.denyWrite).toContain(join(dataDir, "run-skills"));
+      else expect(p.allowWrite).toEqual([]);
+    }
+  });
+
   it("サンドボックス「標準」：ホームフォルダなどに書け、すべての通信先に通信できる。保存データは自分の作業フォルダの外を1つずつ止める", () => {
     const { dataDir, cwd } = dataArea();
     const other = realpathSync(mkdtempSync(join(tmpdir(), "aidc-fence-other-")));

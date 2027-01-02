@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type AgentRunRequest, buildArgs, findPlugins, findSkills, parseMcpList, parsePluginList } from "@aidc/agent";
@@ -119,7 +119,9 @@ describe("起動の引数", () => {
         pluginDirs: ["/r/x.tools/aidc-tools", "/p/figma"],
         skills: true,
         mcp: { denied: ["claude.ai Slack", "plugin:figma:x"] },
+        readDirs: ["/r/x.tools/aidc-tools/skills"],
       },
+      permissionRules: { allow: ["Bash(ls)"], ask: [], deny: [] },
       hookCommand: "h",
     });
     expect(a).not.toContain("--disable-slash-commands");
@@ -129,6 +131,8 @@ describe("起動の引数", () => {
     expect(a[a.indexOf("--allowedTools") + 1]).toBe("Skill");
     const s = JSON.parse(a[a.indexOf("--settings") + 1] ?? "{}");
     expect(s).toMatchObject({ autoMemoryEnabled: false, disableBundledSkills: true });
+    // 渡したスキルの付属のファイルを読むことだけを許す（M27）
+    expect(s.permissions).toEqual({ allow: ["Bash(ls)", "Read(//r/x.tools/aidc-tools/skills/**)"] });
     expect(s.allowedMcpServers).toBeUndefined();
     expect(s.deniedMcpServers).toEqual([{ serverName: "claude.ai Slack" }, { serverName: "plugin:figma:x" }]);
     // フックは CEO の MCP にも掛け、AIDC の道具には掛けない
@@ -256,8 +260,14 @@ describe("会社全体・役割・社員・プロジェクトの道具", () => {
       mcp: { denied: ["claude.ai Slack"] },
       expected: ["notes", "plugin:figma:"],
     });
+    // 読んでよいのは、スキルのフォルダと、リンクの先だけ（プラグインの MCP の設定などは含めない）
+    const pdf = join(home.home, ".claude", "skills", "synced", "bucket-1", "pdf");
+    expect(all?.readDirs).toEqual(expect.arrayContaining([skills, realpathSync(pdf), join(home.plugin, "skills")]));
+    expect(all?.readDirs).not.toContain(home.plugin);
     expect(readlinkSync(join(skills, "pdf"))).toBe(join(home.home, ".claude", "skills", "synced", "bucket-1", "pdf"));
     expect(lstatSync(join(skills, "review")).isSymbolicLink()).toBe(true);
+    // 外したスキルの元のフォルダは含めない
+    expect(run(["skill:review"])?.readDirs).not.toContain(pdf);
     // 後から入れたスキルも渡す
     mkdirSync(join(home.home, ".claude", "skills", "new-one"));
     writeFileSync(join(home.home, ".claude", "skills", "new-one", "SKILL.md"), "---\nname: new-one\n---\n");
@@ -414,6 +424,10 @@ describe("会社全体・役割・社員・プロジェクトの道具", () => {
     // 実行が終わると、作ったフォルダ（リンク）を消す。CEOのスキルは消さない
     const dir = ren?.claudeTools?.pluginDirs[0] ?? "";
     expect(dir).toMatch(/\.tools\/aidc-tools$/);
+    // スキルの付属のファイルを読めるよう、読ませない場所（合言葉を置く run など）の外に置く（M27）
+    for (const d of ren?.denyReadFiles ?? [])
+      expect(realpathSync(dataDir) + dir.slice(dataDir.length)).not.toContain(`${d}/`);
+    expect(ren?.denyReadFiles).toContain(join(realpathSync(dataDir), "run"));
     expect(existsSync(dir)).toBe(false);
     expect(existsSync(join(home.home, ".claude", "skills", "slides", "SKILL.md"))).toBe(true);
   });

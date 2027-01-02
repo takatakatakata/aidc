@@ -112,6 +112,8 @@ export interface ClaudeToolsRequest {
    * 始まりの知らせ（started の mcpServers）で見分ける
    */
   mcp?: { denied: string[] };
+  /** 確認なしで読んでよいスキルのフォルダ（付属のファイルを読むため。M27） */
+  readDirs?: string[];
 }
 
 export interface AgentConnector {

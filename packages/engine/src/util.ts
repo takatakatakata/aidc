@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { existsSync, realpathSync } from "node:fs";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 
 /** 内部の識別子。表示には使わない */
@@ -63,3 +64,6 @@ export class OperationError extends Error {
 }
 
 export const STALE_MESSAGE = "すでに対応済みか、内容が更新されています。最新の状態を確認してください";
+
+/** 実際の場所（シンボリックリンクをたどる。sandbox や許可ルールは実際の場所で比べるため。なければそのまま） */
+export const realOf = (p: string) => (existsSync(p) ? realpathSync(p) : p);

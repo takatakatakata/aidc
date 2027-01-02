@@ -171,7 +171,12 @@ export function buildArgs(request: AgentRunRequest): string[] {
   const outside = request.sandbox ? (request.outsideCommands ?? []) : [];
   const root = `/${request.cwd.replace(/\/+$/, "")}`;
   const rules = {
-    allow: request.permissionRules?.allow ?? [],
+    allow: [
+      ...(request.permissionRules?.allow ?? []),
+      // 社員に渡したスキルの付属のファイルは、読むたびに確認しない（使わせることは CEO が決めてある）。読むことだけを許し、
+      // CEO の許可ルールの「禁止」「確認」はこれより優先する（M27 t18）
+      ...(cc?.readDirs ?? []).map((d) => `Read(/${d.replace(/\/+$/, "")}/**)`),
+    ],
     ask: request.permissionRules?.ask ?? [],
     deny: [
       ...(request.permissionRules?.deny ?? []),

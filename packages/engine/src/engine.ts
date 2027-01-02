@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -85,7 +85,7 @@ import { type UnityChecks, type UnityUse, unityFor } from "./unity.ts";
 import { UNITY_LIMIT_SECONDS, UNITY_WAIT_SECONDS, UnityHost } from "./unity-run.ts";
 import { UNITY_SKILL, UNITY_SKILL_NAME } from "./unity-skill.ts";
 import { clearLimited, markLimited, recordLimit } from "./usage.ts";
-import { all, newId, now, OperationError, one, run } from "./util.ts";
+import { all, newId, now, OperationError, one, realOf, run } from "./util.ts";
 import {
   collectStep,
   commitMemberChanges,
@@ -174,9 +174,6 @@ const failed = (tries: number, reason: RunEnd) =>
 export const MANAGER_SESSION_TURNS = 12;
 
 /** 時刻を「15:04」の形にする */
-/** 実際の場所（シンボリックリンクをたどる。sandbox の決まりは実際の場所で比べるため） */
-const realOf = (p: string) => (existsSync(p) ? realpathSync(p) : p);
-
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
 /** ログインしていないときに、もう一度試すまでの待ち時間 */
 const LOGIN_WAIT_MS = 60_000;
@@ -1605,7 +1602,11 @@ export class Engine {
     );
     // フックから AIDC に問い合わせるときの合言葉（コマンドの引数に出さないよう、ファイルで渡す。Q123）
     const hookFile = join(runDir, `${agentRunId}.hook`);
-    const toolsDir = join(runDir, `${agentRunId}.tools`);
+    // 社員に渡すスキルの置き場。合言葉を置く run は社員に読ませないため、分けて置く（中にすると、スキルの付属のファイルを
+    // 社員が読めない。M27）。サンドボックス「標準」で書かせない場所に入るよう、先に作っておく
+    const skillsDir = join(this.opts.dataDir, "run-skills");
+    mkdirSync(skillsDir, { recursive: true, mode: 0o700 });
+    const toolsDir = join(skillsDir, `${agentRunId}.tools`);
     if (caller.confirm) writeFileSync(hookFile, `Authorization: Bearer ${token}\n`, { mode: 0o600 });
     const mode = caller.confirm && a.runId ? permissionModeOf(this.ctx, a.runId) : undefined;
     // 許可ルールと、サンドボックスの外で動かすコマンド（Q135・Q136）。部長とメンバーのプロジェクトの実行だけに効く
@@ -1666,6 +1667,7 @@ export class Engine {
         dataDir,
         cwd: realOf(cwd),
         workspace: a.runId ? join(dataDir, "workspaces", a.runId) : undefined,
+        skills: join(realOf(skillsDir), `${agentRunId}.tools`),
         otherFolders: a.runId ? otherProjectFolders(db, a.runId) : [],
         macTmp: macTempDir(),
         ownTmp: ownTmpDir(),
@@ -1723,6 +1725,7 @@ export class Engine {
             claudeTools: {
               pluginDirs: claudeTools.pluginDirs,
               skills: claudeTools.skills,
+              readDirs: claudeTools.readDirs,
               ...(claudeTools.mcp && { mcp: { denied: [...claudeTools.mcp.denied, ...blocked] } }),
             },
           }),

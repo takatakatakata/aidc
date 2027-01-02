@@ -157,6 +157,8 @@ export interface FenceInput {
   cwd: string;
   /** 回の作業フォルダ（データ領域の中。専用フォルダのときも読み直せるようにする） */
   workspace?: string;
+  /** この実行に渡すスキルの置き場（データ領域の中。付属のファイルをコマンドでも読めるようにする。書かせない） */
+  skills?: string;
   otherFolders: string[];
   /** Mac の決まった一時フォルダ（サンドボックス「標準」で書かせる。Godot などが TMPDIR を見ずに書くため。v0.113） */
   macTmp?: string;
@@ -197,7 +199,7 @@ export function fencePlan(i: FenceInput): FencePlan {
   // 他のプロジェクトのフォルダ。作業フォルダを含むもの（親のフォルダ）は止められないため除く
   const others = i.otherFolders.map(real).filter((f) => !within(i.cwd, f));
   const denyRead = [i.dataDir, ...CREDENTIAL_DIRS.map(home), ...others];
-  const allowRead = [...new Set([i.cwd, ...(i.workspace ? [i.workspace] : [])])];
+  const allowRead = [...new Set([i.cwd, ...(i.workspace ? [i.workspace] : []), ...(i.skills ? [i.skills] : [])])];
   if (i.fence === "standard")
     // サンドボックス「強化」：通信も待ち受けもしない。通信が要るときは、許可するドメインの追加をCEOの確認に回す（v0.108）
     return { sandbox: true, allowWrite: [], denyWrite: [], denyRead, allowRead, askDomains: true };

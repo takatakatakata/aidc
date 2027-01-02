@@ -30,7 +30,7 @@ import { settingsOf, updateSettings } from "./settings.ts";
 import { pluginNote } from "./tool-files.ts";
 import { confirmedDirs } from "./tool-gate.ts";
 import { toolUsers } from "./tool-users.ts";
-import { all, newId, now, OperationError, one, run, tx } from "./util.ts";
+import { all, newId, now, OperationError, one, realOf, run, tx } from "./util.ts";
 
 // スキル・プラグイン・MCP（要件 Q125、技術検証 M18 t4・M27 t4）：CEOが Claude Code に入れたものを社員に使わせる。
 // スキルとプラグインは、Claude Code と同じく初めから全員が使え、使わせないものを会社全体・役割・社員で外す。
@@ -360,14 +360,9 @@ export function claudeToolsFor(
     const dir = own.some((o) => o.name === name) ? undefined : checked.get(name);
     return dir ? [{ name, dir }] : [];
   });
+  const linked = skills.filter((s) => picked.skill.includes(s.name));
   if (picked.skill.length || own.length)
-    pluginDirs.unshift(
-      writeSkillPlugin(
-        join(o.dir, "aidc-tools"),
-        skills.filter((s) => picked.skill.includes(s.name)),
-        [...own, ...fixed],
-      ),
-    );
+    pluginDirs.unshift(writeSkillPlugin(join(o.dir, "aidc-tools"), linked, [...own, ...fixed]));
   const every = open && caps.includes("mcp:*") && companyTools(db).includes("mcp:*");
   // プラグインの中の MCP は、ほかの MCP と同じ読み込みが要る（--strict-mcp-config では読まれない。技術検証 M27 t4）
   const withMcp = every || picked.mcp.length > 0 || chosen.some((p) => p.servers?.length !== 0);
@@ -375,6 +370,13 @@ export function claudeToolsFor(
   return {
     pluginDirs,
     skills: pluginDirs.length > 0,
+    // スキルはリンクで渡すため、リンクの先も挙げる（標準の許可ルールは、リンクと先の両方が当たるときだけ効く）。
+    // プラグインは skills の中だけにし、MCP の設定などは含めない
+    readDirs: [
+      ...new Set(
+        [...pluginDirs.map((d) => join(d, "skills")), ...linked.map((s) => s.dir)].flatMap((d) => [d, realOf(d)]),
+      ),
+    ],
     ...(withMcp && {
       mcp: { denied: every ? [] : mcpRows.map((m) => m.name).filter((n) => !picked.mcp.includes(n)) },
     }),
