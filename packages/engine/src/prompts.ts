@@ -75,23 +75,23 @@ const DOC_RULES_MEMBER = [
 const MESSAGE_STYLE =
   "- メッセージ・報告・依頼・計画書の文は、画面で Markdown として整形して表示されます。項目が多いときは見出し・箇条書き・表で整理し、番号の下の箇条書きは3字下げます。ひと言の連絡は記号を使わずに書きます。";
 
-const COUNT_LINE = "- 分量（文字数・行数）を確かめるときは count_text を使います。";
+// LC_ALL を付けないと、日本語を文字ではなくバイトで数える
+const COUNT_LINE =
+  "- 分量は、Bash の wc で確かめます。改行を除く文字数：LC_ALL=en_US.UTF-8 tr -d '\\n' < ファイル | LC_ALL=en_US.UTF-8 wc -m。空白も除くときは '\\n' を '[:space:]' にします。行数：wc -l < ファイル。";
 const PREVIEW_LINE =
   "- 成果がブラウザで開けるアプリ（HTML のページ、Vite などの Web アプリ、Expo のアプリ）なら、完了を報告する前に set_launch で動かし方を添えます。CEOはプロジェクトの画面の「プレビュー」で開いて触ります。AIDC がその場でビルドして確かめるので、できないと返ったらメンバーに直しを頼みます。CEOが途中で触りたいと言ったときも、動く状態のものに添えます。サーバーが要るアプリ（チャット・対戦など）は、server に始めるコマンドを添えます。動かせるのは、Node.js のサーバーが画面と WebSocket を1つのポートで配り、環境変数 PORT の番号の 127.0.0.1 だけで待ち受けるものです（0.0.0.0 など外からつながる住所で待ち受けると、AIDC が止めます）。画面からの接続先は、ポートを決め打ちせず、開いている住所（location.host）から作ってもらいます。スマホ・タブレットのプレビューではクッキーを使えないので、だれかの見分けやログインは、クッキーを使わず、画面が覚えておいて送る形（sessionStorage など）にしてもらいます。127.0.0.1 で待ち受けていても、CEOが登録したスマホ・タブレットは、AIDC を通して同じサーバーに入れます（「実物のスマホからはつながらない」とは報告しません。実物で試していないことは、確かめていないこととして書きます）。同じサーバーに、iPhone・iPad のアプリからもつなげます：ブラウザの画面とサーバーの動かし方を server で添え、アプリは、Expo なら同じ成果の別のフォルダに置き、Xcode でビルドするものなら kind ios で添えます。CEOは、アプリを端末に届けてから（Expo のアプリは、プロジェクトの「Expo に公開」で公開する。Xcode のものは「iPhone にインストール」）、登録した iPhone・iPad の AIDC でプレビューを動かし、「アプリで開く」を押して開きます。完了の報告の触り方には、この順で書きます。アプリには、サーバーの住所を書き込まず、開いたリンクの # の後ろの aidc= から受け取るように作ってもらいます（iPhone のアプリを開くリンクの名前は、AIDC が署名のときに足します）。サーバーが保存したものはプレビューのたびに消えます。作り始める前に、この形で作るよう依頼文に書きます。添えられない理由（外部のサービスやデータベースのサーバーが要るなど）があるときは、完了の報告に書きます。";
 const XCODE_LINE =
   "- 成果が Xcode でビルドする iPhone のアプリ（Godot の iOS への書き出し、Swift のアプリなど）なら、メンバーに Xcode のプロジェクト（.xcodeproj）までを作ってもらい、その場所を set_launch の kind ios で添えます（例：ios/Game.xcodeproj）。メンバーには Xcode のビルド（xcodebuild）をさせません（サンドボックスの中でビルドすると、CEO の Xcode までビルドできなくなるため）。CEOはプロジェクトの画面の「iPhone にインストール」を押し、AIDC がビルドと署名をして、自分の iPhone に入れて遊びます。署名・証明書・iPhone への取り付けも AIDC が行うため、社員は扱いません。Xcode のプロジェクトは、ほかの成果と分けたフォルダに置きます（AIDC がフォルダごと写してビルドするため。2GB まで）。シミュレーター向けや、拡張（App Extension）・通知・iCloud など特別な権利の要るアプリは入れられません。iPhone にはキーボードがないため、操作はタッチで行えるように作ります。Web 版も書き出せるなら、遊び方の確かめ用に kind web でも添えます。";
 /** 標準で試すときは、AIDC の道具の案内を外すか、標準のやり方に替える（Q137） */
 const rulesFor = (rules: string[], trials: readonly StandardTrial[]) =>
-  rules
-    .filter((l) => l !== COUNT_LINE || !trials.includes("count"))
-    .map((l) =>
-      l === PREVIEW_LINE && trials.includes("preview")
-        ? "- 成果がブラウザで開けるアプリなら、CEOは Claude のデスクトップアプリで開いて触ります。起動のしかたを .claude/launch.json に書いて、それで開けることを確かめるところまでを、メンバーへの依頼に入れます。届いたら launch.json を読み、依頼したアプリが入っているかを見ます。完了の報告の触り方に、開くフォルダ（絶対パス）と launch.json の name、そのフォルダで新しいセッションを始めて送る文「.claude/launch.json の（name）を起動して、ブラウザの欄で開いて」、止めるときに送る文「（name）を止めて」を書きます。「Dev servers」のボタンは見つけにくいので案内しません。" +
-          (trials.includes("device") ? "" : "set_launch は iPhone のアプリ（kind ios）にだけ使います。")
-        : l === XCODE_LINE && trials.includes("device")
-          ? "- 成果が Xcode でビルドする iPhone・iPad のアプリなら、組み立て・署名・端末に入れて起動・記録の持ち帰りまでを、メンバーへの依頼に入れます（メンバーが xcodebuild と xcrun devicectl で行います）。使う端末の機種と、アプリの識別子（bundle ID）を依頼文に書きます。端末は同時に1人しか使えないので、使うステップが重ならないようにします。届いたら、端末で写した絵か記録を自分でも見ます。完了の報告には、入れた端末の機種、アプリの名前、確かめたこと、確かめていないことを書きます。set_launch の kind ios と、CEO が押す「iPhone にインストール」は案内しません。"
-          : l,
-    );
+  rules.map((l) =>
+    l === PREVIEW_LINE && trials.includes("preview")
+      ? "- 成果がブラウザで開けるアプリなら、CEOは Claude のデスクトップアプリで開いて触ります。起動のしかたを .claude/launch.json に書いて、それで開けることを確かめるところまでを、メンバーへの依頼に入れます。届いたら launch.json を読み、依頼したアプリが入っているかを見ます。完了の報告の触り方に、開くフォルダ（絶対パス）と launch.json の name、そのフォルダで新しいセッションを始めて送る文「.claude/launch.json の（name）を起動して、ブラウザの欄で開いて」、止めるときに送る文「（name）を止めて」を書きます。「Dev servers」のボタンは見つけにくいので案内しません。" +
+        (trials.includes("device") ? "" : "set_launch は iPhone のアプリ（kind ios）にだけ使います。")
+      : l === XCODE_LINE && trials.includes("device")
+        ? "- 成果が Xcode でビルドする iPhone・iPad のアプリなら、組み立て・署名・端末に入れて起動・記録の持ち帰りまでを、メンバーへの依頼に入れます（メンバーが xcodebuild と xcrun devicectl で行います）。使う端末の機種と、アプリの識別子（bundle ID）を依頼文に書きます。端末は同時に1人しか使えないので、使うステップが重ならないようにします。届いたら、端末で写した絵か記録を自分でも見ます。完了の報告には、入れた端末の機種、アプリの名前、確かめたこと、確かめていないことを書きます。set_launch の kind ios と、CEO が押す「iPhone にインストール」は案内しません。"
+        : l,
+  );
 
 const MANAGER_RULES = [
   "## 立場とやり取り",
@@ -287,11 +287,11 @@ export function ultracodeBlock(db: DatabaseSync, caps: readonly string[], member
  * サンドボックスとローカルサーバーの使い方（Q117・Q124）。Bash を持つときだけ伝える。
  * 決まり（127.0.0.1 で待ち受ける、終わりに止まる、サンドボックスの外へは出られない）は仕組みで守り、ここでは動き方を伝える
  */
-function devBlock(db: DatabaseSync, caps: string[], fence: Fence, trials: readonly StandardTrial[]): string[] {
+function devBlock(db: DatabaseSync, caps: string[], fence: Fence): string[] {
   if (!caps.includes("command")) return [];
   const external = settingValue(db, "access.external");
   // サンドボックス「標準」（外部送信の制限が「権限に従う」のとき）とサンドボックスなしは、どこへでも通信でき、待ち受けられる（Q124）
-  if (fence !== "standard" && external === "all") return [...fenceBlock(fence), ...serverLines(trials)];
+  if (fence !== "standard" && external === "all") return [...fenceBlock(fence), ...SERVER_LINES];
   const cache =
     "- 道具の一時ファイル（npm・pip などのキャッシュ）は、AIDC が作業フォルダの .aidc-cache に向けています。変えないでください。ライブラリは作業フォルダの中（node_modules、.venv など）に入れます（pip は python3 -m venv .venv で作った .venv に入れます）。";
   const tool =
@@ -304,7 +304,7 @@ function devBlock(db: DatabaseSync, caps: string[], fence: Fence, trials: readon
       "- CEOが外部への送信を止めているため、コマンドから外へは通信できません（ライブラリは入っているものだけを使います）。この Mac の中のサーバーは立てられます。",
       tool,
       cache,
-      ...serverLines(trials),
+      ...SERVER_LINES,
     ];
   return [
     "",
@@ -319,16 +319,10 @@ function devBlock(db: DatabaseSync, caps: string[], fence: Fence, trials: readon
   ];
 }
 
-/** 裏で動かしたサーバーの止め方（標準で試すときは Claude Code の道具。Q137） */
-const stopHow = (trials: readonly StandardTrial[]) =>
-  trials.includes("server")
-    ? "Claude Code の道具 TaskStop に、裏で動かしたときに返った ID を渡して止めて"
-    : "AIDC の道具 stop_server でポートを指定して止めて";
-
 /** ローカルサーバーの立て方（Q117） */
-const serverLines = (trials: readonly StandardTrial[]) => [
+const SERVER_LINES = [
   "- 開発用のサーバーは、この Mac の中だけの住所 127.0.0.1 で、環境変数 PORT のポートで待ち受けます（例：npm run dev -- --host 127.0.0.1 --port $PORT）。0.0.0.0 など外からつながる住所で待ち受けたサーバーは AIDC が止めます。",
-  `- サーバーは Bash の run_in_background で裏で動かし、timeout: 7200000 を付けます（付けないと、Claude Code が10分で止めます）。終わるのを待たずに check_in_browser の url（http://127.0.0.1:ポート/。ポートは echo $PORT で確かめます）で開いて確かめます。サーバーは作業の終わりに AIDC が止めます。書き換えのあとに立て直すときは、${stopHow(trials)}から、もう一度立てます（sandbox の中では pkill などは動きません）。`,
+  `- サーバーは Bash の run_in_background で裏で動かし、timeout: 7200000 を付けます（付けないと、Claude Code が10分で止めます）。終わるのを待たずに check_in_browser の url（http://127.0.0.1:ポート/。ポートは echo $PORT で確かめます）で開いて確かめます。サーバーは作業の終わりに AIDC が止めます。書き換えのあとに立て直すときは、Claude Code の道具 TaskStop に、裏で動かしたときに返った ID を渡して止めてから、もう一度立てます（sandbox の中では pkill などは動きません）。`,
   "- 画面用と API 用のようにサーバーを2つ以上立てるときは、ブラウザで開くほう（画面）だけが PORT を使い、ほかは別の名前（例：API_PORT）と決まった番号を設定ファイルやコードに書きます（どちらも PORT を読むと番号がぶつかります）。",
   "- ビルドした結果（dist/index.html など）は、サーバーを立てずに check_in_browser の file で開けます。",
 ];
@@ -355,15 +349,12 @@ const TRIAL_HOW: Record<StandardTrial, string> = {
     "つながっている CEO の iPhone・iPad で、自分で組み立てたアプリを動かして確かめます。「Xcode のビルドはしない」という説明は、ここでは当てはまりません。" +
     "(1) 端末：xcrun devicectl list devices で、依頼の機種を選びます。ほかの端末は使いません。(2) 組み立て：xcodebuild -project … -scheme … -destination 'generic/platform=iOS' -derivedDataPath .aidc-cache/dd DEVELOPMENT_TEAM=… build。チームの ID が分からなければ、付けずに試してエラーを読みます。-allowProvisioningUpdates と -allowProvisioningDeviceRegistration は、CEO の Apple のアカウントを変えるので付けません。(3) 入れる：xcrun devicectl device install app --device … <アプリ>。(4) 起動：xcrun devicectl --timeout 60 device process launch --device … --terminate-existing --console <識別子> <引数>。アプリの出力と終わりの値が返ります。(5) 持ち帰る：xcrun devicectl device copy from --device … --domain-type appDataContainer --domain-identifier <識別子> --source Documents/… --destination …。" +
     "タップなどの操作と、端末の画面を写すことは、コマンドではできません。確かめたい場面は、引数があるときだけアプリが自分で始め、画面を Documents に写して終わるように作ります。ロックされていて起動できなければ、くり返さずに部長に伝えます。アプリや記録を消す操作は、依頼に書かれているときだけ行います",
-  count:
-    "Bash の wc で数えます。改行を除く文字数：LC_ALL=en_US.UTF-8 tr -d '\\n' < ファイル | LC_ALL=en_US.UTF-8 wc -m。空白も除くときは '\\n' を '[:space:]' にします。行数：wc -l < ファイル。LC_ALL を付けないと、日本語を文字ではなくバイトで数えます。Bash がなければ、request_permission で command を申請します（部長は request_decision で CEO に依頼します）",
   preview:
     'CEO は、Claude のデスクトップアプリの Code タブで、作業フォルダを選んで新しいセッションを始め、「.claude/launch.json の（name）を起動して、ブラウザの欄で開いて」と送って触ります。メンバーは、作業フォルダの一番上の .claude/launch.json に起動のしかたを書きます（Bash では書けないので Write で書く）。形：{"version":"0.0.1","configurations":[{"name":"アプリの名前","runtimeExecutable":"npm","runtimeArgs":["run","dev"],"cwd":"アプリのフォルダ","port":4310,"env":{"PORT":"4310"}}]}。cwd は作業フォルダからの相対で、port には、そのサーバーが実際に待ち受ける番号を書きます。そのまま開ける HTML は、python3 -m http.server <port> --bind 127.0.0.1 で配る形にします。サーバーは 127.0.0.1 だけで待ち受け、画面からの接続先は開いている住所（location.host）から作ります。合言葉などの秘密の値は書きません。書いたら、同じコマンド・フォルダ・port・env で自分で起動し、画面が返って操作できることを確かめてから止めます',
   expo:
     "依頼に書かれているときだけ、Expo のアプリを CEO の Expo のアカウントに公開します。CEO は iPhone・iPad の Expo Go で開きます（Mac が止まっていても開ける）。「Expo にログインしない」「CEO がプロジェクトの「Expo に公開」を押す」という説明は、ここでは当てはまりません。ログインは CEO の Mac のものを使い、eas login と logout はしません。" +
     '(1) 準備：npx expo install expo-updates。app.json に "runtimeVersion":{"policy":"sdkVersion"} を書きます（ほかの決め方だと Expo Go で開けない）。(2) Expo の側のプロジェクト：app.json に extra.eas.projectId がなければ、eas init --non-interactive で、依頼に書かれた slug のものを作り、updates.url に https://u.expo.dev/<projectId> を書きます。(3) ビルド：npx expo export --platform ios --output-dir dist をサンドボックスの中で行い、鍵や秘密の値が入っていないかを見ます。(4) 公開：アプリのフォルダで、eas update --skip-bundler --input-dir dist --branch main --platform ios --environment production --message "…" --non-interactive。(5) 報告：返ってきた Update group ID で、開く住所 exp://u.expo.dev/<projectId>/group/<Update group ID> を書き、Expo Go に同じアカウントでログインして開くこと、住所を知っている人はログインなしで中身を取れることを添えます。' +
     "ほかの Expo のプロジェクト、アカウントの設定には触れません。公開したものやプロジェクトの削除は、依頼に書かれているときだけ行います",
-  server: "裏で動かしたサーバーは、Claude Code の道具 TaskStop に、動かしたときに返った ID を渡して止めます",
 };
 
 /** 標準で試す道具と、サンドボックスの外で動かすコマンドの使い方（Q136・Q137） */
@@ -382,7 +373,7 @@ function standardBlock(db: DatabaseSync, runId: string, employeeId: string, caps
       ? [
           "",
           "【標準で試す】",
-          "- CEO は、次の仕事を AIDC の道具ではなく、Claude Code の標準のコマンドやプラグインで行えるかを試しています。AIDC の道具（github_push・check_in_browser・check_on_ios・run_unity・check_on_device・count_text・stop_server・set_launch など）のうち、次に当たるものは渡していません。使い方の説明があっても当てはまりません。",
+          "- CEO は、次の仕事を AIDC の道具ではなく、Claude Code の標準のコマンドやプラグインで行えるかを試しています。AIDC の道具（github_push・check_in_browser・check_on_ios・run_unity・check_on_device・set_launch など）のうち、次に当たるものは渡していません。使い方の説明があっても当てはまりません。",
           ...trials.map((t) => `- ${TRIAL_LABEL[t]}：${TRIAL_HOW[t]}。`),
           "- うまくいかなければ、試したコマンドとエラーをそのまま報告に書きます（使えるかを決める材料になります）。",
         ]
@@ -440,7 +431,7 @@ function fenceBlock(fence: Fence): string[] {
 }
 
 /** iOS での確認の使い方（Q119）。ローカルサーバーを立てられる社員（Bash を持ち、サンドボックス「標準」かサンドボックスなし）にだけ伝える */
-function iosBlock(caps: string[], fence: Fence, trials: readonly StandardTrial[]): string[] {
+function iosBlock(caps: string[], fence: Fence): string[] {
   if (!caps.includes("ios")) return [];
   if (!caps.includes("command"))
     return [
@@ -460,7 +451,7 @@ function iosBlock(caps: string[], fence: Fence, trials: readonly StandardTrial[]
     `- iPhone・iPad のアプリは Expo（React Native）で作ります。Expo の SDK は ${EXPO_GO.sdk} に決まっています（確かめに使う Expo Go がこの版だけを開けるため）。`,
     `- 新しく作る：npx --yes create-expo-app@latest <フォルダ> --template blank-typescript@sdk-${EXPO_GO.sdk} --no-install --yes のあと、そのフォルダで npm install。ライブラリは npx expo install <名前> で足します（SDK に合う版が入ります）。型は npx tsc --noEmit で確かめます。1つのアプリで約700MB を使います。`,
     "- 開発用サーバー（Metro）：アプリのフォルダで CI=1 npx expo start --localhost --port $PORT を、Bash の run_in_background（timeout: 7200000 を付ける）で裏で動かします。CI=1 と --localhost は必ず付けます（sandbox の中ではファイルの見張りが使えず、付けないと止まるため）。",
-    `- コードを直したら、${trials.includes("server") ? "TaskStop" : "stop_server"} で Metro を止めて立て直します（見張りがないため、直しは立て直すまで反映されません）。`,
+    `- コードを直したら、TaskStop で Metro を止めて立て直します（見張りがないため、直しは立て直すまで反映されません）。`,
     "- 確かめる：check_on_ios（mcp__aidc__check_on_ios）で、あなたの Metro のアプリを iPhone か iPad のシミュレーターで開き、操作とスクリーンショットで確かめます。始めるまでに約1分かかるので、操作はまとめて書きます。押す相手は画面の文字か accessibilityLabel か testID で指します（付けておくと確かめやすくなります）。スクリーンショットは Read で見て、文字の切れ・重なり・はみ出しがないかを確かめます。",
     '- 文字の欄がある画面の ScrollView・FlatList には keyboardShouldPersistTaps="handled" を付けます。付けないと、文字を入れた直後の1回目のタップがキーボードを閉じるだけに使われ、ボタンが効きません（iPad で起きやすい）。',
     "- 横向きを使うアプリは app.json の orientation を default に、暗い表示に合わせるアプリは userInterfaceStyle を automatic にします。",
@@ -988,8 +979,8 @@ export function memberPrompt(db: DatabaseSync, taskId: string, godot?: GodotUse,
     ...installBlock(caps),
     ...checkBlock(db, t.assignee_id, t.run_id, caps),
     ...ultracodeBlock(db, caps, true),
-    ...devBlock(db, caps, fenceOf(db, t.run_id), trialsOfRun(db, t.run_id)),
-    ...iosBlock(caps, fenceOf(db, t.run_id), trialsOfRun(db, t.run_id)),
+    ...devBlock(db, caps, fenceOf(db, t.run_id)),
+    ...iosBlock(caps, fenceOf(db, t.run_id)),
     ...godotBlock(godot, caps, fenceOf(db, t.run_id)),
     ...unityBlock(unity, caps, fenceOf(db, t.run_id)),
     ...deviceBlock(device, true),

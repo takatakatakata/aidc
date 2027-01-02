@@ -162,22 +162,20 @@ describe("サンドボックスとローカルサーバー（Q117・Q124）", ()
     expect(await prompt(["command"])).not.toContain("people: 2");
   });
 
-  it("「サーバーを止める」を標準で試すときだけ、Claude Code の TaskStop を、サーバーを立てられる社員に渡す（Q137）", async () => {
-    const tools = async (caps: string[], trials: string, fence = "wide") => {
+  it("サーバーを立てられる社員に、止めるための Claude Code の TaskStop を渡す（v0.168）", async () => {
+    const tools = async (caps: string[], fence = "wide") => {
       const t = await setup(
         { "misaki-01": { actions: [PLAN] }, "misaki-02": { actions: [req()] }, "ren-01": { actions: REPORT } },
         { caps },
       );
       setCaps(t.db, "web,command", { "access.fence": fence });
-      t.db.prepare("UPDATE projects SET standard_trials = ?").run(trials);
       await t.engine.step();
       await t.engine.step();
       return t.last("ren-01")?.tools ?? [];
     };
-    expect(await tools(["command"], "server")).toContain("TaskStop");
-    expect(await tools(["command"], "count")).not.toContain("TaskStop");
-    expect(await tools([], "server")).not.toContain("TaskStop");
-    expect(await tools(["command"], "server", "standard")).not.toContain("TaskStop");
+    expect(await tools(["command"])).toContain("TaskStop");
+    expect(await tools([])).not.toContain("TaskStop");
+    expect(await tools(["command"], "standard")).not.toContain("TaskStop");
   });
 
   it("iOS での確認（Q119）は、作り方と確認方法を、ローカルサーバーを立てられる社員（サンドボックス「標準」かサンドボックスなし）にだけ伝える", async () => {
@@ -201,15 +199,13 @@ describe("サンドボックスとローカルサーバー（Q117・Q124）", ()
     expect(run?.prompt).toContain("iOS での確認");
     expect(run?.prompt).toContain("blank-typescript@sdk-58");
     expect(run?.prompt).toContain("CI=1 npx expo start --localhost --port $PORT");
-    expect(run?.allowedTools).toEqual(expect.arrayContaining(["mcp__aidc__check_on_ios", "mcp__aidc__stop_server"]));
+    expect(run?.allowedTools).toEqual(expect.arrayContaining(["mcp__aidc__check_on_ios"]));
     expect(run?.env).toMatchObject({ EXPO_OFFLINE: "1", EXPO_NO_TELEMETRY: "1" });
     // 書かないと Claude Code が60秒で打ち切る。順番待ち（90秒）と確認（180秒）より長くする
     expect(timeout).toBeGreaterThan(270_000);
     expect(run?.env?.__UNSAFE_EXPO_HOME_DIRECTORY).toBe(join(run?.cwd ?? "", ".aidc-cache", "expo"));
     // 部長も同じ権限を持てば、自分で起動して開ける（作り方ではなく、確かめ方を伝える）
-    expect(manager?.allowedTools).toEqual(
-      expect.arrayContaining(["mcp__aidc__check_on_ios", "mcp__aidc__stop_server"]),
-    );
+    expect(manager?.allowedTools).toEqual(expect.arrayContaining(["mcp__aidc__check_on_ios"]));
     expect(manager?.prompt).toContain("CI=1 npx expo start --localhost --port $PORT");
     expect(manager?.prompt).not.toContain("create-expo-app");
     expect(manager?.network?.allowLocalBinding).toBe(true);
@@ -555,27 +551,6 @@ describe("UltraCode の権限（Q127）", () => {
     expect(t.detail("ren")?.effective).toEqual([{ capability: "ultracode", from: ["employee"] }]);
     const perm = t.db.prepare("SELECT capability, status, scope FROM permission_requests").get();
     expect(perm).toEqual({ capability: "ultracode", status: "approved", scope: "employee" });
-  });
-});
-
-describe("分量を数える道具", () => {
-  it("作業フォルダのファイルの文字数・行数・段落を返す", async () => {
-    const t = await setup({
-      "misaki-01": { actions: [PLAN] },
-      "misaki-02": { actions: [req()] },
-      "ren-01": {
-        actions: [
-          { write: "r.md", content: "# 見出し\n本文です。\n\n次の段落\n" },
-          { tool: "count_text", input: { file: "r.md" } },
-          { tool: "count_text", input: { file: "../x.md" } },
-        ],
-      },
-    });
-    await t.engine.step();
-    await t.engine.step();
-    const out = t.agent.results["ren-01"] ?? [];
-    expect(out[0]).toBe("OK count_text: r.md：文字数 14（空白・改行を除くと 13）、行数 4（空行を除くと 3）、段落 2");
-    expect(out[1]).toMatch(/^NG/);
   });
 });
 

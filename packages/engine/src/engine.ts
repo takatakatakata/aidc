@@ -1567,8 +1567,6 @@ export class Engine {
       taskId: a.taskId,
       threadId: a.threadId,
       browser: perm.browser && a.role !== "advisor",
-      // ローカルサーバーを許した社員（部長もメンバーも）が使う道具（サーバーを止める、iOS での確認。Q117・Q119）
-      servers: servers && a.role !== "advisor",
       tried,
       ios: perm.ios && servers && a.role !== "advisor",
       signal: a.ac.signal,
@@ -1733,7 +1731,7 @@ export class Engine {
           model: model ?? undefined,
           effort: (effort ?? undefined) as Effort | undefined,
           // 「サーバーを止める」を標準で試すときは、裏で動かした Bash を止める Claude Code の道具を渡す（Q137。技術検証 M27 t10）
-          tools: [...a.builtinTools, ...perm.tools, ...(servers && tried.includes("server") ? ["TaskStop"] : [])],
+          tools: [...a.builtinTools, ...perm.tools, ...(servers ? ["TaskStop"] : [])],
           allowedTools: [...a.toolNames.map((x) => `mcp__aidc__${x}`), ...githubTools, ...perm.allowed],
           sandbox: (perm.sandbox && plan.sandbox) || undefined,
           appendSystemPrompt: a.system,
@@ -1827,7 +1825,6 @@ export class Engine {
                 watch?.tick();
                 return watch?.ports() ?? [];
               };
-              caller.stopServer = (port) => watch?.stopPort(port) ?? false;
             }
           }
           if (e.kind === "started" && e.sessionId) {

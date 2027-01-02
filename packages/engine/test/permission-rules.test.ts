@@ -543,31 +543,22 @@ describe("起動と標準で試す", () => {
     const game = memberPrompt(db, task.id);
     expect(game).toContain("EnterPlaymode");
     expect(game).toContain("--write-movie");
-    // 文字数を数える・サーバーを止める：AIDC の道具を渡さず、案内も標準のやり方に替える
+    // 文字数を数える・サーバーを止める：AIDC の道具はなく、標準のやり方を伝える（v0.168）
     const who = one<{ id: string; d: string; m: string }>(
       db,
       "SELECT t.assignee_id AS id, r.department_id AS d, p.manager_id AS m FROM tasks t JOIN project_runs r ON r.id = t.run_id JOIN departments p ON p.id = r.department_id WHERE t.id = ?",
       task.id,
     );
-    setProjectTrials(ctx, pid, ["count", "server"]);
     const small = memberPrompt(db, task.id);
-    expect(small).toContain("LC_ALL=en_US.UTF-8 wc -m");
-    expect(small).toContain("tr -d '\\n'");
     expect(small).toContain("TaskStop に、裏で動かしたときに返った ID");
-    expect(small).not.toContain("AIDC の道具 stop_server でポートを指定");
     for (const [f, id] of [
       [memberSystem, who?.id],
       [managerSystem, who?.m],
     ] as const) {
-      expect(f(db, id ?? "", who?.d ?? "").text).toContain("count_text");
-      expect(f(db, id ?? "", who?.d ?? "", ["count"]).text).not.toContain("count_text");
+      const text = f(db, id ?? "", who?.d ?? "").text;
+      expect(text).toContain("LC_ALL=en_US.UTF-8 wc -m");
+      expect(text).toContain("tr -d '\\n'");
     }
-    const names = (c: Partial<Caller>) =>
-      toolsOf({ agentRunId: "", employeeId: "", runId: "", role: "member", servers: true, ...c }).map((x) => x.name);
-    expect(names({})).toEqual(expect.arrayContaining(["count_text", "stop_server"]));
-    expect(names({ tried: ["count"] })).not.toContain("count_text");
-    expect(names({ tried: ["count"] })).toContain("stop_server");
-    expect(names({ tried: ["server"] })).not.toContain("stop_server");
     // プレビュー：ブラウザで開くアプリは launch.json に書き、iPhone のアプリを添える口だけを残す
     setProjectTrials(ctx, pid, ["preview"]);
     expect(memberPrompt(db, task.id)).toContain('"runtimeExecutable":"npm"');

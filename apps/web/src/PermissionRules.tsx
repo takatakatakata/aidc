@@ -741,8 +741,6 @@ const TRIALS: Record<StandardTrial, { name: string; how: string; use?: string[] 
   ios: { name: "iOS での確認", how: "xcrun simctl と axe のコマンド", use: ["sim"] },
   unity: { name: "Unity とゲームの画面", how: "Unity か Godot のコマンド", use: ["unity", "godot"] },
   device: { name: "実機での確認", how: "xcodebuild と xcrun devicectl のコマンド", use: ["device"] },
-  count: { name: "文字数を数える", how: "wc のコマンド。権限「Bash」が必要" },
-  server: { name: "サーバーを止める", how: "Claude Code の TaskStop" },
   preview: { name: "プレビュー", how: "launch.json のファイルと Claude のデスクトップアプリ" },
   expo: { name: "Expo に公開", how: "eas のコマンド", use: ["expo"] },
 };
@@ -818,7 +816,7 @@ function TrialsEdit({
       // 作った画面はサーバーを立てて開くため、サーバーを立てられない「強化」では試せない
       return p.fenceEffective === "standard" ? "サンドボックスを「標準」に変更" : undefined;
     }
-    // 用途のないもの（文字数を数える、サーバーを止める）は、外で動かすコマンドが要らない
+    // 用途のないもの（プレビュー）は、外で動かすコマンドが要らない
     if (!t.use || !rules.data || !uses.data) return;
     const found = uses.data.filter((x) => t.use?.includes(x.key));
     if (!found.length) return "この Mac で見つかりません";

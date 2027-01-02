@@ -312,9 +312,7 @@ describe("専用フォルダ", () => {
     requestProject(s.ctx, id, dept?.id, 1);
     const runId = queries.project(s.db, id)?.run?.id ?? "";
     expect(workspaceDir(s.ctx, runId)).toBe(realpathSync(folder));
-    // 作業フォルダの道具は専用フォルダの中のファイルを扱う
     const manager = { role: "manager" as const, employeeId: dept?.managerId ?? "", runId, agentRunId: "" };
-    expect(callTool(s.ctx, manager, "count_text", { file: "index.html" }).text).toMatch(/字/);
     addDocument(s.ctx, { place: "company", path: writeTmp("図.png", Buffer.from([1, 2])) });
     const r = callTool(s.ctx, manager, "read_document", { title: "図.png" });
     expect(r.text).toContain(join(".aidc", "参考資料"));

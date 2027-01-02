@@ -630,18 +630,15 @@ describe("権限と道具", () => {
       employeeId: ren,
       runId: "",
       role: "member",
-      servers: true,
       ios: true,
       serverPorts: () => [5000],
-      stopServer: (p) => p === 5000 && stopped.push(p) > 0,
     };
     const names = (c: Caller) => toolsOf(c).map((t) => t.name);
-    expect(names(caller)).toEqual(expect.arrayContaining(["check_on_ios", "stop_server"]));
-    expect(names({ ...caller, ios: false, servers: false })).not.toEqual(expect.arrayContaining(["check_on_ios"]));
-    expect(names({ ...caller, ios: false, servers: false })).not.toContain("stop_server");
+    expect(names(caller)).toEqual(expect.arrayContaining(["check_on_ios"]));
+    expect(names({ ...caller, ios: false })).not.toEqual(expect.arrayContaining(["check_on_ios"]));
     // 部長も権限があれば使える（Q120）。足りないときの頼み先は役職で違う
-    expect(names({ ...caller, role: "manager" })).toEqual(expect.arrayContaining(["check_on_ios", "stop_server"]));
-    expect(names({ ...caller, role: "manager", ios: false, servers: false })).not.toContain("check_on_ios");
+    expect(names({ ...caller, role: "manager" })).toEqual(expect.arrayContaining(["check_on_ios"]));
+    expect(names({ ...caller, role: "manager", ios: false })).not.toContain("check_on_ios");
     const ask = await callToolAsync(ctx, { ...caller, role: "manager", ios: false }, "check_on_ios", {});
     expect(ask.text).toContain("request_decision の capability に ios を入れてCEOに依頼");
     expect(await callToolAsync(ctx, { ...caller, ios: false }, "check_on_ios", {})).toMatchObject({ isError: true });
@@ -661,11 +658,5 @@ describe("権限と道具", () => {
     expect(h.map((x) => x.summary)).toEqual([
       "iOS シミュレーターで確認した：iPad（エラー 0件、スクリーンショット 0枚）",
     ]);
-
-    expect((await callToolAsync(ctx, me, "stop_server", { port: 5000 })).text).toContain(
-      "ポート 5000 のサーバーを止めました",
-    );
-    expect(stopped).toEqual([5000]);
-    expect(await callToolAsync(ctx, me, "stop_server", { port: 80 })).toMatchObject({ isError: true });
   });
 });

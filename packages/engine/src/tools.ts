@@ -99,12 +99,8 @@ export type Caller = {
   github?: Record<string, GithubLevel>;
   /** その作業で動いている社員のサーバーが待ち受けているポート（この Mac の中だけ。Q117）。ブラウザでの確認で開ける */
   serverPorts?: () => number[];
-  /** ローカルサーバーを許しているか（サーバーを止める道具を渡す。Q117） */
-  servers?: boolean;
-  /** 標準で試している道具（Q137）。文字数を数える・サーバーを止める道具を渡さない */
+  /** 標準で試している道具（Q137） */
   tried?: readonly StandardTrial[];
-  /** その作業で動いている社員のサーバーを止める（止めたら true） */
-  stopServer?: (port: number) => boolean;
   /** iOS での確認（check_on_ios）を渡しているか。権限「iOS での確認」があり、ローカルサーバーを許すときだけ（Q119） */
   ios?: boolean;
   /** Unity を動かす（run_unity）を渡しているか。使う Unity と、囲いの範囲（Q122 (11)。メンバーだけ） */
@@ -181,16 +177,6 @@ const CEO_DOCS = {
 };
 const stepNo = { type: "integer", minimum: 1, description: "計画書のステップの番号（1から）" };
 
-const COUNT_TOOL: ToolDef = {
-  name: "count_text",
-  description: "作業フォルダのテキストファイルの文字数・行数・段落数を数える（分量の確認に使う）。",
-  inputSchema: {
-    type: "object",
-    properties: { file: { ...str, description: "作業フォルダの中のファイル名" } },
-    required: ["file"],
-  },
-};
-
 /** ブラウザでの確認（権限「ブラウザでの確認」があるときだけ渡す。要件「ブラウザでの確認」） */
 export const BROWSER_TOOL: ToolDef = {
   name: "check_in_browser",
@@ -232,20 +218,6 @@ export const BROWSER_TOOL: ToolDef = {
         items: { type: "object" },
       },
     },
-  },
-};
-
-/** ローカルサーバーを止める（ローカルサーバーを許した社員だけ。sandbox の中からは、前に動かしたサーバーを止められない） */
-export const STOP_SERVER_TOOL: ToolDef = {
-  name: "stop_server",
-  description:
-    "あなたがコマンドで立てたサーバーを止める。コードを直したあとに立て直すとき（Expo の Metro など、書き換えを自分で読み直さないサーバー）に使う。sandbox の中のコマンドでは、前に動かしたサーバーを止められないため、AIDC が代わりに止める。作業の終わりに残ったサーバーは AIDC が止めるので、そのために呼ぶ必要はない。",
-  inputSchema: {
-    type: "object",
-    properties: {
-      port: { type: "integer", description: "サーバーが待ち受けているポート（ふつうは環境変数 PORT の番号）" },
-    },
-    required: ["port"],
   },
 };
 
@@ -816,7 +788,6 @@ export const MANAGER_TOOLS: ToolDef[] = [
       required: ["role", "duties", "reason"],
     },
   },
-  COUNT_TOOL,
   {
     name: "report_cancellation",
     description:
@@ -903,7 +874,6 @@ export const MEMBER_TOOLS: ToolDef[] = [
       required: ["capability", "reason"],
     },
   },
-  COUNT_TOOL,
   {
     name: "report_blocker",
     description:
@@ -929,7 +899,6 @@ export const MEMBER_TOOLS: ToolDef[] = [
 MANAGER_TOOLS.push(
   ...LIBRARY_TOOLS,
   BROWSER_TOOL,
-  STOP_SERVER_TOOL,
   IOS_TOOL,
   CAPTURE_TOOL,
   DEVICE_TOOL,
@@ -939,7 +908,6 @@ MANAGER_TOOLS.push(
 MEMBER_TOOLS.push(
   ...LIBRARY_TOOLS,
   BROWSER_TOOL,
-  STOP_SERVER_TOOL,
   IOS_TOOL,
   UNITY_TOOL,
   CAPTURE_TOOL,
@@ -954,13 +922,11 @@ const LAUNCH_IOS_TOOL: ToolDef = {
     "Xcode でビルドする iPhone のアプリ（Godot の iOS への書き出しなど）の場所を成果に添える。kind を ios にして、Xcode のプロジェクト（.xcodeproj）の場所を書く（社員はビルドしない）。CEO は「iPhone にインストール」で、AIDC がビルドと署名をして自分の iPhone に入れる。ブラウザで開くアプリは、このプロジェクトでは .claude/launch.json に書くため、ここには添えない。",
 };
 
-/** その実行に見せる道具（ブラウザでの確認・サーバーを止める・iOS での確認は、権限があるときだけ） */
+/** その実行に見せる道具（ブラウザでの確認・iOS での確認は、権限があるときだけ） */
 export function toolsOf(caller: Caller): ToolDef[] {
   const list = caller.role === "manager" ? MANAGER_TOOLS : MEMBER_TOOLS;
   const hidden = new Set([
     ...(caller.browser ? [] : [BROWSER_TOOL]),
-    ...(caller.servers && !caller.tried?.includes("server") ? [] : [STOP_SERVER_TOOL]),
-    ...(caller.tried?.includes("count") ? [COUNT_TOOL] : []),
     ...(caller.ios ? [] : [IOS_TOOL]),
     ...(caller.unity ? [] : [UNITY_TOOL]),
     ...(caller.capture ? [] : [CAPTURE_TOOL]),
@@ -2085,26 +2051,6 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
       });
       attachToRequest(ctx, reportId, attach);
       return "完了を報告しました。プロジェクトは完了です。";
-    }
-
-    case "stop_server": {
-      const port = Number(input.port);
-      const ports = caller.serverPorts?.() ?? [];
-      if (!Number.isInteger(port) || !caller.stopServer?.(port))
-        throw new ToolError(
-          `ポート ${String(input.port)} で動いている、あなたのサーバーはありません（いま動いているもの：${ports.join("、") || "なし"}）`,
-        );
-      return `ポート ${port} のサーバーを止めました。同じポートで立て直せます`;
-    }
-    case "count_text": {
-      const file = text(input.file, "file（ファイル名）");
-      const body = readFileSync(workspaceFile(ctx, caller, r.id, file), "utf8");
-      const lines = body.split(/\r?\n/);
-      if (lines.at(-1) === "") lines.pop();
-      const chars = [...body.replace(/\r?\n/g, "")].length;
-      const noSpace = [...body.replace(/\s/g, "")].length;
-      const paragraphs = body.split(/\n\s*\n/).filter((p) => p.trim()).length;
-      return `${file}：文字数 ${chars}（空白・改行を除くと ${noSpace}）、行数 ${lines.length}（空行を除くと ${lines.filter((l) => l.trim()).length}）、段落 ${paragraphs}`;
     }
 
     case "request_permission": {

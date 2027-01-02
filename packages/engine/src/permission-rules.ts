@@ -519,8 +519,6 @@ export const TRIAL_LABEL: Record<StandardTrial, string> = {
   ios: "iOS での確認",
   unity: "Unity とゲームの画面",
   device: "実機での確認",
-  count: "文字数を数える",
-  server: "サーバーを止める",
   preview: "プレビュー",
   expo: "Expo に公開",
 };

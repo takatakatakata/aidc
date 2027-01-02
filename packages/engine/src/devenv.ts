@@ -274,21 +274,6 @@ export class ServerWatch {
     return [...this.loopbackPorts];
   }
 
-  /** この実行のサーバーのうち、そのポートで待ち受けているものを止める（止めたら true） */
-  stopPort(port: number): boolean {
-    this.tick();
-    if (!this.loopbackPorts.has(port)) return false;
-    const pids = new Set(
-      this.src
-        .listeners()
-        .filter((l) => l.port === port && l.pid !== this.o.rootPid && this.mine.has(l.pid))
-        .map((l) => l.pid),
-    );
-    for (const pid of pids) this.src.kill(pid, "SIGKILL");
-    this.loopbackPorts.delete(port);
-    return pids.size > 0;
-  }
-
   tick() {
     const procs = this.src.processes();
     const byPid = new Map(procs.map((p) => [p.pid, p]));
