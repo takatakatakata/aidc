@@ -1,4 +1,4 @@
-// 画面を写す道具。起動の引数 --shot-at があるときだけ動き、ないときは何もしない。置き場所：Assets/Kit/
+// 画面を写す道具（KitArgs.cs も要る）。起動の引数 --shot-at があるときだけ動き、ないときは何もしない。置き場所：Assets/Kit/
 //   --shot-at 2,6        写す時刻（起動からの秒）。全部写したら、アプリは自分で終わる
 //   --shot-dir <場所>    写しを置く場所（省くと、アプリの保存の場所の shots）
 //   --shot-size 1280x720 Mac の窓なしの起動（-batchmode）で写す大きさ
@@ -15,17 +15,10 @@ namespace Kit
 {
     public class Shot : MonoBehaviour
     {
-        static string Arg(string name)
-        {
-            var a = Environment.GetCommandLineArgs();
-            var i = Array.IndexOf(a, name);
-            return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
-        }
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
-            if (Arg("--shot-at") == null) return;
+            if (Args.Get("--shot-at") == null) return;
             Application.runInBackground = true;
             if (Application.targetFrameRate <= 0) Application.targetFrameRate = 60;
             var go = new GameObject("KitShot");
@@ -43,7 +36,7 @@ namespace Kit
             // 窓のない起動では、画面に重ねる UI が描かれない。初めから終わりまでカメラを絵に描かせ、UI をカメラの前に置く
             if (Application.isBatchMode)
             {
-                var size = (Arg("--shot-size") ?? "1280x720").Split('x').Select(int.Parse).ToArray();
+                var size = (Args.Get("--shot-size") ?? "1280x720").Split('x').Select(int.Parse).ToArray();
                 w = size[0];
                 h = size[1];
                 rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
@@ -82,9 +75,9 @@ namespace Kit
 
         IEnumerator Run()
         {
-            var dir = Arg("--shot-dir") ?? Path.Combine(Application.persistentDataPath, "shots");
+            var dir = Args.Get("--shot-dir") ?? Path.Combine(Application.persistentDataPath, "shots");
             Directory.CreateDirectory(dir);
-            var times = Arg("--shot-at").Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+            var times = Args.Get("--shot-at").Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
             var end = new WaitForEndOfFrame();
             for (var n = 0; n < times.Length;)
             {

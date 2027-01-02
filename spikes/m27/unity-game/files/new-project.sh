@@ -10,7 +10,7 @@ if [ -e "$dir/Assets" ] || [ -e "$dir/ProjectSettings" ]; then
   exit 1
 fi
 packs="$app/Contents/Resources/PackageManager/BuiltInPackages"
-mkdir -p "$dir/Packages" "$dir/ProjectSettings" "$dir/Assets/Kit/Editor"
+mkdir -p "$dir/Packages" "$dir/ProjectSettings" "$dir/Assets/Kit/Editor" "$dir/Assets/Kit/Plugins/iOS"
 list=""
 for p in render-pipelines.universal ugui inputsystem cinemachine timeline \
   modules.ai modules.animation modules.assetbundle modules.audio modules.cloth modules.director \
@@ -28,5 +28,6 @@ if [ ! -f "$dir/.gitignore" ]; then
   printf '/Library/\n/Temp/\n/Logs/\n/UserSettings/\n/Build/\n/obj/\n*.csproj\n*.sln\n*.slnx\n' >"$dir/.gitignore"
 fi
 cp "$here/KitTools.cs" "$here/KitSetup.cs" "$dir/Assets/Kit/Editor/"
-cp "$here/KitShot.cs" "$dir/Assets/Kit/"
+cp "$here/KitShot.cs" "$here/KitArgs.cs" "$dir/Assets/Kit/"
+cp "$here/KitArgs.mm" "$dir/Assets/Kit/Plugins/iOS/"
 echo "用意しました：$dir"

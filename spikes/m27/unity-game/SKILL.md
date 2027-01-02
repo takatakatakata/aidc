@@ -14,7 +14,7 @@ description: Unity 6 のゲームを、エディターの画面を使わずコ�
 - **場面・プレハブ・素材（`.unity`・`.prefab`・`.mat`・`.asset`）を文字で書かない。** `Editor` フォルダの C# で組み立てて保存する。
 - Unity と `xcodebuild` は、サンドボックスの中では動かさない（動かない。`xcodebuild` は、中で動かすと Mac の Xcode の側が壊れることがある）。外で動かす許可が要るなら、もらってから動かす。
 - Unity 本体・部品・ライセンス、Apple のアカウントを、入れたり変えたりしない。要るときは頼む。
-- 始める前に `df -h` で空きを見る。大きなゲームの書き出しと Xcode の組み立てには、10GB ほど見ておく。プロジェクトを丸ごと写さない（要るときは `cp -cR`。中身を共有するので、ほとんど容量を使わない）。
+- 始める前に `df -h` で空きを見る。大きなゲームの書き出しと Xcode の組み立てには、10GB ほど見ておく。プロジェクトを丸ごと写さない。要るときは `cp -cR` で写し（中身を共有するので、ほとんど容量を使わない）、**動かす前に写しの `Library/Bee` を消す**。元の場所が書かれていて、写しで書き出すと、元のプロジェクトの中間ファイルまで消される。
 
 ## Unity を動かす
 
@@ -34,7 +34,8 @@ ls /Applications/Unity/Hub/Editor; cat ProjectSettings/ProjectVersion.txt   # �
 | ファイル | 置く場所 | 中身 |
 |---|---|---|
 | `KitTools.cs` | `Assets/Kit/Editor/` | `Kit.Tools.Check`（壊れた参照、URP で描けない素材、効かない後処理を数える）、`Kit.Tools.ToUrp`（描けない素材を URP に移す）、`Kit.Tools.BuildMac`、`Kit.Tools.BuildIos` |
-| `KitShot.cs` | `Assets/Kit/` | 起動の引数 `--shot-at 2,6` で画面を写して終わる。引数がなければ何もしない。Mac でも実機でも使える |
+| `KitArgs.cs`、`KitArgs.mm` | `Assets/Kit/`、`Assets/Kit/Plugins/iOS/` | 起動の引数を、Mac でも実機でも同じに読む（`Kit.Args.Get("--scene")`・`Kit.Args.Has(…)`） |
+| `KitShot.cs` | `Assets/Kit/` | 起動の引数 `--shot-at 2,6` で画面を写して終わる。引数がなければ何もしない。Mac でも実機でも使える（`KitArgs` も要る） |
 | `new-project.sh` | 置かない | 空のフォルダを Unity のプロジェクトにする |
 
 すでにあるプロジェクトに、同じ役目の道具や写す引数があれば、そちらを使い、足さない。README と `Editor` フォルダを先に見る。
@@ -54,7 +55,7 @@ sh <このスキルの場所>/files/new-project.sh "/Applications/Unity/Hub/Edit
 - プレハブの中で作ったマテリアルや形は、先に `AssetDatabase.CreateAsset` でファイルにする。しないと、保存したときに消える。
 - 調整する値は、ScriptableObject か定数の表にまとめる。
 - 遊びの決まり（当たり・点・勝ち負け）は、画面に頼らない C# のクラスに分け、`-executeMethod` から動かして値で確かめる。
-- 確かめたい場面は、起動の引数で始められるようにし、`System.Environment.GetCommandLineArgs()` で読む。引数の頭は **`--`（2つ）** にする。`-` が1つだと、実機の起動のコマンドが自分への指定と取り違えて失敗する。
+- 確かめたい場面は、起動の引数で始められるようにし、`Kit.Args` で読む。**`System.Environment.GetCommandLineArgs()` には、iPhone・iPad では引数が届かない。**引数の頭は **`--`（2つ）** にする。`-` が1つだと、実機の起動のコマンドが自分への指定と取り違えて失敗する。
 - `.meta` も git に入れる（番号が変わると、参照がすべて切れる）。`Library/`・`Temp/`・`Logs/`・`Build/` は入れない。
 - 部品（パッケージ）は、`<Unity.app>/Contents/Resources/PackageManager/BuiltInPackages/` にある同梱のものを先に使う。
 - 画面の操作はタッチとキーの両方で動くようにし、UI は `Screen.safeArea` の中に置く。`Application.targetFrameRate = 60` にする（iPhone の既定は30）。
