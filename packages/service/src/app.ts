@@ -1,25 +1,21 @@
 import { timingSafeEqual } from "node:crypto";
 import { createReadStream, readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, extname, join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import type { AgentConnector } from "@aidc/agent";
 import {
   acceptHeldTool,
-  addAsset,
   addDocument,
   answerOpConfirm,
   appLinks,
   applicationsIn,
   approveDevice,
-  assetShelf,
   assign,
   authenticateDevice,
   cancelAllPairings,
   cancelPairing,
   cancelProject,
   changeOwnAudience,
-  changeProjectAssets,
   changeToolAudience,
   checkExpoAccount,
   checkHandle,
@@ -93,7 +89,6 @@ import {
   type RuleAnswer,
   recordMcp,
   registerSecret,
-  removeAsset,
   removeTool,
   requestProject,
   restoreFailed,
@@ -138,7 +133,6 @@ import {
   tryInfo,
   unassign,
   unitySetupView,
-  updateAsset,
   updateCompany,
   updateDepartment,
   updateProject,
@@ -1213,22 +1207,6 @@ export function createApp(deps: AppDeps) {
   app.get("/api/library/:place", (c) => c.json(documentsIn(db(), c.req.param("place"))));
   app.get("/api/library/:place/applications", (c) => c.json(applicationsIn(db(), c.req.param("place"))));
   app.post("/api/documents", async (c) => c.json(addDocument(ctx(c), await json(c)), 201));
-  // 素材棚（Q126）。試験では AIDC_ASSET_HOME を、Unity のダウンロードを探すホームフォルダにする
-  const assetHome = () => process.env.AIDC_ASSET_HOME || homedir();
-  app.get("/api/assets", (c) => c.json(assetShelf(db(), assetHome())));
-  app.post("/api/assets", async (c) => c.json({ id: addAsset(ctx(c), await json(c), assetHome()) }, 201));
-  app.patch("/api/assets/:id", async (c) => {
-    updateAsset(ctx(c), c.req.param("id"), await json(c));
-    return c.json({ ok: true });
-  });
-  app.delete("/api/assets/:id", async (c) => {
-    removeAsset(ctx(c), c.req.param("id"), (await json(c)).version);
-    return c.json({ ok: true });
-  });
-  app.put("/api/projects/:id/assets", async (c) => {
-    changeProjectAssets(ctx(c), c.req.param("id"), await json(c));
-    return c.json(queries.project(db(), c.req.param("id")));
-  });
   // ゴミ箱（要件「資料の削除とゴミ箱」）
   const idsOf = (b: Record<string, unknown>) =>
     Array.isArray(b.ids) ? b.ids.filter((x): x is string => typeof x === "string") : [];

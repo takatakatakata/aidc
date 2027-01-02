@@ -6499,18 +6499,6 @@ html.phone .cap-lack {
   margin: 4px 0 0 24px;
 }
 
-/* 素材棚（Q126） */
-.asset-downloads li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
-}
-td .asset-sub {
-  display: block;
-}
 .doc-name .tool-tag,
 .checks .tool-tag,
 ul.plain .tool-tag {
@@ -6705,135 +6693,6 @@ html:is(.phone, .tablet) .doc-chips > .link {
   border-radius: 4px;
 }
 
-/* ── 素材の札・検索・絞り込み（要件 Q126 (7)、v0.128。M24）───────── */
-.asset-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 0 12px;
-}
-.asset-filters select {
-  width: auto;
-  max-width: 100%;
-  height: 32px;
-}
-.asset-filters .check {
-  margin: 0;
-}
-.asset-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(224px, 1fr));
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.asset-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  width: 100%;
-  height: 100%;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  text-align: left;
-  font: inherit;
-  color: var(--text);
-}
-button.asset-card {
-  cursor: pointer;
-}
-button.asset-card:hover {
-  border-color: var(--line-strong);
-  background: var(--hover);
-}
-.asset-card:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 0;
-}
-.asset-card.on,
-button.asset-card.on:hover {
-  border-color: var(--accent);
-  background: var(--accent-weak);
-}
-.asset-card.fresh {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-.asset-icon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 4px;
-  background: var(--surface-2);
-  color: var(--text-3);
-}
-.asset-card.on .asset-icon {
-  color: var(--accent);
-  background: var(--surface);
-}
-.asset-tick {
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
-}
-.asset-tick svg {
-  width: 12px;
-  height: 12px;
-}
-.asset-text {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-.asset-name {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.asset-sub {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-.asset-sub .tool-tag {
-  margin: 0;
-}
-.asset-memo {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-2);
-}
-.asset-pick .asset-grid {
-  max-height: 320px;
-  overflow: auto;
-}
-.asset-picked {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  min-height: 32px;
-}
 .chip {
   display: inline-flex;
   align-items: center;
@@ -6860,14 +6719,7 @@ button.asset-card.on:hover {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-.asset-downloads .check {
-  margin: 0;
-}
-.asset-bulk li {
-  padding: 4px 0;
-  border-bottom: 1px solid var(--line);
-}
-.asset-form .btns {
+.doc-form .btns {
   display: flex;
   gap: 8px;
   margin-top: 16px;
@@ -6889,14 +6741,6 @@ html:is(.phone, .tablet) .chip {
   padding: 0 12px;
   border-radius: 22px;
 }
-.field .asset-filters select {
-  width: auto;
-  min-width: 0;
-}
-.field .asset-filters .fb-search input {
-  width: 184px;
-}
-
 /* ---------- 毎日使う画面（段階2） ---------- */
 /* 長い本文を行数で切る。続きはその場に開く */
 .clamp {
@@ -8105,9 +7949,6 @@ html.phone .pf-main .field {
   color: var(--text-3);
   font-size: 13px;
 }
-.asset-filters .push {
-  margin-left: auto;
-}
 .doc-ver {
   height: 32px;
   padding: 0 8px;
@@ -8244,18 +8085,8 @@ table.hist .hist-pj {
 html.phone .sheet.pick-sheet {
   height: auto;
 }
-.pick-sheet .asset-pick .asset-grid {
-  max-height: none;
-}
 .setup-steps p {
   margin: 0;
-}
-.asset-filters select {
-  padding: 0 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  background: var(--surface);
-  font-size: 13px;
 }
 .hist-bar .fb-search {
   flex: 1 1 200px;

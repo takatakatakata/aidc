@@ -8,7 +8,6 @@ import type {
 } from "@aidc/shared";
 import { APPLICATION_TYPE_LABEL, type Placement } from "@aidc/shared";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
-import { AssetShelfView } from "./Assets.tsx";
 import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { FileBrowser, restOf } from "./FileBrowser.tsx";
@@ -80,7 +79,7 @@ export function LibrarySheet({ place: initial, onBack }: { place?: string } & Ba
   const trash = useLive<TrashItem[]>("/api/trash", ["library"]);
   const [place, setPlace] = useState(initial ?? (phone ? undefined : (localStorage.getItem(PLACE_KEY) ?? undefined)));
   const list = places.data ?? [];
-  const special = place === "trash" || place === "assets";
+  const special = place === "trash";
   // 前に見ていた場所がなくなったときと、はじめて開いたときは、資料のある場所から見せる
   const current = special
     ? undefined
@@ -97,7 +96,6 @@ export function LibrarySheet({ place: initial, onBack }: { place?: string } & Ba
     <>
       <Notice text={places.error} />
       {place === "trash" && <TrashView items={trash.data} error={trash.error} />}
-      {place === "assets" && <AssetShelfView />}
       {current && <PlaceView key={current.id} place={current} name={name(current)} />}
     </>
   );
@@ -114,17 +112,14 @@ export function LibrarySheet({ place: initial, onBack }: { place?: string } & Ba
       <Sheet title="資料室" onClose={nav.close} onBack={onBack}>
         <Notice text={places.error} />
         <ul className="ph-rows">{[...company, ...departments].map((p) => row(p.id, name(p), p.count))}</ul>
-        <ul className="ph-rows lib-more">
-          {row("assets", "素材")}
-          {row("trash", "ゴミ箱", trash.data?.length)}
-        </ul>
+        <ul className="ph-rows lib-more">{row("trash", "ゴミ箱", trash.data?.length)}</ul>
       </Sheet>
     );
   }
   if (phone)
     return (
       <Sheet
-        title={place === "trash" ? "ゴミ箱" : place === "assets" ? "素材" : current ? name(current) : "資料室"}
+        title={place === "trash" ? "ゴミ箱" : current ? name(current) : "資料室"}
         onClose={nav.close}
         onBack={onBack}
       >
@@ -146,10 +141,7 @@ export function LibrarySheet({ place: initial, onBack }: { place?: string } & Ba
           <SideList label="保存先">
             <div>{company.map((p) => item(p.id, name(p), p.count, p === current))}</div>
             <div>{departments.map((p) => item(p.id, name(p), p.count, p === current))}</div>
-            <div>
-              {item("assets", "素材", undefined, place === "assets")}
-              {item("trash", "ゴミ箱", trash.data?.length, place === "trash")}
-            </div>
+            <div>{item("trash", "ゴミ箱", trash.data?.length, place === "trash")}</div>
           </SideList>
         ),
       }}
@@ -432,7 +424,7 @@ function AddDocument({ place, onDone }: { place: DocumentPlace; onDone(): void }
   };
   return (
     <form
-      className="asset-form"
+      className="doc-form"
       aria-label={`${place.name}に資料を追加`}
       onSubmit={(e) => {
         e.preventDefault();

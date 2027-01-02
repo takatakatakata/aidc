@@ -24,7 +24,6 @@ import type {
   Task,
 } from "@aidc/shared";
 import { describeSchedule, readAppearance } from "@aidc/shared";
-import { projectAssets } from "./assets.ts";
 import { toolList } from "./claude-tools.ts";
 import { fenceOfProject } from "./command-fence.ts";
 import { documentsAt, documentsOfRun, projectRefs } from "./library.ts";
@@ -844,7 +843,6 @@ export function project(db: DatabaseSync, id: string): ProjectDetail | undefined
     completionApproval: p.completion_approval === 1,
     refs: p.refs,
     refDocs: projectRefs(db, p.id),
-    assets: projectAssets(db, p.id),
     notes: p.notes,
     run,
     requests: r ? requests(db, { runId: r.id }) : [],

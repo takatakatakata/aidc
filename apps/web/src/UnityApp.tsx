@@ -81,14 +81,13 @@ export function UnitySettings() {
           <WithMore
             more={
               <>
-                <p>アセットストアの素材を許可する手順：</p>
+                <p>アセットストアの素材を使う手順：</p>
                 <ul>
                   <li>
                     Unity の「Package Manager」の「My Assets」で「Download」を押します（ファイルは{" "}
                     <code>~/Library/Unity/Asset Store-5.x</code> に入ります）。
                   </li>
-                  <li>資料室の「素材」に出るので、素材棚に追加します。</li>
-                  <li>プロジェクトの「使う素材」で選ぶと、社員が取り込みます。</li>
+                  <li>使う素材の名前を、プロジェクトの依頼に書きます。社員が取り込みます。</li>
                 </ul>
               </>
             }

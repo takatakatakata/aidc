@@ -1,5 +1,4 @@
 import {
-  type AssetShelf,
   checkSchedule,
   type DocumentInfo,
   defaultSchedule,
@@ -10,7 +9,6 @@ import {
   type SettingsResponse,
 } from "@aidc/shared";
 import { useEffect, useState } from "react";
-import { AssetPicker } from "./Assets.tsx";
 import { call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { DraftList, DraftSaveButton, savedText, useFormDraft } from "./FormDraft.tsx";
@@ -193,8 +191,6 @@ const EMPTY: ProjectInput = { title: "", body: "", goal: "", completionApproval:
 interface ProjectDraftData {
   form: ProjectInput;
   refDocs: PickedRef[];
-  /** 使う素材（素材棚の id。Q126） */
-  assets?: string[];
   recurring: boolean;
   folder: string;
   schedule: Schedule;
@@ -204,7 +200,6 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
   const { nav } = useApp();
   const [form, setForm] = useState<ProjectInput>(EMPTY);
   const [refDocs, setRefDocs] = useState<PickedRef[]>([]);
-  const [assets, setAssets] = useState<string[]>([]);
   const [recurring, setRecurring] = useState(false);
   const [folder, setFolder] = useState("");
   const [schedule, setSchedule] = useState<Schedule>(() => defaultSchedule());
@@ -225,7 +220,6 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
           notes: p.notes,
         });
         setRefDocs(p.refDocs);
-        setAssets(p.assets.map((a) => a.id));
         setRecurring(Boolean(p.schedule));
         setFolder(p.folder);
         if (p.schedule) setSchedule(p.schedule);
@@ -246,11 +240,10 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
       form.refs?.trim() ||
       form.notes?.trim() ||
       refDocs.length ||
-      assets.length ||
       folder ||
       recurring
     ),
-    data: () => ({ form, refDocs, assets, recurring, folder, schedule }),
+    data: () => ({ form, refDocs, recurring, folder, schedule }),
     load: async (d) => {
       const notes: string[] = [];
       setForm({ ...EMPTY, ...d.form });
@@ -262,10 +255,6 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
         else notes.push(`参考資料「${r.title}」はゴミ箱に移されたか削除されたため、外しました。`);
       }
       setRefDocs(kept);
-      // 棚から外した素材は外す
-      const shelf = await call<AssetShelf>("GET", "/api/assets").catch(() => undefined);
-      const ids = new Set(shelf?.assets.map((a) => a.id));
-      setAssets((d.assets ?? []).filter((x) => ids.has(x)));
       setRecurring(Boolean(d.recurring));
       setFolder(window.aidc?.pickFolder ? (d.folder ?? "") : "");
       setSchedule(d.schedule ?? defaultSchedule());
@@ -293,9 +282,8 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
     at?.focus();
     at?.scrollIntoView({ block: "nearest" });
   };
-  /** 参考資料と素材は、同じ場所に選ぶ画面を出す（入力した内容は残る） */
-  const [picking, setPicking] = useState<"refs" | "assets">();
-  const shelf = useLive<AssetShelf>("/api/assets", ["library"]);
+  /** 参考資料は、同じ場所に選ぶ画面を出す（入力した内容は残る） */
+  const [picking, setPicking] = useState(false);
 
   const save = async () => {
     setBusy(true);
@@ -304,7 +292,6 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
       const body = {
         ...form,
         refDocs: refDocs.map((r) => r.id),
-        assets,
         schedule: recurring ? schedule : null,
         // 専用フォルダはPCでだけ選ぶ。選べない画面では送らず、いまの指定のままにする
         ...(window.aidc?.pickFolder ? { folder } : {}),
@@ -322,50 +309,34 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
   };
 
   const back = () => {
-    const k = picking;
-    setPicking(undefined);
-    setTimeout(() => document.getElementById(k === "refs" ? "pf-refs-open" : "pf-assets-open")?.focus());
+    setPicking(false);
+    setTimeout(() => document.getElementById("pf-refs-open")?.focus());
   };
   if (picking)
     return (
       <Sheet
         key="pick"
-        title={picking === "refs" ? "参考資料を選択" : "使う素材を選択"}
-        sub={
-          picking === "refs"
-            ? "選んだ時点の版を、依頼先の部署が読めるようになります。"
-            : "選んだ素材を、このプロジェクトの社員が使えるようになります。"
-        }
+        title="参考資料を選択"
+        sub="選んだ時点の版を、依頼先の部署が読めるようになります。"
         onClose={back}
         onBack={back}
         className="pick-sheet"
         footer={
           <>
-            {picking === "refs" && <span className="note-left">{refDocs.length}件を選択中</span>}
+            <span className="note-left">{refDocs.length}件を選択中</span>
             <button type="button" className="btn primary" onClick={back}>
               完了
             </button>
           </>
         }
       >
-        {picking === "refs" ? (
-          <RefPicker
-            value={refDocs}
-            onChange={(r) => {
-              setRefDocs(r);
-              draft.touch();
-            }}
-          />
-        ) : (
-          <AssetPicker
-            id="pf-assets"
-            value={assets}
-            onChange={(v) => {
-              setAssets(v);
-              draft.touch();
-            }}
-          />
-        )}
+        <RefPicker
+          value={refDocs}
+          onChange={(r) => {
+            setRefDocs(r);
+            draft.touch();
+          }}
+        />
       </Sheet>
     );
 
@@ -444,20 +415,9 @@ export function ProjectForm({ id, onBack }: { id?: string } & Back) {
             id="pf-refs-open"
             items={refDocs.map((r) => ({ id: r.id, name: r.title }))}
             more="他部署の資料は、選んだ時点の版を読み取りだけで参照します。会社の資料は、選ばなくても参照できます。"
-            onOpen={() => setPicking("refs")}
+            onOpen={() => setPicking(true)}
             onRemove={(x) => {
               setRefDocs(refDocs.filter((r) => r.id !== x));
-              draft.touch();
-            }}
-          />
-          <PickRow
-            label="使う素材"
-            id="pf-assets-open"
-            items={assets.map((a) => ({ id: a, name: shelf.data?.assets.find((x) => x.id === a)?.name ?? "素材" }))}
-            more="資料室の「素材」から選びます。依頼したあとも、プロジェクトの詳細から変えられます。"
-            onOpen={() => setPicking("assets")}
-            onRemove={(x) => {
-              setAssets(assets.filter((a) => a !== x));
               draft.touch();
             }}
           />

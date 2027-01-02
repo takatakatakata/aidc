@@ -12,7 +12,6 @@ import {
 } from "@aidc/shared";
 import { callAdvisorTool } from "./advisor.ts";
 import { APP_SHOT_DIR, captureApp, captureResultText, normalizeCaptureInput } from "./app-capture.ts";
-import { AssetError, assetForRun, stageUnityPackage, useAsset } from "./assets.ts";
 import { BrowserInputError, checkInBrowser, normalizeInput, resultText, SHOT_DIR, waitForPort } from "./browser.ts";
 import {
   checkOnDevice,
@@ -95,8 +94,6 @@ export type Caller = {
   capture?: { denyRead: string[]; allowRead: string[]; godot?: GodotUse };
   /** 実機で確かめる（check_on_device）を渡しているか。CEO がプロジェクトで端末を許したときだけ（Q128） */
   device?: boolean;
-  /** 素材を使う（use_asset）を渡しているか。プロジェクトで使う素材が選ばれているメンバーの実行（Q126） */
-  assets?: boolean;
   /** スキル・道具の導入を申請できるか（権限「スキル・道具の導入」。Q139） */
   install?: boolean;
   /** 導入したものの確認を任されているか（Q139 (6)） */
@@ -213,7 +210,7 @@ export const UNITY_TOOL: ToolDef = {
   description:
     "Unity を画面なしで1回動かす。sandbox の中のコマンドでは Unity が動かないため、AIDC が自分のサンドボックスで囲んで代わりに動かす。外への通信はできない。" +
     "action：create（新しいプロジェクトを URP で作る）、run（編集用の静的メソッドを動かす。method を省くと、取り込みと C# のコンパイルだけを確かめる）、" +
-    "import（.unitypackage を取り込む。素材棚の素材は asset に名前を書く）、check（場面・プレハブ・マテリアルの壊れた参照を確かめる）、build（EditorBuildSettings の場面を書き出す）。" +
+    "import（作業フォルダの中の .unitypackage を取り込む）、check（場面・プレハブ・マテリアルの壊れた参照を確かめる）、build（EditorBuildSettings の場面を書き出す）。" +
     `コンパイルの誤り・例外と、Console.WriteLine で「AIDC 」から始めて書いた行を返す。ふつう10〜60秒、初めての取り込みと書き出しは1〜6分かかる（1回${UNITY_LIMIT_SECONDS / 60}分まで）。同時に動かせるのは1つで、ほかの社員が使っていれば順番を待つ。始める前に、スキル「aidc-tools:unity」を読む。`,
   inputSchema: {
     type: "object",
@@ -229,11 +226,6 @@ export const UNITY_TOOL: ToolDef = {
           "run で動かすメソッド（例：BuildScene.Run。Assets の Editor フォルダに置いたクラスの、public static で引数のないもの）",
       },
       package: { ...str, description: "import で取り込む .unitypackage の、作業フォルダの中の場所" },
-      asset: {
-        ...str,
-        description:
-          "import で取り込む、このプロジェクトの使う素材（素材棚）の名前。AIDC が元のファイルから取り込み、作業フォルダには残さない（package の代わり）",
-      },
       target: {
         type: "string",
         enum: ["mac", "ios"],
@@ -243,26 +235,6 @@ export const UNITY_TOOL: ToolDef = {
       graphics: { type: "boolean", description: "run で GPU を使う（ライトマップを焼くときなど。既定 false）" },
     },
     required: ["action"],
-  },
-};
-
-/** 素材を使う（素材棚。プロジェクトで使う素材が選ばれているときだけメンバーに渡す。Q126） */
-export const USE_ASSET_TOOL: ToolDef = {
-  name: "use_asset",
-  description:
-    "このプロジェクトの使う素材（CEO が素材棚から選んだもの）のうち、フォルダの素材の中を見る（list）か、作業フォルダへ写す（copy）。" +
-    "元のファイルは読むだけ。Unity のパッケージ（.unitypackage）は run_unity の import で asset に名前を書いて取り込む。" +
-    "大きな素材は list で中を見て、要るものだけを part で写す。リンクは写さない。写したら、ライセンスと入手先を成果の資料に記録する。",
-  inputSchema: {
-    type: "object",
-    properties: {
-      asset: { ...str, description: "素材の名前（指示文の「使う素材」にあるもの）" },
-      action: { type: "string", enum: ["list", "copy"], description: "list は中を見る、copy は作業フォルダへ写す" },
-      part: { ...str, description: "素材の中のフォルダかファイル（省くと素材全体）" },
-      to: { ...str, description: "copy で写す先の、作業フォルダの中のフォルダ（例：Assets/ThirdParty/足音）" },
-      replace: { type: "boolean", description: "写す先に同じ名前のファイルがあれば置き換える（既定 false）" },
-    },
-    required: ["asset", "action"],
   },
 };
 
@@ -851,15 +823,7 @@ export const MEMBER_TOOLS: ToolDef[] = [
 
 // 資料室を読む道具は部長とメンバーの両方に渡す
 MANAGER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL, CAPTURE_TOOL, DEVICE_TOOL, INSPECT_TOOL, REQUEST_INSTALL_TOOL);
-MEMBER_TOOLS.push(
-  ...LIBRARY_TOOLS,
-  BROWSER_TOOL,
-  UNITY_TOOL,
-  CAPTURE_TOOL,
-  DEVICE_TOOL,
-  USE_ASSET_TOOL,
-  ...INSTALL_TOOLS,
-);
+MEMBER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL, UNITY_TOOL, CAPTURE_TOOL, DEVICE_TOOL, ...INSTALL_TOOLS);
 
 const LAUNCH_IOS_TOOL: ToolDef = {
   ...LAUNCH_TOOL,
@@ -875,7 +839,6 @@ export function toolsOf(caller: Caller): ToolDef[] {
     ...(caller.unity ? [] : [UNITY_TOOL]),
     ...(caller.capture ? [] : [CAPTURE_TOOL]),
     ...(caller.device ? [] : [DEVICE_TOOL]),
-    ...(caller.assets ? [] : [USE_ASSET_TOOL]),
     ...(caller.install ? [] : [INSPECT_TOOL, REQUEST_INSTALL_TOOL]),
     ...(caller.checking ? [] : [CHECK_TOOL]),
   ]);
@@ -922,7 +885,6 @@ export async function callToolAsync(
   if (name === DEVICE_TOOL.name && caller.role !== "advisor") return checkDevice(ctx, caller, input ?? {});
   if (INSTALL_TOOLS.some((t) => t.name === name) && caller.role !== "advisor")
     return installTool(ctx, caller, name, input ?? {});
-  if (name === USE_ASSET_TOOL.name && caller.role === "member") return useAssetTool(ctx, caller, input ?? {});
   if (name !== BROWSER_TOOL.name || caller.role === "advisor") return callTool(ctx, caller, name, input);
   if (!caller.browser)
     return {
@@ -1006,23 +968,11 @@ async function runUnity(ctx: Ctx, caller: Caller, input: Record<string, unknown>
     return { text: "この作業では Unity を使えません。report_blocker で部長に知らせてください", isError: true };
   try {
     const root = callerDir(ctx, caller);
-    // 素材棚の素材は、元のファイルを道具の一時置き場に写して取り込み、終わったら消す（Q126）
-    const asset =
-      input.action === "import" && input.asset !== undefined
-        ? assetForRun(ctx.db, caller.runId, input.asset)
-        : undefined;
-    const staged = asset && stageUnityPackage(root, asset);
-    let o: ReturnType<typeof normalizeUnityInput>;
-    let r: Awaited<ReturnType<NonNullable<Ctx["unityHost"]>["run"]>>;
-    try {
-      o = normalizeUnityInput(root, staged ? { ...input, package: staged.rel } : input);
-      r = await ctx.unityHost.run(caller.unity.use, { ...caller.unity.scope, root }, o, caller.signal);
-    } finally {
-      staged?.done();
-    }
+    const o = normalizeUnityInput(root, input);
+    const r = await ctx.unityHost.run(caller.unity.use, { ...caller.unity.scope, root }, o, caller.signal);
     addHistory(ctx, {
       kind: `tool:${UNITY_TOOL.name}`,
-      summary: `Unity を動かした：${o.action}${o.method ? ` ${o.method}` : ""}${asset ? ` 素材「${asset.name}」` : ""}（${r.code === 0 ? "成功" : "失敗"}、${r.seconds}秒）`,
+      summary: `Unity を動かした：${o.action}${o.method ? ` ${o.method}` : ""}（${r.code === 0 ? "成功" : "失敗"}、${r.seconds}秒）`,
       actorId: caller.employeeId,
       runId: caller.runId,
       taskId: caller.taskId,
@@ -1030,7 +980,7 @@ async function runUnity(ctx: Ctx, caller: Caller, input: Record<string, unknown>
     });
     return { text: unityResultText(o, r), ...(r.code !== 0 && { isError: true }) };
   } catch (e) {
-    if (e instanceof UnityInputError || e instanceof AssetError) return { text: e.message, isError: true };
+    if (e instanceof UnityInputError) return { text: e.message, isError: true };
     throw e;
   }
 }
@@ -1068,28 +1018,6 @@ async function installTool(
     return { text };
   } catch (e) {
     if (e instanceof ToolInputError) return { text: e.message, isError: true };
-    throw e;
-  }
-}
-
-/** 素材を使う（Q126） */
-function useAssetTool(ctx: Ctx, caller: Caller, input: Record<string, unknown>): ToolResult {
-  if (!caller.assets) return { text: "このプロジェクトには使う素材が選ばれていません", isError: true };
-  try {
-    const asset = assetForRun(ctx.db, caller.runId, input.asset);
-    const r = useAsset(asset, callerDir(ctx, caller), input, caller.writeArea);
-    if (r.copied !== undefined)
-      addHistory(ctx, {
-        kind: `tool:${USE_ASSET_TOOL.name}`,
-        summary: `素材「${asset.name}」を作業フォルダへ写した（ファイル ${r.copied}個）`,
-        actorId: caller.employeeId,
-        runId: caller.runId,
-        taskId: caller.taskId,
-        data: { input },
-      });
-    return { text: r.text };
-  } catch (e) {
-    if (e instanceof AssetError) return { text: e.message, isError: true };
     throw e;
   }
 }
@@ -1186,9 +1114,7 @@ function workspaceFile(ctx: Ctx, caller: Caller, runId: string, file: string) {
 export function callTool(ctx: Ctx, caller: Caller, name: string, input: Record<string, unknown>): ToolResult {
   if (caller.role === "advisor") return callAdvisorTool(ctx, caller, name, input);
   const allowed = toolsOf(caller).some(
-    (t) =>
-      t.name === name &&
-      ![BROWSER_TOOL, LAUNCH_TOOL, LAUNCH_IOS_TOOL, UNITY_TOOL, CAPTURE_TOOL, USE_ASSET_TOOL].includes(t),
+    (t) => t.name === name && ![BROWSER_TOOL, LAUNCH_TOOL, LAUNCH_IOS_TOOL, UNITY_TOOL, CAPTURE_TOOL].includes(t),
   );
   if (!allowed) return { text: `この道具は使えません：${name}`, isError: true };
   try {

@@ -16,7 +16,6 @@ import {
 import type { Store } from "@aidc/store";
 import { ADVISOR_TOOLS, advisorHandover, advisorOf, advisorPrompt, advisorSystem, ensureThread } from "./advisor.ts";
 import { areaWithCache, outsideEntries, resultEntries, stepArea } from "./areas.ts";
-import { runHasAssets } from "./assets.ts";
 import { BROWSER_LIMIT_SECONDS } from "./browser.ts";
 import { ChangeBus } from "./bus.ts";
 import {
@@ -1662,8 +1661,6 @@ export class Engine {
             scope: { ...seal, denyWrite: areaDeny.map(realOf), main: a.runId && workspaceDir(this.ctx, a.runId) },
           };
       }
-      // 素材を使う道具（Q126）：プロジェクトで使う素材が選ばれているメンバーに渡す
-      if (a.role === "member" && a.runId && runHasAssets(db, a.runId)) caller.assets = true;
       // 実機で確かめる道具（Q128）：CEO がプロジェクトで端末を許し、外部送信の制限が「権限に従う」のとき、部長とメンバーに渡す
       if (a.role !== "advisor" && a.runId && deviceCheckAllowed(this.ctx, a.runId)) caller.device = true;
       // コマンドの環境：道具の一時ファイルを作業フォルダに置かせる。ローカルサーバーを許すときは、社員ごとのポートを渡す

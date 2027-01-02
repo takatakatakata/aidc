@@ -1,7 +1,6 @@
 import type { HistoryResponse, OpRule, ProjectDetail } from "@aidc/shared";
 import { type ReactNode, useId, useState } from "react";
 import { FENCE_KEEPS, FENCES, PERMISSION_MODES } from "./AccessTab.tsx";
-import { ProjectAssets } from "./Assets.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { ProjectDevices } from "./IphoneApp.tsx";
@@ -19,7 +18,7 @@ const SCOPE_LABEL = Object.fromEntries(SCOPES.map(([k, l]) => [k, l]));
 /** 設定の変更を送り、断られた理由をその場に出す */
 type Act = (f: () => Promise<unknown>) => Promise<boolean>;
 
-/** プロジェクトの設定（要件 Q078 (4)）：権限モード、サンドボックス、許可ルール、標準で試す、実機での確認、使う素材、操作の記録 */
+/** プロジェクトの設定（要件 Q078 (4)）：権限モード、サンドボックス、許可ルール、標準で試す、実機での確認、操作の記録 */
 export function ProjectSettings({ project: p }: { project: ProjectDetail }) {
   const [error, setError] = useState<{ text: string; stale: boolean }>();
   const [busy, setBusy] = useState(false);
@@ -47,7 +46,6 @@ export function ProjectSettings({ project: p }: { project: ProjectDetail }) {
       <Remembered list={rules.data ?? []} busy={busy} act={act} reload={() => void rules.reload()} />
       <ProjectTrials project={p} busy={busy} act={act} notice={notice} />
       <ProjectDevices project={p} busy={busy} act={act} notice={notice} />
-      <ProjectAssets project={p} />
       <SettingRow label="操作の記録" value={null}>
         <OpRecords projectId={p.id} bare />
       </SettingRow>
