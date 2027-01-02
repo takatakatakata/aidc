@@ -33,6 +33,8 @@ description: 作った画面やゲームを、ブラウザで自分で動かし�
 ## 4. 道具ごとの注意
 
 - **Playwright のプラグイン**：`browser_press_key` は押してすぐ離すので、押し続けられない。`browser_evaluate` で `keydown` を送り、待ち、`keyup` を送り、また待って、3つの時点の値を返す。本物のキーではないので、報告では「代わりの方法」と書く。`file://` は開けないので、`python3 -m http.server` などで開く。
+- **2人分の画面**：プラグインは `browser_tabs` の `new` に `isolatedContext`（例："b"）を付けると、保存もログインも別の人として開ける。`select` で行き来し、両方向に届くこと、片方を開き直しても続くことを見る。コマンド版は `tab-new <住所> --isolated-context=b`。
+- **指の操作**：`browser_click` はマウスとして届く。`browser_evaluate` で `pointerdown`・`touchstart`、`move`、`end` を作って送る。画面そのもののスクロールや拡大は、これでは確かめられないので、実機で見る。
 - **playwright-cli**：`keydown` と `keyup` で、本物のキーを押し続けられる。1つの Bash に `keydown`・`sleep`・`keyup`・`eval`・`sleep`・`eval` を並べると、時点がそろう。1つずつ動かすと、間に1秒前後たつので、動きの速い画面には向かない。
 - 数十秒待たないと出ないものは、確認用の指定（途中から始める、当たらないなど）があれば使う。最初の1回は、指定なしでも確かめる。
 
