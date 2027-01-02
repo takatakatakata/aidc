@@ -2148,6 +2148,16 @@
     <li><strong>直したこと（CEO の承認。要件 v0.167）</strong>：スキルの置き場を <code>run</code> の外（<code>run-skills</code>）に分け、その社員に渡したスキルだけを、コマンドからも読めるようにした。保存データと合言葉の読み取り禁止は変えていない。置き場を移すだけでは、Manual で Read のたびに CEO の確認が出たため、渡したスキルの中を読むことだけを、標準の許可ルール（<code>permissions.allow</code> の <code>Read(…)</code>）で許した。実際の社員で、サンドボックス「標準」「強化」とも、確認0件で、参考の文書を Read で読み、部品を <code>cp</code> で写せた（<code>spikes/m27/t18-skill-files.mjs</code>。sonnet、Manual、各約45秒）。本物のプラグインの中のスキルと、Auto では試していない。CEO の指示で、0.1.64 として公開した（2027年1月2日）。</li>
     <li>まだ確かめていないこと：iPhone 17、指での操作と音、何もない所から大きなゲームを作ること、2人の社員が同時に Unity を使うこと、AIDC の社員の Auto での動き。</li>
   </ul>
+  <h4>段階E：A の5つを外した結果（2027年1月2日）</h4>
+  <p>CEO の承認を得て、標準の形で通しが終わっていた5つ（文字数・サーバー停止、iOS での確認、GitHub の接続、素材棚、Expo に公開）を、AIDC から外した（要件 v0.168）。5つのコミット（<code>62946ad</code>・<code>4106289</code>・<code>90a8150</code>・<code>bda63c5</code>・<code>0f7fc65</code>）に分けてあり、1つずつ戻せる。コードは約1万行減った。まだ公開していない（公開中は v0.1.64）。</p>
+  <ul>
+    <li><strong>使い方の案内</strong>：GitHub・iOS シミュレーター・Expo は、許可ルールの用途に足したときだけ、標準のコマンドの使い方を社員と部長に伝える。「標準で試す」に残るのは、ブラウザ・Unity とゲームの画面・実機・プレビュー。</li>
+    <li><strong>素材</strong>：一覧はスキル <code>asset-list</code>。Unity のパッケージは、社員が作業フォルダの <code>.aidc-cache</code> に写し、<code>run_unity</code> の <code>package</code> で取り込む。</li>
+    <li><strong>消していないもの</strong>：素材棚の登録50件、Expo のトークンと公開の記録、iOS での確認の置き場（<code>ios/</code>、445MB）、AIDC が使っていた公開の道具（<code>tools/eas-cli-28.5.0</code>、158MB）。AIDC はもう使わない。消すかは CEO が決める。</li>
+    <li><strong>減ったこと</strong>：Expo Go で開いたアプリを、プレビューのサーバーにつなぐボタン（「アプリで開く」の Expo の分）。「iPhone にインストール」で入れたアプリは、これまでどおりつながる。サンドボックス「強化」では、社員が素材のファイルを自分で写せず、外で動かす確認が CEO に届く。</li>
+    <li><strong>確認</strong>：静的検査・型・単体試験（770件）と、画面の試験（35ファイル）に合格。画面の試験の1つ（<code>daily</code>）は、5つ同時に流したときだけ落ち、単独では合格した。実際の社員（sonnet、Manual、サンドボックス「標準」。<code>spikes/m27/t19-removed.mjs</code>）は、素材を一覧から選び、写して取り込み、Unity で場面を作って写し、紹介文の字数をコマンドで数え（94字。1回目は <code>wc</code>、2回目は Python）、サーバーを <code>TaskStop</code> で止めるところまでを、確認0件・291秒で終えた。1回目は、途中で Mac のふたが閉じてスリープに入り、試験のアプリが閉じたため、やり直した。普段の AIDC の保存データの写しでも、新しい版で11件のプロジェクトがすべて開けた。GitHub と Expo への送信は、外す前の通しで確かめたもので、外したあとには送っていない。</li>
+    <li>M26 の公開の手順（<code>docs/proposals/public-server.md</code> の「本番に公開する」）は、外した GitHub の接続を使う書き方のままになっている。M26 を進めるときに、<code>gh</code> とタグの push に直す。</li>
+  </ul>
   <h3>作業リスト（段階B・C）</h3>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">番号</th><th scope="col">作業</th><th scope="col">完了の条件</th></tr></thead>
@@ -2170,7 +2180,7 @@
   <ul>
     <li>段階B の前：画面のモックの確認。</li>
     <li>試すとき：<code>gh</code> などのログイン、実機の接続、プラグインの導入（AIDC と Claude はログイン情報を扱わない）。</li>
-    <li>段階E：すべて切り替えたあとの、要る・要らないの判断。判断の材料は <code>docs/proposals/standard-keep-or-remove.md</code>（2027年1月1日。CEO の判断待ち）。</li>
+    <li>段階E：すべて切り替えたあとの、要る・要らないの判断。判断の材料は <code>docs/proposals/standard-keep-or-remove.md</code>。A の5つは外した（2027年1月2日）。B と C は CEO の判断待ち。</li>
   </ul>
   <h3>範囲の外</h3>
   <ul>

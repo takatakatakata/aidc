@@ -547,6 +547,16 @@ describe("起動と標準で試す", () => {
     expect(ios).toContain("初めからある端末は CEO のもの");
     expect(ios).toContain("expo-go-releases");
     expect(ios).not.toContain("iOS での確認（除いた権限）");
+    // Expo に公開：AIDC のボタンはなく、用途を足したときに eas のやり方を伝える（v0.168）。前の版の「標準で試す」の expo は読み飛ばす
+    expect(ios).not.toContain("eas update --skip-bundler");
+    run(db, "UPDATE projects SET standard_trials = 'expo' WHERE id = ?", pid);
+    expect(queries.project(db, pid)?.standardTrials).toEqual([]);
+    save(company, [
+      ...sim.map((pattern) => ({ pattern, action: "ask" as const, outside: true })),
+      { pattern: "eas *", action: "ask", outside: true },
+    ]);
+    expect(memberPrompt(db, task.id)).toContain("eas update --skip-bundler");
+    expect(memberPrompt(db, task.id)).toContain("依頼に書かれているときだけ、Expo のアプリを");
     // サンドボックスなしのプロジェクトでも、ルールにあれば伝える
     setProjectFence(ctx, pid, "none");
     expect(memberPrompt(db, task.id)).toContain("axe init --print");
