@@ -9,7 +9,6 @@ import {
   type GithubRepoSetting,
   githubCapability,
   isRepoName,
-  missingCapabilities,
   type SettingsResponse,
   splitGithubCapability,
 } from "@aidc/shared";
@@ -17,7 +16,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { call, errorText, useLive } from "./api.ts";
 import { ToolChecks } from "./ClaudeTools.tsx";
 import { useUnsaved } from "./context.tsx";
-import { capabilityLabel, missingReason, when } from "./labels.ts";
+import { capabilityLabel, when } from "./labels.ts";
 import { Field } from "./Projects.tsx";
 import { ToolSection } from "./ToolSection.tsx";
 import { Notice } from "./ui.tsx";
@@ -540,11 +539,9 @@ export function CapabilityChecks({ value, onChange }: { value: Capability[]; onC
           const appOff = appCaps !== undefined && !appCaps.includes(c);
           const note = appOff
             ? `設定 › ツールで会社全体でオフにしています${value.includes(c) ? "（選んだものは残っています）" : ""}`
-            : c === "ios"
-              ? "Bash と合わせて使い、サンドボックスが「標準」かサンドボックスなしのプロジェクトで使えます"
-              : c === "ultracode"
-                ? "1回の作業の中でサブエージェントを並列に動かします。使用量が増えます"
-                : undefined;
+            : c === "ultracode"
+              ? "1回の作業の中でサブエージェントを並列に動かします。使用量が増えます"
+              : undefined;
           return (
             <li key={c}>
               <label className="cap-row">
@@ -616,14 +613,6 @@ export function CapabilityChecks({ value, onChange }: { value: Capability[]; onC
         </li>
         <ToolChecks value={value} onChange={onChange} />
       </ul>
-      {missingCapabilities(value).length > 0 && (
-        <div className="cap-lack" role="status">
-          <div>{missingReason(value)}</div>
-          <button type="button" className="btn sm" onClick={() => onChange([...value, ...missingCapabilities(value)])}>
-            足りない権限も選ぶ
-          </button>
-        </div>
-      )}
     </>
   );
 }

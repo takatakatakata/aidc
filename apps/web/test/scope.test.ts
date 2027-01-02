@@ -16,16 +16,12 @@ describe("使い方 › AIDC が動ける範囲のいまの状態", () => {
     });
   });
 
-  it("手元のサーバーと iOS での確認は、Bash と合わせて使い、サーバーはサンドボックス「広い」の既定でだけ使える（v0.108）", () => {
-    expect(scopeState(values("command,ios", "all"), gh)).toMatchObject({ servers: true, ios: true, open: true });
-    expect(scopeState(values("ios", "all"), gh)).toMatchObject({ servers: false, ios: false });
-    expect(scopeState(values("command,ios", "all", "standard"), gh)).toMatchObject({
-      servers: false,
-      ios: true,
-      open: false,
-    });
-    // 外部への送信を止めても、iOS での確認と手元のサーバーは使える。コマンドの外への通信は止める
-    expect(scopeState(values("command,ios", "none"), gh)).toMatchObject({ servers: true, ios: true, net: false });
+  it("手元のサーバーは、Bash と合わせて、サンドボックス「標準」の既定でだけ使える（v0.108）", () => {
+    expect(scopeState(values("command", "all"), gh)).toMatchObject({ servers: true, open: true });
+    expect(scopeState(values("browser", "all"), gh)).toMatchObject({ servers: false });
+    expect(scopeState(values("command", "all", "standard"), gh)).toMatchObject({ servers: false, open: false });
+    // 外部への送信を止めても、手元のサーバーは使える。コマンドの外への通信は止める
+    expect(scopeState(values("command", "none"), gh)).toMatchObject({ servers: true, net: false });
     expect(scopeState(values("command", "read"), gh)).toMatchObject({ net: true, open: false });
   });
 

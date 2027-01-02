@@ -30,7 +30,6 @@ import {
 } from "./device-check.ts";
 import { callGithubTool, githubToolDefs, isGithubTool } from "./github.ts";
 import type { GodotUse } from "./godot.ts";
-import { IOS_SHOT_DIR, IosInputError, iosResultText, normalizeIosInput } from "./ios.ts";
 import { findReadable, findRunDocuments, listForAgent, readForAgent } from "./library.ts";
 import { checkTool, TOOL_NAME } from "./mac-tools.ts";
 import { tokenize } from "./names.ts";
@@ -79,7 +78,7 @@ import { all, newId, now, one, run, tx } from "./util.ts";
 import { callerDir, tidyAfterDone } from "./workspaces.ts";
 
 const CAPABILITY_HELP =
-  "web、command、browser、ios、ultracode、install、github:<owner/repo>:<read・branch・main・release>、skill:<名前>・plugin:<名前>・mcp:<名前> のいずれか";
+  "web、command、browser、ultracode、install、github:<owner/repo>:<read・branch・main・release>、skill:<名前>・plugin:<名前>・mcp:<名前> のいずれか";
 
 // AIDC が部長とメンバーに渡す道具（MCP）。AIの操作はすべてここを通し、AIDC が状態と権限を確かめる。
 // 道具の入力には AIDC が作った識別子を使わず、ステップの番号で指す（記録した応答を再生しても同じ結果になる）。
@@ -101,8 +100,6 @@ export type Caller = {
   serverPorts?: () => number[];
   /** 標準で試している道具（Q137） */
   tried?: readonly StandardTrial[];
-  /** iOS での確認（check_on_ios）を渡しているか。権限「iOS での確認」があり、ローカルサーバーを許すときだけ（Q119） */
-  ios?: boolean;
   /** Unity を動かす（run_unity）を渡しているか。使う Unity と、囲いの範囲（Q122 (11)。メンバーだけ） */
   unity?: { use: UnityUse; scope: Omit<UnityScope, "root"> };
   /** ゲームの画面を写す（capture_game）を渡しているか（Q122 (12)） */
@@ -215,38 +212,6 @@ export const BROWSER_TOOL: ToolDef = {
           "キーは ArrowUp・ArrowDown・ArrowLeft・ArrowRight・Space・Enter・Escape・Tab・Backspace・Shift・Control・Alt・Meta・英字1文字・数字1文字。100個まで。" +
           'people が 2 のときは、wait のほかのすべての手順に "who": "A" か "B" を付ける（例：{ "who": "A", "click": [100, 200] }）。wait は2人に共通。screenshot のファイル名の頭には A- か B- が付く。' +
           "click・drag・touch は Chrome への本物の入力として送るため、canvas のゲーム（Godot など）にも届く。ページの中で作った出来事（dispatchEvent）で代えたり、そのための細工を成果物に入れたりしない",
-        items: { type: "object" },
-      },
-    },
-  },
-};
-
-/** iOS での確認（権限「iOS での確認」があるときだけ渡す。Q119） */
-export const IOS_TOOL: ToolDef = {
-  name: "check_on_ios",
-  description:
-    "あなたがコマンドで立てた Expo の開発用サーバー（Metro）のアプリを、この Mac の iOS シミュレーターの Expo Go で開き、手順どおりに操作して、画面の要素・スクリーンショット・アプリの記録とエラーを受け取る。" +
-    "sandbox の中ではシミュレーターを動かせないため、AIDC が代わりに動かす。端末は毎回新しく作り、終わると消す（保存したデータは次の確認には残らない）。端末からは、あなたの Metro と、server に書いたあなたのサーバーのほかへは通信できない。" +
-    `始めるまでに約1分かかるため、確かめたい操作はまとめて steps に書く。同時に動かせるのは1台で、ほかの社員が使っていれば順番を待つ。1回は180秒まで。スクリーンショットは作業フォルダの ${IOS_SHOT_DIR}/ に置かれ、Read で見られる。`,
-  inputSchema: {
-    type: "object",
-    properties: {
-      device: { type: "string", enum: ["iphone", "ipad"], description: "端末（既定 iphone）" },
-      orientation: { type: "string", enum: ["portrait", "landscape"], description: "縦（既定）か横" },
-      appearance: { type: "string", enum: ["light", "dark"], description: "明るい表示（既定）か暗い表示" },
-      port: { type: "integer", description: "Metro のポート。省くと、あなたのサーバーの中から見つける" },
-      server: {
-        type: "integer",
-        description:
-          "サーバーを通してつながるアプリ（チャット・対戦など）だけ：あなたが立てた、アプリの相手のサーバーのポート。アプリには、開くリンクの #aidc= で住所（http://127.0.0.1:<ポート>）が渡る",
-      },
-      steps: {
-        type: "array",
-        description:
-          '開いたあとに順に行う操作。{ "tap": "画面の文字か accessibilityLabel か testID" } か { "tap": [x, y] }（"hold": 秒 を添えると長押し）、' +
-          '{ "type": "入れる文字" }（先に入力欄を tap する。日本語も入る）、{ "key": "return"|"delete"|"select_all" }、' +
-          '{ "scroll": "down"（下の続きを見る）|"up"|"left"|"right" }、{ "wait": 秒 }、{ "screenshot": "名前.png" }、' +
-          '{ "elements": true }（画面の要素の一覧。名前と位置）。60個まで。書かなければ、開けるかだけを確かめる',
         items: { type: "object" },
       },
     },
@@ -558,7 +523,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
                     capability: {
                       ...str,
                       description:
-                        "権限の名前（web・command・browser・ios・ultracode・install・github:<owner/repo>:<read・branch・main・release>・skill:<名前>・plugin:<名前>・mcp:<名前>）。run とどちらか1つ",
+                        "権限の名前（web・command・browser・ultracode・install・github:<owner/repo>:<read・branch・main・release>・skill:<名前>・plugin:<名前>・mcp:<名前>）。run とどちらか1つ",
                     },
                     run: {
                       ...str,
@@ -743,7 +708,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
         capability: {
           ...str,
           description:
-            "あなた自身に要る権限をCEOに依頼するときの権限（web・command・browser・ios・github:<owner/repo>:<段階>・skill:<名前>・plugin:<名前>・mcp:<名前>）",
+            "あなた自身に要る権限をCEOに依頼するときの権限（web・command・browser・github:<owner/repo>:<段階>・skill:<名前>・plugin:<名前>・mcp:<名前>）",
         },
       },
       required: ["title", "situation", "recommendation"],
@@ -867,7 +832,7 @@ export const MEMBER_TOOLS: ToolDef[] = [
         capability: {
           ...str,
           description:
-            "申請する権限（web=WebSearch・WebFetch、command=Bash、browser=ブラウザでの確認（作業フォルダの HTML や自分のサーバーを Chrome で開いて確かめる）、ios=iOS での確認（Expo で作ったアプリを、自分の Metro から iOS シミュレーターで開いて確かめる。command と合わせて使い、サンドボックスが「標準」かサンドボックスなしのときだけ使える）、ultracode=UltraCode（Workflow の道具でサブエージェントを並列に動かし、網羅的な調査や確かめ合いをする）、skill:<名前>・plugin:<名前>・mcp:<名前>=CEOのスキル・プラグイン・MCP。通信先が足りないだけなら申請せず、Bash の allowed_domains でCEOの確認を受ける）",
+            "申請する権限（web=WebSearch・WebFetch、command=Bash、browser=ブラウザでの確認（作業フォルダの HTML や自分のサーバーを Chrome で開いて確かめる）、ultracode=UltraCode（Workflow の道具でサブエージェントを並列に動かし、網羅的な調査や確かめ合いをする）、skill:<名前>・plugin:<名前>・mcp:<名前>=CEOのスキル・プラグイン・MCP。通信先が足りないだけなら申請せず、Bash の allowed_domains でCEOの確認を受ける）",
         },
         reason: { ...str, description: "何のために要るか、使わないとどうなるか" },
       },
@@ -896,19 +861,10 @@ export const MEMBER_TOOLS: ToolDef[] = [
 ];
 
 // 資料室を読む道具は部長とメンバーの両方に渡す
-MANAGER_TOOLS.push(
-  ...LIBRARY_TOOLS,
-  BROWSER_TOOL,
-  IOS_TOOL,
-  CAPTURE_TOOL,
-  DEVICE_TOOL,
-  INSPECT_TOOL,
-  REQUEST_INSTALL_TOOL,
-);
+MANAGER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL, CAPTURE_TOOL, DEVICE_TOOL, INSPECT_TOOL, REQUEST_INSTALL_TOOL);
 MEMBER_TOOLS.push(
   ...LIBRARY_TOOLS,
   BROWSER_TOOL,
-  IOS_TOOL,
   UNITY_TOOL,
   CAPTURE_TOOL,
   DEVICE_TOOL,
@@ -922,12 +878,11 @@ const LAUNCH_IOS_TOOL: ToolDef = {
     "Xcode でビルドする iPhone のアプリ（Godot の iOS への書き出しなど）の場所を成果に添える。kind を ios にして、Xcode のプロジェクト（.xcodeproj）の場所を書く（社員はビルドしない）。CEO は「iPhone にインストール」で、AIDC がビルドと署名をして自分の iPhone に入れる。ブラウザで開くアプリは、このプロジェクトでは .claude/launch.json に書くため、ここには添えない。",
 };
 
-/** その実行に見せる道具（ブラウザでの確認・iOS での確認は、権限があるときだけ） */
+/** その実行に見せる道具（ブラウザでの確認は、権限があるときだけ） */
 export function toolsOf(caller: Caller): ToolDef[] {
   const list = caller.role === "manager" ? MANAGER_TOOLS : MEMBER_TOOLS;
   const hidden = new Set([
     ...(caller.browser ? [] : [BROWSER_TOOL]),
-    ...(caller.ios ? [] : [IOS_TOOL]),
     ...(caller.unity ? [] : [UNITY_TOOL]),
     ...(caller.capture ? [] : [CAPTURE_TOOL]),
     ...(caller.device ? [] : [DEVICE_TOOL]),
@@ -953,7 +908,7 @@ const PROMPT_TOOL_DEF: ToolDef = {
 };
 
 /**
- * 道具を呼ぶ（時間のかかる道具も扱う）。ブラウザと iOS での確認は、画面を待つため、ここで非同期に行う。
+ * 道具を呼ぶ（時間のかかる道具も扱う）。ブラウザでの確認は、画面を待つため、ここで非同期に行う。
  * ほかの道具は callTool と同じ
  */
 export async function callToolAsync(
@@ -998,7 +953,6 @@ export async function callToolAsync(
       };
   }
   if (name === LAUNCH_TOOL.name && caller.role === "manager") return attachLaunch(ctx, caller, input ?? {});
-  if (name === IOS_TOOL.name && caller.role !== "advisor") return checkOnIos(ctx, caller, input ?? {});
   if (name === UNITY_TOOL.name && caller.role === "member") return runUnity(ctx, caller, input ?? {});
   if (name === CAPTURE_TOOL.name && caller.role !== "advisor") return captureGame(ctx, caller, input ?? {});
   if (name === DEVICE_TOOL.name && caller.role !== "advisor") return checkDevice(ctx, caller, input ?? {});
@@ -1079,33 +1033,6 @@ async function attachLaunch(ctx: Ctx, caller: Caller, input: Record<string, unkn
     if (!(e instanceof TryError)) throw e;
     const log = e.log ? `\n出力の終わりの部分：\n${e.log.slice(-3_000)}` : "";
     return { text: `動かし方を添えられませんでした。${e.message}${log}`, isError: true };
-  }
-}
-
-/** iOS での確認（Q119）。開けるのは、その社員の作業で動いている Metro だけ */
-async function checkOnIos(ctx: Ctx, caller: Caller, input: Record<string, unknown>): Promise<ToolResult> {
-  if (!caller.ios)
-    return {
-      text: `この作業では「iOS での確認」が使えません。権限が無いか、このプロジェクトのサンドボックス（「強化」）ではサーバーを立てられないためです。${askFor(caller, "ios")}（command も要り、サンドボックスが「標準」かサンドボックスなしのときだけ使えます）`,
-      isError: true,
-    };
-  try {
-    const root = callerDir(ctx, caller);
-    const opts = normalizeIosInput(input);
-    if (!ctx.ios) throw new IosInputError("この AIDC では iOS での確認を使えません");
-    const r = await ctx.ios.check(root, opts, { ports: caller.serverPorts?.() ?? [], signal: caller.signal });
-    addHistory(ctx, {
-      kind: `tool:${IOS_TOOL.name}`,
-      summary: `iOS シミュレーターで確認した：${opts.device === "ipad" ? "iPad" : "iPhone"}（エラー ${r.errors.length}件、スクリーンショット ${r.shots.length}枚）`,
-      actorId: caller.employeeId,
-      runId: caller.runId,
-      taskId: caller.taskId,
-      data: { input, device: r.device, opened: r.opened, errors: r.errors.length, shots: r.shots },
-    });
-    return { text: iosResultText(r) };
-  } catch (e) {
-    if (e instanceof IosInputError) return { text: e.message, isError: true };
-    throw e;
   }
 }
 
@@ -1297,7 +1224,7 @@ export function callTool(ctx: Ctx, caller: Caller, name: string, input: Record<s
   const allowed = toolsOf(caller).some(
     (t) =>
       t.name === name &&
-      ![BROWSER_TOOL, IOS_TOOL, LAUNCH_TOOL, LAUNCH_IOS_TOOL, UNITY_TOOL, CAPTURE_TOOL, USE_ASSET_TOOL].includes(t),
+      ![BROWSER_TOOL, LAUNCH_TOOL, LAUNCH_IOS_TOOL, UNITY_TOOL, CAPTURE_TOOL, USE_ASSET_TOOL].includes(t),
   );
   if (!allowed) return { text: `この道具は使えません：${name}`, isError: true };
   try {

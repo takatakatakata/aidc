@@ -15,8 +15,6 @@ import type {
 } from "@aidc/shared";
 import {
   GITHUB_LEVEL_LABEL,
-  missingCapabilities,
-  neededFor,
   REQUEST_KIND_LABEL,
   REQUEST_STATUS_LABEL,
   splitGithubCapability,
@@ -119,7 +117,7 @@ export function capabilityLabel(c: string) {
   if (c === "command") return "Bash";
   if (c === "browser") return "ブラウザでの確認";
   if (c === "packages") return "ライブラリの取得（除いた権限）";
-  if (c === "ios") return "iOS での確認";
+  if (c === "ios") return "iOS での確認（除いた権限）";
   if (c === "ultracode") return "UltraCode";
   if (c === "install") return "スキル・道具の導入";
   if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」の閲覧（除いた権限）`;
@@ -142,15 +140,6 @@ export const shortCapability = (c: string) => capabilityLabel(c).replace("（san
 /** 持っている権限を並べた文 */
 export const capabilitiesLabel = (list: readonly string[]) =>
   list.length ? list.map(shortCapability).join("、") : "なし（ファイルの読み書きだけ）";
-
-/** 合わせて要る権限が足りないときの理由（Q121）。「iOS での確認を使うには、Bash も要ります」 */
-export function missingReason(list: readonly Capability[]) {
-  const lack = missingCapabilities(list);
-  const who = list.filter((c) => neededFor(c).some((x) => lack.includes(x)));
-  // Bash など英字で終わる名前のあとには空きを入れる
-  const sp = (t: string) => (/[A-Za-z]$/.test(t) ? `${t} ` : t);
-  return `${sp(who.map(shortCapability).join("、"))}を使うには、${sp(lack.map(shortCapability).join("、"))}も要ります`;
-}
 
 export const MESSAGE_KIND: Partial<Record<MessageKind, string>> = {
   request: "依頼",

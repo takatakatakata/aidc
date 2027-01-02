@@ -22,14 +22,13 @@ import type { Launch, LaunchDevice, TryInfo, TrySession } from "@aidc/shared";
 import { serveFolder } from "./browser.ts";
 import { decide, postCeoMessage } from "./commands.ts";
 import { killInside, realNode, runFenced } from "./fence.ts";
-import { pidAlive } from "./ios.ts";
 import { checkIosLaunch, IphoneError } from "./iphone.ts";
 import { addHistory, type Ctx, ceoId, workspaceDir } from "./ops.ts";
 import { ACTIVE_PHASES, latestRun, projectRow } from "./queries.ts";
 import { ownTmpDir } from "./temp.ts";
 import { openShelf, type RemoteShelf, type TryGate, type TryRelay } from "./try-remote.ts";
 import { type AppServer, relayTo, startServer, TryError } from "./try-server.ts";
-import { all, newId, OperationError, one, run, STALE_MESSAGE } from "./util.ts";
+import { all, newId, OperationError, one, pidAlive, run, STALE_MESSAGE } from "./util.ts";
 
 // プレビュー（Q122）。CEO が、社員の作ったアプリをプロジェクトの画面から動かして触る。
 // 成果の写しを作り、AIDC がかけるサンドボックス（fence.ts）の中で組み立て、できたファイルだけをこの Mac の中だけの住所で配る。

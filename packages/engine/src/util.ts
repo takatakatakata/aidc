@@ -67,3 +67,13 @@ export const STALE_MESSAGE = "すでに対応済みか、内容が更新され�
 
 /** 実際の場所（シンボリックリンクをたどる。sandbox や許可ルールは実際の場所で比べるため。なければそのまま） */
 export const realOf = (p: string) => (existsSync(p) ? realpathSync(p) : p);
+
+/** その番号のプロセスが動いているか */
+export const pidAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+};

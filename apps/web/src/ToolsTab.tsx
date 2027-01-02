@@ -3,7 +3,6 @@ import type {
   ExpoAccountView,
   GithubConnectionView,
   GodotSetupView,
-  IosStatus,
   IphoneSetupView,
   ToolKind,
   UnitySetupView,
@@ -17,7 +16,6 @@ import { useApp } from "./context.tsx";
 import { ExpoSettings } from "./ExpoGo.tsx";
 import { GithubSettings } from "./GithubSettings.tsx";
 import { GodotSettings } from "./GodotApp.tsx";
-import { IosSetup } from "./IosSetup.tsx";
 import { IphoneSettings, Row } from "./IphoneApp.tsx";
 import { capabilityLabel } from "./labels.ts";
 import type { TabProps } from "./Settings.tsx";
@@ -30,10 +28,10 @@ import { Notice, OpenRow, SectionHead, WithMore } from "./ui.tsx";
 // 別の画面に分けない。準備が要るものは「開く」で1つずつ開き、開いた画面はどれも同じ形（準備の状態、何に使うか、
 // 接続の手順、再確認、接続の設定）にする
 
-export type ToolId = "chrome" | "ios" | "iphone" | "godot" | "unity" | "github" | "expo";
+export type ToolId = "chrome" | "iphone" | "godot" | "unity" | "github" | "expo";
 
 /** 許可を選ぶツールのうち、準備が要るもの */
-const SETUP: Record<string, ToolId> = { browser: "chrome", ios: "ios", github: "github" };
+const SETUP: Record<string, ToolId> = { browser: "chrome", github: "github" };
 /** 会社全体の許可を選ばないもの。準備ができていれば使える */
 const MAKE: [ToolId, string, string][] = [
   ["iphone", "iPhone・iPad の実機", "接続した端末にアプリをインストールします。Xcode が必要です。"],
@@ -44,7 +42,6 @@ const MAKE: [ToolId, string, string][] = [
 
 const VIEW: Record<ToolId, () => ReactNode> = {
   chrome: ChromeTool,
-  ios: IosSetup,
   iphone: IphoneSettings,
   godot: GodotSettings,
   unity: UnitySettings,
@@ -55,7 +52,6 @@ const VIEW: Record<ToolId, () => ReactNode> = {
 /** それぞれの準備の状態。確かめている途中は undefined */
 function useReady(): Record<ToolId, boolean | "failed" | undefined> {
   const chrome = useLive<ChromeSetupView>("/api/connections/chrome", ["settings"]);
-  const ios = useLive<IosStatus>("/api/ios", ["settings"]);
   const iphone = useLive<IphoneSetupView>("/api/connections/iphone", ["settings"]);
   const godot = useLive<GodotSetupView>("/api/connections/godot", ["settings"]);
   const unity = useLive<UnitySetupView>("/api/connections/unity", ["settings"]);
@@ -65,7 +61,6 @@ function useReady(): Record<ToolId, boolean | "failed" | undefined> {
     r.data ? ready(r.data) : r.error ? "failed" : undefined;
   return {
     chrome: of(chrome, (d) => d.found),
-    ios: of(ios, (d) => d.ready),
     iphone: of(iphone, (d) => d.missing.length === 0),
     godot: of(godot, (d) => d.usable),
     unity: of(unity, (d) => d.usable),
@@ -161,9 +156,6 @@ export function ToolsTab({
                       <span className={holders(k) ? "tool-staff" : "tool-staff none"}>
                         {holders(k) ? `${holders(k)}名に付与` : "付与した社員がいません"}
                       </span>
-                    )}
-                    {k === "ios" && on.includes(k) && !on.includes("command") && (
-                      <div>{capabilityLabel("command")}がオフのため、使えません。</div>
                     )}
                     {k === "github" && !on.includes(k) && ready.github === true && (
                       <div>トークンと設定は残っています。オンに戻すと再び使えます。</div>

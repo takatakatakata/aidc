@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { homedir, userInfo } from "node:os";
 import { quote, SANDBOX_EXEC } from "./fence.ts";
-import { osRun } from "./ios-sim.ts";
+import { osRun } from "./os-run.ts";
 import { macTempDir, ownTmpDir } from "./temp.ts";
 
 // AIDC が Unity と、書き出した Mac 版のゲームを動かすときのサンドボックス（要件 Q122 (11)・(12)、技術検証 M20 t3・t6・t7）。

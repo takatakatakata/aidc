@@ -141,11 +141,11 @@ test("部長とメンバーの権限を、部署の一覧からまとめて変�
   const capsOf = async (handle: string) =>
     (await api<Org>(win, "GET", "/api/org")).employees.find((e) => e.handle === handle)?.capabilities;
   try {
-    // iOS での確認は、会社全体で選んでから持たせる。選んだだけではだれも使えないことを示す
+    // UltraCode は、会社全体で選んでから持たせる。選んだだけではだれも使えないことを示す
     await dock(win).getByRole("button", { name: "設定", exact: true }).click();
     await win.getByRole("tab", { name: "ツール", exact: true }).click();
-    await win.getByRole("checkbox", { name: "iOS での確認" }).check();
-    // iOS での確認と、スキル・道具の導入（初めは誰にも付いていない。Q139）
+    await win.getByRole("checkbox", { name: "UltraCode" }).check();
+    // UltraCode と、スキル・道具の導入（初めは誰にも付いていない。Q139）
     await expect(win.getByText("付与した社員がいません")).toHaveCount(2);
     await expect(win.getByText(/名に付与/).first()).toBeVisible();
     await shot("caps-settings");
@@ -156,20 +156,15 @@ test("部長とメンバーの権限を、部署の一覧からまとめて変�
     const box = (name: string) => region.getByRole("checkbox", { name });
     const save = win.getByRole("dialog", { name: "人事" }).getByRole("button", { name: "保存", exact: true });
     await expect(save).toBeDisabled();
-    // 部長も、メンバーと同じ項目から選べる。足りない権限を示し、一緒に選べる
-    await box("高橋 美咲：Bash").uncheck();
-    await box("高橋 美咲：iOS での確認").check();
-    await expect(region.getByText(/iOS での確認を使うには、Bash も要ります/)).toBeVisible();
-    await shot("caps-missing");
-    await region.getByRole("button", { name: "足りない権限も選ぶ" }).click();
-    await expect(box("高橋 美咲：Bash")).toBeChecked();
+    // 部長も、メンバーと同じ項目から選べる
+    await box("高橋 美咲：UltraCode").check();
     // 全員にまとめて付ける
-    await box("全員：iOS での確認").check();
+    await box("全員：UltraCode").check();
     await shot("caps-table");
     await save.click();
     await expect(save).toBeDisabled();
-    expect([...((await capsOf("misaki")) ?? [])].sort()).toEqual(["browser", "command", "ios", "web"]);
-    expect(await capsOf("ren")).toContain("ios");
+    expect([...((await capsOf("misaki")) ?? [])].sort()).toEqual(["browser", "command", "ultracode", "web"]);
+    expect(await capsOf("ren")).toContain("ultracode");
 
     // 保存しないまま離れようとすると、変更が失われることを確かめる
     await box("小林 蓮：Bash").uncheck();

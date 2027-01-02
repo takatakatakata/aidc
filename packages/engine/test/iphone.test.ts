@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { openStore } from "@aidc/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProject, Engine, queries, requestProject } from "../src/index.ts";
-import { osRun } from "../src/ios-sim.ts";
 import {
   checkIosApp,
   checkIosProject,
@@ -27,6 +26,7 @@ import {
   xcodeHelpersIn,
 } from "../src/iphone.ts";
 import { workspaceDir } from "../src/ops.ts";
+import { osRun } from "../src/os-run.ts";
 import { parsePlist, plistXml } from "../src/plist.ts";
 import { ownTmpDir } from "../src/temp.ts";
 import { type Caller, callToolAsync } from "../src/tools.ts";

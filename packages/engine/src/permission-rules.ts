@@ -420,7 +420,18 @@ export function commandUses(bins: { unity?: string; godot?: string } = {}): Comm
       // 標準の設定では防げない（t1 husky）
       warning: "husky などでフックを使うリポジトリでは、社員が書いたフックも、サンドボックスの外で動きます。",
     },
-    { key: "sim", label: "iOS シミュレーター", commands: ["xcrun simctl *", "axe *"] },
+    {
+      key: "sim",
+      label: "iOS シミュレーター",
+      commands: ["xcrun simctl *", "axe *"],
+      // 端末は CEO のシミュレーターと同じ場所で動くため、自分で作ったものだけを使わせる（Q119）
+      how:
+        "iOS シミュレーターでの確認：xcrun simctl（端末を作る・起動・インストール・スクリーンショット）と axe（画面の要素・操作）のコマンドを使います。axe の使い方は axe init --print で読めます（要素は --agent --view navigation を付けると短く返ります）。" +
+        "端末は simctl create で自分用に新しく作り、確かめ終わったら自分で作ったものだけを shutdown と delete で消します（初めからある端末は CEO のものなので、使わず、消しません）。" +
+        "Expo のアプリは、開発用サーバーを CI=1 npx expo start --localhost --port $PORT で裏で立て、Expo Go を端末に入れて、simctl openurl で exp://127.0.0.1:<ポート> を開きます（expo start --ios はサンドボックスの中では動きません）。コードを直したら、Metro を止めて立て直します（ファイルの見張りが動かないため）。" +
+        "Expo Go は、作業フォルダになければ、Expo の公式の配布（github.com/expo/expo-go-releases）から、アプリの SDK に合う版を作業フォルダの .aidc-cache に取ります。" +
+        "日本語は、端末が日本語のキーボードなら、axe type にローマ字を渡して変換します",
+    },
     {
       key: "device",
       label: "iPhone・iPad の実機",
@@ -516,7 +527,6 @@ export function setProjectTrials(ctx: Ctx, projectId: string, input: unknown) {
 export const TRIAL_LABEL: Record<StandardTrial, string> = {
   github: "GitHub",
   browser: "ブラウザでの確認",
-  ios: "iOS での確認",
   unity: "Unity とゲームの画面",
   device: "実機での確認",
   preview: "プレビュー",

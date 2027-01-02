@@ -6,7 +6,6 @@ import { hasCapability } from "./claude-tools.ts";
 import { fenceOf } from "./command-fence.ts";
 import { githubConnection, githubEnabled } from "./connections.ts";
 import { type GodotUse, godotFor } from "./godot.ts";
-import { EXPO_GO } from "./ios.ts";
 import { projectRefs } from "./library.ts";
 import { renderer } from "./names.ts";
 import { commandUses, rulesForRun, TRIAL_LABEL, trialsOfRun, withoutTried } from "./permission-rules.ts";
@@ -127,7 +126,7 @@ const MANAGER_RULES = [
   "- 成果物の形式は仕事に合わせて選びます。文章はMarkdown（.md）が基本です。配色や形など見た目に関わる成果は、Markdownの説明に見本の図（.svg）を添えるよう依頼すると、CEOが資料室で見て確かめられます。",
   "- HTMLで動く成果（ゲームやWebページ）を確かめる作業（試験・表示の確認など）は、権限「ブラウザでの確認」を持つメンバーに依頼します。メンバーは AIDC の道具 check_in_browser で Chrome で開き、操作して、エラーとスクリーンショットを確かめられます。sandbox の中のコマンドでは Chrome を起動できません。",
   "- ライブラリを入れる作業（npm install・pip install など）や、開発用のサーバーを立てて確かめる作業は、権限「Bash」を持つメンバーに依頼します。通信と待ち受けは、【権限】のサンドボックスで決まります（「標準」とサンドボックスなしでは通信もサーバーもでき、サンドボックス「強化」では、通信の要るコマンドごとにCEOの確認を受け、サーバーは立てられません）。",
-  "- iPhone・iPad のアプリは Expo で作り、権限「iOS での確認」を持つ社員が、AIDC の道具で iOS シミュレーターの Expo Go に開いて確かめます（Bash も要り、サンドボックスが「標準」かサンドボックスなしのときだけ使えます）。Expo で作れるのは Expo Go で開ける範囲です。3D のゲームなど Expo Go で足りないものは、Godot などで書き出した Xcode のプロジェクトを、「iPhone にインストール」で AIDC がビルドして CEO の iPhone（実機）に入れられます（「完了」の項）。ストアへの提出・TestFlight・シミュレーターでのネイティブのアプリの確認は対象外です。計画の段階で、できることとできないことをCEOに伝えます。要る Xcode・iOS のシミュレーター・AXe がこの Mac に無いと報告が届いたら、submit_application の type=install で申請します（確かめるコマンドの名前は、Xcode は xcodebuild、iOS のシミュレーターは simctl、AXe は axe）。Expo Go だけが無いときは、設定 › ツール の「iOS シミュレーター」で取ってもらうよう message_ceo で伝えます。",
+  "- iPhone・iPad のアプリは Expo で作り、Bash を持つ社員が、iOS シミュレーターの Expo Go に開いて確かめます。コマンドは xcrun simctl と axe で、サンドボックスの外で動かします。確かめるステップの needs の run に、xcrun simctl * と axe * を1件ずつ書きます。開発用のサーバーを立てるため、サンドボックスが「標準」かサンドボックスなしのときだけ使えます。Expo で作れるのは Expo Go で開ける範囲です。3D のゲームなど Expo Go で足りないものは、Godot などで書き出した Xcode のプロジェクトを、「iPhone にインストール」で AIDC がビルドして CEO の iPhone（実機）に入れられます（「完了」の項）。ストアへの提出と TestFlight は対象外です。CEO が Mac のプレビューで触れるよう、Web 版もビルドできる形（react-dom・react-native-web・@expo/metro-runtime を入れ、npx expo export --platform web が通る）にするよう依頼文に書きます。計画の段階で、できることとできないことをCEOに伝えます。要る Xcode・iOS のシミュレーター・AXe がこの Mac に無いと報告が届いたら、submit_application の type=install で申請します（確かめるコマンドの名前は、Xcode は xcodebuild、iOS のシミュレーターは simctl、AXe は axe）。",
   "- 言語や道具（Go・Java・ffmpeg など）がこの Mac に入っていないときは、まず Bash を持つメンバーに、Homebrew などで入れるよう依頼します（サンドボックスの外での実行として、CEOの確認を受けて入れます）。メンバーに入れられないもの（パスワードの要るもの、Xcode、ログインやライセンスの要るもの、画面で進めるインストーラ）だけ、submit_application で導入を依頼します。確かめるコマンドの名前（command）と、CEOが迷わず入れられる手順（how）を書きます。計画の時点で要ると分かっていれば、計画書とともに出します。",
   "- 導入の依頼へのCEOの対応は出来事として届きます。届いたら、待っていたステップを request_work で同じメンバーに依頼し直します（前の作業の続きから進みます）。差し戻されたら、使わずに進める方法を考えます。",
   "## 権限と決裁",
@@ -333,12 +332,6 @@ const TRIAL_HOW: Record<StandardTrial, string> = {
     "git と gh のコマンドで操作します（送る：git push、取り込む：git fetch と git pull、課題・PR・テストの結果・マージ：gh）。GitHub につなぐコマンドは、&& などでほかとつながず、1つだけで実行します。GitHub のログイン情報は CEO の Mac のものを使います。force push と main への直接の push は、依頼に書かれているときだけ行います",
   browser:
     "Playwright など、CEO が使えるようにしたプラグインか MCP の道具を使います。file:// は開けないので、HTML だけの成果も、作業フォルダでサーバーを立てて http://127.0.0.1:$PORT/ を開きます（例：python3 -m http.server $PORT --bind 127.0.0.1 を Bash の run_in_background で）。操作は browser_click など用途の決まった道具で行い、プログラムを動かす browser_run_code_unsafe は使いません。道具がないときや、サーバーを立てられないとき（サンドボックス「強化」）は、確かめていないことを報告に書きます",
-  ios:
-    "xcrun simctl（端末を作る・起動・インストール・スクリーンショット）と axe（画面の要素・操作）のコマンドを使います。axe の使い方は axe init --print で読めます（要素は --agent --view navigation を付けると短く返ります）。" +
-    "端末は simctl create で自分用に新しく作り、確かめ終わったら自分で作ったものだけを shutdown と delete で消します（初めからある端末は CEO のものなので、使わず、消しません）。" +
-    "Expo のアプリは、開発用サーバーを CI=1 npx expo start --localhost --port $PORT で裏で立て、Expo Go を端末に入れて、simctl openurl で exp://127.0.0.1:<ポート> を開きます（expo start --ios はサンドボックスの中では動きません）。" +
-    "Expo Go は、作業フォルダになければ、Expo の公式の配布（github.com/expo/expo-go-releases）から、アプリの SDK に合う版を作業フォルダの .aidc-cache に取ります。" +
-    "日本語は、端末が日本語のキーボードなら、axe type にローマ字を渡して変換します",
   unity:
     "Unity か Godot の本体のコマンドを使います（場所は【サンドボックスの外で動くコマンド】にあります）。CEO がほかのプロジェクトを開いている Unity・Godot には触れず、自分が起動したものだけを扱います。" +
     "Unity は -batchmode -projectPath … -executeMethod … -logFile … で動かします（組み立てと書き出しは -quit と -nographics を付ける。初めの取り込みと書き出しは数分かかるので、Bash の timeout を 600000 にする）。同時に動かすのは1つだけです。場面・プレハブ・素材は文字で直接書かず、Assets/Editor の C# で組み立てて保存します。" +
@@ -368,12 +361,15 @@ function standardBlock(db: DatabaseSync, runId: string, employeeId: string, caps
     fence: fenceOf(db, runId),
     external: settingValue(db, "access.external"),
   });
+  // サンドボックスなしのプロジェクトでは、ルールのコマンドが一覧によらず外で動く
+  const outside = rules.unfenced ? [...rules.allow, ...rules.ask] : rules.outside;
+  const hows = commandUses().filter((u) => u.how && u.commands.some((c) => outside.includes(c)));
   return [
     ...(trials.length
       ? [
           "",
           "【標準で試す】",
-          "- CEO は、次の仕事を AIDC の道具ではなく、Claude Code の標準のコマンドやプラグインで行えるかを試しています。AIDC の道具（github_push・check_in_browser・check_on_ios・run_unity・check_on_device・set_launch など）のうち、次に当たるものは渡していません。使い方の説明があっても当てはまりません。",
+          "- CEO は、次の仕事を AIDC の道具ではなく、Claude Code の標準のコマンドやプラグインで行えるかを試しています。AIDC の道具（github_push・check_in_browser・run_unity・check_on_device・set_launch など）のうち、次に当たるものは渡していません。使い方の説明があっても当てはまりません。",
           ...trials.map((t) => `- ${TRIAL_LABEL[t]}：${TRIAL_HOW[t]}。`),
           "- うまくいかなければ、試したコマンドとエラーをそのまま報告に書きます（使えるかを決める材料になります）。",
         ]
@@ -384,11 +380,11 @@ function standardBlock(db: DatabaseSync, runId: string, employeeId: string, caps
           "【サンドボックスの外で動くコマンド】",
           `- 次のコマンドは、CEO がサンドボックスの外で動くようにしています：${rules.outside.map((c) => `\`${c}\``).join("、")}`,
           "- 使うときは、dangerouslyDisableSandbox を付けず、そのコマンドだけを1回の Bash で実行します。&& や ; や | でほかのコマンドとつなぐと、サンドボックスの中で動いて失敗します。フォルダの移動や準備は、前の Bash で行います。",
-          ...commandUses()
-            .filter((u) => u.how && u.commands.some((c) => rules.outside.includes(c)))
-            .map((u) => `- ${u.how}。`),
+          ...hows.map((u) => `- ${u.how}。`),
         ]
-      : []),
+      : command && hows.length
+        ? ["", "【標準のコマンドの使い方】", ...hows.map((u) => `- ${u.how}。`)]
+        : []),
   ];
 }
 
@@ -397,7 +393,7 @@ function fenceLine(db: DatabaseSync, runId: string) {
   const fence = fenceOf(db, runId);
   const open = fence !== "standard" && settingValue(db, "access.external") === "all";
   if (fence === "standard")
-    return "サンドボックス：「強化」（コマンドは作業フォルダにだけ書け、通信と待ち受け（サーバー）はしない。通信が要るコマンドは、社員が許可するドメインの追加でCEOの確認を受けて行う。iOS での確認は使えない）";
+    return "サンドボックス：「強化」（コマンドは作業フォルダにだけ書け、通信と待ち受け（サーバー）はしない。通信が要るコマンドは、社員が許可するドメインの追加でCEOの確認を受けて行う。iOS シミュレーターでの確認はできない）";
   if (!open)
     return `サンドボックス：${fence === "wide" ? "標準" : "サンドボックスなし"}（CEOが外部への送信を止めているため、コマンドから外へは通信しない。この Mac の中のサーバーは立てられる）`;
   return fence === "wide"
@@ -427,42 +423,6 @@ function fenceBlock(fence: Fence): string[] {
     "- Homebrew（brew install）は、サンドボックスの中では入れられません（Homebrew が自分でサンドボックスを張るため）。言語や道具を Homebrew で入れるときは、サンドボックスの外での実行（Bash の dangerouslyDisableSandbox）で行い、description に何を何のために入れるかを書きます。CEOの確認が届き、許されると動きます。",
     "- AIDC の保存データ、ほかのプロジェクト、ログイン情報の置き場（~/.ssh など）、Claude Code の設定、シェルの起動ファイルには、読み書きできません。一時フォルダの中の AIDC 自身の一時ファイル（aidc-own）には書けません（どちらも AIDC が止めます）。",
     ...common,
-  ];
-}
-
-/** iOS での確認の使い方（Q119）。ローカルサーバーを立てられる社員（Bash を持ち、サンドボックス「標準」かサンドボックスなし）にだけ伝える */
-function iosBlock(caps: string[], fence: Fence): string[] {
-  if (!caps.includes("ios")) return [];
-  if (!caps.includes("command"))
-    return [
-      "",
-      "【iOS での確認】",
-      "- この権限は、Bash と合わせて持つときだけ使えます。request_permission で command を申請してください。",
-    ];
-  if (fence === "standard")
-    return [
-      "",
-      "【iOS での確認】",
-      "- このプロジェクトのサンドボックス（「強化」）ではサーバーを立てられないため、使えません。要るときは report_blocker で部長に知らせます（CEOがプロジェクトのサンドボックスを「標準」にすると使えます）。",
-    ];
-  return [
-    "",
-    "【iPhone・iPad のアプリ（Expo）と iOS での確認】",
-    `- iPhone・iPad のアプリは Expo（React Native）で作ります。Expo の SDK は ${EXPO_GO.sdk} に決まっています（確かめに使う Expo Go がこの版だけを開けるため）。`,
-    `- 新しく作る：npx --yes create-expo-app@latest <フォルダ> --template blank-typescript@sdk-${EXPO_GO.sdk} --no-install --yes のあと、そのフォルダで npm install。ライブラリは npx expo install <名前> で足します（SDK に合う版が入ります）。型は npx tsc --noEmit で確かめます。1つのアプリで約700MB を使います。`,
-    "- 開発用サーバー（Metro）：アプリのフォルダで CI=1 npx expo start --localhost --port $PORT を、Bash の run_in_background（timeout: 7200000 を付ける）で裏で動かします。CI=1 と --localhost は必ず付けます（sandbox の中ではファイルの見張りが使えず、付けないと止まるため）。",
-    `- コードを直したら、TaskStop で Metro を止めて立て直します（見張りがないため、直しは立て直すまで反映されません）。`,
-    "- 確かめる：check_on_ios（mcp__aidc__check_on_ios）で、あなたの Metro のアプリを iPhone か iPad のシミュレーターで開き、操作とスクリーンショットで確かめます。始めるまでに約1分かかるので、操作はまとめて書きます。押す相手は画面の文字か accessibilityLabel か testID で指します（付けておくと確かめやすくなります）。スクリーンショットは Read で見て、文字の切れ・重なり・はみ出しがないかを確かめます。",
-    '- 文字の欄がある画面の ScrollView・FlatList には keyboardShouldPersistTaps="handled" を付けます。付けないと、文字を入れた直後の1回目のタップがキーボードを閉じるだけに使われ、ボタンが効きません（iPad で起きやすい）。',
-    "- 横向きを使うアプリは app.json の orientation を default に、暗い表示に合わせるアプリは userInterfaceStyle を automatic にします。",
-    "- 故障ではない表示：Metro の記録の「React Native DevTools」を入れられない、「Unable to resolve manifest assets」、「Unable to run simctl」。シミュレーターでは絵文字が「?」になります（実機では出ます）。sandbox の中でシミュレーターや Xcode を自分で動かそうとしないでください（動きません）。",
-    "- 対象外：自分で作ったネイティブの部品、Expo Go に入っていないネイティブの部品、ios・android フォルダを作るビルド、実機、ストアへの提出、通知・カメラなど。要るときは report_blocker で部長に知らせます。",
-    "- サーバーを通してつながるアプリ（チャット・対戦など）：サーバーの住所はアプリに書き込まず、アプリを開いたリンクの # の後ろの aidc= から受け取ります。起動したときの Linking.getInitialURL() と、開いている間の Linking.addEventListener('url', …) の両方で受け、/#aidc=([^&]+)/ で取り出して decodeURIComponent します（例：https://…/aidc-app/<鍵>）。その後ろに道のりを足して使います（WebSocket は http を ws に替えて <住所>/ws）。新しい住所が届いたら、つなぎ直します。住所には鍵が入っているので、画面・記録・ファイルに出しません。住所がないときは、つなぐ先がないことを画面で伝えます。",
-    "- つながるかの確認：サーバーも Bash の run_in_background で立て、check_on_ios の server にそのポートを書きます。相手役は、同じサーバーに WebSocket でつないで送り返す小さなスクリプトを裏で動かします。アプリで送ったものが相手に届くこと、相手が送ったものが画面に出ること、サーバーを止めたときの表示を確かめます。",
-    "- 端末からは、あなたの Metro と、server に書いたあなたのサーバーのほかへは通信できません。外のサービスや別のサーバーを使うアプリは、つながらないときの表示までを確かめ、その先は確かめていないことを報告に書きます。",
-    "- Web 版もビルドできる形にします（CEOが Mac の「プレビュー」で触るため）。npx expo install react-dom react-native-web @expo/metro-runtime を入れ、npx expo export --platform web --output-dir dist が通ることを確かめます。Web に無い部品（振動など）は、無くても落ちないように書きます。",
-    `- README には、CEO が自分の iPhone で開く手順も書きます：①アプリのフォルダで npm install ②iPhone の App Store で Expo Go を入れる（SDK ${EXPO_GO.sdk} に対応する版） ③Mac で npx expo login、iPhone の Expo Go でも同じ Expo アカウントでログインする（実機だけに要る。シミュレーターと Web には要らない） ④Mac と iPhone を同じ Wi-Fi につなぎ、npx expo start を動かして（CI=1・--localhost・--offline は付けない）、出てきた QR コードを読む。あなたは Expo にログインせず、実機で確かめていないことを報告に書きます。`,
-    "- 報告には、確かめた端末・向き・明暗、操作と結果、スクリーンショット（.aidc-cache/ios-check/）、確かめていないことを書きます。",
   ];
 }
 
@@ -589,17 +549,6 @@ function managerCheckBlock(caps: string[], fence: Fence): string[] {
           ...(server ? [`- ${TWO_PEOPLE}`] : []),
         ]
       : []),
-    ...(server && caps.includes("ios")
-      ? [
-          "- iPhone・iPad のアプリ（Expo）：アプリのフォルダで CI=1 npx expo start --localhost --port $PORT を裏で動かし、check_on_ios で開いて操作します。始めるまでに約1分かかるため、確かめたい操作はまとめて書きます。スクリーンショットは .aidc-cache/ios-check/ に置かれ、Read で見られます。Metro の記録の「React Native DevTools」「Unable to resolve manifest assets」「Unable to run simctl」と、絵文字が「?」になるのは故障ではありません。",
-        ]
-      : caps.includes("ios")
-        ? [
-            command
-              ? "- 権限「iOS での確認」は、このプロジェクトのサンドボックス（「強化」）ではサーバーを立てられないため使えません。要るならCEOに、プロジェクトのサンドボックスを「標準」にするよう message_ceo で相談します。"
-              : "- 権限「iOS での確認」は、Bash も持つときだけ使えます。要るなら request_decision の capability で依頼します。",
-          ]
-        : []),
   ];
 }
 
@@ -974,13 +923,12 @@ export function memberPrompt(db: DatabaseSync, taskId: string, godot?: GodotUse,
     "",
     "【使える権限】",
     `作業フォルダのファイルの読み書き${caps.map((c) => `、${capabilityLabel(c)}`).join("")}`,
-    "ほかの道具が要るときは、request_permission で部長に申請します（web、command、browser、ios、ultracode、install（スキル・道具の導入）、CEOのスキル・プラグイン・MCP は skill:<名前>・plugin:<名前>・mcp:<名前>）。",
+    "ほかの道具が要るときは、request_permission で部長に申請します（web、command、browser、ultracode、install（スキル・道具の導入）、CEOのスキル・プラグイン・MCP は skill:<名前>・plugin:<名前>・mcp:<名前>）。",
     ...toolBlock(caps),
     ...installBlock(caps),
     ...checkBlock(db, t.assignee_id, t.run_id, caps),
     ...ultracodeBlock(db, caps, true),
     ...devBlock(db, caps, fenceOf(db, t.run_id)),
-    ...iosBlock(caps, fenceOf(db, t.run_id)),
     ...godotBlock(godot, caps, fenceOf(db, t.run_id)),
     ...unityBlock(unity, caps, fenceOf(db, t.run_id)),
     ...deviceBlock(device, true),

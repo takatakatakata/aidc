@@ -16,7 +16,6 @@ import type { SecretVault } from "./connections.ts";
 import type { ExpoDeliveries } from "./expo-go.ts";
 import type { GithubDeps } from "./github.ts";
 import type { GodotChecks } from "./godot.ts";
-import type { IosHost } from "./ios.ts";
 import type { IphoneInstalls } from "./iphone.ts";
 import type { ToolCheck } from "./mac-tools.ts";
 import { tokenize } from "./names.ts";
@@ -45,8 +44,6 @@ export interface Ctx {
   device?: string;
   /** ブラウザでの確認の代わり（試験用。なければ Chrome を起動する） */
   checkInBrowser?: typeof checkInBrowser;
-  /** iOS での確認（Q119） */
-  ios?: IosHost;
   /** プレビュー（Q122） */
   tryouts?: Tryouts;
   /** Expo Go に届ける（Q122 (8)） */

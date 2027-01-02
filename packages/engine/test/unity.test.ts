@@ -622,7 +622,7 @@ describe("Unity を社員に使わせる", () => {
       const db = store.db;
       for (const [k, v] of Object.entries({
         "access.fence": o.fence,
-        "access.capabilities": "web,command,browser,ios",
+        "access.capabilities": "web,command,browser",
       }))
         db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, v);
       const dept = queries.org(db).departments[0];

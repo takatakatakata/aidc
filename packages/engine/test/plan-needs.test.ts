@@ -219,7 +219,7 @@ describe("計画のときの権限の確認", () => {
       [{ run: "bash -c *", why: "動かす" }, /広すぎます/],
       [{ run: "rm -rf *", why: "消す" }, /広すぎます/],
       [{ run: "cd a && gh pr create", why: "送る" }, /1つのコマンド/],
-      [{ capability: "ios", why: "見る" }, /アプリ全体|強化/],
+      [{ capability: "ios", why: "見る" }, /権限の名前ではありません/],
       [{ capability: "web" }, /why/],
       [{ capability: "web", run: PUSH, why: "両方" }, /どちらか1つ/],
       [{ run: "gh pr create *", why: "送る", recommend: "always" }, /ask か allow/],

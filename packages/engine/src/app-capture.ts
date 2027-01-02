@@ -4,7 +4,7 @@ import { basename, join, relative } from "node:path";
 import { shotFile } from "./browser.ts";
 import { CACHE_DIR } from "./devenv.ts";
 import type { GodotUse } from "./godot.ts";
-import { osRun } from "./ios-sim.ts";
+import { osRun } from "./os-run.ts";
 import { asDict, asText, parsePlist } from "./plist.ts";
 import { makeSheet } from "./png-sheet.ts";
 import { runSealed, sealPlaces, sealProfile } from "./unity-fence.ts";

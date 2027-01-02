@@ -1,4 +1,4 @@
-import { GITHUB_LEVEL_LABEL, type GithubConnectionView, type IosStatus, type SettingsResponse } from "@aidc/shared";
+import { GITHUB_LEVEL_LABEL, type GithubConnectionView, type SettingsResponse } from "@aidc/shared";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { fenceText, Safety } from "./AccessTab.tsx";
 import { useLive } from "./api.ts";
@@ -105,7 +105,7 @@ const POLICY: [string, string[], string][] = [
     "AIDC が代わりに行うこと",
     [
       "認証情報を AI に見せない接続（GitHub・Expo）",
-      "サンドボックスの中ではできない確認（ブラウザ・iOS のシミュレーター）",
+      "サンドボックスの中ではできない確認（ブラウザ）",
       "あなたが成果物を試す「プレビュー」",
     ],
     "設定 › ツール、プロジェクトの詳細",
@@ -190,7 +190,6 @@ function Scope({ page, open }: { page: Exclude<Page, "setup" | "policy" | "safet
   const gh = useLive<GithubConnectionView>("/api/connections/github", ["settings", "org"]);
   const values = settings.data?.values;
   const st = values ? scopeState(values, gh.data) : undefined;
-  const ios = useLive<IosStatus>(st?.ios ? "/api/ios" : null, ["settings"]);
   const error = <Notice text={settings.error ?? gh.error} />;
   const go = (tab: SettingsTab, label: string) =>
     currentLayout() === "pc" && (
@@ -233,7 +232,7 @@ function Scope({ page, open }: { page: Exclude<Page, "setup" | "policy" | "safet
           note="Claude Code ではできないことを、AIDC が代わりに行います。"
         />
         {error}
-        <OpList ops={aidcOps(st, gh.data, ios.data)} />
+        <OpList ops={aidcOps(st, gh.data)} />
         {st?.external === "read" && (
           <p className="muted">外部送信の制限を「読み取りのみ」にしているため、GitHub は読み取りだけ使えます。</p>
         )}
@@ -316,8 +315,7 @@ function claudeCodeOps(st?: ScopeState): Op[] {
   ];
 }
 
-function aidcOps(st?: ScopeState, gh?: GithubConnectionView, ios?: IosStatus): Op[] {
-  const iosShort = st?.ios && ios && !ios.ready;
+function aidcOps(st?: ScopeState, gh?: GithubConnectionView): Op[] {
   return [
     {
       name: "ブラウザでの確認",
@@ -327,19 +325,6 @@ function aidcOps(st?: ScopeState, gh?: GithubConnectionView, ios?: IosStatus): O
       points: [
         "AIDC がサンドボックスの外で Chrome を開きます。使えるのは、権限を持つ社員だけです。",
         "開けるのは、作業フォルダのファイル（AIDC がこの Mac 専用のアドレスで表示）と、社員が起動したサーバーだけです。ほかの通信はすべて止めます。",
-      ],
-    },
-    {
-      name: "iOS での確認",
-      sub: "Expo のアプリの動作を iOS シミュレーターで確認します",
-      state: st && (!st.ios ? "オフ" : iosShort ? "準備が必要" : "利用可能"),
-      on: st?.ios && !iosShort,
-      points: [
-        ...(iosShort ? ["不足しているものは、設定 › ツールで確認できます。"] : []),
-        "AIDC がサンドボックスの外で動かします。使えるのは、権限を持つ社員だけです。",
-        "Bash と合わせて使い、サンドボックス「標準」か「サンドボックスなし」のプロジェクトで使えます。",
-        "シミュレーターは毎回新しく作成し、使用後に削除します。専用のサンドボックスで動き、あなたのファイルと AIDC のデータは読み取れません。接続できるのは、その社員のサーバーだけです。",
-        "App Store への提出はできません。",
       ],
     },
     {
@@ -436,7 +421,7 @@ function Node({ x, y, w = 160, h = 56, title, sub, off }: Box) {
   );
 }
 
-type OffKey = "command" | "web" | "browser" | "github" | "net" | "servers" | "ios";
+type OffKey = "command" | "web" | "browser" | "github" | "net" | "servers";
 
 /** スマホの動作範囲：図では横に送らないと読めないため、同じ内容を上から並べる */
 function ScopeList({ off, ghOff, open }: { off(k: OffKey): boolean; ghOff: boolean | string; open?: boolean }) {
@@ -455,7 +440,6 @@ function ScopeList({ off, ghOff, open }: { off(k: OffKey): boolean; ghOff: boole
       head: "AIDC が代わりに行うこと",
       items: [
         ["Chrome", "この Mac の中だけに接続", off("browser")],
-        ["iOS シミュレーター", "社員のサーバーだけに接続", off("ios")],
         ["GitHub", "許可したリポジトリだけ。トークンは非公開", ghOff],
       ],
     },
@@ -484,7 +468,7 @@ function ScopeList({ off, ghOff, open }: { off(k: OffKey): boolean; ghOff: boole
 
 /** 社員が動作範囲の図。止めている操作は点線で示す */
 export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; githubRegistered?: boolean }) {
-  const off = (k: "command" | "web" | "browser" | "github" | "net" | "servers" | "ios") => (state ? !state[k] : false);
+  const off = (k: "command" | "web" | "browser" | "github" | "net" | "servers") => (state ? !state[k] : false);
   // GitHub は、登録していないときと止めているときで書き分ける
   const ghOff = off("github") && (githubRegistered === false ? "未登録" : true);
   if (currentLayout() === "phone") return <ScopeList off={off} ghOff={ghOff} open={state?.open} />;
@@ -494,10 +478,9 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
         <title id="scope-title">AIDC の動作範囲の図</title>
         <desc id="scope-desc">
           この Mac の上で、社員（Claude Code）がファイルを読み書きし、sandbox
-          のサンドボックスの中でコマンドを動かす。コマンドから外へは、サンドボックス「強化」ではCEOが許可した通信先にだけ、「標準」では制限なくつながる。ブラウザでの確認、iOS
-          での確認、GitHub の操作は AIDC がサンドボックスの外で代わりに行い、Chrome
-          は作業フォルダと社員のサーバーだけを、別のサンドボックスで閉じ込めた iOS
-          シミュレーターは社員のサーバーだけを開く。外へは、Anthropic、Web、コマンドの通信先、GitHub にだけつながる。
+          のサンドボックスの中でコマンドを動かす。コマンドから外へは、サンドボックス「強化」ではCEOが許可した通信先にだけ、「標準」では制限なくつながる。ブラウザでの確認と
+          GitHub の操作は AIDC がサンドボックスの外で代わりに行い、Chrome
+          は作業フォルダと社員のサーバーだけを開く。外へは、Anthropic、Web、コマンドの通信先、GitHub にだけつながる。
         </desc>
         <defs>
           <marker id="sd-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -544,7 +527,6 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
           off={off("net")}
         />
         <Node x={236} y={344} title="Chrome" sub="この Mac の中だけ" off={off("browser")} />
-        <Node x={426} y={344} title="iOS シミュレーター" sub="専用のサンドボックス" off={off("ios")} />
         <Node x={426} y={432} title="GitHub の操作" sub="トークンは非公開" off={ghOff} />
         <Node x={644} y={432} title="GitHub" sub="許可したものだけ" off={ghOff} />
 
@@ -558,8 +540,6 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
           <line x1={196} y1={372} x2={233} y2={372} className={off("browser") ? "off" : undefined} />
           <path d="M376 296 L376 318 L620 318 L620 268 L641 268" className={off("net") ? "off" : undefined} />
           <line x1={286} y1={341} x2={286} y2={299} className={off("browser") || off("servers") ? "off" : undefined} />
-          <path d="M136 400 L136 416 L506 416 L506 403" className={off("ios") ? "off" : undefined} />
-          <path d="M466 344 L466 332 L326 332 L326 299" className={off("ios") ? "off" : undefined} />
           <path d="M96 400 L96 460 L423 460" className={off("github") ? "off" : undefined} />
           <line x1={586} y1={460} x2={641} y2={460} className={off("github") ? "off" : undefined} />
         </g>

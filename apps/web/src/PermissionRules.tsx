@@ -738,7 +738,6 @@ const TRIALS: Record<StandardTrial, { name: string; how: string; use?: string[] 
     name: "ブラウザでの確認",
     how: "Playwright のプラグイン",
   },
-  ios: { name: "iOS での確認", how: "xcrun simctl と axe のコマンド", use: ["sim"] },
   unity: { name: "Unity とゲームの画面", how: "Unity か Godot のコマンド", use: ["unity", "godot"] },
   device: { name: "実機での確認", how: "xcodebuild と xcrun devicectl のコマンド", use: ["device"] },
   preview: { name: "プレビュー", how: "launch.json のファイルと Claude のデスクトップアプリ" },

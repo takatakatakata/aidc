@@ -165,7 +165,7 @@ export function readNeeds(
       let c: Capability | undefined = parseCapability(cap);
       if (!c)
         throw new NeedError(
-          `${at}の capability「${cap}」は、権限の名前ではありません（web・command・browser・ios・ultracode・install・github:<owner/repo>:<段階>・skill:<名前>・plugin:<名前>・mcp:<名前>）`,
+          `${at}の capability「${cap}」は、権限の名前ではありません（web・command・browser・ultracode・install・github:<owner/repo>:<段階>・skill:<名前>・plugin:<名前>・mcp:<名前>）`,
         );
       if (isToolCapability(c)) {
         try {
@@ -187,24 +187,18 @@ export function readNeeds(
         throw new NeedError(
           `${at}「${need.run ?? capabilityLabel(need.capability ?? "")}」は使えません：${why}。別のやり方か担当に直してください`,
         );
-      const ios = need.capability === "ios" && !["wide", "none"].includes(fenceOf(w.db, w.runId));
-      if (ios)
-        throw new NeedError(
-          `${at}「iOS での確認」は、サンドボックス「強化」では使えません。使わない計画にするか、message_ceo で、このプロジェクトのサンドボックスを「標準」にしてよいかを聞いてください`,
-        );
     }
     out.push(need);
   });
   return out;
 }
 
-/** 書かれた権限に、それだけでは使えないもの（コマンドと iOS での確認には Bash が要る）を足す */
+/** 書かれた権限に、それだけでは使えないもの（コマンドには Bash が要る）を足す */
 function expand(needs: readonly StoredNeed[]): StoredNeed[] {
   if (needs.some((n) => n.capability === "command")) return [...needs];
-  const by = needs.find((n) => n.run !== undefined || n.capability === "ios");
+  const by = needs.find((n) => n.run !== undefined);
   if (!by) return [...needs];
-  const what = by.run === undefined ? "iOS での確認" : by.run;
-  return [...needs, { capability: "command", why: `${what} を使うために要ります。` }];
+  return [...needs, { capability: "command", why: `${by.run} を使うために要ります。` }];
 }
 
 /** コマンドが、CEO の決めたルールでサンドボックスの外で動くか（サンドボックスなしなら、初めから外） */

@@ -10,7 +10,6 @@ import {
   type GithubLevel,
   githubCapability,
   isToolCapability,
-  missingCapabilities,
   type SettingsResponse,
   splitGithubCapability,
 } from "@aidc/shared";
@@ -19,7 +18,7 @@ import { Avatar } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp, usePlainGuard } from "./context.tsx";
 import { CapabilityChecks, LEVEL_NOTES, LevelNote } from "./GithubSettings.tsx";
-import { capabilitiesLabel, capabilityLabel, missingReason, POSITION, shortCapability } from "./labels.ts";
+import { capabilitiesLabel, capabilityLabel, POSITION, shortCapability } from "./labels.ts";
 import { ActionPlace, Notice } from "./ui.tsx";
 
 // 社員の権限の付け方（要件 Q110・Q121）：人事 › 部署に置く「社員 × 権限」の一覧と、配属するときの確かめ。
@@ -160,11 +159,6 @@ export function DeptCapabilities({
       ),
     ),
   ];
-  const lacking = members.flatMap((e) => {
-    const list = missingCapabilities(listOf(e));
-    return list.length ? [{ e, list }] : [];
-  });
-
   if (!members.length) return <p className="muted">社員がいません。</p>;
   return (
     <>
@@ -293,30 +287,6 @@ export function DeptCapabilities({
       </div>
       {(BASIC_CAPABILITIES.some(off) || (repos.length > 0 && gh.data && !gh.data.enabled)) && (
         <p className="muted small">選べない権限は、会社全体でオフです。「設定 › ツール」でオンにできます。</p>
-      )}
-      {lacking.length > 0 && (
-        <div className="cap-lack" role="status">
-          <div>
-            {lacking.map(({ e, list }) => (
-              <div key={e.id}>
-                {e.name}：{missingReason(listOf(e))}
-                {list.some((c) => off(c as BasicCapability)) && "（会社全体でオフ）"}
-              </div>
-            ))}
-          </div>
-          <button
-            type="button"
-            className="btn sm"
-            onClick={() =>
-              put(
-                lacking.map((x) => x.e),
-                (list) => [...list, ...missingCapabilities(list)],
-              )
-            }
-          >
-            足りない権限も選ぶ
-          </button>
-        </div>
       )}
       {risky.map((l) => (
         <div key={l} className="cap-risk">

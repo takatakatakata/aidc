@@ -129,26 +129,21 @@ test("許可ルールを会社全体・社員・プロジェクトで決め、�
     await row("標準で試す").getByRole("button", { name: "標準で試すを変更" }).click();
     await row("標準で試す").getByRole("radio", { name: "GitHub：標準で試す" }).check();
     await expect(row("標準で試す")).not.toContainText("準備が必要");
-    await row("標準で試す").getByRole("radio", { name: "iOS での確認：標準で試す" }).check();
-    await expect(row("標準で試す")).toContainText("準備が必要：「iOS シミュレーター」を許可ルールに追加");
+    await row("標準で試す").getByRole("radio", { name: "実機での確認：標準で試す" }).check();
+    await expect(row("標準で試す")).toContainText("準備が必要：「iPhone・iPad の実機」を許可ルールに追加");
     await row("標準で試す").getByRole("radio", { name: "ブラウザでの確認：標準で試す" }).check();
     await expect(row("標準で試す")).toContainText("準備が必要：Claude Code に Playwright のプラグインを追加");
     // 外で動かすコマンドが要らない道具は、準備を求めない
-    await row("標準で試す").getByRole("radio", { name: "文字数を数える：標準で試す" }).check();
-    await row("標準で試す").getByRole("radio", { name: "サーバーを止める：標準で試す" }).check();
     await row("標準で試す").getByRole("radio", { name: "プレビュー：標準で試す" }).check();
     await expect(
-      row("標準で試す").getByRole("row", { name: /文字数を数える|サーバーを止める|プレビュー/ }),
-    ).toHaveCount(3);
-    await expect(
       row("標準で試す")
-        .getByRole("row", { name: /文字数を数える|サーバーを止める|プレビュー/ })
+        .getByRole("row", { name: /プレビュー/ })
         .filter({ hasText: "準備が必要" }),
     ).toHaveCount(0);
     await shot(win, "rules-5-trials.png");
     await row("標準で試す").getByRole("radio", { name: "ブラウザでの確認：AIDC の道具" }).check();
     await row("標準で試す").getByRole("button", { name: "保存" }).click();
-    await expect(row("標準で試す")).toContainText("GitHub、iOS での確認、文字数を数える、サーバーを止める、プレビュー");
+    await expect(row("標準で試す")).toContainText("GitHub、実機での確認、プレビュー");
     await row("許可ルール").getByRole("button", { name: "許可ルールを開く" }).click();
     await expect(sheet).toContainText("プロジェクト「タスク管理アプリ」");
     await sheet.getByRole("button", { name: "コマンドを追加" }).click();

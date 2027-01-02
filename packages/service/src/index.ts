@@ -10,7 +10,6 @@ import {
   type ExpoTool,
   type GithubDeps,
   type GodotChecks,
-  type IosHost,
   type IphoneTool,
   type SecretVault,
   settingValue,
@@ -83,8 +82,6 @@ export interface StartOptions {
   installer?: AppInstaller;
   /** 接続の認証情報の保存庫（Mac のキーチェーン）。省略すると接続を登録できない */
   vault?: SecretVault;
-  /** iOS での確認の差し替え（試験用） */
-  ios?: IosHost;
   /** Expo に公開する道具（試験では偽物。false なら届けない） */
   expo?: ExpoTool | false;
   /** iPhone に入れる道具（試験では偽物。false なら入れない） */
@@ -171,7 +168,6 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       bus,
       vault: opts.vault,
       github: opts.github,
-      ios: opts.ios,
       expo: opts.expo,
       iphone: opts.iphone,
       godot: opts.godot,

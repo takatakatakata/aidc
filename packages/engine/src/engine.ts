@@ -40,7 +40,6 @@ import { githubToolDefs } from "./github.ts";
 import { type GodotChecks, type GodotUse, godotFor } from "./godot.ts";
 import { GODOT_SKILL, GODOT_SKILL_NAME } from "./godot-skill.ts";
 import { purgeHistory } from "./history.ts";
-import { IOS_LIMIT_SECONDS, IOS_WAIT_SECONDS, IosSimulators } from "./ios.ts";
 import { IphoneInstalls, type IphoneTool, MacIphone } from "./iphone.ts";
 import { CLEAN_ENV, userPath } from "./mac-tools.ts";
 import { handleRpc } from "./mcp.ts";
@@ -103,8 +102,6 @@ export interface EngineOptions {
   dataDir: string;
   /** ブラウザでの確認の代わり（試験用。なければ Chrome を起動する） */
   checkInBrowser?: Ctx["checkInBrowser"];
-  /** iOS での確認の代わり（試験用。なければ iOS シミュレーターを使う） */
-  ios?: Ctx["ios"];
   /** Expo に公開する道具（試験では偽物。false なら届けない。なければ実際の eas-cli を使う） */
   expo?: ExpoTool | false;
   /** iPhone に入れる道具（試験では偽物。false なら入れない。なければこの Mac の Xcode・devicectl を使う） */
@@ -148,11 +145,10 @@ export interface EngineOptions {
 /** 終わり方。時間の上限で止めたものは timeout にする */
 /**
  * AIDC の道具の返事を Claude Code が待つ時間。書かないと60秒で打ち切られる（2.1.337 で確かめた）ため、
- * いちばん長いもの（Unity を動かす道具の順番待ち＋実行、iOS での確認の順番待ち＋確認＋端末の片付けなど）より長くする
+ * いちばん長いもの（Unity を動かす道具の順番待ち＋実行など）より長くする
  */
 export const TOOL_TIMEOUT_MS =
   (Math.max(
-    IOS_WAIT_SECONDS + IOS_LIMIT_SECONDS,
     BROWSER_LIMIT_SECONDS,
     UNITY_WAIT_SECONDS + UNITY_LIMIT_SECONDS,
     DEVICE_WAIT_SECONDS + DEVICE_LIMIT_SECONDS,
@@ -289,7 +285,6 @@ export class Engine {
       checkInBrowser: opts.checkInBrowser,
       checkTool: opts.checkTool,
       toolInstaller: opts.toolInstaller ?? opts.agent.installer,
-      ios: opts.ios ?? this.simulators(),
       vault: opts.vault,
       github: opts.github,
     };
@@ -307,17 +302,6 @@ export class Engine {
       this.minuteTimer = setInterval(() => this.onMinute(), 60_000);
       this.minuteTimer.unref?.();
     }
-  }
-
-  /** iOS での確認（Q119）。前に動いていた AIDC が端末を残していれば、裏で片付ける */
-  private simulators() {
-    const ios = new IosSimulators({
-      dataDir: this.opts.dataDir,
-      onChange: () => this.bus.emit({ topic: "settings" }),
-    });
-    if (!this.opts.manual)
-      void ios.cleanLeftovers().catch((e) => console.error("[engine] 残ったシミュレーターを片付けられませんでした", e));
-    return ios;
   }
 
   /** プレビュー（Q122）。前に動いていた AIDC が写しを残していれば、裏で片付ける */
@@ -580,7 +564,7 @@ export class Engine {
     for (const r of this.running.values()) r.ac.abort();
     while (this.running.size > 0) await new Promise((r) => setTimeout(r, 50));
     this.ctx.unityHost?.stop();
-    await Promise.all([this.ctx.ios?.stop(), this.ctx.expo?.close(), this.ctx.tryouts?.stop()]);
+    await Promise.all([this.ctx.expo?.close(), this.ctx.tryouts?.stop()]);
   }
 
   /** 空きがあるだけ、次の仕事を始める（同じ回の仕事は重ねない） */
@@ -1517,7 +1501,7 @@ export class Engine {
     const runStarted = Date.now();
     const perm = a.runId
       ? toolsFor(db, a.capabilities)
-      : { tools: [], allowed: [], sandbox: false, browser: false, ios: false, workflow: false };
+      : { tools: [], allowed: [], sandbox: false, browser: false, workflow: false };
     // サンドボックスの選択（Q124）。相談役はコマンドを持たない
     const fence: Fence = a.runId && a.role !== "advisor" ? fenceOf(db, a.runId) : "standard";
     const external = settingValue(db, "access.external");
@@ -1568,7 +1552,6 @@ export class Engine {
       threadId: a.threadId,
       browser: perm.browser && a.role !== "advisor",
       tried,
-      ios: perm.ios && servers && a.role !== "advisor",
       signal: a.ac.signal,
       // GitHub の接続の権限（リポジトリごとの段階）。道具は AIDC が sandbox の外で動かす（Q112）
       github: Object.keys(github).length ? github : undefined,

@@ -513,7 +513,7 @@ describe("起動と標準で試す", () => {
       task.assignee_id,
     );
     updateSettings(ctx, {
-      values: { "access.capabilities": "web,command,browser,ios,github" },
+      values: { "access.capabilities": "web,command,browser,github" },
       version: settingsOf(db).version,
     });
     setProjectFence(ctx, pid, "wide");
@@ -532,12 +532,23 @@ describe("起動と標準で試す", () => {
     expect(text.split("【使える権限】")[1]?.split("\n")[1] ?? "").not.toContain("ブラウザ");
     expect(managerPrompt(db, task.run_id, "")).toContain("【標準で試す】");
     expect(() => setProjectTrials(ctx, pid, ["x"])).toThrow("試す道具");
-    // iOS：AIDC の iOS の説明は渡らないので、標準のやり方だけで始められる説明を渡す
-    setProjectTrials(ctx, pid, ["ios"]);
+    // iOS シミュレーター：用途をルールに足したときだけ、標準のコマンドのやり方を伝える（v0.168）。前の版の権限「ios」は読み飛ばす
+    expect(text).not.toContain("axe init --print");
+    run(db, "UPDATE employees SET capabilities = ? WHERE id = ?", '["command","browser","ios"]', task.assignee_id);
+    const sim = commandUses().find((u) => u.key === "sim")?.commands ?? [];
+    save(
+      company,
+      sim.map((pattern) => ({ pattern, action: "ask", outside: true })),
+    );
     const ios = memberPrompt(db, task.id);
     expect(ios).toContain("axe init --print");
     expect(ios).toContain("初めからある端末は CEO のもの");
     expect(ios).toContain("expo-go-releases");
+    expect(ios).not.toContain("iOS での確認（除いた権限）");
+    // サンドボックスなしのプロジェクトでも、ルールにあれば伝える
+    setProjectFence(ctx, pid, "none");
+    expect(memberPrompt(db, task.id)).toContain("axe init --print");
+    setProjectFence(ctx, pid, "wide");
     // Unity とゲームの画面：AIDC のスキルは渡らないので、画面の写し方まで渡す
     setProjectTrials(ctx, pid, ["unity"]);
     const game = memberPrompt(db, task.id);

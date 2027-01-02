@@ -5610,7 +5610,7 @@ table.conn-repos td.act {
 .cap-detail > .muted:first-child {
   margin-top: 0;
 }
-/* iOS での確認に要るもの（Q119） */
+/* ツールの準備に要るもの */
 .ios-parts {
   list-style: none;
   margin: 8px 0 16px;

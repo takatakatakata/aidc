@@ -4,7 +4,6 @@ import { ClaudeCodeConnector, fakeToolInstaller, ReplayConnector } from "@aidc/a
 import {
   fakeExpoTool,
   fakeGodot,
-  fakeIos,
   fakeIphoneTool,
   fakeUnity,
   GodotChecks,
@@ -140,8 +139,6 @@ async function boot() {
       seed: process.env.AIDC_SEED === "sample" ? "sample" : "empty",
       // 接続の認証情報（GitHub のトークンなど）は、キーチェーンで暗号化して保存する（Q112）
       vault: keychainVault(dataDir),
-      // 画面の試験では、iOS シミュレーターを使わずに流れだけをたどる（Q119）
-      ...(process.env.AIDC_IOS === "fake" ? { ios: fakeIos() } : {}),
       // 画面の試験では、Expo に送らずに流れだけをたどる（Q122 (8)）
       ...(process.env.AIDC_EXPO === "fake" ? { expo: fakeExpoTool() } : {}),
       // スキル・プラグイン・MCP を入れる・外す代わり（試験のホームフォルダ AIDC_CLAUDE_HOME の中だけに置く。Q139）

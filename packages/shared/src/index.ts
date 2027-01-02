@@ -378,8 +378,7 @@ export interface RoleInput {
 /**
  * 権限の単位。部署・社員・プロジェクトの権限をこの単位で扱う（Q110）。
  * web = WebSearch・WebFetch、command = Bash、browser = ブラウザでの確認（作業フォルダの HTML を Chrome で開く）、
- * ios = iOS での確認（その社員が立てた Expo のサーバーを、サンドボックスをかけたシミュレーターの Expo Go で開く。command と合わせ、
- * 待ち受けを許すサンドボックス（「標準」・サンドボックスなし）で使う。Q119）、github:<owner/repo>:<段階> = GitHub の接続の権限（Q112）、
+ * github:<owner/repo>:<段階> = GitHub の接続の権限（Q112）、
  * ultracode = UltraCode（Workflow の道具でサブエージェントを並列・段階的に動かす。Q127）。
  * install = スキル・道具の導入（導入を CEO に申請できる。導入そのものは、CEO が許可するたびに AIDC が行う。Q139）。
  * ライブラリの取得（packages）と外部サービスの閲覧（service:）は v0.108 で除いた（サンドボックスと WebSearch・WebFetch で足りるため。保存データの版34で外した）
@@ -534,7 +533,7 @@ export interface EffectiveCapability {
 }
 
 /** 社員の権限で選べる基本の権限（部長もメンバーも同じ） */
-export const BASIC_CAPABILITIES = ["web", "command", "browser", "ios", "ultracode", "install"] as const;
+export const BASIC_CAPABILITIES = ["web", "command", "browser", "ultracode", "install"] as const;
 /** Claude Code のツールを渡す基本の権限（設定 › ツール）。ほかの基本の権限は AIDC の道具を渡す（設定 › ツール） */
 export type BasicCapability = (typeof BASIC_CAPABILITIES)[number];
 export const CLAUDE_CODE_CAPABILITIES: readonly BasicCapability[] = ["web", "command", "ultracode"];
@@ -544,16 +543,6 @@ export const isBasicCapability = (c: unknown): c is BasicCapability =>
 /** 雇用のときに初めから選んでおく権限（部長もメンバーも同じ。アプリ全体で止めているものは除いて使う。Q121）。
  * UltraCode は利用枠を多く使うため入れない（Q127） */
 export const DEFAULT_CAPABILITIES: readonly Capability[] = ["web", "command", "browser"];
-
-/** 合わせて要る権限（iOS での確認は Bash。Q121） */
-const NEEDS: Partial<Record<Capability, readonly Capability[]>> = {
-  ios: ["command"],
-};
-/** 選んでいる権限のために、足りない権限 */
-export const missingCapabilities = (list: readonly Capability[]): Capability[] =>
-  [...new Set(list.flatMap((c) => NEEDS[c] ?? []))].filter((c) => !list.includes(c));
-/** その権限だけを持たせるときに、合わせて要る権限 */
-export const neededFor = (c: Capability): readonly Capability[] => NEEDS[c] ?? [];
 
 /**
  * 権限の一覧に1つ足す。GitHub はリポジトリごとに1つだけ持ち、高いほうの段階を残す
@@ -568,36 +557,8 @@ export function addCapability(list: readonly Capability[], c: Capability): Capab
   return [...list.filter((x) => x !== same), c];
 }
 
-/** 外部送信の制限を「すべて禁止」にすると使えない基本の権限（Q114。iOS での確認は外へ送れないため止めない） */
+/** 外部送信の制限を「すべて禁止」にすると使えない基本の権限（Q114） */
 export const stopsWithExternal = (c: string) => c === "web";
-
-/** iOS での確認に要るもの1つの状態（Q119） */
-export interface IosPart {
-  ok: boolean;
-  version?: string;
-  /** 足りないとき、CEO に示す説明と入れ方 */
-  problem?: string;
-}
-
-/** iOS での確認に要るものの状態（設定 › ツール。Q119） */
-export interface IosStatus {
-  xcode: IosPart;
-  simulator: IosPart;
-  axe: IosPart;
-  expoGo: IosPart;
-  /** すべてそろっているか */
-  ready: boolean;
-  /** 使える Expo の SDK の版 */
-  sdk: number;
-  /** AIDC が取る Expo Go（CEOがボタンを押したときだけ取る） */
-  expoGoVersion: string;
-  expoGoBytes: number;
-  expoGoSource: string;
-  /** 取っている途中なら、進み（0〜1） */
-  downloading?: number;
-  /** 取れなかった理由 */
-  downloadError?: string;
-}
 
 export interface Department {
   id: string;
@@ -1208,7 +1169,7 @@ export interface CommandUse {
   how?: string;
 }
 /** 標準で試せる AIDC の道具 */
-export const STANDARD_TRIALS = ["github", "browser", "ios", "unity", "device", "preview", "expo"] as const;
+export const STANDARD_TRIALS = ["github", "browser", "unity", "device", "preview", "expo"] as const;
 export type StandardTrial = (typeof STANDARD_TRIALS)[number];
 /** 社員のサンドボックス：standard 「強化」／wide サンドボックス「標準」／none サンドボックスなし（Q124） */
 export type Fence = "standard" | "wide" | "none";
@@ -2126,7 +2087,7 @@ export interface SettingsValues {
   "office.listFilter": string;
   /** 専用フォルダの範囲（JSON の配列。空なら制限しない） */
   "access.folders": string;
-  /** アプリ全体で実行できる操作（web・command・browser・ios・ultracode・github をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
+  /** アプリ全体で実行できる操作（web・command・browser・ultracode・github をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
   "access.capabilities": string;
   /** 外部への送信：all 権限に従う／read 読み取りのみ（書く・送る操作を止める）／none すべて止める */
   "access.external": string;

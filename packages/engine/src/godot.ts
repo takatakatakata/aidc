@@ -3,8 +3,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Fence, GodotSetupView } from "@aidc/shared";
 import { GODOT_SKILL } from "./godot-skill.ts";
-import { osRun, type Runner } from "./ios-sim.ts";
 import type { Ctx } from "./ops.ts";
+import { osRun, type Runner } from "./os-run.ts";
 import { OperationError } from "./util.ts";
 
 // Godot（要件 Q122 (10)、技術検証 M19 t7）。CEO が「アプリケーション」フォルダに入れた Godot 4 と、Godot の

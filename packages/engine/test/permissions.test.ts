@@ -178,49 +178,6 @@ describe("サンドボックスとローカルサーバー（Q117・Q124）", ()
     expect(await tools(["command"], "standard")).not.toContain("TaskStop");
   });
 
-  it("iOS での確認（Q119）は、作り方と確認方法を、ローカルサーバーを立てられる社員（サンドボックス「標準」かサンドボックスなし）にだけ伝える", async () => {
-    const turns = () => ({
-      "misaki-01": { actions: [PLAN] },
-      "misaki-02": { actions: [req()] },
-      "ren-01": { actions: REPORT },
-    });
-    let timeout: number | undefined;
-    let manager: AgentRunRequest | undefined;
-    const prompt = async (caps: string[], fence = "wide") => {
-      const t = await setup(turns(), { caps });
-      setCaps(t.db, "web,command,browser,ios", { "access.fence": fence });
-      await t.engine.step();
-      await t.engine.step();
-      timeout = t.agent.toolTimeout;
-      manager = t.last("misaki-02");
-      return t.last("ren-01");
-    };
-    const run = await prompt(["command", "ios"]);
-    expect(run?.prompt).toContain("iOS での確認");
-    expect(run?.prompt).toContain("blank-typescript@sdk-58");
-    expect(run?.prompt).toContain("CI=1 npx expo start --localhost --port $PORT");
-    expect(run?.allowedTools).toEqual(expect.arrayContaining(["mcp__aidc__check_on_ios"]));
-    expect(run?.env).toMatchObject({ EXPO_OFFLINE: "1", EXPO_NO_TELEMETRY: "1" });
-    // 書かないと Claude Code が60秒で打ち切る。順番待ち（90秒）と確認（180秒）より長くする
-    expect(timeout).toBeGreaterThan(270_000);
-    expect(run?.env?.__UNSAFE_EXPO_HOME_DIRECTORY).toBe(join(run?.cwd ?? "", ".aidc-cache", "expo"));
-    // 部長も同じ権限を持てば、自分で起動して開ける（作り方ではなく、確かめ方を伝える）
-    expect(manager?.allowedTools).toEqual(expect.arrayContaining(["mcp__aidc__check_on_ios"]));
-    expect(manager?.prompt).toContain("CI=1 npx expo start --localhost --port $PORT");
-    expect(manager?.prompt).not.toContain("create-expo-app");
-    expect(manager?.network?.allowLocalBinding).toBe(true);
-    expect(Number(manager?.env?.PORT)).toBeGreaterThan(0);
-    // Bash が無いとき、サンドボックス「強化」のときは使えない
-    const alone = (await prompt(["ios"]))?.prompt ?? "";
-    expect(alone).toContain("Bash と合わせて持つときだけ使えます");
-    expect(alone).not.toContain("create-expo-app");
-    const standard = await prompt(["command", "ios"], "standard");
-    expect(standard?.prompt).toContain("サンドボックス（「強化」）ではサーバーを立てられないため、使えません");
-    expect(standard?.prompt).not.toContain("create-expo-app");
-    expect(manager?.prompt).toContain("プロジェクトのサンドボックスを「標準」にするよう");
-    expect((await prompt(["command"]))?.prompt).not.toContain("create-expo-app");
-  });
-
   it("サンドボックス「強化」では、コマンドに通信も待ち受けもさせず、通信先はCEOの確認で足す。道具の一時ファイルの置き場は渡す", async () => {
     const t = await setup(
       { "misaki-01": { actions: [PLAN] }, "misaki-02": { actions: [req()] }, "ren-01": { actions: REPORT } },
@@ -261,7 +218,7 @@ describe("サンドボックスとローカルサーバー（Q117・Q124）", ()
   it("サンドボックスと外部への送信で、コマンドの通信と待ち受けが変わる（v0.108）", async () => {
     const t = await setup({ "misaki-01": { actions: [PLAN] } });
     const runId = queries.project(t.db, t.pid)?.run?.id ?? "";
-    expect(toolsFor(t.db, ["command"])).toMatchObject({ sandbox: true, ios: false });
+    expect(toolsFor(t.db, ["command"])).toMatchObject({ sandbox: true });
     expect(toolsFor(t.db, ["web"]).sandbox).toBe(false);
     // 除いた権限（ライブラリの取得・外部サービスの閲覧）は受け付けない
     expect(judge(t.db, runId, "packages" as Capability)).toMatchObject({ ok: false });
@@ -381,7 +338,7 @@ describe("権限が足りないとき", () => {
           actions: [
             {
               tool: "request_decision",
-              input: { title: "iOS", situation: "s", recommendation: "r", capability: "ios" },
+              input: { title: "UltraCode", situation: "s", recommendation: "r", capability: "ultracode" },
             },
             {
               tool: "request_decision",
@@ -485,7 +442,6 @@ describe("UltraCode の権限（Q127）", () => {
       allowed: [],
       sandbox: false,
       browser: false,
-      ios: false,
       workflow: false,
     });
     expect(toolsFor(t.db, ["web"]).workflow).toBe(false);
