@@ -2175,7 +2175,21 @@
     <li>コマンド版の1回目は、役割から付く AIDC の道具を外し忘れ、社員が両方を使った（7回）。そのため参考とし、2回目は外してやり直した。</li>
     <li><strong>コマンド版の注意</strong>：「外で動かす」にすると、<code>run-code</code> で好きなプログラムを、<code>allowUnrestrictedFileAccess</code> の設定で作業フォルダの外のファイルを、サンドボックスの外で扱える（1回目の社員は、どちらも使った。触れたのは作業フォルダの中だけ）。2回目は <code>run-code</code> を許可ルールで禁止した。設定のほうは、許可ルールだけでは防げていない。</li>
     <li><strong>台本の誤り</strong>：初めは <code>AIDC_CLAUDE_HOME</code> を付けたため、入っている Playwright が社員に渡らなかった（途中で止めてやり直した）。普段の AIDC では起きない。</li>
-    <li><strong>次の案</strong>：遊びや操作の確かめ方（始まりだけでなく、終わりも見る、など）を、普段の Claude Code でも使えるスキルにし、標準の方法で5つとも見つかるかをもう一度比べる。ブラウザでの確認は、それまで外さない。CEO の判断待ち。</li>
+  </ul>
+  <p><strong>確かめ方のスキルを渡して、比べ直した結果</strong>（同じ日。CEO の承認を得た）：確かめ方（始まり・続く間・終わり・その次の4つを見る）を、普段の Claude Code でも使えるスキル <code>screen-check</code> に書き（<code>spikes/m27/screen-check/SKILL.md</code>）、標準の方法に渡した。スキルは見落としを知ったあとで書いたので、書くときに使っていない別の5つの不具合でも試した（W だけ離しても止まらない／キーのあとマウスに戻らない／再挑戦で距離が0に戻らない／消した音が戻らない／Enter で再開できない）。各1回。</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">方法</th><th scope="col">不具合</th><th scope="col">直せた数</th><th scope="col">時間</th><th scope="col">担当者の費用の目安</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">プラグイン＋スキル</th><td>前と同じ5つ</td><td>5</td><td>864秒</td><td>1.58ドル</td></tr>
+    <tr><th scope="row">プラグイン＋スキル</th><td>別の5つ</td><td>5</td><td>1500秒で台本が打ち切り（確認は終わり、報告を書く前）</td><td>1.71ドル</td></tr>
+    <tr><th scope="row">コマンド版＋スキル</th><td>前と同じ5つ</td><td>4</td><td>923秒</td><td>1.63ドル</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><strong>プラグイン</strong>は、スキルを渡すと見落としがなくなった。キーの押し続けは、作ったキーの出来事での代わりの確認で、社員は報告にそう書いた。</li>
+    <li><strong>コマンド版</strong>は、同じ見落としが残り、「離すと止まる」と誤って報告した。コマンドを1つずつ動かす間に、目標が画面の端に着いて止まったのを見誤った。動きの速い画面には向かない。この注意は、試したあとでスキルに足した（足したあとは試していない）。</li>
+    <li>別の5つは、スキルなし・AIDC の道具では試していないので、スキルの効きめの大きさまでは言えない。</li>
+    <li><strong>標準の形</strong>は、プラグインとスキルの組み合わせを勧める。外す前に残るのは、2人分の画面の確認、タッチの操作、サンドボックス「強化」（サーバーを立てられず、プラグインで開けない）。<code>screen-check</code> を CEO の Claude Code に入れるかは、CEO の判断待ち。</li>
   </ul>
   <h3>作業リスト（段階B・C）</h3>
   <div class="table-wrap"><table>

@@ -32,8 +32,23 @@ const out = join(import.meta.dirname, "out", "t20-kurage", side + (process.argv[
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-/** わざと入れる不具合：ファイル、元の文、替える文 */
-const BUGS = {
+/** わざと入れる不具合：ファイル、元の文、替える文。BUGS=b で、スキルを書くときに使っていない別の5つにする */
+const BUGS_B = {
+  releaseW: ["input.js", "if (pressed[e.code]) { delete", "if (pressed[e.code] && e.code !== 'KeyW') { delete"],
+  mouseBack: ["game.js", "if (inp.pointerMoved) {", "if (inp.pointerMoved && inp.mode !== 'key') {"],
+  retryDistance: [
+    "game.js",
+    "game.run = newRun(t0);\n      game.newRecord",
+    "var px = fromTitle ? 0 : game.run.scrolledPx;\n      game.run = newRun(t0);\n      game.run.scrolledPx = px;\n      game.newRecord",
+  ],
+  muteBack: ["game.js", "game.muted = !game.muted;", "game.muted = true;"],
+  enterResume: [
+    "game.js",
+    "} else if (game.state === 'paused') {\n        game.state = 'play';\n      }\n    };\n\n    game.onEscape",
+    "} else if (game.state === 'paused' && a.source !== 'enter') {\n        game.state = 'play';\n      }\n    };\n\n    game.onEscape",
+  ],
+};
+const BUGS_A = {
   keyD: ["input.js", "!!(pressed.ArrowRight || pressed.KeyD)", "!!pressed.ArrowRight"],
   release: ["input.js", "{ delete pressed[e.code]; }\n      refreshKeys();", "{ delete pressed[e.code]; }"],
   narrow: ["input.js", "Math.min(innerW / C.SCREEN_W, innerH / C.SCREEN_H)", "innerH / C.SCREEN_H"],
@@ -48,9 +63,10 @@ const BUGS = {
     "game.newRecord = game.best > 0 && game.lastDistance > game.best;",
   ],
 };
+const skill = process.env.SKILL === "1";
 function copyGame(to, bugs) {
   cpSync(source, to, { recursive: true, filter: (p) => ![".claude", ".DS_Store"].includes(basename(p)) });
-  for (const [file, a, b] of bugs ? Object.values(BUGS) : []) {
+  for (const [file, a, b] of Object.values(bugs ?? {})) {
     const p = join(to, "js", file);
     const t = readFileSync(p, "utf8");
     if (t.split(a).length !== 2) throw new Error(`置き換えられません：${file} ${a}`);
@@ -115,12 +131,34 @@ async function grade(dir) {
     const p1 = await state();
     await page.keyboard.press("KeyP");
     r.keyP = p1 === "paused" && (await state()) === "play";
+    await page.keyboard.press("KeyM");
+    const muted = await g("(g) => g.muted");
+    await page.keyboard.press("KeyM");
+    r.muteBack = muted && !(await g("(g) => g.muted"));
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Enter");
+    r.enterResume = (await state()) === "play";
     await g("(g) => { if (g.state !== 'play') { g.state = 'play'; } g.run.scrolledPx = 5000; g.triggerHit(); }");
     await page.waitForTimeout(300);
     const [best, last] = await g("(g) => [g.best, g.lastDistance]");
     r.best = last > 0 && best === last;
+    await page.waitForTimeout(1200);
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(200);
+    r.retryDistance = (await state()) === "play" && (await g("(g) => g.run.distance")) < 50;
     await page.reload();
     r.bestKept = (await g("(g) => g.best")) === last;
+    const y = () => g("(g) => g.target.y");
+    const y0 = await y();
+    await page.keyboard.down("KeyW");
+    await page.waitForTimeout(250);
+    await page.keyboard.up("KeyW");
+    const y1 = await y();
+    await page.waitForTimeout(250);
+    r.releaseW = y1 < y0 - 40 && Math.abs((await y()) - y1) < 40;
+    await page.mouse.move(700, 600);
+    await page.waitForTimeout(150);
+    r.mouseBack = Math.abs((await y()) - (await page.evaluate("600 * KG.CONFIG.SCREEN_H / innerHeight"))) < 40;
     await page.setViewportSize({ width: 400, height: 700 });
     await page.waitForTimeout(200);
     const box = await page.locator("canvas").boundingBox();
@@ -135,10 +173,11 @@ async function grade(dir) {
 
 if (side === "grade") {
   for (const [name, bugs] of [
-    ["元のゲーム", false],
-    ["不具合を入れたコピー", true],
+    ["元のゲーム", null],
+    ["不具合 A を入れたコピー", BUGS_A],
+    ["不具合 B を入れたコピー", BUGS_B],
   ]) {
-    const dir = join(out, bugs ? "bugs" : "plain");
+    const dir = join(out, String(bugs && Object.keys(bugs)[0]));
     copyGame(dir, bugs);
     console.log(name, JSON.stringify(await grade(dir)));
   }
@@ -148,7 +187,7 @@ if (side === "grade") {
 const { generateLook, newSeed } = await import(join(root, "packages/shared/src/index.ts"));
 for (const d of ["record", "data"]) mkdirSync(join(out, d));
 const folder = join(out, "app");
-copyGame(folder, true);
+copyGame(folder, process.env.BUGS === "b" ? BUGS_B : BUGS_A);
 // コマンド版：試験用の場所に、公式スキルの写しと、playwright-cli という名前の入口を置く
 const home = join(out, "cchome");
 const bin = join(out, "bin");
@@ -165,11 +204,25 @@ if (side === "cli") {
   );
   chmodSync(join(bin, "playwright-cli"), 0o755);
 }
+// SKILL=1：確かめ方のスキル（screen-check）を渡す。CEO の ~/.claude には入れず、試験用の場所に置く。
+// その場所でプラグインも探すので、入っている公式の Playwright の場所だけを書いておく
+if (skill) {
+  cpSync(join(import.meta.dirname, "screen-check"), join(home, ".claude/skills/screen-check"), { recursive: true });
+  if (side === "standard") {
+    const id = "playwright@claude-plugins-official";
+    const real = JSON.parse(readFileSync(join(homedir(), ".claude/plugins/installed_plugins.json"), "utf8"));
+    mkdirSync(join(home, ".claude/plugins"), { recursive: true });
+    writeFileSync(
+      join(home, ".claude/plugins/installed_plugins.json"),
+      JSON.stringify({ plugins: { [id]: real.plugins[id] } }),
+    );
+  }
+}
 const t0 = Date.now();
 const sec = () => Math.round((Date.now() - t0) / 1000);
 const note = (kind, d) => console.log(JSON.stringify({ at: sec(), kind, ...d }).slice(0, 2500));
 const app = await electron.launch({
-  // AIDC_CLAUDE_HOME は付けない（付けると、その空の場所でプラグインを探し、入っている Playwright が社員に渡らない）
+  // AIDC_CLAUDE_HOME は付けない（コマンド版とスキルのときを除く。付けると、その空の場所でプラグインを探し、入っている Playwright が社員に渡らない）
   args: [join(root, "apps", "desktop")],
   env: {
     ...process.env,
@@ -177,7 +230,8 @@ const app = await electron.launch({
     AIDC_AGENT: "claude-code",
     AIDC_RECORD_DIR: join(out, "record"),
     AIDC_TAILSCALE: "off",
-    ...(side === "cli" && { AIDC_CLAUDE_HOME: home, PATH: `${bin}:${process.env.PATH}` }),
+    ...((side === "cli" || skill) && { AIDC_CLAUDE_HOME: home }),
+    ...(side === "cli" && { PATH: `${bin}:${process.env.PATH}` }),
   },
 });
 for (const sig of ["SIGTERM", "SIGINT"]) process.once(sig, () => void app.close().finally(() => process.exit(1)));
