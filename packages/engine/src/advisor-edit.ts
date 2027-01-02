@@ -54,12 +54,10 @@ const capsText = (c: readonly string[]) => c.map(capabilityLabel).join("、") ||
 const modelText = (v: string | null) => (v ? (MODEL[v] ?? v) : "既定");
 const effortText = (v: string | null) => (v ? (EFFORT[v] ?? v) : "既定");
 
-/** 権限の指定を直す（web・command・browser など。MCP は tools_add と tools_remove で変える） */
+/** 権限の指定を直す（web・command など。MCP は tools_add と tools_remove で変える） */
 function readCaps(v: unknown, key: string, label: string): Capability[] {
   if (!Array.isArray(v))
-    throw new AdvisorToolError(
-      `${label}の ${key} は配列（web・command・browser・ultracode・install から）で書いてください`,
-    );
+    throw new AdvisorToolError(`${label}の ${key} は配列（web・command・ultracode・install から）で書いてください`);
   const tool = v.find((c) => typeof c === "string" && isToolCapability(c));
   if (tool)
     throw new AdvisorToolError(

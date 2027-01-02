@@ -733,10 +733,6 @@ function RuleForm({
 
 /** use：要る用途。2つあれば、どちらかがそろえば試せる */
 const TRIALS: Record<StandardTrial, { name: string; how: string; use?: string[] }> = {
-  browser: {
-    name: "ブラウザでの確認",
-    how: "Playwright のプラグイン",
-  },
   unity: { name: "Unity とゲームの画面", how: "Unity か Godot のコマンド", use: ["unity", "godot"] },
   device: { name: "実機での確認", how: "xcodebuild と xcrun devicectl のコマンド", use: ["device"] },
   preview: { name: "プレビュー", how: "launch.json のファイルと Claude のデスクトップアプリ" },
@@ -795,24 +791,14 @@ function TrialsEdit({
   const [picked, setPicked] = useState<StandardTrial[]>(p.standardTrials);
   const rules = useRules("project", p.id);
   const uses = useLive<CommandUse[]>("/api/command-uses", ["settings"]);
-  const tools = useLive<ClaudeToolsView>("/api/claude-tools", ["settings"]);
   const outside = new Set(
     [...(rules.data?.rules ?? []), ...(rules.data?.others.flatMap((o) => o.rules) ?? [])]
       .filter((r) => r.outside)
       .map((r) => r.pattern),
   );
-  /** まだそろっていない準備（外で動かすコマンド、プラグイン） */
+  /** まだそろっていない準備（外で動かすコマンド） */
   const needOf = (k: StandardTrial): string | undefined => {
     const t = TRIALS[k];
-    if (k === "browser") {
-      if (!tools.data) return;
-      const d = tools.data;
-      const found = d.tools.filter((x) => x.kind !== "skill" && x.present && /playwright/i.test(x.name));
-      if (!found.length) return "Claude Code に Playwright のプラグインを追加";
-      if (!found.some((x) => toolOn(d, x.kind, x.name))) return "設定 › ツールで Playwright を許可";
-      // 作った画面はサーバーを立てて開くため、サーバーを立てられない「強化」では試せない
-      return p.fenceEffective === "standard" ? "サンドボックスを「標準」に変更" : undefined;
-    }
     // 用途のないもの（プレビュー）は、外で動かすコマンドが要らない
     if (!t.use || !rules.data || !uses.data) return;
     const found = uses.data.filter((x) => t.use?.includes(x.key));

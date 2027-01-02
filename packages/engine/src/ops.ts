@@ -10,7 +10,6 @@ import {
   type PermissionScope,
 } from "@aidc/shared";
 import type { captureApp } from "./app-capture.ts";
-import type { checkInBrowser } from "./browser.ts";
 import type { ChangeBus } from "./bus.ts";
 import type { GodotChecks } from "./godot.ts";
 import type { IphoneInstalls } from "./iphone.ts";
@@ -39,8 +38,6 @@ export interface Ctx {
   abortRun?(runId: string): void;
   /** CEOが操作した端末（APIの入口で決める。AIの道具による操作では空） */
   device?: string;
-  /** ブラウザでの確認の代わり（試験用。なければ Chrome を起動する） */
-  checkInBrowser?: typeof checkInBrowser;
   /** プレビュー（Q122） */
   tryouts?: Tryouts;
   /** iPhone に入れる（Q122 (9)） */

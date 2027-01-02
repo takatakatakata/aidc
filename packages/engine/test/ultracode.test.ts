@@ -60,7 +60,7 @@ function setup(agent: AgentConnector, opts: { app?: string } = {}) {
     retryDelayMs: 0,
   });
   const db = store.db;
-  setApp(db, opts.app ?? "web,command,browser,ultracode");
+  setApp(db, opts.app ?? "web,command,ultracode");
   const dept = queries.org(db).departments[0];
   if (!dept) throw new Error("部署がありません");
   return { store, db, engine, dept };
@@ -113,7 +113,7 @@ describe("UltraCode の起動（Q127）", () => {
     expect(agent.requests.map((r) => r.workflow)).toEqual([undefined, undefined, undefined]);
 
     const off = new TurnConnector(MEMBER_TURNS({ actions: [REPORT, SUBMIT] }));
-    const o = setup(off, { app: "web,command,browser" });
+    const o = setup(off, { app: "web,command" });
     setCaps(o.db, "misaki", ["ultracode"]);
     setCaps(o.db, "ren", ["ultracode"]);
     await toMember(o);

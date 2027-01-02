@@ -78,16 +78,6 @@ describe.runIf(existsSync(scenario))("記録した応答での並列の流れ（
       dataDir: mkdtempSync(join(tmpdir(), "aidc-replay-parallel-d-")),
       replayScenario: "m13-parallel",
       retryDelayMs: 0,
-      checkInBrowser: async (_root, input) => ({
-        version: "Chrome 1.0",
-        url: `file://${input.path}`,
-        steps: ["開いた"],
-        console: [],
-        errors: [],
-        blocked: [],
-        shots: [],
-        timedOut: false,
-      }),
     });
     engines.push(engine);
     const db = store.db;

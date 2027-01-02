@@ -29,9 +29,6 @@ import {
   type RunRules,
   rulesForRun,
   savePermissionRules,
-  TRIAL_LABEL,
-  trialsOfRun,
-  triedCapability,
 } from "./permission-rules.ts";
 import {
   capabilitiesOf,
@@ -121,9 +118,6 @@ function blocked(w: Who, n: StoredNeed): string | undefined {
     return undefined;
   }
   const c = n.capability as Capability;
-  const trial = triedCapability(trialsOfRun(w.db, w.runId), c);
-  if (trial)
-    return `「${TRIAL_LABEL[trial]}」は、CEOがこのプロジェクトで Claude Code の標準の機能で試しています。needs には書かず、【標準で試す】のやり方で進めてください`;
   if (holds(w, c)) return undefined;
   if (newMcp(w.db, c)) return externalMode(w.db) === "all" ? undefined : judgeText("external");
   const j = judge(w.db, w.runId, c);
@@ -154,7 +148,7 @@ export function readNeeds(
       let c: Capability | undefined = parseCapability(cap);
       if (!c)
         throw new NeedError(
-          `${at}の capability「${cap}」は、権限の名前ではありません（web・command・browser・ultracode・install・skill:<名前>・plugin:<名前>・mcp:<名前>）`,
+          `${at}の capability「${cap}」は、権限の名前ではありません（web・command・ultracode・install・skill:<名前>・plugin:<名前>・mcp:<名前>）`,
         );
       if (isToolCapability(c)) {
         try {

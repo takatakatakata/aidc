@@ -50,7 +50,6 @@ export function folderAllowed(db: DatabaseSync, folder: string): boolean {
 export function capabilityLabel(c: string) {
   if (c === "web") return "WebSearch・WebFetch";
   if (c === "command") return "Bash";
-  if (c === "browser") return "ブラウザでの確認";
   if (c === "ultracode") return "UltraCode";
   if (c === "install") return "スキル・道具の導入";
   const tool = toolLabel(c);
@@ -263,7 +262,7 @@ export function judgeText(r: JudgeReason) {
 }
 
 /**
- * 権限から、Claude Code に渡す道具・許可する道具・sandbox の要否・ブラウザでの確認の可否を組み立てる。
+ * 権限から、Claude Code に渡す道具・許可する道具・sandbox の要否を組み立てる。
  * コマンドの通信と待ち受け（ローカルサーバー）は、権限ではなくサンドボックスの選択で決める（Q117・Q124。v0.108）。
  * UltraCode（Q127）は workflow で返し、起動のときに Workflow の道具と --settings の項目を足す（Workflow は確認なしで許す）
  */
@@ -271,7 +270,6 @@ export function toolsFor(db: DatabaseSync, caps: Capability[]) {
   const tools = new Set<string>();
   const allowed = new Set<string>();
   let sandbox = false;
-  let browser = false;
   let workflow = false;
   // どこから持たせた権限でも、アプリ全体で止めているものは渡さない（設定 › 権限・ツール）
   const app = appCapabilities(db);
@@ -288,13 +286,10 @@ export function toolsFor(db: DatabaseSync, caps: Capability[]) {
       // コマンドは サンドボックスの中で動かす（サンドボックスなしを選んだプロジェクトを除く。Q124）
       tools.add("Bash");
       sandbox = true;
-    } else if (c === "browser") {
-      // Chrome は sandbox の中では起動できないため、AIDC の道具（check_in_browser）が外で起動する
-      browser = true;
     } else if (c === "ultracode") {
       // Workflow の道具は起動のしかたと合わせて渡す（--tools・--allowedTools・--settings。packages/agent の buildArgs）
       workflow = true;
     }
   }
-  return { tools: [...tools], allowed: [...allowed], sandbox, browser, workflow };
+  return { tools: [...tools], allowed: [...allowed], sandbox, workflow };
 }

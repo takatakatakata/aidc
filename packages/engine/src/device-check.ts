@@ -1,7 +1,6 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
-import { shotFile } from "./browser.ts";
 import { CACHE_DIR } from "./devenv.ts";
 import {
   type AppRun,
@@ -19,6 +18,7 @@ import { addHistory, type Ctx, workspaceDir } from "./ops.ts";
 import { trialsOfRun } from "./permission-rules.ts";
 import { externalMode } from "./permissions.ts";
 import { deviceKeys } from "./queries.ts";
+import { shotFile } from "./shot-file.ts";
 import { ownTmp } from "./temp.ts";
 import { now, OperationError, one, run } from "./util.ts";
 

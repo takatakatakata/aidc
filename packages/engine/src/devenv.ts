@@ -269,7 +269,7 @@ export class ServerWatch {
     return this;
   }
 
-  /** この実行のサーバーが待ち受けているこの Mac の中だけのポート（ブラウザでの確認で開いてよいもの） */
+  /** この実行のサーバーが待ち受けているこの Mac の中だけのポート */
   ports(): number[] {
     return [...this.loopbackPorts];
   }

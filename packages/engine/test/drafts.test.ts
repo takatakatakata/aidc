@@ -109,9 +109,7 @@ describe("部長の権限の案", () => {
     const a = await engine.draftAuthority({ text, departmentId: id });
     expect(a.capabilities).toEqual(["web"]);
     expect(a.reason).toContain("Web");
-    ctx.db
-      .prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('access.capabilities', 'command,browser')")
-      .run();
+    ctx.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('access.capabilities', 'command')").run();
     expect((await engine.draftAuthority({ text, departmentId: id })).capabilities).toEqual([]);
   });
 });

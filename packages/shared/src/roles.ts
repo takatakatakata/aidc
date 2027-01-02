@@ -82,7 +82,7 @@ export const ROLE_SAMPLES: RoleSample[] = [
   {
     name: "導入の確認",
     note: "新しいスキルや道具を実際の仕事で試し、使わせてよいかを報告する",
-    capabilities: ["web", "command", "browser"],
+    capabilities: ["web", "command"],
     skill: `# 役割「導入の確認」の共通スキル
 
 ## できること

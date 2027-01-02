@@ -16,7 +16,6 @@ import {
 import type { Store } from "@aidc/store";
 import { ADVISOR_TOOLS, advisorHandover, advisorOf, advisorPrompt, advisorSystem, ensureThread } from "./advisor.ts";
 import { areaWithCache, outsideEntries, resultEntries, stepArea } from "./areas.ts";
-import { BROWSER_LIMIT_SECONDS } from "./browser.ts";
 import { ChangeBus } from "./bus.ts";
 import {
   claudeToolsFor,
@@ -61,7 +60,7 @@ import {
   postMessage,
   workspaceDir,
 } from "./ops.ts";
-import { matchesPlain, outsideBins, rulesForRun, trialsOfRun, withoutTried } from "./permission-rules.ts";
+import { matchesPlain, outsideBins, rulesForRun, trialsOfRun } from "./permission-rules.ts";
 import { capabilitiesOf, capabilityList, externalMode, toolsFor } from "./permissions.ts";
 import { draftBlock, managerHandover, managerPrompt, managerSystem, memberPrompt, memberSystem } from "./prompts.ts";
 import { ACTIVE_PHASES, company, employeeById, limitedUntil } from "./queries.ts";
@@ -96,8 +95,6 @@ export interface EngineOptions {
   agent: AgentConnector;
   /** 利用者のデータ領域 */
   dataDir: string;
-  /** ブラウザでの確認の代わり（試験用。なければ Chrome を起動する） */
-  checkInBrowser?: Ctx["checkInBrowser"];
   /** iPhone に入れる道具（試験では偽物。false なら入れない。なければこの Mac の Xcode・devicectl を使う） */
   iphone?: IphoneTool | false;
   /**
@@ -138,13 +135,7 @@ export interface EngineOptions {
  * いちばん長いもの（Unity を動かす道具の順番待ち＋実行など）より長くする
  */
 export const TOOL_TIMEOUT_MS =
-  (Math.max(
-    BROWSER_LIMIT_SECONDS,
-    UNITY_WAIT_SECONDS + UNITY_LIMIT_SECONDS,
-    DEVICE_WAIT_SECONDS + DEVICE_LIMIT_SECONDS,
-  ) +
-    90) *
-  1000;
+  (Math.max(UNITY_WAIT_SECONDS + UNITY_LIMIT_SECONDS, DEVICE_WAIT_SECONDS + DEVICE_LIMIT_SECONDS) + 90) * 1000;
 
 type RunEnd = FinishReason | "timeout";
 /** 時間の上限で止めたときの合図（AbortController の reason） */
@@ -263,7 +254,6 @@ export class Engine {
       abortRun: (runId) => {
         for (const r of this.running.values()) if (r.job.runId === runId) r.ac.abort();
       },
-      checkInBrowser: opts.checkInBrowser,
       checkTool: opts.checkTool,
       toolInstaller: opts.toolInstaller ?? opts.agent.installer,
     };
@@ -739,7 +729,7 @@ export class Engine {
       personalSkillVersion: system.personalSkillVersion,
       builtinTools: MANAGER_BUILTIN_TOOLS,
       toolNames: MANAGER_TOOLS.map((t) => t.name),
-      capabilities: withoutTried(trials, capabilitiesOf(db, { employeeId: dept.manager_id, runId: job.runId })),
+      capabilities: capabilitiesOf(db, { employeeId: dept.manager_id, runId: job.runId }),
       session: fresh ? { newSessionId: session } : { sessionId: session },
       ac,
     });
@@ -1116,10 +1106,11 @@ export class Engine {
       builtinTools: MEMBER_BUILTIN_TOOLS,
       toolNames: MEMBER_TOOLS.map((x) => x.name),
       // 部署・社員・プロジェクトの権限（Q110）。いまの仕組みに移る前に部長が渡した権限は、この作業の間だけ足す
-      capabilities: withoutTried(
-        trials,
-        capabilitiesOf(db, { employeeId: t.assignee_id, runId: job.runId, extra: capabilityList(t.grants) }),
-      ),
+      capabilities: capabilitiesOf(db, {
+        employeeId: t.assignee_id,
+        runId: job.runId,
+        extra: capabilityList(t.grants),
+      }),
       session: prev ? { sessionId: prev.session_id } : { newSessionId: randomUUID() },
       permissionMode: "acceptEdits",
       area: stepArea(db, t.step_id),
@@ -1478,9 +1469,7 @@ export class Engine {
       : `advisor/${turnKey}`;
     const agentRunId = newId("ar");
     const runStarted = Date.now();
-    const perm = a.runId
-      ? toolsFor(db, a.capabilities)
-      : { tools: [], allowed: [], sandbox: false, browser: false, workflow: false };
+    const perm = a.runId ? toolsFor(db, a.capabilities) : { tools: [], allowed: [], sandbox: false, workflow: false };
     // サンドボックスの選択（Q124）。相談役はコマンドを持たない
     const fence: Fence = a.runId && a.role !== "advisor" ? fenceOf(db, a.runId) : "standard";
     const external = settingValue(db, "access.external");
@@ -1527,7 +1516,6 @@ export class Engine {
       role: a.role,
       taskId: a.taskId,
       threadId: a.threadId,
-      browser: perm.browser && a.role !== "advisor",
       tried,
       signal: a.ac.signal,
       // スキル・道具の導入の申請と、導入したあとの確認の報告（Q139）
@@ -1776,11 +1764,6 @@ export class Engine {
                 onBlocked: (l) => this.serverBlocked(a, me, l),
                 allowed: outsideBins(rules?.outside ?? []),
               }).start();
-              // 見張りは1秒おきなので、立てたばかりのサーバーも見つかるよう、聞かれたときに見直す
-              caller.serverPorts = () => {
-                watch?.tick();
-                return watch?.ports() ?? [];
-              };
             }
           }
           if (e.kind === "started" && e.sessionId) {

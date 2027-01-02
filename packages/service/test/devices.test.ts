@@ -154,9 +154,9 @@ describe("端末の登録", () => {
     // 古い一覧への保存は断る
     expect((await t.pc("PUT", path, { rules: [], version: "old" })).status).toBe(409);
     expect((await t.pc("GET", "/api/permission-rules/department")).status).toBe(404);
-    expect((await t.phone("PUT", `/api/projects/${id}/trials`, { trials: ["browser"] })).status).toBe(403);
-    const res = await t.pc("PUT", `/api/projects/${id}/trials`, { trials: ["browser"] });
-    expect(((await res.json()) as ProjectDetail).standardTrials).toEqual(["browser"]);
+    expect((await t.phone("PUT", `/api/projects/${id}/trials`, { trials: ["preview"] })).status).toBe(403);
+    const res = await t.pc("PUT", `/api/projects/${id}/trials`, { trials: ["preview"] });
+    expect(((await res.json()) as ProjectDetail).standardTrials).toEqual(["preview"]);
     expect(((await (await t.pc("GET", "/api/command-uses")).json()) as CommandUse[])[0]?.commands).toContain(
       "git push *",
     );

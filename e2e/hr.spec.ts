@@ -163,7 +163,7 @@ test("部長とメンバーの権限を、部署の一覧からまとめて変�
     await shot("caps-table");
     await save.click();
     await expect(save).toBeDisabled();
-    expect([...((await capsOf("misaki")) ?? [])].sort()).toEqual(["browser", "command", "ultracode", "web"]);
+    expect([...((await capsOf("misaki")) ?? [])].sort()).toEqual(["command", "ultracode", "web"]);
     expect(await capsOf("ren")).toContain("ultracode");
 
     // 保存しないまま離れようとすると、変更が失われることを確かめる
@@ -174,25 +174,25 @@ test("部長とメンバーの権限を、部署の一覧からまとめて変�
     await expect(region).toHaveCount(0);
     expect(await capsOf("ren")).toContain("command");
 
-    // 雇用では3つを初めから選び、配属の画面でその人の権限を変えられる
+    // 雇用では2つを初めから選び、配属の画面でその人の権限を変えられる
     await win.getByRole("button", { name: "閉じる" }).click();
     await hireFromForm(win, "北村 セナ", "sena");
     await expect(win.getByRole("dialog").getByText("@sena").first()).toBeVisible();
-    expect(await capsOf("sena")).toEqual(["web", "command", "browser"]);
+    expect(await capsOf("sena")).toEqual(["web", "command"]);
     await win.getByRole("button", { name: "閉じる" }).click();
     await openDept(win);
     await win.getByRole("button", { name: "メンバーを追加" }).click();
     const add = win.getByRole("dialog", { name: "企画部に追加する社員" });
     await add.getByRole("checkbox", { name: /北村 セナ/ }).check();
     await add.getByRole("button", { name: "権限を変更" }).click();
-    await add.getByRole("checkbox", { name: "ブラウザでの確認" }).uncheck();
+    await add.getByRole("checkbox", { name: "Bash" }).uncheck();
     await shot("caps-assign");
     await add.getByRole("button", { name: "追加", exact: true }).click();
     await expect(add).toHaveCount(0);
     await win.getByRole("button", { name: "権限を変更", exact: true }).click();
     await expect(box("北村 セナ：WebSearch・WebFetch")).toBeChecked();
-    await expect(box("北村 セナ：ブラウザでの確認")).not.toBeChecked();
-    expect(await capsOf("sena")).toEqual(["web", "command"]);
+    await expect(box("北村 セナ：Bash")).not.toBeChecked();
+    expect(await capsOf("sena")).toEqual(["web"]);
   } finally {
     await done();
   }

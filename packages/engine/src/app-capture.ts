@@ -1,12 +1,12 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
-import { shotFile } from "./browser.ts";
 import { CACHE_DIR } from "./devenv.ts";
 import type { GodotUse } from "./godot.ts";
 import { osRun } from "./os-run.ts";
 import { asDict, asText, parsePlist } from "./plist.ts";
 import { makeSheet } from "./png-sheet.ts";
+import { shotFile } from "./shot-file.ts";
 import { runSealed, sealPlaces, sealProfile } from "./unity-fence.ts";
 import { insideRoot, UnityInputError } from "./unity-run.ts";
 

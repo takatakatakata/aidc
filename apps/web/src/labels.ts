@@ -113,7 +113,6 @@ export function modelText(m: { model: string | null; effort: string | null }) {
 export function capabilityLabel(c: string) {
   if (c === "web") return "WebSearch・WebFetch";
   if (c === "command") return "Bash";
-  if (c === "browser") return "ブラウザでの確認";
   if (c === "ultracode") return "UltraCode";
   if (c === "install") return "スキル・道具の導入";
   const t = splitToolCapability(c);

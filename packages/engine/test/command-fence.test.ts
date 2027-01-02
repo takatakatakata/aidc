@@ -215,7 +215,7 @@ async function setup() {
   });
   const db = store.db;
   const ctx = engine.ctx;
-  updateSettings(ctx, { values: { "access.capabilities": "web,command,browser" }, version: 0 });
+  updateSettings(ctx, { values: { "access.capabilities": "web,command" }, version: 0 });
   const dept = queries.org(db).departments[0];
   if (!dept) throw new Error("部署がありません");
   db.prepare("UPDATE employees SET capabilities = ? WHERE department_id = ?").run('["command"]', dept.id);

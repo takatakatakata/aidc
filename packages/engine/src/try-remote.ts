@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { IncomingHttpHeaders, IncomingMessage, OutgoingHttpHeaders } from "node:http";
-import { serveFolder } from "./browser.ts";
+import { serveFolder } from "./serve-folder.ts";
 import { type AppServer, type RemoteRules, relayTo } from "./try-server.ts";
 
 // プレビューを、スマホ・タブレットから開く（Q122 の (7)。技術検証 spikes/m17/t5〜t8）。

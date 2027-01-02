@@ -185,14 +185,14 @@ describe("権限", () => {
   it("アプリ全体で止めた操作は、社員の権限にあっても渡さず、権限の追加も依頼できない", async () => {
     const t = setup({ "misaki-01": { actions: [PLAN] } });
     const p = await started(t);
-    expect(appCapabilities(t.db)).toEqual(["web", "command", "browser", "install"]);
+    expect(appCapabilities(t.db)).toEqual(["web", "command", "install"]);
     expect(toolsFor(t.db, ["web", "command"]).tools).toContain("Bash");
     t.set({ "access.capabilities": "web" });
     expect(toolsFor(t.db, ["web", "command"])).toMatchObject({ sandbox: false });
     expect(toolsFor(t.db, ["web", "command"]).tools).not.toContain("Bash");
     expect(judge(t.db, p.runId, "command")).toEqual({ ok: false, reason: "app" });
     // 社員の権限の設定は書き換えない（アプリ全体で戻せば、元どおり使える）
-    expect(own(t)).toEqual(["web", "command", "browser"]);
+    expect(own(t)).toEqual(["web", "command"]);
   });
 
   it("外部への送信を止めると、WebSearch・WebFetch と承認済みの利用申請も使わせない。権限の設定は残る", async () => {
@@ -201,16 +201,16 @@ describe("権限", () => {
     expect(externalAllowed(t.db)).toBe(true);
     const ren = queries.org(t.db).employees.find((e) => e.handle === "ren")?.id ?? "";
     const caps = () => capabilitiesOf(t.db, { employeeId: ren, runId: p.runId });
-    expect(caps()).toEqual(["web", "command", "browser"]);
+    expect(caps()).toEqual(["web", "command"]);
     t.set({ "access.external": "read" });
     expect(externalAllowed(t.db)).toBe(true);
-    expect(caps()).toEqual(["web", "command", "browser"]);
+    expect(caps()).toEqual(["web", "command"]);
     t.set({ "access.external": "none" });
     expect(externalAllowed(t.db)).toBe(false);
-    expect(caps()).toEqual(["command", "browser"]);
+    expect(caps()).toEqual(["command"]);
     expect(toolsFor(t.db, ["web"]).tools).not.toContain("WebSearch");
     expect(judge(t.db, p.runId, "web")).toEqual({ ok: false, reason: "external" });
-    expect(own(t)).toEqual(["web", "command", "browser"]);
+    expect(own(t)).toEqual(["web", "command"]);
   });
 
   it("専用フォルダの範囲を登録すると、その中のフォルダだけを選べ、外のものは実行の時点でも止める", () => {
@@ -259,8 +259,8 @@ describe("権限", () => {
   it("UltraCode（Q127）：アプリ全体の上限に足せる。規模は小・中・大で、既定は小", () => {
     const t = setup({});
     expect(appCapabilities(t.db)).not.toContain("ultracode");
-    expect(t.set({ "access.capabilities": "web,command,browser,ultracode" }).values["access.capabilities"]).toBe(
-      "web,command,browser,ultracode",
+    expect(t.set({ "access.capabilities": "web,command,ultracode" }).values["access.capabilities"]).toBe(
+      "web,command,ultracode",
     );
     expect(appCapabilities(t.db)).toContain("ultracode");
     expect(() => t.set({ "access.capabilities": "web,ultra" })).toThrow(/UltraCode（ultracode）/);

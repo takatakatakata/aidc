@@ -178,7 +178,7 @@ describe("裏で動かしたサーバーが残ったとき（M15 段階A）", ()
           linger: true,
         },
       },
-      { settings: { "access.capabilities": "web,command,browser" } },
+      { settings: { "access.capabilities": "web,command" } },
     );
     const boss = queries.org(t.db).employees.find((e) => e.handle === "misaki");
     if (!boss) throw new Error("部長がいません");
@@ -209,7 +209,7 @@ describe("裏で動かしたサーバーが残ったとき（M15 段階A）", ()
         "ren-01": { proxy: true, hold: work.p, actions: report("ui.md") },
         "misaki-03": { actions: accept(1) },
       },
-      { settings: { "access.capabilities": "web,command,browser" } },
+      { settings: { "access.capabilities": "web,command" } },
     );
     // 部長だけが Bash を持ち（サンドボックス「標準」）、サーバーの見張りが付く。メンバーは Web だけで、見張りを持たない
     const people = queries.org(t.db).employees.filter((e) => e.handle === "misaki" || e.handle === "ren");

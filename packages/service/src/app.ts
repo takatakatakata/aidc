@@ -18,7 +18,6 @@ import {
   changeOwnAudience,
   changeToolAudience,
   checkHandle,
-  chromeSetupView,
   claimPairing,
   claudeToolsView,
   closeNotice,
@@ -885,7 +884,6 @@ export function createApp(deps: AppDeps) {
   // 設定 › ツールの「iPhone・iPad の実機」の状態（Q122 (9)）。名前・ID は返さない
   app.get("/api/connections/iphone", async (c) => c.json(await iphoneSetupView(ctx(c), c.req.query("fresh") === "1")));
   // 設定 › ツールの「Godot」（Q122 (10)）：CEO が入れた Godot の状態と、AIDC のスキル「godot」の中身
-  app.get("/api/connections/chrome", (c) => c.json(chromeSetupView()));
   app.get("/api/connections/godot", async (c) => c.json(await godotSetupView(ctx(c), c.req.query("fresh") === "1")));
   // 設定 › ツールの「Unity」（Q122 (11)）
   app.get("/api/connections/unity", (c) => c.json(unitySetupView(ctx(c), c.req.query("fresh") === "1")));

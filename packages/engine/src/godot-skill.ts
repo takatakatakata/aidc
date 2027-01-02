@@ -112,9 +112,8 @@ godot --headless --path . --export-debug iOS ios/Game.ipa
 - 書き出しの記録に出る \`get_system_ca_certificates\` のエラーは、キーチェーンを読めないという知らせで、書き出しには影響しません。
 - 見た目は、AIDC の道具 \`capture_game\`（\`{ "godot": "<project.godot のあるフォルダ>", "at": [2, 6] }\`）で写し、\`Read\` で見て直します（2枚以上写したときは、まず一覧の絵を見る）。Web 版では出ない Forward+ の描き方（影・反射・後処理）も写せます。操作はできません。
 - この Mac にあるフォルダの素材（モデル・音・フォントなど）は、中を見て、要るものだけを \`cp\` でプロジェクトの中へ写します。元のファイルは読むだけです。使ってよい素材の一覧のスキルが付いていれば、先に読んで選びます。Unity のパッケージ（.unitypackage）は Godot では使えません。写した素材のライセンスと入手先を記録します。
-- 遊び方の確かめは Web 版で行います（権限「ブラウザでの確認」があれば check_in_browser の file で \`build/web/index.html\` を開く）。
-- 操作は check_in_browser の \`drag\`（マウスを押したまま動かす）と \`touch\`（指で押す・なぞる）で試します。どちらも本物の入力として Godot に届きます。ページの中で作った出来事（\`dispatchEvent\` の mousemove など）は Godot に届かないので、それで代えたり、届かせるための細工を足したりしません。
-- 読み込みに数秒かかります。開いたら \`{ "wait": 4 }\` ほど待ってから操作します。
+- 遊び方の確かめは Web 版で行います（\`python3 -m http.server $PORT --bind 127.0.0.1 -d build/web\` で配り、Playwright などのプラグインか MCP で開く）。読み込みに数秒かかるので、5秒ほど待ってから操作します。
+- 画面の中の場所を押す・ドラッグする・指でなぞる操作は、\`browser_evaluate\` で作った出来事で行います。Godot が受け取る形は決まっています：マウスは、\`canvas\` に \`MouseEvent\` の \`mousedown\`・\`mouseup\`、\`window\` に \`PointerEvent\` の \`pointermove\`（\`mousemove\` では届かない。\`movementX\`・\`movementY\`・\`buttons: 1\` も入れる）。指は、\`canvas\` に \`TouchEvent\` の \`touchstart\`・\`touchmove\`・\`touchend\`（\`changedTouches\` を入れる）。点と点の間は16ミリ秒ほど空けて少しずつ動かします。届かせるための細工をゲームの側に足しません。
 
 ## してはいけないこと
 

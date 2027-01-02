@@ -27,7 +27,6 @@ import {
   outsideBins,
   type RuleTarget,
   rulesForRun,
-  withoutTried,
 } from "../src/permission-rules.ts";
 import { managerPrompt, managerSystem, memberPrompt, memberSystem } from "../src/prompts.ts";
 import { type Caller, callToolAsync, toolsOf } from "../src/tools.ts";
@@ -506,14 +505,9 @@ describe("起動と標準で試す", () => {
 
   it("標準で試す道具は、権限を変えずに AIDC の道具と説明を渡さない。戻すと元に戻る", async () => {
     const { ctx, db, pid, task, save } = await setup();
-    run(
-      db,
-      "UPDATE employees SET capabilities = ? WHERE id = ?",
-      JSON.stringify(["command", "browser"]),
-      task.assignee_id,
-    );
+    run(db, "UPDATE employees SET capabilities = ? WHERE id = ?", JSON.stringify(["command"]), task.assignee_id);
     updateSettings(ctx, {
-      values: { "access.capabilities": "web,command,browser" },
+      values: { "access.capabilities": "web,command" },
       version: settingsOf(db).version,
     });
     setProjectFence(ctx, pid, "wide");
@@ -522,16 +516,13 @@ describe("起動と標準で試す", () => {
       company,
       commandUses()[0]?.commands.map((pattern) => ({ pattern, action: "ask", outside: true })),
     );
-    setProjectTrials(ctx, pid, ["preview", "browser"]);
-    expect(queries.project(db, pid)?.standardTrials).toEqual(["browser", "preview"]);
+    setProjectTrials(ctx, pid, ["preview", "unity"]);
+    expect(queries.project(db, pid)?.standardTrials).toEqual(["unity", "preview"]);
     const text = memberPrompt(db, task.id);
     expect(text).toContain("【標準で試す】");
-    expect(text).toContain("Playwright");
-    expect(text).toContain("file:// は開けない");
     expect(text).toContain("`git push *`");
     // GitHub：AIDC の道具はなく、用途をルールに足したときに、標準のコマンドのやり方を伝える（v0.168）
     expect(text).toContain("force push と main への直接の push は、依頼に書かれているときだけ");
-    expect(text.split("【使える権限】")[1]?.split("\n")[1] ?? "").not.toContain("ブラウザ");
     expect(managerPrompt(db, task.run_id, "")).toContain("【標準で試す】");
     expect(() => setProjectTrials(ctx, pid, ["x"])).toThrow("試す道具");
     // iOS シミュレーター：用途をルールに足したときだけ、標準のコマンドのやり方を伝える（v0.168）。前の版の権限「ios」は読み飛ばす
@@ -547,9 +538,9 @@ describe("起動と標準で試す", () => {
     expect(ios).toContain("初めからある端末は CEO のもの");
     expect(ios).toContain("expo-go-releases");
     expect(ios).not.toContain("iOS での確認（除いた権限）");
-    // Expo に公開：AIDC のボタンはなく、用途を足したときに eas のやり方を伝える（v0.168）。前の版の「標準で試す」の expo は読み飛ばす
+    // Expo に公開：AIDC のボタンはなく、用途を足したときに eas のやり方を伝える（v0.168）。前の版の「標準で試す」の expo・browser は読み飛ばす
     expect(ios).not.toContain("eas update --skip-bundler");
-    run(db, "UPDATE projects SET standard_trials = 'expo' WHERE id = ?", pid);
+    run(db, "UPDATE projects SET standard_trials = 'browser,expo' WHERE id = ?", pid);
     expect(queries.project(db, pid)?.standardTrials).toEqual([]);
     save(company, [
       ...sim.map((pattern) => ({ pattern, action: "ask" as const, outside: true })),
@@ -621,6 +612,5 @@ describe("起動と標準で試す", () => {
     expect(commandUses({ unity: "/A/Unity" }).find((u) => u.key === "unity")?.commands).toEqual(["/A/Unity *"]);
     setProjectTrials(ctx, pid, []);
     expect(memberPrompt(db, task.id)).not.toContain("【標準で試す】");
-    expect(withoutTried(["browser"], ["browser", "command"])).toEqual(["command"]);
   });
 });

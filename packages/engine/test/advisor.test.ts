@@ -176,7 +176,7 @@ describe("相談役の部屋", () => {
     // 権限は1人ずつ持つ。案に書かれていなければ、初めから選んでおく3つ
     const caps = (h: string) => queries.org(db).employees.find((e) => e.handle === h)?.capabilities;
     expect(caps("kenta")).toEqual(["web", "command", "ultracode"]);
-    expect(caps("emma")).toEqual(["web", "command", "browser"]);
+    expect(caps("emma")).toEqual(["web", "command"]);
     const kenta = queries.org(db).employees.find((e) => e.handle === "kenta");
     expect(sns?.managerId).toBe(kenta?.id);
     expect(sns?.memberIds).toHaveLength(1);
@@ -443,7 +443,7 @@ describe("相談役の編集の案", () => {
               skill: "数字の裏取りに強い。",
               look: { hairColor: "金" },
             },
-            { kind: "edit_employee", handle: "misaki", capabilities: ["web", "command"] },
+            { kind: "edit_employee", handle: "misaki", capabilities: ["web"] },
           ]),
         ],
       },
@@ -487,8 +487,8 @@ describe("相談役の編集の案", () => {
     expect(ops[4]?.changes).toEqual([
       {
         label: "社員の権限",
-        before: "WebSearch・WebFetch、Bash、ブラウザでの確認",
-        after: "WebSearch・WebFetch、Bash",
+        before: "WebSearch・WebFetch、Bash",
+        after: "WebSearch・WebFetch",
         authority: true,
       },
     ]);
@@ -524,7 +524,7 @@ describe("相談役の編集の案", () => {
     expect(e).toMatchObject({ roleId: "role_research", skill: "数字の裏取りに強い。", name: "青木 空" });
     expect(e?.appearance?.parts.hair).toBe("#d8b05e");
     const misaki = queries.org(db).employees.find((x) => x.handle === "misaki");
-    expect(queries.employeeDetail(db, misaki?.id ?? "")?.capabilities).toEqual(["web", "command"]);
+    expect(queries.employeeDetail(db, misaki?.id ?? "")?.capabilities).toEqual(["web"]);
     expect(searchHistory(db, { q: "部署「企画部」を変更" }).items).toHaveLength(1);
   });
 

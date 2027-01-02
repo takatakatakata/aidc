@@ -15,12 +15,13 @@ describe("権限の足し方", () => {
   it("同じ権限は重ねない。元の一覧は変えない", () => {
     const own = ["web", "command"] as const;
     expect(addCapability(own, "web")).toEqual(["web", "command"]);
-    expect(addCapability(own, "browser")).toEqual(["web", "command", "browser"]);
+    expect(addCapability(own, "install")).toEqual(["web", "command", "install"]);
     expect(own).toHaveLength(2);
   });
 
   it("前の版で除いた権限は、過去の記録のために名前だけを残す", () => {
     expect(removedCapabilityLabel("ios")).toBe("iOS での確認（除いた権限）");
+    expect(removedCapabilityLabel("browser")).toBe("ブラウザでの確認（除いた権限）");
     expect(removedCapabilityLabel("github:o/r:main")).toBe("GitHub「o/r」：マージ（除いた権限）");
     expect(removedCapabilityLabel("web")).toBeUndefined();
   });

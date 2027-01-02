@@ -30,7 +30,6 @@ CEOの依頼で、人事の入力欄に入れる案を作ります。道具は�
 const CAP_TEXT: Record<BasicCapability, string> = {
   web: "WebSearch・WebFetch",
   command: "Bash",
-  browser: "ブラウザでの確認（作業フォルダの HTML を Chrome で開いて確認する）",
   ultracode:
     "UltraCode（Workflow の道具でサブエージェントを並列・段階的に動かし、網羅的な調査やレビューを確かめ合いながら進める。使用量が増える）",
   install:

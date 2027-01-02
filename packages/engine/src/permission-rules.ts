@@ -530,16 +530,7 @@ export function setProjectTrials(ctx: Ctx, projectId: string, input: unknown) {
 }
 
 export const TRIAL_LABEL: Record<StandardTrial, string> = {
-  browser: "ブラウザでの確認",
   unity: "Unity とゲームの画面",
   device: "実機での確認",
   preview: "プレビュー",
 };
-
-/** その権限が、標準で試している AIDC の道具のものか */
-export const triedCapability = (trials: readonly StandardTrial[], c: Capability): StandardTrial | undefined =>
-  trials.find((t) => c === t);
-
-/** 標準で試している AIDC の道具の権限を除く（社員の権限そのものは変えない） */
-export const withoutTried = (trials: readonly StandardTrial[], caps: Capability[]) =>
-  caps.filter((c) => !triedCapability(trials, c));

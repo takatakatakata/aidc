@@ -103,7 +103,7 @@ const POLICY: [string, string[], string][] = [
   ],
   [
     "AIDC が代わりに行うこと",
-    ["サンドボックスの中ではできない確認（ブラウザ）", "あなたが成果物を試す「プレビュー」"],
+    ["サンドボックスの中ではできない確認（Unity・実機）", "あなたが成果物を試す「プレビュー」"],
     "設定 › ツール、プロジェクトの詳細",
   ],
 ];
@@ -229,7 +229,7 @@ function Scope({ page, open }: { page: Exclude<Page, "setup" | "policy" | "safet
           note="Claude Code ではできないことを、AIDC が代わりに行います。"
         />
         {error}
-        <OpList ops={aidcOps(st)} />
+        <OpList ops={aidcOps()} />
         <div className="btns">{go("tools", "ツール")}</div>
       </section>
       <section className="section" aria-labelledby="guide-you">
@@ -309,7 +309,8 @@ function claudeCodeOps(st?: ScopeState, outside?: string[]): Op[] {
         "MCP とコネクタは、設定 › ツールで許可したものだけを使えます。操作ごとの「許可・確認・禁止」は、許可ルールで決めます。",
         "許可していない MCP が見つかったときは、社員に渡さずに作業を始め直し、受信箱でお知らせします。",
         "AIDC が読み取るのは名前だけです。あなたの Claude Code のフック・許可ルール・CLAUDE.md は、社員には適用しません。社員の許可ルールは、設定 › 権限で決めます。",
-        "MCP とプラグインは、外部送信の制限を「権限に従う」にしているときだけ使えます。",
+        "MCP とプラグインは、外部送信の制限を「権限に従う」にしているときだけ使えます。プログラムは、サンドボックスの外で動きます。",
+        "作成したページやゲームの動作確認には、Playwright のプラグインを使います。Claude Code に追加すると、次の実行から使えます。サーバーを起動して開くため、サンドボックスは「標準」か「サンドボックスなし」にします。",
       ],
     },
     {
@@ -324,18 +325,8 @@ function claudeCodeOps(st?: ScopeState, outside?: string[]): Op[] {
   ];
 }
 
-function aidcOps(st?: ScopeState): Op[] {
+function aidcOps(): Op[] {
   return [
-    {
-      name: "ブラウザでの確認",
-      sub: "作成したページの動作を Chrome で確認します",
-      state: st && (st.browser ? "利用可能" : "オフ"),
-      on: st?.browser,
-      points: [
-        "AIDC がサンドボックスの外で Chrome を開きます。使えるのは、権限を持つ社員だけです。",
-        "開けるのは、作業フォルダのファイル（AIDC がこの Mac 専用のアドレスで表示）と、社員が起動したサーバーだけです。ほかの通信はすべて止めます。",
-      ],
-    },
     {
       name: "不足しているツールの追加",
       sub: "必要になると、あなたに確認か依頼が届きます",
@@ -395,7 +386,7 @@ function Node({ x, y, w = 160, h = 56, title, sub, off }: Box) {
   );
 }
 
-type OffKey = "command" | "web" | "browser" | "outside" | "net" | "servers";
+type OffKey = "command" | "web" | "plugins" | "outside" | "net" | "servers";
 
 /** スマホの動作範囲：図では横に送らないと読めないため、同じ内容を上から並べる */
 function ScopeList({ off, open }: { off(k: OffKey): boolean; open?: boolean }) {
@@ -409,11 +400,8 @@ function ScopeList({ off, open }: { off(k: OffKey): boolean; open?: boolean }) {
         ["コマンド", "サンドボックスの中で実行", off("command")],
         ["コマンドの通信", open ? "制限なし" : "CEOが許可した通信先だけ", off("command") || off("net")],
         ["外で動かすコマンド", "GitHub への送信など。許可ルールで決めたものだけ", off("outside")],
+        ["プラグイン・MCP", "Chrome の操作など。サンドボックスの外で実行", off("plugins")],
       ],
-    },
-    {
-      head: "AIDC が代わりに行うこと",
-      items: [["Chrome", "この Mac の中だけに接続", off("browser")]],
     },
   ];
   return (
@@ -449,10 +437,9 @@ export function ScopeDiagram({ state }: { state?: ScopeState }) {
         <desc id="scope-desc">
           この Mac の上で、社員（Claude Code）がファイルを読み書きし、sandbox
           のサンドボックスの中でコマンドを動かす。コマンドから外へは、サンドボックス「強化」ではCEOが許可した通信先にだけ、「標準」では制限なくつながる。GitHub
-          への送信など、許可ルールで決めたコマンドはサンドボックスの外で動く。ブラウザでの確認は AIDC
-          がサンドボックスの外で代わりに行い、Chrome
-          は作業フォルダと社員のサーバーだけを開く。外へは、Anthropic、Web、コマンドの通信先、GitHub
-          などのサービスにだけつながる。
+          への送信など、許可ルールで決めたコマンドはサンドボックスの外で動く。プラグインと MCP
+          もサンドボックスの外で動き、画面の確認では Chrome
+          で社員のサーバーを開く。外へは、Anthropic、Web、コマンドの通信先、GitHub などのサービスにだけつながる。
         </desc>
         <defs>
           <marker id="sd-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -490,7 +477,7 @@ export function ScopeDiagram({ state }: { state?: ScopeState }) {
           off={off("command")}
         />
         <Node x={426} y={240} title="作業フォルダ" sub={state?.open ? "ホームも書き込み可" : "書き込みはここだけ"} />
-        <Node x={36} y={344} title="AIDC" sub="操作を代行" />
+        <Node x={36} y={344} title="プラグイン・MCP" sub="Chrome の操作など" off={off("plugins")} />
         <Node
           x={644}
           y={240}
@@ -498,7 +485,6 @@ export function ScopeDiagram({ state }: { state?: ScopeState }) {
           sub={state?.open ? "「標準」では制限なし" : "CEOが許可したもの"}
           off={off("net")}
         />
-        <Node x={236} y={344} title="Chrome" sub="この Mac の中だけ" off={off("browser")} />
         <Node x={426} y={432} title="外で動かすコマンド" sub="許可ルールで指定" off={off("outside")} />
         <Node x={644} y={432} title="GitHub など" sub="外部のサービス" off={off("outside")} />
 
@@ -508,10 +494,9 @@ export function ScopeDiagram({ state }: { state?: ScopeState }) {
           <path d="M196 184 L506 184 L506 237" />
           <path d="M156 192 L156 268 L233 268" className={off("command") ? "off" : undefined} />
           <line x1={396} y1={268} x2={423} y2={268} className={off("command") ? "off" : undefined} />
-          <line x1={76} y1={192} x2={76} y2={341} />
-          <line x1={196} y1={372} x2={233} y2={372} className={off("browser") ? "off" : undefined} />
+          <line x1={76} y1={192} x2={76} y2={341} className={off("plugins") ? "off" : undefined} />
           <path d="M376 296 L376 318 L620 318 L620 268 L641 268" className={off("net") ? "off" : undefined} />
-          <line x1={286} y1={341} x2={286} y2={299} className={off("browser") || off("servers") ? "off" : undefined} />
+          <path d="M196 372 L286 372 L286 299" className={off("plugins") || off("servers") ? "off" : undefined} />
           <path d="M36 120 L26 120 L26 460 L423 460" className={off("outside") ? "off" : undefined} />
           <line x1={586} y1={460} x2={641} y2={460} className={off("outside") ? "off" : undefined} />
         </g>
@@ -525,7 +510,7 @@ export function ScopeDiagram({ state }: { state?: ScopeState }) {
           ファイルの読み書き
         </text>
         <text x={84} y={300} className="sd-edge start">
-          AIDC の機能
+          サンドボックスの外
         </text>
         <text x={614} y={333} className="sd-edge end">
           コマンドの通信
@@ -537,10 +522,7 @@ export function ScopeDiagram({ state }: { state?: ScopeState }) {
           サーバー
         </text>
       </svg>
-      <figcaption className="muted">
-        「AIDC」から出る矢印は AIDC
-        が代わりに行うこと、ほかは社員が自分で行うことです。点線は、現在の設定でオフの操作です。
-      </figcaption>
+      <figcaption className="muted">矢印は、社員が行うことです。点線は、現在の設定でオフの操作です。</figcaption>
     </figure>
   );
 }

@@ -209,7 +209,7 @@ describe("計画のときの権限の確認", () => {
   it("使えないもの・ない名前・広すぎるコマンドは、計画書を受け付けずに部長に返す", async () => {
     const t = setup();
     t.setRules("company", "", [{ pattern: "git push *", action: "deny", outside: false }]);
-    updateSettings(t.ctx, { values: { "access.capabilities": "command,browser" }, version: settingsOf(t.db).version });
+    updateSettings(t.ctx, { values: { "access.capabilities": "command" }, version: settingsOf(t.db).version });
     const bad: [Need, RegExp][] = [
       [{ run: PUSH, why: "送る" }, /許可ルールで禁止/],
       [{ capability: "web", why: "読む" }, /アプリ全体で止めている/],

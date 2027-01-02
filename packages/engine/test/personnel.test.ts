@@ -533,7 +533,7 @@ describe("役割", () => {
       expect(member).toContain(t);
     }
     // サーバーを通して2人がつながる成果の確かめ方（Q109、v0.139）
-    expect(member).toContain("people: 2");
+    expect(member).toContain("isolatedContext");
     expect(member).toContain("2人では確かめていないことを報告に書きます");
     const misaki = ids("misaki");
     const manager = managerSystem(db, misaki.id, misaki.department_id).text;
@@ -597,13 +597,13 @@ describe("実行記録", () => {
 });
 
 describe("権限の付け方（Q121）", () => {
-  it("雇用のとき、書かれていなければ3つを持たせる。アプリ全体で止めているものは除く。前の版の権限は読み飛ばす", () => {
+  it("雇用のとき、書かれていなければ WebSearch・WebFetch と Bash を持たせる。アプリ全体で止めているものは除く。前の版の権限は読み飛ばす", () => {
     const { db, ctx } = setup();
     const boss = hire(ctx, member({ handle: "boss", position: "manager", roleId: "role_management" }));
-    expect(emp(db, boss).capabilities).toEqual(["web", "command", "browser"]);
-    updateSettings(ctx, { values: { "access.capabilities": "web,browser" }, version: 0 });
-    expect(emp(db, hire(ctx, member({ handle: "a" }))).capabilities).toEqual(["web", "browser"]);
-    const b = hire(ctx, member({ handle: "b", capabilities: ["github:o/r:read", "web", "ios"] as never }));
+    expect(emp(db, boss).capabilities).toEqual(["web", "command"]);
+    updateSettings(ctx, { values: { "access.capabilities": "web,install" }, version: 0 });
+    expect(emp(db, hire(ctx, member({ handle: "a" }))).capabilities).toEqual(["web"]);
+    const b = hire(ctx, member({ handle: "b", capabilities: ["github:o/r:read", "web", "ios", "browser"] as never }));
     expect(emp(db, b).capabilities).toEqual(["web"]);
     expect(emp(db, hire(ctx, member({ handle: "c", capabilities: [] }))).capabilities).toEqual([]);
   });
@@ -614,7 +614,7 @@ describe("権限の付け方（Q121）", () => {
     const boss = hire(ctx, member({ departmentId: d, handle: "boss", position: "manager", roleId: "role_management" }));
     const mem = hire(ctx, member({ departmentId: d, handle: "mem" }));
     const out = hire(ctx, member({ handle: "out" }));
-    const all: Capability[] = ["web", "command", "browser", "ultracode"];
+    const all: Capability[] = ["web", "command", "ultracode"];
     const people = () => [boss, mem].map((id) => ({ id, version: emp(db, id).version, capabilities: all }));
     const old = people();
     setDepartmentCapabilities(ctx, d, { people: old });

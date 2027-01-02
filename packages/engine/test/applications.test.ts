@@ -62,7 +62,7 @@ async function setup(turns: Record<string, Turn>, o: { caps?: string; checks?: T
   const { db } = store;
   const ctx = engine.ctx;
   updateSettings(ctx, {
-    values: { "access.capabilities": o.caps ?? "web,command,browser", "access.fence": "standard" },
+    values: { "access.capabilities": o.caps ?? "web,command", "access.fence": "standard" },
     version: 0,
   });
   const dept = queries.org(db).departments[0];

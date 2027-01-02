@@ -26,7 +26,6 @@ export const CAPS: readonly (readonly [string, string, string, string?])[] = [
     "サブエージェントを並列に動かします。使用量が増えます。",
     "Claude Code の Workflow を使う機能です。サブエージェントの権限は、社員と同じです。規模は、設定 › 実行で変更できます。",
   ],
-  ["browser", "ブラウザでの確認", "作成したページや画面の動作を、Chrome で確認します。"],
   [
     "install",
     "スキル・道具の導入",

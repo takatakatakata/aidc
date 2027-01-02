@@ -20,7 +20,8 @@ export function scopeState(values: SettingsValues) {
     /** ローカルサーバー（Q117）。サンドボックス「標準」とサンドボックスなしで、Bash と合わせて使える */
     servers: command && fence === "wide",
     web: caps.includes("web") && !sendOff,
-    browser: caps.includes("browser"),
+    /** プラグインと MCP（Q125）。外部送信の制限が「権限に従う」のときだけ使える */
+    plugins: external === "all",
     /** サンドボックスの外で動かすコマンド（GitHub への送信など。Q136）。外部送信の制限が「権限に従う」のときだけ使える */
     outside: command && external === "all",
     /** 社員に使わせてよい MCP の数（Q125。「すべて」も1つと数える） */

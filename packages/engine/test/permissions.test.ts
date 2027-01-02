@@ -30,7 +30,7 @@ const REPORT = [
   { tool: "submit_report", input: { summary: "まとめました", files: ["r.md"] } },
 ];
 
-/** caps：部長とメンバー全員の社員の権限を変える（既定は Web・コマンド・ブラウザでの確認の3つ） */
+/** caps：部長とメンバー全員の社員の権限を変える（既定は Web・コマンドの2つ） */
 async function setup(turns: Record<string, Turn>, o: { caps?: string[] } = {}) {
   const store = openStore(":memory:");
   const agent = new TurnConnector(turns);
@@ -77,16 +77,14 @@ describe("権限の持ち方と、実行に渡す道具", () => {
     expect(m?.tools).not.toContain("Edit");
     expect(m?.sandbox).toBe(true);
     expect(m?.prompt).not.toContain("部署の権限");
-    expect(m?.prompt).toMatch(
-      /あなたが使える道具：作業フォルダの読み取り、WebSearch・WebFetch、Bash、ブラウザでの確認\n/,
-    );
+    expect(m?.prompt).toMatch(/あなたが使える道具：作業フォルダの読み取り、WebSearch・WebFetch、Bash\n/);
     expect(m?.prompt).toContain("【あなたが自分で確かめるとき】");
     // サンドボックス「強化」ではサーバーを立てられないため、2人での確認は案内しない（Q109、v0.139）
-    expect(m?.prompt).not.toContain("people: 2");
-    expect(m?.prompt).toMatch(/@ren が使える権限：WebSearch・WebFetch、Bash、ブラウザでの確認/);
+    expect(m?.prompt).not.toContain("isolatedContext");
+    expect(m?.prompt).toMatch(/@ren が使える権限：WebSearch・WebFetch、Bash/);
     await t.engine.step();
     expect(t.agent.results["misaki-02"]?.[0]).toMatch(
-      /^OK .*@ren が使える権限：WebSearch・WebFetch、Bash、ブラウザでの確認。権限は社員の権限で決まるため、grant は使いません/,
+      /^OK .*@ren が使える権限：WebSearch・WebFetch、Bash。権限は社員の権限で決まるため、grant は使いません/,
     );
     await t.engine.step();
     const run = t.last("ren-01");
@@ -94,13 +92,11 @@ describe("権限の持ち方と、実行に渡す道具", () => {
     expect(run?.sandbox).toBe(true);
     expect(run?.network).toBeUndefined();
     expect(run?.prompt).not.toContain("【ライブラリの取得とローカルサーバー】");
-    expect(run?.prompt).toMatch(
-      /【使える権限】\n作業フォルダのファイルの読み書き、WebSearch・WebFetch、Bash、ブラウザでの確認/,
-    );
+    expect(run?.prompt).toMatch(/【使える権限】\n作業フォルダのファイルの読み書き、WebSearch・WebFetch、Bash/);
     const rec = t.db
       .prepare("SELECT permissions FROM agent_runs WHERE employee_id = (SELECT id FROM employees WHERE handle = 'ren')")
       .get();
-    expect(rec).toEqual({ permissions: '["web","command","browser"]' });
+    expect(rec).toEqual({ permissions: '["web","command"]' });
   });
 
   it("社員の権限はその社員だけが持ち、社員の詳細に出どころとともに示す", async () => {
@@ -150,15 +146,16 @@ describe("サンドボックスとローカルサーバー（Q117・Q124）", ()
       db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, v);
   };
 
-  it("自分で確かめる部長には、サーバーを立てられてブラウザでの確認を持つときだけ、2人での確認を伝える（Q109、v0.139）", async () => {
-    const prompt = async (caps: string[]) => {
+  it("自分で確かめる部長には、サーバーを立てられるときだけ、画面と2人での確かめ方を伝える（Q109、v0.169）", async () => {
+    const prompt = async (caps: string[], fence = "wide") => {
       const t = await setup({ "misaki-01": { actions: [PLAN] }, "misaki-02": { actions: [req()] } }, { caps });
-      setCaps(t.db, "web,command,browser", { "access.fence": "wide" });
+      setCaps(t.db, "web,command", { "access.fence": fence });
       await t.engine.step();
       return t.last("misaki-02")?.prompt;
     };
-    expect(await prompt(["command", "browser"])).toContain("people: 2 で2人分の画面");
-    expect(await prompt(["command"])).not.toContain("people: 2");
+    expect(await prompt(["command"])).toContain("isolatedContext");
+    expect(await prompt(["command"], "standard")).not.toContain("isolatedContext");
+    expect(await prompt(["web"])).not.toContain("isolatedContext");
   });
 
   it("サーバーを立てられる社員に、止めるための Claude Code の TaskStop を渡す（v0.168）", async () => {
@@ -210,7 +207,7 @@ describe("サンドボックスとローカルサーバー（Q117・Q124）", ()
     // 部長への状況にもサンドボックスが出る
     expect(t.last("misaki-02")?.prompt).toContain("サンドボックス：「強化」");
     // 外部への送信を止めると、通信を頼まないよう伝える
-    setCaps(t.db, "web,command,browser", { "access.external": "none" });
+    setCaps(t.db, "web,command", { "access.external": "none" });
     expect(judge(t.db, "", "command")).toEqual({ ok: true });
   });
 
@@ -372,7 +369,7 @@ describe("権限が足りないとき", () => {
           actions: [
             {
               tool: "request_decision",
-              input: { title: "b", situation: "s", recommendation: "r", capability: "browser" },
+              input: { title: "b", situation: "s", recommendation: "r", capability: "ultracode" },
             },
           ],
         },
@@ -428,10 +425,10 @@ describe("UltraCode の権限（Q127）", () => {
     const t = await setup({ "misaki-01": { actions: [PLAN] } });
     expect(capabilityLabel("ultracode")).toBe("UltraCode");
     expect(parseCapability(" ultracode ")).toBe("ultracode");
-    expect(settingValue(t.db, "access.capabilities")).toBe("web,command,browser,install");
+    expect(settingValue(t.db, "access.capabilities")).toBe("web,command,install");
     expect(defaultCapabilities(t.db)).not.toContain("ultracode");
-    setApp(t.db, "web,command,browser,ultracode");
-    expect(defaultCapabilities(t.db)).toEqual(["web", "command", "browser"]);
+    setApp(t.db, "web,command,ultracode");
+    expect(defaultCapabilities(t.db)).toEqual(["web", "command"]);
   });
 
   it("アプリ全体で有効にしたときだけ workflow を返す。Claude Code の道具の名前はここでは足さない", async () => {
@@ -440,7 +437,6 @@ describe("UltraCode の権限（Q127）", () => {
       tools: [],
       allowed: [],
       sandbox: false,
-      browser: false,
       workflow: false,
     });
     expect(toolsFor(t.db, ["web"]).workflow).toBe(false);
@@ -456,7 +452,7 @@ describe("UltraCode の権限（Q127）", () => {
     const t = await setup({ "misaki-01": { actions: [PLAN] } }, { caps: ["web", "ultracode"] });
     expect(t.detail("ren")?.capabilities).toEqual(["web", "ultracode"]);
     expect(t.detail("ren")?.effective).toEqual([{ capability: "web", from: ["employee"] }]);
-    setApp(t.db, "web,command,browser,ultracode");
+    setApp(t.db, "web,command,ultracode");
     expect(t.detail("ren")?.effective).toEqual([
       { capability: "web", from: ["employee"] },
       { capability: "ultracode", from: ["employee"] },
@@ -493,7 +489,7 @@ describe("UltraCode の権限（Q127）", () => {
 
     // 有効にしているとき：CEOが選んだ先に持たせる
     const t = await setup(turns(), { caps: [] });
-    setApp(t.db, "web,command,browser,ultracode");
+    setApp(t.db, "web,command,ultracode");
     expect(judge(t.db, "", "ultracode")).toEqual({ ok: true });
     await t.engine.step();
     await t.engine.step();

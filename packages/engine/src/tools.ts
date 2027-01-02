@@ -12,7 +12,6 @@ import {
 } from "@aidc/shared";
 import { callAdvisorTool } from "./advisor.ts";
 import { APP_SHOT_DIR, captureApp, captureResultText, normalizeCaptureInput } from "./app-capture.ts";
-import { BrowserInputError, checkInBrowser, normalizeInput, resultText, SHOT_DIR, waitForPort } from "./browser.ts";
 import {
   checkOnDevice,
   DEVICE_DIR,
@@ -40,7 +39,7 @@ import {
   setPhase,
   settlePermission,
 } from "./ops.ts";
-import { type RunRules, TRIAL_LABEL, trialsOfRun, triedCapability } from "./permission-rules.ts";
+import type { RunRules } from "./permission-rules.ts";
 import { capabilitiesOf, capabilityLabel, capabilityList, judge, judgeText, parseCapability } from "./permissions.ts";
 import { NeedError, planShortages, readNeeds } from "./plan-needs.ts";
 import { currentPlan, employeeByHandle, employeeById, employeeRows, projectRow } from "./queries.ts";
@@ -60,7 +59,7 @@ import {
 import { all, newId, now, one, run, tx } from "./util.ts";
 import { callerDir, tidyAfterDone } from "./workspaces.ts";
 
-const CAPABILITY_HELP = "web、command、browser、ultracode、install、skill:<名前>・plugin:<名前>・mcp:<名前> のいずれか";
+const CAPABILITY_HELP = "web、command、ultracode、install、skill:<名前>・plugin:<名前>・mcp:<名前> のいずれか";
 
 // AIDC が部長とメンバーに渡す道具（MCP）。AIの操作はすべてここを通し、AIDC が状態と権限を確かめる。
 // 道具の入力には AIDC が作った識別子を使わず、ステップの番号で指す（記録した応答を再生しても同じ結果になる）。
@@ -74,10 +73,6 @@ export type Caller = {
   taskId?: string;
   /** 相談役が答えているスレッド */
   threadId?: string;
-  /** ブラウザでの確認（check_in_browser）を渡しているか。権限「ブラウザでの確認」があるときだけ */
-  browser?: boolean;
-  /** その作業で動いている社員のサーバーが待ち受けているポート（この Mac の中だけ。Q117）。ブラウザでの確認で開ける */
-  serverPorts?: () => number[];
   /** 標準で試している道具（Q137） */
   tried?: readonly StandardTrial[];
   /** Unity を動かす（run_unity）を渡しているか。使う Unity と、囲いの範囲（Q122 (11)。メンバーだけ） */
@@ -126,15 +121,6 @@ export interface ToolResult {
 /** 道具の使い方の誤りなど、AIに直してもらうためのエラー */
 class ToolError extends Error {}
 
-/** 標準で試している AIDC の道具の権限は、申請しても渡さない（Q137） */
-function notOnTrial(ctx: Ctx, runId: string, c: Capability) {
-  const t = triedCapability(trialsOfRun(ctx.db, runId), c);
-  if (t)
-    throw new ToolError(
-      `「${TRIAL_LABEL[t]}」は、CEOがこのプロジェクトで Claude Code の標準の機能で試しています。AIDC の道具は申請せず、指示文の【標準で試す】のやり方で進めてください`,
-    );
-}
-
 /** 提出物の必須項目が足りない（要件「計画・レビュー・報告の必須項目」）。回数まで訂正を求め、超えたら責任者に渡す */
 class MissingFields extends ToolError {
   constructor(readonly fields: string[]) {
@@ -151,50 +137,6 @@ const CEO_DOCS = {
     "CEOに見てほしい資料（作業フォルダの中の場所か資料名。資料室に保存した物）。依頼のカードに出し、CEO向けの印を付ける。結果のまとめ・手順・見比べの図など、CEOが判断や確認に使う物だけにする",
 };
 const stepNo = { type: "integer", minimum: 1, description: "計画書のステップの番号（1から）" };
-
-/** ブラウザでの確認（権限「ブラウザでの確認」があるときだけ渡す。要件「ブラウザでの確認」） */
-export const BROWSER_TOOL: ToolDef = {
-  name: "check_in_browser",
-  description:
-    "作業フォルダの HTML か、あなたがコマンドで立てたサーバー（http://127.0.0.1:ポート/…）を Google Chrome で開き、手順どおりに操作して、ページのエラー・コンソールの出力・指定した文字・式の結果・スクリーンショットを受け取る。" +
-    "sandbox の中では Chrome を起動できないため、AIDC が代わりに起動する。作業フォルダの HTML は、AIDC が作業フォルダを http://127.0.0.1:ポート/ で配って開く（ビルドした結果のフォルダの index.html もそのまま開ける）。" +
-    "画面を出さずに開き、音は消す。作業フォルダとあなたのサーバーのほかへの通信はすべて止める。" +
-    "毎回新しいプロフィールで開く（保存したデータは1回の確認の中でだけ残る。reload で読み込み直しても残る）。1回は180秒まで。" +
-    "サーバーを通して2人がつながる成果（チャット・対戦など）は people を 2 にすると、保存領域とログインを分けた2人分の画面 A と B に同じ場所を開き、手順ごとに who で操作する画面を選べる。結果・エラー・コンソールの出力には、どちらの画面のものかが付く。" +
-    `スクリーンショットは作業フォルダの ${SHOT_DIR}/ に置かれ、Read で見られる。`,
-  inputSchema: {
-    type: "object",
-    properties: {
-      file: { ...str, description: "開く HTML の、作業フォルダの中の場所（例：game/index.html、dist/index.html）" },
-      url: {
-        ...str,
-        description:
-          "file の代わりに開く、あなたのサーバーの住所（例：http://127.0.0.1:5173/）。サーバーは 127.0.0.1 で待ち受け、裏で動かしたまま開く",
-      },
-      suffix: { ...str, description: "場所に続ける ?… や #…（例：#debug&t=30）。なければ省く" },
-      width: { type: "integer", description: "画面の幅（既定 1280）" },
-      height: { type: "integer", description: "画面の高さ（既定 800）" },
-      people: {
-        type: "integer",
-        enum: [1, 2],
-        description: "開く画面の人数（既定 1）。2 なら、A と B の2人分を、A・B の順に開く",
-      },
-      steps: {
-        type: "array",
-        description:
-          '開いたあとに順に行う操作。{ "wait": 秒 }、{ "key": "ArrowUp" など, "action": "press"（既定）|"down"|"up", "modifiers": ["Meta"] など }、' +
-          '{ "click": [x, y] }、{ "drag": [[x, y], [x, y], …], "ms": かける時間 }（マウスを押したまま点を順にたどって離す。既定 500ミリ秒）、' +
-          '{ "touch": [[x, y], …], "ms": かける時間 }（指で押して点を順になぞって離す。1点なら押して離す。ms を付けると長押し）、' +
-          '{ "screenshot": "名前.png" }、{ "text": "CSS セレクター" }（その要素の文字）、' +
-          '{ "eval": "JavaScript の式" }（ページの中で評価した結果。Promise は待つ）、{ "reload": true }。' +
-          "キーは ArrowUp・ArrowDown・ArrowLeft・ArrowRight・Space・Enter・Escape・Tab・Backspace・Shift・Control・Alt・Meta・英字1文字・数字1文字。100個まで。" +
-          'people が 2 のときは、wait のほかのすべての手順に "who": "A" か "B" を付ける（例：{ "who": "A", "click": [100, 200] }）。wait は2人に共通。screenshot のファイル名の頭には A- か B- が付く。' +
-          "click・drag・touch は Chrome への本物の入力として送るため、canvas のゲーム（Godot など）にも届く。ページの中で作った出来事（dispatchEvent）で代えたり、そのための細工を成果物に入れたりしない",
-        items: { type: "object" },
-      },
-    },
-  },
-};
 
 /** Unity を動かす（Unity が使える状態で、条件に合うメンバーにだけ渡す。Q122 (11)） */
 export const UNITY_TOOL: ToolDef = {
@@ -476,7 +418,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
                     capability: {
                       ...str,
                       description:
-                        "権限の名前（web・command・browser・ultracode・install・skill:<名前>・plugin:<名前>・mcp:<名前>）。run とどちらか1つ",
+                        "権限の名前（・install・skill:<名前>・plugin:<名前>・mcp:<名前>）。run とどちらか1つ",
                     },
                     run: {
                       ...str,
@@ -661,7 +603,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
         capability: {
           ...str,
           description:
-            "あなた自身に要る権限をCEOに依頼するときの権限（web・command・browser・skill:<名前>・plugin:<名前>・mcp:<名前>）",
+            "あなた自身に要る権限をCEOに依頼するときの権限（web・command・skill:<名前>・plugin:<名前>・mcp:<名前>）",
         },
       },
       required: ["title", "situation", "recommendation"],
@@ -785,7 +727,7 @@ export const MEMBER_TOOLS: ToolDef[] = [
         capability: {
           ...str,
           description:
-            "申請する権限（web=WebSearch・WebFetch、command=Bash、browser=ブラウザでの確認（作業フォルダの HTML や自分のサーバーを Chrome で開いて確かめる）、ultracode=UltraCode（Workflow の道具でサブエージェントを並列に動かし、網羅的な調査や確かめ合いをする）、skill:<名前>・plugin:<名前>・mcp:<名前>=CEOのスキル・プラグイン・MCP。通信先が足りないだけなら申請せず、Bash の allowed_domains でCEOの確認を受ける）",
+            "申請する権限（web=WebSearch・WebFetch、command=Bash、ultracode=UltraCode（Workflow の道具でサブエージェントを並列に動かし、網羅的な調査や確かめ合いをする）、skill:<名前>・plugin:<名前>・mcp:<名前>=CEOのスキル・プラグイン・MCP。通信先が足りないだけなら申請せず、Bash の allowed_domains でCEOの確認を受ける）",
         },
         reason: { ...str, description: "何のために要るか、使わないとどうなるか" },
       },
@@ -814,8 +756,8 @@ export const MEMBER_TOOLS: ToolDef[] = [
 ];
 
 // 資料室を読む道具は部長とメンバーの両方に渡す
-MANAGER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL, CAPTURE_TOOL, DEVICE_TOOL, INSPECT_TOOL, REQUEST_INSTALL_TOOL);
-MEMBER_TOOLS.push(...LIBRARY_TOOLS, BROWSER_TOOL, UNITY_TOOL, CAPTURE_TOOL, DEVICE_TOOL, ...INSTALL_TOOLS);
+MANAGER_TOOLS.push(...LIBRARY_TOOLS, CAPTURE_TOOL, DEVICE_TOOL, INSPECT_TOOL, REQUEST_INSTALL_TOOL);
+MEMBER_TOOLS.push(...LIBRARY_TOOLS, UNITY_TOOL, CAPTURE_TOOL, DEVICE_TOOL, ...INSTALL_TOOLS);
 
 const LAUNCH_IOS_TOOL: ToolDef = {
   ...LAUNCH_TOOL,
@@ -823,11 +765,10 @@ const LAUNCH_IOS_TOOL: ToolDef = {
     "Xcode でビルドする iPhone のアプリ（Godot の iOS への書き出しなど）の場所を成果に添える。kind を ios にして、Xcode のプロジェクト（.xcodeproj）の場所を書く（社員はビルドしない）。CEO は「iPhone にインストール」で、AIDC がビルドと署名をして自分の iPhone に入れる。ブラウザで開くアプリは、このプロジェクトでは .claude/launch.json に書くため、ここには添えない。",
 };
 
-/** その実行に見せる道具（ブラウザでの確認は、権限があるときだけ） */
+/** その実行に見せる道具 */
 export function toolsOf(caller: Caller): ToolDef[] {
   const list = caller.role === "manager" ? MANAGER_TOOLS : MEMBER_TOOLS;
   const hidden = new Set([
-    ...(caller.browser ? [] : [BROWSER_TOOL]),
     ...(caller.unity ? [] : [UNITY_TOOL]),
     ...(caller.capture ? [] : [CAPTURE_TOOL]),
     ...(caller.device ? [] : [DEVICE_TOOL]),
@@ -851,8 +792,7 @@ const PROMPT_TOOL_DEF: ToolDef = {
 };
 
 /**
- * 道具を呼ぶ（時間のかかる道具も扱う）。ブラウザでの確認は、画面を待つため、ここで非同期に行う。
- * ほかの道具は callTool と同じ
+ * 道具を呼ぶ（時間のかかる道具も扱う）。ほかの道具は callTool と同じ
  */
 export async function callToolAsync(
   ctx: Ctx,
@@ -877,31 +817,7 @@ export async function callToolAsync(
   if (name === DEVICE_TOOL.name && caller.role !== "advisor") return checkDevice(ctx, caller, input ?? {});
   if (INSTALL_TOOLS.some((t) => t.name === name) && caller.role !== "advisor")
     return installTool(ctx, caller, name, input ?? {});
-  if (name !== BROWSER_TOOL.name || caller.role === "advisor") return callTool(ctx, caller, name, input);
-  if (!caller.browser)
-    return {
-      text: `この作業では「ブラウザでの確認」の権限が渡されていません。${askFor(caller, "browser")}`,
-      isError: true,
-    };
-  try {
-    const root = callerDir(ctx, caller);
-    const ports = await waitForPort(input?.url, () => caller.serverPorts?.() ?? [], caller.signal);
-    const opts = normalizeInput(root, input ?? {}, ports);
-    const r = await (ctx.checkInBrowser ?? checkInBrowser)(root, opts, { ports });
-    const text = resultText(r);
-    addHistory(ctx, {
-      kind: `tool:${name}`,
-      summary: `ブラウザで確認した：${opts.url ?? opts.file}（${opts.people ? "2人分の画面、" : ""}エラー ${r.errors.length}件、スクリーンショット ${r.shots.length}枚）`,
-      actorId: caller.employeeId,
-      runId: caller.runId,
-      taskId: caller.taskId,
-      data: { input, version: r.version, errors: r.errors.length, shots: r.shots },
-    });
-    return { text };
-  } catch (e) {
-    if (e instanceof BrowserInputError) return { text: e.message, isError: true };
-    throw e;
-  }
+  return callTool(ctx, caller, name, input);
 }
 
 /** 足りない権限の頼み方（メンバーは部長に申請し、部長はCEOに依頼する。Q111） */
@@ -1106,7 +1022,7 @@ function workspaceFile(ctx: Ctx, caller: Caller, runId: string, file: string) {
 export function callTool(ctx: Ctx, caller: Caller, name: string, input: Record<string, unknown>): ToolResult {
   if (caller.role === "advisor") return callAdvisorTool(ctx, caller, name, input);
   const allowed = toolsOf(caller).some(
-    (t) => t.name === name && ![BROWSER_TOOL, LAUNCH_TOOL, LAUNCH_IOS_TOOL, UNITY_TOOL, CAPTURE_TOOL].includes(t),
+    (t) => t.name === name && ![LAUNCH_TOOL, LAUNCH_IOS_TOOL, UNITY_TOOL, CAPTURE_TOOL].includes(t),
   );
   if (!allowed) return { text: `この道具は使えません：${name}`, isError: true };
   try {
@@ -1883,7 +1799,6 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
         extra: capabilityList(task.grants),
       });
       if (have.includes(c)) throw new ToolError(`「${capabilityLabel(c)}」はすでに使えます`);
-      notOnTrial(ctx, r.id, c);
       const reason = text(input.reason, "reason（理由）");
       const j = judge(ctx.db, r.id, c);
       const permId = newId("perm");
@@ -2031,7 +1946,6 @@ function dispatch(ctx: Ctx, caller: Caller, name: string, input: Record<string, 
           runId: r.id,
         });
         if (have.includes(c)) throw new ToolError(`「${capabilityLabel(c)}」はすでに使えます`);
-        notOnTrial(ctx, r.id, c);
         const j = judge(ctx.db, r.id, c);
         if (!j.ok) throw new ToolError(`「${capabilityLabel(c)}」は依頼できません：${judgeText(j.reason)}`);
         options = scopeOptions(`部長（@${me?.handle}）`, capabilityLabel(c), true);

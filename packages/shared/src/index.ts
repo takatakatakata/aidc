@@ -377,10 +377,10 @@ export interface RoleInput {
 
 /**
  * 権限の単位。部署・社員・プロジェクトの権限をこの単位で扱う（Q110）。
- * web = WebSearch・WebFetch、command = Bash、browser = ブラウザでの確認（作業フォルダの HTML を Chrome で開く）、
+ * web = WebSearch・WebFetch、command = Bash、
  * ultracode = UltraCode（Workflow の道具でサブエージェントを並列・段階的に動かす。Q127）。
  * install = スキル・道具の導入（導入を CEO に申請できる。導入そのものは、CEO が許可するたびに AIDC が行う。Q139）。
- * GitHub の接続（github:）と iOS での確認（ios）は v0.168 で除いた（標準のコマンドで足りるため。残っている値は読み飛ばす）。
+ * GitHub の接続（github:）と iOS での確認（ios）は v0.168、ブラウザでの確認（browser）は v0.169 で除いた（標準のコマンドとプラグインで足りるため。残っている値は読み飛ばす）。
  * ライブラリの取得（packages）と外部サービスの閲覧（service:）は v0.108 で除いた（サンドボックスと WebSearch・WebFetch で足りるため。保存データの版34で外した）
  */
 export type Capability = BasicCapability | ToolCapability;
@@ -437,9 +437,10 @@ export interface ClaudeToolsView {
   version: number;
 }
 
-/** 前の版の権限（v0.108・v0.168 で除いた）の名前。過去の記録を示すためだけに残す。前の版のものでなければ undefined */
+/** 前の版の権限（v0.108・v0.168・v0.169 で除いた）の名前。過去の記録を示すためだけに残す。前の版のものでなければ undefined */
 export function removedCapabilityLabel(c: string): string | undefined {
   if (c === "ios") return "iOS での確認（除いた権限）";
+  if (c === "browser") return "ブラウザでの確認（除いた権限）";
   if (c === "packages") return "ライブラリの取得（除いた権限）";
   if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」の閲覧（除いた権限）`;
   const g = /^github:([^:]+):(read|branch|main|release)$/.exec(c);
@@ -468,7 +469,7 @@ export interface EffectiveCapability {
 }
 
 /** 社員の権限で選べる基本の権限（部長もメンバーも同じ） */
-export const BASIC_CAPABILITIES = ["web", "command", "browser", "ultracode", "install"] as const;
+export const BASIC_CAPABILITIES = ["web", "command", "ultracode", "install"] as const;
 /** Claude Code のツールを渡す基本の権限（設定 › ツール）。ほかの基本の権限は AIDC の道具を渡す（設定 › ツール） */
 export type BasicCapability = (typeof BASIC_CAPABILITIES)[number];
 export const CLAUDE_CODE_CAPABILITIES: readonly BasicCapability[] = ["web", "command", "ultracode"];
@@ -477,7 +478,7 @@ export const isBasicCapability = (c: unknown): c is BasicCapability =>
 
 /** 雇用のときに初めから選んでおく権限（部長もメンバーも同じ。アプリ全体で止めているものは除いて使う。Q121）。
  * UltraCode は利用枠を多く使うため入れない（Q127） */
-export const DEFAULT_CAPABILITIES: readonly Capability[] = ["web", "command", "browser"];
+export const DEFAULT_CAPABILITIES: readonly Capability[] = ["web", "command"];
 
 /** 権限の一覧に1つ足す（元の一覧は変えない） */
 export const addCapability = (list: readonly Capability[], c: Capability): Capability[] =>
@@ -1029,7 +1030,7 @@ export interface CommandUse {
   how?: string;
 }
 /** 標準で試せる AIDC の道具 */
-export const STANDARD_TRIALS = ["browser", "unity", "device", "preview"] as const;
+export const STANDARD_TRIALS = ["unity", "device", "preview"] as const;
 export type StandardTrial = (typeof STANDARD_TRIALS)[number];
 /** 社員のサンドボックス：standard 「強化」／wide サンドボックス「標準」／none サンドボックスなし（Q124） */
 export type Fence = "standard" | "wide" | "none";
@@ -1198,15 +1199,6 @@ export type IphoneJobState =
   | "launching"
   | "done"
   | "failed";
-
-/** 設定 › ツールの「Chrome」（Q109）。ブラウザでの確認に使う Google Chrome があるか */
-export interface ChromeSetupView {
-  found: boolean;
-  /** Google Chrome.app の場所 */
-  app: string | null;
-  /** 版（例：159.0.8154.112）。読めなければ null */
-  version: string | null;
-}
 
 /** 設定 › ツールの「Godot」（Q122 (10)）。CEO が入れた Godot を AIDC が確かめたもの */
 export interface GodotSetupView {
@@ -1884,7 +1876,7 @@ export interface SettingsValues {
   "office.listFilter": string;
   /** 専用フォルダの範囲（JSON の配列。空なら制限しない） */
   "access.folders": string;
-  /** アプリ全体で実行できる操作（web・command・browser・ultracode・install をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
+  /** アプリ全体で実行できる操作（web・command・ultracode・install をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
   "access.capabilities": string;
   /** 外部への送信：all 権限に従う／read 読み取りのみ（書く・送る操作を止める）／none すべて止める */
   "access.external": string;

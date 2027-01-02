@@ -1,4 +1,4 @@
-import type { ChromeSetupView, GodotSetupView, IphoneSetupView, ToolKind, UnitySetupView } from "@aidc/shared";
+import type { GodotSetupView, IphoneSetupView, ToolKind, UnitySetupView } from "@aidc/shared";
 import { TOOL_KIND_LABEL, TOOL_KINDS, toolCapability } from "@aidc/shared";
 import { type ReactNode, useId, useState } from "react";
 import { CAPS } from "./AccessTab.tsx";
@@ -17,10 +17,8 @@ import { Notice, OpenRow, SectionHead, WithMore } from "./ui.tsx";
 // 別の画面に分けない。準備が要るものは「開く」で1つずつ開き、開いた画面はどれも同じ形（準備の状態、何に使うか、
 // 接続の手順、再確認、接続の設定）にする
 
-export type ToolId = "chrome" | "iphone" | "godot" | "unity";
+export type ToolId = "iphone" | "godot" | "unity";
 
-/** 許可を選ぶツールのうち、準備が要るもの */
-const SETUP: Record<string, ToolId> = { browser: "chrome" };
 /** 会社全体の許可を選ばないもの。準備ができていれば使える */
 const MAKE: [ToolId, string, string][] = [
   ["iphone", "iPhone・iPad の実機", "接続した端末にアプリをインストールします。Xcode が必要です。"],
@@ -29,7 +27,6 @@ const MAKE: [ToolId, string, string][] = [
 ];
 
 const VIEW: Record<ToolId, () => ReactNode> = {
-  chrome: ChromeTool,
   iphone: IphoneSettings,
   godot: GodotSettings,
   unity: UnitySettings,
@@ -37,14 +34,12 @@ const VIEW: Record<ToolId, () => ReactNode> = {
 
 /** それぞれの準備の状態。確かめている途中は undefined */
 function useReady(): Record<ToolId, boolean | "failed" | undefined> {
-  const chrome = useLive<ChromeSetupView>("/api/connections/chrome", ["settings"]);
   const iphone = useLive<IphoneSetupView>("/api/connections/iphone", ["settings"]);
   const godot = useLive<GodotSetupView>("/api/connections/godot", ["settings"]);
   const unity = useLive<UnitySetupView>("/api/connections/unity", ["settings"]);
   const of = <T,>(r: { data?: T; error?: string }, ready: (d: T) => boolean) =>
     r.data ? ready(r.data) : r.error ? "failed" : undefined;
   return {
-    chrome: of(chrome, (d) => d.found),
     iphone: of(iphone, (d) => d.missing.length === 0),
     godot: of(godot, (d) => d.usable),
     unity: of(unity, (d) => d.usable),
@@ -115,7 +110,6 @@ export function ToolsTab({
         </div>
         <ul className="tool-set">
           {CAPS.map(([k, label, what, more]) => {
-            const t = SETUP[k];
             return (
               <li key={k}>
                 <div className="tool-main">
@@ -140,7 +134,6 @@ export function ToolsTab({
                     )}
                   </div>
                 </div>
-                {t && setup(t, label)}
               </li>
             );
           })}
@@ -206,56 +199,5 @@ export function ToolsTab({
         </ul>
       </section>
     </>
-  );
-}
-
-const CHROME_STEPS = [
-  "Google のサイト（google.com/chrome）から、Mac 用の Google Chrome をダウンロードします。",
-  "ダウンロードしたファイルを開き、Google Chrome を「アプリケーション」フォルダへドラッグします。",
-  "ここで「再確認」を押します。AIDC は毎回新しい一時プロフィールで開くため、Chrome へのログインや設定は不要です。",
-];
-
-/** Chrome（ブラウザでの確認。Q109） */
-function ChromeTool() {
-  const res = useLive<ChromeSetupView>("/api/connections/chrome", ["settings"]);
-  const [fresh, setFresh] = useState<ChromeSetupView>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const s = fresh ?? res.data;
-  const recheck = async () => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      setFresh(await call<ChromeSetupView>("GET", "/api/connections/chrome"));
-    } catch (e) {
-      setError(errorText(e));
-    }
-    setBusy(false);
-  };
-  return (
-    <ToolSection
-      id="chrome"
-      title="ブラウザでの確認"
-      ready={s?.found}
-      purpose="社員が作成したページやゲームの動作確認に使います。"
-      more="Chrome を使います。AIDC がバックグラウンドで開き、この Mac の中だけに接続します。CEO が使っている Chrome の履歴やログインは使用しません。"
-      steps={CHROME_STEPS}
-    >
-      <Notice text={error ?? res.error} />
-      {s && (
-        <>
-          <ul className="ios-parts">
-            <Row
-              name="Google Chrome"
-              ok={s.found}
-              text={s.found ? `${s.app}${s.version ? `（${s.version}）` : ""}` : "見つかりません"}
-            />
-          </ul>
-          <button type="button" className="btn sm" disabled={busy} onClick={() => void recheck()}>
-            再確認
-          </button>
-        </>
-      )}
-    </ToolSection>
   );
 }

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>ふたりの○×</title>
+  <style>
+    body { font: 18px sans-serif; text-align: center; --c: #2f7d4f; }
+    body[data-color="1"] { --c: #2b5f9e; }
+    body[data-color="2"] { --c: #8a5a2b; }
+    #board { display: grid; grid-template-columns: repeat(3, 90px); gap: 6px; justify-content: center; margin: 16px; touch-action: none; }
+    #board button { height: 90px; font-size: 44px; color: var(--c); border: 2px solid var(--c); background: #fff; }
+  </style>
+  <body>
+    <h1>ふたりの○×</h1>
+    <p id="me"></p>
+    <p id="status"></p>
+    <div id="board"></div>
+    <button type="button" id="again">もう一度</button>
+    <script src="app.js"></script>
+  </body>
+</html>

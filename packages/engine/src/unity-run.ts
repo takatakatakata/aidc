@@ -14,9 +14,9 @@ import {
 import { connect } from "node:net";
 import { homedir, userInfo } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
-import { shotFile } from "./browser.ts";
 import { CACHE_DIR } from "./devenv.ts";
 import { osRun, sleep } from "./os-run.ts";
+import { shotFile } from "./shot-file.ts";
 import { copyTree } from "./tryout.ts";
 import { bundledPackage, isUnityProject, type UnityUse } from "./unity.ts";
 import { runSealed, type SealedResult, sealPlaces, sealProfile } from "./unity-fence.ts";

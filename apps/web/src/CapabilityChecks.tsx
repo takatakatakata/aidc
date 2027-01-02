@@ -5,7 +5,7 @@ import { ToolChecks } from "./ClaudeTools.tsx";
 import { capabilityLabel } from "./labels.ts";
 
 /**
- * 社員の権限の選択。WebSearch・WebFetch、Bash、ブラウザでの確認などを縦に並べる（設定 › ツールと同じ形）。
+ * 社員の権限の選択。WebSearch・WebFetch、Bash などを縦に並べる（設定 › ツールと同じ形）。
  */
 export function CapabilityChecks({ value, onChange }: { value: Capability[]; onChange(next: Capability[]): void }) {
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);

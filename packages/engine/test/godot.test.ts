@@ -118,7 +118,7 @@ describe("Godot を社員に使わせる", () => {
     expect(godotBlock(USE, ["command"], "standard")).toEqual([]);
   });
 
-  it("スキルに、段階の終わりの確認で分かったこと（書き出しの設定・.gdignore・日本語の字・本物の入力での試験）がある", () => {
+  it("スキルに、段階の終わりの確認で分かったこと（書き出しの設定・.gdignore・日本語の字・届く入力の形）がある", () => {
     // 書き出しの設定のひな形は、2つとも取り込む・外すファイルの項目を持つ（無いと書き出しの記録に ERROR が出る）
     expect(GODOT_SKILL.match(/include_filter=""\nexclude_filter=""/g)).toHaveLength(2);
     expect(GODOT_SKILL).toContain("touch build/.gdignore ios/.gdignore");
@@ -126,7 +126,7 @@ describe("Godot を社員に使わせる", () => {
     expect(GODOT_SKILL.indexOf("touch build/.gdignore")).toBeLessThan(GODOT_SKILL.indexOf("--import"));
     expect(GODOT_SKILL).toMatch(/Web 版では日本語が「□」/);
     expect(GODOT_SKILL).toContain("theme/custom_font");
-    expect(GODOT_SKILL).toMatch(/`drag`.*`touch`/);
+    expect(GODOT_SKILL).toMatch(/`pointermove`（`mousemove` では届かない/);
     expect(GODOT_SKILL).toContain("html/head_include");
   });
 
@@ -183,7 +183,7 @@ describe("Godot を社員に使わせる", () => {
     });
     engines.push(engine);
     const db = store.db;
-    for (const [k, v] of Object.entries({ "access.fence": o.fence, "access.capabilities": "web,command,browser" }))
+    for (const [k, v] of Object.entries({ "access.fence": o.fence, "access.capabilities": "web,command" }))
       db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, v);
     const dept = queries.org(db).departments[0];
     if (!dept) throw new Error();
