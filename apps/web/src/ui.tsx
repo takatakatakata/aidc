@@ -720,6 +720,7 @@ export function OpenRow({
   note,
   label,
   k,
+  disabled,
   children,
   onOpen,
 }: {
@@ -727,7 +728,9 @@ export function OpenRow({
   note?: ReactNode;
   /** ボタンの読み上げの名前 */
   label: string;
-  k: string;
+  /** 閉じたときに、フォーカスを戻すための目印 */
+  k?: string;
+  disabled?: boolean;
   /** ボタンの左に出す状態 */
   children?: ReactNode;
   onOpen(): void;
@@ -739,7 +742,7 @@ export function OpenRow({
         {note && <div className="cap-what">{note}</div>}
       </div>
       {children}
-      <button type="button" className="btn sm" data-open={k} aria-label={label} onClick={onOpen}>
+      <button type="button" className="btn sm" data-open={k} aria-label={label} disabled={disabled} onClick={onOpen}>
         開く
       </button>
     </div>

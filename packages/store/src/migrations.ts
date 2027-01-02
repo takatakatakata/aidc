@@ -1507,6 +1507,18 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE tasks ADD COLUMN try_skills TEXT NOT NULL DEFAULT '[]';
     `,
   },
+  {
+    version: 46,
+    description: "CEO が自分で入れたスキル・プラグイン・MCP の使う人（Q125、M28 段階G）",
+    sql: `
+      -- 決めていないものは行がない（スキルとプラグインは全員、MCP は役割か社員に付けた人）
+      CREATE TABLE tool_audiences (
+        capability TEXT PRIMARY KEY,
+        audience   TEXT NOT NULL,
+        revision   INTEGER NOT NULL DEFAULT 1
+      ) STRICT;
+    `,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

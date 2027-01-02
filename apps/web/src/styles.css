@@ -8575,18 +8575,70 @@ table.rule-t tr.grp td {
   margin: 0;
   accent-color: var(--accent);
 }
-/* 設定 › ツールの MCP の行：右に会社全体のルールのまとめと「開く」を置く */
-.tool-list > li.tool-mcp {
+/* 設定 › ツールの一覧の行：右に使う人と「開く」を置く。幅が狭いときは、使う人を名前の下に回す */
+.tool-list > li.tool-item {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
 }
-.tool-mcp > :first-child {
+.tool-item > .tool-line {
   flex: 1;
   min-width: 0;
 }
-.tool-mcp > .muted {
+.tool-who {
   flex: none;
+  width: 136px;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tool-who-h {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* 「開く」のボタンの幅とすき間の分だけ、見出しを内側に置く */
+.tool-cols {
+  display: flex;
+  justify-content: flex-end;
+  margin: 8px 0 0;
+  padding-right: 52px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.tool-cols > span {
+  width: 136px;
+}
+.list-foot {
+  margin-top: 16px;
+}
+p.own-del {
+  margin-top: 8px;
+}
+@media (max-width: 1000px) {
+  .tool-list > li.tool-item {
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+  .tool-who {
+    order: 3;
+    width: 100%;
+    padding-left: 24px;
+    white-space: normal;
+  }
+  .tool-who-h {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  .tool-cols {
+    display: none;
+  }
 }
 /* CEOへのお知らせ（1回だけ） */
 .ceo-notice {

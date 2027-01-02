@@ -82,6 +82,12 @@ export const pluginVersion = (dir: string) => {
   return typeof v === "string" ? v.slice(0, 40) : "";
 };
 
+/** プラグインの説明（CEO の一覧に使い道として出す。ほかの宣言は読まない） */
+export const pluginNote = (dir: string) => {
+  const v = json(join(dir, ".claude-plugin", "plugin.json")).description;
+  return typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 300) : "";
+};
+
 const isDirAt = (p: string) => existsSync(p) && statSync(p).isDirectory();
 
 /**
@@ -145,6 +151,18 @@ const SKILL_NAME = /^[a-z0-9][a-z0-9-]{1,48}$/;
  */
 const FORBIDDEN_KEYS = ["allowed-tools", "hooks", "shell"];
 
+/**
+ * AIDC の道具の名前。普段の Claude Code にはないので、手順に書かれていると AIDC の外で使えないスキルになる（Q139 (3)）。
+ * 道具を足したら、ここにも足す（tool-install.test.ts が漏れを見つける）
+ */
+export const AIDC_TOOL_NAMES =
+  "count_text check_in_browser stop_server check_on_ios run_unity use_asset capture_game check_on_device inspect_tool request_tool_install report_tool_check set_launch submit_plan request_work review_work complete_step mark_for_ceo save_document message_ceo report_completion decide_permission request_decision submit_application request_staff report_cancellation list_documents read_document submit_report request_permission report_blocker".split(
+    " ",
+  );
+const AIDC_ONLY = new RegExp(
+  `mcp__aidc__\\w*|aidc-tools:[\\w-]*|\\.aidc-cache|(?<!\\w)(?:${AIDC_TOOL_NAMES.join("|")})(?!\\w)`,
+);
+
 export interface SkillDraft {
   name: string;
   description: string;
@@ -184,6 +202,11 @@ export function readSkillDraft(dir: string): SkillDraft {
     if (/!`/.test(t) || /^\s*(```|~~~)+!/m.test(t))
       throw new ToolFilesError(
         `${f} に、読み込むだけでコマンドが動く書き方（!\`…\`）があります。手順の文に直してください`,
+      );
+    const aidc = AIDC_ONLY.exec(t)?.[0];
+    if (aidc)
+      throw new ToolFilesError(
+        `${f} に「${aidc}」とあります。AIDC の中にしかないものなので、普段の Claude Code で使えません。AIDC を使わない手順に直してください（ほかの MCP の道具なら、mcp__<MCP>__<道具> の形で書きます）`,
       );
   }
   return { name, description, dir };

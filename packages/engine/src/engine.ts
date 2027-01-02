@@ -77,7 +77,7 @@ import { backfillAppearance, seedIfEmpty, syncBuiltinSkills } from "./seed.ts";
 import { workflowSize } from "./setting-values.ts";
 import { settingsVersion, settingValue } from "./settings.ts";
 import { macTempDir, ownTmpDir } from "./temp.ts";
-import { stageDrafts, toolsToCheck, watchInstalls } from "./tool-install.ts";
+import { moveOldSkills, stageDrafts, toolsToCheck, watchInstalls } from "./tool-install.ts";
 import { type Caller, callTool, callToolAsync, MANAGER_TOOLS, MEMBER_TOOLS } from "./tools.ts";
 import { purgeExpiredTrash } from "./trash.ts";
 import { copyTree, Tryouts } from "./tryout.ts";
@@ -305,6 +305,7 @@ export class Engine {
     ensureThread(opts.store.db);
     this.recover();
     if (!opts.manual) {
+      this.moved = moveOldSkills(this.ctx);
       this.onMinute();
       this.minuteTimer = setInterval(() => this.onMinute(), 60_000);
       this.minuteTimer.unref?.();
@@ -367,8 +368,13 @@ export class Engine {
     this.bus.emit({ topic: "data" });
   }
 
+  /** 前の版の入れ方のスキルを新しい置き場へ移す（起動ごとに1回。Q139 (8)） */
+  private moved?: Promise<void>;
+
   /** CEOのスキルとプラグインを探し直す。初めから全員が使えるため、社員を動かす前に、後から入れたものも見つける（Q125） */
   private async refreshTools() {
+    this.moved ??= moveOldSkills(this.ctx);
+    await this.moved;
     this.plugins = scanLocalTools(this.ctx, { plugins: await this.opts.agent.listPlugins?.().catch(() => undefined) });
     watchInstalls(this.ctx, this.plugins);
   }

@@ -76,6 +76,21 @@ test("スキルとプラグインは初めから全員が使え、設定・役�
     await expect(win.getByText("保存しました。次の実行から反映します")).toBeVisible();
     await win.getByRole("button", { name: "ツールに戻る" }).click();
     await expect(win.getByText("3件中2件を許可")).toBeVisible();
+    // 自分で入れたものも、使う人を選べる。削除は Claude Code で行う
+    await win.getByRole("button", { name: "スキルを開く" }).click();
+    await sec.getByRole("button", { name: "reviewを開く" }).click();
+    await expect(win.getByText("削除は、Claude Code で行います。")).toBeVisible();
+    await win.getByRole("radio", { name: /選んだ社員・役割/ }).check();
+    await win.getByRole("checkbox", { name: "中村 葵" }).check();
+    await shot(win, "tools-1b-users.png");
+    await win.getByRole("button", { name: "保存", exact: true }).click();
+    await win.getByRole("button", { name: "スキルに戻る" }).click();
+    await expect(sec.getByRole("listitem").filter({ hasText: "review" })).toContainText("中村 葵");
+    await sec.getByRole("button", { name: "reviewを開く" }).click();
+    await win.getByRole("radio", { name: /^全員/ }).check();
+    await win.getByRole("button", { name: "保存", exact: true }).click();
+    await win.getByRole("button", { name: "スキルに戻る" }).click();
+    await expect(sec.getByRole("listitem").filter({ hasText: "review" })).toContainText("全員");
     expect(await api(win, "GET", "/api/claude-tools")).toMatchObject({ allowed: [], off: ["skill:notes"] });
     await win.getByRole("button", { name: "閉じる" }).click();
 
@@ -156,16 +171,20 @@ test("MCP を許可し、操作ごとの許可ルールを決め、お知らせ�
     await notice.getByRole("button", { name: "ツールの設定を開く" }).click();
     const sec = win.getByRole("region", { name: "スキル・プラグイン・MCP" });
     await expect(sec.getByText("新規の MCP が2件あります")).toBeVisible();
-    await expect(sec.getByRole("button", { name: "claude.ai Slackの許可ルールを開く" })).toBeDisabled();
+    await sec.getByRole("button", { name: "claude.ai Slackを開く" }).click();
+    await expect(win.getByRole("button", { name: "claude.ai Slackの許可ルールを開く" })).toBeDisabled();
+    await win.getByRole("button", { name: "MCPに戻る" }).click();
     await sec.getByRole("checkbox", { name: /^すべて許可/ }).click();
     await expect(sec.getByRole("region", { name: "MCP をすべて許可する前の確認" })).toContainText("許可ルールに従って");
     await sec.getByRole("button", { name: "キャンセル", exact: true }).click();
     await sec.getByRole("checkbox", { name: /^claude.ai Slack/ }).check();
     await win.getByRole("button", { name: "保存", exact: true }).click();
-    await expect(sec.getByText("権限モードに従う")).toBeVisible();
+    await expect(win.getByText("保存しました。次の実行から反映します")).toBeVisible();
+    await sec.getByRole("button", { name: "claude.ai Slackを開く" }).click();
+    await expect(win.getByText("権限モードに従う")).toBeVisible();
 
     // 操作ごとに決める
-    await sec.getByRole("button", { name: "claude.ai Slackの許可ルールを開く" }).click();
+    await win.getByRole("button", { name: "claude.ai Slackの許可ルールを開く" }).click();
     const sheet = win.getByRole("dialog", { name: "許可ルール" });
     await expect(sheet.getByRole("tab", { name: "MCP", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(sheet.getByRole("heading", { name: "claude.ai Slack" })).toBeVisible();
@@ -182,7 +201,8 @@ test("MCP を許可し、操作ごとの許可ルールを決め、お知らせ�
     await expect(sheet.getByRole("radio", { name: "search：許可" })).toBeChecked();
     await sheet.getByRole("button", { name: "戻る", exact: true }).click();
     // 開いていた一覧に戻り、まとめが出る
-    await expect(sec.getByText("許可 1件、禁止 1件")).toBeVisible();
+    await sec.getByRole("button", { name: "claude.ai Slackを開く" }).click();
+    await expect(win.getByText("許可 1件、禁止 1件")).toBeVisible();
     await shot(win, "tools-6-mcp.png");
 
     // 社員のルールでは、会社全体の強いルールが優先されることを示す

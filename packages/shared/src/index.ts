@@ -416,6 +416,12 @@ export interface ClaudeTool {
   present: boolean;
   /** CEOがまだ見ていない（新しく見つかったもの） */
   isNew: boolean;
+  /** 使う人（MCP は、人事で役割と社員に付けたものを含む） */
+  audience: ToolAudience;
+  /** 使う人に入るが、役割か社員で外しているため使えない社員 */
+  except: string[];
+  /** CEO が自分で入れたものの、使う人の版（社員が導入したものは ToolInstall の revision を使う） */
+  audienceRevision: number;
 }
 /** 外して使わせなくする種類（初めから全員が使える） */
 export const isOffKind = (k: ToolKind) => k !== "mcp";
@@ -1771,6 +1777,8 @@ export interface ToolResearch {
   cost: string;
   alternatives: string;
   risks: string;
+  /** スキル：下書きを試した社員と結果（v0.166 より前の記録にはない） */
+  trial?: string;
 }
 
 /** 確認した社員の報告（Q139 (7)） */
@@ -1779,15 +1787,17 @@ export interface ToolCheckReport {
   tried: string;
   outcome: string;
   problems: string;
+  /** スキル：AIDC の道具を使わずに、手順を最後まで終えられたか（v0.166 より前の記録にはない） */
+  standalone?: string;
   at: string;
 }
 
 /** 社員が作った・見つけたスキル・プラグイン・MCP（Q139） */
 export interface ToolInstall {
   id: string;
-  /** skill は社員が作ったスキル（会社のスキル置き場からプラグインとして入れる） */
+  /** skill は社員が作ったスキル（~/.claude/skills に置く） */
   kind: ToolKind;
-  /** 入れたあとの権限の名前（plugin:<名前>@<置き場>・mcp:<名前>） */
+  /** 入れたあとの権限の名前（skill:<名前>・plugin:<名前>@<置き場>・mcp:<名前>） */
   capability: ToolCapability;
   name: string;
   version: string;
@@ -1796,7 +1806,9 @@ export interface ToolInstall {
   parts: ToolParts;
   /** サンドボックスの外で、CEO と同じ権限で動くもの。なければ空 */
   outside: string[];
-  /** 前の版から変わったファイル（版を替えるときだけ） */
+  /** スキル：確認したあとに、~/.claude/skills の中身が書き換わった（社員は確認した版を使い続ける） */
+  edited: boolean;
+  /** 前の版から変わったファイル（版を替えるときと、中身が書き換わったとき） */
   changes: { added: string[]; changed: string[]; removed: string[] } | null;
   previousVersion: string | null;
   research: ToolResearch | null;

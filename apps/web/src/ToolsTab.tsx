@@ -12,7 +12,7 @@ import { splitGithubCapability, TOOL_KIND_LABEL, TOOL_KINDS, toolCapability } fr
 import { type ReactNode, useId, useState } from "react";
 import { CAPS } from "./AccessTab.tsx";
 import { call, errorText, useLive } from "./api.ts";
-import { type ToolsDraft, toolOn, useClaudeTools } from "./ClaudeTools.tsx";
+import { installOf, pending, type ToolsDraft, toolOn, useClaudeTools } from "./ClaudeTools.tsx";
 import { useApp } from "./context.tsx";
 import { ExpoSettings } from "./ExpoGo.tsx";
 import { GithubSettings } from "./GithubSettings.tsx";
@@ -21,7 +21,7 @@ import { IosSetup } from "./IosSetup.tsx";
 import { IphoneSettings, Row } from "./IphoneApp.tsx";
 import { capabilityLabel } from "./labels.ts";
 import type { TabProps } from "./Settings.tsx";
-import { InstallsRow } from "./ToolInstalls.tsx";
+import { useToolInstalls } from "./ToolInstalls.tsx";
 import { ToolSection } from "./ToolSection.tsx";
 import { UnitySettings } from "./UnityApp.tsx";
 import { Notice, OpenRow, SectionHead, WithMore } from "./ui.tsx";
@@ -85,8 +85,9 @@ export function ToolsTab({
   set,
   skills,
   onOpen,
-}: TabProps & { skills: ToolsDraft | undefined; onOpen(v: ToolId | ToolKind | "installs"): void }) {
+}: TabProps & { skills: ToolsDraft | undefined; onOpen(v: ToolId | ToolKind): void }) {
   const claude = useClaudeTools();
+  const installs = useToolInstalls();
   const picked = skills ?? claude.data;
   const id = useId();
   const ready = useReady();
@@ -178,13 +179,21 @@ export function ToolsTab({
       <section className="section">
         <SectionHead
           title="スキル・プラグイン・MCP"
-          note="あなたの Claude Code にあるスキルとプラグインは、初めから全員が使えます。MCP は選んだものだけを許可します。"
+          note="あなたの Claude Code にあるものです。社員が使えるものと、使う人を決めます。"
         />
         <Notice text={claude.error} />
         {claude.data &&
           TOOL_KINDS.map((k) => {
             const all = claude.data?.tools.filter((x) => x.kind === k) ?? [];
-            const ok = all.filter((x) => picked && toolOn(picked, k, x.name)).length;
+            const staff = all.map((x) => installOf(installs.data, toolCapability(k, x.name)));
+            const ok = all.filter((x, i) => picked && toolOn(picked, k, x.name) && !pending(staff[i])).length;
+            const count = (s: string) => staff.filter((t) => t?.status === s).length;
+            const tags = [
+              ["使う人の決定待ち", count("checked")],
+              ["停止中", count("held")],
+              ["中身の変更あり", staff.filter((t) => t?.edited && !pending(t)).length],
+              ["確認中", count("checking")],
+            ] as const;
             const fresh = all.filter((x) => x.isNew).length;
             return (
               <OpenRow
@@ -196,10 +205,17 @@ export function ToolsTab({
                 onOpen={() => onOpen(k)}
               >
                 {fresh > 0 && <span className="tool-tag">新規{fresh}件</span>}
+                {tags.map(
+                  ([label, n]) =>
+                    n > 0 && (
+                      <span key={label} className="tool-tag">
+                        {label} {n}件
+                      </span>
+                    ),
+                )}
               </OpenRow>
             );
           })}
-        <InstallsRow onOpen={() => onOpen("installs")} />
       </section>
       <section className="section">
         <SectionHead

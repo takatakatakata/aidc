@@ -1,4 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeToolInstaller } from "@aidc/agent";
@@ -8,21 +18,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hasCapability } from "../src/claude-tools.ts";
 import {
   acceptHeldTool,
+  changeOwnAudience,
   changeToolAudience,
+  claudeToolsView,
   createProject,
   decideRequest,
   Engine,
+  moveOldSkills,
   notices,
   queries,
   removeTool,
   requestProject,
+  scanLocalTools,
+  setCompanyTools,
   settingsOf,
   toolInstalls,
   updateSettings,
 } from "../src/index.ts";
 import { grantCapability } from "../src/ops.ts";
 import { capabilitiesOf, judge } from "../src/permissions.ts";
-import { readSkillDraft } from "../src/tool-files.ts";
+import { AIDC_TOOL_NAMES, digestOf, fileMap, readSkillDraft } from "../src/tool-files.ts";
+import { MANAGER_TOOLS, MEMBER_TOOLS } from "../src/tools.ts";
 import { callerDir } from "../src/workspaces.ts";
 import { type Action, type Turn, TurnConnector } from "./turns.ts";
 
@@ -36,7 +52,7 @@ beforeEach(() => {
 afterEach(() => void vi.unstubAllEnvs());
 
 const SKILL = "---\nname: release-notes\ndescription: 変更点をお知らせの文にする。リリースのときに使う\n---\n手順\n";
-const SKILL_CAP = "plugin:release-notes@aidc-skills";
+const SKILL_CAP = "skill:release-notes";
 const PLUGIN_CAP = "plugin:design-tokens@claude-plugins-official";
 const RESEARCH = {
   purpose: "色をそろえる",
@@ -47,6 +63,7 @@ const RESEARCH = {
   alternatives: "自分で書く",
   risks: "server.mjs を読んだ",
 };
+const TRIAL = { trial: "@tester が1回試し、手直しがなくなった" };
 const OK = { result: "ok", tried: "3画面を作った", outcome: "ずれが7から0になった", problems: "なし" };
 
 async function setup() {
@@ -202,6 +219,15 @@ describe("スキルの下書き", () => {
     const linked = dir({ "SKILL.md": SKILL });
     symlinkSync("/etc", join(linked, "etc"));
     expect(() => readSkillDraft(linked)).toThrow("リンク");
+  });
+
+  it("AIDC の道具に頼る手順を断る。ほかの MCP の道具と、似た言葉は断らない", () => {
+    for (const t of ["mcp__aidc__submit_report で報告する", "check_in_browser で開く", "aidc-tools:other を読む"])
+      expect(() => readSkillDraft(dir({ "SKILL.md": `${SKILL}${t}\n` }))).toThrow("普段の Claude Code で使えません");
+    for (const t of ["mcp__gdocs__read_document で読む", "submit_report_v2 を呼ぶ", "報告を書く"])
+      expect(readSkillDraft(dir({ "SKILL.md": `${SKILL}${t}\n` })).name).toBe("release-notes");
+    const names = [...MANAGER_TOOLS, ...MEMBER_TOOLS].map((t) => t.name);
+    expect(names.filter((n) => !AIDC_TOOL_NAMES.includes(n))).toEqual([]);
   });
 
   it("依頼に付けた下書きは、導入せずに、その担当のその作業にだけ写しを渡す", async () => {
@@ -471,47 +497,284 @@ describe("使う人の決定", () => {
 });
 
 describe("社員が作ったスキル", () => {
-  it("会社のスキル置き場から入れ、直したら版を上げて、変わった所を示して替える", async () => {
+  const place = () => join(home, ".claude", "skills", "release-notes");
+  const body = (dir: string) => readFileSync(join(dir, "SKILL.md"), "utf8");
+  const inspect = (version: string) => ({ tool: "inspect_tool", input: { kind: "skill", path: "skills/rn", version } });
+  type T = Awaited<ReturnType<typeof setup>>;
+  const redo = (t: T, step = 1) =>
+    t.act(t.boss.handle, { tool: "review_work", input: { step, decision: "return", comment: "続き" } });
+  /** 調べて申請し、許可するところまで */
+  const install = async (t: T, version = "0.1.0") => {
+    await t.act(t.maker.handle, inspect(version));
+    await redo(t);
+    const r = await t.act(t.maker.handle, {
+      tool: "request_tool_install",
+      input: { name: "release-notes", tester: t.tester.handle, ...RESEARCH, ...TRIAL },
+    });
+    await t.decide("tool_install", { decision: "approve" });
+    return r;
+  };
+  const started = async () => {
     const t = await setup();
     t.draft();
     await t.ask(1);
-    const inspect = (version: string) => ({
-      tool: "inspect_tool",
-      input: { kind: "skill", path: "skills/rn", version },
+    return t;
+  };
+  /** 確認が終わり、全員が使っている */
+  const using = async () => {
+    const t = await started();
+    await install(t);
+    await t.accept(1);
+    await t.act(t.tester.handle, {
+      tool: "report_tool_check",
+      input: { name: "release-notes", ...OK, standalone: "終えられた" },
     });
-    const redo = () =>
-      t.act(t.boss.handle, { tool: "review_work", input: { step: 1, decision: "return", comment: "続き" } });
-    const ask = () => ({
-      tool: "request_tool_install",
-      input: { name: "release-notes", tester: t.tester.handle, ...RESEARCH },
-    });
-    await t.act(t.maker.handle, inspect("0.1.0"));
-    await redo();
-    await t.act(t.maker.handle, ask());
-    await t.decide("tool_install", { decision: "approve" });
+    await t.decide("tool_use", { decision: "approve", audience: { to: "all" } });
+    return t;
+  };
+  const given = (t: T) => {
+    const d = t.last()?.claudeTools?.pluginDirs[0];
+    return d ? join(d, "skills", "release-notes") : "";
+  };
+
+  it("CEO のスキルと同じ置き場に入れ、直したら版を上げて、変わった所を示して替える", async () => {
+    const t = await started();
+    await install(t);
+    expect(body(place())).toBe(SKILL);
     expect(t.can(t.tester.id)).toContain(SKILL_CAP);
-    expect(t.list()[0]).toMatchObject({ kind: "skill", outside: [], parts: { skills: 1, mcp: 0 } });
+    expect(t.can(t.maker.id)).not.toContain(SKILL_CAP);
+    expect(t.list()[0]).toMatchObject({
+      kind: "skill",
+      capability: SKILL_CAP,
+      source: "~/.claude/skills/release-notes",
+      outside: [],
+      parts: { skills: 1, mcp: 0 },
+      research: TRIAL,
+    });
+    // Claude Code の導入のコマンドは使わない
+    expect(t.installer.log).toEqual([]);
 
     t.draft("直した手順");
-    await redo();
+    await redo(t);
     const [same, up] = await t.act(t.maker.handle, inspect("0.1.0"), inspect("0.2.0"));
     expect(same).toContain("版の番号を上げて");
-    expect(up).toContain("変更 2");
-    await redo();
-    await t.act(t.maker.handle, ask());
+    expect(up).toContain("変更 1");
+    await redo(t);
+    await t.act(t.maker.handle, {
+      tool: "request_tool_install",
+      input: { name: "release-notes", tester: t.tester.handle, ...RESEARCH, ...TRIAL },
+    });
     expect(t.open("tool_install")?.toolInstall).toMatchObject({
       previousVersion: "0.1.0",
-      changes: { changed: [".claude-plugin/plugin.json", "skills/release-notes/SKILL.md"] },
+      changes: { changed: ["SKILL.md"] },
     });
     await t.decide("tool_install", { decision: "approve" });
     expect(t.list().map((x) => [x.version, x.status])).toEqual([
       ["0.2.0", "checking"],
       ["0.1.0", "removed"],
     ]);
+    expect(body(place())).toContain("直した手順");
+    // 途中の写しを残さない
+    expect(readdirSync(join(home, ".claude", "skills"))).toEqual(["release-notes"]);
 
-    // 最後の1つを削除したら、置き場の登録も CEO の Claude Code に残さない
     await removeTool(t.ctx, t.list()[0]?.id ?? "", t.list()[0]?.revision);
-    expect(t.installer.log.slice(-2)).toEqual([`外す ${SKILL_CAP.slice(7)}`, "置き場を外す aidc-skills"]);
+    expect(existsSync(place())).toBe(false);
+    expect(claudeToolsView(t.db).tools).toEqual([]);
+  });
+
+  it("下書きを試した結果と、AIDC の道具を使わずに終えられたかを書かせる。呼び方は CEO のスキルと同じ", async () => {
+    const t = await started();
+    await t.act(t.maker.handle, inspect("0.1.0"));
+    await redo(t);
+    const [no, ok] = await t.act(
+      t.maker.handle,
+      {
+        tool: "request_tool_install",
+        input: { name: "release-notes", tester: t.tester.handle, ...RESEARCH },
+      },
+      {
+        tool: "request_tool_install",
+        input: { name: "release-notes", tester: t.tester.handle, ...RESEARCH, ...TRIAL },
+      },
+    );
+    expect(no).toContain("trial");
+    expect(ok).toContain("申請しました");
+    await t.decide("tool_install", { decision: "approve" });
+    await t.accept(1);
+    const [bad, good] = await t.act(
+      t.tester.handle,
+      { tool: "report_tool_check", input: { name: "release-notes", ...OK } },
+      { tool: "report_tool_check", input: { name: "release-notes", ...OK, standalone: "終えられた" } },
+    );
+    expect(bad).toContain("standalone");
+    expect(good).toContain("届けました");
+    expect(t.last()?.prompt).toContain("「aidc-tools:release-notes」と呼びます");
+    expect(t.list()[0]?.report?.standalone).toBe("終えられた");
+  });
+
+  it("呼び出しの書式が崩れた申請は、ほかの申請の中身が混ざるため、CEO に届けない", async () => {
+    const t = await started();
+    await t.act(t.maker.handle, inspect("0.1.0"));
+    await redo(t);
+    const broken = {
+      ...TRIAL,
+      trial: 'よい</trial>\n</invoke>\n<invoke name="request_tool_install">\n<parameter name="name">x',
+    };
+    const [no] = await t.act(t.maker.handle, {
+      tool: "request_tool_install",
+      input: { name: "release-notes", tester: t.tester.handle, ...RESEARCH, ...broken },
+    });
+    expect(no).toContain("1件だけで");
+    expect(t.open("tool_install")).toBeUndefined();
+  });
+
+  it("CEO のスキルと同じ名前のものは、調べるときも許可したときも上書きしない", async () => {
+    const t = await started();
+    mkdirSync(place(), { recursive: true });
+    writeFileSync(join(place(), "SKILL.md"), "CEOのもの");
+    const [no] = await t.act(t.maker.handle, inspect("0.1.0"));
+    expect(no).toContain("別の名前");
+    // 申請のあとに、CEO が同じ名前のスキルを入れた
+    rmSync(place(), { recursive: true });
+    await redo(t);
+    await t.act(t.maker.handle, inspect("0.1.0"));
+    await redo(t);
+    await t.act(t.maker.handle, {
+      tool: "request_tool_install",
+      input: { name: "release-notes", tester: t.tester.handle, ...RESEARCH, ...TRIAL },
+    });
+    mkdirSync(place(), { recursive: true });
+    writeFileSync(join(place(), "SKILL.md"), "CEOのもの");
+    await expect(t.decide("tool_install", { decision: "approve" })).rejects.toThrow("同じ名前");
+    expect(body(place())).toBe("CEOのもの");
+    expect(t.list()).toEqual([]);
+    expect(t.open("tool_install")).toBeDefined();
+  });
+
+  it("置き場の中身が書き換わっても、社員には確認した版を渡し、CEO が決めてから替える", async () => {
+    const t = await using();
+    await t.accept(2);
+    writeFileSync(join(place(), "SKILL.md"), `${SKILL}CEOが直した\n`);
+    let seen = "";
+    const run = t.agent.run.bind(t.agent);
+    t.agent.run = (r) => {
+      const d = r.claudeTools?.pluginDirs[0];
+      seen = d ? body(join(d, "skills", "release-notes")) : "";
+      return run(r);
+    };
+    await t.act(t.maker.handle);
+    expect(seen).toBe(SKILL);
+    expect(given(t)).toContain("aidc-tools");
+    expect(notices(t.db).filter((n) => n.body.includes("書き換わりました"))).toHaveLength(1);
+    expect(t.list()[0]).toMatchObject({ status: "using", edited: true, changes: { changed: ["SKILL.md"] }, note: "" });
+    // 見たあとにまた変わっていたら、見直してもらう
+    const rev = t.list()[0]?.revision;
+    writeFileSync(join(place(), "SKILL.md"), `${SKILL}もう一度直した\n`);
+    expect(() => acceptHeldTool(t.ctx, t.list()[0]?.id ?? "", rev)).toThrow();
+    acceptHeldTool(t.ctx, t.list()[0]?.id ?? "", t.list()[0]?.revision);
+    expect(t.list()[0]).toMatchObject({ status: "using", edited: false, version: "0.1.0" });
+    await redo(t, 3);
+    await t.act(t.maker.handle);
+    expect(seen).toContain("もう一度直した");
+    expect(body(place())).toContain("もう一度直した");
+  });
+
+  it("前の入れ方（プラグイン）のスキルは、新しい置き場へ移し、使う人と外した設定を引き継ぐ", async () => {
+    const t = await using();
+    // v0.165 の形に戻す
+    const old = join(home, ".claude", "plugins", "cache", "aidc-skills", "release-notes", "0.1.0");
+    mkdirSync(join(old, ".claude-plugin"), { recursive: true });
+    writeFileSync(join(old, ".claude-plugin", "plugin.json"), '{"name":"release-notes","version":"0.1.0"}');
+    cpSync(place(), join(old, "skills", "release-notes"), { recursive: true });
+    rmSync(place(), { recursive: true });
+    const files = fileMap(old);
+    const cap = "plugin:release-notes@aidc-skills";
+    t.db
+      .prepare("UPDATE tool_installs SET capability = ?, dir = ?, files = ?, digest = ?")
+      .run(cap, old, JSON.stringify(files), digestOf(files));
+    t.db.prepare("UPDATE claude_tools SET kind = 'plugin', name = 'release-notes@aidc-skills'").run();
+    t.db.prepare("UPDATE employees SET tools_off = ? WHERE id = ?").run(JSON.stringify([cap]), t.other.id);
+    await moveOldSkills(t.ctx);
+    expect(body(place())).toBe(SKILL);
+    expect(t.list()[0]).toMatchObject({ capability: SKILL_CAP, status: "using", version: "0.1.0" });
+    expect(t.can(t.maker.id)).toContain(SKILL_CAP);
+    expect(t.can(t.other.id)).not.toContain(SKILL_CAP);
+    expect(claudeToolsView(t.db).tools.map((x) => `${x.kind}:${x.name}`)).toEqual([SKILL_CAP]);
+    expect(t.installer.log).toEqual(["外す release-notes@aidc-skills", "置き場を外す aidc-skills"]);
+  });
+});
+
+describe("CEO が自分で入れたものの使う人", () => {
+  const own = async () => {
+    const t = await setup();
+    const dir = join(home, ".claude", "skills", "slides");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "SKILL.md"), "---\nname: slides\ndescription: 資料\n---\n");
+    scanLocalTools(t.ctx);
+    t.db.prepare("INSERT INTO claude_tools (kind, name, present) VALUES ('mcp', 'notes', 1)").run();
+    setCompanyTools(t.ctx, { allowed: ["mcp:notes"], off: [], version: settingsOf(t.db).version });
+    const tool = (name: string) => {
+      const x = claudeToolsView(t.db).tools.find((y) => y.name === name);
+      if (!x) throw new Error(name);
+      return x;
+    };
+    const has = (id: string, c: Capability) =>
+      hasCapability(t.db, capabilitiesOf(t.db, { employeeId: id, runId: null }), c);
+    const set = (c: string, audience: NonNullable<DecisionInput["audience"]>, revision?: number) =>
+      changeOwnAudience(t.ctx, {
+        capability: c,
+        audience,
+        revision: revision ?? tool(c.slice(c.indexOf(":") + 1)).audienceRevision,
+      });
+    return { ...t, tool, has, set };
+  };
+
+  it("スキル：初めは全員。選んだ社員・役割だけにでき、外している人を示す", async () => {
+    const t = await own();
+    expect(t.tool("slides")).toMatchObject({ audience: { all: true }, except: [] });
+    t.set("skill:slides", { to: "pick", employees: [t.other.id] });
+    expect(t.has(t.other.id, "skill:slides")).toBe(true);
+    expect(t.has(t.maker.id, "skill:slides")).toBe(false);
+    expect(() => t.set("skill:slides", { to: "all" }, 0)).toThrow();
+    expect(() => t.set("skill:slides", { to: "project" })).toThrow("プロジェクト");
+    expect(() => changeOwnAudience({ ...t.ctx, device: "iPhone" }, {})).toThrow("PC");
+    // 権限の申請を認めると、使う人に加わる
+    grantCapability(t.ctx, {
+      scope: "employee",
+      runId: t.runId,
+      employeeId: t.maker.id,
+      departmentId: "",
+      capability: "skill:slides",
+    });
+    expect(t.tool("slides").audience.employees).toEqual([t.other.id, t.maker.id]);
+    t.set("skill:slides", { to: "all" });
+    t.db.prepare("UPDATE employees SET tools_off = '[\"skill:slides\"]' WHERE id = ?").run(t.maker.id);
+    expect(t.tool("slides")).toMatchObject({ audience: { all: true }, except: [t.maker.id] });
+    // 1人ずつ選ぶと、外した印が消えて使える
+    t.set("skill:slides", { to: "pick", employees: [t.maker.id] });
+    expect(t.has(t.maker.id, "skill:slides")).toBe(true);
+  });
+
+  it("MCP：人事で付けたものと同じ設定。どちらから変えても両方に出る", async () => {
+    const t = await own();
+    t.db.prepare("UPDATE employees SET capabilities = '[\"mcp:*\"]' WHERE id = ?").run(t.other.id);
+    expect(t.tool("notes").audience).toMatchObject({ all: false, employees: [t.other.id] });
+    t.set("mcp:notes", { to: "pick", employees: [t.maker.id], roles: [t.tester.roleId] });
+    expect(queries.employeeDetail(t.db, t.maker.id)?.capabilities).toContain("mcp:notes");
+    expect(queries.role(t.db, t.tester.roleId ?? "")?.tools).toContain("mcp:notes");
+    expect(t.has(t.maker.id, "mcp:notes")).toBe(true);
+    expect(t.has(t.tester.id, "mcp:notes")).toBe(true);
+    // 選ばなかったら、「MCP（すべて）」の人にも渡さない
+    if (t.other.roleId !== t.tester.roleId) expect(t.has(t.other.id, "mcp:notes")).toBe(false);
+    // 人事で付けた人も、使える人として出る
+    t.db.prepare("UPDATE employees SET capabilities = '[\"mcp:notes\"]' WHERE id = ?").run(t.boss.id);
+    expect(t.has(t.boss.id, "mcp:notes")).toBe(true);
+    expect(t.tool("notes").audience.employees).toContain(t.boss.id);
+    t.set("mcp:notes", { to: "all" });
+    expect(t.has(t.other.id, "mcp:notes")).toBe(true);
+    t.set("mcp:notes", { to: "pick", employees: [t.maker.id] });
+    expect(t.has(t.boss.id, "mcp:notes")).toBe(false);
+    expect(t.has(t.tester.id, "mcp:notes")).toBe(false);
   });
 });
 

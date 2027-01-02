@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -91,7 +91,12 @@ test("社員が作ったスキルとプラグイン：PC で導入を許可し�
     await expect(plugin.getByText("サンドボックスの外で動くものは、この Mac")).toBeVisible();
     await plugin.scrollIntoViewIfNeeded();
     await shot("install-1-plugin.png");
-    await card(/スキル「release-notes」を導入する/).scrollIntoViewIfNeeded();
+    const skillAsk = card(/スキル「release-notes」を導入する/);
+    await expect(
+      skillAsk.getByText("~/.claude/skills/release-notes（あなたが自分で入れたスキルと同じ場所）"),
+    ).toBeVisible();
+    await expect(skillAsk.getByText("使えます（AIDC の道具の名前は含まれていません）")).toBeVisible();
+    await skillAsk.scrollIntoViewIfNeeded();
     await shot("install-2-skill.png");
 
     // スマホ：内容は見られるが、許可は PC だけ
@@ -133,16 +138,24 @@ test("社員が作ったスキルとプラグイン：PC で導入を許可し�
         (await api<Installed[]>(win, "GET", "/api/tool-installs")).map((t) => `${t.name}:${t.status}`).sort(),
       )
       .toEqual(["design-tokens:checking", "release-notes:checking"]);
-    // 設定 › ツール：確認が終わるまで「確認中」
-    const openInstalls = async () => {
+    // スキルは、CEO のスキルと同じ場所に置かれる
+    expect(existsSync(join(dataDir, "cchome", ".claude", "skills", "release-notes", "SKILL.md"))).toBe(true);
+    // 設定 › ツール：スキルはスキルの一覧に、プラグインはプラグインの一覧に出て、確認が終わるまで「確認中」
+    const list = win.getByRole("region", { name: "スキル・プラグイン・MCP" });
+    const openTools = async () => {
       await toolbar(win).getByRole("button", { name: "設定" }).click();
       await win.getByRole("tab", { name: "ツール", exact: true }).click();
-      await win.getByRole("button", { name: "社員が導入したものを開く" }).click();
     };
-    await openInstalls();
-    const installs = win.getByRole("region", { name: "社員が導入したもの" });
-    await expect(installs.getByRole("row", { name: /release-notes/ })).toBeVisible();
-    await expect(installs.getByText("確認中")).toHaveCount(2);
+    await openTools();
+    await expect(win.getByText("確認中 1件")).toHaveCount(2);
+    await shot("install-4-tools.png");
+    await win.getByRole("button", { name: "スキルを開く" }).click();
+    const row = (name: string) => list.getByRole("listitem").filter({ hasText: name });
+    await expect(row("release-notes")).toContainText("確認中");
+    await expect(row("release-notes")).toContainText("中村 葵 だけ");
+    await expect(row("release-notes").getByRole("checkbox")).toBeDisabled();
+    await list.getByRole("button", { name: /^プラグイン/ }).click();
+    await expect(row("design-tokens")).toContainText("確認中");
     await shot("install-4-list.png");
     rmSync(hold);
 
@@ -164,19 +177,30 @@ test("社員が作ったスキルとプラグイン：PC で導入を許可し�
     await expect.poll(async () => (await open("tool_use")).length).toBe(0);
 
     // 設定で、使う人を変え、削除する（記録は残る）
-    await openInstalls();
-    await expect(installs.getByRole("row", { name: /release-notes.*使用中.*山本 大和/ })).toBeVisible();
-    await installs.getByRole("button", { name: "release-notesを開く" }).click();
+    await openTools();
+    await win.getByRole("button", { name: "スキルを開く" }).click();
+    await expect(row("release-notes")).toContainText("山本 大和");
+    await expect(row("release-notes").getByRole("checkbox")).toBeChecked();
+    await list.getByRole("button", { name: "release-notesを開く" }).click();
+    await expect(
+      win.getByRole("tabpanel", { name: "ツール" }).getByText("終えられた。AIDC の道具は使わず"),
+    ).toBeVisible();
     await win.getByRole("radio", { name: /^全員/ }).check();
     await shot("install-6-detail.png");
     await win.getByRole("button", { name: "保存", exact: true }).click();
-    await win.getByRole("button", { name: "社員が導入したものに戻る" }).click();
-    await expect(installs.getByRole("row", { name: /release-notes.*使用中.*全員/ })).toBeVisible();
-    await installs.getByRole("button", { name: "design-tokensを開く" }).click();
+    await win.getByRole("button", { name: "スキルに戻る" }).click();
+    await expect(row("release-notes")).toContainText("全員");
+    await list.getByRole("button", { name: /^プラグイン/ }).click();
+    await list.getByRole("button", { name: "design-tokens@claude-plugins-officialを開く" }).click();
     await win.getByRole("button", { name: "削除", exact: true }).click();
     await win.getByRole("button", { name: "削除する" }).click();
-    await win.getByRole("button", { name: "社員が導入したものに戻る" }).click();
-    await expect(installs.getByRole("row", { name: /design-tokens.*削除済み.*なし/ })).toBeVisible();
+    // 削除すると、一覧に戻る
+    await expect(list).toBeVisible();
+    await expect(row("design-tokens")).toHaveCount(0);
+    await list.getByRole("button", { name: "削除済みの記録を見る（1件）" }).click();
+    const gone = win.getByRole("region", { name: "削除済みのプラグイン" });
+    await gone.getByRole("button", { name: "design-tokensを開く" }).click();
+    await expect(win.getByText("削除済み", { exact: false }).first()).toBeVisible();
     await shot("install-7-removed.png");
   } finally {
     await app.close();

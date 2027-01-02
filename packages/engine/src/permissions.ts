@@ -19,7 +19,7 @@ import {
 import { defaultTools, toolAllowed, toolLabel, toolList } from "./claude-tools.ts";
 import { capGithub, githubEnabled, repoSetting } from "./connections.ts";
 import { settingValue } from "./setting-values.ts";
-import { gateAllows, gatedTools, gateOf, roleIdOf } from "./tool-gate.ts";
+import { gateAllows, gateOf, gatesOf, roleIdOf } from "./tool-gate.ts";
 import { all, one } from "./util.ts";
 
 // 権限（要件 Q110「権限の持ち方」・Q111「権限が足りないとき」・Q114「外部への送信」、T2）。
@@ -187,12 +187,17 @@ export function effectiveCapabilities(
     from?.delete("employee");
     if (from?.size === 0) found.delete(c);
   }
-  // 社員が足したもの（Q139）は、使う人に入っている人だけが使える。CEO がこのプロジェクトで認めたものも使える
+  // 使う人を決めたもの（Q125・Q139）は、そこに入っている人だけが使える。CEO がこのプロジェクトで認めたものと、
+  // 役割か社員に付けた MCP も使える
   const grants = o.runId ? runGrants(db, o.runId, o.employeeId) : [];
   const who = { employeeId: o.employeeId, roleId: roleIdOf(db, o.employeeId), runId: o.runId };
-  const gates = gatedTools(db).map((g) => ({
+  const gates = gatesOf(db).map((g) => ({
     c: g.capability,
-    ok: gateAllows(g, who, grants.includes(g.capability)),
+    ok: gateAllows(
+      g,
+      who,
+      grants.includes(g.capability) || (g.capability.startsWith("mcp:") && found.has(g.capability)),
+    ),
     trial: g.status !== "using",
   }));
   const shut = gates.filter((g) => !g.ok).map((g) => g.c);
@@ -201,7 +206,8 @@ export function effectiveCapabilities(
   add(o.extra ?? [], "project");
   // MCP は付いた人だけが使えるものなので、使う人に入っていれば付いたものとして扱う
   for (const g of gates)
-    if (g.ok && g.c.startsWith("mcp:") && !role.off.includes(g.c)) add([g.c], g.trial ? "project" : "company");
+    if (g.ok && g.c.startsWith("mcp:") && !role.off.includes(g.c) && !found.has(g.c))
+      add([g.c], g.trial ? "project" : "company");
   // 「すべて」の MCP を持つ人にも、使う人に入っていないものは渡さない
   const wide = found.get("mcp:*");
   if (wide && shut.some((c) => c.startsWith("mcp:"))) {
@@ -278,8 +284,7 @@ export function judgeText(r: JudgeReason) {
       "設定 › ツールの GitHub で、このリポジトリを登録していないか、段階の上限を超えています（CEOが設定を変えない限り使えません）",
     app: "設定 › ツールで、アプリ全体で止めている操作です（CEOが設定を変えない限り使えません）",
     tools: "設定 › ツールの「スキル・プラグイン・MCP」で、社員に使わせていません（CEOが設定を変えない限り使えません）",
-    checking:
-      "社員が導入したもので、確認が済んでいないか、止まっています（確認のあとに、CEOが使う人を決めるまで使えません）",
+    checking: "導入したあとの確認が済んでいないか、止まっています（確認のあとに、CEOが使う人を決めるまで使えません）",
     external: "設定 › 権限で、外部への送信を止めています（CEOが設定を変えない限り使えません）",
   }[r];
 }

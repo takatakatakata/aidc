@@ -2169,7 +2169,7 @@
 
 <section id="m28">
   <h2>M28 社員の道具と権限を、仕事に合わせて整える</h2>
-  <p>状態：CEO の4つの要望（2027年1月1日）から案を作り（<code>docs/proposals/staff-tools.md</code>）、CEO が確認した。段階A の要件定義書 v0.160（<a href="../requirements/aidc-requirements.html#Q138">Q138</a>・<a href="../requirements/aidc-requirements.html#Q139">Q139</a> と、Q045・Q069・Q110・Q111・Q123・Q125・Q135 の直し）と、画面の見本（<code>docs/proposals/staff-tools-mock.html</code>）を作った。CEO が確認した。段階B（要件 v0.161）、段階C（要件 v0.162）、段階D（要件 v0.163）、段階E（要件 v0.164）を作った。段階F（要件 v0.165）の通しの確認を終えた。CEO の指示で、0.1.62 として公開した（2027年1月2日）。公開のあとの CEO の指摘で、段階G を足した。見本 <code>docs/proposals/tool-list-mock.html</code> の CEO の確認を待っている。</p>
+  <p>状態：CEO の4つの要望（2027年1月1日）から案を作り（<code>docs/proposals/staff-tools.md</code>）、CEO が確認した。段階A の要件定義書 v0.160（<a href="../requirements/aidc-requirements.html#Q138">Q138</a>・<a href="../requirements/aidc-requirements.html#Q139">Q139</a> と、Q045・Q069・Q110・Q111・Q123・Q125・Q135 の直し）と、画面の見本（<code>docs/proposals/staff-tools-mock.html</code>）を作った。CEO が確認した。段階B（要件 v0.161）、段階C（要件 v0.162）、段階D（要件 v0.163）、段階E（要件 v0.164）を作った。段階F（要件 v0.165）の通しの確認を終えた。CEO の指示で、0.1.62 として公開した（2027年1月2日）。公開のあとの CEO の指摘で、段階G を足した。見本 <code>docs/proposals/tool-list-mock.html</code> を CEO が確認し、段階G（要件 v0.166）を作って、実際の AI で確かめた。公開はまだ。</p>
   <p>ねらい：仕事に要る権限とスキルを、始める前にそろえる。CEO は、相談役に頼むか、届いた確認に答えるだけで済む。</p>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">段階</th><th scope="col">内容</th><th scope="col">完了の条件</th></tr></thead>
@@ -2226,6 +2226,14 @@
     <li>2回目では、下書きを試した社員が「予定の廃止が、もう終わったように読める」と見つけ、導入の前に計画を直して書き直した。</li>
     <li>直した所：(1) 最後のスキルを削除しても、会社のスキル置き場の登録が CEO の Claude Code に残っていた。空になったら外す。(2) 部長が計画書に「導入の申請のときに使う人を選んでください」と書いていた。使う人を決めるのは確認のあとだと、指示文に書いた。(3) 社員はほかの社員の@IDを知る手段がなく、作った本人が確認していた。候補を <code>inspect_tool</code> の結果と断りの文に示し、部長の依頼にも@IDを書かせる。3回目で、別の社員が確かめることを見た。</li>
     <li>まだ確かめていないこと：公式の置き場のプラグインと MCP の、本物の導入。CEO の許可がスキル1つだったため行っていない。プラグインの導入は、同じコマンドで置き場の指定だけが違う。MCP は別のコマンド（<code>claude mcp add</code>）で、呼び方を単体試験で確かめただけ。最初に使うときに確かめる。</li>
+  </ul>
+  <h3>段階G の結果（2027年1月2日）</h3>
+  <ul>
+    <li>設定 › ツールの「社員が導入したもの」をなくし、スキル・プラグイン・MCP の3つの一覧にまとめた。だれが入れたかにかかわらず、同じ「開く」から使う人を決められる。社員が導入したもので、確認中・使う人の決定待ち・停止中のものだけ、状態を示して上に置く。</li>
+    <li>社員が作ったスキルは、プラグインの形に包まず <code>~/.claude/skills/&lt;名前&gt;</code> に置く。同じ名前のスキルがあるときは上書きしない。CEO がその中身を直したときは、社員には確認した版を渡し続け、CEO が「新しい中身を使う」を選ぶと替わる。前の入れ方のスキルは、起動したときに新しい置き場へ移す。</li>
+    <li>実際の AI（<code>spikes/m28/t4-install.mjs</code>、1回。仮の設定フォルダーを使い、CEO の Claude Code には触れていない）で、スキル <code>release-notes</code> を作り、試し、入れ、別の社員が AIDC の道具を使わずに終えられるかも確かめ、CEO が使う人を決めたあと、そのスキルで別の社員がお知らせのページを作って終わった。できた <code>SKILL.md</code> を、AIDC を介さない <code>claude -p</code> に仮のプロジェクトの <code>.claude/skills</code> から読ませると、スキルの名前を言わなくても使われ、決まりどおりのお知らせ文ができた。</li>
+    <li>直した所：社員が2件の申請を同時に書いたとき、道具の呼び出しの書式が崩れ、<code>release-notes</code> の申請に <code>design-tokens</code> の説明が混ざったまま CEO に届いた。書式の切れ端が混ざった申請と確認の結果は断り、1件ずつ書き直させる。直したあとの動きは単体試験で確かめた（実際の AI では、同じ崩れを起こせないため確かめていない）。</li>
+    <li>まだ確かめていないこと：CEO の実際の <code>~/.claude/skills</code> に置くこと。置く・替える・削除する処理は、仮のフォルダーで確かめた。</li>
   </ul>
 </section>
 

@@ -1,23 +1,27 @@
 import {
   type CeoRequest,
+  type ClaudeTool,
   type DecisionInput,
   type Org,
   type Role,
   TOOL_INSTALL_STATUS_LABEL,
   TOOL_KIND_LABEL,
+  type ToolAudience,
   type ToolInstall,
+  type ToolKind,
   type ToolParts,
+  toolCapability,
 } from "@aidc/shared";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { personName, when } from "./labels.ts";
 import { useRoles } from "./Personnel.tsx";
 import { isPhone } from "./phone.ts";
-import { ActionButtons, ActionPlace, Icon, Notice, OpenRow, RadioList, SectionHead, useNeedText } from "./ui.tsx";
+import { ActionButtons, ActionPlace, Icon, Notice, RadioList, SectionHead, useNeedText } from "./ui.tsx";
 
 // 社員が作った・見つけたスキル・プラグイン・MCP（要件 Q139）：受信箱の「導入の確認」「使う人の決定」と、
-// 設定 › ツールの「社員が導入したもの」
+// 設定 › ツールの一覧の「開く」で開く画面（使う人・削除・記録。CEO が自分で入れたものも同じ画面。Q125）
 
 type Audience = NonNullable<DecisionInput["audience"]>;
 type Decide = (input: Omit<DecisionInput, "version">) => Promise<void>;
@@ -59,8 +63,11 @@ function Changes({ t }: { t: ToolInstall }) {
 function Inspected({ t }: { t: ToolInstall }) {
   return (
     <dl className="ask-fields">
-      <dt>入手元</dt>
-      <dd>{t.source}</dd>
+      <dt>{t.kind === "skill" ? "置き場" : "入手元"}</dt>
+      <dd>
+        {t.source}
+        {t.capability.startsWith("skill:") && "（あなたが自分で入れたスキルと同じ場所）"}
+      </dd>
       <dt>版</dt>
       <dd>{versionText(t)}</dd>
       {t.kind !== "mcp" && (
@@ -71,6 +78,12 @@ function Inspected({ t }: { t: ToolInstall }) {
       )}
       <dt>サンドボックスの外</dt>
       <dd>{t.outside.length ? `${t.outside.join("、")} が、あなたと同じ権限で動きます` : "動くものはありません"}</dd>
+      {t.capability.startsWith("skill:") && (
+        <>
+          <dt>普段の Claude Code</dt>
+          <dd>使えます（AIDC の道具の名前は含まれていません）</dd>
+        </>
+      )}
       <Changes t={t} />
     </dl>
   );
@@ -82,8 +95,19 @@ function Research({ t }: { t: ToolInstall }) {
   if (!r) return null;
   return (
     <dl className="ask-fields">
-      <dt>作った人</dt>
-      <dd>{r.author}</dd>
+      {t.kind === "skill" ? (
+        r.trial && (
+          <>
+            <dt>下書きの確認</dt>
+            <dd>{r.trial}</dd>
+          </>
+        )
+      ) : (
+        <>
+          <dt>作った人</dt>
+          <dd>{r.author}</dd>
+        </>
+      )}
       <dt>通信先</dt>
       <dd>{r.network}</dd>
       <dt>ログイン</dt>
@@ -211,6 +235,12 @@ function ReportFields({ t }: { t: ToolInstall }) {
       <dd>{r.tried}</dd>
       <dt>困った点</dt>
       <dd>{r.problems}</dd>
+      {r.standalone && (
+        <>
+          <dt>AIDC の外での確認</dt>
+          <dd>{r.standalone}</dd>
+        </>
+      )}
     </dl>
   );
 }
@@ -380,139 +410,125 @@ export function UseCard({
 
 // ── 設定 › ツール ─────────────────────────────────
 
-/** 使う人を一言で */
-export function audienceText(t: ToolInstall, org: Org | undefined, roles: Role[]): string {
-  if (t.status === "removed" || t.status === "held") return "なし";
-  if (t.status !== "using") return `${personName(org, t.testerId)} だけ`;
-  const a = t.audience;
-  if (a.all) return "全員";
-  return (
-    [
-      ...(a.runs.length ? [`「${t.projectTitle}」の社員`] : []),
-      ...a.roles.flatMap((id) => {
-        const r = roles.find((x) => x.id === id);
-        return r ? [`役割「${r.name}」`] : [];
-      }),
-      ...a.employees.map((id) => personName(org, id)),
-    ].join("、") || "なし"
-  );
+/** 使う人を一言で。t は社員が導入したもの（CEO が自分で入れたものは undefined）、users はいまの使う人 */
+export function usersText(
+  t: ToolInstall | undefined,
+  users: { audience: ToolAudience; except: string[] } | undefined,
+  org: Org | undefined,
+  roles: Role[],
+): string {
+  if (t && (t.status === "removed" || t.status === "held")) return "なし";
+  if (t && t.status !== "using") return `${personName(org, t.testerId)} だけ`;
+  const a = users?.audience ?? t?.audience;
+  if (!a) return "なし";
+  const who = a.all
+    ? "全員"
+    : [
+        ...(a.runs.length ? [`「${t?.projectTitle ?? ""}」の社員`] : []),
+        ...a.roles.flatMap((id) => {
+          const r = roles.find((x) => x.id === id);
+          return r ? [`役割「${r.name}」`] : [];
+        }),
+        ...a.employees.map((id) => personName(org, id)),
+      ].join("、");
+  if (!who) return "なし";
+  return users?.except.length ? `${who}（${users.except.map((id) => personName(org, id)).join("、")} を除く）` : who;
 }
 
-const Status = ({ t }: { t: ToolInstall }) => (
-  <span className={t.status === "using" || t.status === "removed" ? "state" : "state wait"}>
-    {TOOL_INSTALL_STATUS_LABEL[t.status]}
-  </span>
+/** 前の画面に戻る */
+export const Back = ({ to, onClick }: { to: string; onClick(): void }) => (
+  <button type="button" className="link tool-back" onClick={onClick}>
+    <Icon name="back" />
+    {to}に戻る
+  </button>
 );
 
-/** 設定 › ツールの、「社員が導入したもの」を開く1行 */
-export function InstallsRow({ onOpen }: { onOpen(): void }) {
-  const list = useToolInstalls();
-  const now = (list.data ?? []).filter((t) => t.status !== "removed");
-  const waiting = now.filter((t) => t.status !== "using").length;
+/** 削除済みの記録。この Mac にはもうないもの */
+export function RemovedTools({
+  kind,
+  list,
+  onOpen,
+}: {
+  kind: ToolKind;
+  list: ToolInstall[];
+  onOpen(id: string): void;
+}) {
+  const { org } = useApp();
   return (
-    <OpenRow
-      name="社員が導入したもの"
-      note={
-        list.error
-          ? "読み込めません"
-          : list.data && (now.length ? `${now.length}件。使う人を変更できます` : "まだありません")
-      }
-      label="社員が導入したものを開く"
-      k="installs"
-      onOpen={onOpen}
-    >
-      {waiting > 0 && <span className="tool-tag">確認中 {waiting}件</span>}
-    </OpenRow>
+    <section className="section" aria-labelledby="removed-h">
+      <SectionHead
+        id="removed-h"
+        title={`削除済みの${TOOL_KIND_LABEL[kind]}`}
+        note="この Mac にはもうありません。だれが導入し、どう確かめたかの記録だけが残っています。"
+      />
+      <div className="table-scroll">
+        <table className="t installs-t">
+          <thead>
+            <tr>
+              <th>名前</th>
+              <th>導入した人</th>
+              <th>削除</th>
+              <th aria-label="操作" />
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((x) => (
+              <tr key={x.id}>
+                <td>
+                  <b className="strong">{x.name}</b>
+                  {x.version && <div className="muted small">{x.version}</div>}
+                </td>
+                <td>{personName(org, x.requestedBy)}</td>
+                <td>
+                  {when(x.removedAt)}
+                  {x.note && <div className="muted small">{x.note}</div>}
+                </td>
+                <td>
+                  <button type="button" className="btn sm" aria-label={`${x.name}を開く`} onClick={() => onOpen(x.id)}>
+                    開く
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
-export function InstalledTools({ onBack }: { onBack(): void }) {
+/** 1件の詳細。入れた人にかかわらず同じ画面で使う人を決める。記録と削除は、社員が導入したものだけにある */
+export function ToolDetail({
+  t,
+  tool,
+  off,
+  rules,
+  onChanged,
+  onRemoved,
+}: {
+  /** 社員が導入したものの記録 */
+  t?: ToolInstall;
+  /** 一覧にあるもの（削除済みなら undefined） */
+  tool?: ClaudeTool;
+  /** 会社全体で使わせていない */
+  off: boolean;
+  /** MCP の許可ルール */
+  rules?: ReactNode;
+  onChanged(): void;
+  /** 削除したあと（一覧に戻る） */
+  onRemoved?(): void;
+}) {
   const { org } = useApp();
-  const list = useToolInstalls();
-  const roles = useRoles();
-  const [id, setId] = useState<string>();
-  const t = list.data?.find((x) => x.id === id);
-  const back = (to: string, go: () => void) => (
-    <button type="button" className="link tool-back" onClick={go}>
-      <Icon name="back" />
-      {to}に戻る
-    </button>
-  );
-  if (t)
-    return (
-      <>
-        {back("社員が導入したもの", () => setId(undefined))}
-        <InstalledTool key={t.id} t={t} roles={roles.data ?? []} />
-      </>
-    );
-  return (
-    <>
-      {back("ツール", onBack)}
-      <section className="section" aria-labelledby="installs-h">
-        <SectionHead
-          id="installs-h"
-          title="社員が導入したもの"
-          note="使う人を決めるまでは、確認する社員だけが使えます。"
-          more="導入の前に、毎回あなたに確認が届きます。導入したものは、あなたの Claude Code にも入ります。社員は、確認した版だけを使います。"
-        />
-        <Notice text={list.error} />
-        {list.data?.length === 0 && <p className="muted small">まだありません。</p>}
-        {!!list.data?.length && (
-          <div className="table-scroll">
-            <table className="t installs-t">
-              <thead>
-                <tr>
-                  <th>名前</th>
-                  <th>状態</th>
-                  <th>使う人</th>
-                  <th>導入した人</th>
-                  <th aria-label="操作" />
-                </tr>
-              </thead>
-              <tbody>
-                {list.data.map((x) => (
-                  <tr key={x.id}>
-                    <td>
-                      <b className="strong">{x.name}</b>
-                      <div className="muted small">
-                        {TOOL_KIND_LABEL[x.kind]}
-                        {x.version && `・${x.version}`}
-                      </div>
-                    </td>
-                    <td className="nowrap">
-                      <Status t={x} />
-                    </td>
-                    <td>{audienceText(x, org, roles.data ?? [])}</td>
-                    <td>{personName(org, x.requestedBy)}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn sm"
-                        aria-label={`${x.name}を開く`}
-                        onClick={() => setId(x.id)}
-                      >
-                        開く
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-    </>
-  );
-}
-
-function InstalledTool({ t, roles }: { t: ToolInstall; roles: Role[] }) {
-  const { org } = useApp();
-  const a = t.audience;
+  const roles = useRoles().data ?? [];
+  const kind = tool?.kind ?? t?.kind ?? "skill";
+  const name = tool?.name ?? t?.name ?? "";
+  const a = tool?.audience ?? t?.audience;
+  const using = !t || t.status === "using";
   const from = (): Pick =>
-    t.status !== "using"
+    !using || !a
       ? { to: "", employees: [], roles: [] }
       : {
-          to: a.all ? "all" : a.runs.length ? "project" : "pick",
+          to: a.all ? "all" : a.runs.length ? "project" : a.employees.length + a.roles.length ? "pick" : "",
           employees: a.employees,
           roles: a.roles,
         };
@@ -524,9 +540,10 @@ function InstalledTool({ t, roles }: { t: ToolInstall; roles: Role[] }) {
     setBusy(true);
     setError(undefined);
     try {
-      await call(method, `/api/tool-installs/${t.id}/${path}`, { ...body, revision: t.revision });
+      await call(method, path, body);
       setPick(undefined);
       setAsk(false);
+      if (path.endsWith("/remove")) onRemoved?.();
     } catch (e) {
       setError(
         e instanceof ApiError && e.stale
@@ -534,18 +551,33 @@ function InstalledTool({ t, roles }: { t: ToolInstall; roles: Role[] }) {
           : errorText(e),
       );
     } finally {
+      onChanged();
       setBusy(false);
     }
   };
-  const gone = t.status === "removed";
+  const staff = (method: "PUT" | "POST", path: string, body: object = {}) =>
+    void act(method, `/api/tool-installs/${t?.id}/${path}`, { ...body, revision: t?.revision });
+  const save = (audience: Audience | undefined) =>
+    t
+      ? staff("PUT", "audience", { audience })
+      : void act("PUT", "/api/claude-tools/audience", {
+          capability: toolCapability(kind, name),
+          audience,
+          revision: tool?.audienceRevision,
+        });
+  const gone = t?.status === "removed";
+  const who = usersText(t, tool, org, roles);
+  const first = !using || who === "なし";
+  const state = t && !using ? TOOL_INSTALL_STATUS_LABEL[t.status] : tool && !tool.present ? "利用不可" : undefined;
+  const note = t && !t.report ? "まだ確認の結果が届いていません。結果が届いてから選べます。" : undefined;
   return (
     <>
-      <section className="section">
+      <section className="section" aria-labelledby="tool-h">
         <div className="sec-bar">
-          <h3>
-            {TOOL_KIND_LABEL[t.kind]}「{t.name}」
+          <h3 id="tool-h">
+            {TOOL_KIND_LABEL[kind]}「{name}」
           </h3>
-          {!gone && (
+          {t && !gone && (
             <button type="button" className="btn sm danger" disabled={busy || ask} onClick={() => setAsk(true)}>
               削除
             </button>
@@ -563,60 +595,62 @@ function InstalledTool({ t, roles }: { t: ToolInstall; roles: Role[] }) {
               type="button"
               className="btn sm danger-fill"
               disabled={busy}
-              onClick={() => void act("POST", "remove", {})}
+              onClick={() => staff("POST", "remove")}
             >
               {busy ? "削除中…" : "削除する"}
             </button>
           </div>
         )}
         <Notice text={error} />
-        {t.status === "held" && (
+        {t && (t.status === "held" || t.edited) && (
           <div className="risk-confirm">
             <p>
-              確認した版が新しい版に替わったため、社員に使わせるのを止めています。変わった所を見て、使うかを決めてください。
+              {t.status === "held"
+                ? "確認した版と中身が変わったため、社員に使わせるのを止めています。変わった所を見て、使うかを決めてください。"
+                : "確認したあとに、~/.claude/skills の中身が書き換わりました。社員は、確認した版を使い続けています。変わった所を見て、新しい中身を使うかを決めてください。"}
             </p>
+            <dl className="ask-fields">
+              <Changes t={{ ...t, previousVersion: null }} />
+            </dl>
             <div className="row-actions">
-              <button
-                type="button"
-                className="btn sm primary"
-                disabled={busy}
-                onClick={() => void act("POST", "accept", {})}
-              >
-                新しい版を使う
+              <button type="button" className="btn sm primary" disabled={busy} onClick={() => staff("POST", "accept")}>
+                新しい中身を使う
               </button>
             </div>
           </div>
         )}
         <dl className="kv stack">
+          <dt>使い道</dt>
+          <dd>{tool?.description || t?.research?.purpose || "—"}</dd>
           <dt>状態</dt>
           <dd>
-            {TOOL_INSTALL_STATUS_LABEL[t.status]}
-            {t.note && `（${t.note}）`}
+            {state ?? (off ? "会社全体でオフ" : TOOL_INSTALL_STATUS_LABEL.using)}
+            {t?.note && `（${t.note}）`}
           </dd>
           <dt>使う人</dt>
-          <dd>{audienceText(t, org, roles)}</dd>
+          <dd>{using && off ? (who === "なし" ? "なし" : `なし（オンに戻すと、${who}）`) : who}</dd>
         </dl>
+        {!t && <p className="muted small own-del">削除は、Claude Code で行います。</p>}
       </section>
-      {!gone && t.status !== "held" && (
-        <section className="section">
+      {!gone && t?.status !== "held" && (!tool || tool.present) && (
+        <section className="section" aria-labelledby="users-h">
           <SectionHead
-            title="使う人の変更"
+            id="users-h"
+            title={first ? "使う人の決定" : "使う人の変更"}
             note={
-              t.status === "using"
+              using
                 ? "次の実行から反映します。"
-                : t.report?.result === "ng"
+                : t?.report?.result === "ng"
                   ? "確認で問題が見つかったため、選べません。"
-                  : t.report
-                    ? "ここでも決められます。"
-                    : "まだ確認の結果が届いていません。結果が届いてから選べます。"
+                  : (note ?? "確認で問題は見つかっていません。決めると使えるようになります。")
             }
           />
-          {t.report?.result === "ok" && (
+          {(!t || t.report?.result === "ok") && (
             <>
               <AudiencePicker
                 value={pick ?? from()}
                 onChange={setPick}
-                ended={!a.runs.length && t.status === "using"}
+                ended={!t || (!t.audience.runs.length && using)}
               />
               <div className="row-actions">
                 <button type="button" className="btn" disabled={!pick || busy} onClick={() => setPick(undefined)}>
@@ -626,42 +660,47 @@ function InstalledTool({ t, roles }: { t: ToolInstall; roles: Role[] }) {
                   type="button"
                   className="btn primary"
                   disabled={!pick || !ready(pick) || busy}
-                  onClick={() => pick && void act("PUT", "audience", { audience: toAudience(pick) })}
+                  onClick={() => pick && save(toAudience(pick))}
                 >
-                  保存
+                  {first ? "決定" : "保存"}
                 </button>
               </div>
             </>
           )}
         </section>
       )}
-      <section className="section">
-        <h3>記録</h3>
-        <dl className="kv stack">
-          <dt>プロジェクト</dt>
-          <dd>{t.projectTitle || "—"}</dd>
-          <dt>導入した人</dt>
-          <dd>{personName(org, t.requestedBy)}</dd>
-          <dt>導入</dt>
-          <dd>{when(t.installedAt)}</dd>
-          {t.removedAt && (
-            <>
-              <dt>削除</dt>
-              <dd>{when(t.removedAt)}</dd>
-            </>
-          )}
-        </dl>
-        <h4 className="sub-h">AIDC が調べた中身</h4>
-        <Inspected t={t} />
-        <h4 className="sub-h">社員が調べたこと</h4>
-        <Research t={t} />
-        {t.report && (
-          <>
-            <h4 className="sub-h">確認の結果</h4>
+      {!gone && rules}
+      {t && (
+        <section className="section" aria-labelledby="record-h">
+          <h3 id="record-h">記録</h3>
+          <dl className="kv stack">
+            <dt>導入した人</dt>
+            <dd>{personName(org, t.requestedBy)}</dd>
+            <dt>プロジェクト</dt>
+            <dd>{t.projectTitle || "—"}</dd>
+            <dt>導入</dt>
+            <dd>{when(t.installedAt)}</dd>
+            {t.removedAt && (
+              <>
+                <dt>削除</dt>
+                <dd>{when(t.removedAt)}</dd>
+              </>
+            )}
+          </dl>
+          <h4 className="sub-h">AIDC が調べた中身</h4>
+          <Inspected t={t.status === "held" || t.edited ? { ...t, changes: null } : t} />
+          <h4 className="sub-h">社員が調べたこと</h4>
+          <Research t={t} />
+          <h4 className="sub-h">確認の結果</h4>
+          {t.report ? (
             <ReportFields t={t} />
-          </>
-        )}
-      </section>
+          ) : (
+            <p className="muted small">
+              {gone ? "確認が終わる前に削除しました。" : `${personName(org, t.testerId)} が確認しています。`}
+            </p>
+          )}
+        </section>
+      )}
     </>
   );
 }

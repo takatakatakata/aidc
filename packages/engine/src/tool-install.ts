@@ -1,11 +1,20 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { type FoundPlugin, fetchDir, type McpSpec, ToolInstallError } from "@aidc/agent";
+import {
+  type FoundPlugin,
+  fetchDir,
+  type McpSpec,
+  placeSkill,
+  removeSkill,
+  skillPlace,
+  ToolInstallError,
+} from "@aidc/agent";
 import {
   type CeoRequest,
   type DecisionInput,
+  splitToolCapability,
   TOOL_INSTALL_STATUS_LABEL,
   type ToolAudience,
   type ToolCapability,
@@ -17,12 +26,14 @@ import {
   type ToolResearch,
   toolCapability,
 } from "@aidc/shared";
-import { addNotice, allowCompanyMcp, toolLabel } from "./claude-tools.ts";
+import { addNotice, allowCompanyMcp, companyToolsOff, forgetTool, toolLabel } from "./claude-tools.ts";
+import { GODOT_SKILL_NAME } from "./godot-skill.ts";
 import { addHistory, addManagerEvent, type Ctx, createCeoRequest, postMessage } from "./ops.ts";
 import { externalMode } from "./permissions.ts";
 import { pcOnly } from "./personnel.ts";
 import { company, employeeById } from "./queries.ts";
 import { maskText } from "./secrets.ts";
+import { settingsOf, updateSettings } from "./settings.ts";
 import {
   changesOf,
   copyFiles,
@@ -35,16 +46,21 @@ import {
   type SkillDraft,
   ToolFilesError,
 } from "./tool-files.ts";
-import { audienceOf, gatedTools, gateOf, NOBODY } from "./tool-gate.ts";
+import { audienceOf, gatedTools, NOBODY } from "./tool-gate.ts";
+import { applyAudience } from "./tool-users.ts";
+import { UNITY_SKILL_NAME } from "./unity-skill.ts";
 import { all, now, OperationError, one, run, STALE_MESSAGE, tx } from "./util.ts";
 import { callerDir } from "./workspaces.ts";
 
-// スキルと道具を足す（要件 Q139）：社員が調べて申請し、CEO が許可するたびに AIDC が Claude Code の標準のコマンドで入れる。
+// スキルと道具を足す（要件 Q139）：社員が調べて申請し、CEO が許可するたびに AIDC が入れる。プラグインと MCP は
+// Claude Code の標準のコマンドで、スキルは標準の置き場（~/.claude/skills）に置いて入れるので、普段の Claude Code でも使える。
 // 社員は、許可の前も後も、自分では入れない（許可したものと中身が同じかを、AIDC が確かめるため）。
 // 入れた直後は確認する社員だけが使え、CEO が使う人を決めてから広がる（tool-gate.ts）。
 
-/** 会社のスキル置き場（標準の marketplace の形のフォルダ）の名前 */
-export const SKILL_MARKET = "aidc-skills";
+/** v0.165 までの入れ方：スキルをプラグインに包んで入れていた置き場の名前（moveOldSkills が新しい置き場へ移す） */
+const OLD_MARKET = "aidc-skills";
+/** AIDC が持つスキルと、Claude Code が別の使い方をする名前。同じ名前では、社員に渡らない */
+const TAKEN_SKILLS = [GODOT_SKILL_NAME, UNITY_SKILL_NAME, "synced"];
 
 interface Row {
   id: string;
@@ -80,6 +96,8 @@ const rowOf = (db: DatabaseSync, id: unknown) =>
   typeof id === "string" ? one<Row>(db, "SELECT * FROM tool_installs WHERE id = ?", id) : undefined;
 const stagingDir = (ctx: Ctx, id: string) => join(ctx.dataDir, "tool-installs", id);
 const marketDir = (ctx: Ctx) => join(ctx.dataDir, "skill-market");
+/** 確かめた版のスキルの写し。~/.claude/skills のものは CEO も書き換えられるため、社員にはこちらを渡す（Q139 (8)） */
+const checkedDir = (ctx: Ctx, id: string) => join(ctx.dataDir, "tool-skills", id);
 
 // ── 表示 ─────────────────────────────────────
 
@@ -94,9 +112,11 @@ function toView(db: DatabaseSync, r: Row): ToolInstall {
       )
     : undefined;
   let changes = previous ? changesOf(JSON.parse(previous.files), JSON.parse(r.files)) : null;
-  if (r.status === "held" && existsSync(r.dir)) {
+  const edited = r.kind === "skill" && r.note.startsWith("new:");
+  const at = r.capability.startsWith("skill:") ? skillPlace(r.name) : r.dir;
+  if ((r.status === "held" || edited) && existsSync(at)) {
     try {
-      changes = changesOf(JSON.parse(r.files), fileMap(r.dir));
+      changes = changesOf(JSON.parse(r.files), fileMap(at));
     } catch {
       changes = null;
     }
@@ -110,6 +130,7 @@ function toView(db: DatabaseSync, r: Row): ToolInstall {
     source: r.source,
     parts,
     outside: outsideOf(r, parts),
+    edited,
     changes,
     previousVersion: previous?.version ?? null,
     research: r.research ? (JSON.parse(r.research) as ToolResearch) : null,
@@ -150,6 +171,18 @@ export function requestInstall(db: DatabaseSync, data: string): ToolInstall | nu
 // ── 調べる（社員の道具 inspect_tool） ───────────────────
 
 const text = (v: unknown, max = 2000) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+/** 道具の呼び出しの書式の切れ端。2件を同時に呼んで崩れると、もう1件の中身まで混ざって CEO に届く（実際の AI で起きた） */
+const BROKEN_CALL = /<\/?(?:antml:)?(?:invoke|parameter)[\s>]/;
+/** CEO に見せる説明を1つ読む */
+function described(input: Record<string, unknown>, k: string, label: string, max = 2000): string {
+  const v = text(input[k], max);
+  if (!v) throw new ToolInputError(`${label}を書いてください`);
+  if (typeof input[k] === "string" && BROKEN_CALL.test(input[k]))
+    throw new ToolInputError(
+      `${k} に、道具の呼び出しの書式が混ざっています。ほかの道具と同時に呼ばず、1件だけで、全部の項目をこの対象のことに書き直してください`,
+    );
+  return v;
+}
 const PLUGIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const MCP_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/;
 const REPO = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9_.-]{1,100}$/;
@@ -251,15 +284,14 @@ function sweep(ctx: Ctx) {
 
 /** いま入っているもの。CEO が自分で入れたものには手を付けない */
 function previousOf(ctx: Ctx, kind: ToolKind, c: ToolCapability): Row | undefined {
-  const gate = gateOf(ctx.db, c);
+  const gate = gatedTools(ctx.db).find((g) => g.capability === c);
   if (gate) return rowOf(ctx.db, gate.id);
   const name = c.slice(c.indexOf(":") + 1);
-  const had = one(
-    ctx.db,
-    "SELECT name FROM claude_tools WHERE kind = ? AND name = ? AND present = 1",
-    kind === "mcp" ? "mcp" : "plugin",
-    name,
-  );
+  const had = one(ctx.db, "SELECT name FROM claude_tools WHERE kind = ? AND name = ? AND present = 1", kind, name);
+  if (kind === "skill" && (had || TAKEN_SKILLS.includes(name) || existsSync(skillPlace(name))))
+    throw new ToolInputError(
+      `スキル「${name}」と同じ名前のものが、もうあります。上書きはできません。SKILL.md の name を、別の名前に変えてください`,
+    );
   if (had)
     throw new ToolInputError(
       `${toolLabel(c)}は、CEOの Claude Code にもう入っています。入れ直しはできません。使えないときは、権限を申請してください`,
@@ -276,6 +308,13 @@ const NO_PARTS: ToolParts = {
   others: [],
   programs: 0,
   files: 0,
+};
+
+const skillSource = (name: string) => `~/.claude/skills/${name}`;
+/** スキルの中では、MCP やフックの形のファイルがあっても Claude Code は動かさない */
+const skillParts = (dir: string, files: Record<string, string>): ToolParts => {
+  const p = partsOf(dir, files);
+  return { ...NO_PARTS, skills: 1, programs: p.programs, files: p.files };
 };
 
 /** 中身を、入れずに調べる。調べた中身のしるしを残し、申請と導入ではこれと同じものだけを扱う */
@@ -338,35 +377,27 @@ export async function inspectTool(ctx: Ctx, caller: Caller, input: Record<string
   try {
     if (kind === "skill") {
       // 先に写しを取り、写しのほうを確かめる（確かめたあとに書き換わらないように）
-      const copy = join(staging, "draft");
+      const copy = join(staging, "files");
       copyFiles(folderIn(root, input.path, "スキルのフォルダ"), copy);
       const draft = readSkillDraft(copy);
       const version = text(input.version, 20);
       if (!VERSION.test(version)) throw new ToolInputError("version（版。例：0.1.0）を書いてください");
-      const c = toolCapability("plugin", `${draft.name}@${SKILL_MARKET}`);
+      const c = toolCapability("skill", draft.name);
       const previous = previousOf(ctx, "skill", c);
       if (previous && previous.version === version)
         throw new ToolInputError(`版 ${version} は、もう入っています。直したときは、版の番号を上げてください`);
-      const plugin = join(staging, "files");
-      copyFiles(copy, join(plugin, "skills", draft.name));
-      rmSync(copy, { recursive: true, force: true });
-      mkdirSync(join(plugin, ".claude-plugin"));
-      writeFileSync(
-        join(plugin, ".claude-plugin", "plugin.json"),
-        `${JSON.stringify({ name: draft.name, version, description: draft.description }, null, 2)}\n`,
-      );
-      const files = fileMap(plugin);
+      const files = fileMap(copy);
       return `${save({
         kind,
         capability: c,
         name: draft.name,
         version,
-        source: `会社のスキル置き場（${text(input.path, 400)}）`,
+        source: skillSource(draft.name),
         files,
         digest: digestOf(files),
-        parts: partsOf(plugin, files),
+        parts: skillParts(copy, files),
         previous,
-      })}\n中のプログラムと手順を読み直し、危ない所がなければ request_tool_install で申請してください。`;
+      })}\n- 普段の Claude Code：使えます（AIDC の道具の名前は含まれていません）\n中のプログラムと手順を読み直し、危ない所がなければ request_tool_install で申請してください。`;
     }
     if (kind === "plugin") {
       const name = text(input.name, 64);
@@ -487,6 +518,11 @@ const RESEARCH: [keyof ToolResearch, string][] = [
   ["risks", "risks（プログラムを読んで分かった危ない所。なければ、何を読んだか）"],
 ];
 
+const TRIAL: [keyof ToolResearch, string] = [
+  "trial",
+  "trial（下書きを試した社員と、その結果。試していなければ「試していない」とその理由）",
+];
+
 const sayAs = (ctx: Ctx, senderId: string, runId: string, requestId: string, body: string) => {
   const departmentId = one<{ d: string }>(ctx.db, "SELECT department_id AS d FROM project_runs WHERE id = ?", runId)?.d;
   if (departmentId)
@@ -534,10 +570,8 @@ export function requestToolInstall(ctx: Ctx, caller: Caller, input: Record<strin
         `この調査は「${TOOL_INSTALL_STATUS_LABEL[r.status]}」です。出し直すときは、inspect_tool で調べ直してください`,
       );
     const research = Object.fromEntries(
-      RESEARCH.map(([k, label]) => {
-        const v = text(input[k]);
-        if (!v) throw new ToolInputError(`${label}を書いてください`);
-        return [k, maskText(ctx.db, v)];
+      [...RESEARCH, ...(r.kind === "skill" ? [TRIAL] : [])].map(([k, label]) => {
+        return [k, maskText(ctx.db, described(input, k, label))];
       }),
     ) as unknown as ToolResearch;
     const dept = one<{ d: string }>(ctx.db, "SELECT department_id AS d FROM project_runs WHERE id = ?", r.run_id)?.d;
@@ -595,43 +629,6 @@ const labelOf = (r: Pick<Row, "kind" | "name">) =>
 
 // ── 入れる・外す（AIDC が行う） ────────────────────────
 
-/** 会社のスキル置き場に置き、一覧を作り直す */
-function placeSkill(ctx: Ctx, r: Row) {
-  const market = marketDir(ctx);
-  copyFiles(join(stagingDir(ctx, r.id), "files"), join(market, "plugins", r.name));
-  writeMarket(market);
-  return market;
-}
-/** 一覧を作り直し、残っているスキルの名前を返す */
-function writeMarket(market: string): string[] {
-  const plugins = join(market, "plugins");
-  mkdirSync(join(market, ".claude-plugin"), { recursive: true });
-  const names = existsSync(plugins) ? readdirSync(plugins).filter((n) => statSync(join(plugins, n)).isDirectory()) : [];
-  writeFileSync(
-    join(market, ".claude-plugin", "marketplace.json"),
-    `${JSON.stringify(
-      {
-        name: SKILL_MARKET,
-        owner: { name: "AIDC" },
-        plugins: names.map((n) => ({ name: n, source: `./plugins/${n}` })),
-      },
-      null,
-      2,
-    )}\n`,
-  );
-  return names;
-}
-
-/** 会社のスキル置き場からスキルを取り除く。空になったら、CEO の Claude Code に置き場の登録も残さない */
-async function unplaceSkill(ctx: Ctx, r: Row) {
-  rmSync(join(marketDir(ctx), "plugins", r.name), { recursive: true, force: true });
-  if (writeMarket(marketDir(ctx)).length) return;
-  // 登録が残っても空の置き場で、次に入れるときにまた使う。スキルの削除は済んでいるので、失敗にしない
-  await installerOf(ctx)
-    .removeMarket(SKILL_MARKET)
-    .catch(() => undefined);
-}
-
 const busy = new Set<string>();
 /** 同じものを2回続けて入れない・外さない（押し直しと、2つの画面からの操作） */
 async function alone<T>(key: string, f: () => Promise<T>): Promise<T> {
@@ -668,57 +665,74 @@ export async function installApproved(ctx: Ctx, req: CeoRequest): Promise<{ mism
     const previous = r.previous_id ? rowOf(ctx.db, r.previous_id) : undefined;
     const live = previous && ["checking", "checked", "using", "held"].includes(previous.status) ? previous : undefined;
     let found: FoundPlugin | undefined;
+    const draft = join(stagingDir(ctx, r.id), "files");
     try {
-      if (r.kind === "mcp") {
+      if (r.kind === "skill") {
+        if (digestOf(fileMap(draft)) !== r.digest)
+          return {
+            mismatch:
+              "許可した中身と、AIDC が控えていた写しが違いました。導入をやめました。調べ直してから、申請し直してください。",
+          };
+        // CEO が直した所を、知らせずに消さない
+        if (live && existsSync(skillPlace(r.name)) && digestOf(fileMap(skillPlace(r.name))) !== live.digest)
+          throw new OperationError(
+            `~/.claude/skills のスキル「${r.name}」が、確認したあとに書き換わっています。入れ替えると消えるため、先に 設定 › ツール で、書き換わった中身を使うかを決めてください`,
+            409,
+          );
+        copyFiles(draft, checkedDir(ctx, r.id));
+      } else if (r.kind === "mcp") {
         // 入れた直後に動き始める社員にも渡さないよう、先に「確認中」として一覧に足しておく
-        rememberTool(ctx, r, "mcp");
+        rememberTool(ctx, r.name, "mcp");
         if (live) await installer.removeMcp(r.name);
         await installer.addMcp(r.name, JSON.parse(r.spec) as McpSpec);
       } else {
-        const source = r.kind === "skill" ? placeSkill(ctx, r) : r.source;
         const got = await installer.installPlugin({
           name: r.name,
-          source,
+          source: r.source,
           ...(live && { replace: r.capability.slice("plugin:".length) }),
         });
         found = got;
         const files = fileMap(got.dir);
         if (toolCapability("plugin", got.id) !== r.capability || digestOf(files) !== r.digest) {
           // 替えるときは前の版のフォルダが残っているので、社員はそれを使い続ける
-          if (!live) {
-            await installer.removePlugin(got.id);
-            if (r.kind === "skill") await unplaceSkill(ctx, r);
-          }
+          if (!live) await installer.removePlugin(got.id);
           return {
             mismatch: `許可した中身と、導入されるものが違いました（版 ${r.version || "なし"} → ${pluginVersion(got.dir) || "なし"}）。導入をやめました。調べ直してから、申請し直してください。`,
           };
         }
       }
+      tx(ctx.db, () => {
+        if (live)
+          run(
+            ctx.db,
+            "UPDATE tool_installs SET status = 'removed', removed_at = ?, note = ?, revision = revision + 1 WHERE id = ?",
+            now(),
+            `版 ${r.version || "（番号なし）"} に替えました`,
+            live.id,
+          );
+        run(
+          ctx.db,
+          "UPDATE tool_installs SET status = 'checking', dir = ?, installed_at = ?, audience = ?, revision = revision + 1 WHERE id = ?",
+          r.kind === "skill" ? checkedDir(ctx, r.id) : (found?.dir ?? ""),
+          now(),
+          JSON.stringify(NOBODY),
+          r.id,
+        );
+        if (found) rememberTool(ctx, found.id, "plugin", { servers: found.servers });
+        else if (r.kind === "mcp") allowCompanyMcp(ctx, r.name);
+        else {
+          rememberTool(ctx, r.name, "skill", { description: readSkillDraft(draft).description });
+          // 「確認中」の記録と同時に置く。置けなければ、記録も元に戻す（確認の前に、全員が使えるスキルにしない）
+          placeSkill(r.name, draft, { replace: Boolean(live) });
+        }
+      });
     } catch (e) {
       if (r.kind === "mcp") run(ctx.db, "UPDATE claude_tools SET present = 0 WHERE kind = 'mcp' AND name = ?", r.name);
+      if (r.kind === "skill") rmSync(checkedDir(ctx, r.id), { recursive: true, force: true });
       if (e instanceof ToolFilesError) return { mismatch: e.message };
       return asOperation(e);
     }
-    tx(ctx.db, () => {
-      if (live)
-        run(
-          ctx.db,
-          "UPDATE tool_installs SET status = 'removed', removed_at = ?, note = ?, revision = revision + 1 WHERE id = ?",
-          now(),
-          `版 ${r.version || "（番号なし）"} に替えました`,
-          live.id,
-        );
-      run(
-        ctx.db,
-        "UPDATE tool_installs SET status = 'checking', dir = ?, installed_at = ?, audience = ?, revision = revision + 1 WHERE id = ?",
-        found?.dir ?? "",
-        now(),
-        JSON.stringify(NOBODY),
-        r.id,
-      );
-      if (found) rememberTool(ctx, { ...r, name: found.id }, "plugin", found.servers);
-      else allowCompanyMcp(ctx, r.name);
-    });
+    if (live?.kind === "skill") rmSync(checkedDir(ctx, live.id), { recursive: true, force: true });
     rmSync(stagingDir(ctx, r.id), { recursive: true, force: true });
     ctx.bus.emit({ topic: "settings" }, { topic: "org" });
     return {};
@@ -726,14 +740,17 @@ export async function installApproved(ctx: Ctx, req: CeoRequest): Promise<{ mism
 }
 
 /** 一覧に足す（CEO がもう見たものなので「新規」にはしない） */
-function rememberTool(ctx: Ctx, r: Pick<Row, "name">, kind: "plugin" | "mcp", servers?: string[]) {
+function rememberTool(ctx: Ctx, name: string, kind: ToolKind, o: { servers?: string[]; description?: string } = {}) {
   run(
     ctx.db,
-    `INSERT INTO claude_tools (kind, name, servers, present, reviewed, last_seen) VALUES (?, ?, ?, 1, 1, ?)
-       ON CONFLICT (kind, name) DO UPDATE SET present = 1, reviewed = 1, servers = excluded.servers, last_seen = excluded.last_seen`,
+    `INSERT INTO claude_tools (kind, name, source, description, servers, present, reviewed, last_seen) VALUES (?, ?, ?, ?, ?, 1, 1, ?)
+       ON CONFLICT (kind, name) DO UPDATE SET present = 1, reviewed = 1, source = excluded.source,
+         description = excluded.description, servers = excluded.servers, last_seen = excluded.last_seen`,
     kind,
-    r.name,
-    JSON.stringify(servers ?? []),
+    name,
+    kind === "skill" ? "personal" : "",
+    o.description ?? "",
+    JSON.stringify(o.servers ?? []),
     now(),
   );
 }
@@ -744,11 +761,12 @@ async function uninstall(ctx: Ctx, r: Row, note: string) {
   await alone(r.capability, async () => {
     try {
       if (r.kind === "mcp") await installer.removeMcp(r.name);
+      else if (r.capability.startsWith("skill:")) removeSkill(r.name);
       else await installer.removePlugin(r.capability.slice("plugin:".length));
     } catch (e) {
       asOperation(e);
     }
-    if (r.kind === "skill") await unplaceSkill(ctx, r);
+    rmSync(checkedDir(ctx, r.id), { recursive: true, force: true });
     tx(ctx.db, () => {
       run(
         ctx.db,
@@ -757,12 +775,7 @@ async function uninstall(ctx: Ctx, r: Row, note: string) {
         note,
         r.id,
       );
-      run(
-        ctx.db,
-        "UPDATE claude_tools SET present = 0 WHERE kind = ? AND name = ?",
-        r.kind === "mcp" ? "mcp" : "plugin",
-        r.capability.slice(r.capability.indexOf(":") + 1),
-      );
+      forgetTool(ctx, r.capability);
       record(ctx, r, "tool_removed", `${labelOf(r)}をこの Mac から削除（${note}）`);
     });
     ctx.bus.emit({ topic: "settings" }, { topic: "org" }, { topic: "inbox" });
@@ -799,11 +812,7 @@ export function reportToolCheck(ctx: Ctx, caller: Caller, input: Record<string, 
           ? `name は次のどれかです：${mine.map((m) => m.name).join("、")}`
           : "あなたが確かめる導入はありません",
       );
-    const field = (k: string, label: string) => {
-      const v = text(input[k], 4000);
-      if (!v) throw new ToolInputError(`${label}を書いてください`);
-      return maskText(ctx.db, v);
-    };
+    const field = (k: string, label: string) => maskText(ctx.db, described(input, k, label, 4000));
     if (input.result !== "ok" && input.result !== "ng")
       throw new ToolInputError("result は ok（問題なし）か ng（問題あり）で書いてください");
     const report: ToolCheckReport = {
@@ -811,6 +820,9 @@ export function reportToolCheck(ctx: Ctx, caller: Caller, input: Record<string, 
       tried: field("tried", "tried（試した仕事）"),
       outcome: field("outcome", "outcome（結果。使わないときとの違い）"),
       problems: field("problems", "problems（困った点。なければ「なし」）"),
+      ...(r.kind === "skill" && {
+        standalone: field("standalone", "standalone（AIDC の道具を使わずに、手順を最後まで終えられたか）"),
+      }),
       at: now(),
     };
     run(
@@ -844,7 +856,7 @@ export function reportToolCheck(ctx: Ctx, caller: Caller, input: Record<string, 
 // ── CEO の判断 ───────────────────────────────────
 
 /** 使う人の入力を確かめる。いない社員・役割は受け付けない */
-function readAudience(db: DatabaseSync, r: Row, v: DecisionInput["audience"]): ToolAudience {
+function readAudience(db: DatabaseSync, r: Pick<Row, "run_id">, v: DecisionInput["audience"]): ToolAudience {
   if (v?.to === "all") return { ...NOBODY, all: true };
   if (v?.to === "project") {
     if (!r.run_id) throw new OperationError("プロジェクトが見つかりません");
@@ -879,7 +891,7 @@ function setAudience(ctx: Ctx, r: Row, a: ToolAudience) {
   run(
     ctx.db,
     "UPDATE tool_installs SET status = 'using', audience = ?, revision = revision + 1 WHERE id = ?",
-    JSON.stringify(a),
+    JSON.stringify(applyAudience(ctx, r.capability, a)),
     r.id,
   );
   record(ctx, r, "tool_audience", `${labelOf(r)}を使う人：${audienceText(ctx.db, a)}`);
@@ -920,7 +932,7 @@ export function settleTool(ctx: Ctx, req: CeoRequest, input: DecisionInput, comm
         "tool_installed",
         `${label}${r.version ? `（版 ${r.version}）` : ""}の導入をCEOが許可し、AIDC が入れた`,
       );
-      const use = r.kind === "mcp" ? toolLabel(r.capability) : `${r.capability}（Skill の一覧に出る）`;
+      const use = r.kind === "mcp" ? toolLabel(r.capability) : r.capability;
       return {
         status: "approved",
         said: `${label}の導入を許可しました。@${tester} が確認します。`,
@@ -1032,6 +1044,38 @@ export function changeToolAudience(ctx: Ctx, id: string, audience: DecisionInput
   });
 }
 
+/** CEO が自分で入れたものの使う人（Q125）。revision は一覧に出ている版 */
+export function changeOwnAudience(
+  ctx: Ctx,
+  input: { capability?: unknown; audience?: DecisionInput["audience"]; revision?: unknown },
+) {
+  pcOnly(ctx, "使う人の変更");
+  const t = typeof input.capability === "string" ? splitToolCapability(input.capability) : undefined;
+  if (!t || !one(ctx.db, "SELECT name FROM claude_tools WHERE kind = ? AND name = ? AND present = 1", t.kind, t.name))
+    throw new OperationError("一覧にある道具を選んでください", 404);
+  const c = toolCapability(t.kind, t.name);
+  if (gatedTools(ctx.db).some((g) => g.capability === c)) throw new OperationError(STALE_MESSAGE, 409, true);
+  tx(ctx.db, () => {
+    const at = one<{ revision: number }>(ctx.db, "SELECT revision FROM tool_audiences WHERE capability = ?", c);
+    if ((at?.revision ?? 0) !== input.revision) throw new OperationError(STALE_MESSAGE, 409, true);
+    const a = readAudience(ctx.db, { run_id: null }, input.audience);
+    run(
+      ctx.db,
+      `INSERT INTO tool_audiences (capability, audience) VALUES (?, ?)
+         ON CONFLICT (capability) DO UPDATE SET audience = excluded.audience, revision = revision + 1`,
+      c,
+      JSON.stringify(applyAudience(ctx, c, a)),
+    );
+    addHistory(ctx, {
+      kind: "tool_audience",
+      summary: `${toolLabel(c)}を使う人：${audienceText(ctx.db, a)}`,
+      actorId: company(ctx.db).ceoId,
+      data: { capability: c },
+    });
+  });
+  ctx.bus.emit({ topic: "settings" }, { topic: "org" });
+}
+
 export async function removeTool(ctx: Ctx, id: string, revision: unknown) {
   const r = liveRow(ctx, id, revision);
   await uninstall(ctx, r, "設定 › ツールで削除");
@@ -1043,21 +1087,40 @@ export async function removeTool(ctx: Ctx, id: string, revision: unknown) {
 /** 中身が変わって止めていたものを、CEO が見て使い続けると決めた */
 export function acceptHeldTool(ctx: Ctx, id: string, revision: unknown) {
   const r = liveRow(ctx, id, revision);
-  if (r.status !== "held" || !existsSync(r.dir)) throw new OperationError(STALE_MESSAGE, 409, true);
-  const files = fileMap(r.dir);
-  const version = pluginVersion(r.dir);
+  const skill = r.capability.startsWith("skill:");
+  const at = skill ? skillPlace(r.name) : r.dir;
+  if ((r.status !== "held" && !(skill && r.note.startsWith("new:"))) || !existsSync(at))
+    throw new OperationError(STALE_MESSAGE, 409, true);
+  let files: Record<string, string>;
+  try {
+    files = fileMap(at);
+    // CEO が見たあとに、また書き換わっていたら、見直してもらう
+    if (skill && r.note.startsWith("new:") && r.note !== `new:${digestOf(files)}`) {
+      watchSkill(ctx, r);
+      throw new OperationError(STALE_MESSAGE, 409, true);
+    }
+    if (skill) copyFiles(at, checkedDir(ctx, r.id));
+  } catch (e) {
+    if (e instanceof ToolFilesError) throw new OperationError(e.message, 409);
+    throw e;
+  }
+  const dir = skill ? checkedDir(ctx, r.id) : r.dir;
+  // スキルの版は SKILL.md に書かないので、番号は変わらない
+  const version = skill ? r.version : pluginVersion(r.dir);
   // 使う人を決める前に止まったものは、確認の続きに戻す
   const a = audienceOf(r.audience);
   const decided = a.all || a.runs.length > 0 || a.employees.length > 0 || a.roles.length > 0;
-  const status: ToolInstallStatus = decided ? "using" : r.report ? "checked" : "checking";
+  const status: ToolInstallStatus =
+    r.status !== "held" ? r.status : decided ? "using" : r.report ? "checked" : "checking";
   tx(ctx.db, () => {
     run(
       ctx.db,
-      "UPDATE tool_installs SET status = ?, files = ?, digest = ?, parts = ?, version = ?, note = '', revision = revision + 1 WHERE id = ?",
+      "UPDATE tool_installs SET status = ?, dir = ?, files = ?, digest = ?, parts = ?, version = ?, note = '', revision = revision + 1 WHERE id = ?",
       status,
+      dir,
       JSON.stringify(files),
       digestOf(files),
-      JSON.stringify(partsOf(r.dir, files)),
+      JSON.stringify(skill ? skillParts(dir, files) : partsOf(dir, files)),
       version,
       r.id,
     );
@@ -1077,6 +1140,7 @@ export function acceptHeldTool(ctx: Ctx, id: string, revision: unknown) {
  */
 export function watchInstalls(ctx: Ctx, plugins: readonly FoundPlugin[]) {
   for (const g of gatedTools(ctx.db)) {
+    if (g.capability.startsWith("skill:") && g.status !== "held") watchSkill(ctx, rowOf(ctx.db, g.id) as Row);
     if (!g.capability.startsWith("plugin:") || g.status === "held") continue;
     const at = plugins.find((p) => toolCapability("plugin", p.id) === g.capability);
     if (!at || at.dir === g.dir) continue;
@@ -1115,4 +1179,114 @@ export function watchInstalls(ctx: Ctx, plugins: readonly FoundPlugin[]) {
     );
     ctx.bus.emit({ topic: "settings" }, { topic: "org" });
   }
+}
+
+/**
+ * ~/.claude/skills のスキルが、確かめた版のままかを見る。CEO やほかのツールが書き換えたら、CEO に1回知らせ、社員には写しを
+ * 渡し続ける。写しもなければ（バックアップから戻したあとなど）止める
+ */
+function watchSkill(ctx: Ctx, r: Row) {
+  const at = skillPlace(r.name);
+  if (!existsSync(at)) return;
+  let digest = "";
+  try {
+    digest = digestOf(fileMap(at));
+  } catch {
+    // 読めない中身は、変わったものとして扱う
+  }
+  const dir = checkedDir(ctx, r.id);
+  if (digest === r.digest) {
+    if (!existsSync(dir)) copyFiles(at, dir);
+    if (r.dir === dir && !r.note.startsWith("new:")) return;
+    run(
+      ctx.db,
+      "UPDATE tool_installs SET dir = ?, note = CASE WHEN note LIKE 'new:%' THEN '' ELSE note END, revision = revision + 1 WHERE id = ?",
+      dir,
+      r.id,
+    );
+  } else if (existsSync(r.dir)) {
+    if (r.note === `new:${digest}`) return;
+    run(ctx.db, "UPDATE tool_installs SET note = ?, revision = revision + 1 WHERE id = ?", `new:${digest}`, r.id);
+    addNotice(
+      ctx,
+      "tool-edited",
+      `~/.claude/skills の${labelOf(r)}が、確認したあとに書き換わりました。社員は、確認した版を使い続けます。設定 › ツールで、変わった所を見て、使うかを決めてください。`,
+    );
+  } else {
+    run(ctx.db, "UPDATE tool_installs SET status = 'held', note = '', revision = revision + 1 WHERE id = ?", r.id);
+    addNotice(
+      ctx,
+      "tool-held",
+      `~/.claude/skills の${labelOf(r)}が確認した版と違うため、社員に使わせるのを止めました。設定 › ツールで、変わった所を見て、使うかを決めてください。`,
+    );
+  }
+  ctx.bus.emit({ topic: "settings" }, { topic: "org" });
+}
+
+/**
+ * v0.165 までの入れ方（プラグインに包む）のスキルを、~/.claude/skills へ移す（Q139 (8)）。起動のときに1回だけ行い、
+ * 移せないもの（同じ名前のスキルがある、コマンドが失敗したなど）は、プラグインのまま使い続ける
+ */
+export async function moveOldSkills(ctx: Ctx) {
+  const installer = ctx.toolInstaller;
+  const old = () =>
+    all<Row>(
+      ctx.db,
+      `SELECT * FROM tool_installs WHERE kind = 'skill' AND capability LIKE 'plugin:%@${OLD_MARKET}'
+         AND status NOT IN ('removed', 'rejected', 'held') ORDER BY created_at`,
+    );
+  const rows = old();
+  if (!rows.length || !installer) return;
+  for (const r of rows) {
+    // 導入の前のものは、申請の控えの形だけを直す
+    const before = r.status === "inspected" || r.status === "requested";
+    const to = before ? join(stagingDir(ctx, r.id), "moved") : checkedDir(ctx, r.id);
+    const from = join(before ? join(stagingDir(ctx, r.id), "files") : r.dir, "skills", r.name);
+    try {
+      if (!before && (TAKEN_SKILLS.includes(r.name) || existsSync(skillPlace(r.name)))) continue;
+      if (existsSync(from)) copyFiles(from, to);
+      if (!existsSync(join(to, "SKILL.md"))) continue;
+      if (before) {
+        rmSync(join(stagingDir(ctx, r.id), "files"), { recursive: true, force: true });
+        renameSync(to, join(stagingDir(ctx, r.id), "files"));
+      } else await installer.removePlugin(r.capability.slice("plugin:".length));
+      const at = before ? join(stagingDir(ctx, r.id), "files") : to;
+      const files = fileMap(at);
+      const c = toolCapability("skill", r.name);
+      tx(ctx.db, () => {
+        run(
+          ctx.db,
+          "UPDATE tool_installs SET capability = ?, source = ?, dir = ?, files = ?, digest = ?, parts = ?, note = '', revision = revision + 1 WHERE id = ?",
+          c,
+          skillSource(r.name),
+          before ? "" : to,
+          JSON.stringify(files),
+          digestOf(files),
+          JSON.stringify(skillParts(at, files)),
+          r.id,
+        );
+        if (before) return;
+        // 会社全体・役割・社員で外していたものと、このプロジェクトで認めたものも、新しい名前に合わせる
+        const off = companyToolsOff(ctx.db).includes(r.capability);
+        forgetTool(ctx, r.capability);
+        if (off)
+          updateSettings(ctx, {
+            values: { "access.claudeToolsOff": JSON.stringify([...companyToolsOff(ctx.db), c].sort()) },
+            version: settingsOf(ctx.db).version,
+          });
+        for (const t of ["employees", "roles"])
+          run(ctx.db, `UPDATE ${t} SET tools_off = replace(tools_off, ?, ?)`, `"${r.capability}"`, `"${c}"`);
+        run(ctx.db, "UPDATE run_grants SET capability = ? WHERE capability = ?", c, r.capability);
+        rememberTool(ctx, r.name, "skill", { description: readSkillDraft(to).description });
+        placeSkill(r.name, to);
+      });
+    } catch (e) {
+      console.error(`[tools] スキル「${r.name}」を新しい置き場へ移せませんでした`, e);
+    }
+  }
+  if (!old().length) {
+    await installer.removeMarket(OLD_MARKET).catch(() => undefined);
+    rmSync(marketDir(ctx), { recursive: true, force: true });
+  }
+  ctx.bus.emit({ topic: "settings" }, { topic: "org" });
 }

@@ -48,6 +48,7 @@ import {
 import { capabilityLabel, effectiveCapabilities, externalMode, ownCapabilities, roleTools } from "./permissions.ts";
 import { employeeRows, projects, roles } from "./queries.ts";
 import { settingValue } from "./setting-values.ts";
+import { audienceOf, gateOf } from "./tool-gate.ts";
 import { OperationError, one } from "./util.ts";
 
 // 相談役が読む・変える案にする権限の設定（要件「相談役が行える操作」(1)〜(3)、M28 段階C）。
@@ -162,6 +163,11 @@ export function toolEdits(
       if (!toolAllowed(db, c))
         throw new AdvisorToolError(
           `${toolLabel(c)}は、会社全体で使わせない設定です。戻すのは CEO が「設定 › ツール」で行います（案にはできません）`,
+        );
+      const gate = gateOf(db, c);
+      if (gate && !audienceOf(gate.audience).all)
+        throw new AdvisorToolError(
+          `${toolLabel(c)}は、使う人を限っています。変えるのは CEO が「設定 › ツール」の「開く」で行います（案にはできません）`,
         );
       if (cur.role?.off.includes(c))
         throw new AdvisorToolError(

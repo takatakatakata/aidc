@@ -454,6 +454,7 @@ const REQUEST_INSTALL_TOOL: ToolDef = {
       cost: { ...str, description: "費用。なければ「無料」" },
       alternatives: { ...str, description: "ほかの候補と、これを選んだ理由" },
       risks: { ...str, description: "読んで分かった危ない所。なければ、何を読んで確かめたか" },
+      trial: { ...str, description: "スキルだけ：下書きを試した社員と、その結果。試していなければ、その理由" },
     },
     required: ["name", "tester", "purpose", "author", "network", "login", "cost", "alternatives", "risks"],
   },
@@ -472,6 +473,10 @@ const CHECK_TOOL: ToolDef = {
       tried: { ...str, description: "試した仕事" },
       outcome: { ...str, description: "結果。使わないときとの違いを、数や具体例で書く" },
       problems: { ...str, description: "困った点・危ない動き。なければ「なし」" },
+      standalone: {
+        ...str,
+        description: "スキルだけ：AIDC の道具を使わずに、手順を最後まで終えられたか。終えられなければ、止まった所",
+      },
     },
     required: ["name", "result", "tried", "outcome", "problems"],
   },

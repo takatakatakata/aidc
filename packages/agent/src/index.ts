@@ -35,6 +35,7 @@ export {
 } from "./events.ts";
 export { type LocateInputs, locateClaude } from "./locate.ts";
 export { ReplayConnector } from "./replay.ts";
+export { placeSkill, removeSkill, skillPlace } from "./skill-place.ts";
 export {
   ClaudeToolInstaller,
   fetchDir,

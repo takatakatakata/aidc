@@ -6,6 +6,7 @@ import {
   isOffKind,
   isToolCapability,
   splitToolCapability,
+  TOOL_INSTALL_STATUS_LABEL,
   TOOL_KIND_LABEL,
   TOOL_KINDS,
   type ToolCapability,
@@ -18,16 +19,17 @@ import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
 import { capabilityLabel, when } from "./labels.ts";
 import { mcpSummary, useRules } from "./PermissionRules.tsx";
-import { useToolInstalls } from "./ToolInstalls.tsx";
-import { ActionPlace, Notice, SectionHead, WithMore } from "./ui.tsx";
+import { useRoles } from "./Personnel.tsx";
+import { Back, RemovedTools, ToolDetail, usersText, useToolInstalls } from "./ToolInstalls.tsx";
+import { ActionPlace, Notice, OpenRow, SectionHead } from "./ui.tsx";
 
 // スキル・プラグイン・MCP（要件 Q125）：CEOが Claude Code に入れたものを社員に使わせる。スキルとプラグインは初めから全員が使え、
 // 会社全体（設定 › ツール）・役割・社員で外す。MCP は会社全体で選び、役割か社員に付ける。AIDC は名前だけを扱う
 
 const KIND_NOTE: Record<ToolKind, string> = {
-  skill: "初めから全員が使えます。使わせないものを外します。",
-  plugin: "初めから全員が使えます。中の MCP とフックも動きます。使わせないものを外します。",
-  mcp: "選んだ MCP だけを許可します。使うには、役割か社員への付与も必要です。",
+  skill: "チェックを外すと、だれも使えません。",
+  plugin: "チェックを外すと、だれも使えません。中の MCP とフックも動きます。",
+  mcp: "チェックしたものだけを許可します。「開く」で使う人を選びます。",
 };
 
 /** 会社全体の設定の書きかけ：許可する MCP と、外すスキル・プラグイン */
@@ -42,12 +44,14 @@ export function toolOn(t: ToolsDraft, kind: ToolKind, name: string) {
 
 export const useClaudeTools = () => useLive<ClaudeToolsView>("/api/claude-tools", ["settings"]);
 
-/** 社員が導入したもので、まだ全員には使わせていないものの印（Q139 (6)） */
-function staffTag(list: ToolInstall[] | undefined, c: ToolCapability) {
-  const t = list?.find((x) => x.capability === c && x.status !== "removed");
-  if (!t || (t.status === "using" && t.audience.all)) return undefined;
-  return t.status === "using" ? "使う人を限定" : t.status === "held" ? "停止中" : "確認中";
-}
+/** 社員が導入したものの記録（いま入っているもの） */
+export const installOf = (list: ToolInstall[] | undefined, c: ToolCapability) =>
+  list?.find((x) => x.capability === c && x.status !== "removed");
+/** 使う人が決まる前か、止まっている間は、会社全体で許可していても数えない */
+export const pending = (t: ToolInstall | undefined) => !!t && t.status !== "using";
+/** CEO が決めるものを上に、次に確認中のものを置く */
+const rank = (t: ToolInstall | undefined) =>
+  !t ? 2 : t.status === "checked" || t.status === "held" || t.edited ? 0 : t.status === "checking" ? 1 : 2;
 
 /** 設定の変更の記録に出す文 */
 export function toolsText(v: string) {
@@ -113,6 +117,9 @@ export function ToolChecks({
                       onChange={(e) => toggle(c, e.target.checked)}
                     />
                     <span className="mono">{n}</span>
+                    {view.data?.tools.some((t) => t.kind === "mcp" && t.name === n && t.audience.all) && (
+                      <span className="muted small">全員が使えます（設定 › ツール）</span>
+                    )}
                     {gone && <span className="muted small">（許可したものにないか、見つかりません）</span>}
                   </label>
                 );
@@ -136,6 +143,9 @@ export function OffChecks({ value, onChange }: { value: ToolCapability[]; onChan
       ),
     }))
     .filter((k) => k.names.length);
+  /** 設定 › ツールで使う人を選んでいるもの。ここでチェックしても、選んだ人だけが使える */
+  const limited = (kind: ToolKind, name: string) =>
+    view.data?.tools.some((t) => t.kind === kind && t.name === name && !t.audience.all);
   if (!kinds.length)
     return <div className="muted small">{view.data ? "Claude Code にありません" : "読み込んでいます"}</div>;
   return (
@@ -155,6 +165,7 @@ export function OffChecks({ value, onChange }: { value: ToolCapability[]; onChan
                     onChange={(e) => onChange(e.target.checked ? value.filter((x) => x !== c) : [...value, c])}
                   />
                   <span className="mono">{n}</span>
+                  {limited(k.kind, n) && <span className="muted small">使う人を限定（設定 › ツール）</span>}
                 </label>
               );
             })}
@@ -174,17 +185,22 @@ export function CompanyTools({
   draft,
   setDraft,
   slot,
+  onBack,
 }: {
   initial: ToolKind;
   draft: ToolsDraft | undefined;
   setDraft(d: ToolsDraft | undefined): void;
   slot: HTMLElement | null;
+  onBack(): void;
 }) {
-  const { nav } = useApp();
+  const { nav, org } = useApp();
   const view = useClaudeTools();
   const rules = useRules("company");
   const installs = useToolInstalls();
+  const roles = useRoles().data ?? [];
   const [kind, setKind] = useState<ToolKind>(initial);
+  /** 開いているもの：一覧の1件（権限の名前）、削除済みの記録の一覧か1件 */
+  const [at, setAt] = useState<{ tool: ToolCapability } | { removed: string | null }>();
   const [confirmAll, setConfirmAll] = useState(false);
   const [busy, setBusy] = useState<"save" | "scan">();
   const [error, setError] = useState<string>();
@@ -233,223 +249,290 @@ export function CompanyTools({
     }
   };
   const newMcp = data?.tools.filter((t) => t.isNew && t.kind === "mcp").length ?? 0;
-  const tools = data?.tools.filter((t) => t.kind === kind) ?? [];
+  const staff = (t: ClaudeTool) => installOf(installs.data, toolCapability(t.kind, t.name));
+  const on = (t: ClaudeTool) => toolOn(now, t.kind, t.name) && !pending(staff(t));
+  const tools = (data?.tools.filter((t) => t.kind === kind) ?? []).sort((a, b) => rank(staff(a)) - rank(staff(b)));
+  const removed = installs.data?.filter((t) => t.kind === kind && t.status === "removed") ?? [];
   const allCap = toolCapability(kind, "*");
   const allOn = now.allowed.includes(allCap);
-  return (
-    <section className="section" aria-labelledby="cc-tools-h">
-      <SectionHead
-        id="cc-tools-h"
-        title="スキル・プラグイン・MCP"
-        note="あなたの Claude Code にあるもののうち、社員に使わせるものを決めます。"
-        more={
-          <ul>
-            <li>役割や社員ごとの付与と取り外しは、「人事」の役割と社員の詳細で行います。</li>
-            <li>
-              対象は、~/.claude/skills のスキル、Claude Code に追加したプラグインと MCP、claude.ai
-              から同期したスキルとコネクタです。
-            </li>
-            <li>MCP とプラグインは、送信許可が「権限に従う」のときだけ使えます。</li>
-            <li>AIDC が読み取るのは名前だけです。MCP の設定や認証情報は読み取りません。</li>
-            <li>あなたの Claude Code の許可ルール・フック・CLAUDE.md は、社員には適用しません。</li>
-          </ul>
-        }
-      />
-      <Notice
-        text={error ?? view.error}
-        onRetry={
-          stale
-            ? () => {
-                setDraft(undefined);
-                setStale(false);
-                setError(undefined);
-                void view.reload();
-              }
-            : undefined
-        }
-      />
-      {newMcp > 0 && (
-        <p className="tool-new-note" role="status">
-          新規の MCP が{newMcp}件あります。許可するまで、社員は使えません。
-        </p>
-      )}
-      {data && (
-        <>
-          {/* biome-ignore lint/a11y/useSemanticElements: 値を選ぶ欄ではなく、表示の切り替え */}
-          <div className="seg" role="group" aria-label="種類">
-            {TOOL_KINDS.map((k) => (
-              <button
-                key={k}
-                type="button"
-                className={k === kind ? "active" : ""}
-                aria-pressed={k === kind}
-                onClick={() => {
-                  setKind(k);
-                  setConfirmAll(false);
-                }}
-              >
-                {TOOL_KIND_LABEL[k]} <span className="seg-n">{data.tools.filter((t) => t.kind === k).length}</span>
-              </button>
-            ))}
-          </div>
-          <div className="tool-kind-head">
-            <p className="muted small">
-              {tools.length}件中{tools.filter((t) => toolOn(now, kind, t.name)).length}件を許可。{KIND_NOTE[kind]}
-            </p>
-            {kind === "mcp" && (
-              <span className="tool-scan">
-                <span className="muted small">
-                  {data.mcpScannedAt ? `最終検索：${when(data.mcpScannedAt)}` : "未検索"}
-                </span>
-                <button type="button" className="btn sm" disabled={busy === "scan"} onClick={() => void scan()}>
-                  {busy === "scan" ? "検索中…" : "MCP を検索"}
-                </button>
-              </span>
-            )}
-          </div>
-          <ul className="tool-list" aria-label={TOOL_KIND_LABEL[kind]}>
-            {!isOffKind(kind) && (
-              <li>
-                <label className="cap-row">
-                  <input
-                    type="checkbox"
-                    className="chk"
-                    checked={allOn}
-                    onChange={(e) => (e.target.checked ? setConfirmAll(true) : toggle(allCap, false))}
-                  />
-                  <span>すべて許可</span>
-                  <span className="muted small">今後追加するものも含みます</span>
-                </label>
-                {confirmAll && (
-                  <section className="risk-confirm" aria-label="MCP をすべて許可する前の確認">
-                    <p>
-                      今後あなたが追加する MCP
-                      とコネクタも、自動で社員に許可します。付与した社員は、接続先のサービス（Slack・Google Drive
-                      など）を、権限モードと許可ルールに従って読み書きします。
-                    </p>
-                    <div className="row-actions">
-                      <button type="button" className="btn sm" onClick={() => setConfirmAll(false)}>
-                        キャンセル
-                      </button>
-                      <button
-                        type="button"
-                        className="btn sm primary"
-                        onClick={() => {
-                          toggle(allCap, true);
-                          setConfirmAll(false);
-                        }}
-                      >
-                        すべて許可
-                      </button>
-                    </div>
-                  </section>
-                )}
-              </li>
-            )}
-            {tools.map((t) => (
-              <ToolRow
-                key={t.name}
-                t={t}
-                checked={toolOn(now, kind, t.name)}
-                staff={staffTag(installs.data, toolCapability(kind, t.name))}
-                disabled={kind === "mcp" && (allOn || (!t.present && !toolOn(now, kind, t.name)))}
-                onChange={(on) => toggle(toolCapability(kind, t.name), on)}
-                {...(kind === "mcp" && {
-                  rule: rules.data && toolOn(data, kind, t.name) ? mcpSummary(rules.data.mcp, t.name) : "",
-                  onRules: () => {
+  const reload = () => void Promise.all([view.reload(), installs.reload()]);
+  if (at && "removed" in at) {
+    const t = removed.find((x) => x.id === at.removed);
+    return t ? (
+      <>
+        <Back to={`削除済みの${TOOL_KIND_LABEL[kind]}`} onClick={() => setAt({ removed: null })} />
+        <ToolDetail t={t} off={false} onChanged={reload} />
+      </>
+    ) : (
+      <>
+        <Back to={TOOL_KIND_LABEL[kind]} onClick={() => setAt(undefined)} />
+        <RemovedTools kind={kind} list={removed} onOpen={(id) => setAt({ removed: id })} />
+      </>
+    );
+  }
+  const opened = at && tools.find((t) => toolCapability(t.kind, t.name) === at.tool);
+  if (opened && data) {
+    const t = staff(opened);
+    const allowed = toolOn(data, kind, opened.name);
+    return (
+      <>
+        <Back to={TOOL_KIND_LABEL[kind]} onClick={() => setAt(undefined)} />
+        <ToolDetail
+          key={at.tool}
+          t={t}
+          tool={opened}
+          off={!allowed}
+          onChanged={reload}
+          onRemoved={() => setAt(undefined)}
+          rules={
+            kind === "mcp" &&
+            !pending(t) && (
+              <section className="section">
+                <SectionHead title="許可ルール" />
+                <OpenRow
+                  name="操作ごとの許可"
+                  note={
+                    allowed ? rules.data && mcpSummary(rules.data.mcp, opened.name) : "会社全体で許可すると決められます"
+                  }
+                  label={`${opened.name}の許可ルールを開く`}
+                  disabled={!allowed}
+                  onOpen={() => {
                     // 許可ルールから戻ったときに、この一覧を開いておく
                     nav.replace({ kind: "settings", tab: "tools", tool: "mcp" });
-                    nav.open({ kind: "rules", scope: "company", mcp: t.name });
-                  },
-                  rulesOff: !toolOn(data, kind, t.name),
-                })}
-              />
-            ))}
-          </ul>
-          {tools.length === 0 && <p className="muted small">Claude Code に{TOOL_KIND_LABEL[kind]}がありません。</p>}
-        </>
-      )}
-      <ActionPlace slot={slot}>
-        <span className="note-left" aria-live="polite">
-          {draft
-            ? "社員に使わせるものを変更しました"
-            : saved
-              ? "保存しました。次の実行から反映します"
-              : "変更は次の実行から反映します"}
-        </span>
-        <button type="button" className="btn" disabled={!draft || busy === "save"} onClick={() => setDraft(undefined)}>
-          元に戻す
-        </button>
-        <button type="button" className="btn primary" disabled={!draft || busy === "save"} onClick={() => void save()}>
-          保存
-        </button>
-      </ActionPlace>
-    </section>
+                    nav.open({ kind: "rules", scope: "company", mcp: opened.name });
+                  }}
+                />
+              </section>
+            )
+          }
+        />
+      </>
+    );
+  }
+  return (
+    <>
+      <Back to="ツール" onClick={onBack} />
+      <section className="section" aria-labelledby="cc-tools-h">
+        <SectionHead
+          id="cc-tools-h"
+          title="スキル・プラグイン・MCP"
+          note="あなたの Claude Code にあるものです。社員が使えるものと、使う人を決めます。"
+          more={
+            <ul>
+              <li>スキルとプラグインは、初めから全員が使えます。役割や社員ごとに外すのは、「人事」で行います。</li>
+              <li>社員が仕事の中で導入したものは、確認が終わって使う人を決めるまで、確認する社員だけが使えます。</li>
+              <li>
+                対象は、~/.claude/skills のスキル、Claude Code に追加したプラグインと MCP、claude.ai
+                から同期したスキルとコネクタです。
+              </li>
+              <li>MCP とプラグインは、送信許可が「権限に従う」のときだけ使えます。</li>
+              <li>AIDC が読み取るのは名前だけです。MCP の設定や認証情報は読み取りません。</li>
+              <li>あなたの Claude Code の許可ルール・フック・CLAUDE.md は、社員には適用しません。</li>
+            </ul>
+          }
+        />
+        <Notice
+          text={error ?? view.error}
+          onRetry={
+            stale
+              ? () => {
+                  setDraft(undefined);
+                  setStale(false);
+                  setError(undefined);
+                  void view.reload();
+                }
+              : undefined
+          }
+        />
+        {newMcp > 0 && (
+          <p className="tool-new-note" role="status">
+            新規の MCP が{newMcp}件あります。許可するまで、社員は使えません。
+          </p>
+        )}
+        {data && (
+          <>
+            {/* biome-ignore lint/a11y/useSemanticElements: 値を選ぶ欄ではなく、表示の切り替え */}
+            <div className="seg" role="group" aria-label="種類">
+              {TOOL_KINDS.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  className={k === kind ? "active" : ""}
+                  aria-pressed={k === kind}
+                  onClick={() => {
+                    setKind(k);
+                    setConfirmAll(false);
+                  }}
+                >
+                  {TOOL_KIND_LABEL[k]} <span className="seg-n">{data.tools.filter((t) => t.kind === k).length}</span>
+                </button>
+              ))}
+            </div>
+            <div className="tool-kind-head">
+              <p className="muted small">
+                {tools.length}件中{tools.filter(on).length}件を許可。{KIND_NOTE[kind]}
+              </p>
+              {kind === "mcp" && (
+                <span className="tool-scan">
+                  <span className="muted small">
+                    {data.mcpScannedAt ? `最終検索：${when(data.mcpScannedAt)}` : "未検索"}
+                  </span>
+                  <button type="button" className="btn sm" disabled={busy === "scan"} onClick={() => void scan()}>
+                    {busy === "scan" ? "検索中…" : "MCP を検索"}
+                  </button>
+                </span>
+              )}
+            </div>
+            <div className="tool-cols" aria-hidden="true">
+              <span>使う人</span>
+            </div>
+            <ul className="tool-list" aria-label={TOOL_KIND_LABEL[kind]}>
+              {!isOffKind(kind) && (
+                <li>
+                  <label className="cap-row">
+                    <input
+                      type="checkbox"
+                      className="chk"
+                      checked={allOn}
+                      onChange={(e) => (e.target.checked ? setConfirmAll(true) : toggle(allCap, false))}
+                    />
+                    <span>すべて許可</span>
+                    <span className="muted small">今後追加するものも含みます</span>
+                  </label>
+                  {confirmAll && (
+                    <section className="risk-confirm" aria-label="MCP をすべて許可する前の確認">
+                      <p>
+                        今後あなたが追加する MCP
+                        とコネクタも、自動で社員に許可します。付与した社員は、接続先のサービス（Slack・Google Drive
+                        など）を、権限モードと許可ルールに従って読み書きします。
+                      </p>
+                      <div className="row-actions">
+                        <button type="button" className="btn sm" onClick={() => setConfirmAll(false)}>
+                          キャンセル
+                        </button>
+                        <button
+                          type="button"
+                          className="btn sm primary"
+                          onClick={() => {
+                            toggle(allCap, true);
+                            setConfirmAll(false);
+                          }}
+                        >
+                          すべて許可
+                        </button>
+                      </div>
+                    </section>
+                  )}
+                </li>
+              )}
+              {tools.map((t) => {
+                const s = staff(t);
+                const c = toolCapability(kind, t.name);
+                return (
+                  <ToolRow
+                    key={t.name}
+                    t={t}
+                    staff={s}
+                    checked={on(t)}
+                    who={on(t) || pending(s) ? usersText(s, t, org, roles) : "なし"}
+                    disabled={pending(s) || (kind === "mcp" && (allOn || (!t.present && !toolOn(now, kind, t.name))))}
+                    onChange={(v) => toggle(c, v)}
+                    onOpen={() => setAt({ tool: c })}
+                  />
+                );
+              })}
+            </ul>
+            {tools.length === 0 && <p className="muted small">Claude Code に{TOOL_KIND_LABEL[kind]}がありません。</p>}
+            {removed.length > 0 && (
+              <p className="list-foot">
+                <button type="button" className="link" onClick={() => setAt({ removed: null })}>
+                  削除済みの記録を見る（{removed.length}件）
+                </button>
+              </p>
+            )}
+          </>
+        )}
+        <ActionPlace slot={slot}>
+          <span className="note-left" aria-live="polite">
+            {draft
+              ? "社員に使わせるものを変更しました"
+              : saved
+                ? "保存しました。次の実行から反映します"
+                : "変更は次の実行から反映します"}
+          </span>
+          <button
+            type="button"
+            className="btn"
+            disabled={!draft || busy === "save"}
+            onClick={() => setDraft(undefined)}
+          >
+            元に戻す
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={!draft || busy === "save"}
+            onClick={() => void save()}
+          >
+            保存
+          </button>
+        </ActionPlace>
+      </section>
+    </>
   );
 }
 
 /** 1件を1行で示す。説明が長いときは1行で切り、「i」で全文を開く */
 function ToolRow({
   t,
+  staff,
   checked,
+  who,
   disabled,
   onChange,
-  rule,
-  rulesOff,
-  onRules,
-  staff,
+  onOpen,
 }: {
   t: ClaudeTool;
-  /** 社員が導入したもの：使う人を絞っている間の印 */
-  staff?: string;
+  /** 社員が導入したものの記録。決まっていない間だけ、状態を示す */
+  staff?: ToolInstall;
   checked: boolean;
+  who: string;
   disabled: boolean;
   onChange(on: boolean): void;
-  /** MCP：会社全体の許可ルールのまとめと、許可ルールを開くボタン */
-  rule?: string;
-  rulesOff?: boolean;
-  onRules?: () => void;
+  onOpen(): void;
 }) {
   const note = [
     t.source === "claude.ai" ? "claude.ai から同期" : t.source === "connector" ? "claude.ai のコネクタ" : "",
-    t.description,
+    t.description || staff?.research?.purpose,
   ]
     .filter(Boolean)
     .join("。");
+  const state = pending(staff) ? staff && TOOL_INSTALL_STATUS_LABEL[staff.status] : staff?.edited && "中身の変更あり";
   return (
-    <li className={onRules && "tool-mcp"}>
-      <WithMore more={note.length > 40 ? note : undefined}>
-        <label className="cap-row tool-line">
-          <input
-            type="checkbox"
-            className="chk"
-            checked={checked}
-            disabled={disabled}
-            onChange={(e) => onChange(e.target.checked)}
-          />
-          <span className="mono">{t.name}</span>
-          {t.isNew && <span className="tool-tag">新規</span>}
-          {staff && <span className="tool-tag">{staff}</span>}
-          {!t.present && <span className="tool-tag warn">利用不可</span>}
-          {(note || !t.present) && (
-            <span className="tool-desc">{t.present ? note : "Claude Code で削除または無効にされています"}</span>
-          )}
-        </label>
-      </WithMore>
-      {onRules && (
-        <>
-          {rule && <span className="muted small">{rule}</span>}
-          <button
-            type="button"
-            className="btn sm"
-            disabled={rulesOff}
-            aria-label={`${t.name}の許可ルールを開く`}
-            onClick={onRules}
-          >
-            開く
-          </button>
-        </>
-      )}
+    <li className="tool-item">
+      <label className="cap-row tool-line">
+        <input
+          type="checkbox"
+          className="chk"
+          checked={checked}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        <span className="mono">{t.name}</span>
+        {t.isNew && <span className="tool-tag">新規</span>}
+        {state && <span className="tool-tag">{state}</span>}
+        {!t.present && <span className="tool-tag warn">利用不可</span>}
+        {(note || !t.present) && (
+          <span className="tool-desc">{t.present ? note : "Claude Code で削除または無効にされています"}</span>
+        )}
+      </label>
+      <span className="tool-who" title={`使う人：${who}`}>
+        <span className="tool-who-h">使う人：</span>
+        {who}
+      </span>
+      <button type="button" className="btn sm" aria-label={`${t.name}を開く`} onClick={onOpen}>
+        開く
+      </button>
     </li>
   );
 }

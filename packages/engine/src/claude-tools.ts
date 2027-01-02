@@ -27,7 +27,9 @@ import { addHistory, type Ctx } from "./ops.ts";
 import type { ExternalMode } from "./permissions.ts";
 import { settingValue } from "./setting-values.ts";
 import { settingsOf, updateSettings } from "./settings.ts";
+import { pluginNote } from "./tool-files.ts";
 import { confirmedDirs } from "./tool-gate.ts";
+import { toolUsers } from "./tool-users.ts";
 import { all, newId, now, OperationError, one, run, tx } from "./util.ts";
 
 // スキル・プラグイン・MCP（要件 Q125、技術検証 M18 t4・M27 t4）：CEOが Claude Code に入れたものを社員に使わせる。
@@ -182,7 +184,7 @@ export function scanLocalTools(ctx: Ctx, o: { home?: string; plugins?: FoundPlug
         kind: "plugin" as const,
         name: p.id,
         source: p.id.endsWith("@synced") ? "claude.ai" : "",
-        description: "",
+        description: pluginNote(p.dir),
         url: "",
         servers: p.servers,
       })),
@@ -218,6 +220,13 @@ export function recordMcp(ctx: Ctx, found: FoundMcp[] | undefined) {
 }
 
 export function claudeToolsView(db: DatabaseSync): ClaudeToolsView {
+  const users = toolUsers(db);
+  const revisions = new Map(
+    all<{ capability: string; revision: number }>(db, "SELECT capability, revision FROM tool_audiences").map((r) => [
+      r.capability,
+      r.revision,
+    ]),
+  );
   const tools: ClaudeTool[] = rowsOf(db).map((r) => ({
     kind: r.kind,
     name: r.name,
@@ -225,6 +234,8 @@ export function claudeToolsView(db: DatabaseSync): ClaudeToolsView {
     description: r.description,
     present: r.present === 1,
     isNew: r.reviewed === 0 && r.present === 1,
+    ...users(toolCapability(r.kind, r.name)),
+    audienceRevision: revisions.get(toolCapability(r.kind, r.name)) ?? 0,
   }));
   return {
     tools,
@@ -254,6 +265,20 @@ export function setCompanyTools(ctx: Ctx, input: { allowed: unknown; off?: unkno
   });
   run(ctx.db, "UPDATE claude_tools SET reviewed = 1 WHERE present = 1");
   ctx.bus.emit({ topic: "settings" });
+}
+
+/** AIDC から削除した道具を、一覧と会社全体の設定に残さない（同じ名前で入れ直したときに、前の設定が効かないように） */
+export function forgetTool(ctx: Ctx, c: ToolCapability) {
+  const t = splitToolCapability(c);
+  if (!t) return;
+  run(ctx.db, "DELETE FROM claude_tools WHERE kind = ? AND name = ?", t.kind, t.name);
+  const key = isOffKind(t.kind) ? "access.claudeToolsOff" : "access.claudeTools";
+  const list = isOffKind(t.kind) ? companyToolsOff(ctx.db) : companyTools(ctx.db);
+  if (list.includes(c))
+    updateSettings(ctx, {
+      values: { [key]: JSON.stringify(list.filter((x) => x !== c)) },
+      version: settingsOf(ctx.db).version,
+    });
 }
 
 /** この Mac の Claude Code にある MCP の名前 */
@@ -327,14 +352,20 @@ export function claudeToolsFor(
     mcp: open ? mcpRows.filter((m) => m.present === 1).map((m) => m.name) : [],
   });
   const chosen = plugins.filter((p) => picked.plugin.includes(p.id));
-  const confirmed = confirmedDirs(db);
+  const confirmed = confirmedDirs(db, "plugin");
   const pluginDirs = chosen.map((p) => confirmed.get(p.id) ?? p.dir);
+  // 社員が足したスキルは、~/.claude/skills のものではなく、確かめた版の写しを渡す（Q139 (8)）
+  const checked = confirmedDirs(db, "skill");
+  const fixed = picked.skill.flatMap((name) => {
+    const dir = own.some((o) => o.name === name) ? undefined : checked.get(name);
+    return dir ? [{ name, dir }] : [];
+  });
   if (picked.skill.length || own.length)
     pluginDirs.unshift(
       writeSkillPlugin(
         join(o.dir, "aidc-tools"),
         skills.filter((s) => picked.skill.includes(s.name)),
-        own,
+        [...own, ...fixed],
       ),
     );
   const every = open && caps.includes("mcp:*") && companyTools(db).includes("mcp:*");

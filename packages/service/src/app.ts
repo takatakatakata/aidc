@@ -18,6 +18,7 @@ import {
   cancelAllPairings,
   cancelPairing,
   cancelProject,
+  changeOwnAudience,
   changeProjectAssets,
   changeToolAudience,
   checkExpoAccount,
@@ -1121,6 +1122,11 @@ export function createApp(deps: AppDeps) {
     pcOnlyRoute(c, "社員に許可する道具の変更");
     const b = await json(c);
     setCompanyTools(ctx(c), { allowed: b.allowed, off: b.off, version: Number(b.version) });
+    return c.json(claudeToolsView(db()));
+  });
+  // CEO が自分で入れたものの使う人（Q125）
+  app.put("/api/claude-tools/audience", async (c) => {
+    changeOwnAudience(ctx(c), await json(c));
     return c.json(claudeToolsView(db()));
   });
   // 社員が導入したもの（Q139）。使う人の変更・削除・新しい版を使う決定は PC で行う

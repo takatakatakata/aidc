@@ -594,16 +594,16 @@ export function grantCapability(
       const rest = (JSON.parse(off || "[]") as string[]).filter((c) => c !== g.capability);
       if (off && rest.length !== (JSON.parse(off) as string[]).length)
         run(ctx.db, "UPDATE employees SET tools_off = ?, version = version + 1 WHERE id = ?", JSON.stringify(rest), id);
-      // 社員が足したもの（Q139）は、使う人にこの社員を加える
-      const gate = gateOf(ctx.db, g.capability);
+      // 使う人を決めたスキルとプラグイン（Q125・Q139）は、使う人にこの社員を加える。MCP は、下で社員に付ける
+      const gate = isDefaultTool(g.capability) ? gateOf(ctx.db, g.capability) : undefined;
       if (gate) {
         const a = audienceOf(gate.audience);
         if (!a.all && !a.employees.includes(id))
           run(
             ctx.db,
-            "UPDATE tool_installs SET audience = ?, revision = revision + 1 WHERE id = ?",
+            `UPDATE ${gate.id ? "tool_installs" : "tool_audiences"} SET audience = ?, revision = revision + 1 WHERE ${gate.id ? "id" : "capability"} = ?`,
             JSON.stringify({ ...a, employees: [...a.employees, id] }),
-            gate.id,
+            gate.id || g.capability,
           );
         continue;
       }
