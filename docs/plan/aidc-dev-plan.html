@@ -2153,7 +2153,7 @@
   <ul>
     <li><strong>使い方の案内</strong>：GitHub・iOS シミュレーター・Expo は、許可ルールの用途に足したときだけ、標準のコマンドの使い方を社員と部長に伝える。「標準で試す」に残るのは、ブラウザ・Unity とゲームの画面・実機・プレビュー。</li>
     <li><strong>素材</strong>：一覧はスキル <code>asset-list</code>。Unity のパッケージは、社員が作業フォルダの <code>.aidc-cache</code> に写し、<code>run_unity</code> の <code>package</code> で取り込む。</li>
-    <li><strong>消していないもの</strong>：素材棚の登録50件、Expo のトークンと公開の記録、iOS での確認の置き場（<code>ios/</code>、445MB）、AIDC が使っていた公開の道具（<code>tools/eas-cli-28.5.0</code>、158MB）。AIDC はもう使わない。消すかは CEO が決める。</li>
+    <li><strong>消していないもの</strong>：素材棚の登録50件、Expo のトークンと公開の記録、iOS での確認の置き場（<code>ios/</code>、445MB）、AIDC が使っていた公開の道具（<code>tools/eas-cli-28.5.0</code>、158MB）。AIDC はもう使わない。CEO は v0.1.65 に更新し、<code>ios/</code>・公開の道具・トークンの3つを消すと決めた（同じ日に消した）。素材棚の登録50件は、残す（中身はスキルの一覧にある）。</li>
     <li><strong>減ったこと</strong>：Expo Go で開いたアプリを、プレビューのサーバーにつなぐボタン（「アプリで開く」の Expo の分）。「iPhone にインストール」で入れたアプリは、これまでどおりつながる。サンドボックス「強化」では、社員が素材のファイルを自分で写せず、外で動かす確認が CEO に届く。</li>
     <li><strong>確認</strong>：静的検査・型・単体試験（770件）と、画面の試験（35ファイル）に合格。画面の試験の1つ（<code>daily</code>）は、5つ同時に流したときだけ落ち、単独では合格した。実際の社員（sonnet、Manual、サンドボックス「標準」。<code>spikes/m27/t19-removed.mjs</code>）は、素材を一覧から選び、写して取り込み、Unity で場面を作って写し、紹介文の字数をコマンドで数え（94字。1回目は <code>wc</code>、2回目は Python）、サーバーを <code>TaskStop</code> で止めるところまでを、確認0件・291秒で終えた。1回目は、途中で Mac のふたが閉じてスリープに入り、試験のアプリが閉じたため、やり直した。普段の AIDC の保存データの写しでも、新しい版で11件のプロジェクトがすべて開けた。GitHub と Expo への送信は、外す前の通しで確かめたもので、外したあとには送っていない。</li>
     <li>M26 の公開の手順（<code>docs/proposals/public-server.md</code> の「本番に公開する」）は、外した GitHub の接続を使う書き方のままになっている。M26 を進めるときに、<code>gh</code> とタグの push に直す。</li>
