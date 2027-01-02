@@ -1,4 +1,4 @@
-import { type ExpoAccountView, type PermissionRules, type SafetyDevice, toolCapability } from "@aidc/shared";
+import { type PermissionRules, type SafetyDevice, toolCapability } from "@aidc/shared";
 import { useId, useState } from "react";
 import { useLive } from "./api.ts";
 import { toolOn, useClaudeTools } from "./ClaudeTools.tsx";
@@ -366,7 +366,6 @@ export function External({ value, set, onDest }: TabProps & { onDest(): void }) 
 
 /** 設定 › 権限の「送信先の一覧」：今の設定で、どこへ何を送るか（読むだけ。Q114） */
 export function Destinations({ value }: Pick<TabProps, "value">) {
-  const expo = useLive<ExpoAccountView>("/api/connections/expo", ["settings"]);
   const web = value("access.capabilities").split(",").includes("web");
   const command = value("access.capabilities").split(",").includes("command");
   const wide = value("access.fence") !== "standard";
@@ -386,7 +385,7 @@ export function Destinations({ value }: Pick<TabProps, "value">) {
         title="送信先の一覧"
         note={`送信許可が「${externalText(external)}」のときに、外部へ送る内容です。`}
       />
-      <Notice text={expo.error ?? rules.error ?? tools.error} />
+      <Notice text={rules.error ?? tools.error} />
       <table className="t">
         <thead>
           <tr>
@@ -401,25 +400,6 @@ export function Destinations({ value }: Pick<TabProps, "value">) {
             <td>AIへの指示、作業に使う資料・作業フォルダの内容、コマンドの結果</td>
             <td>AIを動かすとき（常に）</td>
           </tr>
-          {expo.error && !expo.data && (
-            <tr>
-              <td>Expo</td>
-              <td colSpan={2}>確認できません</td>
-            </tr>
-          )}
-          {expo.data?.registered && (
-            <tr>
-              <td>
-                Expo<span className="muted">（アカウント：{expo.data.account}）</span>
-              </td>
-              <td>iPhone 用にビルドしたアプリ（プロジェクトの詳細の「Expo に公開」）</td>
-              <td>
-                {external === "all"
-                  ? "CEOが公開するときだけ（毎回、送信内容を確認して承認）。社員は使用不可"
-                  : "なし（外部送信を禁止中）。公開の停止は可能"}
-              </td>
-            </tr>
-          )}
           <tr>
             <td>実機（iPhone・iPad）で動かすアプリの通信先</td>
             <td>部署がプロジェクトの「実機での確認」で動かすアプリが送信する内容（Mac のサンドボックスの対象外）</td>

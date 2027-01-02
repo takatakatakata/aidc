@@ -9,7 +9,6 @@ import {
   type Capability,
   generateLook,
   isBasicCapability,
-  isToolCapability,
   MAX_MEMBERS,
   newSeed,
   PARTS,

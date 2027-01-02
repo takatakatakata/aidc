@@ -2,7 +2,6 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { AgentRunRequest } from "@aidc/agent";
 import type { Capability } from "@aidc/shared";
 import { migrate, migrations, openStore } from "@aidc/store";
 import { describe, expect, it } from "vitest";

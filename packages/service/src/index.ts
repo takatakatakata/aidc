@@ -7,10 +7,8 @@ import {
   afterRestore,
   ChangeBus,
   Engine,
-  type ExpoTool,
   type GodotChecks,
   type IphoneTool,
-  type SecretVault,
   settingValue,
   type UnityChecks,
 } from "@aidc/engine";
@@ -79,10 +77,6 @@ export interface StartOptions {
   latestRelease?: LatestRelease;
   /** アプリの取り込みと入れ替え（インストール版だけ）。省略するとアプリの中から更新できない */
   installer?: AppInstaller;
-  /** 接続の認証情報の保存庫（Mac のキーチェーン）。省略すると接続を登録できない */
-  vault?: SecretVault;
-  /** Expo に公開する道具（試験では偽物。false なら届けない） */
-  expo?: ExpoTool | false;
   /** iPhone に入れる道具（試験では偽物。false なら入れない） */
   iphone?: IphoneTool | false;
   /** Godot の確かめ（試験では偽物。false なら確かめない） */
@@ -163,8 +157,6 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       recordDir: opts.recordDir,
       seed: opts.seed,
       bus,
-      vault: opts.vault,
-      expo: opts.expo,
       iphone: opts.iphone,
       godot: opts.godot,
       unity: opts.unity,

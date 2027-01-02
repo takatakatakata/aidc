@@ -457,6 +457,10 @@ export function commandUses(bins: { unity?: string; godot?: string } = {}): Comm
       key: "expo",
       label: "Expo に公開",
       commands: ["eas *"],
+      how:
+        "Expo に公開：依頼に書かれているときだけ、Expo のアプリを CEO の Expo のアカウントに公開します。CEO は iPhone・iPad の Expo Go で開きます（Mac が止まっていても開ける）。ログインは CEO の Mac のものを使い、eas login と logout はしません。" +
+        '(1) 準備：npx expo install expo-updates。app.json に "runtimeVersion":{"policy":"sdkVersion"} を書きます（ほかの決め方だと Expo Go で開けない）。(2) Expo の側のプロジェクト：app.json に extra.eas.projectId がなければ、eas init --non-interactive で、依頼に書かれた slug のものを作り、updates.url に https://u.expo.dev/<projectId> を書きます。(3) ビルド：npx expo export --platform ios --output-dir dist をサンドボックスの中で行い、鍵や秘密の値が入っていないかを見ます。(4) 公開：アプリのフォルダで、eas update --skip-bundler --input-dir dist --branch main --platform ios --environment production --message "…" --non-interactive。(5) 報告：返ってきた Update group ID で、開く住所 exp://u.expo.dev/<projectId>/group/<Update group ID> を書き、Expo Go に同じアカウントでログインして開くこと、住所を知っている人はログインなしで中身を取れることを添えます。' +
+        "ほかの Expo のプロジェクト、アカウントの設定には触れません。公開したものやプロジェクトの削除は、依頼に書かれているときだけ行います",
       // eas は、アプリの設定のプログラム（app.config.js など）を読んで動かす
       warning:
         "この Mac の Expo のログインで動くため、ほかのプロジェクトの公開や削除もできます。アプリの設定のプログラムも、サンドボックスの外で動きます。",
@@ -530,7 +534,6 @@ export const TRIAL_LABEL: Record<StandardTrial, string> = {
   unity: "Unity とゲームの画面",
   device: "実機での確認",
   preview: "プレビュー",
-  expo: "Expo に公開",
 };
 
 /** その権限が、標準で試している AIDC の道具のものか */

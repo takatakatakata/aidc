@@ -602,10 +602,6 @@ describe("起動と標準で試す", () => {
         items: [{ title: "a", folder: "a.xcodeproj", kind: "ios" }],
       }),
     ).toMatchObject({ isError: true, text: expect.stringContaining("devicectl") });
-    // Expo に公開：社員が eas で公開し、CEO のボタンの代わりに開く住所を報告する
-    setProjectTrials(ctx, pid, ["expo"]);
-    expect(memberPrompt(db, task.id)).toContain("eas update --skip-bundler");
-    expect(memberPrompt(db, task.id)).toContain("依頼に書かれているときだけ、Expo のアプリを");
     // この Mac にあるものだけを用途に出す
     const keys = (b?: Parameters<typeof commandUses>[0]) => commandUses(b).map((u) => u.key);
     expect(keys()).not.toContain("unity");

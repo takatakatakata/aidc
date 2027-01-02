@@ -1029,7 +1029,7 @@ export interface CommandUse {
   how?: string;
 }
 /** 標準で試せる AIDC の道具 */
-export const STANDARD_TRIALS = ["browser", "unity", "device", "preview", "expo"] as const;
+export const STANDARD_TRIALS = ["browser", "unity", "device", "preview"] as const;
 export type StandardTrial = (typeof STANDARD_TRIALS)[number];
 /** 社員のサンドボックス：standard 「強化」／wide サンドボックス「標準」／none サンドボックスなし（Q124） */
 export type Fence = "standard" | "wide" | "none";
@@ -1150,68 +1150,6 @@ export interface TrySession {
   by: string | null;
 }
 
-/** 設定 › ツールの Expo（Q112）。トークンは返さない */
-export interface ExpoAccountView {
-  registered: boolean;
-  /** このPCで認証情報を安全に保存できるか */
-  vaultAvailable: boolean;
-  /** トークンのアカウント */
-  account: string;
-  /** トークンの前後の数文字 */
-  tokenHint: string;
-  status: { ok?: boolean; error?: string; checkedAt?: string };
-  version: number;
-  /** 公開の道具（eas-cli）が入っているか */
-  toolInstalled: boolean;
-}
-
-/** Expo Go に届ける前に示すもの（Q122 (8)）。承認すると、この中身を送る */
-export interface ExpoPreview {
-  id: string;
-  /** アプリの名前 */
-  title: string;
-  files: number;
-  bytes: number;
-  account: string;
-  /** Expo の側のプロジェクトの名前（Expo Go の PROJECTS に出る） */
-  slug: string;
-  /** Expo の側にプロジェクトを作るか（初めて届けるとき） */
-  create: boolean;
-  /** 公開の道具を入れるか（初めて届けるとき） */
-  install: { version: string; mb: number } | null;
-  /** 前に届けたものを消すか */
-  replaces: boolean;
-}
-
-export interface ExpoPublished {
-  title: string;
-  slug: string;
-  account: string;
-  /** Expo Go で開くリンク（exp://…） */
-  link: string;
-  files: number;
-  bytes: number;
-  publishedAt: string;
-  /** 届けた端末（PCなら null） */
-  by: string | null;
-}
-
-export type ExpoJobState = "building" | "ready" | "publishing" | "stopping" | "failed";
-
-/** プロジェクトの「Expo に公開」 */
-export interface ExpoInfo {
-  /** 届けられる Expo のアプリ（なければ null。このときは画面に出さない） */
-  app: { title: string; folder: string } | null;
-  /** いま届けられない理由（押せないときに示す） */
-  blocked: string | null;
-  /** 登録した Expo のアカウント */
-  account: string | null;
-  job: { state: ExpoJobState; preview: ExpoPreview | null; error: string | null; log: string } | null;
-  published: ExpoPublished | null;
-  /** App Store の Expo Go が対応する SDK の版 */
-  sdk: number;
-}
-
 /** 設定 › ツールの「iPhone・iPad の実機」（Q122 (9)）。チームの ID・証明書の名前・端末の名前は返さない */
 export interface IphoneSetupView {
   /** Xcode が入っているか */
@@ -1328,7 +1266,6 @@ export interface IphoneInfo {
 
 /** プレビューのサーバーにつなぐアプリを開くリンク（Q122 (13) の (g)）。サーバーの住所と、その端末の鍵を含む */
 export interface TryAppLinks {
-  expo: string | null;
   installed: string | null;
 }
 
@@ -1341,8 +1278,8 @@ export interface TryInfo {
   other: string | null;
   /** 気づいたことを部長に送れるか（進行中のプロジェクトだけ） */
   canSend: boolean;
-  /** プレビューのサーバーにつなげる、iPhone・iPad のアプリがあるか（Expo に公開したもの、部長が添えた iPhone のアプリ） */
-  apps: { expo: boolean; installed: boolean };
+  /** プレビューのサーバーにつなげる、iPhone・iPad のアプリ（部長が添えた iPhone のアプリ）があるか */
+  apps: { installed: boolean };
   /** CEOの対応を待っている完了の承認。この間に送るときは、差し戻して送る（部長は、差し戻されるまで直せない） */
   approval: { id: string; version: number } | null;
 }

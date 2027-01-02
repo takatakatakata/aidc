@@ -19,7 +19,6 @@ test("設定の目次から実行・表示・ツール・権限・データを�
       AIDC_PICK_DIR: pickDir,
       AIDC_AGENT: "replay",
       AIDC_SEED: "sample",
-      AIDC_VAULT: "memory",
     },
   });
   try {

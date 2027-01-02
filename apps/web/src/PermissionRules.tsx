@@ -740,7 +740,6 @@ const TRIALS: Record<StandardTrial, { name: string; how: string; use?: string[] 
   unity: { name: "Unity とゲームの画面", how: "Unity か Godot のコマンド", use: ["unity", "godot"] },
   device: { name: "実機での確認", how: "xcodebuild と xcrun devicectl のコマンド", use: ["device"] },
   preview: { name: "プレビュー", how: "launch.json のファイルと Claude のデスクトップアプリ" },
-  expo: { name: "Expo に公開", how: "eas のコマンド", use: ["expo"] },
 };
 
 export function ProjectTrials({

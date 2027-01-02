@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -33,7 +33,6 @@ import { holdRun, pauseForBudget, usedMinutes } from "./commands.ts";
 import { commandEnv, freePort, type Listener, playwrightEnv, ServerWatch } from "./devenv.ts";
 import { DEVICE_LIMIT_SECONDS, DEVICE_WAIT_SECONDS, deviceCheckAllowed } from "./device-check.ts";
 import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
-import { ExpoDeliveries, type ExpoTool, easTool } from "./expo-go.ts";
 import { type GodotChecks, type GodotUse, godotFor } from "./godot.ts";
 import { GODOT_SKILL, GODOT_SKILL_NAME } from "./godot-skill.ts";
 import { purgeHistory } from "./history.ts";
@@ -99,8 +98,6 @@ export interface EngineOptions {
   dataDir: string;
   /** ブラウザでの確認の代わり（試験用。なければ Chrome を起動する） */
   checkInBrowser?: Ctx["checkInBrowser"];
-  /** Expo に公開する道具（試験では偽物。false なら届けない。なければ実際の eas-cli を使う） */
-  expo?: ExpoTool | false;
   /** iPhone に入れる道具（試験では偽物。false なら入れない。なければこの Mac の Xcode・devicectl を使う） */
   iphone?: IphoneTool | false;
   /**
@@ -117,8 +114,6 @@ export interface EngineOptions {
   checkTool?: Ctx["checkTool"];
   /** スキル・プラグイン・MCP を入れる・外す（なければ接続先のもの。Q139） */
   toolInstaller?: Ctx["toolInstaller"];
-  /** 接続の認証情報の保存庫（Mac のキーチェーン。Q112） */
-  vault?: Ctx["vault"];
   /** 試験用の応答を再生するときの一連の流れの名前（fixtures/<名前>/<@ID>-<回>.jsonl） */
   replayScenario?: string;
   /** 実際のAIの出力を記録するフォルダ（試験用の応答を作るとき） */
@@ -248,15 +243,6 @@ export class Engine {
     const tryouts = this.tryouts();
     this.ctx = {
       tryouts,
-      expo:
-        opts.expo === false
-          ? undefined
-          : new ExpoDeliveries({
-              tool: opts.expo ?? easTool(opts.dataDir),
-              tryouts,
-              onChange: (projectId) => this.bus.emit({ topic: "tryout", projectId }),
-              mask: (text) => maskText(opts.store.db, text),
-            }),
       iphone:
         opts.iphone === false
           ? undefined
@@ -280,7 +266,6 @@ export class Engine {
       checkInBrowser: opts.checkInBrowser,
       checkTool: opts.checkTool,
       toolInstaller: opts.toolInstaller ?? opts.agent.installer,
-      vault: opts.vault,
     };
     installMasker(opts.store);
     seedIfEmpty(opts.store.db, opts.seed ?? "empty");
@@ -558,7 +543,7 @@ export class Engine {
     for (const r of this.running.values()) r.ac.abort();
     while (this.running.size > 0) await new Promise((r) => setTimeout(r, 50));
     this.ctx.unityHost?.stop();
-    await Promise.all([this.ctx.expo?.close(), this.ctx.tryouts?.stop()]);
+    await this.ctx.tryouts?.stop();
   }
 
   /** 空きがあるだけ、次の仕事を始める（同じ回の仕事は重ねない） */

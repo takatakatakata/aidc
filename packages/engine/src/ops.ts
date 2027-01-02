@@ -12,8 +12,6 @@ import {
 import type { captureApp } from "./app-capture.ts";
 import type { checkInBrowser } from "./browser.ts";
 import type { ChangeBus } from "./bus.ts";
-import type { SecretVault } from "./connections.ts";
-import type { ExpoDeliveries } from "./expo-go.ts";
 import type { GodotChecks } from "./godot.ts";
 import type { IphoneInstalls } from "./iphone.ts";
 import type { ToolCheck } from "./mac-tools.ts";
@@ -45,8 +43,6 @@ export interface Ctx {
   checkInBrowser?: typeof checkInBrowser;
   /** プレビュー（Q122） */
   tryouts?: Tryouts;
-  /** Expo Go に届ける（Q122 (8)） */
-  expo?: ExpoDeliveries;
   /** iPhone に入れる（Q122 (9)） */
   iphone?: IphoneInstalls;
   /** Godot の確かめ（Q122 (10)） */
@@ -60,8 +56,6 @@ export interface Ctx {
   checkTool?: (command: string) => Promise<ToolCheck>;
   /** スキル・プラグイン・MCP を、Claude Code の標準のコマンドで入れる・外す（試験では差し替える。Q139） */
   toolInstaller?: ToolInstaller;
-  /** 接続の認証情報の保存庫（Mac のキーチェーン。なければ接続を登録できない。Q112） */
-  vault?: SecretVault;
 }
 
 export const ceoId = (ctx: Ctx) => company(ctx.db).ceoId;

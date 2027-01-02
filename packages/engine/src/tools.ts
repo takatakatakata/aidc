@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { ApplicationData, Capability, PermissionAsk, StaffingData, StandardTrial } from "@aidc/shared";
 import {
@@ -41,15 +41,7 @@ import {
   settlePermission,
 } from "./ops.ts";
 import { type RunRules, TRIAL_LABEL, trialsOfRun, triedCapability } from "./permission-rules.ts";
-import {
-  capabilitiesOf,
-  capabilityLabel,
-  capabilityList,
-  externalAllowed,
-  judge,
-  judgeText,
-  parseCapability,
-} from "./permissions.ts";
+import { capabilitiesOf, capabilityLabel, capabilityList, judge, judgeText, parseCapability } from "./permissions.ts";
 import { NeedError, planShortages, readNeeds } from "./plan-needs.ts";
 import { currentPlan, employeeByHandle, employeeById, employeeRows, projectRow } from "./queries.ts";
 import { settingValue } from "./settings.ts";

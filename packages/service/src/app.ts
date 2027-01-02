@@ -17,7 +17,6 @@ import {
   cancelProject,
   changeOwnAudience,
   changeToolAudience,
-  checkExpoAccount,
   checkHandle,
   chromeSetupView,
   claimPairing,
@@ -30,7 +29,6 @@ import {
   createRole,
   createThread,
   decideRequest,
-  deleteExpoAccount,
   deleteForever,
   deleteFormDraft,
   deleteHistoryBefore,
@@ -45,14 +43,11 @@ import {
   dissolveDepartment,
   documentDetail,
   documentsIn,
-  dropExpo,
   type Engine,
   editEmployee,
   emptyTrash,
   endTry,
   executeProposal,
-  expoAccountView,
-  expoInfo,
   exportHistory,
   fenceOfProject,
   godotSetupView,
@@ -80,11 +75,8 @@ import {
   permissionRules,
   postCeoMessage,
   postToAdvisor,
-  prepareExpo,
-  projectDevices,
   projectDocuments,
   proposalOf,
-  publishExpo,
   queries,
   type RuleAnswer,
   recordMcp,
@@ -99,7 +91,6 @@ import {
   revokeDevice,
   revokeOpRule,
   safetyDevices,
-  saveExpoAccount,
   saveFormDraft,
   saveOfficeLayout,
   savePermissionRules,
@@ -122,7 +113,6 @@ import {
   startPairing,
   startRestoreProposal,
   startTry,
-  stopExpo,
   type TryRelay,
   threadDetail,
   threads,
@@ -349,8 +339,6 @@ export function createApp(deps: AppDeps) {
     /^\/api\/projects\/[^/]+\/cancel$/,
     /^\/api\/proposals\/[^/]+\/execute$/,
     /^\/api\/projects\/[^/]+\/try\/return$/,
-    // Expo に公開する（外の会社に預ける）。公開をやめるのは減らす操作のため求めない
-    /^\/api\/projects\/[^/]+\/expo\/publish$/,
     // サンドボックスの外で動く操作と、通信先を足す操作を許す（Q123 (4)）。却下とサンドボックスの中の操作は求めない
     /^\/api\/op-confirms\/[^/]+\/allow-outside$/,
   ];
@@ -641,15 +629,6 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true }, 201);
   });
 
-  // Expo Go に届ける（Q122 (8)）。組み立てて送るものを示し、CEO が承認すると公開する
-  app.get("/api/projects/:id/expo", (c) => c.json(expoInfo(ctx(c), c.req.param("id"))));
-  app.post("/api/projects/:id/expo/prepare", (c) => c.json(prepareExpo(ctx(c), c.req.param("id")), 201));
-  app.post("/api/projects/:id/expo/publish", async (c) =>
-    c.json(publishExpo(ctx(c), c.req.param("id"), (await json(c)).preview)),
-  );
-  app.delete("/api/projects/:id/expo/job", async (c) => c.json(await dropExpo(ctx(c), c.req.param("id"))));
-  app.delete("/api/projects/:id/expo", async (c) => c.json(await stopExpo(ctx(c), c.req.param("id"))));
-
   // iPhone に入れる（Q122 (9)）。社員が組み立てたアプリを、AIDC が署名してつないだ iPhone に入れる（PCでだけ）
   app.get("/api/projects/:id/iphone", (c) => c.json(iphoneInfo(ctx(c), c.req.param("id"))));
   app.post("/api/projects/:id/iphone", async (c) => {
@@ -903,25 +882,6 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
-  // 設定 › ツールの Expo（PCでだけ。Q112）。社員には使わせない。トークンは保存庫に置き、前後の数文字だけを返す
-  app.get("/api/connections/expo", (c) => c.json(expoAccountView(ctx(c))));
-  app.post("/api/connections/expo", async (c) => {
-    pcOnlyRoute(c, "接続の設定");
-    const x = ctx(c);
-    return c.json(
-      await saveExpoAccount(x, await json(c), (token) => {
-        try {
-          registerSecret(x, deps.store, { name: "Expo のトークン", value: token });
-        } catch (e) {
-          if (!(e instanceof OperationError) || !/すでに登録/.test(e.message)) throw e;
-        }
-      }),
-    );
-  });
-  app.post("/api/connections/expo/check", async (c) => {
-    pcOnlyRoute(c, "接続の設定");
-    return c.json(await checkExpoAccount(ctx(c)));
-  });
   // 設定 › ツールの「iPhone・iPad の実機」の状態（Q122 (9)）。名前・ID は返さない
   app.get("/api/connections/iphone", async (c) => c.json(await iphoneSetupView(ctx(c), c.req.query("fresh") === "1")));
   // 設定 › ツールの「Godot」（Q122 (10)）：CEO が入れた Godot の状態と、AIDC のスキル「godot」の中身
@@ -929,11 +889,6 @@ export function createApp(deps: AppDeps) {
   app.get("/api/connections/godot", async (c) => c.json(await godotSetupView(ctx(c), c.req.query("fresh") === "1")));
   // 設定 › ツールの「Unity」（Q122 (11)）
   app.get("/api/connections/unity", (c) => c.json(unitySetupView(ctx(c), c.req.query("fresh") === "1")));
-  app.delete("/api/connections/expo", (c) => {
-    pcOnlyRoute(c, "接続の設定");
-    deleteExpoAccount(ctx(c));
-    return c.json({ ok: true });
-  });
 
   // 設定 › データ：機密値の登録（値そのものは保存しない）、業務履歴の出力と削除、診断ログ
   app.get("/api/data/secrets", (c) => c.json(secretsOf(db())));

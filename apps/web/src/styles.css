@@ -4612,10 +4612,7 @@ html.phone .btn::after {
 .set-row > .muted {
   margin: 8px 0 0;
 }
-.set-more {
-  margin: 4px 0 0 184px;
-  font-size: 13px;
-}
+
 html.phone .sheet-banner {
   padding: 0 16px;
 }
@@ -4673,9 +4670,6 @@ html.phone .set-line {
 html.phone .set-line h3 {
   grid-column: 1 / -1;
   font-size: 12px;
-}
-html.phone .set-more {
-  margin-left: 0;
 }
 
 /* ---------- スマホ：PCと同じ画面（シート）を全画面で開く ---------- */
@@ -5412,34 +5406,6 @@ html.tablet .rz[data-dir="br"] {
   justify-items: start;
 }
 
-/* 設定 › 接続（Q112） */
-.conn-bad {
-  color: var(--danger);
-}
-.conn-status {
-  margin-bottom: 16px;
-}
-.token-steps {
-  margin-top: 8px;
-  font-size: 13px;
-  color: var(--text-2);
-}
-.token-steps ol {
-  margin: 8px 0 0;
-  padding-left: 24px;
-  line-height: 1.6;
-}
-.level-guide {
-  margin-top: 16px;
-  font-size: 13px;
-}
-.level-guide summary,
-.token-steps summary {
-  cursor: pointer;
-}
-.level-guide .safety {
-  margin-top: 8px;
-}
 .risk-confirm {
   margin-top: 16px;
   padding: 12px 16px;
@@ -5476,75 +5442,6 @@ html.tablet .rz[data-dir="br"] {
 }
 .level-note .k {
   color: var(--text-3);
-}
-.limits {
-  display: grid;
-  gap: 8px;
-  font-size: 13px;
-}
-.limits label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.limits input {
-  width: 72px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-/* 接続・権限の選択肢と入力を、ほかの入力欄とそろえる */
-.conn-repos select,
-.gh-cap select,
-.repo-add input,
-.limits input {
-  height: 32px;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  padding: 0 8px;
-  font-size: 13px;
-  background: var(--surface);
-}
-table.conn-repos td {
-  vertical-align: middle;
-}
-table.conn-repos td.act {
-  text-align: right;
-  width: 1%;
-}
-.repo-add {
-  display: flex;
-  gap: 8px;
-  margin-top: 12px;
-}
-.repo-add input {
-  width: 240px;
-}
-.danger-zone {
-  margin-top: 32px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-}
-.gh-caps {
-  display: grid;
-  gap: 12px;
-  margin-top: 12px;
-}
-.gh-cap {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: center;
-  font-size: 13px;
-}
-.gh-cap .mono {
-  min-width: 160px;
-}
-.gh-cap select {
-  width: auto;
-  min-width: 200px;
-}
-.gh-caps .level-note {
-  margin-top: 8px;
 }
 
 /* 設定 › アクセス権限：アプリ全体で使える操作を縦に並べ、GitHub を選ぶと接続の設定を開く（Q112） */
@@ -5599,9 +5496,7 @@ table.conn-repos td.act {
 .cap-list.compact .cap-name {
   font-weight: 400;
 }
-.cap-list.compact .gh-caps {
-  margin: 8px 0 4px 24px;
-}
+
 .cap-detail {
   margin: 16px 0 4px 24px;
   padding-left: 16px;
@@ -5903,27 +5798,7 @@ table.caps-t tr.changed > th:first-child {
   font-size: 13px;
   background: var(--surface);
 }
-.cap-lack {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 12px;
-  padding: 8px 0 8px 12px;
-  border-left: 2px solid var(--danger);
-  font-size: 13px;
-  line-height: 1.6;
-}
-.cap-lack .btn {
-  flex: none;
-}
-.cap-risk {
-  margin-top: 16px;
-  font-size: 13px;
-}
-.cap-risk .level-note {
-  margin-top: 8px;
-}
+
 /* 設定 › アクセス権限：持っている人数と、持たせる画面への入口 */
 .cap-hand {
   display: flex;
@@ -5963,12 +5838,7 @@ table.caps-t tr.changed > th:first-child {
   margin-right: 8px;
   color: var(--text-3);
 }
-.assign-strong {
-  margin: 0;
-  padding-left: 8px;
-  border-left: 2px solid var(--accent);
-  font-weight: 600;
-}
+
 .assign-act {
   display: flex;
   flex-wrap: wrap;
@@ -6017,8 +5887,7 @@ html.phone .cap-cell {
 html.phone .cap-cell-t {
   display: inline;
 }
-html.phone .cap-hand,
-html.phone .cap-lack {
+html.phone .cap-hand {
   flex-direction: column;
   align-items: flex-start;
 }
@@ -6244,38 +6113,6 @@ html.phone .cap-lack {
   max-width: 100%;
   max-height: 320px;
   border: 1px solid var(--line);
-}
-
-/* Expo Go に届ける（Q122 (8)） */
-.expo-published,
-.expo-confirm,
-.expo-stop {
-  display: grid;
-  gap: 8px;
-  margin-top: 8px;
-}
-.expo-open {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-}
-.expo-qr {
-  width: 160px;
-  height: 160px;
-  flex: none;
-  border: 1px solid var(--line);
-}
-.expo-stop {
-  padding: 12px 16px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-.expo-stop ul {
-  margin: 0;
-  padding-left: 20px;
-}
-.expo-preview dd {
-  margin-bottom: 4px;
 }
 
 /* 権限プロンプト（Q123）：コマンドやファイルの場所そのものを、折り返して等幅で見せる */

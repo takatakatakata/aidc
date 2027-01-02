@@ -36,7 +36,6 @@ test("プロジェクトの詳細で対応でき、書きかけのコメント�
       AIDC_AGENT: "replay",
       AIDC_SEED: "sample",
       AIDC_REPLAY_SCENARIO: "m2-flow",
-      AIDC_VAULT: "memory",
     },
   });
   try {
@@ -167,7 +166,6 @@ test("「…」のメニューとタブをキーボードで操作でき、Esc �
       AIDC_AGENT: "replay",
       AIDC_SEED: "sample",
       AIDC_REPLAY_SCENARIO: "m2-flow",
-      AIDC_VAULT: "memory",
     },
   });
   try {

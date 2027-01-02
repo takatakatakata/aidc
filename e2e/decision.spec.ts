@@ -85,7 +85,6 @@ test("この Mac への導入は「入れた」で確認する。置き場の追
       AIDC_DATA_DIR: dataDir,
       AIDC_AGENT: "replay",
       AIDC_SEED: "sample",
-      AIDC_VAULT: "memory",
       AIDC_REPLAY_SCENARIO: "m15-applications",
     },
   });

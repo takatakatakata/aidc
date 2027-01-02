@@ -56,7 +56,7 @@ test("サーバー付きプレビュー：2人分の画面で互いの発言が�
   );
   const app = await electron.launch({
     args: [appDir],
-    env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_SEED: "sample", AIDC_VAULT: "memory" },
+    env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_SEED: "sample" },
   });
   const shot = async (page: Page, name: string) => {
     if (process.env.AIDC_SHOTS) await page.screenshot({ path: join(process.env.AIDC_SHOTS, name) });

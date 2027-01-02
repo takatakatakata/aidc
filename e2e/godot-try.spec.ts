@@ -30,7 +30,6 @@ test("Godot の Web 版を、PC の窓とスマホの画面で動かせる", asy
       AIDC_DATA_DIR: dataDir,
       AIDC_AGENT: "replay",
       AIDC_SEED: "sample",
-      AIDC_VAULT: "memory",
       AIDC_TAILSCALE: "fake",
     },
   });

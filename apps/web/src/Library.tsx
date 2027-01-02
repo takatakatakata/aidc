@@ -15,7 +15,7 @@ import { DOCUMENT_KIND, personName, when } from "./labels.ts";
 import { MarkdownView } from "./Markdown.tsx";
 import { SideItem, SideList } from "./People.tsx";
 import { currentLayout, isPhone } from "./phone.ts";
-import { Icon, MoreMenu, Notice, PhoneRow, RadioList, Sheet, TabBar, TabPanel, WithMore } from "./ui.tsx";
+import { Icon, MoreMenu, Notice, PhoneRow, RadioList, Sheet, TabBar, TabPanel } from "./ui.tsx";
 
 // 資料室（要件「資料室」「資料の閲覧」）。部署ごと・会社の資料室を、プロジェクトと回ごとに分けて並べる。
 // 資料は開いて読める：Markdown は整形、PDF はページごと、動画はプレビュー・字幕・情報、画像はそのまま

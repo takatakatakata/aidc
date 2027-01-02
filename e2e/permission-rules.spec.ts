@@ -33,7 +33,6 @@ test("許可ルールを会社全体・社員・プロジェクトで決め、�
       AIDC_DATA_DIR: dataDir,
       AIDC_AGENT: "replay",
       AIDC_SEED: "sample",
-      AIDC_VAULT: "memory",
       AIDC_TAILSCALE: "fake",
     },
   });

@@ -28,7 +28,7 @@ test("権限プロンプトに受信箱から答え、今後も許可した操�
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-op-"));
   const app = await electron.launch({
     args: [appDir],
-    env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_SEED: "sample", AIDC_VAULT: "memory" },
+    env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_SEED: "sample" },
   });
   const shot = async (page: Page, name: string) => {
     if (process.env.AIDC_SHOTS) await page.screenshot({ path: join(process.env.AIDC_SHOTS, name) });
@@ -146,7 +146,6 @@ test("コマンドの確認に答えながら許可ルールに追加し、「�
       AIDC_DATA_DIR: dataDir,
       AIDC_AGENT: "replay",
       AIDC_SEED: "sample",
-      AIDC_VAULT: "memory",
       AIDC_TAILSCALE: "fake",
     },
   });

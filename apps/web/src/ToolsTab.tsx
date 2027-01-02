@@ -1,21 +1,12 @@
-import type {
-  ChromeSetupView,
-  ExpoAccountView,
-  GodotSetupView,
-  IphoneSetupView,
-  ToolKind,
-  UnitySetupView,
-} from "@aidc/shared";
+import type { ChromeSetupView, GodotSetupView, IphoneSetupView, ToolKind, UnitySetupView } from "@aidc/shared";
 import { TOOL_KIND_LABEL, TOOL_KINDS, toolCapability } from "@aidc/shared";
 import { type ReactNode, useId, useState } from "react";
 import { CAPS } from "./AccessTab.tsx";
 import { call, errorText, useLive } from "./api.ts";
 import { installOf, pending, type ToolsDraft, toolOn, useClaudeTools } from "./ClaudeTools.tsx";
 import { useApp } from "./context.tsx";
-import { ExpoSettings } from "./ExpoGo.tsx";
 import { GodotSettings } from "./GodotApp.tsx";
 import { IphoneSettings, Row } from "./IphoneApp.tsx";
-import { capabilityLabel } from "./labels.ts";
 import type { TabProps } from "./Settings.tsx";
 import { useToolInstalls } from "./ToolInstalls.tsx";
 import { ToolSection } from "./ToolSection.tsx";
@@ -26,7 +17,7 @@ import { Notice, OpenRow, SectionHead, WithMore } from "./ui.tsx";
 // 別の画面に分けない。準備が要るものは「開く」で1つずつ開き、開いた画面はどれも同じ形（準備の状態、何に使うか、
 // 接続の手順、再確認、接続の設定）にする
 
-export type ToolId = "chrome" | "iphone" | "godot" | "unity" | "expo";
+export type ToolId = "chrome" | "iphone" | "godot" | "unity";
 
 /** 許可を選ぶツールのうち、準備が要るもの */
 const SETUP: Record<string, ToolId> = { browser: "chrome" };
@@ -35,7 +26,6 @@ const MAKE: [ToolId, string, string][] = [
   ["iphone", "iPhone・iPad の実機", "接続した端末にアプリをインストールします。Xcode が必要です。"],
   ["godot", "Godot", "ゲームを制作し、Web 版や iPhone アプリに書き出します。"],
   ["unity", "Unity", "3D ゲームを制作し、Mac 版や iPhone アプリに書き出します。"],
-  ["expo", "Expo", "アプリを公開し、iPhone の Expo Go で表示します。"],
 ];
 
 const VIEW: Record<ToolId, () => ReactNode> = {
@@ -43,7 +33,6 @@ const VIEW: Record<ToolId, () => ReactNode> = {
   iphone: IphoneSettings,
   godot: GodotSettings,
   unity: UnitySettings,
-  expo: ExpoSettings,
 };
 
 /** それぞれの準備の状態。確かめている途中は undefined */
@@ -52,7 +41,6 @@ function useReady(): Record<ToolId, boolean | "failed" | undefined> {
   const iphone = useLive<IphoneSetupView>("/api/connections/iphone", ["settings"]);
   const godot = useLive<GodotSetupView>("/api/connections/godot", ["settings"]);
   const unity = useLive<UnitySetupView>("/api/connections/unity", ["settings"]);
-  const expo = useLive<ExpoAccountView>("/api/connections/expo", ["settings"]);
   const of = <T,>(r: { data?: T; error?: string }, ready: (d: T) => boolean) =>
     r.data ? ready(r.data) : r.error ? "failed" : undefined;
   return {
@@ -60,7 +48,6 @@ function useReady(): Record<ToolId, boolean | "failed" | undefined> {
     iphone: of(iphone, (d) => d.missing.length === 0),
     godot: of(godot, (d) => d.usable),
     unity: of(unity, (d) => d.usable),
-    expo: of(expo, (d) => d.registered && d.status.ok !== false),
   };
 }
 

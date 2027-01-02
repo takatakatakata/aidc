@@ -29,7 +29,6 @@ test("一覧は依頼中から開いて探せ、全体進捗の札は状態に�
       AIDC_AGENT: "replay",
       AIDC_SEED: "sample",
       AIDC_REPLAY_SCENARIO: "m2-flow",
-      AIDC_VAULT: "memory",
     },
   });
   try {

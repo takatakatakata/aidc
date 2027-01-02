@@ -99,11 +99,6 @@ function AppLinks({ projectId }: { projectId: string }) {
             アプリで開く
           </button>
         )}
-        {links?.expo && (
-          <a className="btn" href={links.expo}>
-            Expo Go で開く
-          </a>
-        )}
         {links?.installed && (
           <a className="btn" href={links.installed}>
             インストールしたアプリで開く
@@ -163,7 +158,7 @@ export function TrySection({ projectId }: { projectId: string }) {
     return act(() => call("DELETE", `/api/projects/${projectId}/try`));
   };
   const live = session && session.state !== "failed" ? session : null;
-  const linked = info.apps.expo || info.apps.installed;
+  const linked = info.apps.installed;
 
   return (
     <section className="pd-sec try" aria-label="プレビュー">

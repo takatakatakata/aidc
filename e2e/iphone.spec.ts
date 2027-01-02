@@ -37,7 +37,6 @@ test("iPhone に入れる：準備の様子と Godot を見て、プロジェク
       AIDC_DATA_DIR: dataDir,
       AIDC_AGENT: "replay",
       AIDC_SEED: "sample",
-      AIDC_VAULT: "memory",
       AIDC_IPHONE: "fake",
       AIDC_GODOT: "fake",
       AIDC_UNITY: "fake",

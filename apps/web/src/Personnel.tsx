@@ -16,7 +16,7 @@ import type {
   RoleDetail,
   SettingsResponse,
 } from "@aidc/shared";
-import { DEFAULT_CAPABILITIES, lookSummary, MAX_MEMBERS, parseLookSpec, readAppearance } from "@aidc/shared";
+import { DEFAULT_CAPABILITIES, MAX_MEMBERS, parseLookSpec, readAppearance } from "@aidc/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, Figure } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";

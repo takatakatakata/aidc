@@ -12,7 +12,6 @@ import {
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, call, errorText, useLive } from "./api.ts";
 import { useApp } from "./context.tsx";
-import { ExpoSection } from "./ExpoGo.tsx";
 import { DocButtons, FileBrowser, restOf } from "./FileBrowser.tsx";
 import { IphoneSection } from "./IphoneApp.tsx";
 import {
@@ -508,7 +507,6 @@ function Results({ project: p }: { project: ProjectDetail }) {
     <>
       <div className="pd-try">
         <TrySection projectId={p.id} />
-        <ExpoSection projectId={p.id} />
         <IphoneSection projectId={p.id} />
       </div>
       {main.length > 0 && docs.length > main.length && (

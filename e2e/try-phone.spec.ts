@@ -68,7 +68,6 @@ window.R = R;
       AIDC_DATA_DIR: dataDir,
       AIDC_AGENT: "replay",
       AIDC_SEED: "sample",
-      AIDC_VAULT: "memory",
       AIDC_TAILSCALE: "fake",
     },
   });

@@ -1,5 +1,4 @@
 import type {
-  Capability,
   CeoRequest,
   CeoRequestKind,
   CeoRequestStatus,

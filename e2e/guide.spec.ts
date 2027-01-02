@@ -11,7 +11,7 @@ test("使い方の目次から、考え方・動作範囲・操作を開くと�
   const dataDir = mkdtempSync(join(tmpdir(), "aidc-e2e-guide-"));
   const app = await electron.launch({
     args: [appDir],
-    env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_SEED: "sample", AIDC_VAULT: "memory" },
+    env: { ...process.env, AIDC_DATA_DIR: dataDir, AIDC_AGENT: "replay", AIDC_SEED: "sample" },
   });
   try {
     const win = await app.firstWindow();

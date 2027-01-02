@@ -75,7 +75,6 @@ test("サーバー付きプレビュー：スマホと PC の画面で互いの�
       AIDC_DATA_DIR: dataDir,
       AIDC_AGENT: "replay",
       AIDC_SEED: "sample",
-      AIDC_VAULT: "memory",
       AIDC_TAILSCALE: "fake",
     },
   });
@@ -110,9 +109,28 @@ test("サーバー付きプレビュー：スマホと PC の画面で互いの�
     });
     const db = new DatabaseSync(join(dataDir, "aidc.sqlite"));
     db.prepare("UPDATE project_runs SET phase = 'completion_review' WHERE project_id = ?").run(p.id);
-    // アプリは Expo に公開済み（公開の流れは expo-go.spec.ts で確かめている）
-    db.prepare("UPDATE projects SET expo_published = ? WHERE id = ?").run(
-      JSON.stringify({ title: "ひろば", link: "exp://u.expo.dev/update/0000", publishedAt: new Date().toISOString() }),
+    // 部長が iPhone のアプリも添えている（インストールの流れは iphone.spec.ts で確かめている）
+    db.prepare("UPDATE project_runs SET launches = ? WHERE project_id = ?").run(
+      JSON.stringify([
+        {
+          title: "ひろば",
+          folder: "chat",
+          server: "npm start",
+          output: "",
+          command: null,
+          device: "pc",
+          from: "manager",
+        },
+        {
+          title: "ひろば",
+          folder: "ios/Hiroba.xcodeproj",
+          output: "",
+          command: "",
+          device: "iphone",
+          kind: "ios",
+          from: "manager",
+        },
+      ]),
       p.id,
     );
     db.close();
@@ -208,14 +226,13 @@ test("サーバー付きプレビュー：スマホと PC の画面で互いの�
     await shot(phone, "srvp-3-live.png");
 
     // アプリを開くリンクで、サーバーの住所と鍵が渡る。その住所だけで、クッキーなしで同じサーバーにつながる
-    await expect(sec.getByRole("link", { name: "Expo Go で開く" })).toHaveCount(0);
-    await sec.getByRole("button", { name: "アプリで開く" }).click();
-    const link = sec.getByRole("link", { name: "Expo Go で開く" });
-    await expect(link).toBeVisible();
     await expect(sec.getByRole("link", { name: "インストールしたアプリで開く" })).toHaveCount(0);
+    await sec.getByRole("button", { name: "アプリで開く" }).click();
+    const link = sec.getByRole("link", { name: "インストールしたアプリで開く" });
+    await expect(link).toBeVisible();
     await shot(phone, "srvp-4-links.png");
     const [to, address] = String(await link.getAttribute("href")).split("#aidc=");
-    expect(to).toBe("exp://u.expo.dev/update/0000/--/");
+    expect(to).toMatch(/^aidc\.app\.\w+:\/\/open$/);
     const at = new URL(decodeURIComponent(String(address)));
     expect(at.pathname).toMatch(/^\/aidc-app\/[\w-]{32}$/);
     const native = { heard: "", closed: false };
