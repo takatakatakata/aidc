@@ -55,6 +55,7 @@ sh <このスキルの場所>/files/new-project.sh "/Applications/Unity/Hub/Edit
 - プレハブの中で作ったマテリアルや形は、先に `AssetDatabase.CreateAsset` でファイルにする。しないと、保存したときに消える。
 - 調整する値は、ScriptableObject か定数の表にまとめる。
 - 遊びの決まり（当たり・点・勝ち負け）は、画面に頼らない C# のクラスに分け、`-executeMethod` から動かして値で確かめる。
+- 実機では、起動から2秒台の写しは始まる前の暗い画面になることがある。4秒以降も写し、`KIT SHOT OK` だけで済ませず、必ず絵を見る。
 - 確かめたい場面は、起動の引数で始められるようにし、`Kit.Args` で読む。**`System.Environment.GetCommandLineArgs()` には、iPhone・iPad では引数が届かない。**引数の頭は **`--`（2つ）** にする。`-` が1つだと、実機の起動のコマンドが自分への指定と取り違えて失敗する。
 - `.meta` も git に入れる（番号が変わると、参照がすべて切れる）。`Library/`・`Temp/`・`Logs/`・`Build/` は入れない。
 - 部品（パッケージ）は、`<Unity.app>/Contents/Resources/PackageManager/BuiltInPackages/` にある同梱のものを先に使う。
