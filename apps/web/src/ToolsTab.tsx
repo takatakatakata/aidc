@@ -1,20 +1,18 @@
 import type {
   ChromeSetupView,
   ExpoAccountView,
-  GithubConnectionView,
   GodotSetupView,
   IphoneSetupView,
   ToolKind,
   UnitySetupView,
 } from "@aidc/shared";
-import { splitGithubCapability, TOOL_KIND_LABEL, TOOL_KINDS, toolCapability } from "@aidc/shared";
+import { TOOL_KIND_LABEL, TOOL_KINDS, toolCapability } from "@aidc/shared";
 import { type ReactNode, useId, useState } from "react";
 import { CAPS } from "./AccessTab.tsx";
 import { call, errorText, useLive } from "./api.ts";
 import { installOf, pending, type ToolsDraft, toolOn, useClaudeTools } from "./ClaudeTools.tsx";
 import { useApp } from "./context.tsx";
 import { ExpoSettings } from "./ExpoGo.tsx";
-import { GithubSettings } from "./GithubSettings.tsx";
 import { GodotSettings } from "./GodotApp.tsx";
 import { IphoneSettings, Row } from "./IphoneApp.tsx";
 import { capabilityLabel } from "./labels.ts";
@@ -28,10 +26,10 @@ import { Notice, OpenRow, SectionHead, WithMore } from "./ui.tsx";
 // 別の画面に分けない。準備が要るものは「開く」で1つずつ開き、開いた画面はどれも同じ形（準備の状態、何に使うか、
 // 接続の手順、再確認、接続の設定）にする
 
-export type ToolId = "chrome" | "iphone" | "godot" | "unity" | "github" | "expo";
+export type ToolId = "chrome" | "iphone" | "godot" | "unity" | "expo";
 
 /** 許可を選ぶツールのうち、準備が要るもの */
-const SETUP: Record<string, ToolId> = { browser: "chrome", github: "github" };
+const SETUP: Record<string, ToolId> = { browser: "chrome" };
 /** 会社全体の許可を選ばないもの。準備ができていれば使える */
 const MAKE: [ToolId, string, string][] = [
   ["iphone", "iPhone・iPad の実機", "接続した端末にアプリをインストールします。Xcode が必要です。"],
@@ -45,7 +43,6 @@ const VIEW: Record<ToolId, () => ReactNode> = {
   iphone: IphoneSettings,
   godot: GodotSettings,
   unity: UnitySettings,
-  github: GithubSettings,
   expo: ExpoSettings,
 };
 
@@ -55,7 +52,6 @@ function useReady(): Record<ToolId, boolean | "failed" | undefined> {
   const iphone = useLive<IphoneSetupView>("/api/connections/iphone", ["settings"]);
   const godot = useLive<GodotSetupView>("/api/connections/godot", ["settings"]);
   const unity = useLive<UnitySetupView>("/api/connections/unity", ["settings"]);
-  const github = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
   const expo = useLive<ExpoAccountView>("/api/connections/expo", ["settings"]);
   const of = <T,>(r: { data?: T; error?: string }, ready: (d: T) => boolean) =>
     r.data ? ready(r.data) : r.error ? "failed" : undefined;
@@ -64,7 +60,6 @@ function useReady(): Record<ToolId, boolean | "failed" | undefined> {
     iphone: of(iphone, (d) => d.missing.length === 0),
     godot: of(godot, (d) => d.usable),
     unity: of(unity, (d) => d.usable),
-    github: of(github, (d) => d.registered && d.status.ok !== false),
     expo: of(expo, (d) => d.registered && d.status.ok !== false),
   };
 }
@@ -92,8 +87,7 @@ export function ToolsTab({
   const staff = (org?.employees ?? []).filter(
     (e) => !e.dismissed && (e.position === "manager" || e.position === "member"),
   );
-  const holders = (k: string) =>
-    staff.filter((e) => e.capabilities.some((c) => (k === "github" ? splitGithubCapability(c) : c === k))).length;
+  const holders = (k: string) => staff.filter((e) => e.capabilities.some((c) => c === k)).length;
   const toggle = (k: string, checked: boolean) =>
     set(
       "access.capabilities",
@@ -156,9 +150,6 @@ export function ToolsTab({
                       <span className={holders(k) ? "tool-staff" : "tool-staff none"}>
                         {holders(k) ? `${holders(k)}名に付与` : "付与した社員がいません"}
                       </span>
-                    )}
-                    {k === "github" && !on.includes(k) && ready.github === true && (
-                      <div>トークンと設定は残っています。オンに戻すと再び使えます。</div>
                     )}
                   </div>
                 </div>

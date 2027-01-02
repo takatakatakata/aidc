@@ -733,7 +733,6 @@ function RuleForm({
 
 /** use：要る用途。2つあれば、どちらかがそろえば試せる */
 const TRIALS: Record<StandardTrial, { name: string; how: string; use?: string[] }> = {
-  github: { name: "GitHub", how: "git と gh のコマンド", use: ["github"] },
   browser: {
     name: "ブラウザでの確認",
     how: "Playwright のプラグイン",

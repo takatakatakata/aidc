@@ -279,23 +279,31 @@ describe("権限", () => {
 });
 
 describe("安全対策", () => {
-  it("5つの安全対策を内容といまの状態とともに返し、接続を登録すると接続ごとの状態を示す", () => {
+  it("5つの安全対策を内容といまの状態とともに返す。会社全体の許可ルールと伏せ字の設定に合わせて変わる", () => {
     const t = setup({});
-    const list = safetyDevices(t.db);
-    expect(list.map((d) => d.name)).toEqual([
-      "取り消せない操作の拒否",
-      "送信前の機密情報チェック",
-      "テスト合格後のみマージ",
-      "事後の通知",
-      "操作回数の制限",
+    const state = (key: string) => safetyDevices(t.db).find((d) => d.key === key)?.state ?? "";
+    expect(safetyDevices(t.db).map((d) => d.name)).toEqual([
+      "送信前の確認",
+      "ログイン情報の保護",
+      "強制 push の制限",
+      "機密情報の伏せ字",
+      "外部の文章の扱い",
     ]);
-    expect(list[1]?.state).toMatch(/登録した機密値 0 件と、APIキーなどの形式 \d+ 種類を検査します/);
-    expect(list[4]?.state).toMatch(/バージョンタグ 1日3回まで、書き込み 1時間に30件まで/);
-    const withConn = safetyDevices(t.db, [
-      { name: "GitHub「a/b」", limits: { tagsPerDay: 1, writesPerHour: 10 }, protectedBranch: false },
-    ]);
-    expect(withConn[2]?.state).toBe("GitHub「a/b」：ブランチの保護なし（AIDC がテスト結果を確認）");
-    expect(withConn[4]?.state).toBe("GitHub「a/b」：バージョンタグ 1日1回まで、書き込み 1時間に10件まで");
+    expect(state("confirm")).toBe("毎回は確認しないコマンド：会社全体はなし、プロジェクトごとはなし");
+    expect(state("push")).toBe("禁止しているコマンド：会社全体はなし");
+    expect(state("mask")).toMatch(/^登録した機密値 0 件。APIキーなどの形式 \d+ 種類は伏せます$/);
+    const rule = t.db.prepare(
+      "INSERT INTO permission_rules (id, kind, scope, target_id, pattern, action, outside) VALUES (?, 'command', ?, ?, ?, ?, ?)",
+    );
+    rule.run("r1", "company", "", "gh *", "allow", 1);
+    rule.run("r2", "company", "", "git push --force *", "deny", 0);
+    rule.run("r3", "project", "p1", "git push *", "allow", 1);
+    expect(state("confirm")).toBe("毎回は確認しないコマンド：会社全体は gh *、プロジェクトごとは1件");
+    expect(state("push")).toBe("禁止しているコマンド：会社全体は git push --force *");
+    t.db
+      .prepare("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('data.maskPatterns', '0', '')")
+      .run();
+    expect(state("mask")).toContain("伏せません");
   });
 });
 

@@ -42,11 +42,11 @@ function folderList(v: string) {
   return undefined;
 }
 
-/** アプリ全体で実行できる操作：web・command・browser・ultracode・install・github のカンマ区切り（空ならどれも使わない） */
+/** アプリ全体で実行できる操作：web・command・browser・ultracode・install のカンマ区切り（空ならどれも使わない） */
 const capabilitySet = (v: string) =>
-  v === "" || v.split(",").every((c) => isBasicCapability(c) || c === "github")
+  v === "" || v.split(",").every(isBasicCapability)
     ? undefined
-    : "WebSearch・WebFetch（web）・Bash（command）・ブラウザでの確認（browser）・UltraCode（ultracode）・スキル・道具の導入（install）・GitHub（github）から選んでください";
+    : "WebSearch・WebFetch（web）・Bash（command）・ブラウザでの確認（browser）・UltraCode（ultracode）・スキル・道具の導入（install）から選んでください";
 
 /** 使わせてよいスキル・プラグイン・MCP（Q125）：skill:<名前> などの JSON の配列。300個まで */
 function toolList(v: string) {

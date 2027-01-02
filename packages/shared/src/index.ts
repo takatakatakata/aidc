@@ -378,12 +378,12 @@ export interface RoleInput {
 /**
  * 権限の単位。部署・社員・プロジェクトの権限をこの単位で扱う（Q110）。
  * web = WebSearch・WebFetch、command = Bash、browser = ブラウザでの確認（作業フォルダの HTML を Chrome で開く）、
- * github:<owner/repo>:<段階> = GitHub の接続の権限（Q112）、
  * ultracode = UltraCode（Workflow の道具でサブエージェントを並列・段階的に動かす。Q127）。
  * install = スキル・道具の導入（導入を CEO に申請できる。導入そのものは、CEO が許可するたびに AIDC が行う。Q139）。
+ * GitHub の接続（github:）と iOS での確認（ios）は v0.168 で除いた（標準のコマンドで足りるため。残っている値は読み飛ばす）。
  * ライブラリの取得（packages）と外部サービスの閲覧（service:）は v0.108 で除いた（サンドボックスと WebSearch・WebFetch で足りるため。保存データの版34で外した）
  */
-export type Capability = BasicCapability | `github:${string}` | ToolCapability;
+export type Capability = BasicCapability | ToolCapability;
 
 /**
  * スキル・プラグイン・MCP の権限（Q125）：skill:<名前>・plugin:<名前@マーケットプレイス>・mcp:<名前>。
@@ -437,79 +437,14 @@ export interface ClaudeToolsView {
   version: number;
 }
 
-/** GitHub の段階（Q112）：read 読む／branch 作業用ブランチ／main main まで／release リリースまで */
-export const GITHUB_LEVELS = ["read", "branch", "main", "release"] as const;
-export type GithubLevel = (typeof GITHUB_LEVELS)[number];
-export const GITHUB_LEVEL_LABEL: Record<GithubLevel, string> = {
-  read: "読み取り",
-  branch: "書き込み",
-  main: "マージ",
-  release: "リリース",
-};
-export const isGithubLevel = (v: unknown): v is GithubLevel =>
-  typeof v === "string" && (GITHUB_LEVELS as readonly string[]).includes(v);
-/** リポジトリ名（owner/repo）として正しいか */
-export const isRepoName = (v: unknown): v is string =>
-  typeof v === "string" && /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(v) && !v.endsWith(".git");
-export const githubCapability = (repo: string, level: GithubLevel): Capability =>
-  `github:${repo.toLowerCase()}:${level}`;
-/** github:<owner/repo>:<段階> を分ける。形が違えば undefined */
-export function splitGithubCapability(c: string): { repo: string; level: GithubLevel } | undefined {
-  const m = /^github:([^:]+):([a-z]+)$/.exec(c);
-  if (!m?.[1] || !isRepoName(m[1]) || !isGithubLevel(m[2])) return undefined;
-  return { repo: m[1].toLowerCase(), level: m[2] };
-}
-
-/** GitHub の接続のリポジトリごとの設定（設定 › ツールの GitHub） */
-export interface GithubRepoSetting {
-  /** owner/repo（小文字） */
-  repo: string;
-  /** 段階の上限 */
-  max: GithubLevel;
-  /** リリースまでのとき：approve 毎回CEOが承認する／auto 任せる（あとから知らせる） */
-  release: "approve" | "auto";
-}
-export interface ConnectionLimits {
-  /** バージョンタグの回数（1日） */
-  tagsPerDay: number;
-  /** 書き込みの件数（1時間） */
-  writesPerHour: number;
-}
-/** 確かめた結果（つながるか、トークンの期限、リポジトリごとの既定のブランチと保護） */
-export interface GithubStatus {
-  checkedAt?: string;
-  ok?: boolean;
-  error?: string;
-  login?: string;
-  /** トークンの期限（分からなければ空） */
-  expiresAt?: string;
-  repos?: Record<
-    string,
-    { ok: boolean; error?: string; defaultBranch?: string; private?: boolean; protectedBranch?: boolean }
-  >;
-}
-/** 設定 › ツールの GitHub（認証情報そのものは返さない） */
-export interface GithubConnectionView {
-  registered: boolean;
-  /** アプリ全体で使わせるか（「社員に許可するツール」で GitHub を選んでいるか） */
-  enabled: boolean;
-  /** 保存庫（キーチェーン）が使えるか。使えなければ登録できない */
-  vaultAvailable: boolean;
-  /** トークンの見分け（前後の数文字だけ） */
-  tokenHint: string;
-  repos: GithubRepoSetting[];
-  limits: ConnectionLimits;
-  status: GithubStatus;
-  version: number;
-  /** 社員・部署が持っている GitHub の権限（接続を消す前の確認に使う） */
-  holders: { name: string; capability: Capability }[];
-}
-/** 設定 › ツールの GitHub の保存（POST /api/connections/github）。token は登録・差し替えのときだけ */
-export interface GithubConnectionInput {
-  token?: string;
-  repos: GithubRepoSetting[];
-  limits: ConnectionLimits;
-  version: number;
+/** 前の版の権限（v0.108・v0.168 で除いた）の名前。過去の記録を示すためだけに残す。前の版のものでなければ undefined */
+export function removedCapabilityLabel(c: string): string | undefined {
+  if (c === "ios") return "iOS での確認（除いた権限）";
+  if (c === "packages") return "ライブラリの取得（除いた権限）";
+  if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」の閲覧（除いた権限）`;
+  const g = /^github:([^:]+):(read|branch|main|release)$/.exec(c);
+  const level = { read: "読み取り", branch: "書き込み", main: "マージ", release: "リリース" };
+  return g ? `GitHub「${g[1]}」：${level[g[2] as keyof typeof level]}（除いた権限）` : undefined;
 }
 
 /** 権限の追加の依頼（部長からCEOへの決裁依頼の data.permission。Q111） */
@@ -544,18 +479,9 @@ export const isBasicCapability = (c: unknown): c is BasicCapability =>
  * UltraCode は利用枠を多く使うため入れない（Q127） */
 export const DEFAULT_CAPABILITIES: readonly Capability[] = ["web", "command", "browser"];
 
-/**
- * 権限の一覧に1つ足す。GitHub はリポジトリごとに1つだけ持ち、高いほうの段階を残す
- */
-export function addCapability(list: readonly Capability[], c: Capability): Capability[] {
-  const g = splitGithubCapability(c);
-  if (!g) return list.includes(c) ? [...list] : [...list, c];
-  const rank = (x: GithubLevel) => GITHUB_LEVELS.indexOf(x);
-  const same = list.find((x) => splitGithubCapability(x)?.repo === g.repo);
-  const have = same && splitGithubCapability(same);
-  if (have && rank(have.level) >= rank(g.level)) return [...list];
-  return [...list.filter((x) => x !== same), c];
-}
+/** 権限の一覧に1つ足す（元の一覧は変えない） */
+export const addCapability = (list: readonly Capability[], c: Capability): Capability[] =>
+  list.includes(c) ? [...list] : [...list, c];
 
 /** 外部送信の制限を「すべて禁止」にすると使えない基本の権限（Q114） */
 export const stopsWithExternal = (c: string) => c === "web";
@@ -1169,7 +1095,7 @@ export interface CommandUse {
   how?: string;
 }
 /** 標準で試せる AIDC の道具 */
-export const STANDARD_TRIALS = ["github", "browser", "unity", "device", "preview", "expo"] as const;
+export const STANDARD_TRIALS = ["browser", "unity", "device", "preview", "expo"] as const;
 export type StandardTrial = (typeof STANDARD_TRIALS)[number];
 /** 社員のサンドボックス：standard 「強化」／wide サンドボックス「標準」／none サンドボックスなし（Q124） */
 export type Fence = "standard" | "wide" | "none";
@@ -1592,7 +1518,7 @@ export interface DecisionOption {
 
 /** 安全対策（使い方 › 安全対策。Q113）。内容といまの状態 */
 export interface SafetyDevice {
-  key: "irreversible" | "secret-scan" | "tested-merge" | "notice" | "rate-limit";
+  key: "confirm" | "logins" | "push" | "mask" | "outside-text";
   name: string;
   /** 何をするか */
   what: string;
@@ -2087,7 +2013,7 @@ export interface SettingsValues {
   "office.listFilter": string;
   /** 専用フォルダの範囲（JSON の配列。空なら制限しない） */
   "access.folders": string;
-  /** アプリ全体で実行できる操作（web・command・browser・ultracode・github をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
+  /** アプリ全体で実行できる操作（web・command・browser・ultracode・install をカンマ区切り）。部署・社員・プロジェクトの権限の上限 */
   "access.capabilities": string;
   /** 外部への送信：all 権限に従う／read 読み取りのみ（書く・送る操作を止める）／none すべて止める */
   "access.external": string;

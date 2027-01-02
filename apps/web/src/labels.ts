@@ -14,10 +14,9 @@ import type {
   TaskStatus,
 } from "@aidc/shared";
 import {
-  GITHUB_LEVEL_LABEL,
   REQUEST_KIND_LABEL,
   REQUEST_STATUS_LABEL,
-  splitGithubCapability,
+  removedCapabilityLabel,
   splitToolCapability,
   TOOL_KIND_LABEL,
 } from "@aidc/shared";
@@ -116,16 +115,11 @@ export function capabilityLabel(c: string) {
   if (c === "web") return "WebSearch・WebFetch";
   if (c === "command") return "Bash";
   if (c === "browser") return "ブラウザでの確認";
-  if (c === "packages") return "ライブラリの取得（除いた権限）";
-  if (c === "ios") return "iOS での確認（除いた権限）";
   if (c === "ultracode") return "UltraCode";
   if (c === "install") return "スキル・道具の導入";
-  if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」の閲覧（除いた権限）`;
   const t = splitToolCapability(c);
   if (t) return t.name === "*" ? `${TOOL_KIND_LABEL[t.kind]}（すべて）` : `${TOOL_KIND_LABEL[t.kind]}「${t.name}」`;
-  const g = splitGithubCapability(c);
-  if (g) return `GitHub「${g.repo}」：${GITHUB_LEVEL_LABEL[g.level]}`;
-  return c;
+  return removedCapabilityLabel(c) ?? c;
 }
 
 /** トークン数を桁区切りで（「12,345トークン」） */

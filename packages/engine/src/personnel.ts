@@ -13,14 +13,7 @@ import type {
   Position,
   RoleInput,
 } from "@aidc/shared";
-import {
-  addCapability,
-  isBasicCapability,
-  isToolCapability,
-  MAX_MEMBERS,
-  readAppearance,
-  splitGithubCapability,
-} from "@aidc/shared";
+import { addCapability, isBasicCapability, isToolCapability, MAX_MEMBERS, readAppearance } from "@aidc/shared";
 import { toolList } from "./claude-tools.ts";
 import { handleProblem, reassignedHandle, who } from "./names.ts";
 import { settleOffice } from "./office.ts";
@@ -66,17 +59,14 @@ function effort(v: unknown): string | null {
     throw new OperationError("effort レベルは 低・中・高・最大 から選んでください");
   return v;
 }
-/** 社員に持たせられる権限：基本の権限、接続の権限、スキル・プラグイン・MCP */
+/** 社員に持たせられる権限：基本の権限、スキル・プラグイン・MCP */
 function capsOf(v: unknown): Capability[] {
   if (!Array.isArray(v)) return [];
   return (
     v
       .flatMap((x) => parseCapability(x) ?? [])
       // スキルとプラグインは初めから全員が使えるので、社員の権限としては持たない（外したものだけを覚える。Q125）
-      .filter(
-        (c) =>
-          isBasicCapability(c) || splitGithubCapability(c) !== undefined || (isToolCapability(c) && !isDefaultTool(c)),
-      )
+      .filter((c) => isBasicCapability(c) || (isToolCapability(c) && !isDefaultTool(c)))
       .reduce<Capability[]>((list, c) => addCapability(list, c), [])
   );
 }

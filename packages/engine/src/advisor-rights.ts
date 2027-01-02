@@ -30,7 +30,6 @@ import {
 } from "./claude-tools.ts";
 import { FENCE_LABEL, fenceLevel, fenceOfProject, setProjectFence } from "./command-fence.ts";
 import { irreversible, wideOf } from "./command-parts.ts";
-import { githubConnection, githubEnabled } from "./connections.ts";
 import { setProjectPermissionMode } from "./op-confirm.ts";
 import type { Ctx } from "./ops.ts";
 import {
@@ -613,7 +612,6 @@ export function permissionsText(db: DatabaseSync, input: Raw): string {
       "- サンドボックスの中で動くコマンドは、Bash［command］があれば、ルールがなくても確認なしで動く。",
       "- この Mac のログインや鍵を使うコマンドは、サンドボックスの中では動かない。プロジェクトのルールに outside: true で足す（社員ごとには決められない）。",
       ...commandUses().map((u) => `  - ${u.label}：${u.commands.join("、")}`),
-      `- GitHub の接続（設定 › ツール）：${githubConnection(db) && githubEnabled(db) ? "あり。社員は AIDC の道具で送るよう伝えられているため、git push などのコマンドで送らせるときは、プロジェクトの標準で試すに github も足す" : "なし。git と gh のコマンドで送る"}`,
     );
   }
   return lines.join("\n");

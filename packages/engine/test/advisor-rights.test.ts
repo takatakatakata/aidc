@@ -261,19 +261,19 @@ describe("相談役から権限を変える案", () => {
       project: "タスク管理",
       permission_mode: "ask",
       sandbox: "none",
-      trials_add: ["github"],
+      trials_add: ["browser"],
     });
     expect(p?.ops[0]).toMatchObject({
       changes: [
         { label: "権限モード", before: "会社全体の既定（Auto）", after: "Manual" },
         { label: "サンドボックス", before: "会社全体の既定（標準）", after: "サンドボックスなし" },
-        { label: "標準で試す", before: "すべて AIDC の道具", after: "GitHub" },
+        { label: "標準で試す", before: "すべて AIDC の道具", after: "ブラウザでの確認" },
       ],
       widens: true,
     });
     expect(() => t.run(p)).toThrow(/守られなくなるものを確認してください/);
     t.run(p, { confirmed: true });
-    expect(of()).toMatchObject({ permissionMode: "ask", fence: "none", standardTrials: ["github"] });
+    expect(of()).toMatchObject({ permissionMode: "ask", fence: "none", standardTrials: ["browser"] });
     // 狭めるだけの案は、広げない
     const less = await t.propose({ kind: "edit_project_settings", project: "タスク管理", sandbox: "standard" });
     expect(less.p?.pcOnly).toBe(false);

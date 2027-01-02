@@ -4,21 +4,15 @@ import {
   type Capability,
   type Department,
   type Employee,
-  GITHUB_LEVEL_LABEL,
-  GITHUB_LEVELS,
-  type GithubConnectionView,
-  type GithubLevel,
-  githubCapability,
   isToolCapability,
   type SettingsResponse,
-  splitGithubCapability,
 } from "@aidc/shared";
 import { useEffect, useId, useRef, useState } from "react";
 import { Avatar } from "./Avatar.tsx";
 import { ApiError, call, errorText, useLive } from "./api.ts";
+import { CapabilityChecks } from "./CapabilityChecks.tsx";
 import { useApp, usePlainGuard } from "./context.tsx";
-import { CapabilityChecks, LEVEL_NOTES, LevelNote } from "./GithubSettings.tsx";
-import { capabilitiesLabel, capabilityLabel, POSITION, shortCapability } from "./labels.ts";
+import { capabilitiesLabel, POSITION, shortCapability } from "./labels.ts";
 import { ActionPlace, Notice } from "./ui.tsx";
 
 // 社員の権限の付け方（要件 Q110・Q121）：人事 › 部署に置く「社員 × 権限」の一覧と、配属するときの確かめ。
@@ -85,7 +79,6 @@ export function DeptCapabilities({
   members: Employee[];
   slot: HTMLElement | null;
 }) {
-  const gh = useLive<GithubConnectionView>("/api/connections/github", ["settings"]);
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
   const appCaps = settings.data?.values["access.capabilities"].split(",");
   const [draft, setDraft] = useState<Record<string, Draft>>({});
@@ -130,35 +123,6 @@ export function DeptCapabilities({
   const toggle = (c: BasicCapability, on: boolean) => (list: Capability[]) =>
     on ? (list.includes(c) ? list : [...list, c]) : list.filter((x) => x !== c);
 
-  // GitHub はリポジトリごとに1列。登録を外したリポジトリの権限を持つ社員がいれば、その列も出す
-  const repoOf = (list: readonly Capability[]) => list.flatMap((c) => splitGithubCapability(c)?.repo ?? []);
-  const repos = [
-    ...new Set([...(gh.data?.repos ?? []).map((r) => r.repo), ...members.flatMap((e) => repoOf(listOf(e)))]),
-  ];
-  const levelOf = (list: readonly Capability[], repo: string) =>
-    list.flatMap((c) => {
-      const g = splitGithubCapability(c);
-      return g?.repo === repo ? [g.level] : [];
-    })[0];
-  const setLevel = (repo: string, level: GithubLevel | "") => (list: Capability[]) => [
-    ...list.filter((c) => splitGithubCapability(c)?.repo !== repo),
-    ...(level ? [githubCapability(repo, level)] : []),
-  ];
-  const levels = (repo: string, cur?: GithubLevel) => {
-    const max = gh.data?.enabled ? gh.data.repos.find((r) => r.repo === repo)?.max : undefined;
-    return GITHUB_LEVELS.filter((l, i) => l === cur || (max !== undefined && i <= GITHUB_LEVELS.indexOf(max)));
-  };
-  // リスクのある段階を新しく選んだときは、リスクと安全対策を示す
-  const risky = [
-    ...new Set(
-      changed.flatMap((e) =>
-        listOf(e).flatMap((c) => {
-          const g = splitGithubCapability(c);
-          return g && LEVEL_NOTES[g.level].risk && !e.capabilities.includes(c) ? [g.level] : [];
-        }),
-      ),
-    ),
-  ];
   if (!members.length) return <p className="muted">社員がいません。</p>;
   return (
     <>
@@ -171,12 +135,6 @@ export function DeptCapabilities({
                 <th key={c}>
                   {shortCapability(c)}
                   {off(c) && <small>オフ</small>}
-                </th>
-              ))}
-              {repos.map((r) => (
-                <th key={r}>
-                  GitHub<small>{r}</small>
-                  {gh.data && !gh.data.enabled && <small>オフ</small>}
                 </th>
               ))}
               <th>
@@ -199,34 +157,6 @@ export function DeptCapabilities({
                       disabled={off(c) && n === 0}
                       onChange={(on) => put(members, toggle(c, on && !off(c)))}
                     />
-                  </td>
-                );
-              })}
-              {repos.map((r) => {
-                const all = new Set(members.map((e) => levelOf(listOf(e), r) ?? ""));
-                const cur = all.size === 1 ? [...all][0] : "mixed";
-                return (
-                  <td key={r}>
-                    <label className="cap-cell">
-                      <span className="cap-cell-t">GitHub「{r}」</span>
-                      <select
-                        aria-label={`全員：GitHub「${r}」`}
-                        value={cur}
-                        onChange={(e) => put(members, setLevel(r, e.target.value as GithubLevel | ""))}
-                      >
-                        {cur === "mixed" && (
-                          <option value="mixed" disabled>
-                            社員ごとに違う
-                          </option>
-                        )}
-                        <option value="">なし</option>
-                        {levels(r, cur && cur !== "mixed" ? cur : undefined).map((l) => (
-                          <option key={l} value={l}>
-                            {GITHUB_LEVEL_LABEL[l]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
                   </td>
                 );
               })}
@@ -256,28 +186,6 @@ export function DeptCapabilities({
                       />
                     </td>
                   ))}
-                  {repos.map((r) => {
-                    const cur = levelOf(list, r);
-                    return (
-                      <td key={r}>
-                        <label className="cap-cell">
-                          <span className="cap-cell-t">GitHub「{r}」</span>
-                          <select
-                            aria-label={`${e.name}：GitHub「${r}」`}
-                            value={cur ?? ""}
-                            onChange={(ev) => put([e], setLevel(r, ev.target.value as GithubLevel | ""))}
-                          >
-                            <option value="">なし</option>
-                            {levels(r, cur).map((l) => (
-                              <option key={l} value={l}>
-                                {GITHUB_LEVEL_LABEL[l]}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      </td>
-                    );
-                  })}
                   <td className="small">{toolsOf(e)}</td>
                 </tr>
               );
@@ -285,15 +193,9 @@ export function DeptCapabilities({
           </tbody>
         </table>
       </div>
-      {(BASIC_CAPABILITIES.some(off) || (repos.length > 0 && gh.data && !gh.data.enabled)) && (
+      {BASIC_CAPABILITIES.some(off) && (
         <p className="muted small">選べない権限は、会社全体でオフです。「設定 › ツール」でオンにできます。</p>
       )}
-      {risky.map((l) => (
-        <div key={l} className="cap-risk">
-          <b className="strong">GitHub「{GITHUB_LEVEL_LABEL[l]}」</b>
-          <LevelNote level={l} />
-        </div>
-      ))}
       <Notice text={error} onRetry={stale ? reset : undefined} />
       <ActionPlace slot={slot}>
         <span className="note-left" aria-live="polite">
@@ -324,7 +226,6 @@ export function AssignCapabilities({
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  const github = value.filter((c) => splitGithubCapability(c));
   return (
     <div className="assign-caps">
       <div>
@@ -335,11 +236,6 @@ export function AssignCapabilities({
           <b className="strong">1つも持っていません（ファイルの読み書きだけ）</b>
         )}
       </div>
-      {github.length > 0 && (
-        <p className="assign-strong">
-          {e.name}は、{github.map(capabilityLabel).join("、")}の権限を持ったまま移ります。
-        </p>
-      )}
       <div className="assign-act">
         <button type="button" className="btn sm" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
           {open ? "権限を閉じる" : "権限を変更"}

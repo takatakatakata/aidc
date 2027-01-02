@@ -127,8 +127,6 @@ test("許可ルールを会社全体・社員・プロジェクトで決め、�
     await win.getByRole("tab", { name: "設定" }).click();
     const row = (name: string) => win.getByRole("region", { name, exact: true });
     await row("標準で試す").getByRole("button", { name: "標準で試すを変更" }).click();
-    await row("標準で試す").getByRole("radio", { name: "GitHub：標準で試す" }).check();
-    await expect(row("標準で試す")).not.toContainText("準備が必要");
     await row("標準で試す").getByRole("radio", { name: "実機での確認：標準で試す" }).check();
     await expect(row("標準で試す")).toContainText("準備が必要：「iPhone・iPad の実機」を許可ルールに追加");
     await row("標準で試す").getByRole("radio", { name: "ブラウザでの確認：標準で試す" }).check();
@@ -143,7 +141,7 @@ test("許可ルールを会社全体・社員・プロジェクトで決め、�
     await shot(win, "rules-5-trials.png");
     await row("標準で試す").getByRole("radio", { name: "ブラウザでの確認：AIDC の道具" }).check();
     await row("標準で試す").getByRole("button", { name: "保存" }).click();
-    await expect(row("標準で試す")).toContainText("GitHub、実機での確認、プレビュー");
+    await expect(row("標準で試す")).toContainText("実機での確認、プレビュー");
     await row("許可ルール").getByRole("button", { name: "許可ルールを開く" }).click();
     await expect(sheet).toContainText("プロジェクト「タスク管理アプリ」");
     await sheet.getByRole("button", { name: "コマンドを追加" }).click();

@@ -5,19 +5,16 @@ import {
   type Capability,
   DEFAULT_CAPABILITIES,
   type EffectiveCapability,
-  GITHUB_LEVEL_LABEL,
-  githubCapability,
   isBasicCapability,
   isOffKind,
   isToolCapability,
-  splitGithubCapability,
+  removedCapabilityLabel,
   splitToolCapability,
   stopsWithExternal,
   type ToolCapability,
   toolCapability,
 } from "@aidc/shared";
 import { defaultTools, toolAllowed, toolLabel, toolList } from "./claude-tools.ts";
-import { capGithub, githubEnabled, repoSetting } from "./connections.ts";
 import { settingValue } from "./setting-values.ts";
 import { gateAllows, gateOf, gatesOf, roleIdOf } from "./tool-gate.ts";
 import { all, one } from "./util.ts";
@@ -56,15 +53,9 @@ export function capabilityLabel(c: string) {
   if (c === "browser") return "ブラウザでの確認";
   if (c === "ultracode") return "UltraCode";
   if (c === "install") return "スキル・道具の導入";
-  // 前の版の権限（v0.108・v0.168 で除いた）。記録を示すためだけに名前を残す
-  if (c === "ios") return "iOS での確認（除いた権限）";
-  if (c === "packages") return "ライブラリの取得（除いた権限）";
-  if (c.startsWith("service:")) return `外部サービス「${c.slice(8)}」の閲覧（除いた権限）`;
   const tool = toolLabel(c);
   if (tool) return tool;
-  const g = splitGithubCapability(c);
-  if (g) return `GitHub「${g.repo}」：${GITHUB_LEVEL_LABEL[g.level]}`;
-  return c;
+  return removedCapabilityLabel(c) ?? c;
 }
 
 /** 道具の入力の文字列を権限に直す。分からないものは undefined */
@@ -73,8 +64,6 @@ export function parseCapability(v: unknown): Capability | undefined {
   const s = v.trim();
   if (isBasicCapability(s)) return s;
   if (isToolCapability(s)) return s;
-  const g = splitGithubCapability(s);
-  if (g) return githubCapability(g.repo, g.level);
   return undefined;
 }
 
@@ -222,15 +211,12 @@ export function effectiveCapabilities(
   const app = appCapabilities(db);
   const mode = externalMode(db);
   const order: CapabilitySource[] = ["company", "role", "employee", "project"];
-  // 接続の権限は、設定 › ツールの GitHub の設定と外部への送信のスイッチで抑える（読み取りのみなら「読む」に下げる）
   const capped = new Map<Capability, Set<CapabilitySource>>();
   for (const [c, from] of found) {
     let use: Capability | undefined = c;
-    if (splitGithubCapability(c)) use = capGithub(db, c, mode);
     // スキル・プラグイン・MCP は、会社全体で使わせてよいものだけ。MCP とプラグインは外へ送りうるため、外部への送信を
     // 「権限に従う」にしているときだけ使える（Q125）
-    else if (isToolCapability(c))
-      use = toolAllowed(db, c) && (c.startsWith("skill:") || mode === "all") ? c : undefined;
+    if (isToolCapability(c)) use = toolAllowed(db, c) && (c.startsWith("skill:") || mode === "all") ? c : undefined;
     else if (!app.includes(c) || (stopsWithExternal(c) && mode === "none")) use = undefined;
     if (!use) continue;
     const set = capped.get(use) ?? new Set();
@@ -252,16 +238,6 @@ export function judge(
   _runId: string,
   c: Capability,
 ): { ok: true } | { ok: false; reason: JudgeReason } {
-  const g = splitGithubCapability(c);
-  if (g) {
-    if (!githubEnabled(db)) return { ok: false, reason: "app" };
-    const mode = externalMode(db);
-    if (mode === "none" || (mode === "read" && g.level !== "read")) return { ok: false, reason: "external" };
-    const setting = repoSetting(db, g.repo);
-    if (!setting || GITHUB_LEVELS_ORDER.indexOf(g.level) > GITHUB_LEVELS_ORDER.indexOf(setting.max))
-      return { ok: false, reason: "connection" };
-    return { ok: true };
-  }
   // スキル・プラグイン・MCP：会社全体で使わせてよいものだけ。MCP とプラグインは外部送信の制限が「権限に従う」のときだけ（Q125）
   if (isToolCapability(c)) {
     if (!toolAllowed(db, c)) return { ok: false, reason: "tools" };
@@ -275,13 +251,10 @@ export function judge(
   return { ok: true };
 }
 
-export type JudgeReason = "app" | "external" | "connection" | "tools" | "checking";
-const GITHUB_LEVELS_ORDER = ["read", "branch", "main", "release"];
+export type JudgeReason = "app" | "external" | "tools" | "checking";
 
 export function judgeText(r: JudgeReason) {
   return {
-    connection:
-      "設定 › ツールの GitHub で、このリポジトリを登録していないか、段階の上限を超えています（CEOが設定を変えない限り使えません）",
     app: "設定 › ツールで、アプリ全体で止めている操作です（CEOが設定を変えない限り使えません）",
     tools: "設定 › ツールの「スキル・プラグイン・MCP」で、社員に使わせていません（CEOが設定を変えない限り使えません）",
     checking: "導入したあとの確認が済んでいないか、止まっています（確認のあとに、CEOが使う人を決めるまで使えません）",

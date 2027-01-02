@@ -513,7 +513,7 @@ describe("起動と標準で試す", () => {
       task.assignee_id,
     );
     updateSettings(ctx, {
-      values: { "access.capabilities": "web,command,browser,github" },
+      values: { "access.capabilities": "web,command,browser" },
       version: settingsOf(db).version,
     });
     setProjectFence(ctx, pid, "wide");
@@ -522,13 +522,15 @@ describe("起動と標準で試す", () => {
       company,
       commandUses()[0]?.commands.map((pattern) => ({ pattern, action: "ask", outside: true })),
     );
-    setProjectTrials(ctx, pid, ["browser", "github"]);
-    expect(queries.project(db, pid)?.standardTrials).toEqual(["github", "browser"]);
+    setProjectTrials(ctx, pid, ["preview", "browser"]);
+    expect(queries.project(db, pid)?.standardTrials).toEqual(["browser", "preview"]);
     const text = memberPrompt(db, task.id);
     expect(text).toContain("【標準で試す】");
     expect(text).toContain("Playwright");
     expect(text).toContain("file:// は開けない");
     expect(text).toContain("`git push *`");
+    // GitHub：AIDC の道具はなく、用途をルールに足したときに、標準のコマンドのやり方を伝える（v0.168）
+    expect(text).toContain("force push と main への直接の push は、依頼に書かれているときだけ");
     expect(text.split("【使える権限】")[1]?.split("\n")[1] ?? "").not.toContain("ブラウザ");
     expect(managerPrompt(db, task.run_id, "")).toContain("【標準で試す】");
     expect(() => setProjectTrials(ctx, pid, ["x"])).toThrow("試す道具");
@@ -613,6 +615,6 @@ describe("起動と標準で試す", () => {
     expect(commandUses({ unity: "/A/Unity" }).find((u) => u.key === "unity")?.commands).toEqual(["/A/Unity *"]);
     setProjectTrials(ctx, pid, []);
     expect(memberPrompt(db, task.id)).not.toContain("【標準で試す】");
-    expect(withoutTried(["github"], ["github:a/b:read", "command"] as never)).toEqual(["command"]);
+    expect(withoutTried(["browser"], ["browser", "command"])).toEqual(["command"]);
   });
 });

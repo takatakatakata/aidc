@@ -597,14 +597,14 @@ describe("実行記録", () => {
 });
 
 describe("権限の付け方（Q121）", () => {
-  it("雇用のとき、書かれていなければ3つを持たせる。アプリ全体で止めているものは除く。GitHub は同じリポジトリで高いほうだけ", () => {
+  it("雇用のとき、書かれていなければ3つを持たせる。アプリ全体で止めているものは除く。前の版の権限は読み飛ばす", () => {
     const { db, ctx } = setup();
     const boss = hire(ctx, member({ handle: "boss", position: "manager", roleId: "role_management" }));
     expect(emp(db, boss).capabilities).toEqual(["web", "command", "browser"]);
     updateSettings(ctx, { values: { "access.capabilities": "web,browser" }, version: 0 });
     expect(emp(db, hire(ctx, member({ handle: "a" }))).capabilities).toEqual(["web", "browser"]);
-    const b = hire(ctx, member({ handle: "b", capabilities: ["github:o/r:read", "web", "github:o/r:main"] }));
-    expect(emp(db, b).capabilities).toEqual(["web", "github:o/r:main"]);
+    const b = hire(ctx, member({ handle: "b", capabilities: ["github:o/r:read", "web", "ios"] as never }));
+    expect(emp(db, b).capabilities).toEqual(["web"]);
     expect(emp(db, hire(ctx, member({ handle: "c", capabilities: [] }))).capabilities).toEqual([]);
   });
 

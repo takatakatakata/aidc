@@ -31,12 +31,10 @@ import {
 } from "./claude-tools.ts";
 import { type FenceInput, fenceOf, fencePlan, otherProjectFolders } from "./command-fence.ts";
 import { holdRun, pauseForBudget, usedMinutes } from "./commands.ts";
-import { githubLevels } from "./connections.ts";
 import { commandEnv, freePort, type Listener, playwrightEnv, ServerWatch } from "./devenv.ts";
 import { DEVICE_LIMIT_SECONDS, DEVICE_WAIT_SECONDS, deviceCheckAllowed } from "./device-check.ts";
 import { authorityPrompt, DRAFT_SYSTEM, hirePrompt, parseAuthorityDraft, parseHireDraft } from "./drafts.ts";
 import { ExpoDeliveries, type ExpoTool, easTool } from "./expo-go.ts";
-import { githubToolDefs } from "./github.ts";
 import { type GodotChecks, type GodotUse, godotFor } from "./godot.ts";
 import { GODOT_SKILL, GODOT_SKILL_NAME } from "./godot-skill.ts";
 import { purgeHistory } from "./history.ts";
@@ -122,8 +120,6 @@ export interface EngineOptions {
   toolInstaller?: Ctx["toolInstaller"];
   /** 接続の認証情報の保存庫（Mac のキーチェーン。Q112） */
   vault?: Ctx["vault"];
-  /** GitHub の API と git（試験用） */
-  github?: Ctx["github"];
   /** 試験用の応答を再生するときの一連の流れの名前（fixtures/<名前>/<@ID>-<回>.jsonl） */
   replayScenario?: string;
   /** 実際のAIの出力を記録するフォルダ（試験用の応答を作るとき） */
@@ -286,7 +282,6 @@ export class Engine {
       checkTool: opts.checkTool,
       toolInstaller: opts.toolInstaller ?? opts.agent.installer,
       vault: opts.vault,
-      github: opts.github,
     };
     installMasker(opts.store);
     seedIfEmpty(opts.store.db, opts.seed ?? "empty");
@@ -1508,8 +1503,6 @@ export class Engine {
     // ローカルサーバー：サンドボックス「標準」とサンドボックスなしのコマンド（「強化」は待ち受けない。Q117・Q124。見張りはどのサンドボックスでも続ける）
     const servers = perm.sandbox && fence !== "standard";
     const tried = a.runId ? trialsOfRun(db, a.runId) : [];
-    const github = a.runId && a.role !== "advisor" ? githubLevels(a.capabilities) : {};
-    const githubTools = githubToolDefs(github).map((t) => `mcp__aidc__${t.name}`);
     // UltraCode（Q127）：権限のある部長・メンバーの起動だけで渡す（相談役と案づくりには渡さない）。規模は設定 › 実行
     const size = workflowSize(db);
     const workflow: AgentRunRequest["workflow"] =
@@ -1553,8 +1546,6 @@ export class Engine {
       browser: perm.browser && a.role !== "advisor",
       tried,
       signal: a.ac.signal,
-      // GitHub の接続の権限（リポジトリごとの段階）。道具は AIDC が sandbox の外で動かす（Q112）
-      github: Object.keys(github).length ? github : undefined,
       // スキル・道具の導入の申請と、導入したあとの確認の報告（Q139）
       install: a.role !== "advisor" && a.capabilities.includes("install") && external === "all",
       checking: a.role !== "advisor" && !!a.runId && toolsToCheck(db, a.employeeId, a.runId).length > 0,
@@ -1715,7 +1706,7 @@ export class Engine {
           effort: (effort ?? undefined) as Effort | undefined,
           // 「サーバーを止める」を標準で試すときは、裏で動かした Bash を止める Claude Code の道具を渡す（Q137。技術検証 M27 t10）
           tools: [...a.builtinTools, ...perm.tools, ...(servers ? ["TaskStop"] : [])],
-          allowedTools: [...a.toolNames.map((x) => `mcp__aidc__${x}`), ...githubTools, ...perm.allowed],
+          allowedTools: [...a.toolNames.map((x) => `mcp__aidc__${x}`), ...perm.allowed],
           sandbox: (perm.sandbox && plan.sandbox) || undefined,
           appendSystemPrompt: a.system,
           mcpConfig: mcpFile,

@@ -418,6 +418,7 @@ export function commandUses(bins: { unity?: string; godot?: string } = {}): Comm
       // 取り込み（fetch・pull）も、GitHub への鍵をサンドボックスの中から読めないため、外で動かす（技術検証 M27 t7）
       commands: ["git push *", "git fetch *", "git pull *", "gh *"],
       // 標準の設定では防げない（t1 husky）
+      how: "GitHub の操作：git と gh のコマンドを使います（送る：git push、取り込む：git fetch と git pull、課題・PR・テストの結果・マージ：gh）。GitHub につなぐコマンドは、&& などでほかとつながず、1つだけで実行します。GitHub のログイン情報は CEO の Mac のものを使います。force push と main への直接の push は、依頼に書かれているときだけ行います",
       warning: "husky などでフックを使うリポジトリでは、社員が書いたフックも、サンドボックスの外で動きます。",
     },
     {
@@ -525,7 +526,6 @@ export function setProjectTrials(ctx: Ctx, projectId: string, input: unknown) {
 }
 
 export const TRIAL_LABEL: Record<StandardTrial, string> = {
-  github: "GitHub",
   browser: "ブラウザでの確認",
   unity: "Unity とゲームの画面",
   device: "実機での確認",
@@ -535,7 +535,7 @@ export const TRIAL_LABEL: Record<StandardTrial, string> = {
 
 /** その権限が、標準で試している AIDC の道具のものか */
 export const triedCapability = (trials: readonly StandardTrial[], c: Capability): StandardTrial | undefined =>
-  trials.find((t) => (t === "github" ? c.startsWith("github:") : c === t));
+  trials.find((t) => c === t);
 
 /** 標準で試している AIDC の道具の権限を除く（社員の権限そのものは変えない） */
 export const withoutTried = (trials: readonly StandardTrial[], caps: Capability[]) =>

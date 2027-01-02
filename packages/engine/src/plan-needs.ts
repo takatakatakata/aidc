@@ -5,7 +5,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
   type Capability,
-  GITHUB_LEVELS,
   isToolCapability,
   NEED_ANSWER_LABEL,
   type NeedAnswer,
@@ -13,7 +12,6 @@ import {
   type PlanNeed,
   type PlanShortage,
   RULE_SCOPE_LABEL,
-  splitGithubCapability,
   splitToolCapability,
   type ToolCapability,
 } from "@aidc/shared";
@@ -105,18 +103,9 @@ const rulesOf = (w: Who): RunRules =>
     external: externalMode(w.db),
   });
 
-/** その権限をもう使えるか。GitHub は上の段階を持っていればよい */
+/** その権限をもう使えるか */
 function holds(w: Who, c: Capability): boolean {
   const have = capabilitiesOf(w.db, { employeeId: w.employeeId, runId: w.runId });
-  const g = splitGithubCapability(c);
-  if (g)
-    return have.some((x) => {
-      const h = splitGithubCapability(x);
-      return (
-        h?.repo.toLowerCase() === g.repo.toLowerCase() &&
-        GITHUB_LEVELS.indexOf(h.level) >= GITHUB_LEVELS.indexOf(g.level)
-      );
-    });
   return hasCapability(w.db, have, c);
 }
 
@@ -165,7 +154,7 @@ export function readNeeds(
       let c: Capability | undefined = parseCapability(cap);
       if (!c)
         throw new NeedError(
-          `${at}の capability「${cap}」は、権限の名前ではありません（web・command・browser・ultracode・install・github:<owner/repo>:<段階>・skill:<名前>・plugin:<名前>・mcp:<名前>）`,
+          `${at}の capability「${cap}」は、権限の名前ではありません（web・command・browser・ultracode・install・skill:<名前>・plugin:<名前>・mcp:<名前>）`,
         );
       if (isToolCapability(c)) {
         try {

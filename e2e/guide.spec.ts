@@ -21,7 +21,7 @@ test("使い方の目次から、考え方・動作範囲・操作を開くと�
     const sheet = win.getByRole("dialog", { name: "使い方" });
     const page = (name: string) => sheet.getByRole("tab", { name, exact: true }).click();
     const row = (name: string) => sheet.getByRole("button", { name: new RegExp(`^${name}`), expanded: false });
-    const node = (name: string) => sheet.locator(".sd-node", { hasText: name });
+    const node = (name: string | RegExp) => sheet.locator(".sd-node", { hasText: name });
     await expect(sheet.getByRole("tab")).toHaveText(["初回設定", "考え方", "動作範囲", "操作", "安全対策"]);
     // 初めに考え方：方針と、Claude Code に任せることと AIDC が行うことの分け方
     await expect(sheet.getByRole("heading", { name: "AIDC の考え方" })).toBeVisible();
@@ -32,14 +32,15 @@ test("使い方の目次から、考え方・動作範囲・操作を開くと�
     await page("動作範囲");
     await expect(sheet.getByRole("img", { name: /^AIDC の動作範囲の図/ })).toBeVisible();
     await expect(node("インターネット")).toBeVisible();
-    await expect(node("コマンド")).not.toHaveClass(/off/);
+    if (process.env.AIDC_SHOTS) await win.screenshot({ path: join(process.env.AIDC_SHOTS, "guide-map.png") });
+    await expect(node(/^コマンド/)).not.toHaveClass(/off/);
     // 操作は、Claude Code・AIDC・あなたの行うことに分け、行を押すと説明が開く
     await page("操作");
     for (const g of ["Claude Code が行うこと", "AIDC が行うこと", "あなたが行うこと"])
       await expect(sheet.getByRole("heading", { name: g })).toBeVisible();
     await expect(row("Bash")).toContainText("利用可能");
     await expect(row("ローカルサーバー")).toContainText("利用可能");
-    await expect(row("GitHub")).toContainText("未登録");
+    await expect(row("サンドボックスの外で動かすコマンド")).toContainText("会社全体はなし");
     await row("Bash").click();
     await expect(sheet.getByText(/^「標準」：/)).toBeVisible();
 
@@ -64,7 +65,8 @@ test("使い方の目次から、考え方・動作範囲・操作を開くと�
     await expect(row("Bash")).toContainText("オフ");
     await expect(row("ローカルサーバー")).toContainText("オフ");
     await page("動作範囲");
-    await expect(sheet.locator(".sd-node.off", { hasText: "コマンド" })).toHaveCount(1);
+    // サンドボックスの中のコマンドも、外で動かすコマンドも使えない
+    await expect(sheet.locator(".sd-node.off", { hasText: "コマンド" })).toHaveCount(2);
     await sheet.getByRole("button", { name: "閉じる" }).click();
     await expect(sheet).toHaveCount(0);
 

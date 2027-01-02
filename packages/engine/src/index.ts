@@ -111,19 +111,6 @@ export {
 } from "./expo-go.ts";
 export { createFromDraft, deleteFormDraft, formDraft, listFormDrafts, saveFormDraft } from "./form-drafts.ts";
 export {
-  checkGithub,
-  defaultGithubDeps,
-  deleteGithub,
-  execGit,
-  type GithubApi,
-  type GithubDeps,
-  type GithubResponse,
-  githubView,
-  parseGithubRemote,
-  registerTokenSecret,
-  saveGithub,
-} from "./github.ts";
-export {
   fakeGodot,
   GodotChecks,
   type GodotFacts,
@@ -225,7 +212,7 @@ export {
   restoreMessage,
 } from "./restore.ts";
 export type { RuleAnswer } from "./rule-offer.ts";
-export { SAFETY_LIMITS, type SafetyConnection, safetyDevices } from "./safety.ts";
+export { safetyDevices } from "./safety.ts";
 export { SLOT_GRACE_MS, startWaiting, tickSchedules } from "./schedule.ts";
 export {
   buildMasker,

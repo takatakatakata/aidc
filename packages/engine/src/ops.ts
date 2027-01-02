@@ -14,7 +14,6 @@ import type { checkInBrowser } from "./browser.ts";
 import type { ChangeBus } from "./bus.ts";
 import type { SecretVault } from "./connections.ts";
 import type { ExpoDeliveries } from "./expo-go.ts";
-import type { GithubDeps } from "./github.ts";
 import type { GodotChecks } from "./godot.ts";
 import type { IphoneInstalls } from "./iphone.ts";
 import type { ToolCheck } from "./mac-tools.ts";
@@ -63,8 +62,6 @@ export interface Ctx {
   toolInstaller?: ToolInstaller;
   /** 接続の認証情報の保存庫（Mac のキーチェーン。なければ接続を登録できない。Q112） */
   vault?: SecretVault;
-  /** GitHub の API と git（試験用。なければ実際の GitHub を使う） */
-  github?: GithubDeps;
 }
 
 export const ceoId = (ctx: Ctx) => company(ctx.db).ceoId;

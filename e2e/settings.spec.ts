@@ -108,73 +108,16 @@ test("設定の目次から実行・表示・ツール・権限・データを�
     await expect(sheet.getByRole("cell", { name: new RegExp(`→ ${pickDir}$`) })).toBeVisible();
     await expect(sheet.getByRole("cell", { name: "権限に従う → すべて禁止" })).toBeVisible();
 
-    // GitHub：許可と準備が1つの行に並び、「開く」で接続を設定する（v0.134）。トークンは前後の数文字だけを示し、
-    // マージまで上げるときはリスクを確かめてから保存する。初めて登録すると GitHub を許可した状態になる（Q112）
-    await tab("ツール").click();
-    const ghRow = sheet.getByRole("listitem").filter({ has: win.getByRole("checkbox", { name: "GitHub" }) });
-    await expect(ghRow).toContainText("準備が必要");
-    await sheet.getByRole("button", { name: "GitHubを開く" }).click();
-    const ghConn = sheet.getByRole("region", { name: "GitHub", exact: true });
-    await expect(ghConn).toContainText("準備が必要");
-    await ghConn.getByLabel("トークン").fill(`github_pat_${"x1Y2".repeat(16)}`);
-    await ghConn.getByLabel("追加するリポジトリ（owner/repo）").fill("acme/app");
-    await ghConn.getByRole("button", { name: "リポジトリを追加" }).click();
-    await ghConn.getByLabel(/^acme\/appの/).selectOption({ label: "マージ" });
-    const register = ghConn.getByRole("button", { name: "登録", exact: true });
-    await register.click();
-    await expect(ghConn.getByText("リスクと安全対策を確認し、チェックを付けてください")).toBeVisible();
-    await ghConn.getByLabel("リスクと安全対策を確認しました").check();
-    await register.click();
-    await expect(ghConn.getByText("github_pat_x1Y2…x1Y2")).toBeVisible();
-    await expect(ghConn.getByRole("button", { name: "接続を確認" })).toBeVisible();
-    await sheet.getByRole("button", { name: "ツールに戻る" }).click();
-    await expect(sheet.getByRole("checkbox", { name: "GitHub" })).toBeChecked();
-    await expect(save).toBeDisabled();
     await win.getByRole("button", { name: "閉じる", exact: true }).click();
 
     // 安全対策は、使い方に内容といまの状態を示す（Q113）
     await win.getByRole("button", { name: "使い方", exact: true }).click();
     await win.getByRole("tab", { name: "安全対策" }).click();
     const safety = win.getByRole("region", { name: "安全対策" });
-    await expect(safety.getByText("取り消せない操作の拒否")).toBeVisible();
-    await expect(safety.getByText(/APIキーなどの形式 \d+ 種類を検査します/)).toBeVisible();
-    await expect(safety.getByText(/バージョンタグ 1日3回まで、書き込み 1時間に30件まで/)).toBeVisible();
+    await expect(safety.getByText("送信前の確認")).toBeVisible();
+    await expect(safety.getByText(/APIキーなどの形式 \d+ 種類は伏せます/)).toBeVisible();
+    await expect(safety.getByText(/毎回は確認しないコマンド：会社全体はなし/)).toBeVisible();
     await win.getByRole("button", { name: "閉じる", exact: true }).click();
-
-    // 社員の権限で GitHub の段階を選べる（上限のマージまで）
-    await win
-      .getByRole("navigation", { name: "ツールバー" })
-      .getByRole("button", { name: "人事", exact: true })
-      .click();
-    await win.getByRole("row", { name: /@ren/ }).click();
-    await win.getByRole("tab", { name: "権限", exact: true }).click();
-    await win.getByRole("button", { name: "社員の権限を変更" }).click();
-    // GitHub もほかの権限と同じくチェックで選び、選ぶとリポジトリごとの段階を「読み取り」から選べる
-    await expect(win.locator(".gh-cap select")).toHaveCount(0);
-    await win.getByLabel("GitHub", { exact: true }).check();
-    const gh = win.locator(".gh-cap select");
-    await expect(gh).toHaveValue("read");
-    await expect(gh.locator("option")).toHaveText(["なし", "読み取り", "書き込み", "マージ"]);
-    await gh.selectOption({ label: "書き込み" });
-    await win.getByRole("button", { name: "保存", exact: true }).click();
-    // 外部送信の制限を「すべて禁止」にしているため、付与元に「会社全体でオフ」と示す（設定は残る）
-    await expect(win.getByRole("row", { name: "GitHub「acme/app」：書き込み 会社全体でオフ" })).toBeVisible();
-    // 部署の一覧では、リポジトリごとに段階を選ぶ。マージを選ぶと、リスクと安全対策を示す（Q121）
-    await win.getByRole("tab", { name: "概要", exact: true }).click();
-    await win.getByRole("button", { name: "企画部", exact: true }).last().click();
-    await win.getByRole("button", { name: "権限を変更", exact: true }).click();
-    const caps = win.getByRole("region", { name: "企画部の権限" });
-    await expect(caps.getByLabel("小林 蓮：GitHub「acme/app」")).toHaveValue("branch");
-    await expect(caps.getByLabel("全員：GitHub「acme/app」")).toHaveValue("mixed");
-    await expect(caps.getByText("オフ", { exact: true }).first()).toBeVisible();
-    await caps.getByLabel("中村 葵：GitHub「acme/app」").selectOption({ label: "マージ" });
-    await expect(caps.getByText("リスク", { exact: true })).toBeVisible();
-    if (process.env.AIDC_SHOTS) {
-      await caps.evaluate((el) => el.scrollIntoView({ block: "start" }));
-      await win.screenshot({ path: join(process.env.AIDC_SHOTS, "caps-github.png") });
-    }
-    await win.getByRole("button", { name: "元に戻す", exact: true }).click();
-    await win.getByRole("button", { name: "閉じる" }).click();
 
     // 画面への反映：部署の札は部署名だけ、使用量に料金を出さない、プロジェクト一覧は選んだ「未依頼」で開く
     await expect(win.locator(".of-plaque", { hasText: "企画部" })).not.toContainText("待機中");

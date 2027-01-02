@@ -1,12 +1,4 @@
-import {
-  type ExpoAccountView,
-  GITHUB_LEVEL_LABEL,
-  type GithubConnectionView,
-  type PermissionRules,
-  type SafetyDevice,
-  splitGithubCapability,
-  toolCapability,
-} from "@aidc/shared";
+import { type ExpoAccountView, type PermissionRules, type SafetyDevice, toolCapability } from "@aidc/shared";
 import { useId, useState } from "react";
 import { useLive } from "./api.ts";
 import { toolOn, useClaudeTools } from "./ClaudeTools.tsx";
@@ -41,7 +33,6 @@ export const CAPS: readonly (readonly [string, string, string, string?])[] = [
     "スキルを作り、プラグインや MCP を調べて、導入を申請します。",
     "導入の前に、毎回あなたに確認が届きます。社員が自分で導入することはありません。送信許可が「権限に従う」のときだけ使えます。",
   ],
-  ["github", "GitHub", "リポジトリごとに決めた上限まで操作します。"],
 ];
 
 export const foldersOf = (v: string): string[] => {
@@ -317,19 +308,19 @@ export const EXTERNAL_LEVELS = [
     "all",
     "権限に従う",
     "社員・プロジェクトの権限とサンドボックスの範囲で送信できます。",
-    "「権限に従う」の対象は、WebSearch・WebFetch、コマンドの通信、Claude Code の MCP・プラグイン、GitHub などの接続です。",
+    "「権限に従う」の対象は、WebSearch・WebFetch、コマンドの通信、Claude Code の MCP・プラグイン、サンドボックスの外で動かすコマンドです。",
   ],
   [
     "read",
     "読み取りのみ",
-    "Web の閲覧と GitHub の読み取りだけを許可します。",
-    "「読み取りのみ」では、Claude Code の MCP・プラグインは使えません。コマンドの通信は、どのサンドボックスでも「強化」と同じ扱いです（許可するドメインの追加は、CEOの確認で許可できます）。",
+    "Web の閲覧だけを許可します。",
+    "「読み取りのみ」では、Claude Code の MCP・プラグインと、サンドボックスの外で動かすコマンドは使えません。コマンドの通信は、どのサンドボックスでも「強化」と同じ扱いです（許可するドメインの追加は、CEOの確認で許可できます）。",
   ],
   [
     "none",
     "すべて禁止",
     "AIへの送信を除き、外部との通信をすべて止めます。",
-    "「すべて禁止」では、Web、MCP・プラグイン、GitHub などの接続、コマンドの通信が使えず、許可するドメインの追加もできません。",
+    "「すべて禁止」では、Web、MCP・プラグイン、コマンドの通信が使えず、許可するドメインの追加もできません。",
   ],
 ] as const;
 
@@ -375,10 +366,8 @@ export function External({ value, set, onDest }: TabProps & { onDest(): void }) 
 
 /** 設定 › 権限の「送信先の一覧」：今の設定で、どこへ何を送るか（読むだけ。Q114） */
 export function Destinations({ value }: Pick<TabProps, "value">) {
-  const gh = useLive<GithubConnectionView>("/api/connections/github", ["settings", "org"]);
   const expo = useLive<ExpoAccountView>("/api/connections/expo", ["settings"]);
   const web = value("access.capabilities").split(",").includes("web");
-  const github = value("access.capabilities").split(",").includes("github");
   const command = value("access.capabilities").split(",").includes("command");
   const wide = value("access.fence") !== "standard";
   const rules = useLive<PermissionRules>("/api/permission-rules/company", ["settings"]);
@@ -397,7 +386,7 @@ export function Destinations({ value }: Pick<TabProps, "value">) {
         title="送信先の一覧"
         note={`送信許可が「${externalText(external)}」のときに、外部へ送る内容です。`}
       />
-      <Notice text={gh.error ?? expo.error ?? rules.error ?? tools.error} />
+      <Notice text={expo.error ?? rules.error ?? tools.error} />
       <table className="t">
         <thead>
           <tr>
@@ -489,39 +478,6 @@ export function Destinations({ value }: Pick<TabProps, "value">) {
               </td>
             </tr>
           )}
-          {gh.error && !gh.data && (
-            <tr>
-              <td>GitHub</td>
-              <td colSpan={2}>確認できません</td>
-            </tr>
-          )}
-          {(gh.data?.repos ?? []).map((r) => {
-            const holders = (gh.data?.holders ?? []).flatMap((h) => {
-              const g = splitGithubCapability(h.capability);
-              return g && g.repo === r.repo ? [`${h.name}（${GITHUB_LEVEL_LABEL[g.level]}）`] : [];
-            });
-            return (
-              <tr key={r.repo}>
-                <td>GitHub（{r.repo}）</td>
-                <td>
-                  {external === "read" || r.max === "read"
-                    ? "読み取りの要求だけ"
-                    : "push する変更、PR、課題や PR への書き込み"}
-                  {external !== "read" && r.max === "main" && "、PR のマージ"}
-                  {external !== "read" && r.max === "release" && "、PR のマージ、バージョンタグ"}
-                </td>
-                <td>
-                  {external === "none"
-                    ? "なし（外部送信を禁止中）"
-                    : !github
-                      ? "なし（「ツール」でオフ）"
-                      : holders.length
-                        ? `${holders.join("、")}。上限は「${GITHUB_LEVEL_LABEL[r.max]}」${external === "read" ? "（現在は読み取りのみ）" : ""}`
-                        : "権限を持つ社員はいません"}
-                </td>
-              </tr>
-            );
-          })}
         </tbody>
       </table>
     </section>
@@ -554,17 +510,12 @@ export function ExternalStop({ value, set }: TabProps) {
   );
 }
 
-/** 安全対策：どの権限や段階でも外せない歯止め。内容といまの状態を常に示す（Q113） */
+/** 安全対策：外部に送る操作を何で守っているか。内容といまの状態を常に示す（Q113） */
 export function Safety() {
   const list = useLive<SafetyDevice[]>("/api/access/safety", ["settings"]);
   return (
     <section className="section" aria-labelledby="safety-h">
-      <SectionHead
-        id="safety-h"
-        title="安全対策"
-        note="GitHub などの操作に常に適用します。設定では解除できません。"
-        more="安全対策で拒否した操作は、理由を社員に伝え、記録に残します。"
-      />
+      <SectionHead id="safety-h" title="安全対策" note="社員が外部のサービスに送る操作を、次の方法で守ります。" />
       <Notice text={list.error} />
       {list.data && (
         <dl className="safety">

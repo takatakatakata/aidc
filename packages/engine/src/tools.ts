@@ -1,13 +1,6 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import type {
-  ApplicationData,
-  Capability,
-  GithubLevel,
-  PermissionAsk,
-  StaffingData,
-  StandardTrial,
-} from "@aidc/shared";
+import type { ApplicationData, Capability, PermissionAsk, StaffingData, StandardTrial } from "@aidc/shared";
 import {
   APPLICATION_TYPE_LABEL,
   applicationType,
@@ -28,7 +21,6 @@ import {
   DeviceInputError,
   normalizeDeviceInput,
 } from "./device-check.ts";
-import { callGithubTool, githubToolDefs, isGithubTool } from "./github.ts";
 import type { GodotUse } from "./godot.ts";
 import { findReadable, findRunDocuments, listForAgent, readForAgent } from "./library.ts";
 import { checkTool, TOOL_NAME } from "./mac-tools.ts";
@@ -77,8 +69,7 @@ import {
 import { all, newId, now, one, run, tx } from "./util.ts";
 import { callerDir, tidyAfterDone } from "./workspaces.ts";
 
-const CAPABILITY_HELP =
-  "web、command、browser、ultracode、install、github:<owner/repo>:<read・branch・main・release>、skill:<名前>・plugin:<名前>・mcp:<名前> のいずれか";
+const CAPABILITY_HELP = "web、command、browser、ultracode、install、skill:<名前>・plugin:<名前>・mcp:<名前> のいずれか";
 
 // AIDC が部長とメンバーに渡す道具（MCP）。AIの操作はすべてここを通し、AIDC が状態と権限を確かめる。
 // 道具の入力には AIDC が作った識別子を使わず、ステップの番号で指す（記録した応答を再生しても同じ結果になる）。
@@ -94,8 +85,6 @@ export type Caller = {
   threadId?: string;
   /** ブラウザでの確認（check_in_browser）を渡しているか。権限「ブラウザでの確認」があるときだけ */
   browser?: boolean;
-  /** GitHub のリポジトリごとの段階（接続の権限があるときだけ。Q112） */
-  github?: Record<string, GithubLevel>;
   /** その作業で動いている社員のサーバーが待ち受けているポート（この Mac の中だけ。Q117）。ブラウザでの確認で開ける */
   serverPorts?: () => number[];
   /** 標準で試している道具（Q137） */
@@ -523,7 +512,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
                     capability: {
                       ...str,
                       description:
-                        "権限の名前（web・command・browser・ultracode・install・github:<owner/repo>:<read・branch・main・release>・skill:<名前>・plugin:<名前>・mcp:<名前>）。run とどちらか1つ",
+                        "権限の名前（web・command・browser・ultracode・install・skill:<名前>・plugin:<名前>・mcp:<名前>）。run とどちらか1つ",
                     },
                     run: {
                       ...str,
@@ -708,7 +697,7 @@ export const MANAGER_TOOLS: ToolDef[] = [
         capability: {
           ...str,
           description:
-            "あなた自身に要る権限をCEOに依頼するときの権限（web・command・browser・github:<owner/repo>:<段階>・skill:<名前>・plugin:<名前>・mcp:<名前>）",
+            "あなた自身に要る権限をCEOに依頼するときの権限（web・command・browser・skill:<名前>・plugin:<名前>・mcp:<名前>）",
         },
       },
       required: ["title", "situation", "recommendation"],
@@ -895,9 +884,8 @@ export function toolsOf(caller: Caller): ToolDef[] {
     .filter((t) => !hidden.has(t))
     .filter((t) => t !== LAUNCH_TOOL || !["preview", "device"].every((x) => caller.tried?.includes(x as StandardTrial)))
     .map((t) => (t === LAUNCH_TOOL && caller.tried?.includes("preview") ? LAUNCH_IOS_TOOL : t));
-  const withGithub = caller.github ? [...base, ...githubToolDefs(caller.github)] : base;
   // 確認の道具は Claude Code が使う（--permission-prompt-tool に指定した道具は社員には見えない。技術検証 M18 t2）
-  return caller.confirm ? [...withGithub, PROMPT_TOOL_DEF] : withGithub;
+  return caller.confirm ? [...base, PROMPT_TOOL_DEF] : base;
 }
 
 /** 確認の道具（Q123）。Claude Code が範囲外の操作のときに呼ぶ */
@@ -918,30 +906,6 @@ export async function callToolAsync(
   input: Record<string, unknown>,
 ): Promise<ToolResult> {
   if (name === PROMPT_TOOL && caller.confirm) return { text: await permissionPrompt(ctx, caller, input ?? {}) };
-  if (isGithubTool(name) && caller.role !== "advisor") {
-    if (!toolsOf(caller).some((t) => t.name === name)) return { text: `この道具は使えません：${name}`, isError: true };
-    const res = await callGithubTool(
-      ctx,
-      {
-        employeeId: caller.employeeId,
-        runId: caller.runId,
-        taskId: caller.taskId,
-        role: caller.role,
-        github: caller.github ?? {},
-      },
-      name,
-      input ?? {},
-    );
-    addHistory(ctx, {
-      kind: `tool:${name}`,
-      summary: res.text.slice(0, 200),
-      actorId: caller.employeeId,
-      runId: caller.runId,
-      taskId: caller.taskId,
-      data: { input, error: res.isError ?? false },
-    });
-    return res;
-  }
   // この Mac への導入の申請は、出す前に AIDC が確かめ、もう入っているものを CEO に頼ませない（Q118）
   if (name === "submit_application" && input?.type === "install" && input.upgrade !== true) {
     const command = typeof input.command === "string" ? input.command.trim() : "";

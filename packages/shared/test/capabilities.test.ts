@@ -4,6 +4,7 @@ import {
   CLAUDE_CODE_CAPABILITIES,
   DEFAULT_CAPABILITIES,
   isBasicCapability,
+  removedCapabilityLabel,
   WORKFLOW_MAX_CONCURRENT,
   WORKFLOW_SIZES,
 } from "../src/index.ts";
@@ -11,13 +12,17 @@ import {
 // 社員の権限（Q110・Q121）：一覧への足し方
 
 describe("権限の足し方", () => {
-  it("GitHub はリポジトリごとに高いほうの段階だけを残す。元の一覧は変えない", () => {
-    const own = ["web", "github:o/r:branch"] as const;
-    expect(addCapability(own, "web")).toEqual(["web", "github:o/r:branch"]);
-    expect(addCapability(own, "github:o/r:read")).toEqual(["web", "github:o/r:branch"]);
-    expect(addCapability(own, "github:o/r:main")).toEqual(["web", "github:o/r:main"]);
-    expect(addCapability(own, "github:o/x:read")).toEqual(["web", "github:o/r:branch", "github:o/x:read"]);
+  it("同じ権限は重ねない。元の一覧は変えない", () => {
+    const own = ["web", "command"] as const;
+    expect(addCapability(own, "web")).toEqual(["web", "command"]);
+    expect(addCapability(own, "browser")).toEqual(["web", "command", "browser"]);
     expect(own).toHaveLength(2);
+  });
+
+  it("前の版で除いた権限は、過去の記録のために名前だけを残す", () => {
+    expect(removedCapabilityLabel("ios")).toBe("iOS での確認（除いた権限）");
+    expect(removedCapabilityLabel("github:o/r:main")).toBe("GitHub「o/r」：マージ（除いた権限）");
+    expect(removedCapabilityLabel("web")).toBeUndefined();
   });
 });
 

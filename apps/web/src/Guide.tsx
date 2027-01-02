@@ -1,4 +1,4 @@
-import { GITHUB_LEVEL_LABEL, type GithubConnectionView, type SettingsResponse } from "@aidc/shared";
+import type { PermissionRules, SettingsResponse } from "@aidc/shared";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { fenceText, Safety } from "./AccessTab.tsx";
 import { useLive } from "./api.ts";
@@ -104,7 +104,7 @@ const POLICY: [string, string[], string][] = [
   [
     "AIDC が代わりに行うこと",
     [
-      "認証情報を AI に見せない接続（GitHub・Expo）",
+      "認証情報を AI に見せない接続（Expo）",
       "サンドボックスの中ではできない確認（ブラウザ）",
       "あなたが成果物を試す「プレビュー」",
     ],
@@ -187,10 +187,11 @@ function OpList({ ops }: { ops: Op[] }) {
 
 function Scope({ page, open }: { page: Exclude<Page, "setup" | "policy" | "safety">; open(s: SheetState): void }) {
   const settings = useLive<SettingsResponse>("/api/settings", ["settings"]);
-  const gh = useLive<GithubConnectionView>("/api/connections/github", ["settings", "org"]);
+  const rules = useLive<PermissionRules>("/api/permission-rules/company", ["settings"]);
+  const outside = rules.data?.rules.filter((r) => r.outside).map((r) => r.pattern);
   const values = settings.data?.values;
-  const st = values ? scopeState(values, gh.data) : undefined;
-  const error = <Notice text={settings.error ?? gh.error} />;
+  const st = values ? scopeState(values) : undefined;
+  const error = <Notice text={settings.error ?? rules.error} />;
   const go = (tab: SettingsTab, label: string) =>
     currentLayout() === "pc" && (
       <button type="button" className="btn" onClick={() => open({ kind: "settings", tab })}>
@@ -207,7 +208,7 @@ function Scope({ page, open }: { page: Exclude<Page, "setup" | "policy" | "safet
           more="仮想マシンではなく、Mac に入っている Node.js や Python をそのまま使います。社員が Claude Code として自分で行うことと、Claude Code のサンドボックスの中ではできないため AIDC が代わりに行うことを分け、どちらにも制限を付けています。"
         />
         {error}
-        <ScopeDiagram state={st} githubRegistered={gh.data?.registered} />
+        <ScopeDiagram state={st} />
       </section>
     );
   return (
@@ -219,7 +220,7 @@ function Scope({ page, open }: { page: Exclude<Page, "setup" | "policy" | "safet
           note="社員が、Claude Code のツールで自分で行います。"
         />
         {error}
-        <OpList ops={claudeCodeOps(st)} />
+        <OpList ops={claudeCodeOps(st, outside)} />
         <div className="btns">
           {go("perm", "権限")}
           {go("tools", "ツール")}
@@ -232,10 +233,7 @@ function Scope({ page, open }: { page: Exclude<Page, "setup" | "policy" | "safet
           note="Claude Code ではできないことを、AIDC が代わりに行います。"
         />
         {error}
-        <OpList ops={aidcOps(st, gh.data)} />
-        {st?.external === "read" && (
-          <p className="muted">外部送信の制限を「読み取りのみ」にしているため、GitHub は読み取りだけ使えます。</p>
-        )}
+        <OpList ops={aidcOps(st)} />
         <div className="btns">{go("tools", "ツール")}</div>
       </section>
       <section className="section" aria-labelledby="guide-you">
@@ -246,7 +244,7 @@ function Scope({ page, open }: { page: Exclude<Page, "setup" | "policy" | "safet
   );
 }
 
-function claudeCodeOps(st?: ScopeState): Op[] {
+function claudeCodeOps(st?: ScopeState, outside?: string[]): Op[] {
   return [
     {
       name: "ファイルの読み書き",
@@ -284,6 +282,21 @@ function claudeCodeOps(st?: ScopeState): Op[] {
       ],
     },
     {
+      name: "サンドボックスの外で動かすコマンド",
+      sub: "GitHub への送信など、この Mac のログイン情報や機能を使うコマンドです",
+      state:
+        st &&
+        (!st.outside ? "利用不可" : outside && (outside.length ? `会社全体で${outside.length}件` : "会社全体はなし")),
+      on: st?.outside && !!outside?.length,
+      points: [
+        ...(outside?.length ? [`会社全体で決めたコマンド：${outside.join("、")}。`] : []),
+        "使えるコマンドは、許可ルールで会社全体かプロジェクトごとに決めます。「確認」にしたコマンドは、実行のたびにあなたに確認が届きます。",
+        "GitHub・iOS シミュレーター・Expo などは、許可ルールの用途から追加できます。社員には、追加したときに使い方を伝えます。",
+        "ログインは、あなたがこの Mac で1回行います。AIDC は、ログイン情報を読み取らず、保存もしません。",
+        "外部送信の制限を「権限に従う」にしているときだけ使えます。",
+      ],
+    },
+    {
       name: "WebSearch・WebFetch",
       sub: "検索サービスと Web ページに接続します",
       state: st && (st.web ? "利用可能" : "オフ"),
@@ -315,7 +328,7 @@ function claudeCodeOps(st?: ScopeState): Op[] {
   ];
 }
 
-function aidcOps(st?: ScopeState, gh?: GithubConnectionView): Op[] {
+function aidcOps(st?: ScopeState): Op[] {
   return [
     {
       name: "ブラウザでの確認",
@@ -325,17 +338,6 @@ function aidcOps(st?: ScopeState, gh?: GithubConnectionView): Op[] {
       points: [
         "AIDC がサンドボックスの外で Chrome を開きます。使えるのは、権限を持つ社員だけです。",
         "開けるのは、作業フォルダのファイル（AIDC がこの Mac 専用のアドレスで表示）と、社員が起動したサーバーだけです。ほかの通信はすべて止めます。",
-      ],
-    },
-    {
-      name: "GitHub",
-      sub: "リポジトリごとに決めた上限まで操作します",
-      state: st && githubText(st, gh),
-      on: gh?.registered && st?.github && gh.repos.length > 0,
-      points: [
-        ...(gh?.registered && st?.github && gh.repos.length ? [`登録したリポジトリ：${githubRepos(st, gh)}。`] : []),
-        "AIDC がサンドボックスの外で、キーチェーンに保存したトークンを使って操作します。",
-        "AIにはトークンを見せません。",
       ],
     },
     {
@@ -394,17 +396,6 @@ function serversText(st: ScopeState) {
   return st.servers ? "利用可能" : "既定では利用不可";
 }
 
-function githubText(st: ScopeState, gh?: GithubConnectionView) {
-  if (!gh?.registered) return "未登録";
-  if (!st.github) return "オフ";
-  if (!gh.repos.length) return "リポジトリ未登録";
-  return `利用可能（${gh.repos.length}件）`;
-}
-
-/** 登録したリポジトリと、いまの段階の上限 */
-const githubRepos = (st: ScopeState, gh: GithubConnectionView) =>
-  gh.repos.map((r) => `${r.repo}（上限：${GITHUB_LEVEL_LABEL[st.external === "read" ? "read" : r.max]}）`).join("、");
-
 type Box = { x: number; y: number; w?: number; h?: number; title: string; sub: string; off?: boolean | string };
 
 function Node({ x, y, w = 160, h = 56, title, sub, off }: Box) {
@@ -421,10 +412,10 @@ function Node({ x, y, w = 160, h = 56, title, sub, off }: Box) {
   );
 }
 
-type OffKey = "command" | "web" | "browser" | "github" | "net" | "servers";
+type OffKey = "command" | "web" | "browser" | "outside" | "net" | "servers";
 
 /** スマホの動作範囲：図では横に送らないと読めないため、同じ内容を上から並べる */
-function ScopeList({ off, ghOff, open }: { off(k: OffKey): boolean; ghOff: boolean | string; open?: boolean }) {
+function ScopeList({ off, open }: { off(k: OffKey): boolean; open?: boolean }) {
   const rows: { head: string; items: [string, string, boolean | string][] }[] = [
     {
       head: "社員が自分で行うこと",
@@ -434,14 +425,12 @@ function ScopeList({ off, ghOff, open }: { off(k: OffKey): boolean; ghOff: boole
         ["Web", "検索・閲覧", off("web")],
         ["コマンド", "サンドボックスの中で実行", off("command")],
         ["コマンドの通信", open ? "制限なし" : "CEOが許可した通信先だけ", off("command") || off("net")],
+        ["外で動かすコマンド", "GitHub への送信など。許可ルールで決めたものだけ", off("outside")],
       ],
     },
     {
       head: "AIDC が代わりに行うこと",
-      items: [
-        ["Chrome", "この Mac の中だけに接続", off("browser")],
-        ["GitHub", "許可したリポジトリだけ。トークンは非公開", ghOff],
-      ],
+      items: [["Chrome", "この Mac の中だけに接続", off("browser")]],
     },
   ];
   return (
@@ -467,20 +456,20 @@ function ScopeList({ off, ghOff, open }: { off(k: OffKey): boolean; ghOff: boole
 }
 
 /** 社員が動作範囲の図。止めている操作は点線で示す */
-export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; githubRegistered?: boolean }) {
-  const off = (k: "command" | "web" | "browser" | "github" | "net" | "servers") => (state ? !state[k] : false);
-  // GitHub は、登録していないときと止めているときで書き分ける
-  const ghOff = off("github") && (githubRegistered === false ? "未登録" : true);
-  if (currentLayout() === "phone") return <ScopeList off={off} ghOff={ghOff} open={state?.open} />;
+export function ScopeDiagram({ state }: { state?: ScopeState }) {
+  const off = (k: OffKey) => (state ? !state[k] : false);
+  if (currentLayout() === "phone") return <ScopeList off={off} open={state?.open} />;
   return (
     <figure className="scope-figure">
       <svg viewBox="0 0 820 520" role="img" aria-labelledby="scope-title scope-desc" className="scope-diagram">
         <title id="scope-title">AIDC の動作範囲の図</title>
         <desc id="scope-desc">
           この Mac の上で、社員（Claude Code）がファイルを読み書きし、sandbox
-          のサンドボックスの中でコマンドを動かす。コマンドから外へは、サンドボックス「強化」ではCEOが許可した通信先にだけ、「標準」では制限なくつながる。ブラウザでの確認と
-          GitHub の操作は AIDC がサンドボックスの外で代わりに行い、Chrome
-          は作業フォルダと社員のサーバーだけを開く。外へは、Anthropic、Web、コマンドの通信先、GitHub にだけつながる。
+          のサンドボックスの中でコマンドを動かす。コマンドから外へは、サンドボックス「強化」ではCEOが許可した通信先にだけ、「標準」では制限なくつながる。GitHub
+          への送信など、許可ルールで決めたコマンドはサンドボックスの外で動く。ブラウザでの確認は AIDC
+          がサンドボックスの外で代わりに行い、Chrome
+          は作業フォルダと社員のサーバーだけを開く。外へは、Anthropic、Web、コマンドの通信先、GitHub
+          などのサービスにだけつながる。
         </desc>
         <defs>
           <marker id="sd-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -527,8 +516,8 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
           off={off("net")}
         />
         <Node x={236} y={344} title="Chrome" sub="この Mac の中だけ" off={off("browser")} />
-        <Node x={426} y={432} title="GitHub の操作" sub="トークンは非公開" off={ghOff} />
-        <Node x={644} y={432} title="GitHub" sub="許可したものだけ" off={ghOff} />
+        <Node x={426} y={432} title="外で動かすコマンド" sub="許可ルールで指定" off={off("outside")} />
+        <Node x={644} y={432} title="GitHub など" sub="外部のサービス" off={off("outside")} />
 
         <g className="sd-arrows">
           <line x1={196} y1={76} x2={641} y2={76} />
@@ -540,8 +529,8 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
           <line x1={196} y1={372} x2={233} y2={372} className={off("browser") ? "off" : undefined} />
           <path d="M376 296 L376 318 L620 318 L620 268 L641 268" className={off("net") ? "off" : undefined} />
           <line x1={286} y1={341} x2={286} y2={299} className={off("browser") || off("servers") ? "off" : undefined} />
-          <path d="M96 400 L96 460 L423 460" className={off("github") ? "off" : undefined} />
-          <line x1={586} y1={460} x2={641} y2={460} className={off("github") ? "off" : undefined} />
+          <path d="M36 120 L26 120 L26 460 L423 460" className={off("outside") ? "off" : undefined} />
+          <line x1={586} y1={460} x2={641} y2={460} className={off("outside") ? "off" : undefined} />
         </g>
         <text x={420} y={68} className="sd-edge">
           指示と作業の内容
@@ -558,12 +547,16 @@ export function ScopeDiagram({ state, githubRegistered }: { state?: ScopeState; 
         <text x={614} y={333} className="sd-edge end">
           コマンドの通信
         </text>
+        <text x={36} y={452} className="sd-edge start">
+          git・gh など
+        </text>
         <text x={280} y={324} className="sd-edge end">
           サーバー
         </text>
       </svg>
       <figcaption className="muted">
-        上の段は社員が自分で行うこと、下の段は AIDC が代わりに行うことです。点線は、現在の設定でオフの操作です。
+        「AIDC」から出る矢印は AIDC
+        が代わりに行うこと、ほかは社員が自分で行うことです。点線は、現在の設定でオフの操作です。
       </figcaption>
     </figure>
   );

@@ -8,7 +8,6 @@ import {
   ChangeBus,
   Engine,
   type ExpoTool,
-  type GithubDeps,
   type GodotChecks,
   type IphoneTool,
   type SecretVault,
@@ -92,8 +91,6 @@ export interface StartOptions {
   unity?: UnityChecks | false;
   /** スキル・プラグイン・MCP を入れる・外す（試験では偽物。なければ接続先のもの。Q139） */
   toolInstaller?: ToolInstaller;
-  /** GitHub の API と git の差し替え（試験用） */
-  github?: GithubDeps;
 }
 
 export interface RunningService {
@@ -167,7 +164,6 @@ export async function startService(opts: StartOptions): Promise<RunningService> 
       seed: opts.seed,
       bus,
       vault: opts.vault,
-      github: opts.github,
       expo: opts.expo,
       iphone: opts.iphone,
       godot: opts.godot,

@@ -5,7 +5,6 @@ import {
   type EditChange,
   type EditOp,
   generateLook,
-  githubCapability,
   isBasicCapability,
   isToolCapability,
   type LookKey,
@@ -13,7 +12,6 @@ import {
   parseLookSpec,
   type RightsOp,
   readAppearance,
-  splitGithubCapability,
   withPart,
 } from "@aidc/shared";
 import { AdvisorToolError, checkRights, isRightsKind, toolEdits } from "./advisor-rights.ts";
@@ -56,26 +54,18 @@ const capsText = (c: readonly string[]) => c.map(capabilityLabel).join("、") ||
 const modelText = (v: string | null) => (v ? (MODEL[v] ?? v) : "既定");
 const effortText = (v: string | null) => (v ? (EFFORT[v] ?? v) : "既定");
 
-/** 権限の指定を直す（web・command・browser などと github:<owner/repo>:<段階>。MCP は tools_add と tools_remove で変える） */
+/** 権限の指定を直す（web・command・browser など。MCP は tools_add と tools_remove で変える） */
 function readCaps(v: unknown, key: string, label: string): Capability[] {
   if (!Array.isArray(v))
     throw new AdvisorToolError(
-      `${label}の ${key} は配列（web・command・browser・github:<owner/repo>:<read・branch・main・release> から）で書いてください`,
+      `${label}の ${key} は配列（web・command・browser・ultracode・install から）で書いてください`,
     );
   const tool = v.find((c) => typeof c === "string" && isToolCapability(c));
   if (tool)
     throw new AdvisorToolError(
       `${label}の ${key} に「${tool}」は書けません。スキル・プラグイン・MCP は、tools_add と tools_remove で書いてください（${key} に書かなくても、いまの MCP はそのまま残ります）`,
     );
-  return [
-    ...new Set(
-      v.flatMap((c): Capability[] => {
-        if (isBasicCapability(c)) return [c];
-        const g = typeof c === "string" ? splitGithubCapability(c) : undefined;
-        return g ? [githubCapability(g.repo, g.level)] : [];
-      }),
-    ),
-  ];
+  return [...new Set(v.filter(isBasicCapability))];
 }
 
 /** AIが書いた編集を、AIDC の操作の形に直す。変わる項目だけを残し、変更前と変更後を記録する */
@@ -346,7 +336,7 @@ export function normalizeEdit(db: DatabaseSync, o: Raw, i: number, allowing: Rea
           after: capsText(range),
           authority: true,
         });
-        if (range.some((c) => !basic.includes(c))) widens = true;
+        if (range.some((c) => !(basic as string[]).includes(c))) widens = true;
       }
       if (only("tools_add") && only("tools_remove")) {
         const role = roleTools(db, e.id);

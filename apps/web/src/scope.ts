@@ -1,9 +1,9 @@
-import type { GithubConnectionView, SettingsValues } from "@aidc/shared";
+import type { SettingsValues } from "@aidc/shared";
 
 // 使い方 › 操作（Q116）の、操作ごとのいまの状態。設定 › 権限と設定 › ツールと同じ値から決める
 
 /** いまの設定から、操作ごとに使えるかを決める */
-export function scopeState(values: SettingsValues, gh?: GithubConnectionView) {
+export function scopeState(values: SettingsValues) {
   const caps = values["access.capabilities"].split(",").filter(Boolean);
   const external = values["access.external"];
   const sendOff = external === "none";
@@ -21,7 +21,8 @@ export function scopeState(values: SettingsValues, gh?: GithubConnectionView) {
     servers: command && fence === "wide",
     web: caps.includes("web") && !sendOff,
     browser: caps.includes("browser"),
-    github: !!gh?.registered && caps.includes("github") && !sendOff,
+    /** サンドボックスの外で動かすコマンド（GitHub への送信など。Q136）。外部送信の制限が「権限に従う」のときだけ使える */
+    outside: command && external === "all",
     /** 社員に使わせてよい MCP の数（Q125。「すべて」も1つと数える） */
     claudeTools: (() => {
       try {
